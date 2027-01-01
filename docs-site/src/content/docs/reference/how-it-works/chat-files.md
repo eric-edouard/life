@@ -39,7 +39,7 @@ The cheapest way that works comes first. Programs on the computer read the text 
 
 Every later step uses the same line: search, facts, matters and the conditions that agents wait for. None of them opens the file again.
 
-Life reads the files of recent messages by itself: today's when they arrive, and those of the last 7 days at night. Videos are not read. Reading photos and Word documents needs programs of macOS and works only on a Mac. PDFs are read with Poppler, a free program that is not part of macOS. Without it, the AI model on a Mac sees only the first page as an image. The owner's own photo library is a separate case and is described by a model on the Mac.
+Life reads the files of recent messages by itself: today's when they arrive, and those of the last 7 days at night. Videos are not read. Life ships `ffmpeg` so photos and voice notes are prepared on both Mac and Windows (Mac uses built-in `sips` for photos). Word documents use macOS's `textutil` and work only on a Mac. PDFs use Poppler (`pdftotext` and `pdftoppm`) when installed; on a Mac without Poppler, built-in PDFKit reads text PDFs and `sips` renders only the first page of a scan as an image. The owner's own photo library is a separate case and is described by a model on the Mac.
 
 ## Steps
 

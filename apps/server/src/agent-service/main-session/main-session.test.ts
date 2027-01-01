@@ -34,6 +34,7 @@ import {
 } from "../../memory/owner-requests/owner-request-pages";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { LEDGER } from "../../memory/store/memory-paths";
+import * as connections from "../../memory/units/sources";
 import { readToldLife } from "../../memory/units/told-life";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { AgentChange } from "../../records/registered-agent";
@@ -64,7 +65,8 @@ import {
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
 import { askLife, keepMainSession } from "./main-session";
-import { DRAFT_ASK, SETUP_INTERVIEW } from "./main-session-prompt";
+import { SETUP_INTERVIEW } from "./main-session-prompt";
+import { DRAFT_ASK } from "./main-session-screen";
 import { receiveSpokenAndForwardedOwnerAsks } from "./spoken-and-told-ask-intake";
 
 // The main session (Ask Life, slice 1): registered on his first words, one agent service turn per ask on a session the runtime
@@ -174,6 +176,8 @@ test("his first words register the main session and start its session holding it
 });
 
 test("his next words go to the same session without its brief, with his screen's refs, keeping the session when only its profile copy is stale, nothing stopped; the clock never wakes it", async () => {
+  // Everything connected: nothing is said before his own words.
+  using _connected = spyOn(connections, "notConnected").mockReturnValue([]);
   const first = await asked("Hello", (r) =>
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );

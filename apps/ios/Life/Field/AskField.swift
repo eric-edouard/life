@@ -163,6 +163,9 @@ struct AskField: View {
     var pickQuickEdit: (String) -> Void = { _ in /* no draft, no chips */ }
     /// Shared dictation run for Life's stack; nil on chat pages so each chat keeps its own isolated run.
     var dictationRun: FieldDictationRun?
+    /// What a chat's Send stands for while his dictation is written (`Dictating.sendStake`).
+    var sendStake: (@MainActor () -> String?)?
+    var onDictating: ((Bool) -> Void)?
 
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(LifeStore.self) private var life
@@ -247,13 +250,12 @@ struct AskField: View {
                         LiveVoiceBar(
                             speaker: isLiveOpen ? session.speaker : frozenLiveBar.speaker,
                             speaking: isLiveOpen ? session.speaking : .idle,
-                            words: isLiveOpen ? session.words : frozenLiveBar.words,
+                            words: isLiveOpen ? session.shownWords : frozenLiveBar.words,
+                            restingWords: isLiveOpen ? session.restingWords : frozenLiveBar.restingWords,
                             level: isLiveOpen ? session.level : 0,
                             isMuted: isLiveOpen ? session.isMuted : frozenLiveBar.isMuted,
                             isOpen: isLiveOpen,
-                            openSettings: life.liveVoiceInfo.map { info in
-                                { door.openSettings(.plugin(info.id), zoom: .system) }
-                            },
+                            openSettings: { door.openSettings(.liveVoice, zoom: .system) },
                             toggleMute: { session.toggleMute() },
                             end: { session.end() }
                         )
@@ -324,7 +326,7 @@ struct AskField: View {
                     keepThreadWarmWhileComposing()
                 },
                 startsTalking: startsTalking,
-                heldRun: dictationRun,
+                heldRun: dictationRun, sendStake: sendStake, onDictating: onDictating,
                 hasAttachments: !attachments.isEmpty && isAttaching,
                 isUnderBar: draftEdit != nil || messageTarget != nil
             )
@@ -362,12 +364,16 @@ struct AskField: View {
     private struct FrozenLiveBar: Equatable {
         var speaker: LiveVoiceSession.Speaker = .idle
         var words: String = ""
+        var restingWords: String = ""
         var isMuted: Bool = false
     }
 
     private var liveVoiceSnapshot: FrozenLiveBar? {
         guard let session = liveVoiceSession, session.isOpen else { return nil }
-        return FrozenLiveBar(speaker: session.speaker, words: session.words, isMuted: session.isMuted)
+        return FrozenLiveBar(
+            speaker: session.speaker, words: session.shownWords, restingWords: session.restingWords,
+            isMuted: session.isMuted
+        )
     }
 
     private func bindLiveVoiceRestore() {

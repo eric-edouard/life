@@ -93,6 +93,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
                 if let recipient, !recipient.isEmpty { return "Sent to \(recipient)" }
                 return "Sent"
             }
+            if let line = ask.ownMessageLine { return line }
             if let withdrawn = closed.withdrawn {
                 if let why = withdrawn.why?.trimmingCharacters(in: .whitespacesAndNewlines), !why.isEmpty {
                     return why
@@ -125,6 +126,7 @@ public enum ThreadRequestPresentation: Equatable, Sendable {
         switch ask.state {
         case .settled: return "Done"
         case .later: return "Later"
+        case .scheduled: return ask.requestForOwner?.scheduledFor.map { ScheduleWords.goes($0, now: .now) }
         case .underWay: return "Under way"
         case .waitingOnSomeone: return "Waiting on reply"
         case .outdated: return "No longer needed"

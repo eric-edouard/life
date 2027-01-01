@@ -1,56 +1,55 @@
 {
-  "codeSha256": "b4ed4f11c17d0c10c907257419dd0ea52ab2566ed9785a933511f2f68870362f",
-  "engine": "openrouter",
+  "codeSha256": "a0641fde9b7e845d60f8887e9a226cf2b2b66c84c26b4db695dafff4908b4fd5",
+  "engine": "claude",
   "file": "main-session-steer.v4.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "main-session-steer-lookup-and-change",
       "inputSha256": "f73296fce50b0bc92cc866238ced965de2a30182543853e334117bbe250bb9f6",
-      "outputSha256": "09c8454a3fa1f12d4f7acae22a08ce3dbdd9bc3ba0dbc82a19cb0bd609560256",
+      "outputSha256": "1a2f1c5ed333286b37d404f432387d150f400caf0790fcce634fa1c7e4c19025",
       "passed": true,
-      "systemSha256": "56fd13b6869c1593fdbb50c21dd0c535e85b02028c6d09ee5add7046ed5e072e"
+      "systemSha256": "b7da921089aa96cd78874ff9937d811efa633b38330bdac30aff77ea2d4cfbe1"
     },
     {
       "id": "main-session-steer-independent",
       "inputSha256": "5a5dad0f14b2066ee8214577da192291bfc635a15663c690990bf35b65660d8f",
       "outputSha256": "cfc988c0da57825a4df3d17c78f0c4e25e780877c28c56ae38bc24784bf68e0b",
       "passed": true,
-      "systemSha256": "2874f94205b73eef3545509bb2e5221cd49c4a37198b855a761011532bb94365"
+      "systemSha256": "517d377b6fd9fc78dab96e9b90c02b3cf38fa06cd0d973d8665952c61c756bc6"
     },
     {
       "id": "main-session-steer-targeted-stop",
       "inputSha256": "6275d30da5fafb675d0125ab5b8e15c0cd92d616b2cd332fb97b453d11a10813",
       "outputSha256": "1ed6b50d00ff2e12ff2db3e31bdbd62c394f438a5e3c88bccd1d66ccec327461",
       "passed": true,
-      "systemSha256": "706fb572cde1525ee4c360b39e4a2e6918c1742129bad634581b16e93e414cca"
+      "systemSha256": "3109af2dac233660e2a34b3dd33c3a8b120024aa14b264e78bff63a006467eca"
     },
     {
       "id": "main-session-steer-replacement",
       "inputSha256": "9c54c4b3fbe2d8c1b9f42a5e85cb4f658fe50005072eff588dbc6af979ba02c9",
       "outputSha256": "adf204a0a15f35c0f0aaa05b7c5e88eb220b1640c65b16ac1b52822415506661",
       "passed": true,
-      "systemSha256": "bbb8af06a40777f81ded94510b640c81f116353bc30e8adb670f7b2bb47c3ba2"
+      "systemSha256": "687c04a180c20d7068e07eb9cfd6f5549aee438b724c1ab0818377dae6b5bffd"
     },
     {
       "id": "main-session-steer-slots-compose",
       "inputSha256": "88b103808310820603210b1dd141f2f328c27aed595ff5fc875e713ef4b8c0b2",
       "outputSha256": "518fb45f1ed4eaf1defcec672794c9046e69bb34a6553110ed71d2136a50c6a2",
       "passed": true,
-      "systemSha256": "d1869453624ce6646d0d5c3bc0c3a197fc8a4fee96dc567f40d782d77da13985"
+      "systemSha256": "e891cfd02df7f1e9c153c43d40fb598b472fa768eeb8c78bfff4afd7fe6be1e6"
     },
     {
       "id": "main-session-steer-standing-contract-kept",
       "inputSha256": "8a3ca600bd3f383fcb9993d0926f987fcdee8e28be96834ba52fbb335abd8e53",
       "outputSha256": "6aa20dbb7cca2fd7066272edee576bff66ed44ce94b6586c8f1e2815ca4add8e",
       "passed": true,
-      "systemSha256": "98a3bb3dd938e848a64ac2efa5a4036a3a53bf7d9ed2e9944c0b56889c6e4731"
+      "systemSha256": "db0977244dc96ff9f0fea86d3099cdc44a398823268c496914ab825edbe03b8a"
     }
   ],
   "outputs": "prompts/rechecks/main-session-steer.calls.json",
-  "outputsSha256": "2fc269d2a35cf141d75e71a46e50ae64f675a8bb86b530e293b12a2ff1f34e5e",
+  "outputsSha256": "7b7b027453a205fcb70c49231619e34c275932a3b8d0737b150865453ce4c815",
   "promptSha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667",
-  "realCalls": 6,
-  "routes": ["openrouter:pareto-inference/fp8"]
+  "realCalls": 6
 }

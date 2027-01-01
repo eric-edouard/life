@@ -36,7 +36,7 @@ private let kLocalQuickStopFillByte: UInt8 = 7
     try await until { run.phase == .listening }
     run.pause()
     try await until { run.phase == .rest }
-    #expect(run.problem == .notWrittenRetry(failedAudio))
+    #expect(run.problem == .nothingHeard(failedAudio))
     #expect(store.latestPending(forTarget: "composer")?.id == entry.id)
 
     // Suspend (navigation / routing change) never deletes the recovery file.
@@ -211,6 +211,6 @@ private let kLocalQuickStopFillByte: UInt8 = 7
     retried.restorePendingRecovery(id: retryStarted.recording.id, pcm: shortAudio)
     retried.fix { /* no-op */  }
     try await until { retried.phase == .rest }
-    #expect(retried.problem == .notWrittenRetry(shortAudio))
+    #expect(retried.problem == .nothingHeard(shortAudio))
     #expect(store.latestPending(forTarget: "composer")?.id == retryStarted.recording.id)
 }

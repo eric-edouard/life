@@ -222,14 +222,15 @@ function networkMarksOf(
 
 /**
  * Read through of each room given (`MessagingReads.readThrough`): `archive` the network's archive, open. His read point
- * and theirs (1:1 only) are the newest message at or before the event each read receipt names.
+ * and theirs (1:1 only) are the newest message, under any of the chat's keys, at or before the event each receipt names.
  */
 export function readBridgedThrough(
   bridge: SourceEvent["source"],
   archive: Database,
   synapse: string,
   chats: string[],
-  bridges = BRIDGES
+  bridges = BRIDGES,
+  keysOf = (chat: string): readonly string[] => [chat]
 ) {
   const through = new Map<string, ReadThrough>(
     chats.map((chat) => [
@@ -259,21 +260,21 @@ export function readBridgedThrough(
         "select origin_server_ts as ts from events where event_id = ?"
       );
       const newest = archive.query<
-        { at: string; id: number },
+        { at: string; chat: string; id: number },
         [string, string, number]
       >(
-        `select id, at from messages where chat = ?1 and at <= ?2 and (?3 = 0 or fromMe = 1)
+        `select id, at, chat from messages where chat = ?1 and at <= ?2 and (?3 = 0 or fromMe = 1)
         order by at desc, id desc limit 1`
       );
       // The newest message (his alone with `isHisOnly`) at or before an event of the room.
       const newestTo = (chat: string, event: string, isHisOnly: boolean) => {
         const ts = tsOf.get(event)?.ts;
-        const row =
-          ts === undefined
-            ? undefined
-            : newest.get(chat, new Date(ts).toISOString(), isHisOnly ? 1 : 0);
+        const to = ts === undefined ? "" : new Date(ts).toISOString();
+        const [row] = keysOf(chat)
+          .flatMap((key) => newest.get(key, to, isHisOnly ? 1 : 0) ?? [])
+          .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at));
         return (
-          row && { at: row.at, id: archivedMessageId(bridge, chat, row.id) }
+          row && { at: row.at, id: archivedMessageId(bridge, row.chat, row.id) }
         );
       };
       const receipts = has("receipts_linearized")

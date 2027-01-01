@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.search.GlobalSearch
 import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.thread.AskedFrom
 
 /** One line of All settings and of a search: a setting, or a page no setting leads to. */
 data class SettingsFind(
@@ -37,6 +38,7 @@ data class SettingsFind(
             page("Recordings on this phone", SettingsArea.Phone, SettingsPath.Phone(PhonePage.PhoneBackup), "Backup", "Phone backup"),
             page("Voice recognition", SettingsArea.Pendant, SettingsPath.VoiceRecognition, "Your voice", "Hey Life"),
             page("Recording privacy", SettingsArea.Pendant, SettingsPath.RecordingPrivacy, "Whose voices are kept", "What is kept", "My conversations", "Words only"),
+            page("Live voice", SettingsArea.Pendant, SettingsPath.LiveVoice, "ChatGPT", "Gemini", "Talk out loud", "Conversation"),
             page("Practice “Hey Life”", SettingsArea.Pendant, SettingsPath.OwnerVoice, "Instant feedback", "Voice setup"),
             page("Pair with your computer", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Pair), "Pairing code"),
             page("Computer sleep", SettingsArea.Computer, SettingsPath.ComputerSleep, "Sleep", "Stay awake"),
@@ -47,8 +49,9 @@ data class SettingsFind(
             page("Chat filters", SettingsArea.Phone, SettingsPath.ChatFilters, "Keep out of my list"),
             page("Updates", SettingsArea.Computer, SettingsPath.Updates, "Computer updates", "Phone updates", "Version"),
             page("Codes and passwords", SettingsArea.Security, SettingsPath.Codes, "Gate", "Door", "Wi-Fi", "Recovery phrase"),
-            page("Saved logins", SettingsArea.Security, SettingsPath.Vault, "Vault", "1Password", "Logins", "Passwords"),
+            page("Your Vault", SettingsArea.Security, SettingsPath.Vault, "Saved logins", "1Password", "Logins", "Passwords", "Payment cards", "Credit card"),
             page("About you", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.AboutYou), "Profile", "Goals", "Languages", "You"),
+            page("Google accounts", SettingsArea.Privacy, SettingsPath.GoogleAccounts, "Gmail", "Add an account", "Sign in", "Remove an account"),
             page("Connected Lives", SettingsArea.Privacy, SettingsPath.Privacy(PrivacyPage.ConnectedLives), "Connect with someone", "Invite someone", "Answer directly", "Ask me first"),
             page("Connected apps", SettingsArea.Security, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Paired apps", "Connect an app", "Pairing code"),
             page("Security", SettingsArea.Security, SettingsPath.Area(SettingsArea.Security), "Hey Life", "Voice", "Face ID", "Unlock", "Logins"),
@@ -93,7 +96,15 @@ data class SettingsAsk(
     val lead: String? = null,
     /** Typing also finds settings, by any of their names. */
     val findsSettings: Boolean = true,
+    /** Whose sound his words are about. */
+    val soundPlace: SoundPlace? = null,
 ) {
+    val askedFrom: AskedFrom
+        get() = AskedFrom(
+            open = screen, tab = "settings", title = soundPlace?.let { "The sound of notifications: ${it.name}" },
+            visible = soundPlace?.outsideRef?.let(::listOf),
+        )
+
     companion object {
         const val PROMPT = "Ask for any change"
 
@@ -106,6 +117,15 @@ data class SettingsAsk(
             "settings/interruptions",
             listOf("Quiet at dinner", "Quiet until I’m back from my run, unless it’s about the wedding", "When I say goblin, no notifications about Robin until I say castle"),
             title = "Add exception", prompt = "When should Life act differently?", lead = "Say it in your own words.", findsSettings = false,
+        )
+
+        /** A sound to find or make; `place`: whose, when he asks from its own page. */
+        fun sound(place: SoundPlace? = null) = SettingsAsk(
+            "settings/sounds",
+            if (place == null) listOf("Make my family’s messages sound like a marimba", "A cat meow for WhatsApp", "A soft bell for reminders")
+            else listOf("A cat meow", "Two soft knocks on wood", "Like a drop of water, but lower"),
+            title = "New sound", prompt = "What should it sound like?", lead = "Life can find a sound or make one.", findsSettings = false,
+            soundPlace = place,
         )
 
         /** Life drafts the report as a card he sends himself: nothing goes from here. */

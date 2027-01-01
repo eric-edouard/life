@@ -78,6 +78,11 @@ export const CATALOG: Record<string, Entry> = {
     subgroup: "Briefs",
     when: "Every registered worker session, including forwarded quotes and host access on full turns, after its own brief (`contractOf`, `rulesOf`, `agent-service/assignments/agent-packet.ts`).",
   },
+  "approvals-preference": {
+    frame: "voice",
+    subgroup: "Briefs",
+    when: "Every full-power turn of the main session or a worker on the owner's own Life, until the owner's own Approvals wording replaces it (`approvalsDefault`, `readInForce`).",
+  },
   "answer-first": {
     frame: "brief",
     subgroup: "Briefs",
@@ -454,7 +459,7 @@ export const CATALOG: Record<string, Entry> = {
   "draft-ask": {
     frame: "brief",
     subgroup: "Briefs",
-    when: "Added to his ask's message when a chat page asked for a draft (`draftAskLineOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about.",
+    when: "Added to his ask's message when a chat page asked for a draft (`draftAskLinesOf`, `agent-service/main-session/main-session-prompt.ts`): the sparkle, a suggestion he picked, or his own words on what it should be about.",
   },
   "setup-interview": {
     frame: "brief",

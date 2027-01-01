@@ -29,6 +29,8 @@ struct DraftAnswerBar: View {
     /// Send names who it goes to: Life only guesses it, or nothing else on the page says it.
     var isMessageEdit = false
     var namesRecipient = false
+    /// When Send would have it go; nil: at once.
+    var sendAt: Date?
     /// Life did not take his last change or discard: why, the draft standing as it was.
     var notice: String?
     /// Why Send can't go now; nil: it can. Every other answer works all the same.
@@ -40,6 +42,8 @@ struct DraftAnswerBar: View {
     var whyNotOption: (RequestForOwner.Option) -> String? = { _ in nil }
     let now: Date
     let pick: (RequestForOwner.Option) -> Void
+    /// His Cancel of a scheduled message.
+    var unschedule: () -> Void = { /* nothing is scheduled */  }
     var later: () -> Void = { /* no Later in a chat */  }
     /// His hand edit; nil where the draft has no words to edit.
     var edit: (() -> Void)?
@@ -62,10 +66,36 @@ struct DraftAnswerBar: View {
     var isEditing = false
     /// The pencil or the sparkle, while the field does what it says: filled.
     var open: DraftBarState.Control?
-    /// He writes a message of his own, which takes this draft's place: the row says so where its answers stood.
-    var isFaded = false
+    /// A message of his own takes this draft's place: the row says so where its answers stood.
+    var aside: Aside?
+    /// Every message of it shows: the row only keeps its room. Hidden here, not from outside, which would draw a new bar
+    /// that no longer knows what stood in it.
+    var isRested = false
 
-    static let removedByYours = "Sending yours removes this draft"
+    /// What stood when he tapped Send: it keeps its room while that answer runs and once it landed.
+    @State private var stood: Stood?
+    private struct Stood: Equatable {
+        var state: DraftBarState
+        var blockedBy: BlockedBy?
+        var line: Line?
+    }
+    private struct Line: Equatable {
+        let words: String
+        let isTrouble: Bool
+    }
+
+    /// Its time came while it was on screen: Send means now.
+    @State private var isPast = false
+    /// He just scheduled it: Send ticks in its place for a moment, then gives way to Cancel and Send now.
+    @State private var isTicking = false
+    private static let tick: Duration = .seconds(1)
+
+    enum Aside: String {
+        /// He writes it.
+        case removedByYours = "Sending yours removes this draft"
+        /// It is on its way, or went.
+        case replaced = "Your message takes its place"
+    }
 
     struct BlockedBy: Equatable {
         let by: String
@@ -80,22 +110,58 @@ struct DraftAnswerBar: View {
 
     var body: some View {
         answersView
-            .heldOutOfSight(isFaded)
+            .heldOutOfSight(aside != nil || isRested)
             .overlay(alignment: .topTrailing) {
-                if isFaded {
-                    Text(Self.removedByYours).font(.line).foregroundStyle(Palette.muted)
+                if let aside {
+                    Text(aside.rawValue).font(.line).foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                         .frame(minHeight: Metrics.tapTarget - 2 * DraftPill.margin)
                         .accessibilityIdentifier(AID.draftFaded(ref))
                         .appears(Motion.fade)
                 }
             }
-            .motion(Motion.standard, value: isFaded)
+            .motion(Motion.standard, value: aside)
+            .task(id: goesAt) { await watchItsTime() }
+            .onChange(of: state) { old, new in
+                guard old == .sending, case .scheduled(let at, _, _) = new else {
+                    isTicking = false
+                    return
+                }
+                isTicking = true
+                Haptics.play(.success)
+                UIAccessibility.post(notification: .announcement, argument: ScheduleWords.goes(at, now: now))
+            }
+            .task(id: isTicking) { await endTick() }
+            .onChange(of: isHeld ? nil : Stood(state: state, blockedBy: blockedBy, line: line), initial: true) {
+                _, now in
+                if let now { stood = now }
+            }
+    }
+
+    private func watchItsTime() async {
+        isPast = goesAt.map { $0 <= now } ?? false
+        guard let goesAt, !isPast else { return }
+        do { try await Task.sleep(for: .seconds(goesAt.timeIntervalSince(now))) } catch { return }
+        isPast = true
+    }
+
+    private func endTick() async {
+        guard isTicking else { return }
+        do { try await Task.sleep(for: Self.tick) } catch { return }
+        isTicking = false
     }
 
     private var answersView: some View {
         VStack(alignment: .trailing, spacing: Metrics.Spacing.s) {
-            if let blockedBy, showsBlock {
+            if let when {
+                Text(when).font(.line).foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                    .contentTransition(.opacity)
+                    .accessibilityIdentifier(AID.draftWhen(ref))
+                    .heldOutOfSight(sendingScheduled != nil)
+                    .appears(Motion.fade)
+            }
+            if let blockedBy = shownBlock, showsBlock {
                 VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
                     Text("\(blockedBy.by) wrote in the meantime").font(.lineStrong).foregroundStyle(Palette.flag)
                     if !blockedBy.text.isEmpty {
@@ -105,6 +171,7 @@ struct DraftAnswerBar: View {
                 .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 .accessibilityIdentifier(AID.askBlocked(ref))
+                .heldOutOfSight(isHeld)
                 .appears(Motion.fade)
             }
             if !row.controls.isEmpty {
@@ -115,7 +182,7 @@ struct DraftAnswerBar: View {
                             rewritingStep.appears(
                                 .asymmetric(insertion: Motion.fade, removal: .opacity.animation(Motion.yields)))
                         }
-                        if isHeld && state == .sending && isStillWorking {
+                        if saysStillWorking {
                             Text("Still working")
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
@@ -124,10 +191,14 @@ struct DraftAnswerBar: View {
                                 .frame(minHeight: Metrics.tapTarget)
                                 .appears(Motion.fade)
                         }
+                        // "Still working" takes the room of the ones out of sight, so Send stays where it is.
                         ForEach(row.controls, id: \.self) { item in
-                            control(for: item)
-                                .heldOutOfSight(isHeld && item != .send)
-                                .appears(Motion.fade)
+                            if item.isSend || !saysStillWorking {
+                                control(for: item)
+                                    .stands(as: "answer: \(item)")
+                                    .heldOutOfSight(isHeld && !item.isSend)
+                                    .appears(Motion.fade)
+                            }
                         }
                     }
                 }
@@ -136,34 +207,62 @@ struct DraftAnswerBar: View {
             }
             if showsQuietRow {
                 RightFlow(spacing: Metrics.Spacing.l, lineSpacing: Metrics.Spacing.zero) { quietRow }
-                    .heldOutOfSight(isHeld)
+                    .heldOutOfSight(isHeld || state == .redrafting)
                     .appears(Motion.fade)
             }
-            if let line {
+            if let line = isHeld ? stood?.line : line {
                 Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
                     .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier(AID.askFailure(ref))
+                    .heldOutOfSight(isHeld)
                     .appears(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
         .motion(Motion.standard, value: state)
         .motion(Motion.standard, value: isStillWorking)
+        .motion(Motion.standard, value: isTicking)
+        .motion(Motion.standard, value: isPast)
         .motion(Motion.standard, value: line?.words)
         .motion(Motion.standard, value: blockedBy)
     }
 
     /// The rows keep their place while sending or confirmed, on every page, so nothing around the draft moves or resizes.
-    private var isHeld: Bool { state == .sending || state == .done }
+    private var isHeld: Bool { state == .sending || state == .done || isTicking }
+    private var saysStillWorking: Bool { state == .sending && isStillWorking }
+    private var shownBlock: BlockedBy? { isHeld ? stood?.blockedBy : blockedBy }
     /// While he still has the choice.
     private var showsBlock: Bool {
-        switch state {
+        switch row {
         case .open, .notSent, .busy: true
-        case .writing, .suggesting, .redrafting, .partlySent, .later, .sending, .done, .mayHaveGone: false
+        case .writing, .suggesting, .redrafting, .partlySent, .later, .sending, .done, .mayHaveGone, .scheduled:
+            false
+        }
+    }
+    private var goesAt: Date? { if case .scheduled(let at, _, _) = state { at } else { sendAt } }
+    /// His Send now of a scheduled one, on its way or gone: when it was to go, whose line keeps its room.
+    private var sendingScheduled: Date? {
+        if case .scheduled = state { return nil }
+        guard isHeld, case .scheduled(let at, _, _)? = stood?.state else { return nil }
+        return at
+    }
+    /// When it goes: the day before he approves it (the button says the time), the whole of it after.
+    private var when: String? {
+        let scheduled: Date? = if case .scheduled(let at, _, _) = state { at } else { sendingScheduled }
+        if let at = scheduled {
+            return isPast ? ScheduleWords.isDue : ScheduleWords.goes(at, now: now)
+        }
+        return switch row {
+        case .open, .busy: isPast ? nil : sendAt.map { ScheduleWords.dayBefore($0, now: now) }
+        default: nil
         }
     }
     /// The state whose buttons are laid out.
-    private var row: DraftBarState { isHeld ? .open(failure: nil) : state }
+    private var row: DraftBarState {
+        guard isHeld else { return state }
+        guard case .notSent? = stood?.state else { return .open(failure: nil) }
+        return stood?.state ?? .open(failure: nil)
+    }
 
     /// Life's step, one cross-fading into the next, in the row that is already there: nothing moves.
     private var rewritingStep: some View {
@@ -179,21 +278,22 @@ struct DraftAnswerBar: View {
 
     // MARK: The one line
 
-    private var line: (words: String, isTrouble: Bool)? {
+    private var line: Line? {
         switch state {
-        case .notSent(let why): (words: why, isTrouble: true)
-        case .partlySent(let why, _): (words: why, isTrouble: true)
-        case .open(let failure?): (words: failure, isTrouble: true)
+        case .notSent(let why): Line(words: why, isTrouble: true)
+        case .partlySent(let why, _): Line(words: why, isTrouble: true)
+        case .open(let failure?): Line(words: failure, isTrouble: true)
         case .mayHaveGone:
             confirmed > 0
-                ? (
+                ? Line(
                     words:
                         "Message \(confirmed + 1) may have gone. Check \(NetworkName.app(destination.network ?? "Mail")).",
                     isTrouble: true
                 )
-                : (words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
-        case .later(let until?): (words: LaterWords.backLine(until, now: now), isTrouble: false)
-        case .open(nil), .busy: (notice ?? whyNotSend).map { (words: $0, isTrouble: notice != nil) }
+                : Line(words: PhoneCopy.mayHaveGoneLine(destination.network ?? "Mail"), isTrouble: true)
+        case .later(let until?): Line(words: LaterWords.backLine(until, now: now), isTrouble: false)
+        case .scheduled(_, _, let failure): failure.map { Line(words: $0, isTrouble: true) }
+        case .open(nil), .busy: (notice ?? whyNotSend).map { Line(words: $0, isTrouble: notice != nil) }
         case .writing, .suggesting, .redrafting, .later(nil), .sending, .done: nil
         }
     }
@@ -224,7 +324,7 @@ struct DraftAnswerBar: View {
                     .accessibilityIdentifier(AID.draftEdit(ref))
             }
         case .change:
-            if blockedBy != nil, change != nil {
+            if shownBlock != nil, change != nil {
                 Button("Update draft", action: updateDraft).buttonStyle(DraftPill()).disabled(isBusy || !canChange)
                     .accessibilityIdentifier(AID.draftUpdate(ref))
             } else if let change {
@@ -235,12 +335,24 @@ struct DraftAnswerBar: View {
             }
         case .send:
             send(
-                blockedBy != nil
+                shownBlock != nil
                     ? "Send anyway"
                     : isMessageEdit
                         ? (namesRecipient ? "Approve edit · \(destination.name)" : "Approve edit")
-                        : (namesRecipient ? destination.sendLabel : "Send"))
+                        : scheduled(namesRecipient ? destination.sendLabel : "Send"))
         case .tryAgain: send(PhoneCopy.tryAgain)
+        case .unschedule:
+            Button("Cancel", action: unschedule).buttonStyle(DraftPill(isBusy: isCancelling))
+                .disabled(isCancelling || !canEdit)
+                .accessibilityLabel("Cancel the scheduled message")
+                .accessibilityIdentifier(AID.askAnswer(ref, AnswerRequest.unscheduleTap))
+        case .sendNow:
+            if let option = answers.send {
+                Button("Send now") { pick(option) }.buttonStyle(DraftPill())
+                    .disabled(isCancelling || whyNotSend != nil || isEditing)
+                    .accessibilityIdentifier(AID.askAnswer(ref, option.id))
+                    .accessibilityHint(destination.sentTo)
+            }
         case .check:
             if let check {
                 Button("Check in \(NetworkName.app(destination.network ?? "Mail"))", action: check)
@@ -248,6 +360,11 @@ struct DraftAnswerBar: View {
                     .accessibilityIdentifier(AID.askAnswer(ref, "check"))
             }
         }
+    }
+
+    private var isCancelling: Bool { if case .scheduled(_, true, _) = state { true } else { false } }
+    private func scheduled(_ label: String) -> String {
+        goesAt.flatMap { isPast ? nil : ScheduleWords.send(label, at: $0) } ?? label
     }
 
     private func mark(
@@ -262,8 +379,8 @@ struct DraftAnswerBar: View {
         if let option = answers.send {
             let optionWhy = whyNotOption(option)
             let isSendingHere = isHeld && state == .sending
-            let isDoneHere = isHeld && state == .done && isSent
-            Button(label) { pick(option) }
+            let isDoneHere = isTicking || (isHeld && state == .done && isSent)
+            Button(label) { if !isHeld { pick(option) } }
                 .buttonStyle(DraftPill(filled: look, isBusy: isSendingHere, isDone: isDoneHere))
                 .disabled(
                     !isSendingHere && !isDoneHere
@@ -280,8 +397,8 @@ struct DraftAnswerBar: View {
         guard context == .card || context == .matter else { return false }
         guard !isRemainder else { return false }
         return switch row {
-        case .open, .notSent, .busy: answers.hasLater || answers.closes != nil || !more.isEmpty
-        case .writing, .suggesting, .redrafting, .later, .sending, .done, .mayHaveGone, .partlySent: false
+        case .open, .notSent, .busy, .redrafting: answers.hasLater || answers.closes != nil || !more.isEmpty
+        case .writing, .suggesting, .later, .sending, .done, .mayHaveGone, .partlySent, .scheduled: false
         }
     }
 

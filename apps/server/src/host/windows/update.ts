@@ -8,7 +8,12 @@ import { isWindowsRenameBusy } from "../../core/files";
 import { sha256Of } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isUpdateChecksAllowed } from "../health/update-checks-policy";
+import { exec } from "../../core/proc";
+import { powershellCommandOf } from "../../core/windows-powershell";
+import {
+  isUpdateChecksAllowed,
+  isUpdateDownloadsAllowed,
+} from "../health/update-checks-policy";
 import {
   clearLastFailureOnSuccess,
   markFailureCleared,
@@ -19,6 +24,7 @@ import type { FeedAsset } from "./feed-asset";
 import type { TrayUpdate } from "./tray";
 import {
   armRecovery,
+  isServingUpdate,
   markRefused,
   mayOffer,
   outcome,
@@ -30,6 +36,7 @@ import {
 /** Closed host busy reasons published while waiting to install an accepted update. */
 export type HostUpdateBusyReason =
   | "import"
+  | "liveVoice"
   | "nightly"
   | "ownerStep"
   | "recoveryKey"
@@ -41,6 +48,7 @@ export type HostUpdateFailureReason =
   | "disk_space"
   | "download"
   | "permission"
+  | "signature"
   | "unknown";
 
 // Velopack's updates, without its SDK: the installed app reads the release's feed (`releases.win.json`), offers any
@@ -274,10 +282,16 @@ async function renameOnceFree(from: string, to: string) {
   }
 }
 
+/** Whether `file` is the package the feed names, by its size and sha256. */
+const isPackageOf = async (asset: FeedAsset, file: string) =>
+  statSync(file, { throwIfNoEntry: false })?.size === asset.Size &&
+  (await sha256Of(file)) === asset.SHA256.toLowerCase();
+
 /**
  * `asset`'s package into `packages` (Velopack's own folder), copied from the feed's folder or downloaded beside it. It
  * takes its own name only once its sha256 and size are checked: a file that is not the one the feed names is removed and
- * refused, never installed. One at a time (`updateLoopOf`): they share the partial file.
+ * refused, never installed. One that is there already (`updateDownloads`) is checked again and not downloaded twice. One
+ * at a time (`updateLoopOf`): they share the partial file.
  */
 export async function downloadUpdate(
   asset: FeedAsset,
@@ -292,6 +306,9 @@ export async function downloadUpdate(
   const file = join(packages, asset.FileName);
   const partial = join(packages, PARTIAL_FILE);
   const from = inFeed(source, asset.FileName);
+  if (await isPackageOf(asset, file)) {
+    return file;
+  }
   await mkdir(packages, { recursive: true });
   // One a crash left.
   await rm(partial, { force: true });
@@ -373,13 +390,16 @@ export const UPDATE_VERIFY_ERROR =
 export const UPDATE_DOWNLOAD_ERROR =
   "Couldn't download the update. Try again later.";
 
-const updateErrorMessageOf = (error: unknown): string => {
+/** The package isn't the one the feed names. */
+const isUnverified = (error: unknown): boolean => {
   const text = error instanceof Error ? error.message : String(error);
-  return text.includes("is not the file the feed names") ||
+  return (
+    text.includes("is not the file the feed names") ||
     text.includes("unsafe package file name")
-    ? UPDATE_VERIFY_ERROR
-    : UPDATE_DOWNLOAD_ERROR;
+  );
 };
+const updateErrorMessageOf = (error: unknown): string =>
+  isUnverified(error) ? UPDATE_VERIFY_ERROR : UPDATE_DOWNLOAD_ERROR;
 
 const updateFailureReasonOf = (error: unknown): HostUpdateFailureReason => {
   const code =
@@ -405,7 +425,7 @@ const updateFailureReasonOf = (error: unknown): HostUpdateFailureReason => {
   ) {
     return "permission";
   }
-  return "download";
+  return isUnverified(error) ? "signature" : "download";
 };
 
 /** What the update loop does to this PC: a test gives its own, so a tick installs nothing and reaches no feed. */
@@ -420,6 +440,7 @@ export interface UpdateMachine {
     enabled: () => boolean;
     eligible: typeof mayOffer;
     result: typeof outcome;
+    isServing?: typeof isServingUpdate;
     publish: typeof publishWindows;
     take: typeof readHostUpdateDecision;
     takeCancel?: typeof readHostUpdateCancel;
@@ -434,6 +455,12 @@ export interface UpdateMachine {
    * never while another runs. `cancelled` ends it.
    */
   download: (asset: FeedAsset, cancelled: AbortSignal) => Promise<string>;
+  /** His `updateDownloads` switch, whether this network is free to use now, and how a package he won't install goes. */
+  ahead?: {
+    enabled: () => boolean;
+    isFreeNetwork: () => Promise<boolean>;
+    remove: (file: string) => Promise<void>;
+  };
   /**
    * The hand-off of `file` to `Update.exe`, run by Quit once every child has stopped; none where Velopack did not install
    * Life, so the package is kept.
@@ -474,6 +501,17 @@ const downloadAcceptedUpdate = async (
   return await downloadUpdate(asset, source, join(root, "packages"), cancelled);
 };
 
+/** Whether Windows treats the network as unlimited: a phone's hotspot, a data plan or no answer waits. */
+const isFreeNetwork = async () =>
+  (
+    await exec(
+      powershellCommandOf(
+        "[Windows.Networking.Connectivity.NetworkInformation,Windows.Networking.Connectivity,ContentType=WindowsRuntime]::GetInternetConnectionProfile().GetConnectionCost().NetworkCostType"
+      ),
+      { timeout: 20 * SECOND }
+    )
+  ).stdout.trim() === "Unrestricted";
+
 /** `downloadAcceptedUpdate`'s package handed to `Update.exe`, where Velopack installed Life, the supervisor still there for it to wait on. */
 const handoffToVelopack = (file: string) => {
   const root = velopackRoot();
@@ -487,6 +525,9 @@ const handoffToVelopack = (file: string) => {
 
 /** How often the supervisor looks for a Velopack update: six hours. */
 export const UPDATE_MINUTES = (6 * HOUR) / MIN;
+
+/** How long a download ahead that failed, or met a limited network, rests before the next try. */
+export const AHEAD_REST_MS = HOUR;
 
 interface ActiveOffer {
   asset: FeedAsset;
@@ -536,6 +577,7 @@ export function updateLoopOf(
       enabled: () => isUpdateChecksAllowed(),
       eligible: mayOffer,
       result: outcome,
+      isServing: isServingUpdate,
       publish: publishWindows,
       take: readHostUpdateDecision,
       takeCancel: readHostUpdateCancel,
@@ -546,6 +588,11 @@ export function updateLoopOf(
       markFailureCleared,
     },
     download: downloadAcceptedUpdate,
+    ahead: {
+      enabled: isUpdateDownloadsAllowed,
+      isFreeNetwork,
+      remove: async (file) => await rm(file, { force: true }),
+    },
     handoffOf: handoffToVelopack,
   }
 ) {
@@ -554,6 +601,11 @@ export function updateLoopOf(
   let checking: Promise<void> | undefined;
   let downloading: Promise<void> | undefined;
   let cancelDownload: AbortController | undefined;
+  /** The package downloaded before he chose, or on its way (no `file` yet). */
+  let ahead:
+    | { asset: FeedAsset; cancel: AbortController; file?: string }
+    | undefined;
+  let aheadRestsUntil = 0;
   let minutes = 0;
   let lastCheckedAt: number | undefined;
   const skippedVersions = new Set<string>();
@@ -581,8 +633,91 @@ export function updateLoopOf(
     result?.phase === "checking" ||
     (result?.phase === "manual" &&
       (result.target === undefined || !isNewerVersion(version, result.target)));
+  const isAheadOf = (asset: FeedAsset) =>
+    ahead?.asset.SHA256 === asset.SHA256 &&
+    ahead.asset.FileName === asset.FileName;
+  const dropAhead = () => {
+    const dropped = ahead;
+    ahead = undefined;
+    aheadRestsUntil = 0;
+    dropped?.cancel.abort();
+    if (dropped?.file !== undefined) {
+      machine.ahead
+        ?.remove(dropped.file)
+        .catch((error: unknown) => onError?.(error));
+    }
+  };
+  /** Gets the package on offer ready while his switch is on. It never installs: only `accept` leads there. */
+  const downloadAhead = () => {
+    if (!machine.ahead || isBusyOffer()) {
+      return;
+    }
+    if (
+      !machine.ahead.enabled() ||
+      (ahead && offer && !isAheadOf(offer.asset))
+    ) {
+      dropAhead();
+    }
+    if (
+      offer?.state !== "available" ||
+      ahead ||
+      downloading ||
+      realTime() < aheadRestsUntil ||
+      !machine.ahead.enabled()
+    ) {
+      return;
+    }
+    const { enabled: isAheadOn, isFreeNetwork: isFree } = machine.ahead;
+    const { asset } = offer;
+    const cancel = new AbortController();
+    const mine = { asset, cancel };
+    ahead = mine;
+    const isStillWanted = () => ahead === mine;
+    const mayStillStart = () =>
+      !downloading && offer?.state === "available" && isAheadOn();
+    void (async () => {
+      let run: Promise<void> | undefined;
+      try {
+        const isAllowed = await isFree();
+        if (!isStillWanted()) {
+          return;
+        }
+        // Windows takes a while to say, and an accept never waits for it: his own download may be running, or done.
+        if (!isAllowed || !mayStillStart()) {
+          ahead = undefined;
+          aheadRestsUntil = isAllowed ? 0 : realTime() + AHEAD_REST_MS;
+          return;
+        }
+        const arriving = machine.download(asset, cancel.signal);
+        // An accept meanwhile waits for this one's end, then finds the file (`downloadUpdate`).
+        run = arriving.then(
+          () => undefined,
+          () => undefined
+        );
+        downloading = run;
+        const file = await arriving;
+        if (isStillWanted()) {
+          ahead = { ...mine, file };
+          aheadRestsUntil = realTime() + AHEAD_REST_MS;
+        }
+      } catch (error) {
+        if (!cancel.signal.aborted) {
+          log("run.error", { ...errorOf(error), step: "windows-update.ahead" });
+        }
+        if (isStillWanted()) {
+          ahead = undefined;
+          aheadRestsUntil = realTime() + AHEAD_REST_MS;
+        }
+      } finally {
+        if (run && downloading === run) {
+          downloading = undefined;
+        }
+      }
+    })();
+  };
   const withdraw = () => {
     cancelDownload?.abort();
+    dropAhead();
     if (offer) {
       offer = undefined;
       syncActive();
@@ -795,6 +930,9 @@ export function updateLoopOf(
       phase: active.offerId === undefined ? "desktop" : "available",
       offerId: active.offerId,
       deferred: active.deferred,
+      ...(isAheadOf(active.asset) && ahead?.file !== undefined
+        ? { downloaded: true }
+        : {}),
     });
   }
 
@@ -803,8 +941,10 @@ export function updateLoopOf(
       return;
     }
     try {
-      const requested = machine.takeCheck?.() === true;
       const rawResult = phone.result();
+      // While the recovery script watches, a check is left unread: it expires on its own.
+      const requested =
+        rawResult?.phase !== "checking" && machine.takeCheck?.() === true;
       if (rawResult?.phase === "updated") {
         if (rawResult.at !== undefined) {
           phone.clearLastFailure?.(undefined, rawResult.at);
@@ -823,6 +963,7 @@ export function updateLoopOf(
           attemptId: rawResult.attemptId,
           ...(rawDataState === undefined ? {} : { dataState: rawDataState }),
           phase: rawResult.phase,
+          ...("reason" in rawResult ? { reason: rawResult.reason } : {}),
           ...(rawResult.target === undefined
             ? {}
             : { target: rawResult.target }),
@@ -854,7 +995,17 @@ export function updateLoopOf(
         if (enabled() && isParked && requested) {
           void look();
         }
-        if (result) {
+        if (result?.phase === "checking" && phone.isServing?.() === true) {
+          // Life works. The script goes on watching and can still put the old version back.
+          phone.publish({
+            ...(result.attemptId === undefined
+              ? {}
+              : { attemptId: result.attemptId }),
+            capabilities: [],
+            phase: "updated",
+            target: result.target,
+          });
+        } else if (result) {
           const { at: _resultAt, ...publicResult } = result;
           phone.publish(publicResult);
         } else {
@@ -877,6 +1028,7 @@ export function updateLoopOf(
         return;
       }
       publishActiveOffer(offer, requested, result);
+      downloadAhead();
     } catch (error) {
       if (offer) {
         offer.offerId = undefined;

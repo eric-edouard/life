@@ -127,6 +127,8 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val ask: String? = null,
     /** The option Life suggests. */
     val recommended: String? = null,
+    /** What its notification plays; null: his choice for its kind. */
+    val sound: String? = null,
     /** He may tick several and send them together with Done; its plain no stays one tap. */
     val multiSelect: Boolean = false,
     val replacedBy: String? = null,
@@ -137,6 +139,10 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val handEditedAt: String? = null,
     val bubblesByOwner: List<Int> = emptyList(),
     val laterUntil: WireInstant? = null,
+    /** When its asker wants it sent: his Send schedules it. Null once past. */
+    val sendAt: WireInstant? = null,
+    /** He approved it: it goes then by itself, unless he cancels. */
+    val scheduledFor: WireInstant? = null,
     /** The newest message that stopped a send of its draft: this version's Send goes after it. Null when none did, or once
      * the words are his own. */
     val blockedBy: BlockedBy? = null,
@@ -489,7 +495,7 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         ) {
             @Serializable(with = Icon.Reader::class)
             enum class Icon(override val wire: String) : WireWord {
-                CHAT("chat"), COMPUTER("computer"), MEMORY("memory"), MICROPHONE("microphone"),
+                CHAT("chat"), COMPUTER("computer"), MEMORY("memory"),
                 MONEY("money"), NETWORK("network"), TOOL("tool"), UNKNOWN("unknown");
 
                 object Reader : WireWordReader<Icon>("PluginCard.Fact.Icon", entries, UNKNOWN)

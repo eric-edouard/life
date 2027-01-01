@@ -53,6 +53,7 @@ const CORE_USED_BY_VOICE = [
   "agent-providers",
   "cached",
   "clock",
+  "cpu-priority",
   "developer-reporting",
   "digest",
   "distance",
@@ -82,6 +83,7 @@ const CORE_USED_BY_VOICE = [
 const CORE_USED_BY_VOICE_SCRIPTS = [
   "cli-env",
   "clock",
+  "cpu-priority",
   "digest",
   "hash",
   "helper-environment",

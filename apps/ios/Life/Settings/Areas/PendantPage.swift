@@ -81,6 +81,7 @@ private struct PendantPageContent: View {
                     .buttonStyle(.pill(.quiet))
                     .accessibilityIdentifier("pendant.noPendant")
                 }
+                LiveVoiceRow()
                 if settings.value == nil { ReadWait(state: settings[""]) }
             }
         }
@@ -137,6 +138,7 @@ private struct PendantPageContent: View {
                     id: AID.settingsRow(SettingsMap.heyLife),
                     zooming: { door.openSettings(.ownerVoice, zoom: .from($0)) }
                 )
+                LiveVoiceRow()
                 AreaSettingLine(key: SettingsMap.pressInstruction)
                 NamedPlaceRow(area: .pendant)
             }

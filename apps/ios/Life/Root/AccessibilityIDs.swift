@@ -108,7 +108,10 @@ enum AID {
     static let liveVoiceEnd = "liveVoice.end"
     static let settingsPlugins = "settings.plugins"
     static func settingsPlugin(_ id: String) -> String { "settings.plugin.\(id)" }
-    static func settingsPluginVoice(_ id: String) -> String { "settings.plugin.voice.\(id)" }
+    static func liveVoiceVoice(_ id: String) -> String { "settings.liveVoice.voice.\(id)" }
+    static func liveVoiceKey(_ provider: String) -> String { "settings.liveVoice.key.\(provider)" }
+    static let liveVoiceKeyField = "settings.liveVoice.key.field"
+    static let liveVoiceKeySave = "settings.liveVoice.key.save"
     static let preferenceResetAll = "settings.preferences.resetAll"
     static let preferenceUndo = "settings.preferences.undo"
 
@@ -131,6 +134,7 @@ enum AID {
     static let computerScreenClipboard = "computerScreen.clipboard"
     static let computerScreenPaste = "computerScreen.paste"
     static let computerScreenRefocus = "computerScreen.refocus"
+    static let computerScreenFillCard = "computerScreen.fillCard"
     static let computerScreenCard = "computerScreen.card"
     static let computerScreenDone = "computerScreen.done"
     static let computerScreenFailure = "computerScreen.failure"
@@ -165,6 +169,7 @@ enum AID {
     static func draftUpdate(_ ref: String) -> String { "draft.update.\(ref)" }
     static func draftChange(_ ref: String) -> String { "draft.change.\(ref)" }
     static func draftFaded(_ ref: String) -> String { "draft.faded.\(ref)" }
+    static func draftWhen(_ ref: String) -> String { "draft.when.\(ref)" }
     static func draftEdit(_ ref: String) -> String { "draft.edit.\(ref)" }
     static func draftExpand(_ ref: String) -> String { "draft.expand.\(ref)" }
     static func askExpand(_ ref: String) -> String { "ask.expand.\(ref)" }

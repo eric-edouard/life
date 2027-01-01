@@ -31,7 +31,7 @@
       alt="MIT license"
     ></a
   >
-  <a href="SECURITY.md#what-leaves-the-mac"
+  <a href="PRIVACYANDSECURITY.md"
     ><img
       src="https://img.shields.io/badge/memory-on%20your%20computer-59636e?style=flat-square&labelColor=1f2328"
       alt="Memory on your computer"
@@ -130,20 +130,19 @@ MCP connector, and it answers from your life too, with the same sources.
 Connect one: [connect your assistant](docs/use/connect.md). Agents that work for you in the background, started and
 woken by Life: [your agents](docs/use/agent.md).
 
-### What stays on your computer
+### Who can read your data?
 
-Life stores your memory on your Mac or Windows PC. Your AI provider can receive private messages, emails,
-notes, photos and PDF pages from chats, and location or health information from sources you connect.
-Cloud transcription can send audio and names to Microsoft through OpenRouter. On iPhone, Life’s push relay
-and Apple can read Live Activity text, including your question and the start of Life’s answer.
+Your memory lives on your Mac or Windows PC. Choose **Set up later** to pair your phone without AI.
+Connecting AI lets your provider process connected sources in the background. Agents start with
+**Full Access**. Switch off **Draft my replies** before choosing AI if you don’t want automatic drafts.
 
-See [what leaves your computer](SECURITY.md#what-leaves-the-mac) for recipients, reporting settings and how to
-turn features off. Agents and plugins with access to your computer can contact other services.
+[Read the two-minute privacy guide](PRIVACYANDSECURITY.md) or
+[check each recipient and how to switch it off](docs/SECURITY.md#what-leaves-the-mac).
 
 To check the code yourself, give your coding agent this prompt in a clone of the repository.
 
 ```text
-Audit this project: will any of my data leak? Is it safe? Read SECURITY.md, then check it against the code: every
+Audit this project: will any of my data leak? Is it safe? Read docs/SECURITY.md, then check it against the code: every
 host the code calls, what each one is sent, and how to turn it off.
 ```
 
@@ -232,7 +231,7 @@ For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [
 - [See your computer from your iPhone](docs/use/computer-screen.md): its screen, your taps and your keyboard.
 - [Unlock your Mac from your iPhone](docs/use/unlock.md): one tap behind Face ID.
 - [Set up voice](docs/use/voice.md): a pendant, your conversations, and "hey Life".
-- [What leaves your computer](SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
+- [What leaves your computer](docs/SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
 - [What comes next](docs/roadmap.md).
 - [All of the docs](docs/README.md), from settings to how the memory is built.
 

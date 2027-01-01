@@ -70,6 +70,7 @@ import {
   scopedChatTargetOf,
 } from "./chat-events";
 import { findTurn, findUnit } from "./find-refs";
+import { MAIL_LIST, mailListPage } from "./mail-list";
 import type { Candidate } from "./open-items";
 import { owed } from "./open-items";
 
@@ -91,6 +92,8 @@ export interface FetchOptions extends Within {
   signal?: AbortSignal;
   /** Show who Life names an unnamed voice, and its guesses: for a person's or an agent's read, never one a model's stored prose is made from. */
   withLifeNames?: boolean;
+  /** Show each chat message's and mail's ref (`msg:…`), for an agent to open it (its files too) or answer it. */
+  withMessageRefs?: boolean;
   /** Wait up to this many seconds for a live recording's in-progress transcript to advance or finish. */
   waitSeconds?: number;
   spokenEvidence?: (
@@ -280,7 +283,7 @@ export async function readFetch(
         open,
         within
       )
-    : await writtenPage(unit, fromTurn, limit, people);
+    : await writtenPage(unit, fromTurn, limit, people, within.withMessageRefs);
   if (read === "hidden") {
     return asData([`(${hiddenRecordWordsOf(id)})`]);
   }
@@ -341,13 +344,21 @@ async function writtenPage(
   unit: Unit | undefined,
   from: number,
   limit: number,
-  people: People
+  people: People,
+  withMessageRefs = false
 ) {
   const all = unit ? ((await unitLines(unit, people))?.lines ?? []) : [];
+  const refOf = (id: string) =>
+    withMessageRefs &&
+    unit !== undefined &&
+    ["chat", "mail"].includes(kindOf(unit.source))
+      ? ` (${messageRefOf(unit.source, id)})`
+      : "";
   return {
-    lines: all
-      .slice(from, from + limit)
-      .map((l) => ({ ...l, speaker: l.speakerName ?? l.speaker })),
+    lines: all.slice(from, from + limit).map((l) => ({
+      ...l,
+      speaker: `${l.speakerName ?? l.speaker}${refOf(l.ref)}`,
+    })),
     total: all.length,
   };
 }
@@ -868,16 +879,21 @@ export async function readChatsPage(
     to?: string;
     who?: string;
   },
-  sources: Partial<Tables["CHATS"]> = tables().CHATS,
+  givenSources?: Partial<Tables["CHATS"]>,
   liveSources: readonly Descriptor[] = enabledSources(),
   budget = Number.POSITIVE_INFINITY
 ) {
   if (!(o.who || o.chat)) {
     return null;
   }
+  const people = await readPeople();
+  // A caller that names its sources means a chat of theirs, whatever its key.
+  if (o.chat === MAIL_LIST && givenSources === undefined) {
+    return mailListPage(o, tables().SEARCHED_MAIL, people, budget);
+  }
+  const sources = givenSources ?? tables().CHATS;
   const target = scopedChatTargetOf(o.chat, sources);
   const query = { ...o, chat: target.chat };
-  const people = await readPeople();
   const before = o.before ? new Date(o.before).toISOString() : undefined;
   const known = o.who ? meant(o.who, people).known : undefined;
   const ref = known ? `person:${known}` : `${UNKNOWN}${o.who}`;

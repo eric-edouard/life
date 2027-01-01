@@ -30,7 +30,7 @@ import XCTest
         launch("MS17")
         openTheChat()
         standsAtItsNewest(kept)
-        app.buttons["BackButton"].firstMatch.tap()
+        app.buttons["Back"].firstMatch.tap()
         appears(element(AID.chatRow), "the chat list again")
         step(1)
         app.descendants(matching: .any).matching(identifier: AID.chatRow).firstMatch.tap()
@@ -71,32 +71,30 @@ import XCTest
         let settings: XCUIElement =
             app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Chat settings")).firstMatch
         appears(settings, "their page, with the chat's settings")
-        for _ in 0..<4 where !settings.isHittable { app.swipeUp() }
+        vanishes(element(AID.messagingTab), "the tabs: they would stand over its last row")
+        dragIntoView(settings)
         settings.tap()
         appears(text("Show hidden messages"), "the chat's info")
     }
 
     /// The way his chats open: the newest messages were read ahead, then the page's own read lands over them, with
-    /// messages in another language among them. Filmed: nothing on screen may move.
-    internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() {
-        launch("MS17Foreign")
+    /// messages in another language among them, one his computer gave no translation for (his phone makes it, or can't).
+    /// Nothing on screen may move, on any frame.
+    internal func testNothingMovesWhenTheWholePageLandsOverTheReadAhead() throws {
+        launch("MS17Foreign", extraArguments: ["-e2eKeepAnimations", "YES"])
         tap(AID.messagingTab)
         appears(element(AID.chatRow), "the chat list")
-        poll("read ahead", within: 40) {
-            !self.calls().filter { $0["tool"] as? String == "read_messaging_chat_page" }.isEmpty
-        }
+        poll("read ahead", within: 40) { self.pageReads == 1 }
         Thread.sleep(forTimeInterval: 5)
-        tap(AID.chatRow)
-        appears(text("In English: "), "a translation, there with its message")
+        // The page's own read takes 4 s more.
+        let newest = "bubble: On arrive vers midi, le temps de charger la voiture et de passer prendre le pain."
+        try nothingMoves(during: 11, once: newest) { tap(AID.chatRow) }
+        XCTAssertGreaterThan(pageReads, 1, "the whole page was read while it was watched")
         XCTAssertTrue(isInView(newestTranslation), "over the composer, not behind it")
-        var places: Set<Int> = []
-        let end: Date = .now.addingTimeInterval(8)
-        while Date.now < end { places.insert(Int(newestTranslation.frame.minY.rounded())) }
-        XCTAssertEqual(places.count, 1, "stood still, not at \(places.sorted())")
-        let shot: XCTAttachment = .init(screenshot: app.screenshot())
-        shot.lifetime = .keepAlways
-        add(shot)
+        appears(text("Download translation"), "no translation of this one: its words' room stays")
     }
+
+    private var pageReads: Int { calls().count { $0["tool"] as? String == "read_messaging_chat_page" } }
 
     /// Animated, so a film shows how a message and a reaction land.
     internal func testAMessageAndAReactionLandUnderHisEyes() {

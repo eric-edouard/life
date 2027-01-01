@@ -3,6 +3,9 @@ import { z } from "zod";
 import { HANDED_KINDS } from "../../agent-service-reads/agent-service-turn-reads";
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { SECOND } from "../../core/clock";
+import { hasLiveVoice } from "../../core/live-voice-providers";
+import { SoundInput } from "../../core/notification-sound";
+import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import {
   CONVERSATION_RECORDED,
@@ -13,14 +16,17 @@ import {
   HANDED_CONTEXT_SAYS,
   RegisteredAgentChange,
 } from "../../host/agents/change-registered-agent";
-import { hasLiveVoicePlugin } from "../../host/settings/settings-gate";
 import { requestHostUpdate } from "../../host/updates/host-update-status";
 import { prepareWait } from "../assignments/assignment-writes";
 import {
   changeReminder,
   ReminderChange,
 } from "../main-session/change-reminder";
-import { answerFollowUp, deliverPart } from "../main-session/follow-up-answers";
+import {
+  answerFollowUp,
+  deliverPart,
+  setReplySound,
+} from "../main-session/follow-up-answers";
 import {
   askAgent,
   assignmentRecordOf,
@@ -59,7 +65,7 @@ export function mainSessionToolsOf(
           "the end of a call (`call.ended`, by person or chat, outside a Matter)",
         ]
       : []),
-    "or a time",
+    "or a time, once or on a schedule (every Monday at 9)",
   ].join(", ");
   return [
     registeredAgentTool({
@@ -91,22 +97,33 @@ export function mainSessionToolsOf(
       allowedAgentRoles: ["main"],
       input: z.object({
         entry: z.int().min(1),
+        sound: SoundInput.optional(),
         text: z.string().trim().min(1).max(20_000),
       }),
       name: "answer_follow_up",
-      run: ({ entry, text }, _, turn) =>
-        answerFollowUp(agentService, turn?.id, entry, text),
+      run: ({ entry, sound, text }, _, turn) =>
+        answerFollowUp(agentService, turn?.id, entry, text, sound),
       says: "Answer a message that came during the work (`entry`, given with it) and go on working. `text`, the complete answer, reaches the phone at once under that question. Once per message. Text between tool calls is never its answer.",
     }),
     registeredAgentTool({
       access: "write",
       allowedAgentRoles: ["main"],
       input: z.object({
+        sound: SoundInput.optional(),
         text: z.string().trim().min(1).max(20_000),
       }),
       name: "deliver_part",
-      run: ({ text }, _, turn) => deliverPart(agentService, turn?.id, text),
+      run: ({ sound, text }, _, turn) =>
+        deliverPart(agentService, turn?.id, text, sound),
       says: 'Send a finished part of the current ask to the thread now while you keep working on the rest (e.g. "do A, send me that first, then do B"). `text` appears at once under the ask and stays there; your final reply still answers the rest without repeating it.',
+    }),
+    registeredAgentTool({
+      access: "write",
+      allowedAgentRoles: ["main"],
+      input: z.object({ sound: SoundInput }),
+      name: "set_reply_sound",
+      run: ({ sound }, _, turn) => setReplySound(agentService, turn?.id, sound),
+      says: "Give the notification of this turn's final reply a sound of its own (`sound`), for this one reply. Without it, {{owner}}'s choice for answers plays.",
     }),
     registeredAgentTool({
       access: "write",
@@ -114,14 +131,14 @@ export function mainSessionToolsOf(
       input: z.object({
         said: z.string().min(1).max(8000),
       }),
-      isOffered: hasLiveVoicePlugin,
+      isOffered: hasLiveVoice,
       name: "start_live_voice",
       run: ({ said }, _, turn) => {
         if (turn === undefined || turn === null) {
           throw notDone("start_live_voice runs only during an active turn.");
         }
         hisWordsOfThisTurn(agentService, turn.id, said);
-        if (!hasLiveVoicePlugin()) {
+        if (!hasLiveVoice()) {
           throw notDone("Live voice is turned off.");
         }
         keepAct(agentService, turn.id, { kind: "liveVoice" });
@@ -257,7 +274,13 @@ export function mainSessionToolsOf(
         }
         const { result, what } = changeReminder(
           agentService.db,
-          change,
+          {
+            ...change,
+            sound:
+              typeof change.sound === "string"
+                ? await keepSound(change.sound, { canReadFiles: true })
+                : change.sound,
+          },
           said,
           hisQuotedEntryOf(agentService, turn?.id, change.said) ?? null
         );

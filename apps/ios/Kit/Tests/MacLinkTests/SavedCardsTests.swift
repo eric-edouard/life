@@ -1,0 +1,121 @@
+import AuthenticationServices
+import Foundation
+import Security
+import Testing
+
+@testable import MacLink
+
+// Payment companies' published test numbers.
+private let visa = "4242424242424242"
+private let now = Date(timeIntervalSince1970: 1_798_675_200)  // 31 December 2026
+private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4, code: String? = "123")
+    -> PaymentCard?
+{
+    PaymentCard.Expiry(year: year, month: month).flatMap {
+        PaymentCard(number: number, holder: " Sam Made-Up ", expiry: $0, code: code, now: now)
+    }
+}
+
+@Test func onlyACardThatCanPayIsACard() {
+    #expect(card("4242 4242-4242 4242")?.number == visa)
+    #expect(card()?.holder == "Sam Made-Up")
+    #expect(card(code: "")?.code == nil && card(code: nil) != nil)
+    #expect(card("4242424242424241") == nil)
+    #expect(card("0000000000000000") == nil)
+    #expect(card("42424242") == nil)
+    #expect(card("٤٢٤٢٤٢٤٢٤٢٤٢٤٢٤٢") == nil)
+    #expect(card(code: "12") == nil && card(code: "12a") == nil)
+    #expect(card(visa, 2026, 12) != nil)
+    #expect(card(visa, 2026, 11) == nil)
+    #expect(card(visa, 2031, 13) == nil)
+    #expect(
+        [visa, "5555555555554444", "2223003122003222", "378282246310005", "6011111111111117"].map {
+            card($0)?.face.brand
+        } == ["Visa", "Mastercard", "Mastercard", "American Express", "Card"])
+}
+
+@Test func aCardsWordsNeverHoldItsNumber() throws {
+    let words = try #require(card()).description
+    #expect(words == "PaymentCard(Visa 4242)")
+}
+
+@MainActor @Test func aCardIsKeptBehindFaceIDAndListedWithoutItsNumber() async throws {
+    let items = FakeSavedLoginItems()
+    let cards = SavedCards(items: items, hasPasscode: { true })
+    let made = try #require(card())
+    #expect(cards.add([made, made]) == ImportBatchResult(saved: 1, updated: 0, skipped: 1, failed: 0))
+    let item = try #require(items.added.first)
+    #expect(item[kSecClass as String] as? String == kSecClassGenericPassword as String)
+    #expect(
+        (item[kSecAttrAccessControl as String] as CFTypeRef?).map { CFGetTypeID($0) } == SecAccessControlGetTypeID())
+    #expect(item[kSecAttrAccessible as String] == nil)
+    let account = try #require(item[kSecAttrAccount as String] as? String)
+    #expect(account == "Visa|4242|2031-04")
+    for (key, value) in item where key != kSecValueData as String {
+        #expect(!"\(value)".contains(visa) && !"\(value)".contains("Sam"))
+    }
+    #expect(SavedCards.listQuery[kSecReturnData as String] == nil)
+
+    items.rows = [[kSecAttrAccount as String: account, kSecValuePersistentRef as String: Data("a".utf8)]]
+    let saved = try #require(cards.list().first)
+    #expect(saved.face == made.face)
+    #expect(cards.add([made]).skipped == 1)
+
+    let secret = try #require(item[kSecValueData as String] as? Data)
+    items.password = String(bytes: secret, encoding: .utf8)
+    let read = await cards.card(saved, reason: "Pay", now: now)
+    #expect(read?.number == visa && read?.code == "123" && read?.holder == "Sam Made-Up")
+    #expect(items.reads.first?[kSecUseAuthenticationContext as String] != nil)
+
+    #expect(cards.delete(saved))
+    #expect(items.deleted.first?[kSecValuePersistentRef as String] as? Data == saved.ref)
+}
+
+@MainActor @Test func noPasscodeOrACancelledFaceIDGivesNoCard() async throws {
+    let items = FakeSavedLoginItems()
+    let made = try #require(card())
+    #expect(SavedCards(items: items, hasPasscode: { false }).add([made]).failed == 1)
+    #expect(items.added.isEmpty)
+    items.readFailure = errSecUserCanceled
+    let saved = SavedCard(face: made.face, ref: Data("a".utf8))
+    #expect(await SavedCards(items: items, hasPasscode: { true }).card(saved, reason: "Pay", now: now) == nil)
+}
+
+@Test func aTransferKeepsItsCardsAndCountsWhatItLeaves() {
+    func field(_ value: String?) -> ASImportableEditableField? {
+        value.map { ASImportableEditableField(id: nil, fieldType: .string, value: $0) }
+    }
+    func item(_ number: String, _ expiry: String?) -> ASImportableItem {
+        ASImportableItem(
+            id: Data([2]), title: "Made up", scope: nil,
+            credentials: [
+                .creditCard(
+                    .init(
+                        number: field(number), fullName: field("Sam"), cardType: field("visa"),
+                        verificationNumber: field(nil), pin: field("9999"), expiryDate: field(expiry),
+                        validFrom: nil))
+            ])
+    }
+    let parsed = LoginImport.parseTransfer(
+        [
+            ASImportableAccount(
+                id: Data([1]), userName: "", email: "", collections: [],
+                items: [item(visa, "2031-04"), item(visa, "2031-04"), item(visa, "2020-01"), item(visa, nil)])
+        ], now: now)
+    #expect(parsed.cards.map(\.number) == [visa])
+    #expect(parsed.cards.first?.code == nil)
+    #expect(parsed.candidates.isEmpty && parsed.rejected == 2 && parsed.duplicates == 1)
+}
+
+@Test func anExpiryIsReadAsItIsTyped() throws {
+    let august = try #require(PaymentCard.Expiry(year: 2029, month: 8))
+    #expect(["08/29", "8/29", "08/2029", " 08 / 29 "].allSatisfy { PaymentCard.Expiry(typed: $0) == august })
+    #expect(
+        ["", "08", "0829", "13/29", "00/29", "08/9", "08/029", "aa/29"].allSatisfy {
+            PaymentCard.Expiry(typed: $0) == nil
+        })
+    #expect(august.typed == "08/29")
+    #expect(["0", "08", "08/", "08/2"].allSatisfy { PaymentCard.Expiry.whileTyping($0) == $0 })
+    #expect(PaymentCard.Expiry.whileTyping("082") == "08/2")
+    #expect(PaymentCard.Expiry.whileTyping("0829") == "08/29")
+}

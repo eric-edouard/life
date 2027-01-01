@@ -17,8 +17,10 @@ import {
   hiddenSubjectsOf,
   readHiddenInLifeSummary,
 } from "../../messaging/hidden-in-life";
+import { readOwnSounds } from "../../messaging/own-sounds";
 import { readListedRequests } from "../../open-requests/open-requests";
 import { readYesterdayNotifications } from "../../owner-requests/yesterday-notifications";
+import { withKeptSounds } from "../../settings/kept-sounds";
 import {
   changeSettingOf,
   reportingPeriodsOf,
@@ -133,6 +135,12 @@ export const READ_SETTINGS = connectorTool({
         })()
       : undefined;
     const hiddenField = hiddenInLife === undefined ? {} : { hiddenInLife };
+    // Who has a sound of their own, for Settings > Sounds: his own apps only, like the hidden list.
+    const wantsSounds =
+      caller.can.isHisRead &&
+      caller.isBudgeted !== true &&
+      q.key === undefined &&
+      q.section === undefined;
     if (!caller.isBudgeted || q.key !== undefined) {
       return q.key === undefined && q.section === undefined
         ? {
@@ -140,6 +148,15 @@ export const READ_SETTINGS = connectorTool({
             ...agentScopes,
             ...chatNotificationsField,
             ...hiddenField,
+            ...(wantsSounds
+              ? {
+                  ownSounds: await readOwnSounds(
+                    undefined,
+                    undefined,
+                    marksNow()
+                  ),
+                }
+              : {}),
             setupSteps: await readSetupSteps(),
           }
         : {
@@ -169,6 +186,13 @@ export const READ_SETTINGS = connectorTool({
             (s.key === "todoList" || s.key === "appointmentsCalendar")
           ) {
             const { caption: omitted, ...row } = s;
+            return row;
+          }
+          if (
+            q.section === undefined &&
+            /^liveVoice\.\w+\.language$/u.test(s.key)
+          ) {
+            const { choices: omitted, ...row } = s;
             return row;
           }
           return s;
@@ -252,7 +276,9 @@ export const CHANGE_SETTING = sharedWrite({
     const isPairedOwnerTap =
       isOwnersApp(caller) && authorization.from === "tap";
     const kept = await changeSettingOf(
-      changes,
+      await withKeptSounds(changes, {
+        canReadFiles: caller.askedVia.via === "session",
+      }),
       authorization.words,
       authorization.from,
       initialReporting

@@ -69,6 +69,7 @@ import {
 import { macLinkAddress } from "./connector/mac-link";
 import { pair, pairPhone } from "./connector/oauth-store";
 import { gateway } from "./gateway";
+import { readStorageEncryptionEligibility } from "./health/storage-encryption-gate";
 import { waitForEvents } from "./http/event-poll";
 import { askLifeMainSession } from "./http/tools/agent-tools";
 import {
@@ -76,7 +77,10 @@ import {
   pluginHostReader,
 } from "./messaging/plugin-host-reader";
 import { duration } from "./outputs/report";
-import { hostPlatform } from "./platform/host-platform";
+import {
+  hostPlatform,
+  runWindowsStorageEncryption,
+} from "./platform/host-platform";
 import type { NonHostRole } from "./platform/host-role";
 import { nonHostRole } from "./platform/host-role";
 import {
@@ -266,6 +270,7 @@ const BEFORE_WRITE_BOUNDARY = new Set([
   "admit",
   "agent-service migrate",
   "app",
+  "encrypt-storage",
   "gateway",
   "supervise",
 ]);
@@ -559,12 +564,14 @@ export function buildProgram(
     .option("--engine <engine>", "AI provider or later", collect, [])
     .option("--language <language>")
     .option("--never-sleep <bool>")
+    .option("--draft-replies <bool>")
     .option("--email <email>", "", collect, [])
     .option("--phone <phone>", "", collect, [])
     .action(
       setExit(
         slot,
         async (v: {
+          draftReplies?: string;
           email: string[];
           engine: string[];
           language?: string;
@@ -586,11 +593,14 @@ export function buildProgram(
               typeof v.name === "string" &&
               v.name.length > 0 &&
               choice &&
-              validNeverSleep
+              validNeverSleep &&
+              (v.draftReplies === undefined ||
+                v.draftReplies === "true" ||
+                v.draftReplies === "false")
             )
           ) {
             console.error(
-              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--email a]… [--phone +33…]…`
+              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--draft-replies true|false] [--email a]… [--phone +33…]…`
             );
             return 2;
           }
@@ -622,6 +632,7 @@ export function buildProgram(
             v.language,
             neverSleep,
             {
+              draftReplies: v.draftReplies !== "false",
               capableLocalVoice:
                 !hostPlatform.speech && hostPlatform.isCapableHere(),
             }
@@ -683,6 +694,13 @@ export function buildProgram(
       console.error((error as Error).message);
       return 1;
     }
+  });
+
+  addSub(program, "encrypt-storage", slot, () => {
+    runWindowsStorageEncryption({
+      eligibility: readStorageEncryptionEligibility(),
+    });
+    return 0;
   });
 
   addSub(program, "supervise", slot, async () => {

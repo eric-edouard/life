@@ -1,5 +1,13 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -9,8 +17,10 @@ import {
   clearParkedState,
   isLeaseOwnedElsewhere,
   isMoveParked,
+  forgetMoveStaging,
   isOtherHostActive,
   leasePathOf,
+  makeMoveStaging,
   readActiveHostLease,
   readOrCreateHostId,
   readParkedState,
@@ -32,6 +42,27 @@ afterEach(() => {
 });
 
 describe("move-lease", () => {
+  test("a move unpacks inside Life's folder, and a crashed move's folder goes while a running one's stays", () => {
+    const dir = makeTemp();
+    const root = join(dir, "move-staging");
+    const own = makeMoveStaging("restore", dir);
+    writeFileSync(join(own, "memory"), "private");
+    // A process number no system gives: its move is gone.
+    const left = join(root, "999999999-restore-abc");
+    mkdirSync(left);
+    writeFileSync(join(left, "memory"), "private");
+
+    const next = makeMoveStaging("handoff", dir);
+
+    expect(own.startsWith(root)).toBe(true);
+    expect(existsSync(left)).toBe(false);
+    expect(readFileSync(join(own, "memory"), "utf8")).toBe("private");
+    expect(readdirSync(root).length).toBe(2);
+    expect(existsSync(next)).toBe(true);
+    // Never throws, also where no move ever ran.
+    forgetMoveStaging(join(dir, "none"));
+  });
+
   test("creates a stable hostId once and reuses it", () => {
     const dir = makeTemp();
     const first = readOrCreateHostId(dir);

@@ -5,6 +5,7 @@ import { z } from "zod";
 
 import { clock, DAY, MIN } from "../core/clock";
 import { readJson, writeJson } from "../core/files";
+import type { NotificationSound } from "../core/notification-sound";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { notDone } from "../core/refused";
 import { deletionsNow } from "../memory/corrections/corrections";
@@ -55,6 +56,8 @@ export interface PhoneRing {
   repeat?: "day" | "minute";
   revision: number;
   ring: number;
+  /** What it plays; none: his choice for reminders. */
+  sound?: NotificationSound;
   title: string;
   /** Set as his wall clock reads it, so it follows him to a new zone; none: the instant `at`. */
   wall?: string;
@@ -288,6 +291,7 @@ function ringsOf(r: Reminder, now: Date): PhoneRing[] {
     pushId: reminderPushIdOf(r.id),
     revision: r.revision,
     ring: r.ring,
+    ...(r.sound === null ? {} : { sound: r.sound }),
     title: r.title,
     ...(isWall ? { wall: wallOf(at) } : {}),
   });

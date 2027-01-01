@@ -12,12 +12,14 @@ enum SettingNames {
     ]
     /// What leaving a setting empty means; "Not set" for any other.
     static let unset: [String: String] = [
-        "phone.notificationWording": "Usual wording", "agentService.instanceDefaults": "Each account’s own",
+        "phone.notificationWording": "Usual wording", "phone.notificationSounds": "Default",
+        "agentService.instanceDefaults": "Each account’s own",
         "agentService.scopes": "None", "deviceNames": "None", "screen.excludedApps": "None",
         "agentService.claudeLogin": "Standard login",
     ]
 
     static let all: [String: (name: String, also: [String])] = [
+        "phone.notificationSounds": ("Sounds", ["Notification sounds", "Ringtone", "Tone", "Alert sound"]),
         "phone.notificationWording": ("Notification wording", ["Notification previews"]),
         "reporting.diagnostics": (
             "Error reports",
@@ -76,6 +78,9 @@ enum SettingNames {
         "connector.origin": ("Remote access", ["Works away from home"]),
         "host.neverSleep": ("Never sleep", ["Stay awake", "May sleep", "When may it sleep?", "Computer sleep"]),
         "updateChecks": ("Updates", ["Check for Life updates", "Up to date", "Keep it that way", "Update by itself"]),
+        "updateDownloads": (
+            "Download updates ahead", ["Update automatically", "Faster updates", "Automatic downloads"]
+        ),
         "openAtLogin": ("Open at login", ["Life starts with the computer"]),
         "backup": ("Backup", ["Backed up", "Backed up last night"]),
         "voice.transcriber": ("Speech to text", ["Your voice becomes text", "Who writes down your voice?"]),

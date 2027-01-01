@@ -16,7 +16,9 @@ Then continue [on your iPhone](#on-your-iphone) or [on your Android phone](#on-y
    turn on **Life** under **Full Disk Access**, approve the change and choose **Quit & Reopen**. Life checks access when
    it returns. If the window doesn't return, open Life from Applications. You can also choose **Skip for now**.
    Google and new chats from linked WhatsApp work without this permission.
-4. Confirm your name. Email and phone are optional. Choose your AI or **Set up later**. Memory and Ask Life
+4. Confirm your name. Email and phone are optional. Choosing AI now turns on agents with Full Access. Leave **Draft my replies** on to have replies ready for review,
+   or switch it off before choosing AI. Your AI provider can read chats and related records to prepare drafts.
+   Life sends a draft only after you approve. Choose **Set up later** to skip both. Memory and Ask Life
    wait for an AI account. Scan the code or choose **Pair later** to open AI accounts, connect apps or set up backup. Your Mac sleeps as usual unless you change it in the **L** menu.
    Choose **Keep Mac awake…** → **Awake while plugged in** to prevent idle sleep without an administrator
    password. On a laptop, keeping it awake with the lid closed may need administrator approval.
@@ -37,8 +39,7 @@ signs out all three uses.
 
 After sign-in, choose **Continue**. You can leave **Advanced settings** closed.
 
-ChatGPT or Claude becomes the default for Ask Life unless you already chose an agent account. With Claude and
-DeepSeek, Claude handles agents. DeepSeek alone covers memory only. If asked, open **L** → **AI accounts…**
+ChatGPT or Claude becomes the default for Ask Life unless you already chose an agent account. With **Claude and OpenRouter**, Claude handles agents. OpenRouter alone runs both memory and agents. If asked, open **L** → **AI accounts…**
 and finish signing in. With several accounts, choose one on your phone in **Settings** → **AI usage** → **Which AI runs Life** and tap one.
 Leave **Ask Life model** alone to use the same choice. Pick a model there only to give Ask Life its own setting.
 
@@ -46,7 +47,7 @@ You do not need Terminal, git, Homebrew or any developer tool. Life carries its 
 messaging bridges inside the app, and keeps itself up to date: when a new version is out, Life offers it in a small window of its own.
 
 For details on what leaves your Mac and who receives it, see
-[SECURITY.md](../../SECURITY.md#what-leaves-the-mac).
+[SECURITY.md](../SECURITY.md#what-leaves-the-mac).
 
 ## On your Android phone
 

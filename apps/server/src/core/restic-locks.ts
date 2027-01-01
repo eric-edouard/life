@@ -107,5 +107,5 @@ export async function runWithResticLockRecovery<T extends Result>(
   const recovered = await removeDeadLocks(repository, run, timeout).catch(
     () => false
   );
-  return recovered ? run(args, timeout) : first;
+  return recovered ? await run(args, timeout) : first;
 }

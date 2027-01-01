@@ -194,8 +194,7 @@ enum SettingsAskSend {
     ) -> Bool {
         let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return false }
-        let screen = MainSessionScreen(open: ask.screen, tab: "settings")
-        guard thread?.ask(trimmed, screen: screen, input: input) != nil else { return false }
+        guard thread?.ask(trimmed, screen: ask.mainSessionScreen, input: input) != nil else { return false }
         thread?.scroll.go(.bottom)
         door?.closeAll(in: .life)
         return true

@@ -1,4 +1,11 @@
-import { expect, spyOn, test } from "bun:test";
+import {
+  afterEach,
+  beforeEach,
+  expect,
+  setSystemTime,
+  spyOn,
+  test,
+} from "bun:test";
 
 import {
   about,
@@ -17,6 +24,10 @@ import { readSentences } from "./owner-request-sentences";
 
 const ID = "inf_kit";
 const REF = `person:${ID}`;
+
+// Quotes omit the current year (`plain` in doubts.ts); pin the fixture year to 2026.
+beforeEach(() => setSystemTime(new Date("2026-12-20T12:00:00.000Z")));
+afterEach(() => setSystemTime());
 
 test("a guess has no context, its message whole in `said`; a quote links only the unit read", () => {
   const recorded =

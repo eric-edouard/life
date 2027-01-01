@@ -63,25 +63,26 @@ const BRIEFS = new Set([
   "event-revision-asked.v3",
   "event-message.v2",
   "connector-instructions.v4",
-  "draft-ask.v1",
+  "draft-ask.v2",
   "ask-qr-page.v3",
   "ask-account-page.v2",
-  "ask-access-page.v3",
+  "ask-access-page.v4",
   "ask-admin-page.v1",
   "answer-first.v3",
   "ask-pages.v13",
+  "approvals-preference.v1",
   "ask-push-page.v2",
   "ask-sign-in-page.v3",
   "owner-request-rules.v9",
   "owner-request-self-check.v2",
-  "agent-service-brief.v29",
+  "agent-service-brief.v32",
   "first-turn.v8",
-  "host-access.v1",
+  "host-access.v2",
   "life-voice.v2",
   "move-lines.v1",
   "main-session-carried.v2",
   "main-session-steer.v4",
-  "main-session.v45",
+  "main-session.v46",
   "reminder-judge.v2",
   "setup-interview.v4",
   "send-guard-t3-refusal.v2",
@@ -332,7 +333,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v45", [], {
+  const brief = briefText("main-session.v46", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
@@ -345,8 +346,8 @@ it("an agent service brief starts with who {{owner}} is and names him, filled", 
   expect(brief).not.toContain("{{");
 });
 
-it("main-session.v45 settles what is quick and hands on what takes digging or is to be made, while keeping authority and Matter contracts", () => {
-  const brief = briefText("main-session.v45", [], {
+it("main-session.v46 settles what is quick and hands on what takes digging or is to be made, while keeping authority and Matter contracts", () => {
+  const brief = briefText("main-session.v46", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",

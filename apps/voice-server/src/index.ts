@@ -1,6 +1,6 @@
 import { clock } from "@life/server/src/core/clock";
+import { runThreadAheadOfOtherWork } from "@life/server/src/core/cpu-priority";
 import { drainReporting } from "@life/server/src/core/developer-reporting";
-import { runAheadOfOtherWork } from "@life/server/src/core/platform";
 import {
   clearVoiceModelCalls,
   runVoiceModelCall,
@@ -79,7 +79,7 @@ if (command === "export" || command === "import") {
   );
 }
 
-runAheadOfOtherWork();
+runThreadAheadOfOtherWork(process.platform);
 const config = loadConfig(process.env);
 setServerBuild(config.BUILD_SHA);
 // Kept referenced until exit: the lock lasts as long as its connection.

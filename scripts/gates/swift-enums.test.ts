@@ -139,7 +139,7 @@ describe("swift enum parity", (): void => {
 
   it("swift enum: every setting control has its decoder case", (): void => {
     const kinds = fixture.enums[DECODED_BY_HAND] ?? [];
-    expect(kinds).toHaveLength(9);
+    expect(kinds).toHaveLength(10);
     const decoder = swift.find((text: string): boolean =>
       text.includes(`enum ${DECODED_BY_HAND}`)
     );

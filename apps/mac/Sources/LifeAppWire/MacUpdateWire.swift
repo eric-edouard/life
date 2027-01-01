@@ -33,6 +33,8 @@ public struct UpdateStatus: Codable, Sendable {
     public var capabilities: [String]? = ["check"]
     public var recoveryOfferId: String?
     public var lastCheckedAt: Int64?
+    /// The offered version is on this Mac already, checked: installing it downloads nothing.
+    public var downloaded: Bool?
     public var at: Int64 = 0
 
     public init(

@@ -362,7 +362,7 @@ def desk_surface(path):
         return "configs"
     if path.startswith("fixtures/"):
         return "fixtures"
-    if path.startswith("docs/") or path in {"AGENTS.md", "SECURITY.md", "README.md"}:
+    if path.startswith("docs/") or path in {"AGENTS.md", "SECURITY.md", "PRIVACYANDSECURITY.md", "README.md"}:
         return "docs"
     if path.startswith("tools/"):
         return "tools"
@@ -699,7 +699,7 @@ def main():
     }
     # Tools added after plan/2026-12-12-life-naming.md (which keeps its frozen 35/37 inventory).
     added_tools = {
-        "start_live_voice",  # 29 Dec 2026: offered only while a live voice plugin is on
+        "start_live_voice",  # 29 Dec 2026: offered only while a live voice is ready
         "read_calendar",  # 28 Dec 2026: his registered agents read the calendar Life is given
         "act_on_signed_in_site",
         "answer_follow_up",
@@ -708,9 +708,10 @@ def main():
         "change_ai_account",
         "create_web_page_draft",
         "deliver_part",
+        "set_reply_sound",
         "drop_own_matter",
         "end_matter_steps",
-        "keep_picture",
+        "keep_file",
         "list_peers",
         "manage_connected_life",
         "mint_pairing_code",

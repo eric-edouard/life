@@ -4,8 +4,13 @@ extension RequestThreadItem {
     /// Where the ask stands, under its title on the Ask screen, from the state Life gave it: nil while it needs him.
     /// `recipient`: who its draft went to; `waitingOn`: whom it waits on, when the card names one person.
     public func standingLine(now: Date, recipient: String?, waitingOn: String?) -> String? {
-        switch state {
-        case .needsYou, .unknown: nil
+        if let ownMessage {
+            return [ownMessageLine, ownMessage.at.relativeDay(now: now, withTime: true)].compactMap(\.self)
+                .joined(separator: " · ")
+        }
+        return switch state {
+        // A scheduled one says when under its own draft.
+        case .needsYou, .scheduled, .unknown: nil
         case .later: later.map { LaterWords.backLine($0, now: now) } ?? "Later"
         case .waitingOnSomeone:
             [waitingOn.map { "Waiting on \($0)" } ?? "Waiting for a reply", at.map { $0.relativeDay(now: now) }]
@@ -22,7 +27,7 @@ extension RequestThreadItem {
     /// A settled ask that sent nothing: what his answer did ("Done", "Dropped") and when, when the phone knows it.
     /// `card`: the card as he answered it, once Life's read gives only its closed copy.
     public func ended(now: Date, card: RequestForOwner? = nil) -> Ended? {
-        guard state == .settled, closed?.sent == nil else { return nil }
+        guard state == .settled, closed?.sent == nil, ownMessage == nil else { return nil }
         let picked = ((requestForOwner ?? card)?.options ?? closed?.options)?.first {
             closed?.answer?.options.contains($0.id) == true
         }

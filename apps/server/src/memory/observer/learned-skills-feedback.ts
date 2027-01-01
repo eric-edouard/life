@@ -25,6 +25,7 @@ import {
   readRequestClosureEvents,
 } from "../owner-requests/owner-request-store";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
+import { readSentRefsOf } from "../owner-requests/submitted-request-events";
 import {
   CARD_FOLD,
   cardActsOf,
@@ -35,7 +36,6 @@ import {
 import type { ProjectedLearnedSkill } from "../reads/learned-skills";
 import {
   canonicalSkillRefOf,
-  readSentRefsOf,
   resolveSkillEvidenceBatch,
 } from "../reads/learned-skills";
 import { readySources, tables } from "../units/sources";

@@ -57,6 +57,7 @@ import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.holdsStill
+import com.ericedouard.life.messaging.RemovedByYours
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.cardToAnswer
@@ -212,6 +213,8 @@ internal fun GroupedThreadRequestRow(
     }
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
+    // His own message, on its way or gone, took its place.
+    val isReplaced = ask.isAnswerable && ask.ref in app.chats.replacedDrafts
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
     val reducedMotion = isReducedMotion
     val expandProgress by animateFloatAsState(
@@ -303,11 +306,11 @@ internal fun GroupedThreadRequestRow(
                 ) {
                     if (!showsCompactHeader) BasicText(title, style = heading(brand.ink))
                     if (preview.isNotBlank()) {
-                        BasicText(preview, style = body(brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        BasicText(preview, style = body(if (isReplaced) brand.muted else brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
                     } else {
                         QuietNote("Long content collapsed until opened.")
                     }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isReplaced) RemovedByYours(isReplaced = true) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill(
                             text = if (presentation is ThreadRequestPresentation.InlineDraft) "Show full draft" else "Show details",
                             primary = false,
@@ -348,6 +351,8 @@ internal fun GroupedThreadRequestRow(
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,
                     isSentOnRecord = isSentOnRecord,
+                    isFaded = isReplaced,
+                    isReplaced = isReplaced,
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
                 if (onDismiss != null && !showsCompactHeader && !isBusy) {

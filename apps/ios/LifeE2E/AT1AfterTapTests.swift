@@ -126,8 +126,42 @@ import XCTest
         XCTAssertTrue(sentBubble(0).exists && sentBubble(1).exists, "bubbles 1 & 2 remain solid when 3 confirms")
         XCTAssertFalse(sentBubble(3).exists, "bubble 4 still dashed while only 3 is confirmed")
         appears(sentBubble(3), "bubble 4 confirmed from remainder part 2 of 2", within: 15)
+        // Before the page goes back over the thread, which shows them too.
+        try keepTheirOrder(Self.bubbles.map { "bubble: \($0)" })
         // Page returns automatically after the 1 s green check.
         vanishes(remSend, "page auto-returns after remainder finishes", within: 10)
+    }
+
+    /// The owner, 31 Dec 2026: the page goes back by itself right after his answer, but a card he opens again afterwards
+    /// stays open until he leaves it.
+    internal func testAnsweredCardOpenedAgainStaysOpen() throws {
+        executionTimeAllowance = 120
+        launch("AT1Plain", extraArguments: Self.localeArgs + ["-appearance", "Light"])
+        waitForThreadAndOpen(Self.plainRef, label: "reopen")
+        let confirm = element(AID.askAnswer(Self.plainRef, "confirm"))
+        appears(confirm, "Confirm button")
+        // Life's reads say it is answered by the time the answer lands, as they do after a real one. A read that still had
+        // it open would drop the answer the app keeps, and hide the fault.
+        holdSlowAnswers()
+        confirm.tap()
+        step(1)
+        letSlowAnswersLand()
+        vanishes(back, "the page goes back after the answer", within: 10)
+
+        // By its row, as he does: a link may start the app afresh, and the answer it keeps would be gone.
+        let row = element(AID.askRow(Self.plainRef))
+        appears(row, "the answered card's row")
+        poll("the row, under his finger") { row.isHittable }
+        row.tap()
+        appears(back, "the answered card, opened again")
+        // Three times the second the page waits after an answer.
+        Thread.sleep(forTimeInterval: 3)
+        XCTAssertTrue(back.exists, "an answered card he opened again stays open")
+        if let outDir {
+            try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
+            try saveShot("\(shotPrefix)-light-answered-reopened", into: outDir)
+        }
+        goBack("the answered card")
     }
 
     /// Measures button frame and description-to-button gap across rest, "Still working", green, and failed,
@@ -314,8 +348,12 @@ import XCTest
         XCTAssertTrue(confirm.exists && confirm.isEnabled, "Button must stay enabled after cancelled check")
         XCTAssertFalse(saying("Done").exists, "Nothing should have been sent on cancelled check")
 
-        // Second tap: Face ID passes -> sends and settles to green Done.
+        // Second tap: Face ID passes -> sends and settles to green Done. Life's reads say it is answered by the time the
+        // answer lands, as after a real one: a read that still had it open drops the answer, and its Done with it.
+        holdSlowAnswers()
         confirm.tap()
+        step(1)
+        letSlowAnswersLand()
         appears(saying("Done"), "Green Done after retry", within: 8)
     }
 

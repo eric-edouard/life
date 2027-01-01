@@ -149,6 +149,8 @@ public protocol LifeAPI: Sendable {
     ) async throws -> String
     /// A file an entry of his thread shows (`GET /files/<id>`), bound to `target`: its caller's, to move or delete.
     func readFile(_ id: String, for target: PairingTarget) async throws -> URL
+    /// A notification sound's audio (`GET /notification-sounds/<id>`), bound to `target`: its caller's, to move or delete.
+    func readNotificationSound(_ id: String, for target: PairingTarget) async throws -> URL
     /// Fetches and verifies one private artifact preview over the paired channel (`GET /artifacts/<id>/revisions/<rev>/...`).
     func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws -> ArtifactPreviewPayload
     /// The `index`th file of card `card`'s draft (`GET /files/<card>/<index>`), bound to `target`: its caller's, to move
@@ -236,6 +238,10 @@ public protocol LifeAPI: Sendable {
     func finishComputerSignIn(flow: String, callback: String) async throws
     /// He left the page (`POST /computer-sign-in/cancel`).
     func cancelComputerSignIn(flow: String) async throws
+    /// The Google accounts the computer holds (`GET /google-accounts`), over the Mac link only.
+    func readGoogleAccounts() async throws -> GoogleAccounts
+    /// Forgets one account's sign-in there (`POST /google-accounts/remove`).
+    func removeGoogleAccount(_ address: String) async throws
     /// One real notification with fixed words, to prove they arrive: whether Apple took it (`POST /notifications-test`).
     func sendTestNotification() async throws -> Bool
     /// Turns a 1-tap plugin annotation action into an owner approval card (`POST /plugins/propose-action`).
@@ -264,6 +270,8 @@ public protocol LifeAPI: Sendable {
     func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent
     /// Writes UTF-8 text (up to 64 KB) to the computer's clipboard (`POST /computer-screen/clipboard`).
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws
+    /// Types his card into the shop's page there (`POST /computer-screen/card`): the parts the page then holds.
+    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind>
 }
 
 extension LifeAPI {
@@ -671,6 +679,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readFile(id, for: target)
     }
 
+    public func readNotificationSound(_ id: String, for target: PairingTarget) async throws -> URL {
+        try await client.readNotificationSound(id, for: target)
+    }
+
     public func readArtifactPreview(_ ref: ArtifactRef, for target: PairingTarget) async throws
         -> ArtifactPreviewPayload
     {
@@ -853,6 +865,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.writeComputerClipboard(write)
     }
 
+    public func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+        try await client.fillCard(write)
+    }
+
     public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }
 
     public func startHostBackup(_ folder: String) async throws -> String { try await client.startHostBackup(folder) }
@@ -872,6 +888,10 @@ public struct MCPLifeAPI: LifeAPI {
     public func cancelComputerSignIn(flow: String) async throws {
         try await client.cancelComputerSignIn(flow: flow)
     }
+
+    public func readGoogleAccounts() async throws -> GoogleAccounts { try await client.readGoogleAccounts() }
+
+    public func removeGoogleAccount(_ address: String) async throws { try await client.removeGoogleAccount(address) }
 
     public func sendTestNotification() async throws -> Bool { try await client.sendTestNotification() }
 

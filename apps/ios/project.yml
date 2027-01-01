@@ -317,7 +317,7 @@ targets:
     sources:
       - Widgets
       - path: Shared
-        excludes: [ChatNotificationPicture.swift]
+        excludes: [ChatNotificationPicture.swift, AppGroup+NotificationSounds.swift]
       # A face's app, drawn as in the app, and Life's type (`assets/fonts`), for the Home Screen widget.
       - Life/DesignSystem/NetworkMark.swift
       - Life/Marks.xcassets
@@ -350,7 +350,6 @@ targets:
       path: Widgets/Info.plist
       properties:
         # The app group, read at run time (Shared/AppGroup.swift).
-        LifeActivityKeyGroup: $(DEVELOPMENT_TEAM).$(PHONE_BUNDLE_ID).live-activity
         LifeAppGroup: group.$(PHONE_BUNDLE_ID)
         CFBundleDevelopmentRegion: en
         UIAppFonts: [DMSans.ttf]
@@ -365,7 +364,7 @@ targets:
     entitlements:
       path: Widgets/Widgets.entitlements
       properties:
-        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).widgets, $(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).live-activity]
+        keychain-access-groups: [$(AppIdentifierPrefix)$(PHONE_BUNDLE_ID).widgets]
         com.apple.security.application-groups: [group.$(PHONE_BUNDLE_ID)]
   # Writes a card's push with the card's own words (`NotificationService`): Life's pairing, read with the app's tokens.
   LifeNotificationService:
@@ -378,6 +377,8 @@ targets:
       - Shared/Palette.swift
       # The app group's defaults, where Life's pairing (`LifeToken`) keeps its endpoint.
       - Shared/AppGroup.swift
+      # What each notification plays, and its file.
+      - Shared/AppGroup+NotificationSounds.swift
       # Required-reason APIs: UserDefaults (the app group's defaults). The app's own is Life/PrivacyInfo.xcprivacy.
       - Privacy/PrivacyInfo.xcprivacy
     dependencies:

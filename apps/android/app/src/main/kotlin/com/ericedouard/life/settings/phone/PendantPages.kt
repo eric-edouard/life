@@ -70,6 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import com.ericedouard.life.settings.ChoiceRow
+import com.ericedouard.life.settings.LiveVoiceRow
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RemindAgain
@@ -81,6 +82,7 @@ import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsAlert
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
@@ -94,6 +96,7 @@ import com.ericedouard.life.settings.amount
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.lineOf
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.privacy.listed
 import com.ericedouard.life.settings.text
 
@@ -106,6 +109,7 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
     val state = pendantState(app)
     val place = pendantPlace(app)
     val elsewhere = (place as? ReportedPendant.Place.Elsewhere)?.reported
+    val openPath: (SettingsPath) -> Unit = { app.openSettings(SettingsOpening(listOf(it))) }
     if (state != PendantState.Paired && elsewhere == null) {
         Said("Life copies what your pendant recorded to this phone, then to your computer.")
         Pill("Pair a pendant", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
@@ -117,6 +121,7 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
                 app.pages.back()
             }
         }
+        LiveVoiceRow(view, openPath)
         return
     }
     if (elsewhere != null) {
@@ -159,7 +164,8 @@ internal fun PendantRows(app: App, view: SettingsView, listed: List<Setting>) {
         SettingsRow(app, SettingsPath.NewVoices, "New voices", NewVoices.rowSummary(app.newVoices.voices))
     }
     val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy + listOf(SettingsMap.PENDANT_LIGHT, SettingsMap.TRANSCRIBER)
-    listed.filter { it.key !in drawn }.forEach { SettingLine(app, view, it) }
+    LiveVoiceRow(view, openPath)
+    listed.filter { it.key !in drawn && !SettingsMap.isLiveVoice(it.key) }.forEach { SettingLine(app, view, it) }
     val isHeyLifeOn = view.setting(SettingsMap.HEY_LIFE)?.takeIf { it.notYet == null }?.let(model::shown)?.isOn == true
     if (isHeyLifeOn && app.voice.status?.state == OwnerVoiceStatus.State.Needed) {
         SettingsRow("Voice recognition", "Hey Life works once your voice is confirmed", isFlagged = true) {

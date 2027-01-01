@@ -440,8 +440,12 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "v0.14.0 did not accept excludeVoices; omitted when nil and only sent on mixed voice cards where the host emitted clip.voiceKey.",
   "answer_request_for_owner.ownerVerified":
     "v0.14.0 did not accept ownerVerified; sent only on verifiesOwner cards from host >= 0.14.x (omitted when nil).",
+  "answer_request_for_owner.sendAtOnce":
+    "added in #6862 (scheduled sends); sent only when the owner taps Send now on a scheduled card (omitted otherwise); older hosts never emit scheduled cards.",
   "answer_request_for_owner.stopRevise":
     "added in #4768; sent alone, only when he taps Stop on a draft being changed: an older host refuses it, the change goes on, and answers are unaffected.",
+  "answer_request_for_owner.unschedule":
+    "added in #6862 (scheduled sends); sent only when the owner cancels a scheduled card's send time (omitted otherwise); older hosts never emit scheduled cards.",
   "apply_owner_instruction.skillChange":
     "added in #5462 (learned skills); sent only when managing a learned skill returned by a newer host (omitted when nil); normal instruction changes are unaffected.",
   "ask_life.cancelReason":
@@ -517,6 +521,20 @@ const V0_17_0_EDITOR: z.ZodType = z.lazy(() =>
   ])
 );
 const bounds = { max: z.number().nullish(), min: z.number().nullish() };
+const V0_17_0_PLAIN_KINDS = [
+  "pills",
+  "switch",
+  "text",
+  "date",
+  "list",
+  "page",
+] as const;
+const V0_17_0_KINDS = new Set<string>([
+  ...V0_17_0_PLAIN_KINDS,
+  "multi",
+  "stepper",
+  "number",
+]);
 const V0_17_0_SETTINGS = z.object({
   aiOverview: z.object({
     agents: z.object({ configured: z.string(), effective: z.string() }),
@@ -574,14 +592,17 @@ const V0_17_0_SETTINGS = z.object({
       choices: z
         .array(z.object({ label: z.string(), value: z.unknown() }))
         .nullish(),
-      // The kinds it draws: any other shows no control.
-      control: z.discriminatedUnion("kind", [
+      // The kinds it draws, each as it must be; it reads any other as `unknown`.
+      control: z.union([
+        z.object({
+          kind: z.string().refine((kind) => !V0_17_0_KINDS.has(kind)),
+        }),
         z.object({ kind: z.literal("multi"), options: z.array(z.string()) }),
         z.object({ kind: z.literal("stepper"), ...bounds }),
         z.object({ kind: z.literal("number"), ...bounds }),
         z.object({
           editor: V0_17_0_EDITOR.optional(),
-          kind: z.enum(["pills", "switch", "text", "date", "list", "page"]),
+          kind: z.enum(V0_17_0_PLAIN_KINDS),
         }),
       ]),
       info: z

@@ -113,6 +113,15 @@ enum Helper {
         return p
     }
 
+    static func silentProcess(executable: URL, arguments: [String]) -> Process {
+        let p = Process()
+        p.executableURL = executable
+        p.arguments = arguments
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        return p
+    }
+
     /// Supervisor children append to the existing process log; one-shot reads keep their own pipes.
     static func supervisedProcess(_ args: [String]) -> Process {
         let p = process(args)
@@ -266,7 +275,7 @@ enum Helper {
             Thread.sleep(forTimeInterval: pollInterval)
         }
         if process.isRunning { process.terminate() }
-        throw RecoveryError.unsafe
+        throw RecoveryError.watcher
     }
 
     /// The helper's typed answers; a failed command is never decoded as a successful empty answer.

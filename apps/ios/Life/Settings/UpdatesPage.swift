@@ -283,10 +283,7 @@ struct UpdatesPage: View {
                 if updates.isWaitingForClickOnMac {
                     return "Choose Install and Relaunch there."
                 }
-                if updates.status?.stage == "preparing" {
-                    return "Getting ready."
-                }
-                return waitingCopy(for: updates.status?.reason, since: updates.waitingSince)
+                return updates.waitingLine()
             case .installing:
                 return "Life is restarting there. This \(DestinationCopy.phone) reconnects by itself."
             case .checking:
@@ -339,7 +336,9 @@ struct UpdatesPage: View {
             if updates.isAcceptedOnComputerOnly {
                 return "This one has to be installed there."
             }
-            return "Life stops for a few minutes while your computer updates."
+            return updates.status?.downloaded == true
+                ? "Already downloaded. Life restarts on your computer to install it."
+                : "Your computer downloads it, then Life restarts there."
         case .checking:
             return "This takes a few seconds."
         case .upToDate:
@@ -356,37 +355,6 @@ struct UpdatesPage: View {
             }
             return "This takes a few seconds."
         }
-    }
-
-    private func waitingCopy(for reason: String?, since: Date?) -> String {
-        switch reason {
-        case "ownerStep":
-            return "Your computer has a step waiting for you."
-        case "recoveryKey":
-            return "Save your recovery key on your computer first."
-        default:
-            break
-        }
-        if let since, Date().timeIntervalSince(since) >= 300 {
-            let mins = max(5, Int(Date().timeIntervalSince(since) / 60))
-            let activity: String =
-                switch reason {
-                case "nightly": "updating your memory"
-                case "import": "bringing in your older messages"
-                case "voice": "finishing with a recording"
-                default: "finishing its current work"
-                }
-            return
-                "It is \(activity), and started \(mins) minutes ago. The update is downloaded and goes in right after."
-        }
-        let first: String =
-            switch reason {
-            case "nightly": "Life is updating your memory first"
-            case "import": "Life is bringing in your older messages first"
-            case "voice": "Life is finishing with a recording first"
-            default: "Life is finishing its current work first"
-            }
-        return "Downloaded. \(first), then it restarts by itself."
     }
 
     private var lastCheckedCopy: String? {
@@ -573,6 +541,10 @@ struct UpdatesPage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 if let checks = settings.value?.setting("updateChecks") {
                     SettingsLiveSwitch(setting: checks, title: "Check for Life updates")
+                    if checks.value.isOn, let downloads = settings.value?.setting("updateDownloads") {
+                        SettingsLiveSwitch(
+                            setting: downloads, detail: "Your computer gets them ready. You choose when to install.")
+                    }
                 }
                 if let programs = settings.value?.setting("agentService.autoUpdateProviders") {
                     SettingsLiveSwitch(setting: programs, title: "Update agent programs")
@@ -643,7 +615,7 @@ struct UpdatesPage: View {
                             title: "Check for updates",
                             isFilled: false
                         ) { explicitCheck() }
-                        .disabled(updates.checkingNow || isPhoneOffline)
+                        .disabled(updates.checkingNow || updates.isSettling || isPhoneOffline)
                     }
                 }
             }
@@ -801,7 +773,11 @@ struct SettingsUpdateCard: View {
     private var detail: String {
         if updates.isInProgress { return "Life restarts there and comes back by itself." }
         if updates.needsRecoveryAttention { return "Open Updates to see what happened." }
-        if updates.canChoose { return "On your computer. Life restarts for a few minutes." }
+        if updates.canChoose {
+            return updates.status?.downloaded == true
+                ? "Already downloaded on your computer. Life restarts to install it."
+                : "On your computer. Life restarts to install it."
+        }
         if updates.needsPhoneUpdate { return "On this \(DestinationCopy.device)." }
         return "On your computer."
     }
@@ -879,7 +855,7 @@ struct HostUpdateThreadRow: View {
             case "import": return "Waiting, bringing in older messages…"
             case "voice": return "Waiting, finishing a recording…"
             case "ownerStep", "recoveryKey": return "Needs you on your computer"
-            default: return "Waiting to restart…"
+            default: return updates.status?.stage == "preparing" ? "Getting ready…" : "Waiting to restart…"
             }
         case .installing: return "Restarting your computer…"
         case .checking: return "Checking your data…"
@@ -924,7 +900,7 @@ struct HostUpdateThreadRow: View {
                 Text("Life \(target) is ready")
                     .font(.rowTitle)
                     .foregroundStyle(Palette.fg)
-                Text("Life restarts for a few minutes while your computer updates.")
+                Text("Life restarts while your computer updates.")
                     .font(.line)
                     .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)

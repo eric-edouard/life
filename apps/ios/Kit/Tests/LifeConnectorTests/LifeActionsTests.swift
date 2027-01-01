@@ -181,6 +181,19 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
         _: URL, type _: String, chat _: ChatRef?, for _: PairingTarget, sent _: @escaping @Sendable (Int64) -> Void
     ) -> String { "file_1" }
     func readFile(_: String, for _: PairingTarget) throws -> URL { throw MCPError.failed("unused") }
+    /// The sounds this Life has, by id, and each one asked.
+    let sounds = Mutex<[String: Data]>([:])
+    let soundAsks = Mutex<[String]>([])
+    /// How long a sound takes to come.
+    let soundDelay = Mutex(Duration.zero)
+    func readNotificationSound(_ id: String, for _: PairingTarget) async throws -> URL {
+        soundAsks.withLock { $0.append(id) }
+        try await Task.sleep(for: soundDelay.withLock { $0 })
+        guard let data = sounds.withLock({ $0[id] }) else { throw MCPError.failed("no such sound") }
+        let file = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        try data.write(to: file)
+        return file
+    }
     func readArtifactPreview(_: ArtifactRef, for _: PairingTarget) async throws -> ArtifactPreviewPayload {
         throw MCPError.failed("unused")
     }
@@ -365,6 +378,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
     func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }
     func cancelComputerSignIn(flow _: String) { /* nothing to answer */  }
+    func readGoogleAccounts() -> GoogleAccounts { GoogleAccounts(accounts: [], summary: "None yet") }
+    func removeGoogleAccount(_: String) { /* nothing to answer */  }
     func sendTestNotification() -> Bool { true }
     func reportToDeveloper(_: PhoneReport.Submission) {}
     func readActivityOffer() -> ActivityOffer? { nil }
@@ -399,6 +414,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws {
         try await computer.writeClipboard(write)
+    }
+    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+        try await computer.fillCard(write)
     }
     static var noOnePassword: VaultOnePassword.Status {
         VaultOnePassword.Status(connected: false, opFound: false, opSupported: false)

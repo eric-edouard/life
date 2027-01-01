@@ -11,6 +11,7 @@ import {
   SelectionOption,
   SettingSelection,
 } from "./model-selection";
+import { KindSounds } from "./notification-sound";
 import { Preferences } from "./preferences";
 import { Reporting } from "./reporting-consent";
 import { SourceName } from "./source-name";
@@ -91,6 +92,50 @@ export type RecordingChoice = z.infer<typeof RecordingChoice>;
 /** Explicit transcription mode stored in settings (`voice.transcriber`). */
 export const VoiceTranscriber = z.enum(["local", "hybrid", "mai"]);
 export type VoiceTranscriber = z.infer<typeof VoiceTranscriber>;
+/** The languages a live voice can be held to; "Automatic": the one it hears. */
+export const LIVE_VOICE_LANGUAGES = [
+  "Automatic",
+  "English (US)",
+  "English (UK)",
+  "French",
+  "Spanish",
+  "German",
+  "Italian",
+  "Portuguese (Brazil)",
+  "Dutch",
+  "Japanese",
+  "Korean",
+  "Mandarin Chinese",
+  "Hindi",
+  "Arabic",
+  "Russian",
+  "Turkish",
+  "Polish",
+  "Swedish",
+  "Thai",
+  "Vietnamese",
+] as const;
+export const LIVE_VOICE_SPEEDS = [
+  "Slower",
+  "Normal",
+  "Faster",
+  "Fastest",
+] as const;
+
+/** How he set one provider's live voice; each absent part reads its default (`liveVoiceChoicesOf`). */
+export const LiveVoiceChoices = z
+  .object({
+    language: z.enum(LIVE_VOICE_LANGUAGES).optional(),
+    softTicks: z.boolean().optional(),
+    speed: z.enum(LIVE_VOICE_SPEEDS).optional(),
+    voice: z
+      .string()
+      .regex(/^[A-Za-z0-9._-]{1,120}$/)
+      .optional(),
+  })
+  .strict();
+export type LiveVoiceChoices = z.infer<typeof LiveVoiceChoices>;
+
 /** Whether his choice needs speech installed on this computer: alone, or beside the cloud's. */
 export const usesLocalSpeech = (
   transcriber: VoiceTranscriber | undefined
@@ -380,6 +425,8 @@ export const Settings = z
         haptics: z.boolean().optional(),
         /** How Messaging lists his chats: one row per chat, or one per person, their 1:1 chats merged. */
         messagingRows: z.enum(["chat", "person"]).optional(),
+        /** What each kind of notification plays; a chat's, a card's or a reminder's own sound comes first. */
+        notificationSounds: KindSounds.optional(),
         notificationWording: z
           .strictObject({
             answer: notificationFields,
@@ -454,6 +501,11 @@ export const Settings = z
      */
     updateChecks: z.boolean().optional(),
     /**
+     * Whether the update on offer is downloaded and checked before he chooses to install it: off unless `true`, and only
+     * while `updateChecks` is on. Installing always waits for his choice, on his phone or at the computer.
+     */
+    updateDownloads: z.boolean().optional(),
+    /**
      * Where Photos + local photo descriptions come from: `"local"` (absent, default: this computer's Photos library)
      * or `"satellite"` (pushed from a paired secondary computer; skips local Photos access and local Qwen runs).
      */
@@ -474,6 +526,18 @@ export const Settings = z
         excludedApps: z.array(z.string().trim().min(1)).optional(),
         remembersWords: z.boolean().optional(),
         source: z.enum(["local", "satellite"]).optional(),
+      })
+      .strict()
+      .optional(),
+    /**
+     * The live voice he talks with (`host/http/live-voice/`): whose it is, and how he set each. Absent `provider`: the first
+     * with a key. The keys themselves are `SECRETS.liveVoiceKeys`.
+     */
+    liveVoice: z
+      .object({
+        gemini: LiveVoiceChoices.optional(),
+        openai: LiveVoiceChoices.optional(),
+        provider: z.enum(["openai", "gemini", "off"]).optional(),
       })
       .strict()
       .optional(),

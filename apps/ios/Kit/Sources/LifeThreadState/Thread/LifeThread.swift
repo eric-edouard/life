@@ -579,7 +579,7 @@ public final class LifeThread {
     /// His answer to question `at` of `entry`'s answer, tapped or in his own words: sent to Life immediately so Life
     /// begins working even while other questions in the same block remain open (later answers steer the active turn).
     /// False when the question no longer waits: nothing was taken.
-    @discardableResult public func answerQuestion(
+    @discardableResult public func answerOpenQuestion(
         _ at: Int, in entry: ThreadEntry, with words: String, screen: MainSessionScreen,
         input: MainSessionRequest.Input? = nil
     ) -> Bool {
@@ -1209,17 +1209,21 @@ public final class LifeThread {
         return ids
     }
 
-    /// An entry's files: his own, and the pictures its answer's `pictures` blocks show, those still streaming too.
+    /// An entry's files: his own, and the files and pictures its answer's blocks show, those still streaming too.
     private static func files(_ his: [ThreadFile]?, answer: String?, live: [LivePart] = []) -> [ThreadFile] {
         var blocks: [LifeBlock] = []
         for case .block(let block) in live { blocks.append(block) }
         // Most answers show none: only one that names a kept file is read into its parts.
-        if let answer, answer.contains("file:file_") {
+        if let answer, answer.contains("file_") {
             for case .block(let block) in AnswerPart.parts(of: answer) { blocks.append(block) }
         }
         return (his ?? [])
             + blocks.flatMap { block in
-                if case .pictures(let refs) = block { refs.compactMap(ThreadFile.madePicture) } else { [ThreadFile]() }
+                switch block {
+                case .files(let files): files
+                case .pictures(let refs): refs.compactMap(ThreadFile.madePicture)
+                default: [ThreadFile]()
+                }
             }
     }
 

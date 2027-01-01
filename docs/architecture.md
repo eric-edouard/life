@@ -315,7 +315,7 @@ The repo around it is a Bun workspace:
 | `docs/` | The docs this table sits in: plans, handoffs, designs, how-tos |
 | `licenses/` | The licence of vendored code; a font's is kept in its app or folder |
 | `derived/` | Generated, gitignored: a checkout's state |
-| root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `oxlint.config.ts` and `oxfmt.config.ts` (`bun lint` and `bun fmt`), `.fallowrc.json` (the zones), `sgconfig.yml` (Swift AST rules), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
+| root | `package.json` (the workspace and its version catalog), `bun.lock`, `tsconfig.json`, `oxlint.config.ts` and `oxfmt.config.ts` (`bun lint` and `bun fmt`), `.fallowrc.json` (the zones), `sgconfig.yml` (Swift AST rules), `bunfig.toml` (a hoisted install, for Codex's binary), `skills-lock.json` (the skills CLI's lock of the skills in `.claude/skills`), `.work-on-code.json`, `AGENTS.md`, `CLAUDE.md`, `CONTRIBUTING.md`, `README.md`, `PRIVACYANDSECURITY.md`, `SECURITY.md`, `LICENSE`, `NOTICE` |
 | root dotfiles | `.claude` (rules, skills, agents and settings), `.githooks` (outgoing content and main admission), `.github` (release and synthetic workflows), `.env.example`, `.git-blame-ignore-revs` (the formatting commit `git blame` skips), `.gitattributes`, `.gitignore`, `.swift-format` (the Swift formatter's one config), `.swiftlint.yml` (semantic Swift lint), `.periphery.yml` (build-backed Swift unused-code scan) |
 
 Query-plan fixtures explain disposable-store reads and single-statement writes. Exceptions for existing scans and
@@ -375,7 +375,7 @@ Each row is something a check refuses. Main may be red, but production waits unt
 | An event queued without saying how it wakes an agent | the type check, `apps/server/src/agent-service/wakes/wake-policy.test.ts` | Add its row to `wake-policy.ts` and its answers to the test |
 | A memory file written by anything but its named writer | `scripts/gates/memory-writers.test.ts` | Change `scripts/gates/memory-writers.json`; the table in `.claude/rules/memory.md` is generated from it |
 | A message sent by a new path | `scripts/gates/imports.test.ts`, `scripts/gates/fallow-policy.test.ts` | The owner decides. Start at `.claude/rules/acts-and-sends.md` |
-| Data going to a service `SECURITY.md` does not name | `scripts/gates/what-leaves.test.ts` | The owner decides, then `SECURITY.md` says so in the same change |
+| Data going to a service `docs/SECURITY.md` does not name | `scripts/gates/what-leaves.test.ts` | The owner decides, then `docs/SECURITY.md` says so in the same change |
 | Test data or fakes in code that ships, or one of the relays or the Claude plugin using the server's code | `scripts/gates/imports.test.ts`, `scripts/gates/plugin-boundary.test.ts` | Nothing to change |
 | Whole histories read in a new place | `scripts/gates/whole-reads.test.ts` | Read a range |
 | A rule that names a file or folder that is gone | `scripts/gates/dead-config.test.ts` | Correct the path |
@@ -394,6 +394,7 @@ helper commands `life app` lists as supervised kept running, the nightly every 3
 `~/Library/Application Support/Life`, secrets as the files `SECRETS` names there (`core/secret.ts`). The app never reads
 Life's files: it asks the helper (`app`, `computer`, `settings`, `init`, `ai`, `backup start`, `pair`, `sign-in`), so their
 shape lives in one place. It starts Life at launch. Sparkle checks the latest signed release on request or hourly while `updateChecks` is on.
+With `updateDownloads` on, the app downloads the offered release before he chooses; installing always waits for his choice.
 The supervisor applies changes from the helper’s `app` answer. A manual check works even if the helper cannot start.
 The pure `Wire` and `LifeWire` modules live in `apps/ios/LifeWire`, shared by the Mac and phone packages.
 They have no external dependencies and support macOS 14 independently of the phone runtime's Kit package.
@@ -406,7 +407,7 @@ Life running. Never sleep is lifted only when the owner quits Life from its menu
 never by a script, an update or a restart.
 
 At most one Life runs on a user's data, whichever copy is opened (`OneLife.swift`, `RunningLife.swift`). The running one
-holds a kernel lock on `app.lock` in Life's folder, freed however it ends. A later launch asks it to come forward, passes
+holds a kernel lock on `app.lock` in Life's folder (beside it once that folder is encrypted), freed however it ends. A later launch asks it to come forward, passes
 its `life-setup://` link on and quits, before it touches a job, the login item or a helper. While the running one quits,
 the later launch waits and then runs. One that gives no answer for 20 seconds (it hangs, or an update replaced its app and
 it did not quit) is ended with its helpers. A lock that can't be had never stops Life. Before

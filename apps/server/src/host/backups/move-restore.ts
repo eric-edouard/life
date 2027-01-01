@@ -1,11 +1,4 @@
-import {
-  unlinkSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-} from "node:fs";
-import { tmpdir } from "node:os";
+import { unlinkSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
@@ -19,7 +12,10 @@ import type { exec } from "../../core/proc";
 import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
-import { hostPlatform } from "../platform/host-platform";
+import {
+  encryptPathsIfWindowsEncrypted,
+  hostPlatform,
+} from "../platform/host-platform";
 import type { VoicePaths } from "../processes/voice";
 import { voicePathsHere, voiceStart } from "../processes/voice";
 import { runVoiceRecordings } from "../processes/voice-recordings-export";
@@ -69,6 +65,7 @@ import {
   readParkedState,
   writeActiveHostLease,
   writeMoveGate,
+  makeMoveStaging,
 } from "./move-lease";
 import type { MoveReceipt } from "./move-receipt";
 import { writeMoveReceipt } from "./move-receipt";
@@ -131,13 +128,15 @@ async function importVoiceForMove(
   voicePaths: VoicePaths,
   swap: MoveSwapHandle,
   parked: boolean,
-  deps: MoveDeps
+  deps: MoveDeps,
+  machineDir: string
 ): Promise<void> {
   await swap.parkVoice(voicePaths.support);
   const replaceBootstrap = !parked;
   if (deps.voiceImport) {
     await deps.voiceImport(voiceRoot, { replaceBootstrap });
     swap.markVoiceImported();
+    encryptPathsIfWindowsEncrypted([voicePaths.support], { machineDir });
     return;
   }
   const imported = await runVoiceRecordings(
@@ -153,6 +152,7 @@ async function importVoiceForMove(
     );
   }
   swap.markVoiceImported();
+  encryptPathsIfWindowsEncrypted([voicePaths.support], { machineDir });
 }
 
 async function verifyRestoreAccess(
@@ -409,7 +409,7 @@ export async function restoreFromMove(
     voiceSnap,
   } = await verifyRestoreAccess(options, hostId, repository, install, deps);
 
-  const restoreTmp = mkdtempSync(join(tmpdir(), "life-move-restore-"));
+  const restoreTmp = makeMoveStaging("restore", machineDir);
   let swap: MoveSwapHandle | undefined;
   let shouldDispose = true;
   let restoredLifeFiles = 0;
@@ -418,6 +418,7 @@ export async function restoreFromMove(
   // Nothing about the handoff may stop the restore.
   const handoff = await unpackMoveHandoffFromRepo({
     env: resticEnv,
+    machineDir,
     resticBin,
     runExec,
   }).catch((error: unknown): ReadHandoff => {
@@ -474,7 +475,8 @@ export async function restoreFromMove(
         voicePaths,
         swap,
         Boolean(parked),
-        deps
+        deps,
+        machineDir
       );
     }
 

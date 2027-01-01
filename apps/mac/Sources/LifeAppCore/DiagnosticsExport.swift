@@ -121,6 +121,34 @@ public enum DiagnosticsExport {
         return destination
     }
 
+    /// Writes a diagnostic archive into `directory` (defaulting to Downloads, falling back to temporaryDirectory)
+    /// and logs any failure.
+    @discardableResult
+    public static func export(
+        to directory: URL? = nil,
+        summary: Summary,
+        events: [EventRecord],
+        fileManager: FileManager = .default,
+        now: Date? = nil
+    ) -> Result<URL, any Error> {
+        let target: URL =
+            directory
+            ?? fileManager.urls(for: .downloadsDirectory, in: .userDomainMask).first
+            ?? fileManager.temporaryDirectory
+        do {
+            let url: URL =
+                if let now {
+                    try writeArchive(to: target, summary: summary, events: events, now: now)
+                } else {
+                    try writeArchive(to: target, summary: summary, events: events)
+                }
+            return .success(url)
+        } catch {
+            HelperRead.log(error)
+            return .failure(error)
+        }
+    }
+
     public enum ExportError: Error, Equatable, Sendable {
         case archiveFailed(Int32)
     }

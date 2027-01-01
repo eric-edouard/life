@@ -83,6 +83,7 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -112,7 +113,7 @@ internal fun ChatComposer(
     val sendsFromHere = list?.sendsFromHere
     val isLifeOutOfReach = app.thread.outOfReachSince != null
     val gone by app.discards.gone.collectAsState()
-    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val openDrafts = remember(model.drafts, gone, sends.replaced) { DraftReply.openDrafts(model.drafts, gone, sends.replaced) }
     val newestMsg = model.messages.lastOrNull()
     val replyEntry = DraftReply.findEntry(app.thread.entries, sends.draftAskID, pageTarget, newestMsg, sends.endedAsks)
     val isDrafting = DraftReply.isDrafting(replyEntry)
@@ -120,7 +121,7 @@ internal fun ChatComposer(
     val replyFailure = DraftReply.failure(replyEntry)
 
     // The drafts he can change here, as the page in front of him shows them.
-    val liveDrafts = if (ask == null) model.drafts.map { it.requestForOwner } else listOfNotNull(ask.ref.takeIf { ask.isAnswerable })
+    val liveDrafts = if (ask == null) model.drafts.map { it.requestForOwner } else listOfNotNull(ask.ref.takeIf { ask.takesHandEdit })
     val edits = app.draftEdits
     val handEdit = edits.activeEdit()?.takeIf { it.ref in liveDrafts }
     val changingRef = edits.changingRef?.takeIf { it in liveDrafts }
@@ -194,8 +195,10 @@ internal fun ChatComposer(
     }
 
     // Lock `begunIn` when writing or attaching starts; release only when both text slot and tray are empty.
-    LaunchedEffect(isComposerEmpty) {
-        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(isComposerEmpty, into)
+    // What he says holds its chat from the start, as what he types does.
+    val isFree = isComposerEmpty && !isDictatingHere && !isWritingHere
+    LaunchedEffect(isFree) {
+        val synced = app.chats.composers.network(pageTarget).syncedWithSlot(isFree, into)
         if (synced != app.chats.composers.network(pageTarget)) writeNet(synced)
     }
 
@@ -368,12 +371,18 @@ internal fun ChatComposer(
             consumeTray = { app.tray.asked(fileSubject, keepsCopy = false) },
         ) ?: return
         typing.stop()
-        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
-        app.store.scope.launch { sends.send(card) }
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat, app.chats.composers[pageTarget].isEmpty && app.tray.of(fileSubject).isEmpty()))
+        // At once: the drafts leave in the frame his bubble comes.
+        val over = DraftReply.replacedBy(card, openDrafts, ask)
+        app.store.scope.launch(start = CoroutineStart.UNDISPATCHED) { sends.send(card, over = over) }
         showWhereItGoes()
     }
 
     fun sendOnce() = sendSlot(slot)
+
+    fun sendStake() = app.chats.composers[pageTarget].sendStake(into, app.tray.of(fileSubject).map { it.id.toString() })
+    /** What he pressed Send on, talking. */
+    var stakeAtSend by remember(pageTarget) { mutableStateOf<List<Any?>?>(null) }
 
     val landedWords = rememberLandedWords(slot.text)
     val fadesWords = !isReducedMotion
@@ -398,6 +407,7 @@ internal fun ChatComposer(
                 typing.changed(words)
             },
             onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
+            isStillMeant = { stakeAtSend == sendStake() },
             onAutoSend = { if (!isEditorOpen) sendSlot(appliedSlot ?: app.chats.composers[pageTarget]) },
         )
     }
@@ -428,8 +438,10 @@ internal fun ChatComposer(
         review = null
         if (card == null) return
         typing.stop()
-        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat))
-        app.store.scope.launch { sends.send(card) }
+        app.chats.composers.setNetwork(pageTarget, app.chats.composers.network(pageTarget).afterSend(targetChat, app.chats.composers[pageTarget].isEmpty && app.tray.of(fileSubject).isEmpty()))
+        // At once: the drafts leave in the frame his bubble comes.
+        val over = DraftReply.replacedBy(card, openDrafts, ask)
+        app.store.scope.launch(start = CoroutineStart.UNDISPATCHED) { sends.send(card, over = over) }
         showWhereItGoes()
     }
 
@@ -646,7 +658,7 @@ internal fun ChatComposer(
                 DictationMicKey(dictation)
             }
 
-            val showSparkle = ask == null && isComposerEmpty && openDrafts.isEmpty() && !isDictatingHere
+            val showSparkle = ask == null && isComposerEmpty && DraftReply.waitingDrafts(openDrafts).isEmpty() && !isDictatingHere
             if (showSparkle) {
                 val canDraft = replyChat != null && !isDrafting && !isLifeOutOfReach
                 Box(
@@ -687,6 +699,7 @@ internal fun ChatComposer(
                         .combinedClickable(
                             onClick = {
                                 if (isDictatingHere) {
+                                    stakeAtSend = sendStake()
                                     dictation.send(fileSubject)
                                 } else if (isSendReady && !isWritingHere) {
                                     sendOnce()

@@ -2,7 +2,10 @@
 title: What leaves your computer
 description: External services that receive data from Life, what each receives, its default state and how to turn it off.
 code:
-  - SECURITY.md
+  - apps/server/src/host/settings/settings-gate.ts
+  - apps/server/src/models/llm.ts
+  - apps/ios/Kit/Sources/LifeNavigation/Navigation/OpenRouterPicker.swift
+  - docs/SECURITY.md
   - apps/server/src/host/processes/voice.ts
   - apps/push-relay/apns-request.ts
   - apps/server/src/core/redact.ts
@@ -18,6 +21,8 @@ Life stores your memory on your computer and sends parts of it to other services
 
 ## AI and speech
 
+Choose **Set up later** on a new computer to pair your phone without connecting AI. Memory processing and Ask Life wait. Once you connect AI, Life can process your connected sources in the background. Cloud speech has its own setting.
+
 | Service | Receives | Default | Turn it off |
 | --- | --- | --- | --- |
 | The AI provider you choose, such as Claude, ChatGPT or OpenRouter | Questions, messages, emails, notes, recent Phone and FaceTime call logs (who and how long), photos and PDF pages from chats, files agents read, and location, sleep and workout details if connected | Off until you choose one | Choose another provider, or turn off the feature that uses it |
@@ -28,7 +33,11 @@ Cloud transcription costs extra. **Cloud** can send whole recordings. **Cloud fo
 
 Life looks for and removes payment card numbers, IBANs and labelled secrets from the text it prepares for AI. The filter matches known patterns. It can miss a secret written another way. It does not check images, PDFs or files an agent opens.
 
-How long a provider keeps your data depends on the provider. For OpenRouter models marked **Keeps no data**, Life requests zero data retention. The provider still receives the content to process it. Check the retention label before choosing a model. **May keep a copy** and **Couldn’t check** give you less certainty.
+Claude and ChatGPT apply the terms of your account. With OpenRouter, Life asks for zero retention when the host reports that policy. It suggests an alternative when available if your choice may keep a copy. Life waits for your approval before using that model and checks again if the policy changes. Life cannot inspect the provider’s systems.
+
+Under [OpenRouter’s zero data retention policy](https://openrouter.ai/docs/guides/features/zdr), OpenRouter and the model host process your request. Prompts and replies aren’t normally stored afterward. OpenRouter may keep content flagged as possible child sexual abuse material for review, reporting or legal preservation.
+
+Models marked **May keep a copy** have different terms. A provider may keep even unflagged messages to check for abuse, or it may make no retention promise.
 
 ## Messages and accounts
 

@@ -315,7 +315,7 @@ outside the lock, schemaVersion 3, by `kind`:
   recommended one first; `outgoing: true` when it acts outside Life (sends, pays, books, deletes or changes something);
   `ends` (`step` or `matter`, never with `outgoing`) when his pick of it alone is his word that the subject step, or
   its whole matter, is done (on a matter's id, stored as its newest open step); lines before it have none), `context` (4,000 chars), `links`, `deadline` (in the future
-  when asked, in UTC), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
+  when asked, in UTC), `sendAt` (optional, since 31 Dec 2026: future UTC instant at most 365 days ahead, only beside a `draft`, never with `replacesMessage` or `reviewFiles`; bound in `cardVersion`), `onSilence` (an option id, never an outgoing or `ends` one, or null), `contests` (Life's stamp:
   the open card of another asker that held the draft's chat when asked, which this one waits on, `memory/owner-requests/draft-contest.ts`),
   `merges` (the waiting card this one, the holder's, asks for both: that card is withdrawn for it, worked out when read),
   `answersAsk` (an agent's card since 23 Dec 2026, optional: the told ask of his it answers, checked when asked and at each look of the gate),
@@ -324,7 +324,9 @@ outside the lock, schemaVersion 3, by `kind`:
   `amount`; an access card's one is `access`, `{steps: [{text, check, freeGb?}]}`), `doneSeenBy` (`payment`, `access` or `tap`: who sees the step done), `looks` on an option (his pick of it alone makes
   Life look for the step done) and `takes: "note"` on an option (it needs his words). An `ends` option needs a subject on an open matter: for `step`, one of its open steps.
 - `answered` (`answerSubmittedRequest`): `id`, `at`, `options` (ids; none when he answered in words), `note`, `via`
-  (`connector`, his app; `session`, a session's `bun life` command, which never sends), `answerKey` (optional: his app's
+  (`connector`, his app; `ask`, the main session on his explicit ask in that turn; `standing`, a worker on a clean
+  scheduled deadline wake under a live `send-on-schedule` grant, carrying `grant` (`ins_…`); `session`, a session's
+  `bun life` command, which never sends), `answerKey` (optional: his app's
   key for one tap, kept on every repeat of it; lines before it have none), `cardVersion` and `draftVersion` (optional,
   since 18 Dec 2026: the card's version his answer named and its draft's send-relevant digest, `draftVersionOf`; his
   send goes only while the stored draft still has it, else `not sent: the draft changed`). The first answer stands,
@@ -344,6 +346,12 @@ outside the lock, schemaVersion 3, by `kind`:
 - `send-started` (`sendOnAnswer`, since 9 Dec 2026: one send per chat): `id`, `at`, written when his answered send's turn
   in its chat came, just before it goes; its limit counts from it. An answered send without one waits its turn behind
   the send ahead in its chat; past that one's end with none, nothing of it went (`not sent:`, worked out when read).
+- `send-scheduled` (`answerSubmittedRequest`, `editDraftByHand`, since 31 Dec 2026): `id`, `at`, `sendAt`, `option`,
+  `draftVersion`, `via` (`connector` or `ask`), optional `answerKey`. Written when he approves a draft whose `sendAt` is
+  ahead (or edits a scheduled draft by hand), putting the card in state `scheduled` without writing `answered` early.
+  Cleared by `answered`, `withdrawn`, `send-unscheduled` or a `not sent:`.
+- `send-unscheduled` (`unscheduleSubmittedRequest`, since 31 Dec 2026): `id`, `at`, written when he cancels a scheduled
+  send from an owner app (`unschedule: true`), reopening the card.
 - `seenUpTo` and `since` on an `asked` line (since 9 Dec 2026): a send cursor, `{at, id, sameSecond}`: his typed card's
   newest message his page showed (optional since 27 Dec 2026, and it stops nothing), and a remainder's (or, before 18 Dec 2026, a hand-edit copy's) carried cursor (a remainder's: the second that
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
@@ -497,8 +505,10 @@ called only by `applyInstruction`): `{schemaVersion: 2, id: "ins_…", at, scope
 `via: "tap"` when he set it on his screen (`said` his typed words or the row's sentence; older lines lack it). `scope` is
 where it holds, in words (1–300 characters: "everything", "the shop's supplier orders"), read by the model deciding;
 `text` the instruction as Life holds it; `said` his words verbatim that gave or last changed it, never shown or edited in place of `text`; `understood` how the model that saved it understood it (what starts and stops it included), for him to check on the page, never read by a model as an instruction; kept while the words, control and expiry stand or the line just ends, dropped when one changes without a new reading, absent on a tap's line and on older ones. `effect`, only when code enforces it:
-`{kind, about, spec?}`, `kind` one of push level (`quiet`, `interrupt`), `batch`, `later`, `budget`, `sensitive`, an
-exact `alert` (`spec`), impact, `offer`/`private`, `drafts`/`no-drafts` and `direct`/`no-direct`; `about` the one
+`{kind, about, spec?, into?, times?, home?}`, `kind` one of push level (`quiet`, `interrupt`), `batch`, `later`, `budget`, `sensitive`, an
+exact `alert` (`spec`), impact, `offer`/`private`, `drafts`/`no-drafts`, `direct`/`no-direct`, `send-on-ask`,
+`ask-before-send` and `send-on-schedule` (`about` one `matter:<id>`, `into: {channel, chat, name?}`, required `until`
+<= 365 days); `about` the one
 subject it holds on (`all`, `person:<id>`, `project:<id>`, `matter:<id>` or `channel:<source or chat key>`). Every other
 wish (how far to go, what to track, how to talk) is words alone. v1 lines (a scope key, a longer effect list) are
 converted once (`convertInstructionsToV2`). A line is never rewritten: an amendment `replaces` one line. A consolidation records the other superseded IDs in `alsoReplaces` on that same line. Only prose with matching lifetimes can be combined. Omitting `until` keeps the prior expiry on edit. The write accepts `never` to remove it and `now` to end it. General settings picks explicitly use `never` for a new standing choice. Omitting `effect` on an edit preserves the control, subject and filter. Only an explicit `effect: "none"` turns a control into prose, and the stored line then has no effect.
@@ -963,10 +973,10 @@ migrated.
 
 `LIFE_STATE_DIR/chat-marks.json`, written whole by its one writer, `changeLocalChatState` (`host/messaging/chat-marks.ts`; schema
 `records/chat-mark.ts`): `{seq, changed: [{seq, scope}], filters?: [{id, on, words}], chats: {<chat ref>: {pinned?, mutedUntil?,
-archived?, markedUnread?, hidden?, notify?}}, people: {<person ref>: {notify}}, sources: {<source>: {notify}}}`. `pinned`
+archived?, markedUnread?, hidden?, notify?, sound?}}, people: {<person ref>: {notify?, sound?}}, sources: {<source>: {notify?, sound?}}}`. `pinned`
 is an order (1 the top), `mutedUntil` an instant or `"always"` (a past instant reads as unmuted), `archived` `true`
 (he archived it) or `false` (he unarchived it, which beats every filter), `hidden` at most 500 read ids, `notify`
-`on`, `quiet` or `off`; an unset mark is absent. `filters` holds his chat filters once he changed one (at most 10, `words`
+`on`, `quiet` or `off`, `sound` a notification sound (below); an unset mark is absent. `filters` holds his chat filters once he changed one (at most 10, `words`
 at most 300 characters): absent, the default (ads, on); empty, he removed them all; its scope in `changed` is `list`. `seq` rises with each write and `changed` keeps its last
 200 scopes. At most 4,000 chats carry a mark. `LIFE_STATE_DIR/chat-read-through.json`, by the same writer under the
 same lock: `{seq, chats: {<chat ref>: {at, id}}}`, where Life read a chat through, kept only past the network's own.
@@ -978,6 +988,13 @@ listed the chat again by itself. Rebuildable: without it every chat is listed an
 `chat-marks.json`'s `seq`, the chat in `changed`.
 Keys are chat refs as written, folded through their source's `readChatKeyOf` when read. State: never rebuilt, migrated by
 hand or exported away.
+
+## Notification sounds (not in memory/)
+
+`LIFE_STATE_DIR/notification-sounds/`, written by `keepSound` alone (`core/notification-sounds.ts`) under its own lock: `<id>.wav`
+(mono or stereo 16-bit PCM, under 30 s), `id` being `snd_` and 16 hex of the file's SHA-256, and `index.json`, each id's name. The
+five Life ships are read from `assets/notification-sounds/`, never copied. A file is never changed or removed: a mark, a setting
+(`phone.notificationSounds`), a card, a reminder or an answer (the `thread-entry-sounds` cursor of `agent-service.sqlite`, the newest 200) may name it. `default` is the device's own sound and has no file.
 
 ## iMessage automation (not in memory/)
 

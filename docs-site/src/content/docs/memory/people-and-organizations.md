@@ -27,6 +27,8 @@ Phone numbers match by their last 9 digits, so country codes do not create dupli
 
 Life reads your address books to match people to names, phone numbers and emails. On Mac, Apple Contacts also adds birthdays and profile details. On Windows, Google Contacts supplies saved names, primary emails and primary phones while Gmail is connected.
 
+On Mac, a phone number or email you give Life for a person is also saved in Apple Contacts, and iCloud can bring it to your iPhone. Life adds it to their card or makes a new one. It never edits or deletes what a card holds. On Windows, it stays in Life.
+
 If a contact card points to two different people in your directory, Life leaves it unmerged for you to decide.
 
 ## A person's page
@@ -44,10 +46,10 @@ Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about
 ## Privacy and security
 
 - Reads: Your directory, your address books, 1:1 interaction counts, calls and voice turns.
-- Stored: Matched names, handles, inferred matches and closeness levels stay on your computer. Deleting a contact from Contacts leaves its historical name in Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
-- Leaves your computer: Interaction counts and directory context go to your AI provider to score closeness. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
+- Stored: Matched names, handles, inferred matches and closeness levels stay on your computer, and phone numbers or emails you give Life for a person are also added to Apple Contacts on Mac. Deleting a contact from Contacts leaves its historical name in Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Leaves your computer: Contacts syncs what Life adds to the account you use, such as iCloud. Interaction counts and directory context go to your AI provider to score closeness. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You, in Life or through a connected assistant, when editing your directory or correcting matches.
-- Turn it off: Remove Contacts permission on Mac, or turn off Gmail to stop reading Google Contacts.
+- Turn it off: Remove Contacts permission on Mac to stop reading and saving, or turn off Gmail to stop reading Google Contacts.
 - Limits: Life's guesses can split or merge people wrongly until corrected. Third-party spoken claims carry lower confidence.
 
 How it works: [Identity matching](../how-its-built/memory/who-is-who.md).

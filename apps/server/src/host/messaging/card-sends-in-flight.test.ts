@@ -20,7 +20,11 @@ import {
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { chatRefOf } from "../../memory/refs/refs";
 import { expectWire } from "../../test-data/connector/wire-fixture";
-import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
+import {
+  fakeMessaging,
+  fakePeople,
+  TAKES_ALL,
+} from "../../test-data/messaging-fake";
 import { answerWithResult } from "../owner-requests/answer-result";
 import {
   cardSendsInFlight,
@@ -43,6 +47,9 @@ import { pageTranslator } from "./message-translations";
 const CHAT = "33600000001@s.whatsapp.net";
 const REF: string = chatRefOf("whatsapp", CHAT);
 const CARD = "dec_000000000001";
+/** His own typed card, and its words. */
+const TYPED = "dec_000000000080";
+const HIS_OWN = "Running ten minutes late";
 const AT = "2026-12-09T11:59:00.000Z";
 const WHERE = { channel: "whatsapp", chat: CHAT } as const;
 const NONE: null = JSON.parse("null");
@@ -62,6 +69,61 @@ const IN_ENGLISH = [
   "I'll bring the wine and some dessert for everyone",
   "Save me a seat, please",
 ] as const;
+/** A made-up morning with Ben, his own message last. */
+const HISTORY: readonly string[] = [
+  "Are you up?",
+  "Barely",
+  "Coffee first",
+  "The kitchen is full of boxes",
+  "I can hardly reach the kettle",
+  "That's what you get for buying a whole shop",
+  "It was on sale",
+  "It always is",
+  "Fair enough",
+  "Anna says hello, she's back from the coast",
+  "She brought far too much cheese",
+  "There's no such thing",
+  "Morning! Did the new shelves arrive?",
+  "The shop said before ten",
+  "They did, all four of them",
+  "Great, do they fit under the window?",
+  "I measured it twice but I'm still not sure about the left side",
+  "Just about, I had to move the lamp",
+  "Send me a picture when they're up",
+  "No rush",
+  "Will do tonight",
+  "Also, are we still on for the weekend?",
+  "Anna wants to know how many of us there are",
+  "Yes, four of us",
+  "Perfect, I'll book the big table then",
+  "They close early on Sundays, so let's not be late this time",
+  "I'm never late",
+  "Ha",
+  "Sure",
+  "Not now, I'm in a meeting",
+];
+/** What Life sends through, as a real WhatsApp chat takes it: its words are formatted. */
+const WHATSAPP_SEND: NonNullable<MessagingSource["send"]> = {
+  block: () => Promise.resolve(undefined),
+  hasChatIndependentTakes: true,
+  holds: (chats) => chats,
+  limitMs: () => 0,
+  markRead: () => Promise.resolve(),
+  refusal: () => Promise.resolve(undefined),
+  send: () => Promise.resolve([]),
+  takes: () => ({
+    ...TAKES_ALL,
+    formatting: ["bold", "italic", "strikethrough", "unordered_list"],
+  }),
+};
+/** A made-up photo, as a message carries it. */
+const PHOTO = {
+  kind: "photo",
+  mime: "image/jpeg",
+  name: "shelves.jpg",
+  present: true,
+  ref: "f-shelves",
+} as const;
 /** His three parts' ids, as the network gives them back. */
 const PART_IDS: readonly string[] = ["out1", "out2", "out3"];
 
@@ -102,6 +164,22 @@ const cardOf = (
   ...more,
 });
 
+/** The card while its send runs: every check passed at `at`, its draft being handed over. */
+const startedCard = (
+  at: string,
+  more: Partial<SubmittedRequestForOwner> = {}
+): SubmittedRequestForOwner =>
+  cardOf({
+    ...ANSWERED,
+    sendStarted: {
+      at,
+      id: CARD,
+      kind: "send-started",
+      schemaVersion: OWNER_REQUESTS_VERSION,
+    },
+    ...more,
+  });
+
 /** The card once its send line is written: every part sent. */
 const sentCard = (): SubmittedRequestForOwner =>
   cardOf({
@@ -121,8 +199,8 @@ type Page = Awaited<ReturnType<ReturnType<typeof chatPageReader>>>;
 interface PageFixture {
   /** His chat list as his phone reads it now (his phone's token: it may send from here). */
   chatsNow: () => Promise<ChatListAnswer>;
-  /** His part `n` (from 1) lands in the chat, as the network gives it back. */
-  lands: (n: number) => void;
+  /** His part `n` (from 1) lands in the chat, as the network gives it back, on a photo or not. */
+  lands: (n: number, hasPhoto?: boolean) => void;
   /** Ben's chat page as his phone reads it now, as it goes on the wire. */
   pageNow: () => Promise<Page>;
   state: { cards: SubmittedRequestForOwner[]; stamp: string };
@@ -133,11 +211,32 @@ interface PageFixture {
 const pageFixture = ({
   askedAt = "2026-12-09T11:40:00.000Z",
   bubbles = BUBBLES,
+  hasHistory = false,
 }: {
   askedAt?: string;
   bubbles?: readonly string[];
+  /** More older messages than the page keeps drawn (24), read up to his own last one: what Ben asks is new to him. */
+  hasHistory?: boolean;
 } = {}): PageFixture => {
   const wa = fakeMessaging([{ chat: CHAT, members: ["+33600000001"] }]);
+  if (hasHistory) {
+    for (const [i, text] of HISTORY.entries()) {
+      const fromMe = i % 3 === 2;
+      wa.add(CHAT, {
+        at: `2026-12-09T08:${String(i).padStart(2, "0")}:00.000Z`,
+        fromMe,
+        id: `old${i}`,
+        sender: fromMe ? "me" : "+33600000001",
+        text,
+      });
+    }
+    const last = `old${HISTORY.length - 1}`;
+    wa.through(CHAT, {
+      delivered: last,
+      mine: { at: "2026-12-09T08:29:00.000Z", id: last },
+      theirs: last,
+    });
+  }
   wa.add(CHAT, {
     at: askedAt,
     id: "in1",
@@ -150,7 +249,12 @@ const pageFixture = ({
   };
   const fold = chatFoldReader(
     depsOf(state, [
-      { label: "WhatsApp", messaging: wa.reads, name: "whatsapp" },
+      {
+        label: "WhatsApp",
+        messaging: wa.reads,
+        name: "whatsapp",
+        ...(hasHistory ? { send: WHATSAPP_SEND } : {}),
+      },
     ])
   );
   // He reads English: only what he sent in another language keeps its translation.
@@ -173,9 +277,10 @@ const pageFixture = ({
   return {
     chatsNow: async (): Promise<ChatListAnswer> =>
       JSON.parse(JSON.stringify(await list({}, true))),
-    lands: (n: number): void =>
+    lands: (n: number, hasPhoto = false): void =>
       wa.add(CHAT, {
         at: `2026-12-09T12:00:0${n}.000Z`,
+        files: hasPhoto ? [PHOTO] : [],
         fromMe: true,
         id: PART_IDS[n - 1] ?? "",
         sender: "me",
@@ -245,6 +350,111 @@ describe("card-sends-in-flight on a chat page", () => {
       [BUBBLES[0], CARD],
     ]);
     expect(cardSendsInFlight().get(CARD)?.ids).toStrictEqual(["out1", "out2"]);
+  });
+
+  // The owner, 31 Dec 2026: his answer over iMessage stood twice, then once. Messages shows a message while its send
+  // still runs, before Life has its id.
+  it("own-message-shown-before-its-id: a message its network shows first is its card's from the first read, never one of the same words he sent himself", async () => {
+    // His network trims what he typed.
+    const { lands, state, tagsOf } = pageFixture({
+      bubbles: ["Ok :)", "Ok :)", "Ok :)"],
+    });
+    const draft = { ...WHERE, text: "Ok :) ", to: "Ben" };
+    // The same words from another phone, after his tap and before Life hands anything over.
+    state.cards = [cardOf({ ...ANSWERED, draft })];
+    lands(1);
+    expect(await tagsOf()).toStrictEqual([["Ok :)", NONE]]);
+    // Handed over: only what shows from here on is the card's, and one message at most.
+    state.cards = [startedCard("2026-12-09T12:00:02.400Z", { draft })];
+    state.stamp = "d1";
+    lands(2);
+    lands(3);
+    expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
+      NONE,
+      CARD,
+      NONE,
+    ]);
+    // Another chat's send, or his edit of a sent message, takes nothing here.
+    for (const other of [
+      { ...draft, chat: "33600000009@s.whatsapp.net" },
+      { ...draft, replacesMessage: "in1" },
+    ]) {
+      state.cards = [startedCard("2026-12-09T12:00:02.400Z", { draft: other })];
+      state.stamp += "+";
+      expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
+        NONE,
+        NONE,
+        NONE,
+      ]);
+    }
+  });
+
+  it("own-bubbles-shown-before-their-ids: each bubble of a draft is taken once, one the network reworded too, and a third of the same words is not its own", async () => {
+    for (const first of ["Ha", "Ha (reworded)"]) {
+      const { lands, state, tagsOf } = pageFixture({
+        bubbles: [first, "Ha", "Ha"],
+      });
+      const draft = { ...WHERE, bubbles: ["Ha", "Ha"], to: "Ben" };
+      state.cards = [startedCard("2026-12-09T12:00:00.500Z", { draft })];
+      noteCardPartSent(CARD, draft, ["out1"]);
+      lands(1);
+      lands(2);
+      lands(3);
+      expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([
+        NONE,
+        CARD,
+        CARD,
+      ]);
+      endCardSendInFlight(CARD);
+    }
+  });
+
+  it("own-photo-shown-before-its-id: a draft's photo is its card's, with its caption or alone, and the next one is not", async () => {
+    for (const text of ["All up!", undefined]) {
+      const { lands, state, tagsOf } = pageFixture({
+        bubbles: [text ?? "", ""],
+      });
+      const draft = {
+        ...WHERE,
+        files: [
+          {
+            mime: "image/jpeg",
+            name: "shelves.jpg",
+            path: "/made-up/shelves.jpg",
+            sha256: "0".repeat(64),
+            size: 1,
+          },
+        ],
+        ...(text === undefined ? {} : { text }),
+        to: "Ben",
+      };
+      state.cards = [startedCard("2026-12-09T12:00:00.500Z", { draft })];
+      lands(1, true);
+      lands(2, true);
+      expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([NONE, CARD]);
+    }
+  });
+
+  it("own-message-of-a-send-that-may-have-gone: shown while it ran, it stays its card's once the send ends unknown; the same words after are not", async () => {
+    const { lands, state, tagsOf } = pageFixture({
+      bubbles: ["On my way", "On my way", "On my way"],
+    });
+    const draft = { ...WHERE, text: "On my way", to: "Ben" };
+    lands(1);
+    lands(3);
+    state.cards = [
+      startedCard("2026-12-09T12:00:00.500Z", {
+        draft,
+        send: {
+          at: "2026-12-09T12:00:02.000Z",
+          error: "may have gone: no confirmation",
+          id: CARD,
+          kind: "send-failed",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+      }),
+    ];
+    expect((await tagsOf()).map(([, by]) => by)).toStrictEqual([NONE, CARD]);
   });
 
   it("card-sends-in-flight-ends-on-the-send-line: once ended, the send line alone names the parts", async () => {
@@ -380,6 +590,71 @@ describe("draft-send-in-place on the wire", () => {
     state.cards = [sentCard()];
     state.stamp = "d2";
     expectWire("read_messaging_chat_page_draft_sent", await pageNow());
+  });
+
+  // As his chats are: more messages than the page keeps drawn, one he hasn't read, words the network formats.
+  it("draft-send-full-chat-wire: each step of a three-bubble send in a long chat with an unread message", async () => {
+    const { chatsNow, lands, pageNow, state } = pageFixture({
+      hasHistory: true,
+    });
+    state.cards = [cardOf()];
+    expectWire("read_chat_list_draft_full", await chatsNow());
+    const open = await pageNow();
+    expectWire("read_messaging_chat_page_draft_full_open", open);
+    expect(open.messages.length).toBe(HISTORY.length + 1);
+    expect(open.readThrough.mine).toBe(`msg:whatsapp|old${HISTORY.length - 1}`);
+    state.cards = [cardOf(ANSWERED)];
+    state.stamp = "d1";
+    expectWire("read_messaging_chat_page_draft_full_answered", await pageNow());
+    noteCardPartSent(CARD, WHERE, ["out1"]);
+    lands(1);
+    expectWire(
+      "read_messaging_chat_page_draft_full_sending_1",
+      await pageNow()
+    );
+    noteCardPartSent(CARD, WHERE, ["out2"]);
+    lands(2);
+    expectWire(
+      "read_messaging_chat_page_draft_full_sending_2",
+      await pageNow()
+    );
+    noteCardPartSent(CARD, WHERE, ["out3"]);
+    endCardSendInFlight(CARD);
+    lands(BUBBLES.length);
+    state.cards = [sentCard()];
+    state.stamp = "d2";
+    expectWire("read_messaging_chat_page_draft_full_sent", await pageNow());
+  });
+
+  // Regression case `own-message-over-draft`: his phone's E2E flow MS23 replays it.
+  it("own-message-over-draft-wire: his own message went, and the draft it took the place of is on no page", async () => {
+    const { chatsNow, lands, pageNow, state } = pageFixture({
+      bubbles: [HIS_OWN],
+    });
+    lands(1);
+    const typed = cardOf({
+      ...ANSWERED,
+      draft: { bubbles: [HIS_OWN], ...WHERE, to: "Ben" },
+      id: TYPED,
+      origin: "typed",
+      send: {
+        at: "2026-12-09T12:00:01.000Z",
+        eventId: "out1",
+        id: TYPED,
+        kind: "sent",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    });
+    state.cards = [cardOf({ state: "withdrawn" }), typed];
+    state.stamp = "d1";
+    const page = await pageNow();
+    expect(page.drafts).toEqual([]);
+    expect(page.messages[0]).toMatchObject({
+      sentByCard: TYPED,
+      text: HIS_OWN,
+    });
+    expectWire("read_messaging_chat_page_own_message", page);
+    expectWire("read_chat_list_own_message", await chatsNow());
   });
 
   // The chat was quiet for more than an hour before it: its first message opens a date line.

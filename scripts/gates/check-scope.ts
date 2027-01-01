@@ -60,6 +60,7 @@ export const readRenames = (
 // App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
+const PRIVACY_DOC = /^(?:docs\/|PRIVACYAND)?SECURITY\.md$/u;
 const INSTRUCTIONS =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
 const UTILITY =
@@ -318,7 +319,9 @@ const nonProductionEdgesOf = (
   hasSwiftConfig: boolean
 ): string[] => [
   ...new Set([
-    ...(files.some((f) => INSTRUCTIONS.test(f) || APP_GUIDE.test(f))
+    ...(files.some(
+      (f) => INSTRUCTIONS.test(f) || APP_GUIDE.test(f) || PRIVACY_DOC.test(f)
+    )
       ? ["./scripts/gates/instructions-paths.test.ts"]
       : []),
     ...files.flatMap((f: string): string[] => NON_IMPORT_EDGES[f] ?? []),
@@ -395,7 +398,7 @@ export const nonProductionStepsOf = (
     types: gate.some((f) => TS.test(f)) && steps.types,
     "what leaves":
       (gate.length > 0 ||
-        files.includes("SECURITY.md") ||
+        files.some((f) => PRIVACY_DOC.test(f)) ||
         files.some((f) => f.startsWith("apps/design/"))) &&
       steps["what leaves"],
   };

@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { runBrowserUse } from "./browser-sessions";
+import { hostPlatformFor } from "./host-platform";
 
 // The real browser is driven by `bun run e2e:browser-sessions`; here, what needs none.
 
@@ -17,6 +18,8 @@ test("a browser that never opened its page is closed, and an unknown one is refu
       closed += 1;
       return Promise.resolve();
     },
+    leaveDialogs: () => undefined,
+    send: () => Promise.reject(new Error("no page")),
     takeDialogs: () => [],
   };
   await expect(
@@ -40,6 +43,8 @@ test("a browser that starts too late is refused, and closed once it is there", a
       };
     };
     close: () => Promise<void>;
+    leaveDialogs: () => void;
+    send: () => Promise<never>;
     takeDialogs: () => string[];
   }>();
   await expect(
@@ -56,7 +61,14 @@ test("a browser that starts too late is refused, and closed once it is there", a
       closed.resolve("closed");
       return Promise.resolve();
     },
+    leaveDialogs: () => undefined,
+    send: never,
     takeDialogs: () => [],
   });
   expect(await closed.promise).toBe("closed");
+});
+
+test("only a computer that can leave Life's browser out of the screen's words hands it to the owner", () => {
+  expect(hostPlatformFor(false).handsBrowserToOwner).toBe(true);
+  expect(hostPlatformFor(true).handsBrowserToOwner).toBe(false);
 });

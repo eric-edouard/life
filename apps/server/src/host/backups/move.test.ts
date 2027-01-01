@@ -167,6 +167,8 @@ function handleFakeRestore(
   if (targetDir === undefined || targetDir.length === 0) {
     return { code: 1, stderr: "missing target", stdout: "" };
   }
+  // Life's own folder, never the system's temporary one, where a crash would leave it readable.
+  expect(targetDir).toContain(join("move-staging", String(process.pid)));
   if (snapId === opts.lifeSnapId && opts.lifeExportDir !== undefined) {
     cpSync(
       opts.lifeExportDir,
@@ -561,6 +563,7 @@ describe("prepareMove & resumeMove", () => {
         return Promise.resolve();
       },
       voiceExport: (staging) => {
+        expect(staging).toStartWith(join(machineDir, "move-staging"));
         makeFakeVoiceExport(staging);
         return Promise.resolve();
       },

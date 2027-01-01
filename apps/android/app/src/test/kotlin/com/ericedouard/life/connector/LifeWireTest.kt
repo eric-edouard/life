@@ -101,6 +101,21 @@ class LifeWireTest {
         }
     }
 
+    /** Regression case `own-message-over-draft`: settled as answered by him, with his words, never out of date. */
+    @Test fun aDraftHisOwnMessageReplacedSettlesAsAnswered() {
+        val text = fixture("read_life_conversation_own_message.json")
+        val page = LifeAPI.parseThread(text)
+        val ask = page.cards.single()
+        assertEquals(RequestThreadItem.State.SETTLED, ask.state)
+        assertEquals("You answered Kit Moreau", closedLine(ask, null, null, clock24).words)
+        assertEquals(listOf("Can’t do Friday", "Saturday?"), ask.ownMessage?.words)
+        assertEquals("Answered", ask.replyLine)
+        assertEquals(ask.ref, page.latestRef(ask.ref))
+        val unsure = LifeAPI.parseThread(text.replace("\"isSent\": true", "\"isSent\": false")).cards.single()
+        assertEquals(RequestThreadItem.State.OUTDATED, unsure.state)
+        assertEquals("Your message may have gone", closedLine(unsure, null, null, clock24).words)
+    }
+
     /** A page without its list is a failed read, never an empty thread and never a crash. */
     @Test fun aPageWithoutItsListIsNotReadable() {
         for (text in listOf("{}", """{"items":3}""", """{"items":null}""")) {

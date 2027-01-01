@@ -9,12 +9,14 @@ import {
   openTurn,
   readWaitSchedule,
 } from "../agent-service-reads/agent-service-read";
+import { readEntrySounds } from "../agent-service-reads/entry-sounds";
 import {
   eventChannelsOf,
   readOwnerDayCursor,
 } from "../agent-service-reads/owner-day";
 import { readSoundlessEntries } from "../agent-service-reads/soundless-entries";
 import { clock, DAY, HOUR } from "../core/clock";
+import { keepSound } from "../core/notification-sounds";
 import { setSettings } from "../core/settings";
 import { callFilterOf } from "../events/ended-calls";
 import { OWNER_DAY_STARTED } from "../events/event-channels";
@@ -143,6 +145,36 @@ const setupWithHandedWorker = async (
 };
 
 describe("1. report_work_result: silent and recurring thread updates", () => {
+  test("answer-sound: a result and an update each play the sound given with them, and an unknown one posts nothing", async () => {
+    const { t, worker } = await setupWithHandedWorker();
+    const { db } = t.agentService;
+    const refused = await callAgentToolOf(t, worker, "report_work_result", {
+      sound: "Kazoo",
+      text: "The tickets are booked.",
+    });
+    expect(refused).toContain("Kazoo");
+    expect(readUnsentThreadPushes(db)).toHaveLength(0);
+
+    await callAgentToolOf(t, worker, "report_work_result", {
+      sound: "Marimba",
+      text: "The tickets are booked.",
+    });
+    await callAgentToolOf(t, worker, "report_work_result", {
+      text: "Doors open at 19:00.",
+      update: true,
+    });
+    await callAgentToolOf(t, worker, "report_work_result", {
+      sound: "default",
+      text: "The seats moved.",
+      update: true,
+    });
+    const [booked, , moved] = readUnsentThreadPushes(db).map((p) => p.entryId);
+    expect([...readEntrySounds(db)]).toStrictEqual([
+      [booked ?? 0, await keepSound("Marimba", { canReadFiles: false })],
+      [moved ?? 0, "default"],
+    ]);
+  });
+
   test("initial reply pushes once; update:true + silent:true posts recurring thread replies with a soundless push; deleted origin & unknown asks refused", async () => {
     const { t, worker } = await setupWithHandedWorker();
 

@@ -12,6 +12,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { estimateOf } from "../../agent-service-reads/agent-service-turn-reads";
 import { shownAskFilesOf } from "../../agent-service-reads/ask-files";
+import { readEntrySounds } from "../../agent-service-reads/entry-sounds";
 import { readMainSessionActivity } from "../../agent-service-reads/main-session-activity";
 import { projectMainSessionForWire } from "../../agent-service-reads/main-session-status";
 import { entriesHeldByMainTurn } from "../../agent-service-reads/main-turn-hold";
@@ -51,6 +52,7 @@ import {
 } from "../../agent-service-reads/thread-reads";
 import { clock, DAY } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
+import { hasLiveVoice } from "../../core/live-voice-providers";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
@@ -127,14 +129,18 @@ import {
   isSafePaymentCard,
   readOpenRequests,
   requestWithEventZones,
+  scheduledCardProjectionOf,
   SHOWN_NAMING_WAIT_MS,
   unchangedOf,
 } from "../open-requests/open-requests";
 import { withRequestChatFiles } from "../open-requests/owner-request-chat-files";
 import { cardPushLevelsNow } from "../owner-requests/owner-request-push";
-import { hasLiveVoicePlugin } from "../settings/settings-gate";
 import type { ClosedCardReads } from "./life-thread-items";
-import { closedCardOf, endedMoveItemsOf } from "./life-thread-items";
+import {
+  closedCardOf,
+  endedMoveItemsOf,
+  readOwnMessagesOf,
+} from "./life-thread-items";
 import { withPeopleLinked } from "./link-people";
 import type { ReplyAboutReads } from "./reply-about";
 import { replyOf, replyRefOnScreenOf, titleOnScreenOf } from "./reply-about";
@@ -155,6 +161,7 @@ export const ITEM_STATES = [
   "later",
   "needs_you",
   "outdated",
+  "scheduled",
   "settled",
   "under_way",
   "waiting_on_someone",
@@ -162,9 +169,10 @@ export const ITEM_STATES = [
 export type ItemState = (typeof ITEM_STATES)[number];
 
 /**
- * Where a thread item stands: an open check needs him, unless his Later holds it (`later`, its until); a card he
- * answered is under way while its asker's turn runs on it (`running`; handed work too), waiting on someone when its
- * matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated. Pure.
+ * Where a thread item stands: a scheduled card is `scheduled`; an open check needs him, unless his Later holds it
+ * (`later`, its until); a card he answered is under way while its asker's turn runs on it (`running`; handed work
+ * too), waiting on someone when its matter is (`matterStatus`), else settled; a withdrawn or lapsed card is outdated.
+ * Pure.
  */
 export function itemStateOf(x: {
   isOpen: boolean;
@@ -173,6 +181,9 @@ export function itemStateOf(x: {
   requestForOwner?: Pick<SubmittedRequestForOwner, "state">;
   running: boolean;
 }): ItemState {
+  if (x.requestForOwner?.state === "scheduled") {
+    return "scheduled";
+  }
   if (x.isOpen) {
     return x.later ? "later" : "needs_you";
   }
@@ -336,6 +347,7 @@ function wireThreadEntryOf(
     refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
     ...(e.reminders.length > 0 ? { reminders: e.reminders } : {}),
+    ...(isOwnersApp(caller) && e.sound !== undefined ? { sound: e.sound } : {}),
     ...(isHisPhone === true && e.speechEnd !== undefined
       ? { speechEnd: e.speechEnd }
       : {}),
@@ -347,7 +359,7 @@ function wireThreadEntryOf(
       ? {}
       : { voiceExchange: { heard: e.heardByVoice } }),
     spoken: isHisPhone === true ? e.spoken : undefined,
-    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoicePlugin()
+    ...(startsLiveVoiceOfStored(e.acts) && hasLiveVoice()
       ? { startsLiveVoice: true }
       : {}),
     ...(wakeStart !== undefined ? { wakeStart } : {}),
@@ -513,6 +525,7 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
   });
   const spoken = spokenAsksOf(rows);
   const soundless = readSoundlessEntries(db);
+  const sounds = readEntrySounds(db);
   const choices = readAgentChoices();
   return rows.map((e) => {
     const source = e.askKey === null ? undefined : spoken.get(e.askKey);
@@ -556,6 +569,10 @@ function shapeEntries(db: Database, all: ThreadEntryRow[], now: Date) {
               new Set(remindersOfActs(e.acts))
             ),
       rootWakeStart: e.wakeStart ?? source?.rootWakeStart,
+      // An ask answered inside another's reply is told of with that reply's sound.
+      sound:
+        sounds.get(e.id) ??
+        (e.replyEntry === null ? undefined : sounds.get(e.replyEntry)),
       speechEnd,
       speechStart,
       wakeStart: e.wakeStart ?? source?.wakeStart,
@@ -948,6 +965,7 @@ function buildConversationItems({
   open,
   pushLevels,
   running,
+  scheduled,
   to,
   usageCtx,
   visibleEntries,
@@ -965,15 +983,20 @@ function buildConversationItems({
   open: ReadonlyMap<string, RequestForOwner>;
   pushLevels: Awaited<ReturnType<typeof cardPushLevelsNow>>;
   running: ReadonlySet<string>;
+  scheduled: ReadonlyMap<
+    string,
+    Awaited<ReturnType<typeof scheduledCardProjectionOf>>
+  >;
   to: string;
   usageCtx: UsageStatusContext;
   visibleEntries: readonly ThreadRow[];
   withPeople: (answer: string) => string;
 }) {
   const askItemOf = <D>(d: SubmittedRequestForOwner, requestForOwner: D) => {
-    const isOpen = open.has(d.id);
-    const later = laterUntil(d.id, d.deadline);
-    const pushLevel = isOpen ? pushLevels.get(d.id) : undefined;
+    const isScheduled = d.state === "scheduled" && scheduled.has(d.id);
+    const isOpen = open.has(d.id) || isScheduled;
+    const later = isScheduled ? undefined : laterUntil(d.id, d.deadline);
+    const pushLevel = open.has(d.id) ? pushLevels.get(d.id) : undefined;
     return {
       at: d.at,
       isOpen,
@@ -998,14 +1021,10 @@ function buildConversationItems({
     ),
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
-      return ownerRequest
-        ? [
-            askItemOf(
-              d,
-              withMatterIcons(requestWithEventZones(ownerRequest), looks)
-            ),
-          ]
-        : [];
+      const request = ownerRequest
+        ? requestWithEventZones(ownerRequest)
+        : scheduled.get(d.id);
+      return request ? [askItemOf(d, withMatterIcons(request, looks))] : [];
     }),
     ...(closedReads
       ? closed.map((d) => askItemOf(d, closedCardOf(d, closedReads)))
@@ -1119,7 +1138,7 @@ export async function readLifeConversation(
   const isShown = readDraftShown("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) ? !o.before : d.at >= from) &&
+      (open.has(d.id) || d.state === "scheduled" ? !o.before : d.at >= from) &&
       d.at < to &&
       isShown(d) &&
       !isHiddenCard({
@@ -1140,9 +1159,34 @@ export async function readLifeConversation(
   const running =
     runningRead.state === "ok" ? runningRead.value : new Set<string>();
   lap("cards", cards.length);
-  const closed = cards.filter((d) => !open.has(d.id));
+  const scheduledList = cards.filter(
+    (d) => !open.has(d.id) && d.state === "scheduled"
+  );
+  const scheduledAccess =
+    scheduledList.length > 0 ? readAccessStatuses() : undefined;
+  const scheduled = new Map(
+    await Promise.all(
+      scheduledList.map(
+        async (d) =>
+          [
+            d.id,
+            await scheduledCardProjectionOf(d, people, scheduledAccess),
+          ] as const
+      )
+    )
+  );
+  const closed = cards.filter((d) => !open.has(d.id) && !scheduled.has(d.id));
   const closedReads =
-    closed.length > 0 ? { access: readAccessStatuses(), offers, people } : null;
+    closed.length > 0
+      ? {
+          access: readAccessStatuses(),
+          offers,
+          ownMessages: isOwnersApp(o)
+            ? readOwnMessagesOf(closed, { gone, now })
+            : new Map(),
+          people,
+        }
+      : null;
   const laterUntil = readLaterUntil(now);
   // Keep direct questions from the owner (`words` present) visible privately without unhiding; suppress unsolicited
   // notices/recaps (`words` absent) that cite hidden subjects.
@@ -1178,6 +1222,7 @@ export async function readLifeConversation(
     open,
     pushLevels,
     running,
+    scheduled,
     to,
     usageCtx: usageContextAt(now),
     visibleEntries,

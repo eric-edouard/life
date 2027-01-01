@@ -248,7 +248,7 @@ describe("the launch", () => {
     expect(launch.env).toMatchObject({
       ...agentEnv,
       DO_NOT_TRACK: "1",
-      PATH: `/Applications/Life.app/Contents/Resources/t3/bin:${agentEnv.PATH}:/Users/someone/.bun/bin`,
+      PATH: `/Applications/Life.app/Contents/Resources/t3/bin:${agentEnv.PATH}:/Users/someone/.bun/bin:/Applications/Life.app/Contents/Resources/t3/fallback-bin`,
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: "/state/t3/tmp",
@@ -267,12 +267,13 @@ describe("the launch", () => {
       },
       true
     );
-    // The bundled node and git first, then his own PATH, then ~/.bun/bin fallback, then tools\git\usr\bin last (no System32 shadowing).
+    // The bundled node and git first, then his own PATH, then ~/.bun/bin fallback, then tools\git\usr\bin (no System32 shadowing), then Life's own uv and ffmpeg last.
     expect(win.env.PATH?.split(";").at(0)).toBe("C:\\Life app\\t3\\bin");
-    expect(win.env.PATH?.split(";").slice(-3)).toEqual([
+    expect(win.env.PATH?.split(";").slice(-4)).toEqual([
       "C:\\Users\\someone\\bin",
       "C:\\Users\\someone\\.bun\\bin",
       "C:\\Life app\\tools\\git\\usr\\bin",
+      "C:\\Life app\\t3\\fallback-bin",
     ]);
     expect(win.env.ORT_DISABLE_TELEMETRY).toBe("1");
     expect(win.env[T3_ENVIRONMENT_ID_FILE_ENV]).toBe(

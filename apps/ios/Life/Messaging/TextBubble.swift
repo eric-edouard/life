@@ -55,6 +55,7 @@ struct TextBubble<Media: View>: View {
                 }
             }
         }
+        .stands(as: "bubble: \(text)")
         .overlay {
             if isHighlighted {
                 look.bubble(isMine: isMine, isFirstOfRun: isFirstOfRun, isLastOfRun: isLastOfRun)

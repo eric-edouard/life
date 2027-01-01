@@ -14,6 +14,7 @@ import {
 import {
   BAD_MOMENT,
   FACE_ID_INLINE,
+  STANDING_SEND,
 } from "../../memory/owner-requests/owner-request-delivery";
 import type {
   Delivered,
@@ -46,8 +47,13 @@ export interface StoredFacts {
   marginHours: number;
 }
 
-/** The rules of a look no level changes and no stored fact explains: the gate's failure, and a Face ID check. */
-const NO_LEVEL = new Set(["face id", FACE_ID_INLINE, "gate failed"]);
+/** The rules of a look no level changes and no stored fact explains: the gate's failure, a Face ID check, and a send under his standing permission. */
+const NO_LEVEL = new Set([
+  "face id",
+  FACE_ID_INLINE,
+  STANDING_SEND,
+  "gate failed",
+]);
 const untilOf = (v: Pick<Delivered, "until"> | GateVerdict) =>
   "until" in v && v.until !== undefined ? Date.parse(v.until) : undefined;
 const isSameOutcome = (v: GateVerdict, l: Delivered) =>

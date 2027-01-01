@@ -75,6 +75,8 @@ struct ChatInfoContent: View {
     var tap: (ChatMarkTap) -> Void = { _ in }
     /// His notify pick for the person (nil: back to the default).
     var notifyPerson: (ChatNotify?) -> Void = { _ in }
+    /// What its notifications sound like, and the way to its sounds. Nil: Life hasn’t said, or there is no one to set it for.
+    var sound: (title: String, words: String, open: (String) -> Void)?
     var hideChat: ((Bool) -> Void)?
     var hidePerson: ((Bool) -> Void)?
     var showHidden: (Bool) -> Void = { _ in }
@@ -179,6 +181,17 @@ struct ChatInfoContent: View {
                         title: "Notifications for \(person.name)", choices: Self.notifyChoices(personDefault),
                         selection: person.notify, set: notifyPerson)
                 }
+            }
+            if let sound {
+                let source = zoomID(zoomScope, "sound")
+                Button {
+                    sound.open(source)
+                } label: {
+                    Row(title: sound.title, detail: sound.words) { RowValue() }
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .pageZoomSource(source)
             }
             Row(title: PhoneCopy.pin, state: state(.pin)) {
                 RowSwitch(title: PhoneCopy.pin, isOn: marks.isPinned) { tap($0 ? .pin : .unpin) }

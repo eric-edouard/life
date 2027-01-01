@@ -18,13 +18,14 @@ import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.settings.privacy.connectedAppsLine
 import com.ericedouard.life.signin.PhoneBiometry
+import com.ericedouard.life.signin.loginsAndCards
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.unlock.UnlockPage
 
 private const val MAX_SKILL_TEXT_LENGTH = 2_000
 
-/** Preferences home: editable response preferences (`personality`, `format`), learned skills, instructions, and Developer mode. */
+/** Preferences home: editable preferences (`personality`, `format`, `approvals`), learned skills, instructions, and Developer mode. */
 @Composable
 internal fun PreferencesRows(app: App) {
     val store = app.store.settings
@@ -33,7 +34,7 @@ internal fun PreferencesRows(app: App) {
     var isShown by remember { mutableStateOf(store.isDeveloperShown) }
     val view = instructions.view
     if (view != null && view.preferences.isNotEmpty()) {
-        SettingsHeading("Life’s voice")
+        SettingsHeading("How Life behaves")
         view.preferences.forEach { pref ->
             SettingsRow(
                 pref.title,
@@ -55,7 +56,7 @@ internal fun PreferencesRows(app: App) {
             }
         }
     }
-    SettingsHeading("How Life responds")
+    SettingsHeading("Instructions")
     SettingsRow("Your instructions", "Personality, replies and defaults") {
         app.pages.open(OwnWordsPage(null))
     }
@@ -69,7 +70,7 @@ internal fun PreferencesRows(app: App) {
     }
 }
 
-/** Editable detail page for a structured response preference (`personality`, `format`, `#5416`). */
+/** Editable detail page for a structured preference (`personality`, `format`, `approvals`, `#5416`). */
 @Composable
 internal fun PreferenceDetailContent(app: App, key: String) {
     val model = app.store.instructions
@@ -95,7 +96,7 @@ internal fun PreferenceDetailContent(app: App, key: String) {
                 else "Last known, from before the connection was lost."
             )
         }
-        SettingField(field, "How should Life write?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "pref:${pref.key}")
+        SettingField(field, "What should Life do?", isOneLine = false, dictationHost = app.dictationHost, dictationTarget = "pref:${pref.key}")
         Pill(if (isThisBusy) "Saving…" else "Save changes", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
             if (!canSave) return@Pill
             val request = pref.saveRequest(trimmed) ?: return@Pill
@@ -238,17 +239,12 @@ internal fun SecurityArea(app: App) {
         val biometry = PhoneBiometry.current(LocalContext.current)
         val unlockState = app.store.unlockStore.state(view)
         val unlockDetail = if (unlockState.isReady) "On, with ${biometry.name}" else unlockState.summary(biometry)
-        var savedLoginsCount by remember { mutableStateOf<Int?>(null) }
+        var vaultDetail by remember { mutableStateOf<String?>(null) }
         WhileInFront {
             val logins = app.store.savedLogins.list().size
             val mac = if (app.store.macPassword.isKept(app.store.pairedMacLink())) 1 else 0
-            savedLoginsCount = logins + mac
-        }
-        val savedLoginsDetail = when (val count = savedLoginsCount) {
-            null -> null
-            0 -> "None yet"
-            1 -> "1 on this phone"
-            else -> "$count on this phone"
+            val cards = app.store.savedLogins.cards().size
+            vaultDetail = if (logins + mac + cards == 0) "Logins and cards. None yet" else "${loginsAndCards(logins + mac, cards)} on this phone"
         }
         val place = com.ericedouard.life.pendant.pendantPlace(app)
         if (pendantState(app) == PendantState.Paired) {
@@ -258,7 +254,7 @@ internal fun SecurityArea(app: App) {
         }
         SettingsRow("Unlock from phone", unlockDetail) { app.pages.open(UnlockPage) }
         SettingsRow(app, SettingsPath.Codes, "Codes and passwords", "From your messages")
-        SettingsRow(app, SettingsPath.Vault, "Saved logins", savedLoginsDetail)
+        SettingsRow(app, SettingsPath.Vault, "Your Vault", vaultDetail)
         SettingsRow(app, SettingsPath.Privacy(PrivacyPage.ConnectedApps), "Connected apps", connectedAppsLine(view.pairedApps))
         val plugins = view.plugins
         val pendingPlugins = plugins.count { it.needsApproval == true || it.isPendingApproval }

@@ -21,8 +21,10 @@ public enum LiveVoiceScreenStatus: Equatable, Sendable {
 
 /// Narrow network boundary for a live voice conversation, mockable in unit tests and Debug replay.
 public protocol LiveVoiceNetwork: Sendable {
+    /// `resume`: the conversation whose connection was lost. `ready` says whether the computer still held it.
     @preconcurrency func stream(
         greets: Bool,
+        resume: String?,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws
     func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus
@@ -42,9 +44,10 @@ public struct MCPLiveVoiceNetwork: LiveVoiceNetwork {
 
     @preconcurrency public func stream(
         greets: Bool,
+        resume: String?,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
-        try await api.streamLiveVoice(greets: greets, for: target, receive: receive)
+        try await api.streamLiveVoice(greets: greets, resume: resume, for: target, receive: receive)
     }
 
     public func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus {
@@ -136,7 +139,8 @@ public struct LiveVoiceNDJSONParser: Sendable {
 }
 
 extension MCPLifeAPI {
-    private static let liveVoiceStreamIdle = Duration.seconds(20)
+    /// The computer says it is alive every 5 s: silent for two of those, the connection is lost.
+    private static let liveVoiceStreamIdle = Duration.seconds(10)
 
     /// All live-voice calls require the paired Mac link; refuse before anything is sent when absent.
     private func liveVoicePairing(for target: PairingTarget) async throws -> LifeEndpoint {
@@ -145,7 +149,7 @@ extension MCPLifeAPI {
         return pairing
     }
 
-    /// `GET /live-voice`: 204 when no live voice plugin is enabled, else `{ id, name, appearance }`.
+    /// `GET /live-voice`: 204 when no live voice is ready, else `{ id, name, appearance }`.
     public func liveVoice(for target: PairingTarget) async throws -> LiveVoiceInfo? {
         let pairing = try await liveVoicePairing(for: target)
         let data: Data = try await client.files(
@@ -159,11 +163,12 @@ extension MCPLifeAPI {
         return data.isEmpty ? nil : try JSONDecoder().decode(LiveVoiceInfo.self, from: data)
     }
 
-    /// `GET /live-voice/conversation?greets=0|1`: NDJSON stream directly over `MacLinkDialer.shared.exchange`
-    /// with a 20 s idle limit so ending resets only this stream and never drops the shared link.
+    /// `GET /live-voice/conversation?greets=0|1&resume=`: NDJSON stream directly over `MacLinkDialer.shared.exchange`
+    /// with an idle limit so ending resets only this stream and never drops the shared link.
     /// Keeps the 401 bearer refresh; never re-issues the GET after a dropped connection.
     @preconcurrency public func streamLiveVoice(
         greets: Bool,
+        resume: String? = nil,
         for target: PairingTarget,
         receive: @MainActor @Sendable @escaping (LiveVoiceEvent) -> Void
     ) async throws {
@@ -178,7 +183,8 @@ extension MCPLifeAPI {
         }
         let pairing = try await liveVoicePairing(for: target)
         guard let macLink = pairing.macLink else { throw MCPError.failed(MCPClient.macLinkRequiredReason) }
-        let query = [URLQueryItem(name: "greets", value: greets ? "1" : "0")]
+        var query = [URLQueryItem(name: "greets", value: greets ? "1" : "0")]
+        if let resume { query.append(URLQueryItem(name: "resume", value: resume)) }
         let _: StreamResult = try await client.files(
             method: "GET", path: "live-voice/conversation", query: query, type: nil, timeout: 20, of: pairing,
             words: { String(bytes: $0.body, encoding: .utf8) ?? "" }
@@ -318,7 +324,35 @@ extension MCPLifeAPI {
         }
     }
 
-    /// `GET /live-voice/voices`: available voices for the enabled live voice plugin.
+    /// `POST /live-voice/key`: 204 once kept or removed (nil); refused with the provider's reason. Never sent again.
+    public func changeLiveVoiceKey(_ key: String?, of provider: String, for target: PairingTarget) async throws {
+        struct Change: Encodable {
+            let key: String?
+            let provider: String
+
+            enum CodingKeys: String, CodingKey { case key, provider }
+
+            func encode(to encoder: any Encoder) throws {
+                var c = encoder.container(keyedBy: CodingKeys.self)
+                // A key left out is not a key removed: null says it.
+                try c.encode(key, forKey: .key)
+                try c.encode(provider, forKey: .provider)
+            }
+        }
+        let pairing = try await liveVoicePairing(for: target)
+        let body = try JSONEncoder().encode(Change(key: key, provider: provider))
+        let _: Data = try await client.files(
+            method: "POST", path: "live-voice/key", type: "application/json", timeout: 20, of: pairing,
+            words: { String(bytes: $0, encoding: .utf8) ?? "" }
+        ) { request in
+            var request = request
+            request.httpBody = body
+            request.setValue("no-store", forHTTPHeaderField: "Cache-Control")
+            return try await client.http.data(for: request, followingRedirects: false)
+        }
+    }
+
+    /// `GET /live-voice/voices`: the voices of the live voice he talks with.
     public func liveVoiceVoices(for target: PairingTarget) async throws -> [LiveVoiceVoice] {
         let pairing = try await liveVoicePairing(for: target)
         let data: Data = try await client.files(

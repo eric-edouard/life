@@ -1,0 +1,19 @@
+{
+  "accounts": [
+    {
+      "about": "Life uses its mail, calendar, tasks and contacts, and can send mail from it when you approve.",
+      "address": "nora@home.example",
+      "line": "Mail, calendar, tasks, contacts",
+      "needsSignIn": false,
+      "removal": "Life stops reading it and can’t send from it."
+    },
+    {
+      "about": "Google signed Life out. Sign in again so Life can read it and send from it.",
+      "address": "nora@studio.example",
+      "line": "Signed out. Life can’t read it.",
+      "needsSignIn": true,
+      "removal": "Life stops reading it and can’t send from it."
+    }
+  ],
+  "summary": "2 accounts, 1 needs you"
+}

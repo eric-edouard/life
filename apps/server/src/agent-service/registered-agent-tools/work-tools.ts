@@ -8,6 +8,7 @@ import {
   requestedWakeOf,
 } from "../../agent-service-reads/requested-work";
 import { clock, SECOND } from "../../core/clock";
+import { SoundInput } from "../../core/notification-sound";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { requestedWorkSince } from "../../core/settings";
@@ -218,6 +219,7 @@ export function workToolsOf(
       input: z.object({
         asks: z.array(z.string().min(1)).min(1).optional(),
         silent: z.boolean().optional(),
+        sound: SoundInput.optional(),
         text: z.string().trim().min(1).max(20_000),
         update: z.boolean().optional(),
       }),
@@ -227,7 +229,7 @@ export function workToolsOf(
           admitAssignmentCall(agentService, id, REPORTS_RESULT, s.id)
         ),
       says: [
-        "Deliver the result of handed work (`ask.told`) to {{owner}}'s Life thread (or the assignment it reports to). {{owner}} is notified; `silent: true` makes that notification soundless. Pass `update: true` for follow-up or recurring posts after the first reply.",
+        "Deliver the result of handed work (`ask.told`) to {{owner}}'s Life thread (or the assignment it reports to). {{owner}} is notified; `sound` gives that notification a sound of its own, `silent: true` none. Pass `update: true` for follow-up or recurring posts after the first reply.",
         "Given several asks, one result answers all; name `asks` to answer some first. With `update: true` after the initial reply, posts another entry in the same thread without reopening the ask. Check it first; decisions only {{owner}} can make go on a card (`submit_request_for_owner`).",
       ],
       turnRules: REPORTS_RESULT,

@@ -332,7 +332,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   lightBrightnessLevel:
     "last brightness applied to this pendant; phone.pendantLight owns the setting",
   "liveVoice.presence.\\(name(of: target))":
-    "whether each paired Life had a live voice plugin on, for the composer's first frame",
+    "whether each paired Life had a live voice ready, for the composer's first frame",
   "paused.\\(key).\\(client)":
     "local unconfirmed stop marker per reporting kind and paired Life, so a revoked stop survives relaunch until a newer consent period is read",
   "mac.messaging.listWidth":
@@ -374,6 +374,10 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "short-lived on-device Hey Life wake timestamp for cold-tap pending bubble",
   notificationWording:
     "paired cache of phone.notificationWording for the push extension",
+  notificationSounds:
+    "paired cache of phone.notificationSounds for the push extension",
+  notificationSoundsPairing:
+    "the pairing the notificationSounds cache was read from",
   phoneSettingsMovedKeys: "per-key settings migration markers",
   playbackEvictedAt: "last playback-cache eviction time",
   pushToken: "device APNs registration",
@@ -384,6 +388,8 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "persisted pairing-scoped moving state while the paired computer is being moved",
   "life.reportedPendant.state":
     "cached host-reported pendant state for offline and relaunch continuity",
+  "reporting.heldDictationFailures":
+    "held failed-dictation reports waiting for Life to confirm consent and accept them",
   recordingGlance: "Watch cache of current recording status",
   watchGlanceSequence: "monotonic Watch relay cursor",
   watchSnapshot:
@@ -391,6 +397,7 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   watchSnapshotSequence: "monotonic Watch snapshot relay cursor",
   webAddressDone: "pairings whose one-time web-address setup completed",
   webAddressTried: "retry timing for one-time web-address setup",
+  reminderMinuteSounds: "the sound each minute-by-minute reminder was set with",
   reminderAnswers: "his reminder answers waiting to reach Life",
   reminderPlan: "reminder rings no longer set, for a Later after one sounded",
   reminderPlanToSet: "the reminder rings this phone is to have set",

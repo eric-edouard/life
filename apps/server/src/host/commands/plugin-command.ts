@@ -77,11 +77,6 @@ function approvalContextOf(info: InstalledPluginInfo): string {
           `Chat messages and any context you choose go to ${new URL(info.chat.url).host}.`,
         ]
       : []),
-    ...(info.capabilities?.includes("live_voice") === true
-      ? [
-          "During a voice conversation, receives microphone audio, your recent Life messages and those that come meanwhile, Life's answers and the names a name you say sounds like.",
-        ]
-      : []),
     `Plugin: ${info.name ?? id} (${id})`,
     `Capabilities: ${caps}`,
     `Permissions: ${formatPermissions(perms)}`,

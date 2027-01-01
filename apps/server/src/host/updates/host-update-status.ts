@@ -1,11 +1,11 @@
-import { lstatSync, rmSync, statSync, unlinkSync } from "node:fs";
+import { lstatSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
-import { DAY, MIN, realTime } from "../../core/clock";
+import { DAY, MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
-import { LIFE_STATE_DIR } from "../../core/paths";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { isUpdateChecksAllowed } from "../health/update-checks-policy";
 
 const MAX_STATUS_BYTES = 16 * 1024;
@@ -48,6 +48,8 @@ const Status = z.strictObject({
   current: VERSION,
   dataState: z.string().max(64).optional(),
   deferred: z.boolean().optional(),
+  /** The offered version is on the computer already, checked: installing it downloads nothing. */
+  downloaded: z.boolean().optional(),
   lastCheckedAt: z.number().int().positive().optional(),
   notes: z.string().max(MAX_NOTES).optional(),
   offerId: OFFER.optional(),
@@ -220,7 +222,7 @@ export function readHostUpdateStatus(dir: string, now: number) {
 }
 
 // A single local timestamp coalesces requests. The updater alone owns offers and decisions.
-const folder = join(LIFE_STATE_DIR, "host-update");
+const folder = hostUpdateDirOf();
 export function requestHostUpdate(
   dir = folder,
   now = realTime(),
@@ -232,6 +234,14 @@ export function requestHostUpdate(
   const current = readHostUpdateStatus(dir, now)?.status;
   if (!current) {
     return { error: "The installed updater is not responding." };
+  }
+  if (
+    current.phase === "updated" &&
+    current.capabilities?.includes("check") === false
+  ) {
+    return {
+      error: "Life is finishing the last update. Ask again in a minute.",
+    };
   }
   if (current.phase === "manual") {
     return { error: "Recovery needs attention on this computer." };
@@ -257,6 +267,20 @@ export function requestHostUpdate(
     state: "check_queued",
     confirmOn: isAtComputer ? "computer" : "phone or computer",
   };
+}
+
+/** Whether a phone's tap or check came in the last seconds: the updater then looks at once instead of at its next turn. */
+export function hasNewHostUpdateRequest(dir = folder, now = realTime()) {
+  try {
+    return readdirSync(dir).some(
+      (name) =>
+        (name === "check.json" || /^decision-.*\.json$/.test(name)) &&
+        now - lstatSync(join(dir, name)).mtimeMs < 5 * SECOND
+    );
+  } catch {
+    // No folder yet, or a file taken as it was read.
+    return false;
+  }
 }
 
 export function takeHostUpdateCheck(dir = folder, now = realTime()) {

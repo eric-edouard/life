@@ -1273,6 +1273,61 @@ describe("hey-life-verified: comparing voices while he still talks", () => {
     }
   });
 
+  // Regression (30 Dec 2026): a long ask's checks all ran at once, up to 24 s each.
+  it("runs one check of an ask at a time, and the waiting ones give way to one of more of it", async () => {
+    const { at, env, speech } = world();
+    try {
+      let release = () => {};
+      const held = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      speech.meanwhile = () => held;
+      speech.cut = (range) => ({
+        durationSeconds: range[1] - range[0],
+        embedding: HIS,
+      });
+      const check = (from: number, seconds: number) =>
+        hearVerifiedHeyLife(
+          at,
+          pendantOgg(20),
+          [from, from + seconds * 1000],
+          undefined,
+          () => voices("him and clara")
+        );
+      const running = check(FROM + 9, 16);
+      const replaced = [check(FROM + 9, 17), check(FROM + 9, 18)];
+      const newest = check(FROM + 9, 20);
+      // Less of the ask replaces nothing, and is answered: he may have turned to something else.
+      const less = check(FROM + 9, 19);
+      const another = check(FROM + 8, 20);
+      while (speech.blocks < 2) {
+        await Bun.sleep(5);
+      }
+      await Bun.sleep(20);
+      // Each ask's first alone.
+      expect(speech.blocks).toBe(2);
+      release();
+      for (const answer of [running, newest, less, another]) {
+        expect(await answer).toEqual({
+          text: "Hey Life, add oat milk and the bread",
+        });
+      }
+      for (const answer of replaced) {
+        expect(await answer).toMatchObject({ error: "identity_unavailable" });
+      }
+      expect(speech.blocks).toBe(4);
+      expect(
+        env.db.$client
+          .query<{ n: number }, []>(
+            "select count(*) as n from events where name = 'hey_life.verified' and fields ->> 'dropped' = 1"
+          )
+          .get()?.n
+      ).toBe(2);
+    } finally {
+      await speech.server.stop(true);
+    }
+  });
+
   it("says a failed or busy early run, stops there, and leaves the check as it was", async () => {
     const { at, check, env, speech } = world();
     const prepared = () =>

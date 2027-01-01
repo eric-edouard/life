@@ -234,7 +234,13 @@ function ambiguousChatErrorOf(
   );
 }
 
-/** The one chat a draft names on source `s`, and the events read to find it. Throws `Not done: …`. */
+/** A chat he has that Life can't send into now: its text draft is his to copy (`readStoredDraftCopy`). */
+class UnsendableChat extends Error {}
+
+/**
+ * The one chat a draft names on source `s`, by the key it goes by now (`readChatKeyOf`), and the events read to find it,
+ * under that key. Throws `Not done: …`, or `UnsendableChat` for a chat named by its key that no send path holds.
+ */
 async function resolveDraftChat(
   draft: MessageDraft,
   s: Sending,
@@ -248,8 +254,12 @@ async function resolveDraftChat(
   if (named && named.source !== s.name) {
     throw notDone(`${draft.to} is no chat of ${s.name}.`);
   }
-  const to = named?.chat ?? draft.to;
-  const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR));
+  const keyNow = s.messaging?.readChatKeyOf() ?? ((key: string) => key);
+  const to = keyNow(named?.chat ?? draft.to);
+  const events = readRaw(s, new Date(now.getTime() - KNOWN_FOR)).map((e) => ({
+    ...e,
+    chat: keyNow(e.chat),
+  }));
   const byKey = events.filter((e) => e.chat === to);
   const [person] = named || byKey.length ? [] : directOf([to], events, people);
   const chats = send.holds([
@@ -268,10 +278,67 @@ async function resolveDraftChat(
     // The name its owner gave himself, never the account's id: the draft's `chat` keeps the id.
     chat = to;
     name = shownChatNameOf(opened) ?? opened;
+  } else if (!chats.length && byKey.length) {
+    throw new UnsendableChat(`${s.label} doesn't hold this chat now`);
   } else if (chats.length !== 1) {
     throw ambiguousChatErrorOf(to, s.name, chats, send.opensHint);
   }
   return { chat, events, name };
+}
+
+/**
+ * Resolves the single chat a `send-on-schedule` standing grant names (`{ channel, chat }`) to its canonical key and
+ * human-readable name. Refuses unless the channel can send now and exactly one chat (or one email address) fits.
+ */
+export async function resolveStandingChatTarget(
+  into: { channel: string; chat: string },
+  now = clock(),
+  sources = enabledSources()
+): Promise<{ channel: string; chat: string; name: string }> {
+  const sending = sources.filter(
+    (x): x is Sending => Boolean(x.send) && isSending(x)
+  );
+  const s = sending.find((x) => x.name === into.channel);
+  if (!s?.send) {
+    throw notDone(
+      `\`into.channel\` must name a sending source: one of ${sending.map((x) => x.name).join(", ") || "none on this Mac"}.`
+    );
+  }
+  const block = await s.send.block();
+  if (block !== undefined && block !== "") {
+    throw notDone(`${s.label} can't send now: ${block}.`);
+  }
+  const target = into.chat.trim();
+  const people = await readPeople();
+  if (s.kind === "mail") {
+    if (target.includes(",") || !isMailAddress(target)) {
+      throw notDone(
+        `\`into.chat\` for ${s.label} must name one email address, not "${into.chat}".`
+      );
+    }
+    const resolved = people.resolve(target, s.name);
+    return {
+      channel: s.name,
+      chat: target,
+      name:
+        resolved !== null && resolved !== "" ? people.nameOf(resolved) : target,
+    };
+  }
+  try {
+    const { chat, name } = await resolveDraftChat(
+      { channel: s.name, text: "x", to: target },
+      s,
+      s.send,
+      now,
+      people
+    );
+    return { channel: s.name, chat, name };
+  } catch (error) {
+    if (error instanceof UnsendableChat) {
+      throw notDone(`${error.message}.`);
+    }
+    throw error;
+  }
 }
 
 /**
@@ -505,7 +572,7 @@ async function readStoredDraftCopy(
     draft,
     recent
   );
-  const formatting = send.takes(chat ?? draft.to).formatting;
+  const formatting = send.takes(chat ?? draft.to, draft.from).formatting;
   const fields =
     origin === "proposal"
       ? normalizedProposalWords(rawFields, formatting, s.name)
@@ -614,7 +681,7 @@ function checkForwardDigest(draft: MessageDraft, hashes: string[]): void {
  * key there, or a person with exactly one 1:1 chat there the source can send into, else a chat the source can open: a
  * new 1:1 chat by its id), the message it replies to or reacts to, how many people a group holds, the chat's last messages (`recentOf`), its files as read now, the chat's own refusal of
  * anything it can't take. A forward is the message it names, copied now (`forwardedOf`), its digest stamped only when
- * it is still the one his preview showed; an edit names his own message still in the chat. A send path blocked now (its bridge isn't on this Mac) still stores a text draft, its chat read
+ * it is still the one his preview showed; an edit names his own message still in the chat. A send path blocked now (its bridge isn't on this Mac), or one that doesn't hold a chat named by its key, still stores a text draft, its chat read
  * from the archive alone, with `sendBlocked`: his to copy, never sent. Throws `Not done: …` in words the asking agent can fix.
  */
 export async function resolveDraft(
@@ -644,19 +711,31 @@ export async function resolveDraft(
   if (block) {
     return await readStoredDraftCopy(draft, s, s.send, block, now, origin);
   }
-  const { chat, name, quoted, recent, since } = await readWhere(
-    draft,
-    s,
-    s.send,
-    now,
-    origin
+  const where = await readWhere(draft, s, s.send, now, origin).catch(
+    (error: unknown) => {
+      if (error instanceof UnsendableChat) {
+        return error;
+      }
+      throw error;
+    }
   );
+  if (where instanceof UnsendableChat) {
+    return await readStoredDraftCopy(
+      draft,
+      s,
+      s.send,
+      where.message,
+      now,
+      origin
+    );
+  }
+  const { chat, name, quoted, recent, since } = where;
   onSeen?.(since);
   const { files: paths, ...rawFields } = await withoutNeedlessTranslation(
     draft,
     recent
   );
-  const formatting = s.send.takes(chat ?? draft.to).formatting;
+  const formatting = s.send.takes(chat ?? draft.to, draft.from).formatting;
   const fields =
     origin === "proposal" && !draft.forwards
       ? normalizedProposalWords(rawFields, formatting, s.name)

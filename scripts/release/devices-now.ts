@@ -2,14 +2,12 @@
 // can download) apart from the build each of his iPhones last reported running (their heartbeats, through the voice
 // server's `phones`), one line per phone.
 // Reads only; an unreadable side says so instead of guessing.
-import { join } from "node:path";
-
 import { z } from "zod";
 
 import { readVoiceServerStatus } from "../../apps/server/src/voice-server/voice-server-status";
 import { readInstalledPhoneOffer } from "./ota-feeds";
-import { VOICE_SUPPORT_DIR } from "./ota-signing";
 import { phoneNameOf } from "./ota-view";
+import { releaseOutputDir } from "./release-output";
 
 const PageBuild = z.object({
   build: z.string(),
@@ -20,7 +18,7 @@ const PageBuild = z.object({
 const readPageBuild = async (): Promise<string> => {
   try {
     const { latest, host } = await readInstalledPhoneOffer(
-      join(VOICE_SUPPORT_DIR, "ota")
+      releaseOutputDir("ota")
     );
     const page = PageBuild.parse(latest);
     const held =

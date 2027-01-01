@@ -26,6 +26,8 @@ export interface StageCheck {
 }
 
 export interface StageCase {
+  /** An owner's own Approvals wording, in place of the shipped default (stage `approvals-preference`). */
+  approvals?: string;
   checks?: StageCheck[];
   id: string;
   input?: unknown;
@@ -100,7 +102,7 @@ const readAgentStageSystem = async (
   }
   if (stage === "host-access") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");
-    return briefText("host-access.v1", [], { host: "macOS" });
+    return briefText("host-access.v2", [], { host: "macOS" });
   }
   if (stage === "reminder-judge") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");
@@ -210,6 +212,16 @@ export async function readStageSystem(
     const { lifeVoice } =
       await import("@life/server/src/memory/matters/instructions");
     return lifeVoice([]);
+  }
+  if (stage === "approvals-preference") {
+    // Judged where it is read: under a worker's whole rules on the owner's own Life.
+    const { approvalsBlockOf } =
+      await import("@life/server/src/memory/matters/approvals-preference");
+    const { rulesOf } =
+      await import("@life/server/src/agent-service/assignments/agent-packet");
+    return `${rulesOf(context.worker, true)}\n\n${approvalsBlockOf(
+      item.approvals ?? briefText("approvals-preference.v1").trim()
+    )}`;
   }
   if (stage === "live-voice") {
     return briefText(file.replace(MD_END, ""));

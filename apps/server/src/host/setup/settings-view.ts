@@ -9,6 +9,8 @@ import {
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
 import { gogJson } from "../../core/gog";
+import { readLiveVoiceProviders } from "../../core/live-voice-providers";
+import { listNotificationSounds } from "../../core/notification-sounds";
 import { isTodoListAvailable } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
@@ -693,6 +695,9 @@ async function readSettingsViewBody(
         }),
       ...(d.rules.length > 0 ? { rules: d.rules } : {}),
       section: d.section,
+      ...(d.key === "phone.notificationSounds"
+        ? { sounds: listNotificationSounds() }
+        : {}),
       ...(d.unit !== undefined ? { unit: d.unit } : {}),
       value,
     };
@@ -747,6 +752,7 @@ async function readSettingsViewBody(
         ?.myConversationsNeeds,
     }),
     ...(includes("profile") && { profile: readProfile() }),
+    ...(includes("pendant") && { liveVoice: readLiveVoiceProviders() }),
     ...(plugins.length > 0 && { plugins }),
     // The sources he hid from memory, as the fact an agent reads (`hiddenSourcesLineOf`).
     ...(includes("sources") &&

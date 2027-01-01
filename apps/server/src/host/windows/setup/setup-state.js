@@ -45,6 +45,7 @@ export const S = {
   activityScan: undefined,
   ai: null,
   aiInterrupted: "",
+  draftReplies: true,
   app: null,
   backupKey: null,
   // The last read of a key he hasn't saved failed: the page says so, and asks again.
@@ -597,7 +598,7 @@ export function picked() {
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
 export function aiCommand(defer = false) {
   const state =
-    /** @type {{ ai: string | null, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
+    /** @type {{ ai: string | null, draftReplies: boolean, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
       /** @type {unknown} */ (S)
     );
   if (
@@ -628,6 +629,9 @@ export function aiCommand(defer = false) {
     memoryLanguage(),
     "--never-sleep",
     "false",
+    ...(!defer && state.draftReplies === false
+      ? ["--draft-replies", "false"]
+      : []),
     ...(email !== "" ? ["--email", email] : []),
     ...(cleaned !== "" && E164.test(cleaned) ? ["--phone", cleaned] : []),
   ];

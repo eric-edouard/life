@@ -15,7 +15,11 @@ import path from "node:path";
 
 import { testWorkspace } from "../shared/test-workspace";
 import type { CarryOptions, GitHubReleaseClient } from "./release-assets";
-import { carryReleaseAssets, nameWindowsReleaseAssets } from "./release-assets";
+import {
+  carryReleaseAssets,
+  isMacDelta,
+  nameWindowsReleaseAssets,
+} from "./release-assets";
 
 const { join } = path;
 const REPO = "example-org/life";
@@ -215,6 +219,18 @@ const makeSyntheticRelease = async (params: {
     },
   };
   return { client, downloads, files, release };
+};
+
+/** What the feed says of the small download from `from`, and its bytes. */
+const makeDelta = async (
+  version: string,
+  from: string,
+  sign: (data: Uint8Array) => Promise<string>
+) => {
+  const bytes = enc(`mac-delta-${from}-${version}`);
+  const name = `Life${version}-${from}.delta`;
+  const xml = `<sparkle:deltas><enclosure url="https://github.com/${REPO}/releases/download/v${version}/${name}" sparkle:deltaFrom="${from}" length="${bytes.byteLength}" type="application/octet-stream" sparkle:edSignature="${await sign(bytes)}"/></sparkle:deltas>`;
+  return { bytes, name, xml };
 };
 
 const writeFreshMac = async (distDir: string, version: string) => {
@@ -426,6 +442,98 @@ describe("carryReleaseAssets", () => {
       join(dist, "windows", "assets.win.json"),
       join(dist, "windows", "releases.win.json"),
     ]);
+  });
+
+  it("a small Mac download ships beside its feed, whole and signed, or nothing ships", async () => {
+    using dir = testWorkspace();
+    const keys = await makeKeyPair();
+    const delta = await makeDelta("1.9.0", "1.8.0", keys.sign);
+    const ship = async (
+      name: string,
+      files: Record<string, Uint8Array | string>
+    ) => {
+      const distDir = join(dir.path, name, "dist");
+      await writeFreshMac(distDir, "1.9.0");
+      await writeFiles(join(distDir, "updates"), files);
+      await writeFreshWindows(distDir, "1.9.0");
+      const { assetArgs } = await carryReleaseAssets({
+        distDir,
+        macResult: "success",
+        repo: REPO,
+        sparkleKey: keys.publicKeyBase64,
+        version: "1.9.0",
+        windowsResult: "success",
+      });
+      return { assetArgs, distDir };
+    };
+    expect(isMacDelta(`updates/${delta.name}`, "1.9.0")).toBe(true);
+    for (const other of [delta.name, "updates/Life1.8.0-1.7.0.delta"]) {
+      expect(isMacDelta(other, "1.9.0")).toBe(false);
+    }
+    const feed = `<rss>${delta.xml}</rss>`;
+    const { assetArgs, distDir } = await ship("whole", {
+      "appcast.xml": feed,
+      [delta.name]: delta.bytes,
+    });
+    expect(assetArgs).toHaveLength(10);
+    expect(assetArgs[3]).toBe(join(distDir, "updates", delta.name));
+
+    await expect(ship("missing", { "appcast.xml": feed })).rejects.toThrow(
+      "must contain"
+    );
+    await expect(ship("unlisted", { [delta.name]: "x" })).rejects.toThrow(
+      "must contain"
+    );
+    const changed = Buffer.from(delta.bytes);
+    changed[0] = 0;
+    await expect(
+      ship("changed", { "appcast.xml": feed, [delta.name]: changed })
+    ).rejects.toThrow("is not the file appcast.xml signs");
+    await expect(
+      ship("elsewhere", {
+        "appcast.xml": feed.replace("https://github.com", "https://evil.test"),
+        [delta.name]: delta.bytes,
+      })
+    ).rejects.toThrow("small download invalid");
+  });
+
+  it("an unchanged Mac carries its small download too", async () => {
+    using dir = testWorkspace();
+    const keys = await makeKeyPair();
+    const delta = await makeDelta("1.8.0", "1.7.0", keys.sign);
+    const prev = await makeSyntheticRelease({
+      appcastExtra: delta.xml,
+      macVersion: "1.8.0",
+      sign: keys.sign,
+      tag: "v1.8.0",
+      winVersion: "1.8.0",
+    });
+    prev.files.set(delta.name, delta.bytes);
+    prev.release.assets.push({
+      browser_download_url: `https://github.com/${REPO}/releases/download/v1.8.0/${delta.name}`,
+      digest: `sha256:${sha256Of(delta.bytes)}`,
+      id: 1,
+      label: "",
+      name: delta.name,
+      size: delta.bytes.byteLength,
+      state: "uploaded",
+    });
+    const distDir = join(dir.path, "dist");
+    await writeFreshWindows(distDir, "1.9.0");
+    const { assetArgs } = await carryReleaseAssets({
+      distDir,
+      github: prev.client,
+      macResult: "skipped",
+      previousTag: "v1.8.0",
+      repo: REPO,
+      sparkleKey: keys.publicKeyBase64,
+      version: "1.9.0",
+      windowsResult: "success",
+    });
+    expect(assetArgs).toContain(join(distDir, "updates", delta.name));
+    expect(await readFile(join(distDir, "updates", delta.name))).toEqual(
+      delta.bytes
+    );
   });
 
   it("a release of the host alone carries the previous Android file beside its marker, or neither", async () => {

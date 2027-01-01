@@ -20,6 +20,7 @@ code:
   - scripts/release/check-mac-dmg.ts
   - scripts/release/check-mac-update.ts
   - scripts/release/embed-release-notes.ts
+  - scripts/release/mac-delta.ts
   - scripts/release/release-assets.ts
   - scripts/release/release-cut.ts
   - scripts/release/release-notes.ts
@@ -67,7 +68,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    A public version ends in .0, such as v1.2.0. The first job checks that the tag points to a verified production commit and contains the exact notes and the line "Independent privacy audit: safe".
 
-   The protected jobs of a tag wait for approval. This keeps a new tag from reaching the signing keys without a person's decision. The job also selects which of Mac and Windows changed.
+   The protected jobs of a tag wait for approval. This keeps a new tag from reaching the signing keys without a person's decision. A release can ship all platforms, the computer apps alone, or the mobile apps alone, and the job selects which of Mac and Windows changed.
 
 5. **Mac build on GitHub** (GitHub): Builds the Mac app on a GitHub computer from the tagged commit, with pinned versions of build actions.
 
@@ -79,7 +80,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
    The Developer ID signature shows who signed the app and whether it was changed. Apple's notarization is an automatic check, not a review of Life's behavior. Its ticket is attached to the app, so a Mac can check it offline.
 
-   The ZIP file for updates gets the separate EdDSA signature, which goes into the update feed. The DMG file for first installation is signed and notarized too.
+   The ZIP file for updates gets the separate EdDSA signature, which goes into the update feed. Beside it, the release job builds a smaller EdDSA-signed delta download containing only what changed since the previous public release; Macs on that exact version take the delta and fall back to the full ZIP if it fails. The DMG file for first installation is signed and notarized too.
 
 7. **Installation and update check** (GitHub): Checks the new app, its update from the previous release and the previous version before publication.
 
@@ -97,7 +98,7 @@ The limits: Windows packages are not signed. A Mac file can be published by hand
 
 9. **Public GitHub release** (GitHub): Publishes the downloads, update feeds and approved notes together after every selected build passed.
 
-   If only one computer platform changed, the other one's last files are copied from the previous release after their checksums are verified. Their original attestations still apply.
+   If a computer platform did not change (including in a mobile-only release), its last files are copied from the previous release after their checksums are verified, and their original attestations still apply. When a release leaves the Android app unchanged, it marks it so phones look back to the last release with an APK.
 
    A Mac release can also be published by hand on the maintainer's decision, after the same Mac checks. Its app is signed and notarized, but it has no GitHub attestation.
 

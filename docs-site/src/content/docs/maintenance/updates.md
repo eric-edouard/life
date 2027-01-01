@@ -5,6 +5,7 @@ code:
   - apps/server/src/host/updates/**
   - apps/mac/Sources/LifeApp/HelperUpdates.swift
   - apps/mac/Sources/LifeApp/MacUpdates.swift
+  - apps/mac/Sources/LifeApp/AheadDownload.swift
   - apps/server/src/host/windows/update.ts
   - apps/server/src/host/health/update-checks-policy.ts
   - apps/server/src/host/status/android-version.ts
@@ -16,8 +17,10 @@ Life checks GitHub for new releases automatically and lets you approve computer 
 
 ## Computer updates
 
-- Mac: keep Life in `Applications` so updates can install. Life downloads signed updates and installs them after you approve. A paired second Mac updates itself to match your main computer's version while **Updates** is on there.
+- Mac: keep Life in `Applications` so updates can install. Life downloads signed updates and installs them after you approve. A Mac on the previous public release downloads only what changed since that release, falling back to the full package if needed. A paired second Mac updates itself to match your main computer's version while **Updates** is on there.
 - Windows: update packages are verified over an encrypted connection against a checksum, though the Windows installer is not code-signed yet.
+
+To make installing faster, turn on **Download updates ahead** in **Settings**, **Computer**, **Updates**. Your computer then downloads and checks each new version as soon as it finds it. Nothing is installed until you choose **Update**. It waits while your computer is on a limited network, like a phone's hotspot. This setting is off by default.
 
 Before an update changes stored data, Life saves a copy on your computer. If the change fails, Life goes back to the copy, or asks you on your phone or computer to retry or skip it. On a Mac, Life cannot go back to the previous app version by itself.
 
@@ -34,8 +37,8 @@ Open **Settings**, **Computer**, **Updates** and turn off update checks. This st
 ## Privacy and security
 
 - Reads: App version, platform, and free disk space.
-- Stored: Update status and temporary copies made before a data change on your computer (excluded from backups).
-- Leaves your computer: Your IP address and update feed requests go to GitHub while checks are on.
+- Stored: Update status, a version downloaded ahead, and temporary copies made before a data change on your computer (excluded from backups).
+- Leaves your computer: Your IP address and update feed requests go to GitHub while checks are on. So does the download, after you approve it, or before if **Download updates ahead** is on.
 - Who approves: You approve each computer update from your paired phone or Mac app. Ask Life can start a check for updates, also when a connected assistant asks in your name. It cannot approve the installation.
 - Turn it off: Turn off **Updates** in **Settings**, **Computer**.
 - Limits: Windows update packages are not code-signed yet. Turning off checks means you do not get security or compatibility fixes automatically.

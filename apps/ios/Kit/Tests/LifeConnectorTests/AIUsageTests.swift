@@ -206,12 +206,16 @@ private func choices() throws -> [Setting.Choice] {
 }
 
 @Test func whatAnAccountKeepsIsSaidOnlyWhereLifeKnows() {
-    #expect(AccountTerms("openrouter", openRouterRetention: .nothing).dataKept == "None")
+    let policy = OpenRouterPickerCatalog.retentionCopy(for: .nothing)
+    #expect(policy.title == "Not normally stored")
+    #expect(policy.body.contains("flagged as possible child sexual abuse material"))
+    #expect(OpenRouterPickerCatalog.pictureSpoken(for: .nothing)?.contains("aren’t normally stored") == true)
+    #expect(AccountTerms("openrouter", openRouterRetention: .nothing).dataKept == "Not normally stored")
     #expect(AccountTerms("openrouter", openRouterRetention: .flagged).dataKept == "May keep a copy")
     #expect(AccountTerms("openrouter", openRouterRetention: .noPromise).dataKept == "May keep a copy")
     #expect(AccountTerms("openrouter", openRouterRetention: .unknown).dataKept == "Unknown")
     #expect(AccountTerms("openrouter").dataKept == "Unknown")
-    #expect(AccountTerms("pi", openRouterRetention: .nothing).dataKept == "None")
+    #expect(AccountTerms("pi", openRouterRetention: .nothing).dataKept == "Not normally stored")
     #expect(AccountTerms("pi", openRouterRetention: .flagged).dataKept == "May keep a copy")
     #expect(["claude", "codex", "claudeAgent"].allSatisfy { AccountTerms($0).dataKept == "Set by your plan" })
     #expect([nil, "pi", "other"].allSatisfy { AccountTerms($0).dataKept == "Unknown" })
@@ -317,7 +321,7 @@ private func choices() throws -> [Setting.Choice] {
     #expect(OpenRouterPickerCatalog.alternative(for: qwen, in: all)?.id == "zai/glm")
     // No same-tier zero-retention model -> nil.
     #expect(OpenRouterPickerCatalog.alternative(for: lightFlagged, in: all) == nil)
-    // Already keeps nothing -> nil.
+    // Already reports no routine storage -> nil.
     #expect(OpenRouterPickerCatalog.alternative(for: sonnet, in: all) == nil)
 }
 

@@ -63,7 +63,8 @@ fun HostUpdates.words(
             },
             when {
                 isAcceptedThere -> "This one has to be installed there."
-                canAccept -> "Life stops for a few minutes while your computer updates."
+                canAccept && status?.isDownloaded == true -> "Already downloaded. Life restarts on your computer to install it."
+                canAccept -> "Your computer downloads it, then Life restarts there."
                 else -> "Open Life on your computer to update it."
             },
         )
@@ -176,28 +177,26 @@ private fun HostUpdates.underWay(nowMillis: Long): UpdateWords {
         return UpdateWords("One click left on your computer", "Choose Install and Relaunch there.")
     }
     if (phase == Phase.Waiting) {
-        val waitedMs = waitingSinceMillis?.let { (nowMillis - it).coerceAtLeast(0L) } ?: 0L
+        val waitedMs = waitingSinceMillis?.let { nowMillis - it } ?: 0L
+        val activity = when (reason) {
+            "nightly" -> "updating your memory"
+            "import" -> "bringing in your older messages"
+            "voice" -> "finishing with a recording"
+            else -> "finishing its current work"
+        }
         if (waitedMs >= 300_000L) {
-            val mins = (waitedMs / 60_000L).coerceAtLeast(5L)
-            val activity = when (reason) {
-                "nightly" -> "updating your memory"
-                "import" -> "bringing in your older messages"
-                "voice" -> "finishing with a recording"
-                else -> "finishing its current work"
-            }
             return UpdateWords(
                 "Still waiting for Life",
-                "It is $activity, and started $mins minutes ago. The update is downloaded and goes in right after.",
+                "It is $activity. The update has waited ${waitedMs / 60_000L} minutes and goes in right after.",
             )
         }
-        if (stage == "preparing") return UpdateWords("Updating your computer", "Getting ready.")
-        val first = when (reason) {
-            "nightly" -> "Life is updating your memory first"
-            "import" -> "Life is bringing in your older messages first"
-            "voice" -> "Life is finishing with a recording first"
-            else -> "Life is finishing its current work first"
+        // It waits twice: before the download (`preparing`) and before the restart.
+        val line = when {
+            stage != "preparing" -> "Downloaded. Life is $activity first, then it restarts by itself."
+            reason == null -> "Getting ready."
+            else -> "Life is $activity first, then the update starts."
         }
-        return UpdateWords("Updating your computer", "Downloaded. $first, then it restarts by itself.")
+        return UpdateWords("Updating your computer", line)
     }
     return when (phase) {
         Phase.Downloading -> UpdateWords("Updating your computer", "You can leave this page. Life keeps going.")
@@ -235,6 +234,16 @@ private fun HostUpdates.failed(status: HostUpdate): UpdateWords = failureWords(
     dataState = status.dataState,
 )
 
+/** What went wrong and what to do, when nothing was changed yet. */
+private fun untouchedCause(reason: String?): String? = when (reason) {
+    "still_running", "job_stuck" -> "Part of Life wouldn’t stop on your computer. Try again, or restart your computer first."
+    "watcher" -> "Your computer couldn’t set up a way back first. Try again."
+    "check_failed" -> "Your computer couldn’t confirm its copy of Life. Try again, or update there."
+    "signature" -> "It didn’t match what Life published. Try again to download it afresh."
+    "unpack" -> "Try again to download it afresh."
+    else -> null
+}
+
 private fun failureWords(
     phase: Phase,
     platform: Platform,
@@ -261,6 +270,9 @@ private fun failureWords(
         isDiskSpace -> if (space != null) "Your computer needs $space GB more space" else "Not enough space on your computer"
         reason == "download" -> "The download stopped"
         reason == "restartTimeout" -> "The update didn’t restart in time"
+        reason == "signature" -> "The download wasn’t safe to install"
+        reason == "unpack" -> "The download was damaged"
+        reason in setOf("still_running", "job_stuck", "watcher", "check_failed") -> "The update couldn’t start"
         else -> "The update stopped"
     }
     val detail = when {
@@ -271,6 +283,7 @@ private fun failureWords(
         phase == Phase.RolledBack && safe -> "Life put version $current back. Your data is safe."
         reason == "restartTimeout" -> if (untouched) "Nothing changed, and your computer still has Life $current." else "Open Life on your computer to finish updating."
         reason == "busy_timeout" -> if (untouched) "Your computer stayed busy too long. Nothing changed, and it still has Life $current." else "Your computer stayed busy too long. Open Life on your computer."
+        untouched && untouchedCause(reason) != null -> "${untouchedCause(reason)} Nothing changed, and it still has Life $current."
         safe -> "It stopped before changing anything. Your computer still has Life $current."
         else -> "The update stopped partway. Life needs you there to finish it."
     }

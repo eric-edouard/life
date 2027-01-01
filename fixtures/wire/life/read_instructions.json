@@ -99,6 +99,10 @@
       "label": "Send when I ask"
     },
     {
+      "effect": "send-on-schedule",
+      "label": "Send on schedule without asking"
+    },
+    {
       "effect": "ask-before-send",
       "label": "Always ask before sending"
     }
@@ -160,6 +164,13 @@
       "scope": "Life reply format",
       "defaultText": "Answer in Test's language. Lead with what matters, keep simple answers short and give enough detail to act. Make the question on a card easy to spot.",
       "current": "Answer in Test's language. Lead with what matters, keep simple answers short and give enough detail to act. Make the question on a card easy to spot."
+    },
+    {
+      "current": "Test's request is the yes for every step it needs: do them, check the result and report it. That can mean merging and deploying the change, cancelling and refunding the order, or spending within a limit already set. Ask first when Test would want a say: a message to someone, spending not yet agreed, something that can't be undone and goes beyond the request, or a choice only Test can make. When unsure, weigh what a wrong move would cost Test against the interruption.",
+      "defaultText": "Test's request is the yes for every step it needs: do them, check the result and report it. That can mean merging and deploying the change, cancelling and refunding the order, or spending within a limit already set. Ask first when Test would want a say: a message to someone, spending not yet agreed, something that can't be undone and goes beyond the request, or a choice only Test can make. When unsure, weigh what a wrong move would cost Test against the interruption.",
+      "key": "approvals",
+      "scope": "Life approvals",
+      "title": "Approvals"
     }
   ],
   "history": [

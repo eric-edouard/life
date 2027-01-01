@@ -8,10 +8,31 @@ import { MainSessionScreen } from "./main-session-wire";
 
 export const LIVE_VOICE_MIN_SPEED = 0.7;
 export const LIVE_VOICE_MAX_SPEED = 1.5;
+/** The rate of every sound in the stream: 16-bit mono PCM. */
+export const LIVE_VOICE_SAMPLE_RATE_HZ = 24_000;
 export const LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024;
 /** Base64 length upper bound for `LIVE_VOICE_MAX_PCM_BYTES` decoded bytes. */
 export const LIVE_VOICE_MAX_PCM_BASE64_CHARS =
   Math.ceil(LIVE_VOICE_MAX_PCM_BYTES / 3) * 4;
+
+/** Validates base64-encoded 16-bit mono PCM bounded to `maxBytes` decoded bytes. */
+export function isValidPcmBase64(
+  value: unknown,
+  maxBytes = LIVE_VOICE_MAX_PCM_BYTES
+): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > LIVE_VOICE_MAX_PCM_BASE64_CHARS
+  ) {
+    return false;
+  }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(value) || value.length % 4 !== 0) {
+    return false;
+  }
+  const bytes = Buffer.from(value, "base64").byteLength;
+  return bytes > 0 && bytes <= maxBytes && bytes % 2 === 0;
+}
 
 export const LIVE_VOICE_END_REASONS = [
   "owner",
@@ -26,7 +47,7 @@ export const LIVE_VOICE_END_REASONS = [
 export const LiveVoiceEndReason = z.enum(LIVE_VOICE_END_REASONS);
 export type LiveVoiceEndReason = z.infer<typeof LiveVoiceEndReason>;
 
-/** `GET /live-voice` (200 when a `live_voice` plugin is enabled; 204 otherwise). */
+/** `GET /live-voice` (200 when a live voice is on; 204 otherwise). */
 export const LiveVoiceInfo = z.strictObject({
   appearance: IntegrationAppearanceSchema.optional(),
   id: z.string().min(1).max(64),
@@ -96,7 +117,7 @@ export const LiveVoiceInputResponse = z.strictObject({
 });
 export type LiveVoiceInputResponse = z.infer<typeof LiveVoiceInputResponse>;
 
-/** `POST /live-voice/screen` body (returns 204, 409 once the conversation has ended): what is on his screen now, for his next spoken question. Never given to the plugin. */
+/** `POST /live-voice/screen` body (returns 204, 409 once the conversation has ended): what is on his screen now, for his next spoken question. Never given to the provider. */
 export const LiveVoiceScreenRequest = z.strictObject({
   conversation: z.string().min(1).max(64),
   screen: MainSessionScreen,
@@ -118,7 +139,7 @@ export const LiveVoiceEndRequest = z.strictObject({
 });
 export type LiveVoiceEndRequest = z.infer<typeof LiveVoiceEndRequest>;
 
-/** One voice offered by the active `live_voice` plugin. */
+/** One voice he can pick. */
 export const LiveVoiceVoice = z.strictObject({
   /** How old it sounds. */
   age: z.number().int().min(1).max(120).optional(),
@@ -144,6 +165,31 @@ export const LiveVoiceVoicesResponse = z.strictObject({
   voices: z.array(LiveVoiceVoice).max(5000),
 });
 export type LiveVoiceVoicesResponse = z.infer<typeof LiveVoiceVoicesResponse>;
+
+/** One provider in `read_settings.liveVoice`: never its key. */
+export const LiveVoiceProviderView = z.strictObject({
+  accent: z.string().regex(/^#[0-9A-F]{6}$/),
+  /** Who hears him and bills his key, as he knows it. */
+  company: z.string().min(1).max(40),
+  hasKey: z.boolean(),
+  id: z.enum(["openai", "gemini"]),
+  isOn: z.boolean(),
+  /** Where he makes a key. */
+  keyPage: z.url(),
+  name: z.string().min(1).max(120),
+});
+export type LiveVoiceProviderView = z.infer<typeof LiveVoiceProviderView>;
+
+/** `POST /live-voice/key` body: adds his key for a provider, or removes it (`null`). Never echoed. */
+export const LiveVoiceKeyRequest = z.strictObject({
+  key: z
+    .string()
+    .trim()
+    .regex(/^[\x21-\x7E]{8,500}$/)
+    .nullable(),
+  provider: LiveVoiceProviderView.shape.id,
+});
+export type LiveVoiceKeyRequest = z.infer<typeof LiveVoiceKeyRequest>;
 
 /** Plugin summary in `read_settings.plugins`. */
 export const SettingsPlugin = z.strictObject({

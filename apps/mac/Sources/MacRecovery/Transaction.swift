@@ -2,11 +2,11 @@ import Foundation
 import LifeAppWire
 import Security
 
-public enum RecoveryError: Error { case unsafe }
+public enum RecoveryError: Error { case unsafe, watcher }
 
 public enum Files {
-    public static let root = FileManager.default.homeDirectoryForCurrentUser
-        .appending(path: "Library/Application Support/Life/state/host-update", directoryHint: .isDirectory)
+    /// Read each time: a conversion moves it while the app runs.
+    public static var root: URL { LifeStorage.live.updates }
     public static let app = URL(filePath: "/Applications/Life.app", directoryHint: .isDirectory)
     public static var now: Int64 { Int64(Date().timeIntervalSince1970 * 1000) }
 
@@ -104,7 +104,7 @@ extension Health {
 }
 
 extension RefusedRelease {
-    public static let file = Files.root.appending(path: "refused.json")
+    public static var file: URL { Files.root.appending(path: "refused.json") }
 
     /// The release `current` may not be updated to from the phone.
     public static func target(for current: String, root: URL = Files.root) -> String? {
@@ -115,7 +115,7 @@ extension RefusedRelease {
 }
 
 extension Transaction {
-    public static let file = Files.root.appending(path: "transaction.json")
+    public static var file: URL { Files.root.appending(path: "transaction.json") }
     public static var active: Self? { Files.read(Self.self, file) }
 
     public var folder: URL { Files.root.appending(path: id.uuidString) }
@@ -170,7 +170,8 @@ extension Transaction {
             HelperRead.log(error)
             return false
         }
-        guard UInt64(space) > 4 * size + (2 << 30) else { return false }
+        // A small download still becomes a whole app, and Sparkle can fall back to the whole package.
+        guard UInt64(space) > 4 * max(size, 640 << 20) + (2 << 30) else { return false }
         if FileManager.default.fileExists(atPath: Self.file.path) {
             guard let prior = Self.active, prior.phase.terminal, prior.phase != .manual,
                 prior.target != target || prior.phase == .failed
@@ -179,17 +180,22 @@ extension Transaction {
         return true
     }
 
-    public func canRelaunch() -> Bool {
-        guard Files.shape(Files.app) == shape, Files.shape(backup) == shape,
-            let watcher = Files.read(Int32.self, folder.appending(path: "watcher")), watcher > 1, kill(watcher, 0) == 0
-        else { return false }
+    /// Why Life may not hand over to the installer, or nil: nothing watches (`watcher`), or the installed app or its
+    /// copy isn't the one it was (`check_failed`).
+    public func relaunchRefusal() -> String? {
+        guard let watcher = Files.read(Int32.self, folder.appending(path: "watcher")), watcher > 1,
+            kill(watcher, 0) == 0
+        else { return "watcher" }
         do {
-            guard try Files.version(Files.app) == old, try Files.version(backup) == old else { return false }
+            guard Files.shape(Files.app) == shape, Files.shape(backup) == shape,
+                try Files.version(Files.app) == old, try Files.version(backup) == old
+            else { return "check_failed" }
             let team = try Files.team(Files.app, app: true)
-            return try Files.team(backup, app: true) == team && Files.team(executable, app: false) == team
+            let isSame = try Files.team(backup, app: true) == team && Files.team(executable, app: false) == team
+            return isSame ? nil : "check_failed"
         } catch {
             HelperRead.log(error)
-            return false
+            return "check_failed"
         }
     }
 

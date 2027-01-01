@@ -20,6 +20,7 @@ internal object SettingNames {
     /** What leaving a setting empty means; "Not set" for any other. */
     val unset: Map<String, String> = mapOf(
         "phone.notificationWording" to "Usual wording",
+        "phone.notificationSounds" to SoundPlace.DEFAULT_NAME,
         "agentService.instanceDefaults" to "Each account’s own",
         "agentService.scopes" to "None",
         "deviceNames" to "None",
@@ -34,6 +35,7 @@ internal object SettingNames {
 
     val all: Map<String, Name> = mapOf(
         "phone.notificationWording" to Name("Notification wording", listOf("Notification previews")),
+        "phone.notificationSounds" to Name("Sounds", listOf("Notification sounds", "Ringtone", "Tone", "Alert sound")),
         "reporting.diagnostics" to Name("Error reports", listOf("Help improve Life", "Life’s maker", "Share diagnostics", "Usage and diagnostics", "Send a report")),
         "reporting.analytics" to Name("Feature use"),
         "reporting.setup" to Name("Setup progress"),
@@ -86,6 +88,7 @@ internal object SettingNames {
         "connector.origin" to Name("Remote access", listOf("Works away from home")),
         "host.neverSleep" to Name("Never sleep", listOf("Stay awake", "May sleep", "When may it sleep?", "Computer sleep")),
         "updateChecks" to Name("Updates", listOf("Check for Life updates", "Up to date", "Keep it that way", "Update by itself")),
+        "updateDownloads" to Name("Download updates ahead", listOf("Update automatically", "Faster updates", "Automatic downloads")),
         "openAtLogin" to Name("Open at login", listOf("Life starts with the computer")),
         "backup" to Name("Backup", listOf("Backed up", "Backed up last night")),
         "voice.transcriber" to Name("Speech to text", listOf("Your voice becomes text", "Who writes down your voice?")),

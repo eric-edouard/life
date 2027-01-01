@@ -4,8 +4,12 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { realTime } from "../../core/clock";
-import { reportToDeveloper } from "../../core/developer-reporting";
+import {
+  HostUpdateFailureCause,
+  reportToDeveloper,
+} from "../../core/developer-reporting";
 import { readJson, writeJson } from "../../core/files";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -36,12 +40,23 @@ const reportedStepOf = (phase: HostUpdateStatus["phase"]) =>
     : REPORTED_STEPS[phase];
 
 const reporterOf = (stateDir: string) => ({
-  dir: join(stateDir, "host-update"),
+  dir: hostUpdateDirOf(stateDir),
   now: realTime,
-  report: (event: Parameters<typeof reportToDeveloper>[1]) =>
-    reportToDeveloper(stateDir, event),
+  report: (
+    event: Parameters<typeof reportToDeveloper>[1],
+    updateCause?: z.infer<typeof HostUpdateFailureCause>
+  ) =>
+    reportToDeveloper(
+      stateDir,
+      event,
+      undefined,
+      updateCause === undefined ? undefined : { updateCause }
+    ),
   reported: join(stateDir, "watch", "host-update-reported.json"),
 });
+/** The updater's own word for why, or `other` for one this list doesn't know. */
+const causeOf = (reason: string | undefined) =>
+  HostUpdateFailureCause.catch("other").parse(reason);
 const stepKeyOf = (step: string, target?: string, attemptId?: string) =>
   `${step} ${target} ${attemptId}`;
 
@@ -121,7 +136,10 @@ export function reportHostUpdate(host = reporterOf(LIFE_STATE_DIR)): void {
         });
       }
     } else {
-      host.report(step);
+      host.report(
+        step,
+        step === "host_update_needs_help" ? undefined : causeOf(status.reason)
+      );
     }
   }
   if (next.running !== last.running || next.step !== last.step) {

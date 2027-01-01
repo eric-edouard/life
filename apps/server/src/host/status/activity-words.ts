@@ -370,8 +370,12 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
       ? `Described ${countWordsOf(line.described, "photo")}`
       : quietly("Looked for photos to describe"),
   "live-voice.context-read-error": upkeep("Could not read live voice context"),
-  "live-voice.end-notify-error": upkeep("Could not notify live voice end"),
+  "live-voice.detached": upkeep(
+    "Lost the connection of a live voice conversation"
+  ),
   "live-voice.ended": upkeep("Ended a live voice conversation"),
+  "live-voice.interrupted": upkeep("Heard someone speak over the live voice"),
+  "live-voice.resumed": upkeep("Took a live voice conversation up again"),
   "live-voice.exchange-not-kept": upkeep(
     "Could not keep what a voice answered"
   ),
@@ -380,6 +384,11 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   ),
   "live-voice.news-error": upkeep("Could not tell a voice what is new"),
   "live-voice.people-unread": upkeep("Could not look up a name for a voice"),
+  "live-voice.plugins-converted": upkeep(
+    "Moved your live voices from plugins into Life"
+  ),
+  "live-voice.session-error": upkeep("A live voice stopped on an error"),
+  "live-voice.spent": upkeep("Counted what a live voice conversation used"),
   "live-voice.start-failed": upkeep("Could not start live voice"),
   "plugins.event-error": upkeep("A plugin event failed"),
   "plugins.host-reply-error": upkeep("A plugin reply failed"),
@@ -412,6 +421,8 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
     }),
   "requestForOwner.draft_edited": () => "You edited a message",
   "requestForOwner.push_accepted": () => "Notified your iPhone",
+  "requestForOwner.scheduled": () => "Scheduled a message",
+  "requestForOwner.unscheduled": () => "You cancelled a scheduled message",
   "requestForOwner.withdrawn": (line, names) =>
     ofCard(line, names, (card) =>
       card ? `Withdrew a question: ${card.question}` : "Withdrew a question"

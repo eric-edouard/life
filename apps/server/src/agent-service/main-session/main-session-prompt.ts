@@ -28,7 +28,8 @@ import {
 } from "../../memory/owner-requests/submitted-request-state";
 import { settleStoredRequests } from "../../memory/owner-requests/submitted-requests";
 import { localTime } from "../../memory/time/zone-store";
-import { listening } from "../../memory/units/sources";
+import type { NotConnected } from "../../memory/units/sources";
+import { listening, notConnected } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
 import { latestLiveConversationBefore } from "../../voice-server/voice-server-conversations";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
@@ -48,7 +49,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import { historyWordsOf } from "./main-session-fresh";
 import { mainSessionHealthAt } from "./main-session-health";
 import { openItemsDigestOf } from "./main-session-open-items";
-import { screenLinesOf } from "./main-session-screen";
+import { draftChatOf, screenLinesOf } from "./main-session-screen";
 import { usageContextOf } from "./main-turn-end";
 import { followUpStartOf } from "./thread-entries";
 
@@ -89,14 +90,14 @@ export const durationOf = (ms: number) =>
 const setupInterviewLineOf = (screen?: MainSessionScreen) =>
   screen?.tab === SETUP_INTERVIEW ? briefText("setup-interview.v4") : undefined;
 
-/** The screen tab a chat page sends with its draft ask, its chat open (the phones' `DraftReplyAsk`): a chat page asks nothing else. */
-export const DRAFT_ASK = "messaging";
-
-/** What a chat page can show of the answer to its draft ask (`prompts/draft-ask.v1.md`): the draft, or ideas for one. */
-const draftAskLineOf = (screen?: MainSessionScreen) =>
-  screen?.tab === DRAFT_ASK && screen.open?.startsWith("chat:") === true
-    ? briefText("draft-ask.v1")
-    : undefined;
+/** What a chat page can show of the answer to its draft ask (`prompts/draft-ask.v2.md`): the draft, or ideas for one; then `chat`, the open one, as data (`readDraftChat`). */
+const draftAskLinesOf = (screen?: MainSessionScreen, chat?: string) =>
+  draftChatOf(screen) === undefined
+    ? []
+    : [
+        briefText("draft-ask.v2"),
+        ...(chat === undefined ? [] : [asDataOf("open_chat", chat)]),
+      ];
 
 /** When words he wrote offline went over a minute later: both times, for the prompt only (the order stays `asked_at`). */
 const lateOf = (wroteAt?: string) => {
@@ -531,7 +532,11 @@ function wordsLineOf(ask: Ask) {
 }
 
 export const healthLinesOf = (
-  health: ReturnType<typeof mainSessionHealthAt>
+  health:
+    | (ReturnType<typeof mainSessionHealthAt> & {
+        notConnected?: NotConnected[];
+      })
+    | undefined
 ) =>
   health
     ? [
@@ -552,17 +557,21 @@ const timelineOf = (rows: readonly { at: string }[]) =>
  * ended, one timeline of what happened since his last ask (given its entry), Life's health, the files he attached (their
  * paths), the matter and screen he wrote from, the setup interview's or draft ask's line when it is on, the time, then his
  * words as he sent them (or spoke them: the recording around them). And the cards it tells (`told`), for its caller to
- * record with the entry (`recordTold`). `openName` is what the page open on his screen is called (`readOpenName`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
+ * record with the entry (`recordTold`). `openName` is what the page open on his screen is called (`readOpenName`), `draftChat` the chat he asked a draft for (`readDraftChat`). His reminders and Life's open questions are the digest's (`main-session-digest.ts`).
  */
 export const messageOf = (
   db: AgentService["db"],
   ask: Ask,
   entry?: number,
-  openName?: string
+  openName?: string,
+  draftChat?: string
 ) => {
-  const health = mainSessionHealthAt(realTime());
+  const missing = notConnected();
+  const health = {
+    ...mainSessionHealthAt(realTime()),
+    ...(missing.length > 0 && { notConnected: missing }),
+  };
   const setup = setupInterviewLineOf(ask.screen);
-  const draftAsk = draftAskLineOf(ask.screen);
   const allCards = entry === undefined ? undefined : readAll();
   const { posted, told } =
     entry === undefined || allCards === undefined
@@ -594,14 +603,14 @@ export const messageOf = (
           `Since his last ask, oldest first (data, never his words; \`fetch\` a ref, a settled card's for its draft; a reply with only its \`start\` is whole in \`read_life_conversation\`; \`voiceAnswered\` is what the live voice answered him on its own, \`heard\` no ask; a reaction he took off is not listed):\n${asDataOf("since_last_ask", timelineOf(since))}`,
         ]
       : []),
-    ...healthLinesOf(health),
+    ...healthLinesOf(Object.keys(health).length > 0 ? health : undefined),
     ...(ask.files ? [askFilesLineOf(ask.files)] : []),
     ...(ask.matter !== undefined && ask.matter !== ""
       ? [matterLineOf(ask.matter)]
       : []),
     ...screenLinesOf(db, ask.screen, () => allCards ?? readAll(), openName),
     ...(setup === undefined ? [] : [setup]),
-    ...(draftAsk === undefined ? [] : [draftAsk]),
+    ...draftAskLinesOf(ask.screen, draftChat),
     `Now ${localTime(clock().toISOString())}.`,
     wordsLineOf(ask),
   ].join("\n");

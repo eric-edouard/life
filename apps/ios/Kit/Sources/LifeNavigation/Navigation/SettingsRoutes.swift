@@ -92,6 +92,10 @@ public enum SettingsPath: Hashable, Sendable {
     case messagingNetworks
     /// Per-network incoming message notifications and group notification default.
     case messageNotifications
+    /// What each kind of notification, app, person and chat plays.
+    case notificationSounds
+    /// One of them, with the sounds to choose from.
+    case notificationSound(SoundPlace)
     /// One messaging network, by its source.
     case messagingNetwork(String)
     case chatFilters
@@ -107,8 +111,10 @@ public enum SettingsPath: Hashable, Sendable {
     case plugins
     /// One generic plugin page by plugin id.
     case plugin(String)
-    /// Voice picker for a live voice plugin's `voice` setting.
-    case pluginVoice(pluginID: String, settingKey: String)
+    /// Who he talks with live, how it sounds, and its key.
+    case liveVoice
+    /// The voices of the one he talks with.
+    case liveVoiceVoices
     #if DEBUG
         /// The capture dump, from Diagnostics.
         case captureDump

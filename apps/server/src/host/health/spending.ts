@@ -110,6 +110,7 @@ function linesIn(names: string[], from: string, to: string) {
   const spent = files.flatMap((n) => [
     ...logEvents<LogEvent>(n, "model.run"),
     ...logEvents<LogEvent>(n, "model.local"),
+    ...logEvents<LogEvent>(n, "live-voice.spent"),
   ]);
   return {
     lines: spent.filter((e) => e.at >= from && e.at < to),

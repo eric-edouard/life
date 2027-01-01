@@ -75,7 +75,9 @@ enum OutsideThread {
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
     /// Where his passwords are now, and the way in from one of those apps.
     case loginSources, loginSource(LoginSource)
-    /// The logins another app sent, or a file's: looked over, then saved.
+    /// A payment card typed into the Vault.
+    case addCard
+    /// The logins and cards another app sent, or a file's logins: looked over, then saved.
     case loginImport(LoginImportRun)
     /// iOS's photo library picker, several at once.
     case photos(picked: ([AskAttachment]) -> Void)
@@ -121,6 +123,8 @@ enum OutsideThread {
         var asksAgain = false
         /// It is back within a week of its last fix.
         var didNotHold = false
+        /// From Google accounts: the account to sign in to again, empty for one more.
+        var googleAddress: String?
     }
 
     struct Confirmation {
@@ -173,7 +177,7 @@ extension OutsideThread: TabbedPage {
             .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
             .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
             .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
-            .loginSources, .loginSource, .loginImport, .photos, .camera, .computerScreen, .messageVersions,
+            .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .messageVersions,
             .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
             false
         }
@@ -518,7 +522,7 @@ extension OutsideThread: TabbedPage {
     func closeLoginPages() {
         let first = modals.firstIndex {
             switch $0.what {
-            case .loginSources, .loginSource, .loginImport: true
+            case .loginSources, .loginSource, .loginImport, .addCard: true
             default: false
             }
         }
@@ -682,6 +686,8 @@ private struct ModalLevel: ViewModifier {
                     let page = AnyView(
                         sheetEnvironment.apply(
                             to: sheetPage(shown.what)
+                                // A link that replaces an open sheet starts afresh, never on the old one's state.
+                                .id(shown.id)
                                 .presentedPage(shown.what) { door.closeModal(from: level) }
                                 .scrollEdgeEffectStyle(.soft, for: .vertical)
                                 .modifier(Self(level: level + 1)),
@@ -764,7 +770,9 @@ private struct ModalLevel: ViewModifier {
                 answerRequest: { request, onState in
                     await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
                 },
-                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
+                refreshItems: { await life.refreshItemsChecked(onlyNews: true) },
+                savedCards: ComputerScreenSavedCards(
+                    saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now)
             ) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()
@@ -783,7 +791,15 @@ private struct ModalLevel: ViewModifier {
         case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
         case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
         case .loginImport(let run):
-            LoginImportSheet(run: run) { door.closeModal(from: level) }.id(ObjectIdentifier(run))
+            LoginImportSheet(
+                run: run, savedLogins: life.savedLogins, savedCards: life.savedCards,
+                onSaved: { life.vaultAdditions += 1 }
+            ) { door.closeModal(from: level) }
+            .id(ObjectIdentifier(run))
+        case .addCard:
+            AddCardSheet(savedCards: life.savedCards, now: life.now, onSaved: { life.vaultAdditions += 1 }) {
+                door.closeModal(from: level)
+            }
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()

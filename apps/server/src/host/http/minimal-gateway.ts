@@ -6,6 +6,7 @@ import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { realTime } from "../../core/clock";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { PUBLIC_PORT, text } from "../connector/connector-http";
 import type { IssuerState } from "../connector/oauth";
@@ -123,7 +124,7 @@ export function minimalGatewayRoutes(
     .route(
       "/",
       hostUpdateRoutes({
-        dir: options.hostUpdateDir ?? join(stateDir, "host-update"),
+        dir: options.hostUpdateDir ?? hostUpdateDirOf(stateDir),
         enabled: () => isUpdateChecksAllowed(stateDir),
         now: realTime,
         paired: options.isPaired ?? isPairedClient,

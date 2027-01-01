@@ -63,12 +63,16 @@ data class SettingsView(
     val profile: Profile? = null,
     /** Reversible Hide in Life summary (`Settings > Privacy > Hidden`, #5468); null from older hosts or narrowed reads. */
     val hiddenInLife: HiddenInLife? = null,
+    /** Who and what has a notification sound of its own (Settings > Sounds); null from a narrowed read. */
+    val ownSounds: OwnSounds? = null,
     /** What Computer alerts draws; null from a read without it. */
     val nightlyReport: NightlyReport? = null,
     /** What his computer lacks for `voice.keptVoices` `my_conversations`; null when absent or unread. */
     val myConversationsNeeds: MyConversationsNeeds? = null,
     /** Installed plugins returned by `read_settings.plugins`. */
     val plugins: List<SettingsPlugin> = emptyList(),
+    /** The voices he can talk with live; empty from a read of other settings. */
+    val liveVoice: List<LiveVoiceProvider> = emptyList(),
     /** When this read landed on the phone (used to clear `unsure` account acts after a fresh refresh). */
     val readAt: Instant? = null,
     val analyticsSince: Long? = null,
@@ -228,15 +232,17 @@ data class SettingsView(
             val hostUnlock = part("hostUnlock")?.let { reading { LifeAPI.json.decodeFromJsonElement<HostUnlock>(it) } }
             val speechModels = part("speechModels")?.let { reading { LifeAPI.json.decodeFromJsonElement<SpeechModelsState>(it) } }
             val hiddenInLife = part("hiddenInLife")?.let { reading { LifeAPI.json.decodeFromJsonElement<HiddenInLife>(it) } }
+            val ownSounds = part("ownSounds")?.let { reading { LifeAPI.json.decodeFromJsonElement<OwnSounds>(it) } }
             val nightlyReport = part("nightlyReport")?.let { reading { LifeAPI.json.decodeFromJsonElement<NightlyReport>(it) } }
             val myConversationsNeeds = part("myConversationsNeeds")?.text?.let(MyConversationsNeeds::of)
             val plugins = rows("plugins").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<SettingsPlugin>(it) } }
+            val liveVoice = rows("liveVoice").mapNotNull { reading { LifeAPI.json.decodeFromJsonElement<LiveVoiceProvider>(it) } }
             val stepWords = part("macStepWords")?.parts?.get("statuses")?.parts.orEmpty()
                 .mapNotNull { (status, word) -> word.text?.let { status to it } }.toMap()
             return SettingsView(
                 answer["version"]?.text, sections, settings, macSteps, automation, stepWords, part("connectorAddress")?.text,
                 hostComputer, hostPower, aiOverview, openRouterModels, openRouterPauses, hostScreen, hostUnlock, speechModels, unread, pairedApps, readFrom, setupSteps, profile, hiddenInLife,
-                nightlyReport, myConversationsNeeds, plugins,
+                ownSounds, nightlyReport, myConversationsNeeds, plugins, liveVoice,
                 analyticsSince = (part("analyticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 diagnosticsSince = (part("diagnosticsSince") as? JsonPrimitive)?.takeUnless { it.isString }?.longOrNull,
                 reportingUnanswered = when (part("reportingUnanswered")) {
@@ -382,6 +388,23 @@ internal object OpenRouterRetentionSerializer : KSerializer<OpenRouterRetention>
     val reads: List<String>? = null,
     val talksTo: List<String>? = null,
 )
+
+/** One voice he can talk with, in `read_settings.liveVoice`: whether its key is on his computer, never the key. */
+@Serializable data class LiveVoiceProvider(
+    val id: String,
+    val name: String,
+    /** Who hears him and bills his key. */
+    val company: String,
+    @Serializable(with = IntegrationAppearance.AccentSerializer::class)
+    val accent: IntegrationAppearance.Accent? = null,
+    val hasKey: Boolean,
+    val isOn: Boolean,
+    /** Where he makes a key. */
+    val keyPage: String,
+) {
+    /** The key of one of its settings (`liveVoice.<id>.<field>`). */
+    fun settingKey(field: String): String = "liveVoice.$id.$field"
+}
 
 /** A sign-in, key or permission only his computer takes. */
 @Serializable data class MacStep(

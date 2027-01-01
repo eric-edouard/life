@@ -120,6 +120,10 @@ export const expectedPlatformArtifactFiles = (
   }
   return ["Life.apk"];
 };
+/** What changed since one earlier version, `mac-delta.ts`'s file beside the feed: a release has one at most. */
+export const isMacDelta = (file: string, version: string) =>
+  /^updates\/Life(?<to>\d+\.\d+\.\d+)-\d+\.\d+\.\d+\.delta$/u.exec(file)?.groups
+    ?.to === version;
 const isSafeName = (n: string) => NAME_RE.test(n) && !n.includes("..");
 const withLabel = (f: string, l?: string) =>
   l === undefined ? f : `${f}#${l}`;
@@ -353,6 +357,60 @@ const parseAppcast = (xml: string, repo: string) => {
     "appcast.xml missing length/edSignature"
   );
   return { edSignature, enclosureLength: Number(lenRaw), version };
+};
+
+/** The feed's small downloads, by file name. */
+const parseMacDeltas = (xml: string, repo: string, version: string) =>
+  [
+    ...xml.matchAll(
+      /<sparkle:deltas\b[^>]*>(?<list>[\s\S]*?)<\/sparkle:deltas>/gu
+    ),
+  ]
+    .flatMap((m) => [
+      ...(m.groups?.list ?? "").matchAll(/<enclosure\b[^>]*\/?>/gu),
+    ])
+    .map(([tag]) => {
+      const name = `Life${version}-${xmlAttr(tag, "sparkle:deltaFrom") ?? ""}.delta`;
+      const [url, length] = [xmlAttr(tag, "url"), xmlAttr(tag, "length")];
+      check(
+        isMacDelta(`updates/${name}`, version) &&
+          urlOk(url ?? "", repo, `/v${version}/${name}`) &&
+          POS_INT_RE.test(length ?? ""),
+        `appcast.xml small download invalid: "${url ?? ""}"`
+      );
+      return {
+        edSignature: xmlAttr(tag, "sparkle:edSignature") ?? "",
+        length: Number(length),
+        name,
+      };
+    });
+
+/** The small downloads beside the feed are the ones it names, whole and signed. Gives their names. */
+const checkMacDeltas = async (
+  dist: string,
+  repo: string,
+  version: string,
+  sparkleKey: string
+) => {
+  const updates = join(dist, "updates");
+  const deltas = parseMacDeltas(
+    await readFile(join(updates, "appcast.xml"), "utf-8"),
+    repo,
+    version
+  );
+  check(deltas.length <= 1, "appcast.xml has more than one small download");
+  await checkExactFiles(updates, [
+    "appcast.xml",
+    ...deltas.map(({ name }) => name),
+  ]);
+  for (const { edSignature, length, name } of deltas) {
+    const bytes = await readFile(join(updates, name));
+    const isWhole =
+      bytes.byteLength === length &&
+      (await isSignedBy(bytes, edSignature, sparkleKey).catch(() => false));
+    check(isWhole, `${name} is not the file appcast.xml signs`);
+  }
+  return deltas.map(({ name }) => name);
 };
 
 const writeAtomic = async (filePath: string, content: string) => {
@@ -598,7 +656,8 @@ const stageCarriedMac = async (ctx: CarryCtx) => {
   const appcastPath = join(stageDir, "updates", "appcast.xml");
   await mkdir(dirname(appcastPath), { recursive: true });
   await dlVerified(ctx, requireAsset(ctx, "appcast.xml"), appcastPath);
-  const appcast = parseAppcast(await readFile(appcastPath, "utf-8"), repo);
+  const xml = await readFile(appcastPath, "utf-8");
+  const appcast = parseAppcast(xml, repo);
   checkOrder(ctx, appcast.version, "macOS");
   const [zipName, dmgName] = [
     `Life-${appcast.version}.zip`,
@@ -624,7 +683,21 @@ const stageCarriedMac = async (ctx: CarryCtx) => {
   );
   check(okSig, `Carried ${zipName} fails Sparkle EdDSA signature verification`);
   await dlVerified(ctx, dmgAsset, join(stageDir, dmgName));
-  return { dmgName, version: appcast.version, zipName };
+  const deltas = parseMacDeltas(xml, repo, appcast.version);
+  for (const { name } of deltas) {
+    await dlVerified(
+      ctx,
+      requireAsset(ctx, name),
+      join(stageDir, "updates", name)
+    );
+  }
+  await checkMacDeltas(stageDir, repo, appcast.version, sparkleKey);
+  return {
+    deltas: deltas.map(({ name }) => name),
+    dmgName,
+    version: appcast.version,
+    zipName,
+  };
 };
 
 const winLabelOf = (a: ReleaseAsset, versioned: string, isVer: boolean) => {
@@ -724,7 +797,11 @@ const runCarryStage = async (opts: CarryOptions, sparkleKey: string) => {
     await mkdir(distDir, { recursive: true });
     if (mac) {
       await mkdir(join(distDir, "updates"), { recursive: true });
-      const files = [mac.zipName, mac.dmgName, join("updates", "appcast.xml")];
+      const files = [
+        mac.zipName,
+        mac.dmgName,
+        ...["appcast.xml", ...mac.deltas].map((name) => join("updates", name)),
+      ];
       await Promise.all(
         files.map(async (rel) => {
           await rename(join(stageDir, rel), join(distDir, rel));
@@ -768,11 +845,15 @@ export const carryReleaseAssets = async (options: CarryOptions) => {
     mac?.version ?? version,
     win?.version ?? version,
   ];
+  const deltas =
+    mac?.deltas ??
+    (await checkMacDeltas(distDir, options.repo ?? "", version, sparkleKey));
   const wp = (f: string) => join(distDir, "windows", f);
   const assetArgs = [
     join(distDir, `Life-${macVersion}.zip`),
     join(distDir, `Life-${macVersion}.dmg`),
     join(distDir, "updates", "appcast.xml"),
+    ...deltas.map((name) => join(distDir, "updates", name)),
     wp(win?.fullName ?? fullOf(version)),
     withLabel(wp(win?.portableName ?? portableOf(version)), win?.portableLabel),
     withLabel(wp(win?.setupName ?? setupOf(version)), win?.setupLabel),

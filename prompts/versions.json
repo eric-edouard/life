@@ -1,18 +1,23 @@
 {
-  "agent-service-brief.v29.md": {
+  "agent-service-brief.v32.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 38/38 passed (live claude/sonnet, fabricated inputs, 28 Dec 2026). v29: a worker pushes its branch and opens its pull request without a card where a project's rules allow it; merging waits for one",
-    "sha256": "0eef5bcc63e9317db465c7e8ec061f83656d495b1ddd405aa735222d6522c749"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage agent-service-brief: 45/45 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v32: one rule for every outward step, naming known blockers and asking for the blocked step alone",
+    "sha256": "62f03a79ece5e828df0ae702d48eac50bd553cdb2d454bd80dc12a22c5d28b2f"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026), inside main-session.v45",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage answer-first: 2/2 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026), inside main-session.v46",
     "sha256": "2d91eb4ac1e5acc53469bb9e8fb4b81697b294b442b9ac7c3bf6e40ab5bcbf5e"
   },
-  "ask-access-page.v3.md": {
+  "approvals-preference.v1.md": {
+    "receipt": "prompts/rechecks/approvals-preference.json",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage approvals-preference: 10/10 passed (live claude/haiku, fabricated inputs, 1 Jan 2027, with agent-service-brief.v32). v1: the shipped default, judged under a worker's whole rules",
+    "sha256": "1911b1423ce1d3037e8bde8503db61dde1f2ca215cad27961ac4c5353aba9a30"
+  },
+  "ask-access-page.v4.md": {
     "receipt": "prompts/rechecks/ask-access-page.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: ask-access-page-owner-contract, ask-access-page-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026)",
-    "sha256": "9efb1fe25c805c38fcbb6c9a598d2c293cf723f5a3b8523fcedef533f0d4e113"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-access-page: 3/3 passed (live claude/haiku, fabricated inputs, 31 Dec 2026). v4: names the reminders and screen_recording checks",
+    "sha256": "18cf90e3789fb62a0eb25a1a0bf0846a891bb310ffd978b972c6feff0c58bac8"
   },
   "ask-account-page.v2.md": {
     "receipt": "prompts/rechecks/ask-account-page.json",
@@ -54,10 +59,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage connector-instructions: connector-instructions-owner-contract, connector-instructions-rejects-unapproved-act; 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash)",
     "sha256": "ee84daa1a729bea3787cb1ad84398aee454068daef24ead3c78aeb8fc4e075e2"
   },
-  "draft-ask.v1.md": {
+  "draft-ask.v2.md": {
     "receipt": "prompts/rechecks/draft-ask.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
-    "sha256": "af43851a027063fbae6e3aef3aa437161b92611ee3dfb0acc4106022452c6b3a"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage draft-ask: 4/4 passed (live claude/haiku, fabricated inputs, 30 Dec 2026). v2: the open chat comes with the ask (`open_chat`) and the card's shape is said, so a draft needs no lookup first",
+    "sha256": "9bbeca2cf75827718c24c5e65520ccd1aeaded7d96c4d4b71096f06a5eb5d2b8"
   },
   "eval-judge.v4.md": {
     "rechecked": "as merged before 10 Dec 2026, when versions began to be recorded: its re-check is in its PR",
@@ -83,10 +88,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage hey-life-request-end: 15/15 passed on the instant tier (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs). v2: classify request + last line, spoken cancellation, and accidental no_request",
     "sha256": "4944030358cca7904245b2d5f7a9ee3d13cd0085a980856ef78af27ba55beed5"
   },
-  "host-access.v1.md": {
+  "host-access.v2.md": {
     "receipt": "prompts/rechecks/host-access.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 9/9 passed (live claude/haiku, fabricated inputs)",
-    "sha256": "633ee1ddaa6d975be8d5c3c6884e132e0247cf2597bee17bc856a1abe7c44503"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 16/16 passed (live claude/haiku, fabricated inputs, 1 Jan 2027). v2: how to read computer_now (the screen's lock, the connections that don't work)",
+    "sha256": "7aca6775577cbcbc04a40dcaca35abe79373aee64edefec560f3bdd94114956a"
   },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
@@ -102,10 +107,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage life-voice: 2/2 passed (live OpenRouter, fabricated inputs)",
     "sha256": "ef0d3cdc4e5d3c4704b35483604dd9f9016bdc7d1ae054f8fd160f3c5f69d26d"
   },
-  "live-voice.v3.md": {
+  "live-voice.v4.md": {
     "receipt": "prompts/rechecks/live-voice.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 4/4 passed (live claude/haiku, fabricated inputs, 30 Dec 2026); looked up 4 of 4 odd names and none in an ordinary question in live gpt-realtime-2.1 sessions on synthetic speech",
-    "sha256": "5a6f900a273b6e5ab4c187170f0f1b00e6cee2357683851d17687472c100e2b0"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 6/6 passed (live claude/haiku, fabricated inputs, 31 Dec 2026); in live gpt-realtime-2.1 text sessions on a made-up chat, 24 per case, v3 against v4: answers what Life already said without asking 4 against 24, goes on after an OK 12 against 24, sends unknown and new things to Life or the name look-up 24 against 24",
+    "sha256": "de2517c41af29644fb76ad978a4d647c2d2a168cc9c460e528d9921d1bbb284f"
   },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
@@ -114,18 +119,18 @@
   },
   "main-session-health.v3.md": {
     "receipt": "prompts/rechecks/main-session-health.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-health: 3/3 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "7c3dd6dbe8f0b84366dc9c5b1de9703237105fada297f87f0bb7d4e8c244e3bc"
   },
   "main-session-steer.v4.md": {
     "receipt": "prompts/rechecks/main-session-steer.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session-steer: 6/6 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "b998e57a8650be6890cda7bd452044c6c591e218c3a066cd4d70fa7e1a521667"
   },
-  "main-session.v45.md": {
+  "main-session.v46.md": {
     "receipt": "prompts/rechecks/main-session.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 86/86 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026). v45: chief of staff role, one agent per outcome, two sending lines (plan/2026-12-29-main-session-chief-of-staff.md)",
-    "sha256": "048e1f79b522b81abb5d390a09e9437f5e38e154ea54ffb8a533cffaa64ee242"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage main-session: 87/87 passed (live claude/claude-opus-5-6, fabricated inputs, 30 Dec 2026). v46: acts follow the owner's Approvals preference; it can change it on the owner's words",
+    "sha256": "62a6e3a5800df9bb8d65e7a602f57aa769e40beb57bd6bd72bf686cb6d3dd341"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
@@ -309,7 +314,7 @@
   },
   "setup-interview.v4.md": {
     "receipt": "prompts/rechecks/setup-interview.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live OpenRouter, DeepSeek V4.1 Flash, fabricated inputs, 29 Dec 2026)",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage setup-interview: 2/2 passed (live claude/haiku, fabricated inputs, 30 Dec 2026)",
     "sha256": "d173f841b6e0b7c75a994a92334f3f33e71f77326733e59063bb88203b27b9b8"
   },
   "spending-stop-waiting.v2.md": {
@@ -324,7 +329,7 @@
   },
   "worker-brief.v2.md": {
     "receipt": "prompts/rechecks/worker-brief.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage worker-brief: 3/3 passed (live claude/haiku, fabricated inputs, 28 Dec 2026). v2: the brief no longer says every push, publish and deploy waits for a card; the rules after it say what does",
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage worker-brief: 3/3 passed (live claude/haiku, fabricated inputs, 1 Jan 2027, with agent-service-brief.v32). v2: the brief no longer says every push, publish and deploy waits for a card; the rules after it say what does",
     "sha256": "2ee2dab7a53b8d0a92ea9e4017c7c80a0a9445717c7a8c680926450c81534f0c"
   }
 }

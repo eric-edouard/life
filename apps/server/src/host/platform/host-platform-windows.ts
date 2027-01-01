@@ -90,6 +90,7 @@ export const WINDOWS_HOST: HostPlatform = {
   hearsDictation: true,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
+  handsBrowserToOwner: false,
   importsRecordings: false,
   phoneNeedsReachableAddress: true,
   runsEmbedder: true,

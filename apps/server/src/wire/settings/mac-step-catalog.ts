@@ -112,7 +112,7 @@ export const SETUP_CATALOG = {
     {
       fig: "pay as you go",
       id: "openrouter",
-      line: "Runs everything, no plan needed. Models keep nothing you send, unless marked.",
+      line: "Runs everything, no plan needed. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
       name: "OpenRouter",
     },
     {

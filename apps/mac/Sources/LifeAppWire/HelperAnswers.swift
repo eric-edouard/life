@@ -38,6 +38,8 @@ public struct Info: Decodable, Sendable {
     public let gatewayFingerprint: String?
     /// Whether a ChatGPT or Claude export is being imported now, whoever started it: an update waits for its end.
     public let importRunning: Bool?
+    /// Whether a live voice conversation runs now: an update waits for its end.
+    public let liveVoiceRunning: Bool?
     public let analyticsSince: Int64?
     public let diagnosticsSince: Int64?
     /// Whether this computer is parked for migration (`move-parked.json`).
@@ -46,6 +48,8 @@ public struct Info: Decodable, Sendable {
     public let moveUnfinished: Bool?
     /// Whether Sparkle looks for updates (the `updateChecks` setting), applied whenever it changes.
     public let updateChecks: Bool
+    /// Whether the offered update is downloaded before he chooses to install it (the `updateDownloads` setting).
+    public let updateDownloads: Bool?
     /// What setup draws: its pages, lists and words (`SETUP_CATALOG`).
     public let setup: SetupCatalog
     /// Where an assistant (Claude, ChatGPT, any MCP app) adds Life, `<origin>/mcp` (`connectorAddressOf`, the phone's rule);
@@ -220,5 +224,16 @@ public struct SatellitePairKey: Equatable, Sendable {
         let trimmedName = payload.n?.trimmingCharacters(in: .whitespacesAndNewlines)
         let name = (trimmedName?.isEmpty == false ? trimmedName : nil) ?? host
         return SatellitePairKey(raw: trimmed, origin: payload.o, host: host, name: name)
+    }
+
+    /// Parses a pairing key into a `Result` without requiring callers in SwiftUI views to handle thrown errors.
+    public static func parseResult(_ raw: String) -> Result<SatellitePairKey, ParseError> {
+        do {
+            return .success(try parse(raw))
+        } catch let error as ParseError {
+            return .failure(error)
+        } catch {
+            return .failure(.invalidPayload)
+        }
     }
 }

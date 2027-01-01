@@ -43,13 +43,17 @@ import {
 } from "./installed-mac";
 
 // A paired phone updates an installed Mac, on a disposable runner only:
-//   bun scripts/packaging/rehearse-mac-update.ts <feed|update|before|never|after> <the apps of mac-rehearsal-builds.sh>
+//   bun scripts/packaging/rehearse-mac-update.ts <feed|ahead|plain|busy|stuck|update|before|never|after> <the apps of mac-rehearsal-builds.sh>
 // Voice runs from Life.app throughout. A loopback phone pairs, asks for a check, reads the offer and taps Update; then
 // Sparkle, launchd and the watcher do everything themselves, over https on this machine.
 //   feed:   only that this machine trusts the update feed, before anything is built.
+//   ahead:  plain, with the new version downloaded before the tap: the feed then refuses it, so only that copy can install.
+//   plain:  it stores data the same way and stays: the time he waits, with nothing else going on.
+//   busy:   the same while agents wait on Life's events and a command of Life's outlasts its 20 seconds.
+//   stuck:  a command ignores being asked to end: the update fails saying so, Life goes on, and Try again works.
 //   update: the new version says it stores data differently, passes the write boundary and stays.
 //   before: it fails before its first write, with the watcher killed on the way: the previous version comes back.
-//   never:  it stores data the same way and never stays healthy: the previous version comes back.
+//   never:  it stores data the same way and never stays healthy: the previous version comes back. Then ahead, plain, busy and stuck.
 //   after:  it fails after its first write: never rolled back, and once it starts again the next update is offered.
 // Never print the local key, the pairing link or a token.
 
@@ -59,7 +63,17 @@ const { positionals } = parseScriptArgs({
   usage: "Usage: bun scripts/packaging/rehearse-mac-update.ts <mode> <builds>",
 });
 const mode = z
-  .enum(["feed", "update", "before", "never", "after"])
+  .enum([
+    "feed",
+    "ahead",
+    "plain",
+    "busy",
+    "stuck",
+    "update",
+    "before",
+    "never",
+    "after",
+  ])
   .parse(positionals[0]);
 const builds = z.string().min(1).parse(positionals[1]);
 
@@ -68,7 +82,8 @@ const JOURNAL = join(UPDATE, "transaction.json");
 const FLAG = join(STATE, "rehearse-failure");
 const LOCAL = "http://127.0.0.1:46201";
 const OLD = "1.0.0";
-const target = mode === "never" ? "1.0.2" : "1.0.1";
+const isSameShape = ["ahead", "plain", "busy", "stuck", "never"].includes(mode);
+const target = isSameShape ? "1.0.2" : "1.0.1";
 const Journal = z.looseObject({
   id: z.string(),
   phase: z.string(),
@@ -149,10 +164,14 @@ const readStatus = () => {
     return undefined;
   }
 };
-/** Downloaded, and about to stop everything. Life also says "waiting" right after the tap, with a stage. */
-const isWaitingToInstall = () => {
+/** Downloaded, and about to stop everything, or a second into it: an idle Life can be done waiting within a single look.
+ * Life also says "waiting" right after the tap, with a stage. */
+const isAboutToInstall = () => {
   const status = readStatus();
-  return status?.phase === "waiting" && status.stage === undefined;
+  return (
+    status?.phase === "installing" ||
+    (status?.phase === "waiting" && status.stage === undefined)
+  );
 };
 /** The data as the previous version left it. Life writes `install` once everything but the app itself has stopped, and
  * can be gone 10 ms later. It quits only when Sparkle's installer asks, and the new version starts only after that: the
@@ -170,7 +189,7 @@ const digestBetweenVersions = async (id: string) => {
       await Bun.sleep(20);
     }
   };
-  await handOver(isWaitingToInstall);
+  await handOver(isAboutToInstall);
   const [installer, ...others] = pidsOf("/Autoupdate app\\.life\\.mac ");
   assert(
     installer !== undefined && others.length === 0,
@@ -198,6 +217,9 @@ const digestBetweenVersions = async (id: string) => {
 
 // The update feed, over https this machine trusts for the length of the run: Life's own rule for a feed.
 let feed = target;
+let isPackageServed = true;
+/** The package files Life downloaded, in order. */
+const downloaded: string[] = [];
 function serveFeed() {
   const dir = join(process.env.RUNNER_TEMP ?? "/tmp", "feed-certificate");
   mkdirSync(dir, { recursive: true });
@@ -223,7 +245,13 @@ function serveFeed() {
     fetch(request) {
       const name = new URL(request.url).pathname.slice(1);
       const file = Bun.file(join(builds, feed, name));
-      return /^[\w.-]+$/u.test(name)
+      const isFeed = name === "appcast.xml";
+      if (!isFeed) {
+        downloaded.push(name);
+      }
+      // `busy` finds the small download gone, and must go on with the whole package.
+      const isGone = mode === "busy" && name.endsWith(".delta");
+      return /^[\w.-]+$/u.test(name) && (isFeed || (isPackageServed && !isGone))
         ? new Response(file)
         : new Response(null, { status: 404 });
     },
@@ -235,8 +263,11 @@ function serveFeed() {
 
 const Status = z.looseObject({
   current: z.string(),
+  downloaded: z.boolean().optional(),
   offerId: z.string().optional(),
   phase: z.string(),
+  reason: z.string().optional(),
+  recoveryOfferId: z.string().optional(),
   stage: z.string().optional(),
   target: z.string().optional(),
 });
@@ -290,6 +321,82 @@ const offerOf = async (phone: PairedPhone, version: string) => {
   });
 };
 
+/** What he waits for after his tap, seen from outside: how long Life is silent, and when his phone says it is done. */
+function timeFrom(phone: PairedPhone) {
+  const tappedAt = realTime();
+  const after = (at: number) => Math.round((at - tappedAt) / 100) / 10;
+  let silentAt: number | undefined;
+  let silent = 0;
+  let backAt = 0;
+  const over = new AbortController();
+  const looked = (async () => {
+    while (!over.signal.aborted) {
+      const now = realTime();
+      if (await isServing()) {
+        if (silentAt !== undefined) {
+          silent += realTime() - silentAt;
+          backAt = realTime();
+          silentAt = undefined;
+        }
+      } else {
+        silentAt ??= now;
+      }
+      await Bun.sleep(200);
+    }
+  })();
+  const shown = (async () => {
+    while (!over.signal.aborted) {
+      const status = await phoneReads(phone);
+      if (status?.phase === "updated" && status.current === target) {
+        return realTime();
+      }
+      await Bun.sleep(500);
+    }
+    return undefined;
+  })();
+  return async (isCounted = true) => {
+    if (!isCounted) {
+      over.abort();
+      return;
+    }
+    const shownAt = await Promise.race([shown, Bun.sleep(30_000)]);
+    over.abort();
+    await looked;
+    say(
+      `TIMES ${JSON.stringify({
+        mode,
+        tapToBack: after(backAt),
+        tapToShown: shownAt === undefined ? undefined : after(shownAt),
+        silent: Math.round(silent / 100) / 10,
+      })}`
+    );
+    // The health watch alone is 90 s: a phone told only then would have waited for it.
+    assert(
+      shownAt !== undefined && shownAt - backAt < 60_000,
+      "the phone wasn't told Life is back until the health watch ended"
+    );
+  };
+}
+
+/** What agents leave running from Life.app: waits on events, and a command that ends when asked, or never does. */
+function startAgentsWork() {
+  const waits = [1, 2, 3].map(() =>
+    Bun.spawn([HELPER, "events", "wait", "chat.changed"], {
+      stderr: "ignore",
+      stdout: "ignore",
+    })
+  );
+  const command = Bun.spawn(
+    [
+      `${APP}/Contents/Helpers/bun`,
+      "-e",
+      `${mode === "stuck" ? 'process.on("SIGTERM", () => undefined);' : ""} setInterval(() => undefined, 1000);`,
+    ],
+    { stderr: "ignore", stdout: "ignore" }
+  );
+  return { command, waits };
+}
+
 function report(error: unknown) {
   tell(`FAILED: ${error instanceof Error ? error.message : String(error)}`);
   show(JOURNAL);
@@ -307,6 +414,14 @@ function report(error: unknown) {
 async function rehearse() {
   // 1. The previous version, set up, with voice running.
   setUp(join(builds, OLD, `Life-${OLD}.zip`));
+  if (mode === "ahead") {
+    // His switch, turned on before Life opens: by hand, Life's helper changes no setting.
+    const file = join(STATE, "settings.json");
+    const chosen = z
+      .looseObject({})
+      .parse(JSON.parse(readFileSync(file, "utf8")));
+    writeFileSync(file, JSON.stringify({ ...chosen, updateDownloads: true }));
+  }
   must(["open", APP]);
   await until(`${OLD} to serve`, 240, isServing);
   say(`${OLD} serves`);
@@ -320,10 +435,32 @@ async function rehearse() {
   );
   const phone = await pairPhone(link, gateway.addresses);
   say("a phone paired");
+  if (mode === "ahead") {
+    await offerOf(phone, target);
+    await until("the phone to read it is downloaded", 300, async () => {
+      const status = await phoneReads(phone);
+      return status?.phase === "available" && status.downloaded === true;
+    });
+    assert(installed() === OLD, "it was installed before the tap");
+    isPackageServed = false;
+    say(`${target} is downloaded ahead, and the feed stops serving it`);
+  }
   const settings = readFileSync(join(STATE, "settings.json"), "utf8");
   const people = readFileSync(join(DATA, "truth/people.yaml"), "utf8");
 
+  const work =
+    mode === "busy" || mode === "stuck" ? startAgentsWork() : undefined;
+  if (work) {
+    await Bun.sleep(3000);
+    assert(work.command.exitCode === null, "the command ended by itself");
+    assert(
+      work.waits.every(({ exitCode }) => exitCode === null),
+      "an event wait ended by itself"
+    );
+  }
+
   // 2. The tap.
+  let settleTimes: ReturnType<typeof timeFrom> | undefined;
   if (mode === "before" || mode === "after") {
     writeFileSync(FLAG, mode);
   }
@@ -338,6 +475,7 @@ async function rehearse() {
       (await phoneAsks(phone, { action: "update", offerId }))?.status === 202,
       "the tap was refused"
     );
+    settleTimes = timeFrom(phone);
     // Longer than the two minutes Life waits to be idle.
     const end = realTime() + 200_000;
     while (
@@ -353,21 +491,59 @@ async function rehearse() {
   }
   const armed = await phaseOf(300, "installing", "preflight");
   assert(
-    (armed.shape === armed.targetShape) === (mode === "never"),
+    (armed.shape === armed.targetShape) === isSameShape,
     "the two versions' store shapes aren't what this mode needs"
   );
   say("armed, and Life is idle enough to download");
+  if (mode === "stuck") {
+    const failed = await until("the update to fail", 400, async () => {
+      const status = await phoneReads(phone);
+      return status?.phase === "failed" && status.recoveryOfferId !== undefined
+        ? status
+        : undefined;
+    });
+    assert(
+      failed.reason === "still_running",
+      `the phone was told "${failed.reason}"`
+    );
+    assert(installed() === OLD, `${OLD} didn't stay`);
+    await until(`${OLD} to go on`, 60, isServing);
+    await until("voice to go on", 180, voicePid);
+    say("the phone is told why, and the previous version goes on");
+    work?.command.kill("SIGKILL");
+    await settleTimes?.(false);
+    assert(
+      (
+        await phoneAsks(phone, {
+          action: "retry",
+          recoveryOfferId: failed.recoveryOfferId,
+        })
+      )?.status === 202,
+      "Try again was refused"
+    );
+    settleTimes = timeFrom(phone);
+    await until("the second try", 300, () => readJournal()?.id !== armed.id);
+  }
   const left =
     mode === "before"
       ? await digestBetweenVersions(armed.id)
       : new Map<string, string>();
   await phaseOf(900, "preflight", "migrating", "validating", "updated");
+  if (isSameShape && mode !== "never") {
+    await phoneSees(phone, 300, "updated", target);
+  }
   assert(installed() === target, `${target} isn't installed`);
   assert(
     !pidsOf(`^${HELPER} .*/voice-server/index\\.js`).includes(oldVoice),
     "the previous voice server outlived its app"
   );
-  say(`${target} is installed`);
+  say(`${target} is installed, from ${downloaded.join(", then ")}`);
+  const small = `Life${target}-${OLD}.delta`;
+  assert(
+    downloaded.includes(small) &&
+      downloaded.includes(`Life-${target}.zip`) === (mode === "busy"),
+    "the small download wasn't used, or didn't give way to the whole package"
+  );
 
   const keepsData = async (version: string) => {
     await until(`${version} to serve`, 180, isServing);
@@ -393,9 +569,17 @@ async function rehearse() {
       existsSync(join(UPDATE, id, name))
     );
 
-  if (mode === "update") {
+  if (["ahead", "plain", "busy", "stuck"].includes(mode)) {
+    await settleTimes?.();
     const { id } = await phaseOf(900, "updated");
     say("updated");
+    await keepsData(target);
+    await phoneSees(phone, 60, "updated", target);
+    assert(copiesOf(id).length === 0, "an app copy is left");
+  } else if (mode === "update") {
+    const { id } = await phaseOf(900, "updated");
+    say("updated");
+    await settleTimes?.();
     assert(
       existsSync(join(UPDATE, id, "write-boundary.ack")),
       "it never waited for the write boundary"
@@ -540,8 +724,21 @@ try {
 } catch (error) {
   report(error);
   process.exitCode = 1;
+  await cleanUp().catch(() => tell("Life couldn't be removed"));
 } finally {
   await server?.stop(true);
+}
+// The same runner then times the four plain updates, each on a Life installed afresh.
+if (mode === "never") {
+  for (const next of ["ahead", "plain", "busy", "stuck"]) {
+    const run = Bun.spawn(["bun", import.meta.path, next, builds], {
+      stderr: "inherit",
+      stdout: "inherit",
+    });
+    if ((await run.exited) !== 0) {
+      process.exitCode = 1;
+    }
+  }
 }
 // The phone's endpoint can keep the process alive.
 process.exit();

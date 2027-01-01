@@ -17,7 +17,7 @@ class OpenRouterPickerPictures : Pictures() {
     @Test fun list() = at(
         "openrouter-list",
         "OpenRouter model picker",
-        "Models keep nothing you send unless marked, keeps-nothing first in each group, copy mark on retaining models.",
+        "What you send isn’t normally stored. Some models are marked “May keep a copy”. Zero-retention first in each group, copy mark on retaining models.",
         "engine",
         Light,
         Dark,
@@ -25,7 +25,7 @@ class OpenRouterPickerPictures : Pictures() {
     ) {
         scrollTo("Model")
         tap("Model")
-        see("Models keep nothing you send, unless marked.")
+        see("What you send isn’t normally stored. Some models are marked “May keep a copy”.")
         see("May keep a copy")
     }
 
@@ -48,8 +48,8 @@ class OpenRouterPickerPictures : Pictures() {
 
     @Test fun unmarked() = at(
         "openrouter-unmarked",
-        "OpenRouter model page (keeps nothing)",
-        "Faded after-answer picture, Keeps nothing, price, For memory and agents, primary Use button.",
+        "OpenRouter model page (reports no routine storage)",
+        "Faded after-answer picture, Not normally stored, price, For memory and agents, primary Use button.",
         "engine",
         Light,
         Dark,
@@ -58,17 +58,17 @@ class OpenRouterPickerPictures : Pictures() {
         scrollTo("Model")
         tap("Model")
         tap("Claude Sonnet 5.6")
-        see("Keeps nothing")
-        see("Your words are gone once it answers.")
+        see("Not normally stored")
+        see("Prompts and replies aren’t normally stored after processing. Content flagged as possible child sexual abuse material may be kept for review, reporting or legal obligations.")
         see("Used for")
         see("Memory and agents")
-        seeSpoken("While it works, your words are there. After it answers, they are gone.")
+        seeSpoken("While it works, your words are there. After it answers, they aren’t normally stored.")
     }
 
     @Test fun marked() = at(
         "openrouter-marked",
         "OpenRouter model page (may keep a copy)",
-        "Solid after-answer picture, May keep a copy, reason, Also strong keeps nothing suggestion, Use button.",
+        "Solid after-answer picture, May keep a copy, reason, Also strong suggestion with no routine storage, Use button.",
         "engine",
         Light,
         Dark,

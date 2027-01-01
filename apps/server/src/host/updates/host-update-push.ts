@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { HOUR, realTime } from "../../core/clock";
 import { readJson, writeJson } from "../../core/files";
+import { hostUpdateDirOf } from "../../core/host-update-dir";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isOnlyWhatHeAsks } from "../../core/settings";
 import { notifyPhone } from "../../phone-push/voice-server-push";
@@ -22,7 +23,7 @@ const Announced = z.strictObject({
 
 const local = {
   announced: join(LIFE_STATE_DIR, "watch", "host-update-push.json"),
-  dir: join(LIFE_STATE_DIR, "host-update"),
+  dir: hostUpdateDirOf(),
   isEnabled: () => isUpdateChecksAllowed(),
   isPaired: () => hasPairedPhone(),
   now: realTime,

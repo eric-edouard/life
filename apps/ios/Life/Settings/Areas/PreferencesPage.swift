@@ -5,7 +5,7 @@ import LifeWire
 import SwiftUI
 
 /// One Preferences view in Settings (approved variant A): lists editable response preferences from `read_instructions`
-/// and offers scoped reset-all for ONLY `personality` and `format` with confirmation, partial-failure handling and Undo.
+/// and offers scoped reset-all for ONLY `personality` and `format`, never `approvals` (a permission), with confirmation, partial-failure handling and Undo.
 struct PreferencesPage: View {
     @Environment(OnboardingStore.self) private var onboarding: OnboardingStore?
     @Environment(LifeReachability.self) private var reachability
@@ -29,7 +29,7 @@ struct PreferencesPage: View {
                     SettingsNoteLine(text: "Last known, from before the connection was lost.")
                         .padding(.bottom, Metrics.Spacing.m)
                 }
-                SettingsGroupTitle(title: "How Life responds", isFirst: true)
+                SettingsGroupTitle(title: "How Life behaves", isFirst: true)
                 VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                     ForEach(view.preferences) { pref in
                         SettingsRowButton(
@@ -428,7 +428,7 @@ struct PreferenceDetailPage: View {
                 .font(.line).foregroundStyle(Palette.muted)
 
             DictationField(
-                prompt: "Write how Life should respond",
+                prompt: "Write what Life should do",
                 label: pref.title,
                 text: $draft,
                 axis: .vertical,

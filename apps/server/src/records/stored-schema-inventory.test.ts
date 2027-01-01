@@ -46,6 +46,8 @@ const COVERED = [
     "Delivered",
     "SendStarted",
     "SendFailed",
+    "SendScheduled",
+    "SendUnscheduled",
   ].map((name) => `${OWNER_REQUESTS}#${name}`),
   `${ROOT}memory/matters/instructions.ts#OwnerInstruction`,
   `${ROOT}memory/observer/meaning-waits.ts#MeaningHit`,

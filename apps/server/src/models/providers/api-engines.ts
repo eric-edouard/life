@@ -25,7 +25,7 @@ export const OPENROUTER_CHEAP_HOSTS = "deepinfra/fp8,morph/fp8";
 
 /**
  * OpenRouter's default model for every tier, his choice of 8 Nov 2026: DeepSeek Flash on
- * fp8 hosts OpenRouter lists as keeping no data; no fallback to another router on refusal or failure.
+ * fp8 hosts OpenRouter lists as having no routine storage; no fallback to another router on refusal or failure.
  * Episodes and extraction (the deep tier) think at low (his choice of 14 Nov 2026, after a bench of 6 low runs against
  * 3 high: as many true facts held, about half as many wrong facts, about 3 fewer episodes found of 61, about 10% fewer
  * tokens). The fast tier thinks at medium, the working main tier (pages, personas, the exchange reads) at high, and the
@@ -60,7 +60,7 @@ export const openrouter: Provider = {
   models: OPENROUTER_MODELS,
   integration: {
     privacy:
-      "What Life reads goes to OpenRouter, paid from your credits. Models keep nothing you send, unless marked.",
+      "What Life reads goes to OpenRouter, paid from your credits. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
     requirements: [{ kind: "credits", with: "openrouter" }],
     value: AI_VALUE,
   },

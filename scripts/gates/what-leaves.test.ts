@@ -9,7 +9,7 @@ import {
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-// The audit test (AGENTS.md "The audit test"): every host Life talks to is named in SECURITY.md's "What leaves the Mac",
+// The audit test (AGENTS.md "The audit test"): every host Life talks to is named in docs/SECURITY.md's "What leaves the Mac",
 // with what leaves, to whom and how to turn it off. A NOT_CALLED host is a name the code carries and never sends to;
 // each integration's own privacy line is checked in apps/server/src/host/integrations/integrations.test.ts. Scanned: the code, the
 // pages and scripts it serves (CSS, JS, HTML, shell, PowerShell, Dockerfiles), configuration (JSON, TOML, plists, the
@@ -76,6 +76,8 @@ const RESERVED = [".test", ".example", ".invalid", ".localhost"];
 const NOT_CALLED: Record<string, string> = {
   "android.googleapis.com":
     "Google's published Android Key Attestation root list, cited in apps/web-relay/android-attest.ts; the roots are pinned offline and nothing is fetched at runtime",
+  "aistudio.google.com":
+    "where he makes a Google key for live voice, linked from Settings → Live voice and opened by his tap; Life sends nothing to it",
   "api.porkbun.com":
     "the web relay's CAA records, written from its own machine on Fly (apps/web-relay/dns.ts), never from a Mac",
   "apps.apple.com": "a bank app's App Store page, opened by his tap",
@@ -86,7 +88,11 @@ const NOT_CALLED: Record<string, string> = {
     "Google API Services User Data Policy linked from the static privacy policy page (apps/landing/privacy/index.html); opened by a visitor's tap, Life sends nothing to it",
   "download.pytorch.org":
     "the voice identity app's torch index on Linux builds, fetched by uv at install; nothing of his is sent",
+  "downloads.xiph.org":
+    "Opus's source, downloaded by a pinned SHA-256 while building Life.app (scripts/packaging/bundled-tools.ts), never by the installed app",
   "elevenlabs.io": "the source for historical transcription rates",
+  "ffmpeg.org":
+    "ffmpeg's source, downloaded by a pinned SHA-256 while building Life.app (scripts/packaging/bundled-tools.ts), never by the installed app",
   "go.dev":
     "Go for Windows, downloaded by a pinned SHA-256 while building the Windows package (scripts/packaging/windows-bridges.ts), never by the installed app",
   "hostedbyme.app":
@@ -107,6 +113,8 @@ const NOT_CALLED: Record<string, string> = {
   "developers.openai.com": "a price's source, cited",
   "openai.com": "a price's source, cited",
   "platform.claude.com": "a price's source, cited",
+  "platform.openai.com":
+    "where he makes an OpenAI key for live voice, linked from Settings → Live voice and opened by his tap; Life sends nothing to it",
   "play.google.com": "a bank app's Google Play page, opened by his tap",
   "schemas.android.com":
     "the Android XML namespace in a vector drawable, written by scripts/gen/draw-life-l.ts; never fetched",
@@ -142,9 +150,10 @@ const isReserved = (host: string) =>
   host === "example.com" ||
   host.endsWith(".example.com");
 
-const security = readFileSync(join(LIFE_CODE_DIR, "SECURITY.md"), "utf8").split(
-  "\n"
-);
+const security = readFileSync(
+  join(LIFE_CODE_DIR, "docs/SECURITY.md"),
+  "utf8"
+).split("\n");
 const start = security.findIndex((line) =>
   line.startsWith("## What leaves the Mac")
 );
@@ -197,14 +206,14 @@ function hostsOf() {
   return hosts;
 }
 
-test('every host the code names is in SECURITY.md "What leaves the Mac", or in NOT_CALLED', () => {
+test('every host the code names is in docs/SECURITY.md "What leaves the Mac", or in NOT_CALLED', () => {
   const missing = [...hostsOf()]
     .filter(([host]) => !(host in NOT_CALLED || isNamed(host)))
     .map(([host, files]) => `  ${host}\n    ${[...files].join("\n    ")}`);
   expect(
     missing.length === 0
       ? ""
-      : `hosts missing from SECURITY.md "What leaves the Mac":\n${missing.join("\n")}\n\nName each in SECURITY.md "What leaves the Mac" (what leaves, to whom, how to turn it off), or add it to NOT_CALLED with why nothing is sent to it.`
+      : `hosts missing from docs/SECURITY.md "What leaves the Mac":\n${missing.join("\n")}\n\nName each in docs/SECURITY.md "What leaves the Mac" (what leaves, to whom, how to turn it off), or add it to NOT_CALLED with why nothing is sent to it.`
   ).toBe("");
 });
 
@@ -212,7 +221,7 @@ test("OpenRouter search names its downstream recipient and what it receives", ()
   expect(section).toMatch(/OpenRouter sends the search query to Exa/u);
 });
 
-test("every embedder download redirect host and wildcard suffix is documented in SECURITY.md", () => {
+test("every embedder download redirect host and wildcard suffix is documented in docs/SECURITY.md", () => {
   const missingHosts = EMBEDDER_DOWNLOAD_HOSTS.filter((host) => !isNamed(host));
   const missingSuffixes = EMBEDDER_DOWNLOAD_SUFFIXES.filter(
     (suffix) => !section.includes(`*${suffix}`)

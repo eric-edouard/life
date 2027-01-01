@@ -24,6 +24,7 @@ import { copyReleaseNotes } from "./bundle-release-notes";
 import {
   bundleBridges,
   bundledNotice,
+  bundleFfmpeg,
   bundleGit,
   bundleGog,
   bundleSynapse,
@@ -50,7 +51,7 @@ import { copyTelegramApp } from "./telegram-app";
 // Life.app, assembled: the app (apps/mac/, Swift) as its executable, the helper (scripts/packaging/helper.ts) in
 // Contents/Helpers with its files in Contents/Resources/life, and what voice's launchd jobs run (`host/processes/voice.ts`): its
 // server, restic and uv in Contents/Helpers, speaker recognition's files and the embedder's model in
-// Contents/Resources, llama.cpp's server shared with the describer, git and gog in
+// Contents/Resources, llama.cpp's server shared with the describer, git, gog and ffmpeg in
 // Helpers/tools/bin and the messaging bridges in Helpers/bridges, their homeserver's wheel in
 // Resources/life/synapse (`scripts/packaging/bundled-tools.ts`), and the embedded
 // T3 server the agent service launches in Resources/t3 (`scripts/packaging/embedded-t3-build.ts`). Signed: with `LIFE_SIGN_IDENTITY` (an Apple-issued
@@ -150,16 +151,17 @@ const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
     <key>CFBundleURLSchemes</key><array><string>life-setup</string></array>
   </dict></array>
   <key>ATSApplicationFontsPath</key><string>life/assets/fonts</string>
+  <key>NSAppTransportSecurity</key><dict><key>NSExceptionDomains</key><dict><key>localhost</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict></dict></dict>
   <key>SUScheduledCheckInterval</key><integer>3600</integer>
   <key>SUAllowsAutomaticUpdates</key><false/>
   <key>SUAutomaticallyUpdate</key><false/>
   <key>SUFeedURL</key><string>${process.env.LIFE_APPCAST_URL ?? ""}</string>
   <key>SUPublicEDKey</key><string>${process.env.LIFE_SPARKLE_KEY ?? ""}</string>
   <key>LifeMainUpdater</key><string>${process.env.LIFE_MAIN_UPDATER ?? ""}</string>
-  <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you.</string>
+  <key>NSContactsUsageDescription</key><string>Life reads your contacts to know who wrote to you, and saves the numbers and addresses you give it.</string>
   <key>NSCalendarsFullAccessUsageDescription</key><string>Life reads your schedule and adds the events you approve.</string>
   <key>NSRemindersFullAccessUsageDescription</key><string>Life reads your reminders, and changes the ones you ask it to.</string>
-  <key>NSAppleEventsUsageDescription</key><string>Life uses Messages to react, reply, edit and unsend when you ask.</string>
+  <key>NSAppleEventsUsageDescription</key><string>Life uses Messages and Mail to send what you approve, and Messages to react, reply, edit and unsend when you ask.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>Life finds photos, receipts and screenshots when you ask.</string>
 </dict></plist>
 `;
@@ -482,14 +484,13 @@ await timedStep("parallel parts", () =>
         identity,
       })
     ),
-    // git and gog on one PATH folder; bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
+    // git and gog on one PATH folder; ffmpeg and the bridges build after the Swift/Bun/Git wave so 3-core runners don't thrash.
     timedStep("git", () => bundleGit(tools, BUILD_CACHE, sign)),
     timedStep("gog", () => bundleGog(tools, BUILD_CACHE, sign)),
     timedStep("icons", buildIcons),
   ])
 );
 
-await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 await timedStep("browser loads a page", () =>
   provePageLoads({
     executablePath: join(
@@ -501,6 +502,12 @@ await timedStep("browser loads a page", () =>
     verify: () => Promise.resolve(),
   })
 );
+
+await timedStep("ffmpeg", () =>
+  bundleFfmpeg(tools, join(resources, "ffmpeg-LICENSE"), BUILD_CACHE, sign)
+);
+
+await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));
 
 await timedStep("bridges", () =>
   bundleBridges(join(helpers, "bridges"), BUILD_CACHE, { sign })

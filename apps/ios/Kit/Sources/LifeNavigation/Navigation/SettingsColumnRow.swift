@@ -135,18 +135,19 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
             .automation
         case .preferences, .preference, .learnedSkill:
             .preferences
-        case .plugins, .plugin, .pluginVoice:
+        case .plugins, .plugin:
             .plugins
         case .vault, .codes:
             .security
         case .updates, .computerSleep, .rememberedScreen, .connectionAndSetup, .computerSetup, .connectionDetails,
             .speechToText, .recordingPrivacy, .newVoices:
             .computer
-        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide:
+        case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide, .liveVoice,
+            .liveVoiceVoices:
             .pendant
         case .textAndSpacing, .messagingNetworks, .messagingNetwork, .chatFilters, .chatFilter, .reconnectNetwork:
             .phone
-        case .messageNotifications:
+        case .messageNotifications, .notificationSounds, .notificationSound:
             .interruptions
         case .profile, .privacy, .goalEdit, .addLanguage:
             .privacy

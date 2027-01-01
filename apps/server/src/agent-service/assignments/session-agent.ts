@@ -267,7 +267,14 @@ export function sessionAgentFor(
     inForce:
       a.role === "plugin_chat"
         ? undefined
-        : readInForce(standingStepOf(a.role)),
+        : readInForce(
+            standingStepOf(a.role),
+            undefined,
+            (a.role === null || a.role === "main") &&
+              powerOfSession(a, grant) === "full" &&
+              !isolated &&
+              isOwnLife()
+          ),
     // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
     rules:

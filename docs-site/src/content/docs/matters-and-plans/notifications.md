@@ -17,6 +17,11 @@ code:
   - apps/ios/Life/Settings/Areas/MessageNotificationsPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/networks/MessageNotificationsPage.kt
   - apps/ios/NotificationService/NotificationService.swift
+  - apps/ios/Shared/AppGroup+NotificationSounds.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/push/NotificationSounds.kt
+  - apps/server/src/core/notification-sound.ts
+  - apps/server/src/core/notification-sounds.ts
+  - apps/server/src/host/http/notification-sound-routes.ts
 ---
 
 Life decides when to push a notification from your interruption level, deadlines, quiet rules and whether you are busy. Regular pushes send an opaque ID through Apple or Google; your phone fetches the text directly from your computer over an encrypted link.
@@ -35,12 +40,12 @@ A notification for a request can carry buttons that answer it without opening Li
 
 ## Incoming message notifications
 
-Life can notify you directly about new messages and reactions from your connected messaging networks on iPhone, Mac and Android.
+Life can notify you directly about new messages and reactions from your connected messaging networks on iPhone, Mac and Android. You can also choose in **Settings → Interruptions → Sounds**, or on the **Sound** row in the info of a chat. Tap a sound to hear and choose it. Tap **New sound** to describe one that is not in the list.
 
 - Turn notifications on per messaging app in **Settings**, **Interruptions**, **Message notifications**.
 - Choose a default for **Group chats**: **All**, **Quiet** (no sound) or **Off** (silent unless turned on for a specific group).
 - Life skips hidden, archived, filtered and muted chats, and respects standing quiet and interrupt instructions without calling an AI model. Follow-up messages in the same chat within 3 seconds coalesce into one notification.
-- Notifications carry only an opaque chat ID through Apple or Google; your phone fetches the sender, message text and recent messages over the encrypted link, and lets you reply, mark as read or mute from the notification. Reading, muting or archiving the chat clears the notification on your other devices.
+- Notifications carry only an opaque chat ID through Apple or Google; your phone fetches the sender, message text, recent messages and chat picture over the encrypted link, and lets you reply, mark as read or mute from the notification. On iPhone and Mac, chat notifications show the person's or group's picture in front without donating anything to Siri. Reading, muting or archiving the chat clears the notification on your other devices.
 
 ## Timing, holds and wording
 
@@ -52,6 +57,15 @@ Life can notify you directly about new messages and reactions from your connecte
 - When something in Life breaks and Life cannot fix it, you get one notification on your phone. If your phone cannot be reached, it shows on your computer. No email account is needed.
 - The nightly report can also come by email, from your own Google account to itself. Turn it on in **Settings**, **Interruptions**, **Alerts and wording**, **Computer alerts**.
 
+## Notification sounds
+
+"Make Nora's messages sound like a marimba." Life's agent picks a sound for a person, a chat, a messaging app or a kind of notification, on iPhone, Mac and Android.
+
+- The agent uses one of the five sounds Life ships, makes or finds another, or goes back to the default sound of your device. A sound lasts less than 30 seconds.
+- The most specific choice plays: the request's, reminder's or answer's own sound, then the chat's, the person's, the messaging app's and the kind's. Life may choose a sound for a single request, reminder or answer. Ask it to always use the same one if you prefer.
+- A sound never makes a silent notification audible. If your phone cannot get the file from your computer in time, the default sound plays.
+- On Android, each sound appears as its own notification category. Turning the ordinary category off also stops its sounds.
+
 ## Access by party
 
 - Regular pushes (iPhone and Android): Life's push relay, Apple and Google see device tokens, priority, type and an ID. Your phone fetches text over an end-to-end encrypted link.
@@ -61,7 +75,7 @@ Life can notify you directly about new messages and reactions from your connecte
 ## Privacy and security
 
 - Reads: Open cards, deadlines, standing instructions, calendar and Focus state.
-- Stored: Preferences and delivery records stay on your computer. Shown notifications stay on your phone until cleared.
+- Stored: Preferences, notification sounds and delivery records stay on your computer. Your paired devices keep copies of the sounds you chose. Shown notifications stay on your phone until cleared.
 - Leaves your computer: Tokens, types, priorities, IDs and encrypted iPhone Live Activity snapshots go to Life's push relay, Apple and Google. The nightly report goes through your own Google account if you turned its email on. See [What leaves your computer](../privacy-and-security/what-leaves-your-computer.md).
 - Who approves: You choose the interruption level and OS permissions. Code enforces delivery rules; the AI suggests urgency.
 - Turn it off: Pick **Only what I ask** in **Settings**, **Interruptions**, disable notifications in OS Settings, or turn off Live Activities for Life in iPhone Settings.

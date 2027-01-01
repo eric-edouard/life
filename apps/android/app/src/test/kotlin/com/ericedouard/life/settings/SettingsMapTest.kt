@@ -52,7 +52,7 @@ class SettingsMapTest {
 
     @Test fun everySettingOfLifeHasAPlaceAndIsListedThere() {
         assertTrue(rows.size > 80)
-        // How chats are grouped is picked in the chat list, Siri is the iPhone's, and noPendant is replaced by Add/Pair/I don't use one.
+        // How chats are grouped is picked in the chat list, Siri is the iPhone's, noPendant is replaced by Add/Pair/I don't use one.
         val shown = rows.filter { it.key != "phone.messagingRows" && it.key != "phone.siri" && it.key != PhoneSettings.NO_PENDANT }
         val view = view(*rows.map { it.key to it.section }.toTypedArray())
         val listed = SettingsArea.entries.flatMap { SettingsMap.groups(it, view).keys() } + SettingsMap.groups(null, view).keys()
@@ -96,6 +96,7 @@ class SettingsMapTest {
         val view = view(
             "host.neverSleep" to "host", "backup" to "host", "openAtLogin" to "host", "connector.origin" to "devicesAndPairing",
             "brandNew" to "host", "host.screenOnPhone" to "host", "screen.excludedApps" to "host", "updateChecks" to "host",
+            "updateDownloads" to "host",
         )
         val computer = Area(SettingsArea.Computer)
         assertEquals(Place(listOf(computer, ComputerSleep)), SettingsMap.place("host.neverSleep", view))
@@ -105,6 +106,7 @@ class SettingsMapTest {
         )
         assertEquals(Place(listOf(computer), "backup"), SettingsMap.place("backup", view))
         assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateChecks", view))
+        assertEquals(Place(listOf(computer, Updates)), SettingsMap.place("updateDownloads", view))
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfFound("updateChecks", view))
         assertEquals(SettingsOpening(listOf(computer, Updates)), SettingsMap.openingOfLink("computer/updates", view))
         assertEquals(Place(listOf(computer)), SettingsMap.place("host.screenOnPhone", view))
@@ -114,6 +116,30 @@ class SettingsMapTest {
         assertEquals(listOf("openAtLogin", "brandNew"), SettingsMap.groups(SettingsArea.Computer, view).keys())
         assertEquals("computer_screen", SettingsMap.setupStep("host.screenOnPhone"))
         assertNull(SettingsMap.setupStep("openAtLogin"))
+    }
+
+    // The pages Life's agents link to when an account isn't connected (`notConnected`).
+    @Test fun aLinkOpensWhereAnAccountIsConnected() {
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Computer), SettingsPath.ComputerSetup)),
+            SettingsMap.openingOfLink("computer/setup", null),
+        )
+        assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Phone), SettingsPath.More(SettingsArea.Phone), SettingsPath.MessagingNetworks)),
+            SettingsMap.openingOfLink("phone/messaging-networks", null),
+        )
+    }
+
+    @Test fun everyLiveVoiceSettingOpensItsOnePage() {
+        val keys = listOf(SettingsMap.LIVE_VOICE_PROVIDER, "liveVoice.openai.voice", "liveVoice.gemini.softTicks")
+        val view = view(*keys.map { it to "pendant" }.toTypedArray())
+        val page = listOf(Area(SettingsArea.Pendant), SettingsPath.LiveVoice)
+        for (key in keys) {
+            assertEquals(Place(page), SettingsMap.place(key, view))
+            assertEquals(SettingsOpening(page), SettingsMap.openingOfFound(key, view))
+        }
+        assertEquals(SettingsOpening(page), SettingsMap.openingOfLink("pendant/live-voice", null))
+        assertTrue(SettingsMap.groups(SettingsArea.Pendant, view).keys().none(SettingsMap::isLiveVoice))
     }
 
     @Test fun speechAndAiSettingsOpenOnTheirOwnPages() {
@@ -182,6 +208,10 @@ class SettingsMapTest {
             SettingsMap.openingOfLink("privacy/hidden", null),
         )
         assertEquals(
+            SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), SettingsPath.GoogleAccounts)),
+            SettingsMap.openingOfLink("privacy/google-accounts", null),
+        )
+        assertEquals(
             SettingsOpening(listOf(Phone(PhonePage.Connection))),
             SettingsMap.openingOfLink("connection", null),
         )
@@ -243,7 +273,7 @@ class SettingsMapTest {
         val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
         fun titles(words: String) = SettingsFind.matching(words, view, none).map { it.title }
         assertTrue("New to-dos" in titles("to-dos i mention"))
-        assertTrue("Saved logins" in titles("1password"))
+        assertTrue("Your Vault" in titles("1password"))
         assertTrue("found, and its page is there", SettingsFind.matching("1password", view, none).single().isBuilt)
         assertTrue("Developer settings are found hidden or not", "Hey Life sensitivity" in titles("sensitivity"))
         val all = SettingsFind.all(view, withDeveloper = false, place = none)

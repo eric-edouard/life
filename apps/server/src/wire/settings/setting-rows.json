@@ -1,5 +1,19 @@
 [
   {
+    "key": "phone.notificationSounds",
+    "label": "Sounds",
+    "section": "notifications",
+    "caption": "What each kind of notification plays.",
+    "default": {},
+    "info": {
+      "title": "Sounds",
+      "what": "Choose the sound of each kind of notification. A person, a chat or a messaging app can have its own.",
+      "effect": "Your phone plays it when the notification arrives. Muted and quiet notifications stay silent.",
+      "default": "Your phone’s own sound.",
+      "note": "Ask Life for a sound that isn’t listed and it can find or make one, under 30 seconds long."
+    }
+  },
+  {
     "key": "phone.notificationWording",
     "label": "Notification wording",
     "section": "notifications",
@@ -560,6 +574,330 @@
     "needs": "pendant"
   },
   {
+    "key": "liveVoice.provider",
+    "label": "Who you talk with",
+    "section": "pendant",
+    "choices": [
+      {
+        "label": "ChatGPT",
+        "value": "openai"
+      },
+      {
+        "label": "Gemini",
+        "value": "gemini"
+      },
+      {
+        "label": "Off",
+        "value": "off"
+      }
+    ],
+    "info": {
+      "title": "Who you talk with",
+      "what": "The voice that answers when you talk with Life live.",
+      "effect": "Pick ChatGPT or Gemini after adding its key, or Off to hide the voice button. It applies to your next conversation.",
+      "default": "The first one you added a key for.",
+      "note": "While you talk, OpenAI or Google hears you and gets recent messages from your Life chat. It bills your key."
+    }
+  },
+  {
+    "key": "liveVoice.openai.voice",
+    "label": "ChatGPT voice",
+    "section": "pendant",
+    "default": "marin",
+    "info": {
+      "title": "ChatGPT voice",
+      "what": "The voice you hear when you talk with ChatGPT.",
+      "effect": "Listen to each voice before you pick. You hear the new one the next time you talk.",
+      "default": "Marin."
+    }
+  },
+  {
+    "key": "liveVoice.openai.language",
+    "label": "ChatGPT language",
+    "section": "pendant",
+    "default": "Automatic",
+    "choices": [
+      {
+        "label": "Automatic",
+        "value": "Automatic"
+      },
+      {
+        "label": "English (US)",
+        "value": "English (US)"
+      },
+      {
+        "label": "English (UK)",
+        "value": "English (UK)"
+      },
+      {
+        "label": "French",
+        "value": "French"
+      },
+      {
+        "label": "Spanish",
+        "value": "Spanish"
+      },
+      {
+        "label": "German",
+        "value": "German"
+      },
+      {
+        "label": "Italian",
+        "value": "Italian"
+      },
+      {
+        "label": "Portuguese (Brazil)",
+        "value": "Portuguese (Brazil)"
+      },
+      {
+        "label": "Dutch",
+        "value": "Dutch"
+      },
+      {
+        "label": "Japanese",
+        "value": "Japanese"
+      },
+      {
+        "label": "Korean",
+        "value": "Korean"
+      },
+      {
+        "label": "Mandarin Chinese",
+        "value": "Mandarin Chinese"
+      },
+      {
+        "label": "Hindi",
+        "value": "Hindi"
+      },
+      {
+        "label": "Arabic",
+        "value": "Arabic"
+      },
+      {
+        "label": "Russian",
+        "value": "Russian"
+      },
+      {
+        "label": "Turkish",
+        "value": "Turkish"
+      },
+      {
+        "label": "Polish",
+        "value": "Polish"
+      },
+      {
+        "label": "Swedish",
+        "value": "Swedish"
+      },
+      {
+        "label": "Thai",
+        "value": "Thai"
+      },
+      {
+        "label": "Vietnamese",
+        "value": "Vietnamese"
+      }
+    ],
+    "info": {
+      "title": "ChatGPT language",
+      "what": "The language ChatGPT speaks with you.",
+      "effect": "Automatic answers in the language you speak. Pick one to stay with it.",
+      "default": "Automatic."
+    }
+  },
+  {
+    "key": "liveVoice.openai.speed",
+    "label": "ChatGPT speed",
+    "section": "pendant",
+    "default": "Normal",
+    "choices": [
+      {
+        "label": "Slower",
+        "value": "Slower"
+      },
+      {
+        "label": "Normal",
+        "value": "Normal"
+      },
+      {
+        "label": "Faster",
+        "value": "Faster"
+      },
+      {
+        "label": "Fastest",
+        "value": "Fastest"
+      }
+    ],
+    "info": {
+      "title": "ChatGPT speed",
+      "what": "How fast ChatGPT speaks.",
+      "effect": "Slower is easier to follow. Faster finishes sooner. It applies the next time you talk.",
+      "default": "Normal."
+    }
+  },
+  {
+    "key": "liveVoice.openai.softTicks",
+    "label": "ChatGPT soft ticks",
+    "section": "pendant",
+    "default": true,
+    "info": {
+      "title": "ChatGPT soft ticks",
+      "what": "A quiet tone while Life works on your question.",
+      "effect": "When on, you know Life is still working. When off, it works in silence.",
+      "default": "On."
+    },
+    "caption": "A quiet tone while Life works on your question."
+  },
+  {
+    "key": "liveVoice.gemini.voice",
+    "label": "Gemini voice",
+    "section": "pendant",
+    "default": "aoede",
+    "info": {
+      "title": "Gemini voice",
+      "what": "The voice you hear when you talk with Gemini.",
+      "effect": "Listen to each voice before you pick. You hear the new one the next time you talk.",
+      "default": "Aoede."
+    }
+  },
+  {
+    "key": "liveVoice.gemini.language",
+    "label": "Gemini language",
+    "section": "pendant",
+    "default": "Automatic",
+    "choices": [
+      {
+        "label": "Automatic",
+        "value": "Automatic"
+      },
+      {
+        "label": "English (US)",
+        "value": "English (US)"
+      },
+      {
+        "label": "English (UK)",
+        "value": "English (UK)"
+      },
+      {
+        "label": "French",
+        "value": "French"
+      },
+      {
+        "label": "Spanish",
+        "value": "Spanish"
+      },
+      {
+        "label": "German",
+        "value": "German"
+      },
+      {
+        "label": "Italian",
+        "value": "Italian"
+      },
+      {
+        "label": "Portuguese (Brazil)",
+        "value": "Portuguese (Brazil)"
+      },
+      {
+        "label": "Dutch",
+        "value": "Dutch"
+      },
+      {
+        "label": "Japanese",
+        "value": "Japanese"
+      },
+      {
+        "label": "Korean",
+        "value": "Korean"
+      },
+      {
+        "label": "Mandarin Chinese",
+        "value": "Mandarin Chinese"
+      },
+      {
+        "label": "Hindi",
+        "value": "Hindi"
+      },
+      {
+        "label": "Arabic",
+        "value": "Arabic"
+      },
+      {
+        "label": "Russian",
+        "value": "Russian"
+      },
+      {
+        "label": "Turkish",
+        "value": "Turkish"
+      },
+      {
+        "label": "Polish",
+        "value": "Polish"
+      },
+      {
+        "label": "Swedish",
+        "value": "Swedish"
+      },
+      {
+        "label": "Thai",
+        "value": "Thai"
+      },
+      {
+        "label": "Vietnamese",
+        "value": "Vietnamese"
+      }
+    ],
+    "info": {
+      "title": "Gemini language",
+      "what": "The language Gemini speaks with you.",
+      "effect": "Automatic answers in the language you speak. Pick one to stay with it.",
+      "default": "Automatic."
+    }
+  },
+  {
+    "key": "liveVoice.gemini.speed",
+    "label": "Gemini speed",
+    "section": "pendant",
+    "default": "Normal",
+    "choices": [
+      {
+        "label": "Slower",
+        "value": "Slower"
+      },
+      {
+        "label": "Normal",
+        "value": "Normal"
+      },
+      {
+        "label": "Faster",
+        "value": "Faster"
+      },
+      {
+        "label": "Fastest",
+        "value": "Fastest"
+      }
+    ],
+    "info": {
+      "title": "Gemini speed",
+      "what": "How fast Gemini speaks.",
+      "effect": "Slower is easier to follow. Faster finishes sooner. It applies the next time you talk.",
+      "default": "Normal."
+    }
+  },
+  {
+    "key": "liveVoice.gemini.softTicks",
+    "label": "Gemini soft ticks",
+    "section": "pendant",
+    "default": true,
+    "info": {
+      "title": "Gemini soft ticks",
+      "what": "A quiet tone while Life works on your question.",
+      "effect": "When on, you know Life is still working. When off, it works in silence.",
+      "default": "On."
+    },
+    "caption": "A quiet tone while Life works on your question."
+  },
+  {
     "key": "voice.keptVoices",
     "label": "Whose voices are kept?",
     "section": "pendant",
@@ -680,7 +1018,7 @@
     "info": {
       "title": "Transcribe “Hey Life” with",
       "what": "Chooses where Life transcribes what you say after “Hey Life” when your phone marks it. It takes effect once your phone's Life app supports it.",
-      "effect": "On your computer keeps that audio there. Cloud sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft through OpenRouter with zero data retention, billed by use. Your computer transcribes it first either way, so Cloud adds a few seconds; if Cloud can't answer within 5 seconds or fails, your computer's words are used.",
+      "effect": "On your computer keeps that audio there. Cloud sends only that part of the recording, from “Hey Life” to the end of its block, to Microsoft through OpenRouter, billed by use. Audio isn’t normally stored after processing. Your computer transcribes it first either way, so Cloud adds a few seconds; if Cloud can't answer within 5 seconds or fails, your computer's words are used.",
       "default": "On your computer, so nothing leaves it.",
       "note": "Cloud needs OpenRouter connected on your computer and “Hear “Hey Life” on your phone” turned on. Your vocabulary, which may include names, goes with the audio."
     },
@@ -1081,7 +1419,7 @@
       "what": "Which OpenRouter model builds your memory and summarizes recordings.",
       "effect": "Changes the model used for background memory steps and voice summaries. Evaluation baselines stay pinned to DeepSeek Flash.",
       "default": "DeepSeek V4.1 Flash (tested with Life, best value).",
-      "note": "Models keep nothing you send, unless marked. Choosing a marked model allows it to keep a copy for memory and agents."
+      "note": "What you send isn’t normally stored. Some models are marked “May keep a copy”. Choosing a marked model allows it to keep a copy for memory and agents."
     },
     "default": null
   },
@@ -1109,7 +1447,7 @@
       "what": "How Life picks who runs your OpenRouter model.",
       "effect": "Balanced weighs accuracy and price. Cheapest puts price first. Fastest puts speed first.",
       "default": "Balanced.",
-      "note": "Life always prefers a host that keeps nothing."
+      "note": "Life prefers hosts that report no routine storage."
     },
     "default": "balanced"
   },
@@ -1695,6 +2033,19 @@
     }
   },
   {
+    "key": "updateDownloads",
+    "label": "Download updates ahead",
+    "section": "host",
+    "default": false,
+    "info": {
+      "title": "Download updates ahead",
+      "what": "Downloads a new version of Life as soon as it's out, so installing it is faster.",
+      "effect": "Your computer downloads and checks the new version in the background. Nothing is installed until you choose Update, on your phone or your computer.",
+      "default": "Off, so Life downloads a new version only when you choose to install it.",
+      "note": "Works while Update checks is on. The download comes from GitHub, which sees your computer's IP address and nothing of yours. It waits while your computer is on a limited network, like a phone's hotspot."
+    }
+  },
+  {
     "key": "openAtLogin",
     "label": "Open at login",
     "section": "host",
@@ -1791,7 +2142,7 @@
       "what": "Chooses whether recordings stay on your computer or use cloud transcription.",
       "effect": "On your computer keeps all audio there. Cloud for some languages keeps the six languages your computer knows there and sends any other identified language to the cloud, even if not ticked. Cloud sends whole recordings. Clearing it returns to On your computer.",
       "default": "On your computer, until you choose cloud transcription.",
-      "note": "Cloud transcription requires an OpenRouter key and sends audio to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
+      "note": "Cloud transcription requires an OpenRouter key. Audio goes to Microsoft Azure via OpenRouter, billed by use. Audio isn’t normally stored after processing. Vocabulary hints may include names."
     },
     "rules": ["developer", "leaves"]
   },

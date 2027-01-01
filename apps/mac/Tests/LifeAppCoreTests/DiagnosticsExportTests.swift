@@ -121,4 +121,71 @@ import Testing
         #expect(decodedEvents[2].operation == "web-address-read")
         #expect(decodedEvents[2].outcome == "failed")
     }
+
+    @Test("DiagnosticsExport.export writes archive into the requested directory and returns failure on invalid target")
+    func exportReturnsArchiveResultAndCapturesErrors() throws {
+        let tempRoot: URL = FileManager.default.temporaryDirectory.appending(
+            path: "life-diag-export-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: tempRoot, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempRoot) }
+
+        let summary: DiagnosticsExport.Summary = DiagnosticsExport.makeSummary(
+            started: true,
+            phonePaired: true,
+            loginItemNeedsApproval: false,
+            failureIds: [],
+            integrations: [],
+            currentStep: .computer,
+            appVersion: "1.0-test",
+            osVersion: "macOS 15.0"
+        )
+        let ok: Result<URL, any Error> = DiagnosticsExport.export(to: tempRoot, summary: summary, events: [])
+        switch ok {
+        case .success(let url):
+            #expect(url.deletingLastPathComponent().standardizedFileURL == tempRoot.standardizedFileURL)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+        case .failure(let error):
+            Issue.record("Unexpected export failure: \(error)")
+        }
+
+        // Passing a regular file as the destination directory forces writeArchive to fail and return .failure.
+        let blockingFile: URL = tempRoot.appending(path: "not-a-directory")
+        try Data("x".utf8).write(to: blockingFile)
+        let failed: Result<URL, any Error> = DiagnosticsExport.export(
+            to: blockingFile, summary: summary, events: [])
+        if case .success(let url) = failed {
+            Issue.record("Expected failure for non-directory target, got \(url)")
+        }
+    }
+
+    @Test("Setup.wait returns true after completion and false when cancelled")
+    func setupWaitHonorsCancellation() async {
+        let finished: Bool = await Setup.wait(.zero)
+        #expect(finished == true)
+
+        let task: Task<Bool, Never> = Task { await Setup.wait(.seconds(60)) }
+        task.cancel()
+        let cancelledResult: Bool = await task.value
+        #expect(cancelledResult == false)
+    }
+
+    @Test("SatellitePairKey.parseResult returns success for valid keys and typed errors for invalid input")
+    func satellitePairKeyParseResult() throws {
+        let payload: Data = Data(#"{"o":"https://main.example.com","c":"code-1","p":"pub-1","n":"Studio"}"#.utf8)
+        let b64url: String = payload.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        let parsed: SatellitePairKey = try SatellitePairKey.parseResult("LIFE1-\(b64url)").get()
+        #expect(parsed.host == "main.example.com")
+        #expect(parsed.name == "Studio")
+
+        #expect(SatellitePairKey.parseResult("not-a-key") == .failure(.invalidFormat))
+        let badPayload: String = Data(#"{"o":"http://insecure.example.com","c":"","p":""}"#.utf8)
+            .base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+        #expect(SatellitePairKey.parseResult("LIFE1-\(badPayload)") == .failure(.invalidPayload))
+    }
 }

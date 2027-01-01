@@ -77,7 +77,7 @@ Load and apply the `unhobble` skill as soon as an investigation, plan, change or
 | Schedule, locks, backups, evals, measuring, audits, regression cases, reading the memory | `docs/operations.md` |
 | The connector's status reads | `docs/status-reads.md` |
 | What any screen, notification or mail shows, and when | `docs/product.md` |
-| What leaves the Mac; agents' powers | `SECURITY.md` |
+| What leaves the Mac; agents' powers | `docs/SECURITY.md` |
 | Releasing; reopening the memory's layers | `docs/releasing.md`, `docs/rethinking-memory.md` |
 | User how-tos; how docs are written | `docs/use/`, `docs/STYLE.md` |
 | Codebase folder maps (server, iPhone, Android, voice server) | `apps/server/src/README.md`, `apps/ios/Life/README.md`, `apps/android/README.md`, `apps/voice-server/src/README.md` |
@@ -113,6 +113,8 @@ step with its regression case, never a `correct` line, even when he confirms it.
   agents, his words verbatim, through the connector's `change_registered_agent`.
 - Questions about his life: `bun life memory …` (`docs/operations.md`, "Reading the memory"); run
   `bun life memory requests-for-owner` before asking him anything. His word beats the memory.
+- Ask him to confirm a fix only once the device it concerns runs a version with it (`tools/release-main.sh status`).
+  Until then, verify without him and stay silent.
 - A message in his name (any app, mail included) needs his OK on the exact text, and goes only as a card's draft he
   answers (see "Sends" below), never typed into another app.
 - He says something didn't work: audit it (`docs/operations.md`, "Audits"). For a fix, address the shared cause. If it recurs, find why the previous proof missed it and cover that failure.
@@ -155,32 +157,32 @@ doc named.
   agent's limits from Life are the send guard (`agent-service/runtimes/tool-guard.ts`), its role's tools and its turn's rules
   (`registered-agent-tools/`), the spending stop, its work's scope, and a read-only turn on work a stranger's words alone
   started (`powerOf`). Add none without his ruling. Every spoken ask ends with something he sees.
-  `agent-service.md`, `SECURITY.md` "Agents".
+  `agent-service.md`, `docs/SECURITY.md` "Agents".
 - **Life acts in one place**: his one to-do list backend through `changeTodoItem`, his calendar's Life events, and a
-  card's event on his pick; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,
+  card's event on his pick; a person's number or mail he gives, added to his Mac's Contacts; Life-only chat marks (`changeLocalChatState`); his account's joins to bridged rooms,
   only a card's send into its one room or, after the one-room join proof passed, `chat-sync`'s joins of invited
   portals and double puppeting per network, off again by code on a failed proof (`--fail`); a failed join skipped by code
   for that room alone, not retried while still invited; his read receipts and typing on networks
   he switched on; unlocking his Mac with the password his phone keeps, on his Touch ID or Face ID there, over the Mac link only (his
   yes of 23 Dec 2026); his own hands on his computer from his phone's
-  app, over the Mac link only (his "full control" of 22 Dec 2026); one command run once as administrator on his Touch ID or Face ID
+  app, over the Mac link only (his "full control" of 22 Dec 2026; his card typed there on his "Fill card" included); one command run once as administrator on his Touch ID or Face ID
   and password from his phone's app, over the Mac link only (his yes of 23 Dec 2026). `acts-and-sends.md`.
 - **Sends: Life sends only a card's draft exactly as shown, on his answer to its outgoing option, into the one chat
-  named**, once, never retried, through its own bridges, Messages.app, or Gmail via gog; a typed card is his own card,
+  named**, once, never retried, through its own bridges, Messages.app, Gmail via gog, or Mail.app; a typed card is his own card,
   answered by his Send; the main session's own card asked on his explicit ask in that turn (`sendNow`) is answered at
   once for him unless his `ask-before-send` holds there or Life can't tell exactly who it goes to (his ruling of 21 Dec
-  2026; never on Life's or an agent's own initiative); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
+  2026; never on Life's or an agent's own initiative); a full-power worker's plain text card on a clean scheduled deadline wake with a live `send-on-schedule` grant
+  on that matter and chat (`via: "standing"`, recording the grant id, at most one per wake, no `ask-before-send` in
+  force, him told each time; his ruling of 31 Dec 2026); an approved card with a future `sendAt` goes once by code within 2 h of `sendAt`, never late and always chat-checked (`scheduled_sends`, his ruling of 31 Dec 2026); his chat acts (unreact, unsend, receipts, typing) only on his tap in his paired phone or Mac app through `actInChatByHisWord`;
   iMessage automation's test only on his tap in either app. Only his phone can approve Unlock, run as administrator or control the screen and clipboard. His one mail
   with no card is the nightly report, from his Google account to itself, on once he taps it on (28 Dec 2026). `acts-and-sends.md`.
-- **Nothing leaves the Mac but what `SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
-- **The audit test: a fresh agent asked "will any of my data leak?" must answer "safe"** (packaging spec, `docs/plans/2026-11-28-packaging/spec.md` §5). Every third party Life talks
-  to is named in `SECURITY.md` "What leaves the Mac" and at its code (a privacy line: what leaves, to whom, how to turn
-  it off), updated in the same PR that adds it (`scripts/gates/what-leaves.test.ts` fails on a host it doesn't name). Nothing leaves that the user can't own or turn off; anything hosted for
-  users (the relay, push) can't read their data: end-to-end encrypted, ids only. One narrow exception: Life's
-  Live Activity (what he asked by voice or typed in the app, Life's step, the answer's first line or why it ended, and
-  his agents' task titles, steps and providers) goes in plain text through the relay and Apple to his own phone, while
-  that ask is answered or worked on only (the owner's rulings of 21 Dec 2026: "privacy not an issue, it's literally
-  their phone and they decided to talk to it", and 22 Dec 2026; `SECURITY.md`).
+- **Nothing leaves the Mac but what `docs/SECURITY.md` lists** ("What leaves the Mac"). Add nothing without him.
+- **The audit test** requires an independent verdict. Trace defaults, consent, recipients, retention and remaining
+  risks against the release commit. Block release on an unsafe or unverified result ([release audit](docs/releasing.md#release-privacy-audit)).
+  Name each third party in `docs/SECURITY.md` and at its call site in the same PR. Explain what leaves, who receives
+  it and how to turn it off (`scripts/gates/what-leaves.test.ts`). Nothing leaves that the user can't own or turn off.
+  Hosted relays must never read personal content. Use opaque IDs for ordinary pushes and encrypt Live Activity
+  content for each paired phone before sending. Document delivery metadata in `docs/SECURITY.md`.
 - **The connector writes only what `acts-and-sends.md` lists; never add a tool that sends or edits anything else.**
   Life signs its own tokens and serves no page but a web page he asked to publish (`GET /p/<token>`, sandboxed; the owner's ruling
   of 22 Dec 2026) and Windows' setup page, on 127.0.0.1 behind the local key.

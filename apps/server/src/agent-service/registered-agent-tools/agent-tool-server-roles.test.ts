@@ -187,6 +187,22 @@ test("each role opens every tool page it is pointed to and is told to call only 
         role,
       }))
     );
+    // His draft asks end in a card: the main session has that tool without a search first, and only that one.
+    expect(
+      roles.map(({ listed, role }) => [
+        role,
+        listed.flatMap((t) =>
+          "_meta" in t &&
+          Bun.deepEquals(t._meta, { "anthropic/alwaysLoad": true })
+            ? t.name
+            : []
+        ),
+      ])
+    ).toEqual([
+      ["main", ["submit_request_for_owner"]],
+      ["worker", []],
+      ["reader", []],
+    ]);
     const connector = ConnectorToolsResponse.parse(
       (await rpc(await token(), "tools/list")).json
     ).result.tools;
@@ -286,7 +302,7 @@ const ROLE_TOOL_SERVERS: Record<
       "delete_from_memory",
       "deliver_part",
       "forward_owner_ask_to_agent",
-      "keep_picture",
+      "keep_file",
       "list_peers",
       "open_mac_setup_step",
       "publish_web_page",
@@ -297,6 +313,7 @@ const ROLE_TOOL_SERVERS: Record<
       "request_owner_face_id",
       "revoke_paired_app",
       "save_owner_words_to_memory",
+      "set_reply_sound",
       "submit_request_for_owner",
       "take_down_web_page",
       "update_web_page_preferences",
@@ -307,7 +324,8 @@ const ROLE_TOOL_SERVERS: Record<
     // +190 for `ask_peer_life` and `list_peers` (25 Dec 2026);
     // +280 for `deliver_part` (#5141, 25 Dec 2026).
     // +950 for short help pages told in the line instead of behind a `fetch`, and the owner's name for "he" (28 Dec 2026).
-    total: 10_330,
+    // +140 for `set_reply_sound` (31 Dec 2026).
+    total: 10_470,
   },
   worker: {
     longest: 850,
@@ -329,7 +347,7 @@ const ROLE_TOOL_SERVERS: Record<
       "drop_own_matter",
       "end_matter_steps",
       "finish_assignment",
-      "keep_picture",
+      "keep_file",
       "list_peers",
       "open_mac_setup_step",
       "publish_web_page",
@@ -385,6 +403,7 @@ test("each role's agent tool server lists its own tools alone, within its descri
         "read_agent_work",
         "read_design_catalog",
         "read_events_since_cursor",
+        "read_integrations",
         "read_memory_changes",
         "read_processing_runs",
         "read_system_resource_samples",
@@ -394,6 +413,20 @@ test("each role's agent tool server lists its own tools alone, within its descri
           `${narrow} /reads omits ${omitted}`
         ).toBe(false);
       }
+    }
+    // The setup list is for the turns that can act on the computer: the main session's and a worker's full ones.
+    const worker = agent("Test brief: a made-up worker");
+    for (const [id, power, isListed] of [
+      [ofRole("main"), "full", true],
+      [worker, "full", true],
+      [worker, "reads", false],
+    ] as const) {
+      expect(
+        (await readsListOf(id, power)).some(
+          (t) => t.name === "read_integrations"
+        ),
+        `${id} ${power}`
+      ).toBe(isListed);
     }
   } finally {
     own.mockRestore();

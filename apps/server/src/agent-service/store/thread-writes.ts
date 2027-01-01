@@ -92,7 +92,7 @@ export const markFromNotification = (db: Database, id: number) =>
     "1",
   ]);
 
-/** Marks his request in `thread_entry` `id` as heard live through a voice plugin, so outgoing messages wait for his Send. */
+/** Marks his request in `thread_entry` `id` as heard in a live voice conversation, so outgoing messages wait for his Send. */
 export const markLiveVoiceInput = (db: Database, id: number) =>
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
     `thread_live_voice:${id}`,
@@ -311,7 +311,7 @@ export const insertNoticeEntry = (
   e: {
     answer: string;
     at: string;
-    refs: [] | [message: string, matter: string];
+    refs: readonly string[];
   }
 ) =>
   Number(

@@ -258,6 +258,36 @@ describe("developer reporting", (): void => {
     );
   });
 
+  it("dictation_failure is gated by diagnostics alone and refuses anything but its closed codes", (): void => {
+    const report = {
+      event: "dictation_failure",
+      phone: "model_missing",
+      computer: "unreachable",
+      languages: "en",
+      missing: "fr",
+      outcome: "failed",
+      platform: "ios",
+      phoneBuild: "20261231.1700",
+    } as const;
+    expect(PhoneEvent.parse(report)).toEqual(report);
+    expect(captureOf(usage, report, start)).toBeUndefined();
+    expect(captureOf(errors, report, start - 1)).toBeUndefined();
+    const { event, ...details } = report;
+    expect(captureOf(errors, report, start)).toMatchObject({
+      event,
+      properties: { ...details, distinct_id: id },
+    });
+    for (const hostile of [
+      { ...report, languages: "bonjour ana" },
+      { ...report, missing: "fr-FR" },
+      { ...report, phone: "said hello" },
+      { ...report, text: "words" },
+    ]) {
+      expect(PhoneEvent.safeParse(hostile).success).toBe(false);
+      expect(captureOf(errors, hostile, start)).toBeUndefined();
+    }
+  });
+
   it("ui_failure is gated by diagnostics alone, preserves phone platform and Android builds, and rejects hostile payloads", (): void => {
     const report = PhoneEvent.parse({
       event: "ui_failure",

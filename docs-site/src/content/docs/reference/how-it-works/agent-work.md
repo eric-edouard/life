@@ -31,6 +31,8 @@ code:
   - apps/server/src/events/event-channels.ts
   - apps/server/src/events/wait-filters.ts
   - apps/server/src/records/registered-agent.ts
+  - apps/server/src/host/commands/browser-command.ts
+  - apps/server/src/host/platform/browser-sessions.ts
   - apps/server/src/host/platform/project-tools.ts
   - scripts/packaging/project-tools/package.json
   - apps/server/src/agent-service/peer-inbox.ts
@@ -76,7 +78,7 @@ Life does not run the models itself. It includes its own copy of the T3 server, 
 
    Life starts its own T3 server, reachable only from the same computer. The agent program runs there, while the model answers from the chosen provider.
 
-   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm) and desktop apps (agent-desktop), and provides `life browser` (launching Stagehand with Life's self-signed Chrome for Testing over a private CDP pipe when installed) to read and use public websites in an isolated browser with no sign-in. The turn stays open until every helper has answered. When **Access for new agent work** is set to **Isolated**, supported OpenRouter Pi turns run in a fresh OS-sandboxed worker with approved Life lookups only and no delegation.
+   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm) and desktop apps (agent-desktop), and provides `life browser` (launching Stagehand with Life's self-signed Chrome for Testing over a private CDP pipe when installed) to read and use public websites in an isolated browser with no sign-in. On a Mac, an agent can fill a cart there and hand the browser to the owner, who pays in it from the phone; the agent can no longer read or use that browser. The turn stays open until every helper has answered. When **Access for new agent work** is set to **Isolated**, supported OpenRouter Pi turns run in a fresh OS-sandboxed worker with approved Life lookups only and no delegation.
 
    News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [Agent permissions](agent-limits.md).
 

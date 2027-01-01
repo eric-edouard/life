@@ -25,6 +25,7 @@ const GOG_AUTH = GOG_KIND("auth");
 const GOG_CONTACTS = GOG_KIND("contacts");
 const MONEY = /\["money",/;
 const MESSAGES_APP = /tell application "Messages"/;
+const MAIL_APP = /tell application "Mail"/;
 const IMESSAGE_CLI = /"--no-events"/;
 const MATRIX_SEND = /\/send\/|\/media\/v3\/upload/;
 const MATRIX_JOIN = /\/join\//;
@@ -146,6 +147,7 @@ test("only changeTodoItem writes his to-do list: it alone imports the backend, o
   expect(running(GOG_AUTH).sort()).toEqual([
     "apps/server/src/core/gog.ts",
     "apps/server/src/host/setup/connect-google.ts",
+    "apps/server/src/host/setup/google-accounts.ts",
   ]);
   // Google Contacts: read in one file.
   expect(running(GOG_CONTACTS)).toEqual([
@@ -175,9 +177,14 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   expect(entryCallers[0]?.[1]).toMatch(
     /version: \{\s*closures: await readVersionClosuresOfCard\(ref\),\s*named: a\.cardVersion,\s*shown: check\.cardVersion,\s*\}/
   );
-  // Send on his ask (21 Dec 2026): the one other answer of a draft's outgoing option, the main session's own card on his
-  // words of the turn, handed out by its caller alone.
-  expect(importers(["sendCardOnHisAsk"], "send-on-his-ask")).toEqual([
+  // Send on his ask (21 Dec 2026) and standing scheduled send (31 Dec 2026): the only other answers of a draft's
+  // outgoing option, handed out by agent-tool-caller.ts alone and routed through answerWithResult in send-on-his-ask.ts alone.
+  expect(
+    importers(
+      ["sendCardOnHisAsk", "sendCardOnStandingGrant"],
+      "send-on-his-ask"
+    )
+  ).toEqual([
     "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts",
   ]);
   expect(
@@ -185,11 +192,15 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
       .filter(
         ([f, t]) =>
           !f.endsWith(".test.ts") &&
-          /"ask"\s*\)/.test(t) &&
+          /"(?:ask|standing)"\s*\)/.test(t) &&
           t.includes("answerWithResult(")
       )
       .map(([f]) => f)
   ).toEqual(["apps/server/src/host/owner-requests/send-on-his-ask.ts"]);
+  // Scheduled sends (31 Dec 2026): code-only tick firing of already-approved cards (`send-scheduled`), pinned to the tick alone.
+  expect(
+    importers(["fireDueScheduledSends", "sendScheduledCard"], "scheduled-sends")
+  ).toEqual(["apps/server/src/agent-service/agent-service-cycle.ts"]);
   expect(importers(["matrixSend"], "matrix-send")).toEqual([
     "apps/server/src/sources/bridges/bridged.ts",
     "apps/server/src/sources/whatsapp/whatsapp-source.ts",
@@ -241,6 +252,16 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   ]);
   expect(importers(["messagesAppSend"], "imessage-app")).toEqual([
     "apps/server/src/sources/imessage/imessage-source.ts",
+  ]);
+  expect(importers(["mailAppSend"], "mail-app-send")).toEqual([
+    "apps/server/src/sources/mail/mail-sources.ts",
+  ]);
+  // The one send by the Mail app: only its script tells Mail anything, and only its send path runs it.
+  expect(running(MAIL_APP)).toEqual([
+    "apps/server/src/sources/mail/mail-app-send-script.ts",
+  ]);
+  expect(importers(["MAIL_APP_SEND_SCRIPT"], "mail-app-send-script")).toEqual([
+    "apps/server/src/sources/mail/mail-app-send.ts",
   ]);
   // The one iMessage send: only imessage-app.ts tells Messages to send.
   expect(running(MESSAGES_APP)).toEqual([
@@ -408,12 +429,14 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/cli.ts",
     "apps/server/src/host/commands/memory-command.ts",
     "apps/server/src/host/commands/settings-command.ts",
+    "apps/server/src/host/http/live-voice-routes.ts",
     "apps/server/src/host/http/mac-overview-routes.ts",
     "apps/server/src/host/http/status-reads.ts",
     "apps/server/src/host/http/tools/setting-tools.ts",
     "apps/server/src/host/owner-requests/answer-result.ts",
     "apps/server/src/host/settings/satellite-disconnect.ts",
     "apps/server/src/host/setup/connect-google.ts",
+    "apps/server/src/host/setup/google-accounts.ts",
     "apps/server/src/host/setup/setup-languages.ts",
     "apps/server/src/host/status/overview-controls.ts",
     "apps/server/src/host/windows/connect-whatsapp.ts",

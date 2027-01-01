@@ -15,6 +15,8 @@ nonisolated enum PhoneServices {
     static let usesBackgroundTasks = true
     static let canUnlockComputer = true
     static let canKeepBackupKey = true
+    /// Payment cards stay on his phone: never on a computer.
+    static let keepsPaymentCards = true
     static let usesLocalChatNotifications = false
     static let localChatNotificationsAside: String? = nil
     static let permissions: [PhonePermission] = PhonePermission.allCases

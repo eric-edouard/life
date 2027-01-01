@@ -133,6 +133,10 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     if (isSigningIn) {
         GoogleSignInSheet(
             app,
+            ComputerMomentWords(
+                title = "Sign in with Google", lead = "Life sends the report from your account to you alone.",
+                doneTitle = "Google is connected", doneLead = "",
+            ),
             atComputer = {
                 isSigningIn = false
                 isAtComputer = true
@@ -142,21 +146,19 @@ private fun ComputerAlerts(app: App, setting: Setting, report: NightlyReport) {
     if (isAtComputer) ComputerStepSheet(app, "google", opensAtOnce = true) { closeSignIn() }
 }
 
+/** Google's sign-in over the page. `address`: the account it is for, empty for one more, null for the one the computer knows. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun GoogleSignInSheet(app: App, atComputer: () -> Unit, close: () -> Unit) = ModalBottomSheet(
+internal fun GoogleSignInSheet(
+    app: App, words: ComputerMomentWords, address: String? = null, atComputer: () -> Unit, close: () -> Unit,
+) = ModalBottomSheet(
     onDismissRequest = close,
     sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     containerColor = Brand.current.page,
 ) {
     Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
         PhoneSignInStep(
-            app,
-            ComputerMomentWords(
-                title = "Sign in with Google", lead = "Life sends the report from your account to you alone.",
-                doneTitle = "Google is connected", doneLead = "",
-            ),
-            stepId = "google", doneLabel = "Done", onAtComputer = atComputer, onDone = close,
+            app, words, stepId = "google", googleAddress = address, doneLabel = "Done", onAtComputer = atComputer, onDone = close,
         )
     }
 }

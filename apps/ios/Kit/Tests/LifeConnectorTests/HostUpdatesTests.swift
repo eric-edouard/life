@@ -418,6 +418,37 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     #expect(updates.isAcceptedOnComputerOnly == (phase == "desktop"))
 }
 
+/// update-wait-hid-its-reason (30 Dec 2026): a 28-minute wait before the download read "Getting ready." throughout.
+@MainActor
+@Test(
+    arguments: [
+        ("preparing", nil, 0, "Getting ready."),
+        ("preparing", "nightly", 0, "Life is updating your memory first, then the update starts."),
+        (
+            "preparing", "nightly", 28,
+            "It is updating your memory. The update has waited 28 minutes and goes in right after."
+        ),
+        ("preparing", "recoveryKey", 28, "Save your recovery key on your computer first."),
+        (nil, "import", 0, "Downloaded. Life is bringing in your older messages first, then it restarts by itself."),
+        (nil, "voice", 5, "It is finishing with a recording. The update has waited 5 minutes and goes in right after."),
+    ] as [(String?, String?, Int, String)])
+func aWaitingUpdateSaysWhatItWaitsFor(stage: String?, reason: String?, minutes: Int, line: String) async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let updates = HostUpdates(defaults: defaults)
+    let more = [stage.map { "\"stage\":\"\($0)\"," }, reason.map { "\"reason\":\"\($0)\"," }].compactMap(\.self)
+        .joined()
+    let json = """
+        {"platform":"mac","phase":"waiting","current":"1.0.0","target":"2.0.0",\(more)"stageAt":1000000}
+        """
+    let status = try JSONDecoder().decode(HostUpdate.self, from: Data(json.utf8))
+    _ = await updates.refresh(PairedLife(origin: testURL("https://example.invalid"), generation: 1)) { _, _ in
+        .status(status)
+    }
+    #expect(updates.waitingLine(at: Date(timeIntervalSince1970: 1000 + Double(minutes) * 60)) == line)
+}
+
 @Test func aBarNeedsAKnownTotal() {
     #expect(HostUpdate.Progress(completed: 5, unit: .bytes).fraction == nil)
     #expect(HostUpdate.Progress(completed: 1, unit: .steps).fraction == nil)
@@ -437,6 +468,43 @@ func anUpdatesStepFollowsWhatTheComputerSaid(phase: String, stage: String?, step
     for phase in ["desktop", "current", "updated"] {
         #expect(await updates.refresh(paired) { _, _ in .status(try snapshot(phase)) } == 60, "\(phase)")
     }
+}
+
+private func hostUpdate(_ phase: String, current: String, _ more: String) throws -> HostUpdate {
+    try JSONDecoder().decode(
+        HostUpdate.self,
+        from: Data(
+            #"{"platform":"mac","phase":"\#(phase)","current":"\#(current)","target":"2.0.0",\#(more)}"#.utf8))
+}
+
+/// Life works, but the computer still watches the new version: read often, so a version put back shows at once.
+@MainActor @Test func aVersionPutBackAfterUpdatedShows() async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    let serving = try hostUpdate("updated", current: "2.0.0", #""capabilities":[]"#)
+    #expect(await updates.refresh(paired) { _, _ in .status(serving) } == 5)
+    #expect(updates.isSettling)
+    let back = try hostUpdate("rolledBack", current: "1.0.0", #""dataState":"restored""#)
+    _ = await updates.refresh(paired) { _, _ in .status(back) }
+    #expect(!updates.isSettling)
+    #expect(updates.activeFailure?.copy.detail == "Life put version 1.0.0 back. Your data is safe.")
+}
+
+@MainActor @Test(arguments: ["still_running", "job_stuck", "watcher", "check_failed", "signature", "unpack"])
+func aFailureLifeKnowsTheCauseOfIsNeverJustStopped(reason: String) async throws {
+    let name = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: name))
+    defer { defaults.removePersistentDomain(forName: name) }
+    let paired = PairedLife(origin: testURL("https://example.invalid"), clientID: "phone-1", generation: 1)
+    let updates = HostUpdates(defaults: defaults)
+    let failed = try hostUpdate("failed", current: "1.0.0", #""reason":"\#(reason)","dataState":"untouched""#)
+    _ = await updates.refresh(paired) { _, _ in .status(failed) }
+    let copy = try #require(updates.activeFailure?.copy)
+    #expect(copy.headline != "The update stopped")
+    #expect(copy.detail.hasSuffix("Nothing changed, and it still has Life 1.0.0."))
 }
 
 /// #5052: retrying a failed Windows update survives reading the same failure again until a new recoveryOfferId arrives;

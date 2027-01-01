@@ -150,8 +150,7 @@ class FixturesTest {
             "RequestForOwner.Option.Takes" to RequestForOwner.Option.Takes.entries.map { it.wire }.toSet() - "unknown",
             "RequestForOwner.Revision.State" to RequestForOwner.Revision.State.entries.map { it.wire }.toSet() - "unknown",
             "RequestForOwnerGroup" to RequestForOwnerGroup.entries.map { it.wire }.toSet() - "unknown",
-            // `voice` is Android's client-side kind for live-voice picker settings.
-            "SettingControl" to serializedWires(SettingControl.Kind.Voice),
+            "SettingControl" to serializedWires<SettingControl.Kind>(),
             "YesterdayNotifications.Notification.AtLevel.Result" to serializedWires<Yesterday.Result>(),
             "YesterdayNotifications.Notification.Result" to serializedWires(Yesterday.Result.Earlier),
         )

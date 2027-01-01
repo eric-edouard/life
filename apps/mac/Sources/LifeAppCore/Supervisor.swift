@@ -126,6 +126,7 @@ public final class Supervisor {
     /// The archive actions refused for that: trying again can't work.
     private var occupied: Set<Operation> = []
     public var onUpdateChecks: ((Bool) -> Void)?
+    public var onUpdateDownloads: ((Bool) -> Void)?
     public var onFirstInfo: ((Info) -> Void)?
     public var onFailureRetry: ((String) -> Void)?
     /// Fires when `start()` enters host mode so the app can wire login, unlock, updater and sleep handlers once.
@@ -361,6 +362,9 @@ public final class Supervisor {
                     onUnlockFromPhone?(nextUnlock)
                 }
                 if first || previous?.updateChecks != loaded.updateChecks { onUpdateChecks?(loaded.updateChecks) }
+                if first || previous?.updateDownloads != loaded.updateDownloads {
+                    onUpdateDownloads?(loaded.updateDownloads == true)
+                }
                 let changed = startHelpers(previous: previous)
                 let moveParkedChanged = (previous?.moveParked ?? false) != (loaded.moveParked ?? false)
                 if first || changed || moveParkedChanged || previous?.settingsFingerprint != loaded.settingsFingerprint
@@ -655,6 +659,7 @@ public final class Supervisor {
     public var drainBlocker: String? {
         if nightly?.isRunning == true { return "nightly" }
         if info?.importRunning == true { return "import" }
+        if info?.liveVoiceRunning == true { return "liveVoice" }
         if voiceRefresh != nil { return "voice" }
         if !handoffs.isEmpty { return "ownerStep" }
         if isRecoveryKeyWaiting { return "recoveryKey" }
@@ -674,9 +679,11 @@ public final class Supervisor {
 
     public func drainForUpdate() async -> Bool {
         guard allowHost() else { return false }
-        // `info` can be a minute old: an import begun since is asked for again before anything stops.
+        // `info` can be a minute old: an import or a conversation begun since is asked for again before anything stops.
         await waitForRead()
-        guard allowHost(), canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true else {
+        guard allowHost(), canDrain, case .success(let latest) = await readInfo(), latest.importRunning != true,
+            latest.liveVoiceRunning != true
+        else {
             return false
         }
         await waitForRead()

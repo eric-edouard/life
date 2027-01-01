@@ -1,0 +1,74 @@
+<style>
+.nsx{font-family:-apple-system,system-ui,sans-serif;line-height:1.35;color:var(--fg)}
+.nsx *{box-sizing:border-box}
+.nsx button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.nsx button:focus-visible{outline:2px solid var(--ai);outline-offset:2px}
+.nsx svg{display:block;flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round}
+.nsx .lead{margin:0 0 28px;color:var(--muted);text-wrap:pretty}
+.nsx section{margin:0 0 52px}
+.nsx section:last-child{margin-bottom:8px}
+.nsx h3{font-size:1.19em;line-height:1.25;font-weight:650;margin:0 0 4px}
+.nsx .why{margin:0 0 14px;color:var(--muted);font-size:.94em;text-wrap:pretty}
+.nsx .scr{background:var(--bg);border-radius:26px;padding:20px 14px 14px}
+.nsx .ttl{font-size:1.35em;font-weight:600;line-height:1.2;margin:0 0 14px}
+.nsx .top{display:flex;align-items:center;gap:4px;margin:0 0 10px -10px}
+.nsx .top .ttl{margin:0}
+.nsx .sub{color:var(--muted);font-size:.88em;margin:20px 0 2px}
+.nsx .r{display:flex;align-items:center;gap:12px;width:100%;min-height:56px}
+.nsx .r>button:first-child{flex:1;min-width:0;min-height:56px;display:flex;align-items:center;gap:12px}
+.nsx .t{flex:1;min-width:0;overflow-wrap:anywhere}
+.nsx .t small{display:block;color:var(--muted);font-size:.88em}
+.nsx .k{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:var(--tint);flex:none}
+.nsx .bare{background:none}
+.nsx .k.on{background:var(--fg);color:var(--bg)}
+.nsx .face{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;flex:none;font-weight:600;color:#fff}
+.nsx .tick{width:20px;color:var(--ok)}
+.nsx .say{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;border-radius:26px;background:var(--tile);padding:6px 6px 6px 18px;margin-top:18px;color:var(--muted)}
+.nsx .say span{flex:1;min-width:0}
+.nsx .me{width:fit-content;max-width:86%;margin:0 0 14px auto;background:var(--tint);border-radius:20px;padding:10px 16px}
+.nsx .ans{margin:0 0 10px}
+.nsx .good{margin:14px 0 0;font-size:.94em;text-wrap:pretty}
+.nsx .good+.good{margin-top:4px;color:var(--muted)}
+@media (prefers-reduced-motion:no-preference){.nsx .k{transition:background .2s,color .2s}}
+</style>
+<div class="nsx">
+<p class="lead">In all three you can just tell Life, even for a sound that doesn’t exist yet. Nothing changes until you choose. Tap play to hear these examples.</p><p class="lead" id="nsxq" hidden>No sound? Turn off silent mode. This card may also not be able to play it.</p>
+<div id="nsx"></div>
+</div>
+<script>
+(()=>{
+const P={play:'<path d="M7 4.500v15l12-7.500z"/>',back:'<path d="M15 5l-7 7 7 7"/>',ok:'<path d="M20 6L9 17l-5-5"/>',spark:'<path d="M12 3c.9 5 3 8.100 9 9-6 .9-8.100 4-9 9-.9-5-3-8.100-9-9 6-.9 8.100-4 9-9z"/>'};
+const I=n=>`<svg viewBox="0 0 24 24" aria-hidden="true">${P[n]}</svg>`;
+// [Hz, start s, length s, loudness, wave, glide to Hz]
+const S={Default:null,Drop:[[1250,0,.16,.5,'sine',520],[1500,.13,.2,.35,'sine',700]],Marimba:[[523,0,.4,.5,'sine'],[2092,0,.08,.15,'sine'],[784,.13,.5,.5,'sine'],[3136,.13,.08,.12,'sine']],Glass:[[1568,0,1.1,.3,'sine'],[2349,.02,.8,.16,'sine'],[4200,0,.3,.05,'sine']],Knock:[[190,0,.09,.9,'triangle',90],[190,.17,.09,.9,'triangle',90]],Chime:[[659,0,.7,.32,'sine'],[831,.12,.7,.32,'sine'],[988,.24,1,.32,'sine']],'Cat meow':[[520,0,.18,.3,'sawtooth',860],[860,.17,.36,.26,'sawtooth',430]]};
+let ac;
+const play=n=>{try{ac=ac||new(window.AudioContext||window.webkitAudioContext)();ac.resume();setTimeout(()=>{if(ac.state!='running')document.getElementById('nsxq').hidden=false},600);const t0=ac.currentTime+.03;for(const[f,s,d,v,w,g]of S[n]||S.Chime){const o=ac.createOscillator(),a=ac.createGain(),l=ac.createBiquadFilter(),t=t0+s;l.type='lowpass';l.frequency.value=w=='sawtooth'?1700:9000;o.type=w;o.frequency.setValueAtTime(f,t);if(g)o.frequency.exponentialRampToValueAtTime(g,t+d);a.gain.setValueAtTime(.0001,t);a.gain.exponentialRampToValueAtTime(v,t+.012);a.gain.exponentialRampToValueAtTime(.0001,t+d);o.connect(l).connect(a).connect(ac.destination);o.start(t);o.stop(t+d+.05)}}catch{document.getElementById('nsxq').hidden=false}};
+const by={Messages:'Drop','Questions from Life':'Chime','Answers from Life':'Default',Reminders:'Marimba',Nora:'Knock',Family:'Marimba'};
+const hue={Nora:'#7a5fc7',Family:'#2f7d6b'};
+const face=n=>hue[n]?`<span class="face" style="background:${hue[n]}">${n[0]}</span>`:'';
+const pk=n=>n=='Default'?'':`<button class="k" data-play="${n}" aria-label="Play ${n}">${I('play')}</button>`;
+const row=(who,o)=>`<div class="r"><button data-open="${o}:${who}">${face(who)}<span class="t">${who}<small>${by[who]}</small></span></button>${pk(by[who])}</div>`;
+const say=t=>`<div class="say"><span>${t}</span><span class="k" style="flex:none;color:var(--fg)">${I('spark')}</span></div>`;
+const neu=`<div class="r" style="margin-top:8px"><span class="t">New sound<small>Say what it should sound like</small></span><span class="k">${I('spark')}</span></div>`;
+const list=(who,o)=>`<div class="top"><button class="k bare" data-open="${o}:" aria-label="Back">${I('back')}</button><p class="ttl">${who}</p></div>`+Object.keys(S).map(n=>`<div class="r"><button data-pick="${o}:${who}:${n}" aria-pressed="${by[who]==n}"><span class="t">${n}${n=='Cat meow'?'<small>Made for you</small>':n=='Default'?'<small>Your phone’s usual sound</small>':''}</span>${by[who]==n?`<span class="tick">${I('ok')}</span>`:''}</button>${pk(n)}</div>`).join('')+neu;
+const at={A:'',B:'',C:''};
+const home={
+A:()=>`<p class="ttl">Sounds</p>`+['Messages','Questions from Life','Answers from Life','Reminders'].map(w=>row(w,'A')).join('')+`<p class="sub">Their own sound</p>`+row('Nora','A')+row('Family','A')+neu,
+B:()=>`<p class="ttl">Nora</p><div class="r"><span class="t">Notifications<small>Messages and drafts</small></span><span style="color:var(--muted)">On</span></div>`+row('Nora','B').replace('>Nora<small>','>Sound<small>').replace(face('Nora'),'')+`<div class="r"><span class="t">Mute</span><span style="color:var(--muted)">Off</span></div>`,
+C:()=>`<div class="me">Make Nora’s messages sound like a cat</div><p class="ans">Done. Nora’s messages now sound like this.</p><div class="r"><span class="face" style="background:${hue.Nora}">N</span><span class="t">Nora<small>Cat meow</small></span>${pk('Cat meow')}</div>`+say('Ask Life')};
+const O=[
+['A','One Sounds page','A page in Settings. Every kind of notification, then the people with their own sound. Tap a name to change it.','You see and change everything in one place. Each chat’s settings get the same Sound row.','One more page in Settings.'],
+['B','Only in each chat','A Sound row in the settings of each chat. Everything else keeps the usual sound unless you tell Life.','Small, and right where you think of it.','No single place shows who has which sound.'],
+['C','Only by telling Life','No new screen. You say it, Life sets it and lets you hear it.','Nothing new to learn.','To hear your choices or undo one, you have to ask.']];
+const root=document.getElementById('nsx');
+root.innerHTML=O.map(([o,t,w,g,b])=>`<section data-o="${o}"><h3>${o}. ${t}</h3><p class="why">${w}</p><div class="scr"></div><p class="good">${g}</p><p class="good">${b}</p></section>`).join('');
+const draw=()=>root.querySelectorAll('section').forEach(e=>{const o=e.dataset.o;e.querySelector('.scr').innerHTML=at[o]?list(at[o],o):home[o]()});
+root.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const d=b.dataset;
+if(d.play){play(d.play);root.querySelectorAll('.k.on').forEach(x=>x.classList.remove('on'));b.classList.add('on');setTimeout(()=>b.classList.remove('on'),900);return}
+const sec=b.closest('section'),y=sec.getBoundingClientRect().top;
+if(d.open){const[o,w]=d.open.split(':');at[o]=w}
+if(d.pick){const[,w,n]=d.pick.split(':');by[w]=n;if(S[n])play(n)}
+draw();scrollBy(0,sec.getBoundingClientRect().top-y)});
+draw();
+})();
+</script>

@@ -22,7 +22,7 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 - Questions about your messages, emails, notes, recordings, recent Phone and FaceTime calls, photos, people and plans.
 - Actions: draft a reply, save a fact to memory, add a to-do, set a reminder, change a setting or start an agent.
 - Direct sends: tell Ask Life to send a message, and it can send without a second approval when the recipient is certain. See [Approve and send a message](../messaging/approve-and-send-a-message.md).
-- Live voice: when a live-voice plugin (such as `gemini-live` or `chatgpt-live`) is enabled, you can start a live spoken conversation inside the Life chat.
+- Live voice: add your OpenAI or Google key in **Settings**, **Pendant**, **Live voice**, then start a spoken conversation inside the Life chat. The key stays on your computer, and the company bills you for what you use. If the connection to your computer is lost, the bar says "Reconnecting" and the conversation goes on when it is back. To end it, tap **End** or say you are done, such as "okay, hang up": two soft notes tell you it is closed. Changed your mind? Keep talking over the goodbye and it stays.
 - Private codes: when an answer references a message containing a code you kept in **Codes and passwords**, Life shows a locked reveal row that opens only on your device with biometrics or your passcode; the code itself is not sent to the AI provider.
 - Top pill: tap the pill at the top of the **Life** tab to switch Ask Life's AI provider, model and thinking effort inline, view running agents, or see status blocks from enabled plugins.
 
@@ -38,7 +38,7 @@ You talk to Life in one running conversation on your iPhone, Android phone or Ma
 - Ask for parts in order, such as one result first and another after it, and each part appears as soon as it is ready.
 - Tap **Stop** to end the answer. Without a connection it says **Stopping…** until your computer confirms it.
 - Tap **Don’t send** under a message that is waiting for a connection to remove it.
-- Answers can include places, photos, link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
+- Answers can include places, photos, files to open and share (including PDFs from mail or chats and files an agent created), link cards, contacts to call, questions you answer with a tap, decision cards, a list of what Life changed, and interactive visuals.
 - After an answer, the message field can suggest your next question. Turn this off under **Suggestions** in **Settings**, **Phone**.
 
 Ask Life needs your computer awake and reachable.

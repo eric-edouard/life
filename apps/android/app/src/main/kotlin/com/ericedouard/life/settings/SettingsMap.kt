@@ -5,10 +5,13 @@ import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
 import com.ericedouard.life.settings.SettingsPath.RememberedScreen
 import com.ericedouard.life.settings.SettingsPath.Developer
+import com.ericedouard.life.settings.SettingsPath.GoogleAccounts
 import com.ericedouard.life.settings.SettingsPath.MessageNotifications
 import com.ericedouard.life.settings.SettingsPath.MessagingNetworks
 import com.ericedouard.life.settings.SettingsPath.More
+import com.ericedouard.life.settings.SettingsPath.LiveVoice
 import com.ericedouard.life.settings.SettingsPath.NewVoices
+import com.ericedouard.life.settings.SettingsPath.NotificationSounds
 import com.ericedouard.life.settings.SettingsPath.Phone
 import com.ericedouard.life.settings.SettingsPath.Privacy
 import com.ericedouard.life.settings.SettingsPath.RecordingPrivacy
@@ -63,6 +66,7 @@ object SettingsMap {
     const val PENDANT_LIGHT = "phone.pendantLight"
     const val PENDANT_LIGHT_OFF = "phone.pendantLightOff"
     const val CUSTOM_WORDS = "vocabulary"
+    const val LIVE_VOICE_PROVIDER = "liveVoice.provider"
     const val AGENT_AI = "agentService.defaultSelection"
     const val ASK_LIFE_AI = "agentService.roleSelections"
     const val AGENT_ACCESS = "agentAccess"
@@ -73,6 +77,8 @@ object SettingsMap {
     const val SPENDING_LIMIT = "budget.monthlyUsd"
     const val ACCOUNT_DEFAULTS = "agentService.instanceDefaults"
     const val NOTIFICATION_WORDING = "phone.notificationWording"
+    /** What each kind of notification plays (`SoundPlace`). */
+    const val NOTIFICATION_SOUNDS = "phone.notificationSounds"
     /** The Google account the nightly report is emailed from and to: the page Computer alerts. */
     const val NIGHTLY_REPORT = "nightlyReportAccount"
     /** The sources he hid from memory: Life keeps reading them, and memory's reads leave them out. */
@@ -106,9 +112,10 @@ object SettingsMap {
     /** The two settings of Remember the screen. */
     val rememberedScreen = listOf(REMEMBERS_SCREEN, EXCLUDED_APPS)
     const val UPDATE_CHECKS = "updateChecks"
+    const val UPDATE_DOWNLOADS = "updateDownloads"
     const val UPDATE_AGENT_PROGRAMS = "agentService.autoUpdateProviders"
-    /** The two settings of Updates. */
-    val updates = listOf(UPDATE_CHECKS, UPDATE_AGENT_PROGRAMS)
+    /** The settings of Updates. */
+    val updates = listOf(UPDATE_CHECKS, UPDATE_DOWNLOADS, UPDATE_AGENT_PROGRAMS)
     /** The two settings of Connection. */
     val connection = listOf("connector.origin", "connector")
 
@@ -173,6 +180,7 @@ object SettingsMap {
             SCREEN_ON_PHONE to listOf(computer),
             "backup" to listOf(computer),
             UPDATE_CHECKS to listOf(computer, Updates),
+            UPDATE_DOWNLOADS to listOf(computer, Updates),
             UPDATE_AGENT_PROGRAMS to listOf(computer, Updates),
         )
     }
@@ -218,6 +226,7 @@ object SettingsMap {
         put(INTERRUPTION_LEVEL, Home.Page(SettingsArea.Interruptions))
         put(MESSAGE_NOTIFICATIONS, Home.Page(SettingsArea.Interruptions))
         put(GROUP_NOTIFICATIONS, Home.Page(SettingsArea.Interruptions))
+        put(NOTIFICATION_SOUNDS, Home.Page(SettingsArea.Interruptions))
         put(HEY_LIFE_CHECK, Home.Page(SettingsArea.Security))
         // His default on card alerts, written as an instruction: about when Life notifies him.
         put("instruction.loudness", Home.More(SettingsArea.Interruptions))
@@ -233,7 +242,11 @@ object SettingsMap {
         developer.keys.forEach { put(it, Home.Developer) }
     }
 
-    fun home(key: String, section: String): Home = homes[key] ?: homeOfSection(section)
+    fun home(key: String, section: String): Home =
+        homes[key] ?: if (isLiveVoice(key)) Home.Page(SettingsArea.Pendant) else homeOfSection(section)
+
+    /** Whether a setting is one of the Live voice page's. */
+    fun isLiveVoice(key: String): Boolean = key.startsWith("liveVoice.")
 
     private fun homeOfSection(section: String): Home = when (section) {
         "notifications" -> Home.More(SettingsArea.Interruptions)
@@ -304,7 +317,7 @@ object SettingsMap {
     /** Changed on its page alone, never in a sheet of its own. */
     fun isInPlace(key: String): Boolean =
         key == INTERRUPTION_LEVEL || key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS ||
-            key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace
+            key == NOTIFICATION_SOUNDS || key == HEY_LIFE_CHECK || key == SCREEN_ON_PHONE || key in privacyInPlace || isLiveVoice(key)
 
     /** Where a setting, an area or a section is found: its pages, and the setting to open over them. */
     data class Place(val path: List<SettingsPath>, val setting: String? = null)
@@ -339,8 +352,9 @@ object SettingsMap {
                 val under = if (page == AiPage.Limits) listOf(More(SettingsArea.AiUsage)) else emptyList()
                 Place(listOf(Area(SettingsArea.AiUsage)) + under + listOfNotNull(page?.let(::Ai)), key.takeIf { isOver })
             }
-            else -> when (key) {
+            else -> if (isLiveVoice(key)) Place(listOf(Area(SettingsArea.Pendant), LiveVoice)) else when (key) {
                 MESSAGE_NOTIFICATIONS, GROUP_NOTIFICATIONS -> Place(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+                NOTIFICATION_SOUNDS -> Place(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
                 TRANSCRIBER -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText))
                 in speechToText -> Place(listOf(Area(SettingsArea.Pendant), SpeechToText), key)
                 in recordingPrivacy -> Place(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
@@ -369,8 +383,10 @@ object SettingsMap {
         val page = aiPage(key)
         return when {
             key == MESSAGE_NOTIFICATIONS || key == GROUP_NOTIFICATIONS -> SettingsOpening(listOf(MessageNotifications))
+            key == NOTIFICATION_SOUNDS -> SettingsOpening(listOf(NotificationSounds))
             key in ownSheets -> SettingsOpening(sheet = SettingsSheet.Own(key))
             key in recordingPrivacy -> SettingsOpening(listOf(RecordingPrivacy))
+            isLiveVoice(key) -> SettingsOpening(listOf(LiveVoice))
             page != null && key != MEMORY_EFFORT && key != AGENT_ACCESS -> SettingsOpening(listOf(Ai(page)))
             setting.changesInOneTap -> SettingsOpening(sheet = SettingsSheet.Detail(setting.label, listOf(key)))
             else -> SettingsOpening(listOf(Value(key)))
@@ -391,10 +407,17 @@ object SettingsMap {
     fun openingOfStaticLink(raw: String): SettingsOpening? {
         if (raw == "computer/screen") return SettingsOpening(listOf(Area(SettingsArea.Computer), RememberedScreen))
         if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
+        if (raw == "computer/setup") return SettingsOpening(listOf(Area(SettingsArea.Computer), SettingsPath.ComputerSetup))
+        if (raw == "phone/messaging-networks") return SettingsOpening(listOf(Area(SettingsArea.Phone), More(SettingsArea.Phone), MessagingNetworks))
         if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
+        if (raw == "privacy/google-accounts") {
+            return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), GoogleAccounts))
+        }
         if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
+        if (raw == "pendant/live-voice") return SettingsOpening(listOf(Area(SettingsArea.Pendant), LiveVoice))
         if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
-        if (raw == "interruptions/messages") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+        if (raw == "interruptions/message-notifications") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
+        if (raw == "interruptions/sounds") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
         if (raw == "plugins") return SettingsOpening(listOf(SettingsPath.Plugins))
         if (raw.startsWith("plugins/")) {
             val id = raw.removePrefix("plugins/").trim()

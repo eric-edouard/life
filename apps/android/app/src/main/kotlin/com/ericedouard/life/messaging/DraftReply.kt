@@ -3,11 +3,13 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestForOwnerGroup
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
@@ -31,16 +33,29 @@ object DraftReply {
         val step: String,
     )
 
-    /** The page's drafts excluding any version the owner discarded (`Discards.gone`). */
-    fun openDrafts(drafts: List<ChatPageDraft>, gone: Map<String, AnswerRequest>): List<ChatPageDraft> =
-        drafts.filterNot { it.isDiscarded(gone) }
+    /** The page's drafts excluding any version the owner discarded (`Discards.gone`) and any his own message took the
+     * place of (`ChatSends.replaced`), out from his tap. */
+    fun openDrafts(drafts: List<ChatPageDraft>, gone: Map<String, AnswerRequest>, replaced: Set<String>): List<ChatPageDraft> =
+        drafts.filterNot { it.isDiscarded(gone) || it.requestForOwner in replaced }
+
+    /** Those that still wait on him: one he scheduled goes by itself, and what he types never takes its place. */
+    fun waitingDrafts(openDrafts: List<ChatPageDraft>): List<ChatPageDraft> = openDrafts.filter { it.scheduledFor == null }
+
+    /** The drafts his message `card` takes the place of, by ref: Life withdraws each once it goes. `ask`: the draft whose
+     * own page he wrote it on, where the chat's drafts may not be read yet. */
+    fun replacedBy(card: OwnerComposedMessage, openDrafts: List<ChatPageDraft>, ask: RequestThreadItem? = null): Set<String> {
+        if (card.draft.replacesMessage != null || card.draft.reaction != null) return emptySet()
+        fun isReplaced(draft: Draft?) = draft != null && draft.isNewMessage && draft.channel == card.draft.channel
+        return waitingDrafts(openDrafts).filter { isReplaced(it.draft) }.mapTo(mutableSetOf()) { it.requestForOwner }
+            .apply { ask?.takeIf { it.isAnswerable && isReplaced(it.draft) }?.let { add(it.ref) } }
+    }
 
     /**
      * True when there is a draft the owner has not dealt with: not actively sending, not already handled as a late
      * post-Stop arrival.
      */
     fun hasWaitingDraft(openDrafts: List<ChatPageDraft>, sends: ChatSends): Boolean =
-        openDrafts.any { draft ->
+        waitingDrafts(openDrafts).any { draft ->
             sends.activeDraft(draft.requestForOwner) == null && draft.requestForOwner !in sends.lateDrafts
         }
 
@@ -55,7 +70,7 @@ object DraftReply {
         target = target,
         newest = newest,
         hasLater = hasLater,
-        hasDraft = openDrafts.isNotEmpty(),
+        hasDraft = waitingDrafts(openDrafts).isNotEmpty(),
         hasOutgoing = hasOutgoing,
     )
 
@@ -161,6 +176,8 @@ fun ChatPageDraft.toRequestForOwner(chatName: String): RequestForOwner = Request
     handEditedAt = handEditedAt,
     bubblesByOwner = bubblesByOwner,
     laterUntil = laterUntil,
+    sendAt = sendAt,
+    scheduledFor = scheduledFor,
     reviewFiles = reviewFiles,
 )
 
@@ -170,6 +187,8 @@ data class DraftFootSlot(
     val writing: DraftReply.Writing? = null,
     val draft: ChatPageDraft? = null,
     val active: ChatSends.ActiveDraftSend? = null,
+    /** Every message of it shows, and nothing came after them (`ChatSends.rested`). */
+    val isRested: Boolean = false,
 )
 
 /**
@@ -203,6 +222,10 @@ fun draftFootSlots(
     }
     if (writing != null && openDrafts.none { sends.slot(it.requestForOwner, openDrafts) == writing.id }) {
         slots += DraftFootSlot(id = writing.id, writing = writing)
+    }
+    val rested = sends.rested
+    if (rested != null && slots.isEmpty() && sends.standing.isEmpty()) {
+        slots += DraftFootSlot(id = sends.slot(rested.originalRef, openDrafts), draft = rested.draft, active = rested, isRested = true)
     }
     return slots
 }
@@ -287,6 +310,7 @@ fun chatDraftBarState(
         laterUntil = draft.laterUntil,
         isAnswerable = true,
         notSent = draft.failedSend,
+        scheduledFor = draft.scheduledFor,
     )
 }
 

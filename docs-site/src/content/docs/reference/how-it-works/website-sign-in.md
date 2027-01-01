@@ -7,7 +7,7 @@ code:
   - apps/ios/Life/Connector/LifeStore+SignIn.swift
   - apps/ios/Life/Items/AskActionsSection.swift
   - apps/ios/Life/Items/SignInForm.swift
-  - apps/ios/Life/Settings/Areas/SavedLoginsPage.swift
+  - apps/ios/Life/Settings/Areas/VaultPage.swift
   - apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/server/src/core/chrome.ts
@@ -43,7 +43,7 @@ The problem is to use a password without showing it to an AI model. The password
 
 The access is read-only by default (interactive only when explicitly requested), lasts at most 30 minutes and is bound to one card, unless the owner chooses to stay signed in. It works on Mac and Windows with the browser that comes with Life, from iPhone or Android.
 
-These limits apply to this route. An agent with full access can also use other programs on the computer, as SECURITY.md states.
+These limits apply to this route. An agent with full access can also use other programs on the computer, as docs/SECURITY.md states.
 
 ## Steps
 
@@ -77,7 +77,7 @@ These limits apply to this route. An agent with full access can also use other p
 
    Scheme, host and port must all match. A similar name or another subdomain is not enough. For the whole life of the browser, Life blocks pages and form submissions to other sites. Scripts on the signed-in site can still send information through some HTTPS GET or HEAD background requests, and pictures and scripts from other secure sites may still load.
 
-   This has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as SECURITY.md states: only the site's own scripts can open one.
+   This has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as docs/SECURITY.md states: only the site's own scripts can open one.
 
 7. **Sign-in result check** (Computer): Code reads the page for up to 8 seconds: signed in, code needed, CAPTCHA shown, refused or unclear.
 
@@ -92,6 +92,8 @@ These limits apply to this route. An agent with full access can also use other p
 9. **Site access** (Computer): By default the agent reads pages or saves a file up to 10 MB; clicking or typing needs an interactive card.
 
    On a standard read-only card there is no tool to type, click or submit. Only when the sign-in card explicitly requested and received interactive access can the agent perform bounded same-origin actions (click, non-password type, select, press). On every read the agent gets up to 40,000 characters of a page and its links to the same site, and never the content of a form field or password input.
+
+   Some sites keep a file, such as an invoice, on another address. The agent can ask Life to save it when the page shows a link to it, or when the site itself redirects there. Life downloads it without the owner's sign-in, over a secure connection, and never from the computer or a private network. It keeps only a PDF, a picture or an Office file up to 10 MB. The agent sees the other address's name, not the full link, and cannot give Life an address of its own. If the file needs a sign-in on the other address too, Life says so and saves nothing.
 
    Each use is checked again: the agent must be in a running turn on the assignment that asked, with full access, and the card must still be answered with the sign-in. The page is given as data, because a website can also contain instructions meant to mislead an agent.
 
@@ -113,7 +115,7 @@ These limits apply to this route. An agent with full access can also use other p
 
 - **Kept sign-in** (Computer): With **Stay signed in on your computer** on, Life keeps the browser profile, and agents read the site again without a card.
 
-   Any agent with full access can use it, for any of its work. It can open pages and save files of that exact address, and cannot click or type. Life opens the browser for each read and closes it after. A read-only card's own browser closes as soon as the sign-in succeeds.
+   Any agent with full access can use it, for any of its work. It can open pages of that exact address, save its files (one kept on another address as above), and cannot click or type. Life opens the browser for each read and closes it after. A read-only card's own browser closes as soon as the sign-in succeeds.
 
    Code checks before the browser opens and again before the agent receives anything: the assignment is open with full access, the owner has not declined this site for this task, an owner app is still paired, and the owner has not signed out. If the page shows that the site ended the session, the agent asks with a card again.
 

@@ -28,7 +28,7 @@ data class RequestThreadItem(
 ) {
     @Serializable(with = State.Reader::class)
     enum class State(override val wire: String) : WireWord {
-        NEEDS_YOU("needs_you"), LATER("later"), UNDER_WAY("under_way"), WAITING_ON_SOMEONE("waiting_on_someone"),
+        NEEDS_YOU("needs_you"), LATER("later"), SCHEDULED("scheduled"), UNDER_WAY("under_way"), WAITING_ON_SOMEONE("waiting_on_someone"),
         SETTLED("settled"), OUTDATED("outdated"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<State>("ThreadRequestState", entries, UNKNOWN)
@@ -61,7 +61,14 @@ data class RequestThreadItem(
         @Serializable data class Sent(val at: WireInstant? = null)
         /** `line`: what the other side will see, when it deletes a sent message. */
         @Serializable data class Undo(val line: String? = null)
-        @Serializable data class Withdrawn(val why: String? = null, val replacedBy: String? = null)
+        @Serializable data class Withdrawn(
+            val why: String? = null,
+            val replacedBy: String? = null,
+            /** His own message in the chat took the draft's place. */
+            val ownMessage: OwnMessage? = null,
+        )
+        /** `isSent` false: it may have gone. `words`: its bubbles, null when Life has none to show. */
+        @Serializable data class OwnMessage(val at: WireInstant, val isSent: Boolean, val words: List<String>? = null)
         @Serializable data class Ran(
             val result: Result = Result.UNKNOWN,
             val lastLine: String? = null,
@@ -76,10 +83,20 @@ data class RequestThreadItem(
         }
     }
 
+    /** His own message that took the place of its draft. */
+    val ownMessage: Closed.OwnMessage? get() = closed?.withdrawn?.ownMessage
+
+    /** "You answered Ben", or that his own message may have gone; null when no message of his took its place. */
+    val ownMessageLine: String? get() = ownMessage?.let { own ->
+        val name = (asked?.head?.name ?: asked?.draft?.to).orEmpty().trim()
+        if (!own.isSent) "Your message may have gone" else if (name.isEmpty()) "You answered" else "You answered $name"
+    }
+
     /** How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); null while it is open. */
     val replyLine: String? get() = when {
         closed == null -> null
         closed.sent != null -> "Sent"
+        ownMessage != null -> "Answered"
         closed.withdrawn != null || state == State.OUTDATED -> "No longer needed"
         closed.answer == null || asked?.doneSeen?.state == RequestForOwner.DoneSeen.State.SEEN -> "Done"
         closed.options.any { it.discards && it.id in closed.answer.options } -> "Discarded"
@@ -98,6 +115,9 @@ data class RequestThreadItem(
             ?: card?.onMatters?.firstOrNull() ?: asked?.onMatters?.firstOrNull() ?: closed?.onMatters?.firstOrNull()
 
     val isAnswerable: Boolean get() = state == State.NEEDS_YOU && card != null
+
+    /** Its words are his to change: open, or approved and still waiting for its time. */
+    val takesHandEdit: Boolean get() = isAnswerable || (state == State.SCHEDULED && card != null)
 
     /** He answered it with its send, and Life never saw it go: said on the card wherever and whenever he looks. Words
      * beside the option go to the asker and send nothing. */
@@ -167,16 +187,20 @@ data class RequestThreadItem(
             val request = o["requestForOwner"] as? JsonObject
             val isOpen = o.orNull<Boolean>("isOpen") ?: true
             val card = request?.let { runCatching { wireJson.decodeFromJsonElement<RequestForOwner>(it) }.getOrNull() }
+            val closed = request?.takeIf { !isOpen }?.let { runCatching { wireJson.decodeFromJsonElement<Closed>(it) }.getOrNull() }
+            // He dealt with it himself: settled like a draft he sent, never out of date.
+            val isAnsweredByHim = closed?.withdrawn?.ownMessage?.isSent == true
             return RequestThreadItem(
-                o.orNull("ref") ?: return null, o.instantOrNull("at"), o.orNull("state") ?: State.UNKNOWN, o.instantOrNull("later"),
+                o.orNull("ref") ?: return null, o.instantOrNull("at"), if (isAnsweredByHim) State.SETTLED else o.orNull("state") ?: State.UNKNOWN, o.instantOrNull("later"),
                 isOpen, card.takeIf { isOpen },
-                request?.takeIf { !isOpen }?.let { runCatching { wireJson.decodeFromJsonElement<Closed>(it) }.getOrNull() },
+                closed,
                 card.takeIf { !isOpen },
                 PushLevel.entries.firstOrNull { it.wire == o.orNull<String>("pushLevel") },
             )
         }
 
-        /** The newest card standing in for `ref`: each `replacedBy` or `remainderOf` child, followed while `ask` knows it. */
+        /** The newest card standing in for `ref`: each `replacedBy` or `remainderOf` child, followed while `ask` knows it.
+         * One his own message took the place of stands for itself. */
         fun latestRef(
             ref: String,
             ask: (String) -> RequestThreadItem?,
@@ -185,7 +209,7 @@ data class RequestThreadItem(
             val seen = mutableSetOf(ref)
             var current = ref
             while (true) {
-                val item = ask(current) ?: return current
+                val item = ask(current)?.takeIf { it.ownMessage == null } ?: return current
                 val next = item.closed?.withdrawn?.replacedBy ?: item.card?.replacedBy ?: remainderChild(current) ?: return current
                 if (!seen.add(next) || ask(next) == null) return current
                 current = next

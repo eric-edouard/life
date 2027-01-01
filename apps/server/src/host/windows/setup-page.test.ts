@@ -1515,7 +1515,7 @@ test.skipIf(!browser)(
         "Runs everything, no plan needed"
       );
       expect(await flash.textContent()).toContain(
-        "Models keep nothing you send, unless marked"
+        "What you send isn’t normally stored. Some models are marked “May keep a copy”"
       );
       await page.locator('[data-ai="codex"]').click();
       await page.locator(".steps li.bad").waitFor();
@@ -1942,7 +1942,7 @@ test.skipIf(!browser)(
       await page.locator("#phone-why").waitFor({ state: "visible" });
       expect(await page.locator("#go").isDisabled()).toBe(true);
       await page.locator("[data-clear-phone]").click();
-      await page.locator("#go", { hasText: "That’s me" }).waitFor();
+      await page.locator("#go:enabled", { hasText: "That’s me" }).waitFor();
       expect(await page.locator("#go").isDisabled()).toBe(false);
 
       expect(await page.locator("#email").getAttribute("autocomplete")).toBe(
@@ -1968,10 +1968,17 @@ test.skipIf(!browser)(
       expect(await page.locator("[data-never-sleep]").count()).toBe(0);
       await page.locator("#go", { hasText: "That’s me" }).click();
       await page.locator('[data-ai="claude"]').waitFor();
+      const drafts = page.locator("[data-draft-replies]");
+      expect(await drafts.isChecked()).toBe(true);
+      await drafts.uncheck();
       await page.locator('[data-ai="claude"]').click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(initCommands).toHaveLength(1);
       expect(initCommands[0]).toContain("--never-sleep");
+      expect(initCommands[0]).toContain("--draft-replies");
+      expect(
+        initCommands[0]?.[initCommands[0].indexOf("--draft-replies") + 1]
+      ).toBe("false");
       expect(
         initCommands[0]?.[initCommands[0].indexOf("--never-sleep") + 1]
       ).toBe("false");

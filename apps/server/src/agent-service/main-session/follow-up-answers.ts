@@ -1,11 +1,12 @@
 import { turnOf } from "../../agent-service-reads/agent-service-read";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
+import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";
 import type { MainSessionAnswer } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { oweThreadPush } from "../store/thread-push-queue";
+import { keepEntrySound, oweThreadPush } from "../store/thread-push-queue";
 import { owePushIfAway, sayOnAsk } from "./main-session";
 import { checkedTextOf } from "./main-session-lines";
 import { turnsIn } from "./main-session-turn-state";
@@ -16,6 +17,29 @@ import { startThreadPushRetries } from "./thread-pushes";
 // An answer to one of his asks steered into a running turn, given before that turn ends (`answer_follow_up`): written on
 // that ask's own entry once, so it is there on a replay, while the turn's shared work and its one final reply go on.
 
+const chosenSound = async (sound: string | undefined) =>
+  sound === undefined
+    ? undefined
+    : await keepSound(sound, { canReadFiles: true });
+
+/**
+ * What the notification of turn `turn`'s final reply plays (`set_reply_sound`), kept with that reply. The last one set
+ * counts; a turn that fails plays his choice for failures.
+ */
+export async function setReplySound(
+  { db }: AgentService,
+  turn: number | undefined,
+  sound: string
+): Promise<{ sound: string }> {
+  const chosen = await keepSound(sound, { canReadFiles: true });
+  const state = turn === undefined ? undefined : turnsIn(db).get(turn);
+  if (state === undefined || state.isStopped === true) {
+    throw notDone("no reply of yours is being written.");
+  }
+  state.replySound = chosen;
+  return { sound: chosen };
+}
+
 /**
  * The main session's answer `text` to his ask of entry `entry`, steered into its running turn `turn`: its blocks
  * checked, stored on that entry and given to whoever hears that ask. Refused for an entry this turn holds no follow-up
@@ -25,7 +49,8 @@ export async function answerFollowUp(
   agentService: AgentService,
   turn: number | undefined,
   entry: number,
-  text: string
+  text: string,
+  sound?: string
 ): Promise<{ answered: number; next: string }> {
   const { db } = agentService;
   const state = turn === undefined ? undefined : turnsIn(db).get(turn);
@@ -39,6 +64,7 @@ export async function answerFollowUp(
   if (!checked.text) {
     throw notDone("nothing of that answer could be shown. Say it in words.");
   }
+  const chosen = await chosenSound(sound);
   // Checked again in the write: his Stop, his deletion or the turn's end may have come while the blocks were read.
   const isWritten = runAgentServiceTransaction(db, () => {
     blankDeletedThreadEntries(db);
@@ -50,6 +76,7 @@ export async function answerFollowUp(
       return false;
     }
     answerEntry(db, entry, checked);
+    keepEntrySound(db, entry, chosen);
     owePushIfAway(db, entry, "thread.answered");
     return true;
   });
@@ -76,7 +103,8 @@ export async function answerFollowUp(
 export async function deliverPart(
   agentService: AgentService,
   turn: number | undefined,
-  text: string
+  text: string,
+  sound?: string
 ): Promise<{ delivered: number; next: string }> {
   const { db } = agentService;
   const state = turn === undefined ? undefined : turnsIn(db).get(turn);
@@ -87,6 +115,7 @@ export async function deliverPart(
   if (!checked.text) {
     throw notDone("nothing of that part could be shown. Say it in words.");
   }
+  const chosen = await chosenSound(sound);
   const delivered = runAgentServiceTransaction(db, () => {
     blankDeletedThreadEntries(db);
     if (
@@ -100,6 +129,7 @@ export async function deliverPart(
     if (id === null) {
       return null;
     }
+    keepEntrySound(db, id, chosen);
     let owedPush = false;
     if (state.words[0]?.isSpoken === true && state.words[0].isLive !== true) {
       oweThreadPush(db, "thread.answered", id, clock());

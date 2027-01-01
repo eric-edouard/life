@@ -37,6 +37,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data class Defaults(val area: SettingsArea) : SettingsPath
     @Serializable data class Ai(val page: AiPage) : SettingsPath
     @Serializable data class Privacy(val page: PrivacyPage) : SettingsPath
+    /** Every Google account Life uses. */
+    @Serializable data object GoogleAccounts : SettingsPath
     @Serializable data class Phone(val page: PhonePage) : SettingsPath
     /** One of Life's sections this app has no area for. */
     @Serializable data class Section(val id: String) : SettingsPath
@@ -56,7 +58,7 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object AiScopes : SettingsPath
     @Serializable data object Developer : SettingsPath
     @Serializable data object Preferences : SettingsPath
-    /** One structured response preference (`personality`, `format`, `#5416`). */
+    /** One structured preference (`personality`, `format`, `approvals`, `#5416`). */
     @Serializable data class Preference(val key: String) : SettingsPath
     /** One learned skill from scoped feedback (`#5462`). */
     @Serializable data class LearnedSkill(val id: String) : SettingsPath
@@ -67,6 +69,10 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     /** Instructions he replaced or ended. */
     @Serializable data object History : SettingsPath
     @Serializable data object MessageNotifications : SettingsPath
+    /** What each kind of notification, messaging app, person and chat plays. */
+    @Serializable data object NotificationSounds : SettingsPath
+    /** One of them, with the sounds to choose from. */
+    @Serializable data class NotificationSound(val place: SoundPlace) : SettingsPath
     @Serializable data object MessagingNetworks : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath
     @Serializable data object RecordingPrivacy : SettingsPath
@@ -81,7 +87,12 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object VoiceRecognition : SettingsPath
     @Serializable data object Plugins : SettingsPath
     @Serializable data class Plugin(val id: String) : SettingsPath
-    @Serializable data class PluginVoice(val pluginId: String, val settingKey: String) : SettingsPath
+    /** Who he talks with live, how it sounds, and its key. */
+    @Serializable data object LiveVoice : SettingsPath
+    /** The voices of the one he talks with. */
+    @Serializable data object LiveVoiceVoices : SettingsPath
+    /** The key of one of them (`LiveVoiceProvider.id`). */
+    @Serializable data class LiveVoiceKey(val provider: String) : SettingsPath
 }
 
 /** What opens over a Settings page to change a setting. */

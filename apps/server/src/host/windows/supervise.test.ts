@@ -8,6 +8,7 @@ import { releasePath, takeOwned } from "../../core/lock";
 import { logEvents, logFileOf } from "../../core/log";
 import { IMPORT_LOCK, IMPORTS_DIR } from "../integrations/unfinished-imports";
 import { RECORDINGS_OCCUPIED } from "../processes/voice-recordings-export";
+import { LIVE_VOICE_LOCK } from "../status/live-voice-running";
 import { recordingsJobOf } from "./recordings";
 import {
   activateExistingSupervisor,
@@ -15,8 +16,10 @@ import {
   openLifeWindow,
   quitOf,
   readStartupSetupState,
+  shouldRunStoragePassAtStart,
   startupPageOf,
   startupSetupOpenerOf,
+  withEncryptingRow,
 } from "./supervise";
 import type { SupervisorAnswer, SupervisorMachine } from "./supervisor-loop";
 import {
@@ -1520,7 +1523,7 @@ describe("D2 instant Windows startup setup open and recovery", () => {
   });
 });
 
-test("an update waits for a running import, as for the nightly", async () => {
+test("an update waits for a running import and a live voice conversation, as for the nightly", async () => {
   const { children, machine } = fakeMachine(answerOf({ supervised: [] }));
   const supervisor = supervisorOf(machine);
   expect(supervisor.isIdle()).toBe(false);
@@ -1530,6 +1533,10 @@ test("an update waits for a running import, as for the nightly", async () => {
   const importing = takeOwned(IMPORT_LOCK, "chatgpt");
   expect(supervisor.isIdle()).toBe(false);
   releasePath(IMPORT_LOCK, importing ?? undefined);
+  expect(supervisor.isIdle()).toBe(true);
+  const talking = takeOwned(LIVE_VOICE_LOCK);
+  expect(supervisor.isIdle()).toBe(false);
+  releasePath(LIVE_VOICE_LOCK, talking ?? undefined);
   expect(supervisor.isIdle()).toBe(true);
   supervisor.nightly();
   expect(supervisor.isIdle()).toBe(false);
@@ -1684,4 +1691,130 @@ test("windows-open-life-window: launches native life-window.exe for /overview an
     })
   ).toBe(true);
   expect(fellBack).toEqual([overviewUrl, setupUrl, overviewUrl]);
+});
+
+test("prepareStorage child runs once before any helper starts, stops cleanly on quit, and failures never block startup", async () => {
+  const order: string[] = [];
+  const f = fakeMachine(answerOf({ supervised: [["gateway"], ["archive"]] }));
+  const storageChild = fakeChild(99);
+  const sup = supervisorOf({
+    ...f.machine,
+    admit: () => {
+      order.push("admit");
+      return Promise.resolve();
+    },
+    prepareStorage: () => {
+      order.push("prepareStorage");
+      expect(f.started).toEqual([]);
+      return storageChild;
+    },
+    start: (name, args) => {
+      order.push(`start:${name}`);
+      return f.machine.start(name, args);
+    },
+  });
+  const pending = sup.reconcile();
+  await later();
+  // While the storage child is running, no helper (not even gateway) has started yet.
+  expect(f.started).toEqual([]);
+  storageChild.ended(0);
+  await pending;
+  await sup.reconcile();
+  expect(order.slice(0, 3)).toEqual([
+    "prepareStorage",
+    "start:gateway",
+    "admit",
+  ]);
+  expect(order.filter((e) => e === "prepareStorage")).toHaveLength(1);
+  expect(f.started).toEqual([["gateway"], ["archive"]]);
+
+  // Quit while prepareStorage is running stops the storage child cleanly and starts no helpers.
+  const fQuit = fakeMachine(
+    answerOf({ supervised: [["gateway"], ["archive"]] })
+  );
+  const inflight = fakeChild(101);
+  const supQuit = supervisorOf({
+    ...fQuit.machine,
+    prepareStorage: () => inflight,
+  });
+  const pendingQuit = supQuit.reconcile();
+  await later();
+  await supQuit.stop();
+  expect(fQuit.stopped).toContain(101);
+  inflight.ended(1);
+  await pendingQuit;
+  expect(fQuit.started).toEqual([]);
+
+  // A throwing prepareStorage never blocks startup.
+  const f2 = fakeMachine(answerOf({ supervised: [["gateway"], ["archive"]] }));
+  const sup2 = supervisorOf({
+    ...f2.machine,
+    prepareStorage: () => {
+      throw new Error("EFS refused");
+    },
+  });
+  await sup2.reconcile();
+  expect(f2.started).toEqual([["gateway"], ["archive"]]);
+});
+
+test("update starts skip storage encryption, and slow passes emit tray heartbeats with an encrypting row", async () => {
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: false,
+      eligible: true,
+      updateInProgress: true,
+    })
+  ).toBe(false);
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: true,
+      eligible: true,
+      updateInProgress: true,
+    })
+  ).toBe(false);
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: false,
+      eligible: true,
+      updateInProgress: false,
+    })
+  ).toBe(true);
+  expect(
+    shouldRunStoragePassAtStart({
+      alreadyEncrypted: true,
+      eligible: false,
+      updateInProgress: false,
+    })
+  ).toBe(true);
+
+  const baseMenu = {
+    broken: false,
+    rows: [],
+    showExportRecordings: false,
+    showTeachVoice: false,
+  };
+  expect(withEncryptingRow(baseMenu, false).rows).toEqual([]);
+  expect(withEncryptingRow(baseMenu, true).rows).toEqual([
+    { dot: "connecting", text: "Encrypting Life’s files…" },
+  ]);
+
+  const states: boolean[] = [];
+  const f = fakeMachine(answerOf({ supervised: [["gateway"]] }));
+  const slowChild = fakeChild(202);
+  let supRef: ReturnType<typeof supervisorOf> | undefined;
+  supRef = supervisorOf({
+    ...f.machine,
+    onStorageStateChange: () => {
+      states.push(supRef?.isPreparingStorage() === true);
+    },
+    prepareStorage: () => slowChild,
+  });
+  const pending = supRef.reconcile();
+  await later();
+  expect(supRef.isPreparingStorage()).toBe(true);
+  expect(states).toEqual([true]);
+  slowChild.ended(0);
+  await pending;
+  expect(supRef.isPreparingStorage()).toBe(false);
+  expect(states).toEqual([true, false]);
 });

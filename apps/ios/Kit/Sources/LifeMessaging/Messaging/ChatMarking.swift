@@ -220,10 +220,19 @@ extension ChatListStore {
     /// The one rule a notify pick's answer meets, a chat's, a person's or a network's alike: Life names every scope
     /// asked with the level he picked. No scope (`{}` included) is unconfirmed, another level not kept.
     nonisolated static func confirm(_ text: String, notify: ChatNotify?) throws {
+        try confirm(text) { $0.notify == notify }
+    }
+
+    /// The same rule for a sound (nil: cleared).
+    nonisolated public static func confirm(_ text: String, sound: String?) throws {
+        try confirm(text) { $0.sound == sound }
+    }
+
+    nonisolated private static func confirm(_ text: String, isKept: (ChatMarksResult.Scope) -> Bool) throws {
         guard let marks = (try? JSONDecoder.wire.decode(ChatMarksResult.self, from: Data(text.utf8)))?.marks,
             !marks.isEmpty
         else { throw MCPError.failed(unconfirmed) }
-        guard marks.allSatisfy({ $0.notify == notify }) else { throw MCPError.failed(notKept) }
+        guard marks.allSatisfy(isKept) else { throw MCPError.failed(notKept) }
     }
 
     /// His pick of how a person or a network notifies (nil: back to the default): one `change_local_chat_state` naming only

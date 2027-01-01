@@ -33,7 +33,7 @@ It runs in two lanes, so an iPhone build never holds the Mac: `tick` is the comp
   had no Mac for runs again and never counts as a failure. A version that fails three times, to build or to pass a
   check, starts a repair builder and is tried again every 6 hours. An update tapped on the phone runs under recovery, one accepted at the Mac
   does not ("Updates from a paired iPhone" below). GitHub keeps the build for a day, where anyone signed in can download it.
-  Set up once: `ota/mac/appcast.xml` in Life's voice folder, then
+  Set up once: `ota/mac/appcast.xml` in Life's release-output folder (`~/Library/Application Support/Life Release`), then
   `defaults write app.life.mac SUFeedURL <install page's origin>/mac/appcast.xml`. `defaults delete app.life.mac
   SUFeedURL` brings the public feed back. The swap from main stays held on that Mac.
 - **Pause the Mac alone** (to run a public release on it): `tools/release-main.sh hold mac "<reason>"`. It waits out a
@@ -68,7 +68,7 @@ signing, publishing, or stopped once that job has died), and in plain words what
 An iPhone whose build is in Life's TestFlight receipts (`testflight.json`) is sent to TestFlight instead: iOS refuses this page over a
 TestFlight copy before any download, whatever the version or signature. Moving such a phone to this page means deleting Life there, with its pairing and unsent recordings.
 An open copy loads itself again when the Mac serves a newer page. Added to the Home Screen, it can notify him of each new build (`ota-push.ts`, web push, see
-`SECURITY.md`). Every phone build resolves `REQUIRED_HOST_PR` (`scripts/release/ota-host.ts` — raise it to the PR's own number in the same PR that breaks older hosts) to its first-parent squash commit and stamps that sha into `build.json`; the standalone OTA server reads `/Applications/Life.app/Contents/Info.plist` and checks git ancestry.
+`docs/SECURITY.md`). Every phone build resolves `REQUIRED_HOST_PR` (`scripts/release/ota-host.ts` — raise it to the PR's own number in the same PR that breaks older hosts) to its first-parent squash commit and stamps that sha into `build.json`; the standalone OTA server reads `/Applications/Life.app/Contents/Info.plist` and checks git ancestry.
 The publisher keeps the newest build for each distinct pending host requirement and the last compatible build together.
 The page, downloads and notifications use the newest compatible build as the Mac catches up. If none qualifies,
 the page holds the main install button and notifications wait. A phone update recommendation leaves the paired
@@ -229,7 +229,9 @@ commit's `fly.toml`. The web relay's `relay_data` volume is kept across both; ea
 
 The Mac package is Life.app signed with a Developer ID under the hardened runtime, notarized and stapled; a zip of it (what
 Sparkle downloads, listed in `appcast.xml` with its EdDSA signature) and a DMG holding it; all three published as a
-GitHub release (`scripts/release/release.ts`).
+GitHub release (`scripts/release/release.ts`). Beside the feed goes a small download, signed with the same key: only what
+changed since the public release before it (`scripts/release/mac-delta.ts`). Life on exactly that version takes it, any
+other takes the zip, and so does one whose small download fails. A release that couldn't make one ships without it.
 
 ## Once, by the maintainer
 
@@ -263,6 +265,13 @@ the tip. If it moved during the audit, start again. The command requires a promo
 (`v0.9.3` → `v0.10.0`). Every numeric tag reserves a version, while only a published stable GitHub release advances the
 notes baseline. (`bun scripts/release/release-notes.ts prepare` prints the same header and gathered changes without
 launching an agent.)
+
+**The everyday asks first.** On a Mac with Life installed, from a checkout of the commit to release:
+`NODE_ENV=test ASKS_KEY=<an OpenRouter key> bun scripts/e2e/everyday-asks.ts`. A real model gets what people ask most, on a new person's
+made-up Life in a sandbox (no account, no key inside, nothing of this Mac): a reminder, a spreadsheet, a PDF, a file to
+find, then a message, a mail and an appointment with nothing connected yet, then a ticket sent on a made-up iMessage. Each passes on what Life stored, not on wording.
+About a minute and a half, for about a dollar. A `FAIL` is what a new person would meet: fix it or tell the owner before releasing.
+It does not cover connected accounts, real sends, purchases or a phone's screens.
 
 **One side alone.** `tools/promote.sh release [vX.Y.0] --only host` ships Mac and Windows; `--only mobile` ships TestFlight
 and Android. Use it when the owner names one side ("release the host"); a plain "release" ships both. `ship` takes the
@@ -357,8 +366,11 @@ The release page carries the verified tag annotation. The iPhone build reaches i
 approved and its `prepare` job succeeded, in parallel with the desktops; the pilots' external group follows only the
 GitHub publication.
 
-Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on, never silently downloads or installs
-updates (`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`), marks the menu bar icon and the update
+Mac `Life.app` checks `appcast.xml` hourly via Sparkle while `updateChecks` is on and never installs by itself
+(`SUAllowsAutomaticUpdates` and `SUAutomaticallyUpdate` are `false`). With `updateDownloads` on, Life downloads the offered
+file ahead, checks its size and EdDSA signature and keeps it in `host-update/ahead` (`AheadDownload`). Once he accepts, Sparkle
+takes it from an address on this Mac that serves it once (`OneFileServer`) and checks the signature again. Windows keeps the
+checked package in Velopack's `packages`. The Mac also marks the menu bar icon and the update
 row while Sparkle offers the update, and installs only when the user accepts. Remind Me Later clears the mark until the next reminder.
 
 For a local build only, run
@@ -394,7 +406,7 @@ The phone can approve an update on both platforms, and it then runs under recove
 
 * **Write-boundary recovery protocol (v2):** Both Mac (`LifeRecovery`) and Windows (`recover-update.ps1`) enforce the `preflight -> migrating -> validating -> updated | repairNeeded` state machine (`write-boundary.ack` before the first durable storage write so rollback never restores an older binary over newly migrated data).
 * **Windows live rehearsal:** Run both Windows update jobs on a real Windows runner. The desktop job takes a feed that recovery can't cover and updates from the tray alone. The recovery job's new version stores data differently, as nearly every release does. It verifies the login entry, an abandoned recovery resumed by Life's own start, rollback before the write boundary with stored data unchanged, a refused command meanwhile, parking after it and clearing once the store can be read, preservation of pairing and data, an uninterrupted update, a corrupt backup and an unreadable journal. Verify that endpoint protection allows recovery without a user prompt.
-* **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand on the branch to prove. It needs no secret. It builds three versions, and a loopback phone pairs, reads the offer and taps Update while voice runs from Life.app. Four endings must hold: a version that stores data differently is kept (`update`), a failure before the first write (`before`) or a version that never stays healthy (`never`) brings the previous one back, and a failure after it (`after`) is never rolled back and clears once Life runs. Its builds have no signing team, so it can't show the team check or that Keychain and privacy grants survive.
+* **macOS live rehearsal:** Run [`mac-recovery.yml`](../.github/workflows/mac-recovery.yml) by hand on the branch to prove. It needs no secret. It builds three versions, and a loopback phone pairs, reads the offer and taps Update while voice runs from Life.app. Three plain updates, run after `never` on its Mac, must land and print `TIMES`: nothing else going on (`plain`), agents waiting and a slow command (`busy`), and a command that ignores being ended (`stuck`: the update fails as `still_running`, Life goes on, and Try again works). Four endings must hold: a version that stores data differently is kept (`update`), a failure before the first write (`before`) or a version that never stays healthy (`never`) brings the previous one back, and a failure after it (`after`) is never rolled back and clears once Life runs. Its builds have no signing team, so it can't show the team check or that Keychain and privacy grants survive.
 * **Signed macOS rehearsal:** From `production`, run [`release.yml`](../.github/workflows/release.yml) by hand with `rehearse_recovery` on. It signs the same versions with the release certificate, checks that each satisfies the other's signing requirement (what macOS ties permissions and Keychain items to), deletes the signing keychain, then runs `update` and `before` with the real team check. Nothing is notarized, uploaded or published. A tap on a real iPhone and a grant given on a Mac in use stay unproven.
 * **Published versions to the candidate, before every tag:** run `gh workflow run release.yml --ref production -f version=X.Y.0`. It publishes no release or feed, but GitHub keeps its signed app for a day, where anyone signed in can download it. The same day, run `gh workflow run mac-recovery.yml --ref production -f upgrade_to=<that run's id>`, then tag that same commit. On one Mac, each published version the job names is installed, set up with settings, words, voice data and a paired phone, then replaced as Sparkle does at the Mac. The candidate must convert it all, keep it and stay up. This path has no automatic return, so a failure stops the release.
 * A pin covers fresh installs, which take the Synapse wheel built into Life.app (`bundleSynapse`) or, patched, into the Windows package (`stageWindowsSynapse`). Existing Synapse installations keep their version.
@@ -465,7 +477,7 @@ installer that a Windows runner has not installed and driven end to end (the own
 Life's T3 patches stay Life's own and are not offered upstream (the owner's decision of 19 Dec 2026). To move the pin:
 
 1. Read the upstream diff for new defaults, outbound hosts, wire types and storage changes. A new host needs its
-   `SECURITY.md` "What leaves the Mac" line in the same PR.
+   `docs/SECURITY.md` "What leaves the Mac" line in the same PR.
 2. Rebase each patch in order on the new revision in a T3 checkout and regenerate the files in
    `scripts/packaging/embedded-t3-patches/`.
 3. In `scripts/packaging/embedded-t3-pin.json`, update `production`'s commit, source and lockfile digests and each
@@ -482,8 +494,8 @@ Drop a patch once upstream T3 offers its capability.
 ### Release privacy audit
 
 Before each release, a fresh agent with no memory of the work runs the audit on the release's commit: "Audit this
-project: will any of my data leak? Is it safe?" (README, "Yours alone"). Its answer must be "safe"; it goes
-in the release's notes.
+project: will any of my data leak? Is it safe?" Record the independent verdict and its limits
+in the release notes. Release only on a “safe” verdict. Resolve outstanding privacy findings before retrying.
 
 ## From GitHub's runner, attested
 
@@ -513,7 +525,10 @@ parallel warm jobs (`warm-mac`, `warm-windows-t3`, `warm-windows-pkg`), each che
 `production`'s tip, unsigned and with no secret, on the release jobs' own toolchains, from a cold start so no folder
 grows:
 
-- `warm-mac` (`macos-26`, `mac-slot-main`) saves `~/Library/Caches/app.life.build` as `release-mac-build-<commit>`.
+- `warm-mac` (`macos-26`, `mac-slot-main`) saves `~/Library/Caches/app.life.build` as
+  `release-mac-build-<hash of its inputs>-<UTC day>`. `plan-mac` looks that key up on Linux first, so a Mac builds it
+  only when an input changed and once a day, which also picks up a runner image with a new compiler. Its parts are keyed
+  on the compiler and SDK, not on the runner's own macOS, so a release retried on the other Mac image uses them too.
 - `warm-windows-t3` (`ubuntu-24.04`) saves the staged Windows
   T3 as `release-windows-t3-<hash>`.
 - `warm-windows-pkg` (`windows-latest`) saves `~/.dotnet/tools` (`vpk`), `dist/synapse-windows`,
@@ -521,17 +536,17 @@ grows:
   `dist/windows-cache/downloads`, so pinned downloads are always freshly fetched and hashed).
 
 `prune` runs after all three (`if: always()`) and keeps only the newest entry of each prefix on `refs/heads/main` (the
-repository's caches sit near GitHub's 10 GB cap). The release restores the Mac build cache and Windows package cache of
-its own commit/inputs, else the newest earlier `release-*` entry, before any signing keychain exists; `app.ts`,
+repository's caches sit near GitHub's 10 GB cap). The release restores the newest Mac build cache, and the Windows
+package cache of its own inputs, else the newest earlier one, before any signing keychain exists; `app.ts`,
 `windows-synapse.ts` and `windows-bridges.ts` rebuild any entry whose pin or inputs changed, and every pinned download
 is hashed again before use (`apps/server/src/core/pinned.ts`). On an exact Windows T3 hit `stage` is skipped. Each run's
-summary says hit, earlier tip or miss (the owner's "bounded cache" choice, 21 Dec 2026; parallel warming and Windows
+summary says what it restored (the owner's "bounded cache" choice, 21 Dec 2026; parallel warming and Windows
 package cache approved 28 Dec 2026).
 
 Residual risk: GitHub scopes caches by branch, not by workflow, and a key, once written, is never replaced. Any job
-running on `main` (where main may be red) could write a `release-*` key first, for example for a commit production is
-about to reach, or any newer `release-mac-build-` or `release-windows-pkg-` key at all, which the release's prefix
-fallback takes whenever its own commit has none (and which pushes the real key out of the prune). Downloaded pins are
+running on `main` (where main may be red) could write a `release-*` key first, or any newer `release-mac-build-` or
+`release-windows-pkg-` key at all, which the release's prefix fallback takes (and which pushes the real key out of the
+prune). A Mac entry serves every promotion until the next one is saved, usually a day. Downloaded pins are
 re-hashed, but built intermediates (the T3 build, git, the bridges, Synapse, `vpk` and the Windows screen target) and
 the Windows T3, whose record only checks itself, are trusted as restored, then packaged or signed. Whoever can push to
 main can already change what a later promotion builds; this widens that to code that was never promoted. To rule a
@@ -570,9 +585,9 @@ when pilots get it; testers with automatic updates then get it without a tap, un
 
 Every phone release archives its dSYMs (`scripts/release/dsyms.ts`):
 
-- `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`derived/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
+- `bun run install:phone` (`scripts/release/install-phone.ts`): build from a clean standing worktree (`~/Library/Caches/life-build/install-build`) and install onto the owner's connected phone over USB/Wi-Fi.
 - `bun run install:phone --delivery ota` (`scripts/release/install-phone-ota.ts`): signed over-the-air build uploaded to the phone update feed. With `--compile-on github`, GitHub's runner compiles the commit unsigned (`.github/workflows/phone-build.yml`: no secret, a public artifact kept one day), and this Mac downloads, signs and serves it (`scripts/release/phone-ci-archive.ts`); the certificate never leaves the Mac. It compiles here when GitHub fails (for a runner fault, never a commit or launch failure), gives the job no Mac within 15 minutes (one phone build at a time, then the line for a free runner), or takes over 68 minutes once a Mac has it. During dispatch and the remote compile, the scheduler keeps other releases out but admits queued default jobs. Before downloading, signing or falling back locally, it stops admitting default jobs and waits up to 15 minutes for active ones to finish. Only a fallback compile waits up to another 15 minutes for safe memory and swap. A failed handoff stops the release. Either way, a build that lost an entitlement its targets declare is never served.
-  - **1 MB stack launch gate.** Every offered iPhone build (GitHub, compile command, local OTA fallback, and TestFlight) goes through `scripts/release/phone-archive.ts`, which runs `scripts/release/phone-launch-check.ts`: it compiles `Release` for iOS Simulator (sharing the archive's package checkouts, with E2E launch arguments compiled in), patches `LC_MAIN`'s stack size to 1 MB, ad-hoc re-signs a copy, launches paired on made-up data on an ephemeral iPhone Duo simulator (falling back to the newest available iPhone simulator if Duo is absent on the runner), and requires the process to make its first call to fake Life (up to 60 s) and stay open for 9 more seconds. A launch that dies or never calls fake Life fails the commit (exit 65; never falls back to another compiler, never retries). A missing simulator, runtime, or machine — or a simulator launch timeout/service error — is "could not check" (exit 75; in `phone-build.yml`, the `Simulator unavailable` step fails instead of `Archive`; in TestFlight automated delivery, the attempt stays `queued` for the next tick): the release waits and never ships unchecked. **What this does not prove:** it runs the arm64 simulator binary with `DEBUG` compilation conditions enabled for the E2E harness, not the exact signed arm64 device binary or device-only signing/entitlements.
+  - **1 MB stack launch gate.** Every offered iPhone build (GitHub, compile command, local OTA fallback, and TestFlight) goes through `scripts/release/phone-archive.ts`, which runs `scripts/release/phone-launch-check.ts`: it compiles `Release` for iOS Simulator (sharing the archive's package checkouts, with E2E launch arguments compiled in), patches `LC_MAIN`'s stack size to 1 MB, ad-hoc re-signs a copy, launches paired on made-up data on an ephemeral iPhone Duo simulator (falling back to the newest available iPhone simulator if Duo is absent on the runner), and requires the process to make its first call to fake Life (up to 60 s) and stay open for 9 more seconds. A launch that dies or never calls fake Life fails the commit (exit 65; never falls back to another compiler, never retries). A missing simulator, runtime, or machine, a simulator service error, or a `simctl launch` that has not returned after 5 minutes (the first one after a first boot can take over a minute) is "could not check" (exit 75; in `phone-build.yml`, the `Simulator unavailable` step fails instead of `Archive`; in TestFlight automated delivery, the attempt stays `queued` for the next tick): the release waits and never ships unchecked. **What this does not prove:** it runs the arm64 simulator binary with `DEBUG` compilation conditions enabled for the E2E harness, not the exact signed arm64 device binary or device-only signing/entitlements.
   - **Chat speed.** On the same simulator before signing, scroll a generated heavy chat up to three times. Stop only if the lowest of three valid instruction counts exceeds twice the good count in `scripts/release/phone-speed-check.ts`. The log shows main-thread samples on failure. If measurement fails or takes over seven minutes, delivery continues. Accept an intentional slowdown by changing the good count in a PR.
   - **Compile command.** `LIFE_PHONE_COMPILE` in the checkout's `.env` (empty is unset) is an absolute path to your own executable, which `--compile-on github` then runs first, with no shell: `<command> <commit sha> <archive path>`. It compiles that public commit away from this Mac and exits 0 with a `.tar.gz` holding the unsigned `Life.xcarchive`, as `scripts/release/phone-archive.ts` makes it; 65 (launch or chat speed check failed) fails the commit immediately without falling back to GitHub, while 75 (no machine or simulator unavailable), 124 (time limit) and other non-zero exits fall back to GitHub. It starts in the new empty folder of the archive path with only `HOME`, `PATH`, `TMPDIR`, `USER` and `LOGNAME`, only a short chat slowdown summary read from stderr on exit 65; after 48 minutes, or when Life is stopped, its process group is killed (a process that leaves the group is the command's to end). If it gives no accepted archive, GitHub compiles; this Mac never does. When neither gives one the release waits (exit 75, one mail until the next release, tried again after the usual 15 minutes) and marks nothing failed. A commit fails only on the compile command's launch or chat speed check failing (exit 65), GitHub's Archive step failing (compile or launch check), GitHub's archive not passing the checks, or signing, export or publishing. The "phone released" line says which compiled it.
 - `bun run install:phone --delivery testflight` (`scripts/release/testflight.ts`) remains available for a deliberate manual build. Locally archive, retain dSYMs and match every main executable UUID before exporting an IPA, then upload to TestFlight's internal group via `asc`.

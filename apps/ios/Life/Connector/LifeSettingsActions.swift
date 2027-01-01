@@ -34,6 +34,15 @@ internal final class LifeSettingsActions {
         await life?.refreshSettings()
     }
 
+    internal func refreshLiveVoice() async {
+        await life?.refreshLiveVoice()
+    }
+
+    internal func changeLiveVoiceKey(_ key: String?, of provider: String) async throws {
+        guard let life else { throw URLError(.cancelled) }
+        try await life.changeLiveVoiceKey(key, of: provider)
+    }
+
     internal func refreshNetworks() async {
         await life?.refreshNetworks()
     }
@@ -61,6 +70,16 @@ internal final class LifeSettingsActions {
 
     internal func changeSettings(_ changes: [SettingChangeRequest.Change], under key: String) async -> SettingSave {
         await life?.changeSettings(changes, under: key) ?? .refused(SettingSaves.unread)
+    }
+
+    internal func changeSound(_ sound: String?, of place: SoundPlace) async -> SettingSave {
+        await life?.changeSound(sound, of: place) ?? .refused(SettingSaves.unread)
+    }
+
+    /// A notification sound's audio, to hear it; empty when it can't be had.
+    internal func soundAudio(_ id: String) async -> Data {
+        guard let life, let target = life.pairedTarget else { return Data() }
+        return await AppGroup.notificationSounds.audio(of: id, from: life.api, for: target) ?? Data()
     }
 
     internal func openMacSetupStep(_ step: String) async -> String? {
@@ -94,6 +113,16 @@ internal final class LifeSettingsActions {
     internal func removeMessagingNetwork(_ network: String) async throws -> NetworkRemoveReply {
         guard let life else { throw URLError(.cancelled) }
         return try await life.removeMessagingNetwork(network)
+    }
+
+    internal func readGoogleAccounts() async throws -> GoogleAccounts {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.readGoogleAccounts()
+    }
+
+    internal func removeGoogleAccount(_ address: String) async throws {
+        guard let life else { throw URLError(.cancelled) }
+        try await life.removeGoogleAccount(address)
     }
 
     internal func estimateHistory(from: String) async throws -> HistoryEstimate {

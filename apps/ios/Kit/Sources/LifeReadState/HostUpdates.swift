@@ -89,6 +89,12 @@ public final class HostUpdates {
                     headline = "Open Life on your computer"
                 } else if reason == "restartTimeout" {
                     headline = "The update didn’t restart in time"
+                } else if reason == "signature" {
+                    headline = "The download wasn’t safe to install"
+                } else if reason == "unpack" {
+                    headline = "The download was damaged"
+                } else if ["still_running", "job_stuck", "watcher", "check_failed"].contains(reason) {
+                    headline = "The update couldn’t start"
                 } else {
                     headline = "The update stopped"
                 }
@@ -124,6 +130,8 @@ public final class HostUpdates {
                     untouched
                     ? "Your computer stayed busy too long. Nothing changed, and it still has Life \(current)."
                     : "Your computer stayed busy too long. Open Life on your computer."
+            } else if let cause = Self.untouchedCause(reason), untouched {
+                detail = "\(cause) Nothing changed, and it still has Life \(current)."
             } else if safe {
                 detail = "It stopped before changing anything. Your computer still has Life \(current)."
             } else {
@@ -131,6 +139,19 @@ public final class HostUpdates {
             }
 
             return FailureCopy(headline: headline, detail: detail, isProblem: !isDataSafe, isDataSafe: isDataSafe)
+        }
+
+        /// What went wrong and what to do, when nothing was changed yet.
+        private static func untouchedCause(_ reason: String?) -> String? {
+            switch reason {
+            case "still_running", "job_stuck":
+                "Part of Life wouldn’t stop on your computer. Try again, or restart your computer first."
+            case "watcher": "Your computer couldn’t set up a way back first. Try again."
+            case "check_failed": "Your computer couldn’t confirm its copy of Life. Try again, or update there."
+            case "signature": "It didn’t match what Life published. Try again to download it afresh."
+            case "unpack": "Try again to download it afresh."
+            default: nil
+            }
         }
     }
 
@@ -359,6 +380,32 @@ public final class HostUpdates {
         guard status?.phase == .waiting else { return nil }
         if let ms = status?.stageAt, ms > 0 { return Date(timeIntervalSince1970: Double(ms) / 1000.0) }
         return nil
+    }
+
+    /// What the waiting computer is busy with, on the Updates page. It waits twice: before the download (`preparing`)
+    /// and before the restart.
+    public func waitingLine(at now: Date = Date()) -> String {
+        let reason = status?.reason
+        switch reason {
+        case "ownerStep": return "Your computer has a step waiting for you."
+        case "recoveryKey": return "Save your recovery key on your computer first."
+        default: break
+        }
+        let activity =
+            switch reason {
+            case "nightly": "updating your memory"
+            case "import": "bringing in your older messages"
+            case "voice": "finishing with a recording"
+            default: "finishing its current work"
+            }
+        if let since = waitingSince, now.timeIntervalSince(since) >= 300 {
+            let minutes = Int(now.timeIntervalSince(since) / 60)
+            return "It is \(activity). The update has waited \(minutes) minutes and goes in right after."
+        }
+        if status?.stage == "preparing" {
+            return reason == nil ? "Getting ready." : "Life is \(activity) first, then the update starts."
+        }
+        return "Downloaded. Life is \(activity) first, then it restarts by itself."
     }
 
     /// True when the host supports canceling the active wait/download (`Not now`).
@@ -838,8 +885,11 @@ public final class HostUpdates {
             notice = unconfirmed
         }
         // One accepted on the computer has no attempt here; the computer rewrites its progress every five seconds.
-        return isInProgress ? 5 : 60
+        return isInProgress || isSettling ? 5 : 60
     }
+
+    /// Updated and working, while the computer still watches it and could put the old version back.
+    public var isSettling: Bool { status?.phase == .updated && status?.capabilities == [] }
 
     private var unconfirmed: String { "The update isn’t confirmed yet. Life keeps checking." }
 

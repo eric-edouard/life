@@ -33,6 +33,8 @@ import {
 } from "../../agent-service-reads/reminder-schedule";
 import { clock, MIN, SECOND } from "../../core/clock";
 import { newId } from "../../core/hash";
+import type { NotificationSound } from "../../core/notification-sound";
+import { SoundInput } from "../../core/notification-sound";
 import { notDone } from "../../core/refused";
 import { isTimeZone } from "../../core/time-zone";
 import { meaningFilterRefusalOf } from "../../events/wait-filters";
@@ -129,6 +131,11 @@ export const ReminderChange = z.strictObject({
     .optional()
     .describe("Unanswered, it rings again every so many minutes; null: once"),
   said: z.string().trim().min(1).max(2000).describe("{{owner}}'s exact words"),
+  sound: SoundInput.nullable()
+    .optional()
+    .describe(
+      `${SoundInput.description}; null or left out when set: {{owner}}'s choice for reminders. An alarm keeps its own`
+    ),
   staleMinutes: z
     .int()
     .min(1)
@@ -158,7 +165,11 @@ export const ReminderChange = z.strictObject({
       "Only when its time belongs to a place (a flight, a call there): that IANA zone; null or left out: wherever {{owner}} is"
     ),
 });
+/** A change as given; `KeptReminderChange`, once its sound is one Life keeps (`keepSound`). */
 export type ReminderChange = z.infer<typeof ReminderChange>;
+export type KeptReminderChange = Omit<ReminderChange, "sound"> & {
+  sound?: NotificationSound | null;
+};
 
 const instantIn = (minutes: number, now: Date) =>
   new Date(now.getTime() + minutes * MIN).toISOString();
@@ -261,7 +272,7 @@ const RETRY_WITHIN_MS = 30 * SECOND;
 
 function setReminder(
   db: Database,
-  c: ReminderChange,
+  c: KeptReminderChange,
   said: string,
   askedEntry: number | null,
   now: Date
@@ -300,6 +311,7 @@ function setReminder(
     last: zonedAt(now, here),
     said,
     schedule,
+    sound: c.sound ?? null,
     stale_minutes: c.staleMinutes ?? null,
     title: c.title,
     zone,
@@ -313,23 +325,25 @@ const isStanding = (r: Reminder, now: Date) =>
   !isRingOver(r, now);
 
 /** Whether a change names nothing but its time or zone. */
-const isNothingNamed = (c: ReminderChange) =>
+const isNothingNamed = (c: KeptReminderChange) =>
   c.title === undefined &&
   c.alarm === undefined &&
   c.line === undefined &&
   c.ringAgainMinutes === undefined &&
+  c.sound === undefined &&
   c.staleMinutes === undefined;
 
 /** The zone it keeps after a change. */
-const zoneAfter = (r: Reminder, c: ReminderChange) =>
+const zoneAfter = (r: Reminder, c: KeptReminderChange) =>
   c.zone === undefined ? r.zone : (checkedZone(c.zone) ?? null);
 
 /** The fields a change names, over the reminder's own for the rest. */
-const namedFieldsOf = (r: Reminder, c: ReminderChange) => ({
+const namedFieldsOf = (r: Reminder, c: KeptReminderChange) => ({
   again_minutes:
     c.ringAgainMinutes === undefined ? r.again_minutes : c.ringAgainMinutes,
   ...(c.alarm === undefined ? {} : { alarm: c.alarm ? 1 : null }),
   line: c.line === undefined ? r.line : c.line,
+  sound: c.sound === undefined ? r.sound : c.sound,
   stale_minutes:
     c.staleMinutes === undefined ? r.stale_minutes : c.staleMinutes,
   title: c.title ?? r.title,
@@ -339,7 +353,7 @@ const namedFieldsOf = (r: Reminder, c: ReminderChange) => ({
 const retimedFieldsOf = (
   db: Database,
   r: Reminder,
-  c: ReminderChange,
+  c: KeptReminderChange,
   now: Date
 ) => ({
   again_at: null,
@@ -352,7 +366,7 @@ const retimedFieldsOf = (
 /** A ring waiting for him rings again by what the change leaves: one put back, or a new spacing. */
 const againFieldsOf = (
   isPutBack: boolean,
-  c: ReminderChange,
+  c: KeptReminderChange,
   againMinutes: number | null,
   now: Date
 ) =>
@@ -366,7 +380,7 @@ const againFieldsOf = (
 function editReminder(
   db: Database,
   r: Reminder,
-  c: ReminderChange,
+  c: KeptReminderChange,
   said: string,
   now: Date
 ) {
@@ -467,7 +481,7 @@ const nextTimesOf = (r: Reminder) => {
  */
 export function changeReminder(
   db: Database,
-  c: ReminderChange,
+  c: KeptReminderChange,
   said: string,
   askedEntry: number | null
 ) {
@@ -533,7 +547,7 @@ export function changeReminder(
 }
 
 /** A bare "put it back" on a ring Life skipped: his Undo in words. */
-const isPutBackOfSkip = (db: Database, r: Reminder, c: ReminderChange) =>
+const isPutBackOfSkip = (db: Database, r: Reminder, c: KeptReminderChange) =>
   c.action === "change" &&
   c.when === undefined &&
   c.zone === undefined &&
@@ -555,7 +569,7 @@ const undoSkip = (db: Database, r: Reminder, now: Date) => {
 function answerInWords(
   db: Database,
   r: Reminder,
-  c: ReminderChange,
+  c: KeptReminderChange,
   said: string,
   now: Date
 ) {

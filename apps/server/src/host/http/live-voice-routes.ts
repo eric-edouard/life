@@ -1,20 +1,24 @@
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 
-import { isValidPcmBase64 } from "../../plugins/plugin-process";
+import { notDone } from "../../core/refused";
 import {
+  isValidPcmBase64,
   LiveVoiceEndRequest,
   LiveVoiceInputRequest,
+  LiveVoiceKeyRequest,
   LiveVoiceScreenRequest,
 } from "../../wire/live-voice";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import { changeSetting } from "../settings/settings-gate";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import {
   createLiveVoiceManager,
   type LiveVoiceManager,
 } from "./live-voice-conversation";
-import { signInJsonOf } from "./sign-in-routes";
+import { addLiveVoiceKey, removeLiveVoiceKey } from "./live-voice/change-key";
+import { signInJsonOf, signInRefusalOf } from "./sign-in-routes";
 
 // Live voice routes (`plan/2026-12-29-live-voice.md`): owner's paired phone or Mac app over the Mac link only.
 
@@ -25,10 +29,12 @@ const TOO_LARGE = 413;
 const BAD_GATEWAY = 502;
 const INPUT_BODY_BYTES = 128 * 1024;
 const SCREEN_BODY_BYTES = 16 * 1024;
+const KEY_BODY_BYTES = 4 * 1024;
 const END_BODY_BYTES = 4 * 1024;
+const CONVERSATION_ID_RE = /^lv_[0-9a-f]{12}$/;
 const VOICE_ID_RE = /^[A-Za-z0-9._-]{1,120}$/;
 
-/** `GET /live-voice`, `GET /live-voice/conversation`, `POST /live-voice/input`, `POST /live-voice/screen`, `POST /live-voice/end`, `GET /live-voice/voices`, `GET /live-voice/voices/:id/sample`. */
+/** `GET /live-voice`, `GET /live-voice/conversation`, `POST /live-voice/input`, `POST /live-voice/screen`, `POST /live-voice/end`, `POST /live-voice/key`, `GET /live-voice/voices`, `GET /live-voice/voices/:id/sample`. */
 export const liveVoiceRoutes = (
   manager: LiveVoiceManager = createLiveVoiceManager()
 ): Hono<Admitted> => {
@@ -46,10 +52,12 @@ export const liveVoiceRoutes = (
       const { clientId, expiresAt } = c.get("auth");
       const greetsParam = c.req.query("greets");
       const greets = greetsParam === "1" || greetsParam === "true";
-      const conv = manager.open({ clientId, expiresAt }, greets);
-      c.req.raw.signal.addEventListener("abort", () => conv.close("owner"), {
-        once: true,
-      });
+      const resume = c.req.query("resume");
+      if (resume !== undefined && !CONVERSATION_ID_RE.test(resume)) {
+        return text("invalid conversation", BAD_REQUEST);
+      }
+      const conv = manager.open({ clientId, expiresAt }, greets, resume);
+      c.req.raw.signal.addEventListener("abort", conv.detach, { once: true });
       return new Response(conv.body, {
         headers: {
           ...HEADERS,
@@ -76,7 +84,7 @@ export const liveVoiceRoutes = (
         ) {
           return text("invalid pcm", BAD_REQUEST);
         }
-        const taken = await manager.input(c.get("auth").clientId, parsed.data);
+        const taken = manager.input(c.get("auth").clientId, parsed.data);
         if (taken === "ended") {
           return text("conversation ended", CONFLICT);
         }
@@ -116,9 +124,41 @@ export const liveVoiceRoutes = (
         return new Response(null, { headers: HEADERS, status: NO_CONTENT });
       }
     )
+    .post(
+      "/live-voice/key",
+      phoneOrMac,
+      bodyLimit({
+        maxSize: KEY_BODY_BYTES,
+        onError: (): Response => text("too large", TOO_LARGE),
+      }),
+      async (c) => {
+        const parsed = LiveVoiceKeyRequest.safeParse(await signInJsonOf(c));
+        if (!parsed.success) {
+          return text(notDone("that is not a key.").message, BAD_REQUEST);
+        }
+        const { key, provider } = parsed.data;
+        try {
+          if (key === null) removeLiveVoiceKey(provider);
+          else {
+            const { isFirst } = await addLiveVoiceKey(provider, key);
+            // He adds a key to talk with that voice. One he replaces changes nothing else.
+            if (isFirst) {
+              await changeSetting(
+                [{ key: "liveVoice.provider", value: provider }],
+                "added its key",
+                "tap"
+              );
+            }
+          }
+          return new Response(null, { headers: HEADERS, status: NO_CONTENT });
+        } catch (error: unknown) {
+          return signInRefusalOf(error, ...(key === null ? [] : [key]));
+        }
+      }
+    )
     .get("/live-voice/voices", phoneOrMac, async () => {
       if (manager.info() === null) {
-        return text("live voice plugin is not enabled", CONFLICT);
+        return text("live voice is turned off", CONFLICT);
       }
       try {
         const result = await manager.voices();
@@ -129,7 +169,7 @@ export const liveVoiceRoutes = (
     })
     .get("/live-voice/voices/:id/sample", phoneOrMac, async (c) => {
       if (manager.info() === null) {
-        return text("live voice plugin is not enabled", CONFLICT);
+        return text("live voice is turned off", CONFLICT);
       }
       const voiceId = c.req.param("id");
       if (!VOICE_ID_RE.test(voiceId)) {

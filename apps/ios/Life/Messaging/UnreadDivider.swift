@@ -10,6 +10,7 @@ struct UnreadDivider: View {
             Text("New messages").font(.metaStrong).foregroundStyle(Palette.unread).fixedSize()
             line
         }
+        .stands(as: "line: New messages")
         .padding(.top, Metrics.Spacing.m).padding(.bottom, Metrics.Spacing.xs)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)

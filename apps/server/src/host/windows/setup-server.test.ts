@@ -106,6 +106,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "gatewayCommand",
     "gatewayFingerprint",
     "importRunning",
+    "liveVoiceRunning",
     "moveParked",
     "moveUnfinished",
     "nightlyCommand",
@@ -122,10 +123,12 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "started",
     "startupRegistration",
     "status",
+    "storageEncryption",
     "supervised",
     "transcriptionStatus",
     "unlockFromPhone",
     "updateChecks",
+    "updateDownloads",
   ]);
   expect(app.startupRegistration).toBe("checking");
   for (const status of ["failed", "registered", "off"] as const) {
@@ -203,6 +206,7 @@ test("setup runs these commands and no others", () => {
       "true",
     ],
     ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "false"],
+    ["init", "--name", "Sam", "--engine", "claude", "--draft-replies", "false"],
     [
       "init",
       "--name",
@@ -301,6 +305,7 @@ test("setup runs these commands and no others", () => {
     ["config", "set"],
     ["init", "--name", "Sam", "--engine", "claude", "--unknown", "value"],
     ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "yes"],
+    ["init", "--name", "Sam", "--engine", "claude", "--draft-replies", "no"],
     ["init", "--name", "Sam", "--engine", "claude", "--never-sleep", "1"],
   ]) {
     expect([args, isSetupCommand(args)]).toEqual([args, false]);

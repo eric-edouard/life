@@ -13,6 +13,18 @@ extension FlowTest {
         }
     }
 
+    /// Drags the page up until all of `element` shows, on a page with nothing over its foot. Each drag holds before it
+    /// lets go, so nothing glides, and a tap doesn't only stop the page.
+    internal func dragIntoView(_ element: XCUIElement) {
+        let foot: CGFloat = app.frame.height - 34  // the home bar's
+        for _ in 0..<12 where element.frame.maxY > foot {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.7)).press(
+                forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.98, dy: 0.35)),
+                withVelocity: .fast, thenHoldForDuration: 0.2)
+        }
+        comesToRest(element)
+    }
+
     /// The composer's microphone: iOS's own key under the keyboard carries the same label.
     internal var dictate: XCUIElement {
         app.buttons.matching(NSPredicate(format: "label == 'Dictate' AND identifier != 'dictation'")).firstMatch

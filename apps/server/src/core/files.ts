@@ -32,7 +32,7 @@ function publishViaTemp(
     : `${path}.${process.pid}.tmp`;
   try {
     write(temp);
-    renameSync(temp, path);
+    whileBusy(() => renameSync(temp, path));
   } catch (error) {
     rmSync(temp, { force: true });
     throw error;

@@ -73,6 +73,41 @@ export interface HiddenInLifeSummary {
   }[];
 }
 
+/** A chat as a Settings page lists it (its person's name on a 1:1, else the chat's own, else its members'), and that person. */
+export function listedChatOf(
+  ref: string,
+  people: Pick<Awaited<ReturnType<typeof readPeople>>, "partyOf" | "resolve">,
+  messagingOf: ReturnType<typeof readOnceEach>,
+  now: Date
+): {
+  chat: Omit<HiddenInLifeSummary["chats"][number], "waitingCount">;
+  person: string | null;
+} {
+  const { chat: key, source } = chatOf(ref);
+  const summary = messagingOf(source)
+    ?.chatList(now, undefined, { chats: [key], only: true })
+    .find((c) => c.chat === key);
+  const onlyMember =
+    summary !== undefined && !summary.isGroup && summary.members.length === 1
+      ? summary.members[0]
+      : undefined;
+  const person =
+    onlyMember === undefined ? null : people.resolve(onlyMember, source);
+  const party = person === null ? undefined : people.partyOf(person);
+  const members = summary?.members.join(", ") ?? "";
+  return {
+    chat: {
+      isGroup: summary?.isGroup === true,
+      name: party?.name ?? summary?.name ?? (members === "" ? key : members),
+      ...(party === undefined ? {} : { partyKind: party.kind }),
+      picture: party?.picture ?? null,
+      ref,
+      source,
+    },
+    person,
+  };
+}
+
 /**
  * Builds the Settings → Privacy → Hidden summary from current marks, people, matters and optional open requests.
  * Returns empty lists in O(1) when nothing is hidden.
@@ -157,39 +192,13 @@ export async function readHiddenInLifeSummary(
 
   const hiddenChats = [...hidden.chats]
     .map((ref) => {
-      const { chat: key, source } = chatOf(ref);
-      const m = messagingOf(source);
-      const summary = m
-        ?.chatList(now, undefined, { chats: [key], only: true })
-        .find((c) => c.chat === key);
-      const firstMember =
-        summary !== undefined &&
-        !summary.isGroup &&
-        summary.members.length === 1
-          ? summary.members[0]
-          : undefined;
-      const directPerson =
-        firstMember !== undefined ? people.resolve(firstMember, source) : null;
-      const party =
-        directPerson !== null ? people.partyOf(directPerson) : undefined;
-      const membersJoined = summary?.members.join(", ");
-      const fallbackName =
-        membersJoined !== undefined && membersJoined !== ""
-          ? membersJoined
-          : key;
-      const name = party?.name ?? summary?.name ?? fallbackName;
       const waitingCount = countFor({
         chats: new Set([ref]),
         matters: new Set(),
         people: new Set(),
       });
       return {
-        isGroup: summary?.isGroup === true,
-        name,
-        ...(party !== undefined ? { partyKind: party.kind } : {}),
-        picture: party?.picture ?? null,
-        ref,
-        source,
+        ...listedChatOf(ref, people, messagingOf, now).chat,
         waitingCount,
       };
     })

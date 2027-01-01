@@ -25,9 +25,26 @@ struct MenuBar: View {
         }
     }
 
-    var body: some View {
-        let role = supervisor.currentRole
+    @ViewBuilder var body: some View {
+        // While its folder is locked, Life knows no role and starts nothing.
+        if StorageState.shared.isOpen { content } else { lockedContent }
+    }
+
+    private var lockedContent: some View {
         VStack(alignment: .leading, spacing: Brand.Spacing.none) {
+            Text(StorageState.shared.isConverting ? "Encrypting Life’s files…" : "Opening Life’s files…")
+                .foregroundStyle(Brand.muted).menuRow()
+            Button("Quit Life", action: quit).buttonStyle(.plain).menuRow()
+        }
+        .padding(Brand.Spacing.compact)
+        .frame(width: Brand.Size.menuWidth)
+        .font(Brand.sans(Brand.TextSize.line))
+        .foregroundStyle(Brand.fg)
+    }
+
+    private var content: some View {
+        let role = supervisor.currentRole
+        return VStack(alignment: .leading, spacing: Brand.Spacing.none) {
             if role == .helper {
                 helperActions
             } else if role == .parked {
@@ -438,19 +455,16 @@ struct MenuBar: View {
     }
 
     private func exportDiagnostics() {
-        let downloads: URL =
-            FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-            ?? FileManager.default.temporaryDirectory
         let summary: DiagnosticsExport.Summary = supervisor.diagnosticsSummary(
             currentStep: SetupWindow.currentStep
         )
-        do {
-            let url: URL = try DiagnosticsExport.writeArchive(
-                to: downloads, summary: summary, events: SetupWindow.recentDiagnosticsEvents)
+        switch DiagnosticsExport.export(
+            summary: summary, events: SetupWindow.recentDiagnosticsEvents
+        ) {
+        case .success(let url):
             NSWorkspace.shared.activateFileViewerSelecting([url])
             didDiagnosticsFail = false
-        } catch {
-            HelperRead.log(error)
+        case .failure:
             didDiagnosticsFail = true
         }
     }

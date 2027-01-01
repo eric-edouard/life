@@ -7,17 +7,13 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -26,15 +22,14 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -50,21 +45,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -72,7 +61,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.R
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.connector.OutOfReachReason
@@ -85,15 +73,19 @@ import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
+import com.ericedouard.life.ui.JumpPill
 import com.ericedouard.life.ui.LocalDesign
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietNote
+import com.ericedouard.life.ui.RowHeights
+import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
@@ -124,14 +116,13 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
 
     // Newest first, as the list counts.
     val rows = remember(model.messages, model.firstUnread, clock.zone) { messageRows(model.messages, model.firstUnread, clock.zone).asReversed() }
-    // At the foot of the chat, not of a page in its middle.
-    val typing = if (model.hasLater) emptyList() else app.chats.typingIn(chat.chats)
     var isAtNewest by rememberSaveable { mutableStateOf(true) }
     /** The newest message as he scrolled up from it. */
     var leftAt by rememberSaveable { mutableStateOf<String?>(null) }
     var hasLanded by rememberSaveable { mutableStateOf(around == null) }
     var jumpTo by remember { mutableStateOf(around.takeUnless { hasLanded }) }
     var flashed by remember { mutableStateOf<String?>(null) }
+    var jumpToNewest by remember { mutableStateOf<Job?>(null) }
     var selectedAnnotation by remember { mutableStateOf<PluginAnnotation?>(null) }
     var edited by remember { mutableStateOf<ChatMessage?>(null) }
     var focusedMessage by remember { mutableStateOf<ChatMessage?>(null) }
@@ -142,7 +133,6 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val context = LocalContext.current
     val focus = LocalFocusManager.current
     val keyboard = LocalSoftwareKeyboardController.current
-    val haptics = LocalHapticFeedback.current
     val reducedMotion = isReducedMotion
     val dismissImeOnScroll = remember(focus, keyboard) {
         object : NestedScrollConnection {
@@ -166,7 +156,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val gone by app.discards.gone.collectAsState()
     val answerStates by app.store.answers.states.collectAsState()
     val unsureSends by app.store.answers.unsureSends.collectAsState()
-    val openDrafts = remember(model.drafts, gone) { DraftReply.openDrafts(model.drafts, gone) }
+    val openDrafts = remember(model.drafts, gone, sends.replaced) { DraftReply.openDrafts(model.drafts, gone, sends.replaced) }
     val pageTarget = remember(activeTarget) { activeTarget.toPageTarget() }
     val newestMsg = model.messages.lastOrNull()
     val activeEntry = pageTarget?.let { DraftReply.findEntry(app.thread.entries, sends.draftAskID, it, newestMsg, sends.endedAsks) }
@@ -175,7 +165,15 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     }
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
     var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(isPending = true)) }
-    val showsFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
+    val hasNewAtFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
+    val showsFoot = hasNewAtFoot || sends.rested != null
+    // At the foot of the chat, not of a page in its middle.
+    val typers = if (model.hasLater) emptyList() else app.chats.typingIn(chat.chats)
+    // Never over what he drafts or sends: each message of it would land above the dots. The head says who is typing.
+    val typing = if (showsFoot) emptyList() else typers
+    // What he sent makes room for a new draft, a message of his own, or someone typing now.
+    LaunchedEffect(sends.rested, hasNewAtFoot, typers.isEmpty()) { if (hasNewAtFoot || typers.isNotEmpty()) sends.endRest() }
+    DisposableEffect(sends) { onDispose { sends.endRest() } }
     /** What stands under the newest message. */
     val underRows by rememberUpdatedState((if (typing.isEmpty() && !model.isLaterMissing) 0 else 1) + (if (showsFoot) 1 else 0))
 
@@ -189,6 +187,8 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     LaunchedEffect(state.interactionSource) {
         state.interactionSource.interactions.collect { interaction ->
             if (interaction is DragInteraction.Start) {
+                // His finger wins over an arrow still reading.
+                jumpToNewest?.cancel()
                 draftReveal = draftReveal.noteUserScroll()
             }
         }
@@ -337,7 +337,15 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val nowInstant = remember(now) { now }
     val today = remember(now, clock.zone) { now.atZone(clock.zone).toLocalDate() }
     val captionedId = captionedMessageId(model.messages, sends)
-    val isFarUp by remember(state) { derivedStateOf { state.firstVisibleItemIndex >= 4 } }
+    // Item 0 is the foot: under what he sees are the rows before the first shown.
+    val heights = remember(activeTarget) { RowHeights() }
+    val isFarUp = rememberIsFarUp(state) {
+        heights.note(visibleItemsInfo.map { it.key to it.size })
+        visibleItemsInfo.firstOrNull()?.let { first ->
+            heights.below(first.index) { index -> shown.getOrNull(index - underRows)?.message?.id } +
+                viewportStartOffset + beforeContentPadding - first.offset
+        } ?: 0
+    }
     val isAtFootNow by remember(state) { derivedStateOf { state.isAtFoot } }
 
     Column(Modifier.padding(top = padding.calculateTopPadding())) {
@@ -430,7 +438,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                 }
             }
             val newCount = remember(isAtNewest, model.hasLater, rows, leftAt) {
-                if (isAtNewest || model.hasLater) 0 else rows.indexOfFirst { it.message.id == leftAt }.coerceAtLeast(0)
+                if (isAtNewest || model.hasLater) 0 else newCount(rows.map { it.message }, leftAt)
             }
             val pill = waitingPill(
                 newMessagesCount = newCount,
@@ -452,7 +460,6 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
             ) {
                 val shownPill = pill ?: lastPill ?: return@AnimatedVisibility
                 val onPillClick: () -> Unit = {
-                    haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
                     val reactionTarget = model.reactionOutOfSight?.message
                     if (shownPill is WaitingPill.Reaction && reactionTarget != null) {
                         model.noteSeenMessages(setOf(reactionTarget))
@@ -460,8 +467,11 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                     } else {
                         if (shownPill is WaitingPill.Draft) draftReveal = draftReveal.notePillJump()
                         isAtNewest = true
-                        scope.launch {
+                        jumpToNewest?.cancel()
+                        jumpToNewest = scope.launch {
                             try {
+                                // Not read, he still gets to the foot of what is held, where Try again is.
+                                if (model.hasLater) model.goToNewest()
                                 state.animateScrollToItem(0)
                             } finally {
                                 draftReveal = draftReveal.noteScrollIdle()
@@ -469,38 +479,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         }
                     }
                 }
-                val brand = Brand.current
-                val pillText = shownPill.label
-                if (pillText == null) {
-                    Box(
-                        Modifier
-                            .size(44.dp)
-                            .clip(CircleShape)
-                            .background(brand.card)
-                            .clickable(role = Role.Button, onClick = onPillClick)
-                            .semantics { contentDescription = "Scroll to bottom" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(18.dp), tint = brand.ink)
-                    }
-                } else {
-                    Row(
-                        Modifier
-                            .heightIn(min = 44.dp)
-                            .clip(CircleShape)
-                            .background(brand.card)
-                            .clickable(role = Role.Button, onClick = onPillClick)
-                            .padding(horizontal = 16.dp, vertical = 10.dp)
-                            .semantics { contentDescription = "$pillText. ${shownPill.hint}" },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        if (shownPill !is WaitingPill.Reaction) {
-                            Icon(painterResource(R.drawable.ic_arrow_down), contentDescription = null, Modifier.size(16.dp), tint = brand.ink)
-                        }
-                        BasicText(pillText, style = small(brand.ink))
-                    }
-                }
+                JumpPill(shownPill.label, shownPill.hint, hasArrow = shownPill !is WaitingPill.Reaction, onClick = onPillClick)
             }
         }
     }

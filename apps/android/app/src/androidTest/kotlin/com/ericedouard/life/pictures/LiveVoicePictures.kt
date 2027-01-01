@@ -10,9 +10,11 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mockwebserver3.MockResponse
 import okio.Buffer
@@ -23,8 +25,8 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
 /**
- * Live voice composer and Settings plugin pictures in light, dark, and large text:
- * rest, typed, live with his words, live with Life's words, muted, Plugins area, plugin page, and voice list.
+ * Live voice composer and Settings pictures in light, dark, and large text:
+ * rest, typed, live with his words, live with Life's words, muted, Plugins area, Live voice page, key, and voice list.
  */
 class LiveVoicePictures : Pictures() {
     private val silentAudio = object : LiveVoiceAudio {
@@ -206,41 +208,70 @@ class LiveVoicePictures : Pictures() {
     @Test fun pluginsArea() = at(
         "live-voice-plugins-area",
         "Settings Plugins area",
-        "Plugins list showing Gemini Live with its wave icon and accent, plus a plugin pending approval.",
+        "Plugins list showing one that is on, plus a plugin pending approval.",
         place = "plugins",
         Light,
         Dark,
         LargeText,
-        life = { withPluginSettings() },
+        life = { withPlugins() },
     ) {
-        see("Gemini Live")
+        see("Tide times")
         see("Waiting for approval")
     }
 
-    @Test fun pluginPage() = at(
-        "live-voice-plugin-page",
-        "Settings Gemini Live plugin page",
-        "Generic plugin page with accent hero wave, description, On switch, Language, Speed pills, Soft ticks, and Voice.",
-        place = "plugins/gemini-live",
+    @Test fun settingsPage() = at(
+        "live-voice-settings",
+        "Settings Live voice page",
+        "The wave, who he talks with, Voice, Language, Speed, Soft ticks, and the keys on his computer.",
+        place = "pendant/live-voice",
         Light,
         Dark,
         LargeText,
-        life = { withPluginSettings() },
+        life = { withVoices(on = "gemini", keys = setOf("gemini")) },
     ) {
-        see("Gemini Live")
-        see("Talk with Life out loud.")
-        see("Speed")
+        see("ChatGPT")
+        see("Aoede")
+        scrollTo("Soft ticks")
+        scrollTo("Google key")
+    }
+
+    @Test fun settingsWithoutKey() = at(
+        "live-voice-settings-none",
+        "Settings Live voice page before any key",
+        "What it is, and one row for each voice he can add a key for.",
+        place = "pendant/live-voice",
+        Light,
+        Dark,
+        LargeText,
+        life = { withVoices(on = null, keys = emptySet()) },
+    ) {
+        see("Add your OpenAI key")
+        see("Add your Google key")
+    }
+
+    @Test fun addKey() = at(
+        "live-voice-key",
+        "Settings adding a live voice key",
+        "Who bills and hears him, a hidden field for the key, Save, and where to get one.",
+        place = "pendant/live-voice",
+        Light,
+        Dark,
+        LargeText,
+        life = { withVoices(on = null, keys = emptySet()) },
+    ) {
+        tap("Add your OpenAI key")
+        see("Get a key from OpenAI")
     }
 
     @Test fun voiceList() = at(
         "live-voice-voice-list",
         "Settings voice list",
         "Voices that name no language, gender or pitch: no language button and no filters, play buttons for Aoede, Charon, and Puck, and a tick on Aoede.",
-        place = "plugins/gemini-live",
+        place = "pendant/live-voice",
         Light,
         Dark,
         LargeText,
-        life = { withPluginSettings() },
+        life = { withVoices(on = "gemini", keys = setOf("gemini")) },
     ) {
         scrollTo("Voice")
         tap("Voice")
@@ -289,43 +320,21 @@ class LiveVoicePictures : Pictures() {
         )
     }
 
-    private fun withPluginSettings(): MadeUpLife {
-        val baseSettings = MadeUpLife.fixture("read_settings") ?: """{"sections":[],"settings":[]}"""
-        val obj = Json.parseToJsonElement(baseSettings).jsonObject
-        val existingSettings = obj["settings"]?.jsonArray.orEmpty()
-        val extraSettings = Json.parseToJsonElement(PLUGIN_SETTINGS_JSON).jsonArray
+    private fun withPlugins(): MadeUpLife {
+        val settings = Json.parseToJsonElement(checkNotNull(MadeUpLife.fixture("read_settings"))).jsonObject
         val plugins = Json.parseToJsonElement(PLUGINS_JSON).jsonArray
-        val merged = JsonObject(
-            obj +
-                ("settings" to JsonArray(existingSettings + extraSettings)) +
-                ("plugins" to plugins),
-        ).toString()
-
         return MadeUpLife(
             says = mapOf(
                 "read_life_conversation" to MadeUpDay.thread,
-                "read_settings" to merged,
+                "read_settings" to JsonObject(settings + ("plugins" to plugins)).toString(),
             ),
-            liveVoice = { request ->
-                when (request.url.encodedPath) {
-                    "/live-voice" -> MockResponse.Builder()
-                        .code(200)
-                        .addHeader("content-type", "application/json")
-                        .body(INFO_JSON)
-                        .build()
-                    "/live-voice/voices" -> MockResponse.Builder()
-                        .code(200)
-                        .addHeader("content-type", "application/json")
-                        .body(VOICES_JSON)
-                        .build()
-                    else -> MockResponse(code = 204)
-                }
-            },
         )
     }
 
+    private fun withVoices(on: String?, keys: Set<String>) = lifeWithVoices(on, keys, VOICES_JSON)
+
     private companion object {
-        val INFO_JSON = """{"id":"gemini-live","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}"""
+        val INFO_JSON = """{"id":"gemini","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}"""
         val VOICES_JSON = """
             {
               "voices": [
@@ -338,9 +347,9 @@ class LiveVoicePictures : Pictures() {
         val PLUGINS_JSON = """
             [
               {
-                "id": "gemini-live",
-                "name": "Gemini Live",
-                "description": "Talk with Life out loud.",
+                "id": "tide-times",
+                "name": "Tide times",
+                "description": "High and low water near you.",
                 "appearance": {"symbol": "wave", "accent": "#8AB4F8"},
                 "isEnabled": true,
                 "isPendingApproval": false
@@ -355,60 +364,29 @@ class LiveVoicePictures : Pictures() {
               }
             ]
         """.trimIndent()
-        val PLUGIN_SETTINGS_JSON = """
-            [
-              {
-                "key": "plugin.gemini-live._enabled",
-                "label": "On",
-                "section": "plugins",
-                "control": {"kind": "switch"},
-                "value": true,
-                "default": false,
-                "isChanged": true
-              },
-              {
-                "key": "plugin.gemini-live.voice",
-                "label": "Voice",
-                "section": "plugins",
-                "control": {"kind": "voice"},
-                "value": "aoede",
-                "default": "aoede",
-                "isChanged": false
-              },
-              {
-                "key": "plugin.gemini-live.language",
-                "label": "Language",
-                "section": "plugins",
-                "control": {"kind": "text"},
-                "value": "Automatic",
-                "default": "Automatic",
-                "isChanged": false
-              },
-              {
-                "key": "plugin.gemini-live.speed",
-                "label": "Speed",
-                "section": "plugins",
-                "control": {"kind": "pills"},
-                "choices": [
-                  {"label": "Slower", "value": "Slower"},
-                  {"label": "Normal", "value": "Normal"},
-                  {"label": "Faster", "value": "Faster"},
-                  {"label": "Fastest", "value": "Fastest"}
-                ],
-                "value": "Normal",
-                "default": "Normal",
-                "isChanged": false
-              },
-              {
-                "key": "plugin.gemini-live.softTicks",
-                "label": "Soft ticks",
-                "section": "plugins",
-                "control": {"kind": "switch"},
-                "value": true,
-                "default": true,
-                "isChanged": false
-              }
-            ]
-        """.trimIndent()
     }
+}
+
+/** A made-up Life that offers both live voices: `on` is the one he talks with, `keys` whose keys his computer has. */
+internal fun lifeWithVoices(on: String?, keys: Set<String>, voices: String): MadeUpLife {
+    val settings = Json.parseToJsonElement(checkNotNull(MadeUpLife.fixture("read_settings"))).jsonObject
+    val providers = settings.getValue("liveVoice").jsonArray.map { row ->
+        val provider = row.jsonObject
+        val id = provider.getValue("id").jsonPrimitive.content
+        JsonObject(provider + mapOf("hasKey" to JsonPrimitive(id in keys), "isOn" to JsonPrimitive(id == on)))
+    }
+    return MadeUpLife(
+        says = mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_settings" to JsonObject(settings + ("liveVoice" to JsonArray(providers))).toString(),
+        ),
+        liveVoice = { request ->
+            fun json(body: String) = MockResponse.Builder().code(200).addHeader("content-type", "application/json").body(body).build()
+            when (request.url.encodedPath) {
+                "/live-voice" -> if (on == null) MockResponse(code = 204) else json("""{"id":"$on","name":"Gemini Live","appearance":{"symbol":"wave","accent":"#8AB4F8"}}""")
+                "/live-voice/voices" -> json(voices)
+                else -> MockResponse(code = 204)
+            }
+        },
+    )
 }

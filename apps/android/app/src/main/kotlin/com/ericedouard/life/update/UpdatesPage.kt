@@ -78,7 +78,9 @@ internal fun UpdatesPage(app: App) {
             Choices(app)
             updates.status?.takeIf { !updates.isUnderWay && !it.hasFailed && it.target != null }?.let { Notes(it) }
             Versions(updates, model.view?.hostComputer)
-            val switches = SettingsMap.updates.mapNotNull { model.view?.setting(it) }
+            val areChecksOff = model.view?.setting(SettingsMap.UPDATE_CHECKS)?.let { model.shown(it)?.isOn } == false
+            val switches = SettingsMap.updates.filterNot { it == SettingsMap.UPDATE_DOWNLOADS && areChecksOff }
+                .mapNotNull { model.view?.setting(it) }
             switches.forEach { SettingLine(app, model.view!!, it) }
         }
     }
@@ -232,7 +234,7 @@ private fun Choices(app: App) {
             if (!updates.isPhonesTurn && status?.isDeferred == false) choice("Later", Action.Later, isPrimary = false)
         }
         ComputerChoices.Check -> {
-            if (!updates.isLooking) {
+            if (!updates.isLooking && !updates.isSettling) {
                 Pill("Check for updates", primary = false, Modifier.inset.padding(vertical = 4.dp).fillMaxWidth()) {
                     app.viewModelScope.launch {
                         updates.check()
@@ -358,7 +360,7 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
                     "import" -> "Waiting, bringing in older messages…"
                     "voice" -> "Waiting, finishing a recording…"
                     "ownerStep", "recoveryKey" -> "Needs you on your computer"
-                    else -> "Waiting to restart…"
+                    else -> if (status.stage == "preparing") "Getting ready…" else "Waiting to restart…"
                 }
                 status?.phase == Phase.Installing -> "Restarting your computer…"
                 status?.phase == Phase.Checking -> "Checking your data…"
@@ -375,7 +377,7 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
         is HostUpdates.ThreadRowState.Ready -> {
             Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 BasicText("Life $target is ready", style = heading(brand.ink))
-                BasicText("Life restarts for a few minutes while your computer updates.", style = small(brand.muted))
+                BasicText("Life restarts while your computer updates.", style = small(brand.muted))
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                     if (state.canStart && status != null) {
                         Pill("Update", primary = true) {

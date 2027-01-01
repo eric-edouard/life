@@ -3,7 +3,7 @@ import LifeUI
 import SwiftUI
 
 /// Live voice bar drawn inside `ComposerGlass` above everything else in `AskField`:
-/// live words (his in `fg`, Life's in `ai`, idle `"Listening"` in `muted`, last lines kept in view),
+/// live words (his in `fg`, Life's in `ai`, `restingWords` in `muted` while there are none, last lines kept in view),
 /// 24 level bars that move only while someone speaks, the voice's own settings, mute, and end.
 struct LiveVoiceBar: View {
     private static let wordsMaxHeight: CGFloat = 98
@@ -12,10 +12,12 @@ struct LiveVoiceBar: View {
     let speaker: LiveVoiceSession.Speaker
     let speaking: LiveVoiceSession.Speaker
     let words: String
+    /// Said while there are no words (`LiveVoiceSession.restingWords`).
+    var restingWords = "Listening"
     let level: Float
     let isMuted: Bool
     var isOpen = true
-    /// Opens the page of the plugin he talks through.
+    /// Opens Settings, Live voice.
     var openSettings: (() -> Void)?
     let toggleMute: () -> Void
     let end: () -> Void
@@ -29,10 +31,7 @@ struct LiveVoiceBar: View {
 
     private var shownWords: String {
         let trimmed = words.trimmingCharacters(in: .whitespacesAndNewlines)
-        if trimmed.isEmpty {
-            return isMuted ? "Muted" : "Listening"
-        }
-        return trimmed
+        return trimmed.isEmpty ? restingWords : trimmed
     }
 
     private var wordsColor: Color {
@@ -188,6 +187,16 @@ private struct LiveVoiceLevelBars: View {
 }
 
 #if DEBUG
+    #Preview("Live voice bar, connecting") {
+        ComposerGlass {
+            LiveVoiceBar(
+                speaker: .idle, speaking: .idle, words: "", restingWords: "Connecting", level: 0, isMuted: false,
+                toggleMute: {}, end: {})
+        }
+        .padding()
+        .background(Palette.bg)
+    }
+
     #Preview("Live voice bar, listening") {
         ComposerGlass {
             LiveVoiceBar(speaker: .idle, speaking: .idle, words: "", level: 0, isMuted: false, toggleMute: {}, end: {})

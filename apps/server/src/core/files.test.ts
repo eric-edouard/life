@@ -756,3 +756,27 @@ describe("filtered-read-appended-weight", () => {
     }
   });
 });
+
+describe("writeWhole Windows busy rename", () => {
+  it("retries transient EPERM on rename before succeeding", () => {
+    const path = tempFile();
+    const realRename = fs.renameSync;
+    let calls = 0;
+    const renameSpy = spyOn(fs, "renameSync").mockImplementation((from, to) => {
+      calls += 1;
+      if (calls < 3 && to === path) {
+        const error: NodeJS.ErrnoException = new Error("busy");
+        error.code = "EPERM";
+        throw error;
+      }
+      return realRename(from, to);
+    });
+    try {
+      writeWhole(path, '{"ok":true}\n');
+      expect(calls).toBe(3);
+      expect(readFileSync(path, "utf8")).toBe('{"ok":true}\n');
+    } finally {
+      renameSpy.mockRestore();
+    }
+  });
+});

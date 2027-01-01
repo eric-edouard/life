@@ -129,16 +129,8 @@ private fun Control(app: App, setting: Setting, shown: JsonElement, onPick: ((Js
                 }
             }
             SettingControl.Kind.Page -> setting.control.editor?.let { Structured(model, setting, it, shown) } ?: Now(setting, shown)
-            SettingControl.Kind.Voice -> {
-                val pluginId = setting.key.removePrefix("plugin.").substringBefore('.').takeIf { setting.key.startsWith("plugin.") && it.isNotEmpty() }
-                if (pluginId != null) {
-                    SettingsRow(setting.label, null) {
-                        app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(pluginId, setting.key))))
-                    }
-                } else {
-                    Now(setting, shown)
-                }
-            }
+            // Heard and picked on its own page.
+            SettingControl.Kind.Voice -> SettingsRow(setting.label, null) { app.openSettings(SettingsMap.openingOf(setting)) }
             SettingControl.Kind.Pills, SettingControl.Kind.Unknown -> Now(setting, shown)
         }
     }

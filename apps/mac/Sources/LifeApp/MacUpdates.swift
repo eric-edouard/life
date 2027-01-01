@@ -19,7 +19,7 @@ import SwiftUI
     }
 
     lazy var standard: any SPUUserDriver = SPUStandardUserDriver(hostBundle: .main, delegate: self)
-    private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: nil)
+    private lazy var updater = SPUUpdater(hostBundle: .main, applicationBundle: .main, userDriver: self, delegate: self)
     weak var supervisor: Supervisor? {
         didSet {
             supervisor?.isUpdateActive = session.isActive
@@ -36,18 +36,31 @@ import SwiftUI
         super.init()
     }
     var automatic = false
+    /// His switch: the offered release is downloaded before he chooses to install it. Nil until his settings are read.
+    var downloadsAhead: Bool?
+    /// The release on offer, as its signed feed describes it. Nil when the feed says too little to check it here.
+    var offered: AheadDownload.Package?
+    lazy var ahead = AheadDownload(
+        folder: session.root.appending(path: "ahead", directoryHint: .isDirectory),
+        key: Bundle.main.object(forInfoDictionaryKey: "SUPublicEDKey") as? String ?? "")
     var heartbeat: Task<Void, Never>?
     var cancelDownload: (id: UUID, run: () -> Void)?
     var cancelWaiting: (id: UUID, run: () -> Void)?
     /// Ends the question open in Sparkle's own window, once: Sparkle's session stays open until it is answered.
     var cancelPrompt: (() -> Void)?
-    var pollDelay: @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(5)) }
+    var pollDelay: @MainActor () async throws -> Void = { try await Task.sleep(for: .seconds(1)) }
     var readActiveTransaction: @MainActor () -> LifeAppWire.Transaction? = { LifeAppWire.Transaction.active }
     var armAction: ((LifeAppWire.Transaction, UInt64) async throws -> Void)?
-    var canRelaunchCheck: (LifeAppWire.Transaction) async -> Bool = { tx in await MacUpdates.canRelaunch(tx) }
+    var relaunchRefusal: (LifeAppWire.Transaction) async -> String? = { tx in await MacUpdates.relaunchRefusal(tx) }
     var canDrainCheck: (@MainActor () -> Bool)?
     var drainAction: (@MainActor () async -> Bool)?
-    var clearLifeCheck: () async -> Bool = { await MacUpdates.clearLife() }
+    var clearLeftovers: () async -> LifeProcesses.Leftover? = { await MacUpdates.clearLife() }
+    /// How long Life waits before it tries once more to end what kept running.
+    var clearAgainAfterMs: Int64 = 30_000
+    /// The gateway that serves this Mac's workers now, or nil while one of them is missing.
+    lazy var servingGateway: @MainActor () -> Int32? = { [weak self] in self?.supervisor?.updateWorkers?.gateway }
+    /// A release came up while the last update was still being watched.
+    var checksOnceSettled = false
     var handOverAction: (@MainActor (LifeAppWire.Transaction) -> Bool)?
     var isInstalledBundleCheck: () -> Bool = { Bundle.main.bundleURL.path == Files.app.path }
     var drainedAttemptId: UUID?
@@ -60,6 +73,7 @@ import SwiftUI
 
     func disableAutomaticUpdates() {
         automatic = false
+        ahead.clear()
         session.disable()
         let cancel = cancelDownload
         cancelDownload = nil
@@ -88,9 +102,15 @@ import SwiftUI
         // A Mac that opened parked, or was a helper, becomes the host here without opening again.
         guard hostHeartbeat, helper == nil, isUpdaterRunning, heartbeat == nil else { return }
         heartbeat = Task { [weak self] in
-            while self != nil, !Task.isCancelled {
-                self?.tick()
-                do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            var beat = 0
+            while !Task.isCancelled {
+                do {
+                    guard let self else { return }
+                    // A full tick writes files. A request from the phone gets one at once.
+                    if beat.isMultiple(of: 5) || session.hasRequest { tick() }
+                }
+                beat += 1
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
             }
         }
     }

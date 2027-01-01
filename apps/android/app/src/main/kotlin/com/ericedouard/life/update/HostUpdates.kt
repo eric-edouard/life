@@ -362,10 +362,13 @@ class HostUpdates(
         }
     }
 
+    /** Updated and working, while the computer still watches it and could put the old version back. */
+    val isSettling: Boolean get() = status?.run { phase == Phase.Updated && !supports(Action.Check) } == true
+
     /** Often while something moves or the computer is back any moment, seldom while nothing does. */
     private val pace: Long
         get() = when {
-            isUnderWay || isPuttingOff -> SOON_MILLIS
+            isUnderWay || isPuttingOff || isSettling -> SOON_MILLIS
             silentFor != null -> if (silence == Silence.Endless) IDLE_MILLIS else SOON_MILLIS
             !hasAnswered -> SOON_MILLIS
             isAcceptedThere -> 15_000

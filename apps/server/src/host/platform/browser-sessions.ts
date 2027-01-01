@@ -2,21 +2,32 @@ import { randomBytes } from "node:crypto";
 import { setTimeout as delay } from "node:timers/promises";
 
 import type { BrowserContext, Page } from "@browserbasehq/stagehand";
+import { z } from "zod";
 
 import { clock, MIN, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
+import { isScreenOnPhone } from "../../core/settings";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
+import type { CardPart } from "./card-field";
+import { typeCard, typeTapped } from "./card-field";
+import { hostPlatform } from "./host-platform";
 
 // Life's isolated browser, kept open between an agent's `life browser` commands: a throwaway profile with no sign-in, one
 // per `start`, closed after `IDLE_MS` without a use. The agent is the one model here: it reads the page's accessibility
 // tree and names an element by its id. Chrome may give that id to another element once the page changed, so an act goes on
-// only while the same document still shows the element as the agent saw it.
+// only while the same document still shows the element as the agent saw it. A shopping browser can be handed to the owner,
+// who pays with his own hands on "See my computer": from then on no agent reads it or acts in it, since his card shows there.
 
 const IDLE_MS = 10 * MIN;
+/** How long he has a browser handed to him. */
+const HIS_MS = 30 * MIN;
+const HIS_CHECK_MS = 5 * SECOND;
+/** What the pipe says once Chrome is gone. */
+const BROWSER_GONE = "Chrome closed";
 const USE_LIMIT_MS = 60 * SECOND;
 const SETTLE_MS = 8 * SECOND;
 const POLL_MS = 250;
@@ -27,9 +38,14 @@ const ERROR_PAGE = "chrome-error:";
 const TIMED_OUT = /timed out/iu;
 
 /** What a session needs of the browser it keeps. */
-type KeptBrowser = Pick<IsolatedBrowserSession, "close" | "takeDialogs"> & {
+type KeptBrowser = Pick<
+  IsolatedBrowserSession,
+  "close" | "leaveDialogs" | "send" | "takeDialogs"
+> & {
   browser: { context: Pick<BrowserContext, "activePage" | "pages"> };
 };
+
+type Launch = (options: { hasWindow: boolean }) => Promise<KeptBrowser>;
 
 /** A page's tree and the document it is of (when it began, in Chrome's own fine clock). */
 interface PageTree {
@@ -41,6 +57,9 @@ interface OpenBrowser {
   browser: KeptBrowser;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
+  /** Handed to the owner: never an agent's again. */
+  isHis: boolean;
+  isShopping: boolean;
   /** What the agent last saw. */
   shown?: PageTree;
 }
@@ -58,12 +77,15 @@ export const closeBrowserSessions = async (): Promise<void> => {
   await Promise.all([...open.keys()].map(closeSession));
 };
 
-const idleTimerOf = (id: string): ReturnType<typeof setTimeout> => {
+const idleTimerOf = (
+  id: string,
+  ms = IDLE_MS
+): ReturnType<typeof setTimeout> => {
   const timer = setTimeout(() => {
     closeSession(id).catch((error: unknown) => {
       log("run.error", { ...errorOf(error), step: "browser-sessions.idle" });
     });
-  }, IDLE_MS);
+  }, ms);
   timer.unref();
   return timer;
 };
@@ -169,7 +191,10 @@ const viewOf = async (
 
 const act = async (
   { browser, shown }: OpenBrowser,
-  use: Exclude<BrowserUse, { kind: "close" | "look" | "screenshot" | "start" }>
+  use: Exclude<
+    BrowserUse,
+    { kind: "close" | "hand" | "look" | "screenshot" | "start" }
+  >
 ): Promise<void> => {
   const page = await frontPageOf(browser);
   if (use.kind === "goto") {
@@ -205,11 +230,171 @@ const act = async (
   }
 };
 
+const Targets = z.object({
+  targetInfos: z.array(z.object({ targetId: z.string(), type: z.string() })),
+});
+const Window = z.object({
+  bounds: z.object({
+    height: z.number(),
+    left: z.number(),
+    top: z.number(),
+    width: z.number(),
+  }),
+  windowId: z.number(),
+});
+const Display = z.object({
+  availLeft: z.number(),
+  availTop: z.number(),
+  height: z.number(),
+  width: z.number(),
+});
+/** The menu bar's most: a display whose free space starts lower is not the main one. */
+const MENU_BAR_MAX = 100;
+
+const pageIdsOf = async (browser: KeptBrowser): Promise<string[]> =>
+  Targets.parse(await browser.send("Target.getTargets", {}))
+    .targetInfos.filter((t) => t.type === "page")
+    .map((t) => t.targetId);
+
+/** Whether he closed its last window or quit it. One slow to answer may be at its payment: that is no close. */
+const isClosedByHim = async (browser: KeptBrowser): Promise<boolean> => {
+  try {
+    return (await pageIdsOf(browser)).length === 0;
+  } catch (error) {
+    return error instanceof Error && error.message.includes(BROWSER_GONE);
+  }
+};
+
+/** Closes a browser of his as soon as he is done with it: its profile holds what he typed. */
+const watchHis = async (id: string, session: OpenBrowser): Promise<void> => {
+  while (open.get(id) === session) {
+    if (await isClosedByHim(session.browser)) {
+      await closeSession(id);
+      return;
+    }
+    await delay(HIS_CHECK_MS, undefined, { ref: false });
+  }
+};
+
+/** Brings the browser in front on the owner's computer and says where it stands on the screen, for the card's `computerFocus`. */
+const handToOwner = async (
+  id: string,
+  session: OpenBrowser
+): Promise<{ text: string }> => {
+  if (!session.isShopping) {
+    throw notDone(
+      "only a browser started with --shop can be handed over: it has a window."
+    );
+  }
+  if (!isScreenOnPhone()) {
+    throw notDone(
+      "his computer's screen on his phone is off, so he couldn't pay from it: ask him to turn it on in Settings → Computer. The browser is still yours."
+    );
+  }
+  const { send } = session.browser;
+  const page = await frontPageOf(session.browser);
+  const { pageId: targetId } = page;
+  if (!(await pageIdsOf(session.browser)).includes(targetId)) {
+    throw notDone("Life can't tell which tab is in front: look again.");
+  }
+  const screen = Display.parse(
+    await page.evaluate(
+      "(({ availLeft, availTop, height, width }) => ({ availLeft, availTop, height, width }))(screen)"
+    )
+  );
+  const { windowId } = Window.parse(
+    await send("Browser.getWindowForTarget", { targetId })
+  );
+  // First his, then shown: whatever fails from here, no agent reads what he types and Life answers no dialog of his.
+  session.isHis = true;
+  session.browser.leaveDialogs();
+  watchHis(id, session).catch((error: unknown) => {
+    log("run.error", { ...errorOf(error), step: "browser-sessions.his" });
+  });
+  try {
+    await send("Browser.setWindowBounds", {
+      bounds: { windowState: "normal" },
+      windowId,
+    });
+    await send("Target.activateTarget", { targetId });
+    const { bounds } = Window.parse(
+      await send("Browser.getWindowForTarget", { targetId })
+    );
+    const { height, left, top, width } = bounds;
+    // The phone shows the front window's display. Its origin is known for the main one alone, so elsewhere no focus is given.
+    const isOnMain =
+      screen.availLeft === 0 &&
+      screen.availTop >= 0 &&
+      screen.availTop < MENU_BAR_MAX &&
+      left >= 0 &&
+      top >= 0 &&
+      left + width < screen.width &&
+      top + height < screen.height;
+    return {
+      text: [
+        "The owner has this browser now, for 30 minutes. You can only close it.",
+        ...(isOnMain
+          ? [
+              `computerFocus: ${JSON.stringify({
+                height: height / screen.height,
+                width: width / screen.width,
+                x: left / screen.width,
+                y: top / screen.height,
+              })}`,
+            ]
+          : []),
+      ].join("\n"),
+    };
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "browser-sessions.hand" });
+    throw notDone(
+      "the hand-over failed halfway, and the page may be in front of the owner: ask whether it is there and whether they paid, before you close this browser or start the purchase again."
+    );
+  }
+};
+
+/** Whether a browser of Life's is in his hands now, so his phone offers to fill his card there. */
+export const isBrowserHis = (): boolean =>
+  [...open.values()].some(({ isHis }) => isHis);
+
+/**
+ * Types his card into a browser handed to him, never one an agent still has: into the fields the page names for it, or,
+ * `isTapped`, its one part into the field he tapped. Which parts the page then holds. It stops once `mayGoOn` says no.
+ */
+export const fillCard = async (
+  parts: CardPart[],
+  isTapped: boolean,
+  mayGoOn: () => boolean
+): Promise<CardPart["part"][]> => {
+  const type = isTapped ? typeTapped : typeCard;
+  const failures: unknown[] = [];
+  for (const { browser, isHis } of open.values()) {
+    if (isHis) {
+      try {
+        const filled = await type(browser.send, parts, mayGoOn);
+        if (filled.length > 0) {
+          return filled;
+        }
+      } catch (error) {
+        // One he just closed: the other may be the shop's.
+        failures.push(error);
+      }
+    }
+  }
+  if (failures.length > 0) {
+    throw failures[0];
+  }
+  return [];
+};
+
 const runUse = async (
   id: string,
   session: OpenBrowser,
   use: Exclude<BrowserUse, { kind: "close" | "start" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
+  if (use.kind === "hand") {
+    return await handToOwner(id, session);
+  }
   if (use.kind === "screenshot") {
     const image = await (await frontPageOf(session.browser)).screenshot();
     return { image: Buffer.from(image).toString("base64") };
@@ -245,19 +430,25 @@ const withinLimit = async <T>(
 
 /** A new browser on `url`, all of it within the limit: one that comes too late is closed, since no one knows its id. */
 const startSession = async (
-  url: string,
-  launch: () => Promise<KeptBrowser>,
+  { isShopping, url }: Extract<BrowserUse, { kind: "start" }>,
+  launch: Launch,
   limitMs?: number
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   const id = `web_${randomBytes(8).toString("hex")}`;
   let isLate = false;
   const start = async () => {
-    const browser = await launch();
+    const browser = await launch({ hasWindow: isShopping === true });
     if (isLate) {
       await browser.close();
       throw notDone("the browser came too late.");
     }
-    open.set(id, { browser, idle: idleTimerOf(id), isBusy: false });
+    open.set(id, {
+      browser,
+      idle: idleTimerOf(id),
+      isBusy: false,
+      isHis: false,
+      isShopping: isShopping === true,
+    });
     try {
       return await runBrowserUse({ id, kind: "goto", url });
     } catch (error) {
@@ -278,11 +469,16 @@ const startSession = async (
 /** One use of an agent's open browser (`life browser start`, `click`, …), one at a time per session. */
 export const runBrowserUse = async (
   use: BrowserUse,
-  launch: () => Promise<KeptBrowser> = launchIsolatedBrowser,
+  launch: Launch = launchIsolatedBrowser,
   startLimitMs?: number
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "start") {
-    return await startSession(use.url, launch, startLimitMs);
+    if (use.isShopping === true && !hostPlatform.handsBrowserToOwner) {
+      throw notDone(
+        "a browser can't be handed to the owner on this computer yet."
+      );
+    }
+    return await startSession(use, launch, startLimitMs);
   }
   const session = open.get(use.id);
   if (use.kind === "close") {
@@ -292,6 +488,11 @@ export const runBrowserUse = async (
   if (session === undefined) {
     throw notDone(
       "this browser is closed (10 minutes without a use, or Life restarted): start again."
+    );
+  }
+  if (session.isHis) {
+    throw notDone(
+      "the owner has this browser: his answer on your card says how it ended."
     );
   }
   if (session.isBusy) {
@@ -313,7 +514,10 @@ export const runBrowserUse = async (
   } finally {
     session.isBusy = false;
     if (open.has(use.id)) {
-      session.idle = idleTimerOf(use.id);
+      session.idle = idleTimerOf(
+        use.id,
+        use.kind === "hand" ? HIS_MS : IDLE_MS
+      );
     }
   }
 };

@@ -336,6 +336,7 @@ const ENUMS: Record<string, readonly string[]> = {
     stepper: true,
     switch: true,
     text: true,
+    voice: true,
   }),
   "Sticker.Format": StickerFormat.options,
   "ThreadWireEntry.About.Kind": REPLY_ABOUT_KINDS,

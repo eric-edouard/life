@@ -65,10 +65,10 @@ private let screen = MainSessionScreen(tab: "thread")
     let thread = try threadWithAQuestion(life)
     let (asked, later) = (thread.entries[0], thread.entries[1])
     #expect(states(thread) == [.open] && thread.questions(in: later).isEmpty)
-    #expect(thread.answerQuestion(0, in: asked, with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Friday", screen: screen))
     // The second tap of a double tap asks nothing.
     #expect(states(thread) == [.answered("Friday")])
-    #expect(!thread.answerQuestion(0, in: asked, with: "Saturday", screen: screen))
+    #expect(!thread.answerOpenQuestion(0, in: asked, with: "Saturday", screen: screen))
     try await until { thread.entries.first { $0.words == "Friday" }?.phase == .answered }
     let sent = try #require(life.askedRequests.withLock { $0.last })
     #expect(life.askedRequests.withLock { $0.count } == 1 && sent.words == "Friday")
@@ -113,7 +113,7 @@ private let screen = MainSessionScreen(tab: "thread")
     let asked = thread.entries[0]
     #expect(thread.questions(in: asked).first?.question.answers.map(\.answer) == ["Small", "Large"])
     // Answering one question sends immediately even though two questions remain open.
-    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Small", screen: screen))
     #expect(thread.isWorking)
     #expect(thread.offeredPromptSuggestion == nil)
     #expect(states(thread) == [.answered("Small"), .open, .open])
@@ -126,7 +126,7 @@ private let screen = MainSessionScreen(tab: "thread")
     try await until { life.askedRequests.withLock { $0.count } == 1 }
 
     // Answering a second question while the first is still running sends immediately and adds no duplicate bubble.
-    #expect(thread.answerQuestion(1, in: asked, with: "Friday\nafter lunch", screen: screen))
+    #expect(thread.answerOpenQuestion(1, in: asked, with: "Friday\nafter lunch", screen: screen))
     #expect(states(thread) == [.answered("Small"), .answered("Friday after lunch"), .open])
     let dayReply = try #require(thread.entries.last)
     #expect(dayReply.words == "Day: Friday after lunch")
@@ -149,11 +149,11 @@ private let screen = MainSessionScreen(tab: "thread")
     let life = FakeLife()
     let thread = try threadWithAQuestion(life, asks: severalAsked)
     let asked = thread.entries[0]
-    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen, input: .dictated))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Small", screen: screen, input: .dictated))
     try await until { life.askedRequests.withLock { $0.count } == 1 }
     #expect(life.askedRequests.withLock { $0.last?.input } == .dictated)
     thread.reopenQuestion(0, in: asked)
-    #expect(thread.answerQuestion(0, in: asked, with: "Large", screen: screen, input: .typed))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Large", screen: screen, input: .typed))
     try await until { life.askedRequests.withLock { $0.count } == 2 }
     #expect(life.askedRequests.withLock { $0.last?.input } == .typed)
 }
@@ -164,19 +164,19 @@ private let screen = MainSessionScreen(tab: "thread")
     let thread = LifeThread(api: life)
     thread.adopt([try record(4, words: "Move", answer: severalAsked)])
     thread.setOpenQuestions([4])
-    #expect(thread.answerQuestion(0, in: thread.entries[0], with: "Small", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: thread.entries[0], with: "Small", screen: screen))
     try await until { thread.entries.last?.phase == .waiting }
     #expect(thread.questions(in: thread.entries[0])[0].delivery == .waiting)
     #expect(thread.offeredPromptSuggestion == nil)
 
     // A failed reply reports `.failed` instead of `.settled`, and reopening + picking the same option resends it.
     life.asked = { _ in #"{"kind":"error","entry":6,"what":"Couldn't answer"}"# }
-    #expect(thread.answerQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
     try await until { thread.entries.last?.phase == .failed }
     #expect(thread.questions(in: thread.entries[0])[1].delivery == .failed)
     life.asked = { _ in #"{"kind":"reply","entry":7,"text":"Booked.","refs":[],"acts":[]}"# }
     thread.reopenQuestion(1, in: thread.entries[0])
-    #expect(thread.answerQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(1, in: thread.entries[0], with: "Friday", screen: screen))
     try await until { thread.entries.last?.phase == .answered }
     #expect(thread.questions(in: thread.entries[0])[1].delivery == .settled)
 }
@@ -200,12 +200,12 @@ private let screen = MainSessionScreen(tab: "thread")
     thread.setOpenQuestions([4])
     let asked = thread.entries[0]
 
-    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Small", screen: screen))
     try await until { thread.entries.last?.entry == 5 }
     let first = try #require(thread.entries.first { $0.entry == 5 })
 
     // Second answer steers into entry 5: its own reply finishes empty, but delivery stays `.working(first.id)`.
-    #expect(thread.answerQuestion(1, in: asked, with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(1, in: asked, with: "Friday", screen: screen))
     try await until { thread.entries.contains { $0.entry == 6 && $0.phase == .answered && $0.replyEntry == 5 } }
     #expect(thread.questions(in: asked)[0].delivery == .working(first.id))
     #expect(thread.questions(in: asked)[1].delivery == .working(first.id))
@@ -221,14 +221,14 @@ private let screen = MainSessionScreen(tab: "thread")
     let life = FakeLife()
     let thread = try threadWithAQuestion(life)
     let asked = thread.entries[0]
-    #expect(thread.answerQuestion(0, in: asked, with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Friday", screen: screen))
     thread.reopenQuestion(0, in: asked)
     #expect(states(thread) == [.open] && thread.questions(in: asked).first?.picked == "Friday")
     // Opened and left as it was: closing reopened questions sends nothing more.
     thread.closeReopenedQuestions()
     #expect(states(thread) == [.answered("Friday")] && thread.entries.count == 3)
     thread.reopenQuestion(0, in: asked)
-    #expect(thread.answerQuestion(0, in: asked, with: "Saturday", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Saturday", screen: screen))
     #expect(states(thread) == [.answered("Saturday")])
     try await until { life.askedKeys.withLock { $0.count } == 2 }
     #expect(
@@ -241,9 +241,9 @@ private let screen = MainSessionScreen(tab: "thread")
     let life = FakeLife()
     let thread = try threadWithAQuestion(life)
     let asked = thread.entries[0]
-    #expect(thread.answerQuestion(0, in: asked, with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Friday", screen: screen))
     thread.reopenQuestion(0, in: asked)
-    #expect(thread.answerQuestion(0, in: asked, with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Friday", screen: screen))
     #expect(states(thread) == [.answered("Friday")] && thread.entries.count == 3)
     thread.closeReopenedQuestions()
     #expect(thread.entries.count == 3)
@@ -259,7 +259,7 @@ private let screen = MainSessionScreen(tab: "thread")
             ? #"{"kind":"error","what":"Not done: this key asked other words."}"#
             : #"{"kind":"reply","entry":9,"text":"Moved.","refs":[],"acts":[]}"#
     }
-    #expect(thread.answerQuestion(0, in: thread.entries[0], with: "Saturday", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: thread.entries[0], with: "Saturday", screen: screen))
     for tries in 1...2 {
         try await until {
             life.askedKeys.withLock { $0.count } == tries
@@ -275,9 +275,9 @@ private let screen = MainSessionScreen(tab: "thread")
     let thread = try threadWithAQuestion(FakeLife(), asks: severalAsked)
     let asked = thread.entries[0]
     thread.replyTarget = .init(entry: asked, quote: "Which day?", question: 1)
-    #expect(thread.answerQuestion(0, in: asked, with: "Small", screen: screen))
+    #expect(thread.answerOpenQuestion(0, in: asked, with: "Small", screen: screen))
     #expect(thread.replyTarget != nil)
-    #expect(thread.answerQuestion(1, in: asked, with: "Friday", screen: screen))
+    #expect(thread.answerOpenQuestion(1, in: asked, with: "Friday", screen: screen))
     #expect(thread.replyTarget == nil)
 }
 
@@ -350,7 +350,7 @@ private let questionKey = "00000000-0000-4000-8000-000000000004"
     let thread = try threadWithAQuestion(life)
     // Life took the tap, then its turn failed.
     life.asked = { _ in #"{"kind":"error","entry":6,"what":"Couldn't answer"}"# }
-    thread.answerQuestion(0, in: thread.entries[0], with: "Friday", screen: screen)
+    thread.answerOpenQuestion(0, in: thread.entries[0], with: "Friday", screen: screen)
     try await until { thread.entries.first { $0.words == "Friday" }?.phase == .failed }
     let failed = try #require(thread.entries.first { $0.words == "Friday" })
     thread.askAgain(failed.id, screen: screen)
@@ -387,7 +387,7 @@ private let questionKey = "00000000-0000-4000-8000-000000000004"
     let life = FakeLife()
     let thread = try threadWithAQuestion(life)
     life.asked = { _ in #"{"kind":"error","entry":6,"what":"Interrupted","code":"interrupted"}"# }
-    thread.answerQuestion(0, in: thread.entries[0], with: "Friday", screen: screen)
+    thread.answerOpenQuestion(0, in: thread.entries[0], with: "Friday", screen: screen)
     try await until { thread.entries.first { $0.words == "Friday" }?.isInterrupted == true }
     let cut = try #require(thread.entries.first { $0.words == "Friday" })
     thread.continueAsk(cut.id, screen: screen)
@@ -402,7 +402,7 @@ private let questionKey = "00000000-0000-4000-8000-000000000004"
     let life = FakeLife()
     let thread = try threadWithAQuestion(life)
     life.asked = { _ in throw MCPError.offline }
-    thread.answerQuestion(0, in: thread.entries[0], with: "Saturday", screen: screen)
+    thread.answerOpenQuestion(0, in: thread.entries[0], with: "Saturday", screen: screen)
     try await until { thread.entries.first { $0.words == "Saturday" }?.phase == .waiting }
     // Out of reach, Life never replied: the key stays the question's.
     thread.adopt([try record(6, words: "Friday", answer: "Booked.", askKey: questionKey)])

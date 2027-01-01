@@ -46,6 +46,12 @@ public enum LifeProcesses {
             || executable == app.path + "/Contents/Helpers/llama/llama-server"
     }
 
+    /// `life events wait`, which an agent leaves running until the owner answers: it only reads, and whoever started it
+    /// asks again.
+    static func isEventWait(executable: String, arguments: [String], app: URL = Files.app) -> Bool {
+        executable == app.path + "/Contents/Helpers/life" && arguments.dropFirst().prefix(2) == ["events", "wait"]
+    }
+
     public static func path(_ pid: Int32) -> String? {
         var bytes = [UInt8](repeating: 0, count: 4096)
         let n = proc_pidpath(pid, &bytes, UInt32(bytes.count))
@@ -144,19 +150,124 @@ public enum LifeProcesses {
         return false
     }
 
-    /// Life's helpers have stopped: unloads its jobs, then waits for the rest. False when something of the old version
-    /// keeps running, which could still write in its own format once the new one has converted the data. Only the
-    /// leftovers of `isLentTool` are asked to end: they run until the next restart, and would fail every update.
-    public static func clear() -> Bool {
-        guard stopJobs() else { return false }
+    /// Every job of Life that launchd has loaded, those that run outside Life.app too.
+    public static func loadedJobs() -> [String] {
+        launchAgents(prefix: jobPrefix).map { $0.deletingPathExtension().lastPathComponent }
+            .filter { launchctl("print", "gui/\(getuid())/" + $0) == 0 }
+    }
+
+    /// Stops the jobs so that no restart starts them, then whatever still runs from Life.app. True once nothing is left.
+    public static func pause(_ jobs: [String]) -> Bool {
+        let domain = "gui/\(getuid())/"
+        for job in jobs {
+            _ = launchctl("disable", domain + job)
+            _ = launchctl("bootout", domain + job)
+        }
+        for _ in 0..<150 {
+            if jobs.allSatisfy({ launchctl("print", domain + $0) != 0 }) { return clear() == nil }
+            Thread.sleep(forTimeInterval: 0.2)
+        }
+        return false
+    }
+
+    public static func resume(_ jobs: [String]) {
+        let domain = "gui/\(getuid())"
+        for job in jobs {
+            _ = launchctl("enable", domain + "/" + job)
+            _ = launchctl("bootstrap", domain, agents.appending(path: job + ".plist").path)
+        }
+    }
+
+    /// Whether an update could still move Life's files or bring an older app back.
+    public static func isUpdating() -> Bool {
+        let isUnsettled = access(Transaction.file.path, F_OK) == 0 && Transaction.active?.phase.terminal != true
+        return isUnsettled || isInstalling || !launchAgents(prefix: "app.life.mac.recovery.").isEmpty
+    }
+
+    /// Whether a program of this user has something under `folder` open, a terminal standing in it too. When `lsof` can't
+    /// say, it counts as yes.
+    public static func isInUse(_ folder: URL) -> Bool {
+        let process = Process()
+        process.executableURL = URL(filePath: "/usr/sbin/lsof")
+        process.arguments = ["-n", "-P", "-w", "-u", "\(getuid())", "-F", "pn"]
+        let out = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        do { try process.run() } catch {
+            HelperRead.log(error)
+            return true
+        }
+        let bytes = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return isInUse(folder, lsof: bytes, by: getpid())
+    }
+
+    /// `lsof -F pn`: a line `p<process>`, then a line `n<file>` for each it has open.
+    static func isInUse(_ folder: URL, lsof: Data, by own: Int32) -> Bool {
+        var process: Int32?
+        for line in lsof.split(separator: UInt8(ascii: "\n")) {
+            let value = String(bytes: line.dropFirst(), encoding: .utf8) ?? ""
+            if line.first == UInt8(ascii: "p") { process = Int32(value) }
+            let isUnder = value == folder.path || value.hasPrefix(folder.path + "/")
+            if line.first == UInt8(ascii: "n"), isUnder, process != own { return true }
+        }
+        return process == nil
+    }
+
+    /// What of the old version would not end, by the reason the phone is told.
+    public enum Leftover: String, Sendable {
+        case job = "job_stuck"
+        case command = "still_running"
+    }
+
+    /// Life's helpers have stopped: unloads its jobs, then waits for the rest. What still runs when it gives up could
+    /// write in its own format once the new version has converted the data. The leftovers of `isLentTool` and every
+    /// `isEventWait` are asked to end at once, as they outlast any wait. Anything else has 20 seconds to finish, then is
+    /// asked too, never killed. An import, the nightly and a conversation were ruled out before Life stopped.
+    public static func clear() -> Leftover? {
+        guard stopJobs() else { return .job }
         for process in readable()
         where isLentTool(executable: process.executable) || isEmbeddedClient(executable: process.executable) {
             kill(process.pid, SIGTERM)
         }
-        for _ in 0..<100 {
-            if running().isEmpty { return true }
+        for turn in 0..<150 {
+            let left = running()
+            if left.isEmpty { return nil }
+            for pid in left
+            where turn == 100 || isEventWait(executable: path(pid) ?? "", arguments: arguments(pid)) {
+                kill(pid, SIGTERM)
+            }
             Thread.sleep(forTimeInterval: 0.2)
         }
-        return false
+        return .command
+    }
+
+    /// Runs a command with optional stdin, killed after `timeout` seconds so a hung tool cannot hold Life's start.
+    public static func run(
+        _ executable: URL, arguments: [String], input: String?, timeout: TimeInterval = 30
+    ) -> (code: Int32, out: Data) {
+        let process = Process()
+        process.executableURL = executable
+        process.arguments = arguments
+        let out = Pipe()
+        let stdin = Pipe()
+        process.standardOutput = out
+        process.standardError = FileHandle.nullDevice
+        process.standardInput = stdin
+        do { try process.run() } catch {
+            HelperRead.log(error)
+            return (-1, Data())
+        }
+        let limit = DispatchWorkItem { kill(process.processIdentifier, SIGKILL) }
+        DispatchQueue.global().asyncAfter(deadline: .now() + timeout, execute: limit)
+        defer { limit.cancel() }
+        _ = fcntl(stdin.fileHandleForWriting.fileDescriptor, F_SETNOSIGPIPE, 1)
+        do {
+            if let input { try stdin.fileHandleForWriting.write(contentsOf: Data(input.utf8)) }
+            try stdin.fileHandleForWriting.close()
+        } catch { HelperRead.log(error) }
+        let bytes = out.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        return (process.terminationStatus, bytes)
     }
 }

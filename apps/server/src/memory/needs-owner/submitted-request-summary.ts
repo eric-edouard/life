@@ -29,6 +29,7 @@ import {
   isRevisingOf,
   openNotSentOf,
   readAll,
+  sendAtAheadOf,
 } from "../owner-requests/submitted-request-state";
 import type { MatterId } from "./owner-request-context";
 import {
@@ -93,8 +94,11 @@ export const submittedRequestOf = (
   ...(d.reviewFiles !== undefined && d.reviewFiles.length > 0
     ? { reviewFiles: shownReviewFilesOf(d.reviewFiles) }
     : {}),
+  ...(d.sound === undefined ? {} : { sound: d.sound }),
   revised: revisedWordsOf(d),
   revision: revisionShownOf(d),
+  scheduledFor: d.schedule?.sendAt,
+  sendAt: sendAtAheadOf(d, clock()),
   visual: d.visual ?? readCachedAskVisual(d),
 });
 
@@ -165,6 +169,7 @@ export const agentQuestionVersionOf = (
       group: "agent question",
       options: d.options.map((o) => ({ ...o, takes: o.takes ?? null })),
       ref: d.id,
+      ...(d.sendAt === undefined ? {} : { sendAt: d.sendAt }),
       subject: d.subject ?? null,
     },
     {

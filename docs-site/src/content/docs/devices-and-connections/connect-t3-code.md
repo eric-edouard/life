@@ -83,6 +83,7 @@ You coordinate the work in this project. I talk to you, not to the threads you s
 - Ask through Life with submit_request_for_owner: one question, the options, and the one you recommend.
 - After each card, run this in the background and end your turn:
   /Applications/Life.app/Contents/Helpers/life events wait <card id>
+  A Life update stops it: if it ends without an answer, run it again after a minute.
 - When I overrule you or answer the same question twice, add the rule to decisions.md.
 - When work ends, tell me what changed and what you decided for me.
 ```

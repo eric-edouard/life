@@ -500,7 +500,7 @@ fun AskField(
             return
         }
         val target = thread.answeringQuestion.takeIf { isThreads && attached.isEmpty() }
-        if (target != null && thread.answerQuestion(target.question, target.entry, draft.text.toString())) {
+        if (target != null && thread.answerOpenQuestion(target.question, target.entry, draft.text.toString())) {
             thread.answeringQuestion = null
             app.sent(draft)
             sent()
@@ -591,9 +591,7 @@ fun AskField(
                     state = liveVoiceState,
                     onToggleMute = liveVoice::toggleMute,
                     onEnd = { liveVoice.end() },
-                    onOpenSettings = {
-                        liveVoiceState.info?.let { app.openSettings(SettingsOpening(listOf(SettingsPath.Plugin(it.id)))) }
-                    },
+                    onOpenSettings = { app.openSettings(SettingsOpening(listOf(SettingsPath.LiveVoice))) },
                 )
             }
             if (activeEdit != null) {

@@ -584,6 +584,7 @@ const signInOnSite = async ({
       origin,
       send: b.send,
       session: b.session,
+      watchRedirect: b.watchRedirect,
     };
     return {
       ...result,

@@ -334,3 +334,38 @@ test("a transcriber with no biller does not compile (`bun check` types this file
   const missing: typeof JOB_BILLERS = { mai, scribe, speech };
   expect(Object.keys(missing)).toHaveLength(3);
 });
+
+test("a live voice conversation is one call, each model's tokens at its own price, cached ones at theirs; a model without a price is no total", () => {
+  const usage = {
+    audioIn: 1_000_000,
+    audioOut: 500_000,
+    cachedAudioIn: 400_000,
+    cachedTextIn: 0,
+    model: "openai:gpt-realtime-2.1",
+    textIn: 100_000,
+    textOut: 0,
+  };
+  const line = (...models: object[]) =>
+    spendsOfLine(
+      { at: "2026-12-31T10:00:00Z", kind: "live-voice.spent", usage: models },
+      "daytime"
+    );
+  // 0.6M new sound at $32, 0.4M cached at $0.40, 0.5M spoken at $64, 0.1M text at $4.
+  expect(line(usage)).toMatchObject([
+    {
+      calls: 1,
+      hasCompleteCostData: true,
+      kind: "voice",
+      provider: "openai",
+      tokens: { cached: 400_000, input: 1_100_000, output: 500_000 },
+    },
+  ]);
+  expect(line(usage)[0]?.usd).toBeCloseTo(51.76, 6);
+  expect(line(usage, { ...usage, model: "openai:unpriced" })).toMatchObject([
+    { calls: 1, hasCompleteCostData: true },
+    { calls: 0, hasCompleteCostData: false },
+  ]);
+  expect(
+    spendsOfLine({ at: AT, kind: "live-voice.spent", usage: "cut" }, "daytime")
+  ).toEqual([]);
+});

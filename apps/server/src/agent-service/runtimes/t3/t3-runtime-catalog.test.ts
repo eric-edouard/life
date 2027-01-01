@@ -325,7 +325,7 @@ test.each(["Windows", "macOS"])(
     expect(words).toContain("Check what is there; never assume it is");
     // Life's skills are files an agent can open, on every provider.
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
-    expect(skills).toHaveLength(4);
+    expect(skills).toHaveLength(5);
     expect(words).toContain("project-work");
     expect(words).toContain("desktop-use");
     expect(skills.filter((file) => !existsSync(file ?? ""))).toEqual([]);
@@ -350,9 +350,9 @@ test.each(["Windows", "macOS"])(
 test("a full turn is told the computer is its to use and a closed app is its to open; a read-only turn never is", () => {
   const full = instructionsOf({ power: "full" }, [], "macOS", true);
   // The same day: a made picture went to a provider's page, for want of a way into the thread.
-  expect(full).toContain("`keep_picture`");
+  expect(full).toContain("`keep_file`");
   expect(instructionsOf({ power: "full" }, [], "macOS", false)).not.toContain(
-    "`keep_picture`"
+    "`keep_file`"
   );
   expect(full).toContain("Open the app or the right profile yourself");
   expect(full).toContain("This is about effort, never permission.");

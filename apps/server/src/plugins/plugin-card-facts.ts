@@ -3,7 +3,7 @@ import type { PluginCard, PluginFact } from "../wire/plugin-card";
 import type { PluginCapability } from "./contract";
 import type { InstalledPluginInfo } from "./plugin-state";
 
-/** The row of each capability; `chat` and `live_voice` receive his words, the others add to Life. */
+/** The row of each capability; `chat` receives his words, the others add to Life. */
 const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
   actions: [
     {
@@ -26,18 +26,6 @@ const CAPABILITY_FACTS: Record<PluginCapability, readonly PluginFact[]> = {
       detail: "Such as a new message or the end of your day",
       icon: "memory",
       title: "Is told when things happen",
-    },
-  ],
-  live_voice: [
-    {
-      detail: "Only while you talk with it",
-      icon: "microphone",
-      title: "Hears you",
-    },
-    {
-      detail: "Recent messages, and names close to one you say",
-      icon: "chat",
-      title: "Sees your Life chat",
     },
   ],
   payments: [{ icon: "money", title: "Shows Life your payments" }],

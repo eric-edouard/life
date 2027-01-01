@@ -6,14 +6,21 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import { constants, existsSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  existsSync,
+  lstatSync,
+  openSync,
+  readSync,
+} from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
+import { cmdBehindOtherWork } from "@life/server/src/core/cpu-priority";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
-import { behindOtherWork } from "@life/server/src/core/platform";
 import {
   interpretResticBackup,
   isLocalRepository,
@@ -68,15 +75,41 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
   }
 };
 
-/** Read-only check for local park marker or active-host lease owned by another host (keeps voice-server free of core/paths). */
+const HOST_ID_RE = /^[a-zA-Z0-9-]{8,128}$/u;
+const readVoiceHostId = (machineDir: string): string | undefined => {
+  const path = join(machineDir, "host-id");
+  try {
+    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
+      return undefined;
+    }
+    const buf = Buffer.alloc(256);
+    const fd = openSync(path, "r");
+    try {
+      const n = readSync(fd, buf, 0, buf.length, 0);
+      if (n === 0 || n === buf.length) {
+        return undefined;
+      }
+      const id = buf.subarray(0, n).toString("utf8").trim();
+      return HOST_ID_RE.test(id) ? id : undefined;
+    } finally {
+      closeSync(fd);
+    }
+  } catch {
+    return undefined;
+  }
+};
+
+const voiceMachineDir = (): string =>
+  process.env.LIFE_MACHINE_DIR !== undefined &&
+  process.env.LIFE_MACHINE_DIR !== ""
+    ? process.env.LIFE_MACHINE_DIR
+    : appMachineDir(process.platform, process.env, homedir());
+
+/** Read-only check for local park marker or active-host lease owned by another host. */
 async function isVoiceHostTakenOver(
   repository: string | undefined
 ): Promise<boolean> {
-  const machineDir =
-    process.env.LIFE_MACHINE_DIR !== undefined &&
-    process.env.LIFE_MACHINE_DIR !== ""
-      ? process.env.LIFE_MACHINE_DIR
-      : appMachineDir(process.platform, process.env, homedir());
+  const machineDir = voiceMachineDir();
   if (existsSync(join(machineDir, "move-parked.json"))) {
     return true;
   }
@@ -158,7 +191,7 @@ export function resticFor(
   ) => {
     const { BUN_BE_BUN: _bunBeBun, ...childEnv } = env;
     const proc = Bun.spawn(
-      behindOtherWork([RESTIC_BINARY, ...args, "--json"]),
+      cmdBehindOtherWork([RESTIC_BINARY, ...args, "--json"], process.platform),
       {
         env: childEnv,
         stderr: "pipe",
@@ -276,6 +309,18 @@ export function resticFor(
     await run(resticCompleteTagArgs(summary.snapshot_id));
     const missed: string[] = [];
     recordResticSnapshot(db, summary, localDate(now));
+    try {
+      await writeFile(
+        join(dirname(DATABASE_PATH), "voice-backup.json"),
+        JSON.stringify({
+          verifiedAt: now.toISOString(),
+          verifiedHostId: readVoiceHostId(voiceMachineDir()),
+          verifiedSnapshot: summary.snapshot_id,
+        })
+      );
+    } catch (error) {
+      missed.push(error instanceof Error ? error.message : String(error));
+    }
     // ponytail: a Sunday the Mac sleeps through skips that week's pass; keep the last pass if that matters.
     for (const args of now.getDay() === 0 ? SUNDAY : []) {
       await run(args).catch((error: unknown) =>

@@ -22,9 +22,18 @@ import {
   BrowserProfileStore,
   ProfileInUse,
 } from "../platform/browser-profiles";
+import type { WorkerPage } from "./file-elsewhere";
+import {
+  fetchElsewhere,
+  forgetElsewhere,
+  isLinkElsewhere,
+  linkElsewhereOf,
+  nameElsewhere,
+} from "./file-elsewhere";
+import type { FetchedFile, ShownPage } from "./shown-page";
 import type { SavedFile } from "./sign-in-files";
 import { forgetSignInFiles, keepFile } from "./sign-in-files";
-import type { FetchedFile, ShownPage, SignedInPage } from "./signed-in-page";
+import type { SignedInPage } from "./signed-in-page";
 import { fetchOnSite, OffSite, openOnSite } from "./signed-in-page";
 import type { SiteBrowserOptions } from "./site-browser";
 import { launchSiteBrowser } from "./site-browser";
@@ -214,6 +223,7 @@ const readInBrowser = async (
     origin,
     send: b.send,
     session: b.session,
+    watchRedirect: b.watchRedirect,
   };
   try {
     if (save === undefined) {
@@ -233,16 +243,25 @@ const readWithKept = async (
   profile: BrowserProfileRecord,
   { assignment, open, save }: Omit<KeptRead, "account">,
   deps: KeptReadDeps = {}
-): Promise<SavedFile | ShownPage> => {
+): Promise<SavedFile | WorkerPage> => {
   const { browser, store = keptProfiles, waitMs = LEASE_WAIT_MS } = deps;
-  const { id, origin } = profile;
+  const { account, id, origin } = profile;
   const lease = await leaseKept(store, profile, waitMs);
   // Held until the answer is ready, so that a sign-out at any moment is seen.
   try {
     await refuseKeptUse(assignment, origin, deps);
-    const read = await readInBrowser(lease, origin, { open, save }, browser);
+    if (save === undefined) {
+      forgetElsewhere(assignment);
+    }
+    const read =
+      save !== undefined && isLinkElsewhere(save)
+        ? { file: await fetchElsewhere(linkElsewhereOf(assignment, save).href) }
+        : await readInBrowser(lease, origin, { open, save }, browser);
     await refuseKeptUse(assignment, origin, deps);
-    const answer = "page" in read ? read.page : await keepFile(id, read.file);
+    const answer =
+      "page" in read
+        ? nameElsewhere(assignment, { account, origin }, read.page)
+        : await keepFile(id, read.file);
     if (lease.isRevoked()) {
       await forgetSignInFiles(id);
       throw await goneOf(store, profile);
@@ -272,7 +291,7 @@ const readWithKept = async (
 const readKeptSite = async (
   read: KeptRead,
   deps: KeptReadDeps = {}
-): Promise<SavedFile | ShownPage> => {
+): Promise<SavedFile | WorkerPage> => {
   const target = read.open ?? read.save;
   if (
     target === undefined ||
@@ -280,13 +299,21 @@ const readKeptSite = async (
   ) {
     throw notDone("give `open` or `save`, one of them.");
   }
-  const { origin, protocol } = new URL(target);
+  const link =
+    read.save !== undefined && isLinkElsewhere(read.save)
+      ? linkElsewhereOf(read.assignment, read.save)
+      : undefined;
+  const { origin, protocol } = new URL(link?.origin ?? target);
   if (protocol !== "https:") {
     throw notDone("a kept sign-in is read over https only.");
   }
   await refuseKeptUse(read.assignment, origin, deps);
   return await readWithKept(
-    await keptProfileFor(deps.store ?? keptProfiles, origin, read.account),
+    await keptProfileFor(
+      deps.store ?? keptProfiles,
+      origin,
+      read.account ?? link?.account
+    ),
     read,
     deps
   );

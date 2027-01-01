@@ -86,6 +86,10 @@ class ChatSends(
         val draft: ChatPageDraft,
         val words: List<String>,
         val sentAtMs: Long,
+        /** Every message of it shows and nothing came after them: how far it went stands in its row's room, and the line
+         * over it and the status of the message before it wait. Nothing moves for a send done, only as something new
+         * moves the chat anyway (the owner, 31 Dec 2026). Only `settle` sets it. */
+        val isRested: Boolean = false,
     )
 
     /** Plain-language copy for a send refusal, stripping schema/wire jargon. */
@@ -94,12 +98,44 @@ class ChatSends(
     var outgoing by mutableStateOf<List<Outgoing>>(emptyList())
         private set
 
+    /** The drafts a message of his takes the place of, by ref. */
+    private data class InPlace(
+        val drafts: Set<String>,
+        /** Nothing went: they are back until he tries again. */
+        val isBack: Boolean = false,
+        /** When Life answered that it went, or may have. */
+        val answeredAtMs: Long? = null,
+    )
+
+    private val inPlaceState = mutableStateOf<Map<String, InPlace>>(emptyMap())
+    private var inPlaceOf: Map<String, InPlace>
+        get() = inPlaceState.value
+        set(value) {
+            inPlaceState.value = value
+            onReplaced()
+        }
+
+    /** `replaced` may have changed. */
+    var onReplaced: () -> Unit = {}
+
+    /** The drafts his messages took the place of: each from his tap until a read of the page begun after Life answered
+     * it, whose list is then the truth. One shows again at once when nothing went. */
+    val replaced: Set<String> get() = inPlaceOf.values.filterNot { it.isBack }.flatMapTo(mutableSetOf()) { it.drafts }
+
     var launched by mutableIntStateOf(0)
         private set
 
     /** Each draft card sending or sent from the chat page, by its ref, until the page shows every message. */
-    var activeDrafts by mutableStateOf<Map<String, ActiveDraftSend>>(emptyMap())
-        private set
+    val activeDrafts: Map<String, ActiveDraftSend> get() = standIns.filterValues { !it.isRested }
+
+    /** Every draft he sent that stands at the foot, by the ref he sent it from. */
+    private var standIns by mutableStateOf<Map<String, ActiveDraftSend>>(emptyMap())
+
+    /** The one at rest, if any. */
+    val rested: ActiveDraftSend? get() = standIns.values.firstOrNull { it.isRested }
+
+    /** The card that sent the page's last message. */
+    private var newestCard: String? = null
 
     /** Draft cards currently being answered: double taps are fenced per card. */
     var answeringDrafts by mutableStateOf<Set<String>>(emptySet())
@@ -270,10 +306,13 @@ class ChatSends(
     /** Whether a Send is on its way: a failed one's Try again waits for it. */
     val isGoing: Boolean get() = outgoing.any { it.phase == Phase.Going }
 
-    /** Whether a new message of his on its way removes `draft` (`ComposerStore.removes`): the draft stays faded until it
-     * goes, its Send never back meanwhile. */
-    fun removes(draft: Draft): Boolean = draft.isNewMessage && outgoing.any {
-        it.phase !is Phase.Ended && it.card.draft.channel == draft.channel && it.card.draft.replacesMessage == null && it.card.draft.reaction == null
+    /** A read of the page asked at `askedAtMs` landed: it lists what his answered messages left open. */
+    fun readPage(askedAtMs: Long) {
+        inPlaceOf = inPlaceOf.filterValues { it.answeredAtMs == null || it.answeredAtMs >= askedAtMs }
+    }
+
+    private fun place(id: String, transform: (InPlace) -> InPlace) {
+        inPlaceOf[id]?.let { inPlaceOf = inPlaceOf + (id to transform(it)) }
     }
 
     fun clearRefusal() { refusal = null }
@@ -304,8 +343,8 @@ class ChatSends(
     /** Whether his bubble stood here for this message, its date line over it: the message takes their place at once. */
     fun stoodIn(message: ChatMessage): Boolean = message.sentByCard in stood
 
-    /** Whether the draft that sent this message still stands: its date line waits for the row to close, so nothing moves
-     * from his tap to the last message (the owner, 30 Dec 2026). */
+    /** Whether the draft that sent this message still stands: its date line waits, so nothing moves
+     * from his tap to the last message (the owner, 30 Dec 2026), nor after it (`rested`). */
     fun holdsLine(message: ChatMessage): Boolean = standingFor(message) != null
 
     /** Whether messages of the same draft still stand under this one. */
@@ -315,17 +354,29 @@ class ChatSends(
     fun isAllLanded(sent: ActiveDraftSend): Boolean = landed(sent.activeRef) >= sent.words.size
 
     private fun standingFor(message: ChatMessage): ActiveDraftSend? =
-        message.sentByCard?.let { ref -> activeDrafts.values.firstOrNull { it.activeRef == ref } }
+        message.sentByCard?.let { ref -> standIns.values.firstOrNull { it.activeRef == ref } }
 
-    /** Every message of `ref` shows and Life ended the answer: its row closes. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
+    /** Every message of `ref` shows and Life ended the answer: its row rests. The page calls it a beat (`ROW_RESTS_MILLIS`) after. */
     fun settle(ref: String) {
-        val sent = activeDrafts[ref] ?: return
-        if (ref !in answeringDrafts && isAllLanded(sent)) activeDrafts = activeDrafts - ref
+        val sent = standIns[ref] ?: return
+        if (sent.isRested || ref in answeringDrafts || !isAllLanded(sent)) return
+        standIns = if (newestCard == sent.activeRef) standIns + (ref to sent.copy(isRested = true)) else standIns - ref
     }
 
-    /** Submits now or holds behind the active send. */
-    suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString()) {
+    /** It did not go: nothing stands in for it. One at rest went, whatever becomes of another answer to its card. */
+    private fun letGo(ref: String) {
+        if (ref in activeDrafts) standIns = standIns - ref
+    }
+
+    /** Something new stands under what he sent, or he left: its row's room goes, its line opens. */
+    fun endRest() {
+        rested?.let { standIns = standIns - it.originalRef }
+    }
+
+    /** Submits now or holds behind the active send. `over`: the drafts it takes the place of, by ref. */
+    suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString(), over: Set<String> = emptySet()) {
         refusal = null
+        if (over.isNotEmpty()) inPlaceOf = inPlaceOf + (id to InPlace(over))
         val one = Outgoing(id = id, card = card, sentAtMs = nowMs(), phase = Phase.Held)
         outgoing = outgoing + one
         launched += 1
@@ -333,10 +384,11 @@ class ChatSends(
     }
 
     /** Retries only on the owner's tap: uses the remainder card after a partial stopped run. */
-    suspend fun tryAgain(id: String) {
+    suspend fun tryAgain(id: String, over: Set<String> = emptySet()) {
         val one = outgoing.firstOrNull { it.id == id } ?: return
         val failure = (one.phase as? Phase.Ended)?.failure ?: return
         if (!failure.canTryAgain || isGoing) return
+        if (over.isNotEmpty()) inPlaceOf = inPlaceOf + (id to InPlace(over))
         replace(id) { it.copy(sentAtMs = nowMs()) }
         go(id, after = failure)
     }
@@ -344,6 +396,7 @@ class ChatSends(
     /** His Delete of a Send that did not go: only this phone still held it. One that may have gone stays. */
     fun delete(id: String) {
         outgoing = outgoing.filterNot { it.id == id && (it.phase as? Phase.Ended)?.failure?.mayHaveHappened == false }
+        if (inPlaceOf[id]?.isBack == true) inPlaceOf = inPlaceOf - id
     }
 
     /** Answers one of Life's drafts from the chat page (or card/matter when `shown == null`). Reuses `Answers` through `door`. */
@@ -364,7 +417,8 @@ class ChatSends(
             refusal = null
             val draft = shown?.draft
             if (answer is ChatAnswer.Card && shown != null && draft != null && draft.isWordsOnly) {
-                activeDrafts = activeDrafts + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
+                endRest()
+                standIns = standIns + (ref to ActiveDraftSend(ref, ref, shown, draft.bubbleWords, sentAtMs = nowMs()))
             }
             val draftChannel = if (draft?.isMail == true) null else (channel ?: draft?.channel)
             val reach: () -> Boolean = when (answer) {
@@ -378,20 +432,20 @@ class ChatSends(
                         val updated = current.copy(activeRef = end.ref)
                         val delivery = DraftDelivery.of(end.state)
                         // A send that may have gone stays drawn as sent: never cleared, never offers Try again.
-                        activeDrafts = if (delivery == DraftDelivery.Sent || delivery is DraftDelivery.MayHaveGone) {
-                            activeDrafts + (ref to updated)
+                        standIns = if (delivery == DraftDelivery.Sent || delivery is DraftDelivery.MayHaveGone) {
+                            standIns + (ref to updated)
                         } else {
-                            activeDrafts - ref
+                            standIns - ref
                         }
                     }
                     dropShown()
                 }
                 is ChatAnswerEnd.NotAsked -> {
-                    activeDrafts = activeDrafts - ref
+                    letGo(ref)
                     refusal = end.reason
                 }
                 ChatAnswerEnd.OutOfReach -> {
-                    activeDrafts = activeDrafts - ref
+                    letGo(ref)
                 }
             }
             return end
@@ -465,17 +519,23 @@ class ChatSends(
 
     /** Reach lost or leaving the page: returns every held send in order and drops completed draft stand-ins. */
     fun stopHolding() {
-        activeDrafts = activeDrafts.filterKeys { it in answeringDrafts }
+        standIns = standIns.filter { (ref, sent) -> sent.isRested || ref in answeringDrafts }
+        returnHeld()
+    }
+
+    /** Every held send back to the composer: the one before it did not go. A draft's own bubbles are none of its business. */
+    private fun returnHeld() {
         val held = outgoing.filter { it.phase == Phase.Held }
         if (held.isEmpty()) return
         val heldIds = held.mapTo(mutableSetOf()) { it.id }
         outgoing = outgoing.filterNot { it.id in heldIds }
+        inPlaceOf = inPlaceOf - heldIds
         giveBack(held.map { it.card.returned })
     }
 
     /** Updates landed counts from the page's messages; a file without words counts only for a files-only send. */
     fun shown(messages: List<ChatMessage>) {
-        if (outgoing.isEmpty() && activeDrafts.isEmpty()) return
+        if (outgoing.isEmpty() && standIns.isEmpty()) return
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
         val files = mutableMapOf<String, MutableList<String>>()
@@ -501,6 +561,8 @@ class ChatSends(
             }
         }
         uploads = landed
+        newestCard = messages.lastOrNull()?.sentByCard
+        if (rested?.activeRef != newestCard) endRest()
         shown(counts, files)
     }
 
@@ -513,7 +575,15 @@ class ChatSends(
 
     private fun dropShown() {
         stood += outgoing.mapNotNull { it.ref } + activeDrafts.values.map { it.activeRef }
-        outgoing = outgoing.filterNot { it.phase == Phase.Sent && left(it).isEmpty() }
+        // One Life could not confirm went once all of it shows.
+        outgoing = outgoing.filterNot { one ->
+            val went = when (val phase = one.phase) {
+                Phase.Sent -> true
+                is Phase.Ended -> DraftDelivery.of(ActionState.Failed(phase.failure)) is DraftDelivery.MayHaveGone
+                Phase.Held, Phase.Going -> false
+            }
+            went && left(one).isEmpty()
+        }
     }
 
     private fun isLapsed(one: Outgoing): Boolean {
@@ -526,6 +596,7 @@ class ChatSends(
         if (index < 0) return
         val current = outgoing[index]
         replace(id) { it.copy(phase = Phase.Going) }
+        place(id) { InPlace(it.drafts) }
 
         val remainderRef = after?.stopped?.remainder
         val remainderVersion = after?.stopped?.remainderCardVersion
@@ -582,6 +653,9 @@ class ChatSends(
                 replace(id) { it.copy(ref = end.ref) }
                 val delivery = DraftDelivery.of(end.state)
                 val failed = (end.state as? ActionState.Failed)?.failure
+                // Anything that went, or may have, withdrew them in Life.
+                val isNothingSent = delivery == DraftDelivery.NotSent && failed != null
+                place(id) { InPlace(it.drafts, isBack = isNothingSent, answeredAtMs = if (isNothingSent) null else nowMs()) }
                 when {
                     delivery == DraftDelivery.Sent -> {
                         replace(id) { it.copy(phase = Phase.Sent) }
@@ -595,7 +669,7 @@ class ChatSends(
                             mayHaveHappened = true,
                         )).copy(isRetryAllowed = false, mayHaveHappened = true)
                         replace(id) { it.copy(phase = Phase.Ended(failure)) }
-                        stopHolding()
+                        returnHeld()
                     }
                     else -> {
                         val failure = failed ?: ActionFailure(
@@ -604,7 +678,7 @@ class ChatSends(
                             mayHaveHappened = true,
                         )
                         replace(id) { it.copy(phase = Phase.Ended(failure)) }
-                        stopHolding()
+                        returnHeld()
                     }
                 }
             }
@@ -622,6 +696,7 @@ class ChatSends(
         val back = listOf(first) + held
         val ids = back.mapTo(mutableSetOf()) { it.id }
         outgoing = outgoing.filterNot { it.id in ids }
+        inPlaceOf = inPlaceOf - ids
         giveBack(back.map { it.card.returned })
     }
 

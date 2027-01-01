@@ -85,6 +85,11 @@ const DOOR_FILES = Object.entries(SOURCE_DOORS).map(
 const CAPS: Record<string, number> = {};
 // Existing single-layer helpers stay until moved to their owning layer; each exception states its reason.
 const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
+  "apps/server/src/core/cpu-priority": {
+    layer: "apps/voice-server",
+    reason:
+      "Paths-free scheduling priority helpers read by core/platform.ts (for host, lock and search) and apps/voice-server without pulling in core/paths.ts.",
+  },
   "apps/server/src/core/env-secret": {
     layer: "voice-server",
     reason:

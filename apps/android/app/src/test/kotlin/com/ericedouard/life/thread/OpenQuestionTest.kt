@@ -48,9 +48,9 @@ class OpenQuestionTest {
         // What he was replying to in the field is not this.
         thread.replyingTo = thread.of("Thanks")
         then({ reply(6, "Booked.") })
-        assertNotNull(thread.answerQuestion(question, "Friday"))
+        assertNotNull(thread.answerOpenQuestion(question, "Friday"))
         // The second tap of a double tap asks nothing.
-        assertNull(thread.answerQuestion(question, "Saturday"))
+        assertNull(thread.answerOpenQuestion(question, "Saturday"))
         until("its answer") { thread.of("Friday").phase == Phase.Answered }
         assertEquals(listOf(QUESTION), keys)
         val title = kit.asks.single().arguments.getValue("screen").jsonObject.getValue("title").jsonPrimitive.content
@@ -71,7 +71,7 @@ class OpenQuestionTest {
         thread.readsAQuestion()
         kit.page = { open(asking, later, questions = "[]") }
         thread.refresh()
-        assertNull(thread.answerQuestion(thread.of("Book the bike shop"), "Friday"))
+        assertNull(thread.answerOpenQuestion(thread.of("Book the bike shop"), "Friday"))
         assertEquals(emptyList<String>(), keys)
     }
 
@@ -79,7 +79,7 @@ class OpenQuestionTest {
     @Test fun aTappedAnswerAskedAgainIsStillATap() = kit.run { thread ->
         thread.readsAQuestion()
         then({ end("""{"kind":"error","entry":6,"what":"Couldn't answer"}""") }, { reply(7, "Booked.") })
-        val row = thread.answerQuestion(thread.of("Book the bike shop"), "Friday")!!
+        val row = thread.answerOpenQuestion(thread.of("Book the bike shop"), "Friday")!!
         until("its failure") { thread.of("Friday").phase == Phase.Failed }
         thread.askAgain(row)
         until("its answer") { thread.of("Friday").phase == Phase.Answered }
@@ -121,7 +121,7 @@ class OpenQuestionTest {
     @Test fun goingOnWithACutTapIsStillATap() = kit.run { thread ->
         thread.readsAQuestion()
         then({ end("""{"kind":"error","entry":6,"what":"Interrupted","code":"interrupted"}""") }, { reply(7, "Booked.") })
-        val row = thread.answerQuestion(thread.of("Book the bike shop"), "Friday")!!
+        val row = thread.answerOpenQuestion(thread.of("Book the bike shop"), "Friday")!!
         until("its end") { thread.of("Friday").isInterrupted }
         thread.continueAsk(row)
         until("the answer") { keys.size == 2 }
@@ -133,7 +133,7 @@ class OpenQuestionTest {
         thread.readsAQuestion()
         kit.isAway = true
         kit.pausing = { until("Life is back") { !kit.isAway } }
-        thread.answerQuestion(thread.of("Book the bike shop"), "Saturday")
+        thread.answerOpenQuestion(thread.of("Book the bike shop"), "Saturday")
         until("it waits") { thread.of("Saturday").phase == Phase.Waiting }
         then({ end("""{"kind":"error","what":"Not done: this key asked other words."}""") }, { reply(7, "Moved.") })
         kit.page = { open(asking, later, asked(6, "Friday", "Booked.", """"askKey":"$QUESTION""""), questions = "[]") }
@@ -152,7 +152,7 @@ class OpenQuestionTest {
     @Test fun aTapLifeNeverTookKeepsItsKey() = kit.run { thread ->
         thread.readsAQuestion()
         then({ end("""{"kind":"error","what":"Off","code":"agent_service_off"}""") }, { reply(6, "Booked.") })
-        val row = thread.answerQuestion(thread.of("Book the bike shop"), "Friday")!!
+        val row = thread.answerOpenQuestion(thread.of("Book the bike shop"), "Friday")!!
         until("its failure") { thread.of("Friday").phase == Phase.Failed }
         thread.askAgain(row)
         until("its answer") { thread.of("Friday").phase == Phase.Answered }
@@ -189,7 +189,7 @@ class OpenQuestionTest {
             },
             { reply(7, "Got the day.") },
         )
-        assertTrue(thread.answerQuestion(0, asked, "Small"))
+        assertTrue(thread.answerOpenQuestion(0, asked, "Small"))
         val afterFirst = thread.questions(asked)
         assertEquals(
             listOf(AskedQuestion.State.Answered("Small"), AskedQuestion.State.Open, AskedQuestion.State.Open),
@@ -209,7 +209,7 @@ class OpenQuestionTest {
         until("first ask reached Life") { kit.asks.size == 1 }
 
         // Answering a second question normalizes newlines and increments the reply index key.
-        assertTrue(thread.answerQuestion(1, asked, "Friday\nafter lunch"))
+        assertTrue(thread.answerOpenQuestion(1, asked, "Friday\nafter lunch"))
         val afterSecond = thread.questions(asked)
         assertEquals(
             listOf(AskedQuestion.State.Answered("Small"), AskedQuestion.State.Answered("Friday after lunch"), AskedQuestion.State.Open),
@@ -237,7 +237,7 @@ class OpenQuestionTest {
         thread.readsAQuestion()
         val asked = thread.of("Book the bike shop")
         then({ reply(6, "Booked Friday.") }, { reply(7, "Moved to Saturday.") })
-        assertTrue(thread.answerQuestion(0, asked, "Friday"))
+        assertTrue(thread.answerOpenQuestion(0, asked, "Friday"))
         until("first answer") { thread.of("Friday").phase == Phase.Answered }
 
         // Reopening shows Open with previous pick; closing without answering sends nothing.
@@ -251,13 +251,13 @@ class OpenQuestionTest {
 
         // Reopening and picking the exact same answer closes cleanly without resending.
         thread.reopenQuestion(0, asked)
-        assertTrue(thread.answerQuestion(0, asked, "Friday"))
+        assertTrue(thread.answerOpenQuestion(0, asked, "Friday"))
         assertEquals(listOf(AskedQuestion.State.Answered("Friday")), thread.questions(asked).map { it.state })
         assertEquals(1, keys.size)
 
         // Reopening and picking a new answer sends a second reply key.
         thread.reopenQuestion(0, asked)
-        assertTrue(thread.answerQuestion(0, asked, "Saturday"))
+        assertTrue(thread.answerOpenQuestion(0, asked, "Saturday"))
         until("second answer") { thread.of("Saturday").phase == Phase.Answered }
         assertEquals(listOf(AskedQuestion.State.Answered("Saturday")), thread.questions(asked).map { it.state })
         assertEquals(
@@ -295,7 +295,7 @@ class OpenQuestionTest {
         // "Something else" handoff targets Q1 and clears once answered with custom words.
         thread.answeringQuestion = QuestionReplyTarget(asked, 1, thread.questionText(1, asked)!!)
         then({ reply(7, "Scheduled for Tuesday.") })
-        assertTrue(thread.answerQuestion(1, asked, "Next Tuesday"))
+        assertTrue(thread.answerOpenQuestion(1, asked, "Next Tuesday"))
         assertNull(thread.answeringQuestion)
         until("custom answer") { thread.entries.any { it.words == "Day: Next Tuesday" && it.phase == Phase.Answered } }
         val finalStates = thread.questions(asked)
@@ -318,13 +318,13 @@ class OpenQuestionTest {
         kit.clock = ThreadKit.at(10)
         val asked = thread.of("Move")
         then({ end("""{"kind":"error","entry":6,"what":"Couldn't answer"}""") }, { reply(7, "Booked.") })
-        assertTrue(thread.answerQuestion(0, asked, "Small"))
+        assertTrue(thread.answerOpenQuestion(0, asked, "Small"))
         until("failed") { thread.entries.last().phase == Phase.Failed }
         assertEquals(AskedQuestion.Delivery.Failed, thread.questions(asked)[0].delivery)
 
         kit.clock = ThreadKit.at(11)
         thread.reopenQuestion(0, asked)
-        assertTrue(thread.answerQuestion(0, asked, "Small"))
+        assertTrue(thread.answerOpenQuestion(0, asked, "Small"))
         until("resent") { thread.entries.last().phase == Phase.Answered }
         assertEquals(AskedQuestion.Delivery.Settled, thread.questions(asked)[0].delivery)
         assertEquals(2, keys.size)

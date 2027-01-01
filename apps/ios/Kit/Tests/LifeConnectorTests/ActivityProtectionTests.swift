@@ -108,6 +108,95 @@ struct ActivityProtectionTests {
         #expect(throws: (any Error).self) { try packet.open(keys: isolatedActivityKeys(), now: .now) }
     }
 
+    /// The process that draws has a folder it can only read and no Keychain, as on a real iPhone.
+    @Test func widgetDrawsFromTheAppsCopyAlone() throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        let folder = directory.appending(path: "activity-keys")
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+            try? FileManager.default.removeItem(at: directory)
+        }
+        let state = try LifeActivityPushContractTests().pushed("liveActivity.typed")
+        let now = try #require(state.at)
+        let copy = ActivityDrawingCopy(directory: directory)
+        let widget = ActivityKeys { try copy.draw($0, edit: $1) }
+        let keychain = isolatedActivityKeys()
+        let app = ActivityKeys { account, edit in
+            var after: ActivityBinding?
+            try keychain.transaction(account) {
+                try edit(&$0)
+                after = $0
+            }
+            try copy.follow(after, account: account) {}
+        }
+        let local = try ActivityPacket.local(state, keys: app)
+        let phone = try app.binding(owner: "phone", enabled: true, account: "local")
+        let clear = try AES.GCM.open(
+            AES.GCM.SealedBox(combined: try #require(Data(base64Encoded: local.box))),
+            using: SymmetricKey(data: try #require(phone.key)),
+            authenticating: Data("2|\(phone.generation)|local|0".utf8))
+        func sealed(_ binding: ActivityBinding, _ event: String, _ sequence: Int64) throws -> ActivityPacket {
+            let box = try AES.GCM.seal(
+                clear, using: SymmetricKey(data: try #require(binding.key)),
+                authenticating: Data("2|\(binding.generation)|\(event)|\(sequence)".utf8))
+            return ActivityPacket(
+                v: 2, generation: binding.generation, event: event, sequence: sequence,
+                box: try #require(box.combined).base64EncodedString())
+        }
+        func refused(_ packet: ActivityPacket, at time: Date? = nil) {
+            #expect(throws: (any Error).self) { try packet.open(keys: widget, now: time ?? now) }
+        }
+        let paired = try app.binding(owner: "paired-client", enabled: true)
+        let start = try sealed(paired, "start", 1)
+        let end = try sealed(paired, "end", 6)
+        #expect(try folder.resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup == true)
+        #expect(ActivityDrawingCopy.options == [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        let remote = folder.appending(path: "remote")
+        #expect(try !String(decoding: Data(contentsOf: remote), as: UTF8.self).contains("paired-client"))
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: folder.path)
+        #expect(try local.open(keys: widget, now: now) == state)
+        #expect(try start.open(keys: widget, now: now) == state)
+        #expect(try sealed(paired, "update", 5).open(keys: app, now: now) == state)
+        #expect(try sealed(paired, "update", 4).open(keys: widget, now: now) == state)
+        // An end the app cannot copy fails there, and the next transaction that changes nothing repairs the copy.
+        #expect(throws: (any Error).self) { try end.open(keys: app, now: now) }
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        _ = try app.binding(owner: "paired-client", enabled: true)
+        #expect(try end.open(keys: widget, now: now) == state)
+        refused(try sealed(paired, "update", 7))
+        refused(start)
+        refused(end, at: now.addingTimeInterval(13 * 3600))
+        refused(ActivityPacket(v: 2, generation: paired.generation, event: "end", sequence: 7, box: end.box))
+        refused(ActivityPacket(v: 2, generation: paired.generation + 1, event: "end", sequence: 6, box: end.box))
+        // The widget never makes a key.
+        #expect(throws: (any Error).self) { try ActivityPacket.local(state, keys: widget) }
+
+        try Data("damaged".utf8).write(to: remote)
+        refused(end)
+        _ = try app.binding(owner: "paired-client", enabled: true)
+        #expect(try end.open(keys: widget, now: now) == state)
+        try FileManager.default.removeItem(at: remote)
+        refused(end)
+        _ = try app.binding(owner: "paired-client", enabled: true)
+        #expect(try end.open(keys: widget, now: now) == state)
+
+        // A withdrawn key leaves the copy even when the Keychain step after it fails.
+        #expect(throws: ActivityFailure.self) {
+            try copy.follow(ActivityBinding(owner: "", generation: 9, key: nil), account: "remote") {
+                throw ActivityFailure.unavailable
+            }
+        }
+        #expect(!FileManager.default.fileExists(atPath: remote.path))
+        _ = try app.binding(owner: "paired-client", enabled: true)
+        _ = try app.binding(owner: "paired-client", enabled: false)
+        #expect(!FileManager.default.fileExists(atPath: remote.path))
+        _ = try app.binding(owner: "paired-client", enabled: true)
+        try app.forget()
+        #expect(!FileManager.default.fileExists(atPath: remote.path))
+        #expect(try local.open(keys: widget, now: now) == state)
+    }
+
     @Test func olderAndConflictingStatesAndReopeningAnEndFail() throws {
         let state = try LifeActivityPushContractTests().pushed("liveActivity.typed")
         let now = try #require(state.at)

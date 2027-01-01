@@ -57,6 +57,11 @@ import {
   convertChatMarks,
   needsChatMarksConversion,
 } from "./convert-chat-marks";
+import {
+  convertLiveVoicePlugins,
+  needsLiveVoiceConversion,
+  sweepLiveVoiceBackups,
+} from "./convert-live-voice-plugins";
 import { reportParkedUpdate } from "./host-update-report";
 import { checkMacLoginMigration } from "./mac-login-preflight";
 import {
@@ -321,6 +326,8 @@ async function runAdmissionSteps(
   const needInstructions = needsInstructionsMigration(instructionsPath);
   const chatMarksPath = chatMarksOf(stateDir);
   const needChatMarks = needsChatMarksConversion(chatMarksPath);
+  // A restored backup is converted by the start that follows it.
+  const needLiveVoice = !staged && needsLiveVoiceConversion(stateDir);
   const storeState = agentServiceStoreStateOf(storePath);
   const needAgentService = storeState === "needs_migration";
   const dailyTodoLimit = readRetiredDailyTodoLimit(settingsPath);
@@ -344,6 +351,7 @@ async function runAdmissionSteps(
     Number(needTwinDeletions) +
     Number(needInstructions) +
     Number(needChatMarks) +
+    Number(needLiveVoice) +
     Number(needAgentService);
 
   if (
@@ -514,6 +522,18 @@ async function runAdmissionSteps(
       step += 1;
       heartbeat?.update({ step });
     }
+
+    // 3b. Live voice owner (his keys and choices leave the two plugins, beside a copy). Its failure is its own: Life starts.
+    if (needLiveVoice) {
+      try {
+        convertLiveVoicePlugins(stateDir, { now });
+      } catch (error) {
+        log("run.error", { ...errorOf(error), step: "live-voice-plugins" });
+      }
+      step += 1;
+      heartbeat?.update({ step });
+    }
+    if (!staged) sweepLiveVoiceBackups(stateDir, now());
 
     // 4. Agent service owner (runs store steps + verifies openAgentServiceStore + integrity across CLI boundary).
     let agentServiceMigrated = false;

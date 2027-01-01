@@ -160,6 +160,9 @@ function appendFallbackPath(
   return has ? basePath : [...parts, extra].join(sep);
 }
 
+/** Where `uv` and `ffmpeg` are for agents, last on their PATH: the person's own copy, often a fuller one, wins. */
+const FALLBACK_BIN = "fallback-bin";
+
 export function t3LaunchOf(
   input: {
     agentEnv?: Partial<Record<string, string>>;
@@ -185,25 +188,22 @@ export function t3LaunchOf(
   const system = process.env.SystemRoot ?? "C:\\Windows";
   const winAppDir = path.join(files.dir, "..");
   const winUserHome = agentEnv.USERPROFILE ?? agentEnv.HOME;
-  const winPath = appendFallbackPath(
-    appendFallbackPath(
-      [
-        path.join(files.dir, "bin"),
-        path.join(winAppDir, "tools", "git", "cmd"),
-        path.join(system, "System32"),
-        path.join(system, "System32", "WindowsPowerShell", "v1.0"),
-        system,
-        ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
-      ].join(";"),
-      winUserHome !== undefined && winUserHome !== ""
-        ? path.join(winUserHome, ".bun", "bin")
-        : undefined,
-      ";",
-      true
-    ),
+  const winPath = [
+    winUserHome !== undefined && winUserHome !== ""
+      ? path.join(winUserHome, ".bun", "bin")
+      : undefined,
     path.join(winAppDir, "tools", "git", "usr", "bin"),
-    ";",
-    true
+    path.join(files.dir, FALLBACK_BIN),
+  ].reduce<string>(
+    (base, extra) => appendFallbackPath(base, extra, ";", true),
+    [
+      path.join(files.dir, "bin"),
+      path.join(winAppDir, "tools", "git", "cmd"),
+      path.join(system, "System32"),
+      path.join(system, "System32", "WindowsPowerShell", "v1.0"),
+      system,
+      ...(agentEnv.PATH === undefined ? [] : [agentEnv.PATH]),
+    ].join(";")
   );
   const winGitBash = windows
     ? windowsGitBashEnvValueOf(
@@ -216,13 +216,18 @@ export function t3LaunchOf(
     agentEnv;
   const baseAgentEnv = windows ? otherAgentEnv : agentEnv;
   const posixPath = appendFallbackPath(
-    [
-      path.join(files.dir, "bin"),
-      agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
-    ].join(":"),
-    agentEnv.HOME !== undefined && agentEnv.HOME !== ""
-      ? path.join(agentEnv.HOME, ".bun", "bin")
-      : undefined,
+    appendFallbackPath(
+      [
+        path.join(files.dir, "bin"),
+        agentEnv.PATH ?? "/usr/bin:/bin:/usr/sbin:/sbin",
+      ].join(":"),
+      agentEnv.HOME !== undefined && agentEnv.HOME !== ""
+        ? path.join(agentEnv.HOME, ".bun", "bin")
+        : undefined,
+      ":",
+      false
+    ),
+    path.join(files.dir, FALLBACK_BIN),
     ":",
     false
   );

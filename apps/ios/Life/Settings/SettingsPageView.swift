@@ -74,7 +74,7 @@ struct SettingsPageView: View {
         case .learnedSkill(let id): LearnedSkillPage(id: id)
         case .preference(let key): PreferenceDetailPage(key: key)
         case .codes: OwnerCodesPage()
-        case .vault: SavedLoginsPage()
+        case .vault: VaultPage()
         case .updates: UpdatesPage()
         case .ownerVoice: HeyLifePage()
         case .ownerVoiceRecording: HeyLifePage(begins: .voice)
@@ -98,6 +98,8 @@ struct SettingsPageView: View {
         case .messagingNetworks: MessagingNetworksPage()
         case .messagingNetwork(let source): MessagingNetworkPage(source: source)
         case .messageNotifications: MessageNotificationsPage()
+        case .notificationSounds: NotificationSoundsPage()
+        case .notificationSound(let place): NotificationSoundPage(place: place)
         case .chatFilters: ChatFiltersPage()
         case .agents: AgentsPage()
         case .connectionDetails: ConnectionDetailsPage()
@@ -105,7 +107,8 @@ struct SettingsPageView: View {
         case .addLanguage: AddLanguageRoute()
         case .plugins: PluginsPage()
         case .plugin(let id): PluginPage(pluginID: id)
-        case .pluginVoice(let pluginID, let settingKey): PluginVoicePage(pluginID: pluginID, settingKey: settingKey)
+        case .liveVoice: LiveVoicePage()
+        case .liveVoiceVoices: LiveVoiceVoicesPage()
         #if DEBUG
             case .captureDump: CaptureDump()
         #endif
@@ -121,10 +124,11 @@ extension SettingsPath {
         case .defaults(let area): area?.ask ?? .home
         case .more(let area): area.ask
         case .ai: .aiUsage
-        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications:
+        case .value(SettingsMap.notificationWording), .value(SettingsMap.nightlyReport), .messageNotifications,
+            .notificationSounds, .notificationSound:
             .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide,
-            .speechToText, .recordingPrivacy, .newVoices:
+            .speechToText, .recordingPrivacy, .newVoices, .liveVoice, .liveVoiceVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy(.connectedApps), .vault, .codes: .security

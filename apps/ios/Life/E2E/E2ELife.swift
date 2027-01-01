@@ -67,6 +67,12 @@ import SwiftUI
             return MacPassword(items: face, hasBiometry: { true }, authenticate: { _ in face.ask() })
         }
 
+        /// The same made-up Keychain for one payment card.
+        internal static func savedCards() -> SavedCards? {
+            guard let dir, defaults.bool(forKey: "e2eFaceID") else { return nil }
+            return SavedCards(items: E2EFaceID(dir: dir), hasPasscode: { true })
+        }
+
         /// Before any store opens: the protocol, a clean start, the seeded pairing. Animations off.
         /// Fails closed whenever any E2E argument is set: network isolation is installed first, and missing or
         /// malformed scenario configuration clears saved credentials rather than falling back to live pairing.
@@ -92,7 +98,11 @@ import SwiftUI
                 return
             }
             E2EReplay.load(from: rawScenario)
-            if !defaults.bool(forKey: "e2eKeepAnimations") { UIView.setAnimationsEnabled(false) }
+            if !defaults.bool(forKey: "e2eKeepAnimations") {
+                UIView.setAnimationsEnabled(false)
+            } else {
+                StillnessRecorder.start(into: dir.appending(path: "frames.jsonl"))
+            }
             let fixtures = URL(filePath: defaults.string(forKey: "e2eFixtures") ?? "")
             FakeLife.state.withLock { $0 = FakeLife.Held(scenario: scenario, fixtures: fixtures, dir: dir) }
             // The lab's voice clips play a quiet tone (the fixtures' job), so read-along runs with no server.
@@ -252,6 +262,8 @@ import SwiftUI
         var pace: Double?
         /// Seconds a read tool takes to answer, by tool, so a run can look at a screen while it loads.
         var slow: [String: Double]?
+        /// Seconds a poll with no news is held (2 by default): short where a flow times each read to the tenth.
+        internal var pollPace: Double?
         var steerWords: String?
         /// Life's own answer to the steered words, given while the answer under way goes on.
         internal var steerAnswer: String?
@@ -261,7 +273,7 @@ import SwiftUI
         internal var isInterrupted: Bool?
     }
 
-    /// The fake computer password item and the Face ID in front of it: each ask is logged, and cancelled while the
+    /// The fake computer password item (or payment card) and the Face ID in front of it: each ask is logged, and cancelled while the
     /// test's `faceid` file says `cancel`.
     nonisolated final class E2EFaceID: SavedLoginItems {
         private let dir: URL
@@ -292,7 +304,15 @@ import SwiftUI
         func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
             guard let item = kept.withLock({ $0 }) else { return (errSecItemNotFound, nil) }
             guard query[kSecReturnData as String] != nil else {
-                return (errSecSuccess, [[kSecAttrAccount as String: item.link]] as AnyObject)
+                return (
+                    errSecSuccess,
+                    [
+                        [
+                            kSecAttrAccount as String: item.link,
+                            kSecValuePersistentRef as String: Data(item.link.utf8),
+                        ]
+                    ] as AnyObject
+                )
             }
             return ask() ? (errSecSuccess, item.password as AnyObject) : (errSecUserCanceled, nil)
         }
@@ -580,6 +600,13 @@ import SwiftUI
             case "/computer-sign-in/cancel":
                 log(["computerSignIn": "cancelled"])
                 return Self.json(["done": true])
+            case "/google-accounts":
+                return Self.contents(of: held.fixtures.appending(path: "wire/life/google-accounts.json")).map {
+                    Reply(chunks: [$0])
+                } ?? Reply(status: 404)
+            case "/google-accounts/remove":
+                log(["googleAccount": "removed"])
+                return Self.json(["done": true])
             case "/notifications-test":
                 log(["testNotification": true])
                 return Self.json(["sent": true])
@@ -716,15 +743,15 @@ import SwiftUI
                 return (Self.text(["ok": true]), false)
             }
             let messaging = tool == "change_setting" ? Self.signalChanges(arguments) : nil
-            let scopes =
-                tool == "change_local_chat_state" && arguments.keys.contains("notify") ? Self.scopes(arguments) : nil
+            let mark = ["notify", "sound"].first { arguments.keys.contains($0) }
+            let scopes = tool == "change_local_chat_state" && mark != nil ? Self.scopes(arguments) : nil
             let source = arguments["source"] as? String
             guard messaging != nil || scopes != nil else { return nil }
             if let refusal = steps.reversed().compactMap({ $0.refuses?[tool] }).first { return (refusal, true) }
             let level = arguments["notify"] as? String
             let signals = Self.state.withLock { now -> [String: [String: Bool]] in
                 for (signal, sources) in messaging ?? [:] { now?.signals[signal, default: [:]].merge(sources) { $1 } }
-                if let source { now?.notify[source] = .some(level) }
+                if let source, mark == "notify" { now?.notify[source] = .some(level) }
                 return now?.signals ?? [:]
             }
             let answer: Any
@@ -734,7 +761,9 @@ import SwiftUI
                 }
             } else {
                 var marks = Self.object(fixture("wire/life/change_local_chat_state_source.json", in: held)) ?? [:]
-                marks["marks"] = (scopes ?? []).map { ["scope": $0, "notify": level.map { $0 as Any } ?? NSNull()] }
+                marks["marks"] = (scopes ?? []).map {
+                    ["scope": $0, mark ?? "notify": mark.flatMap { arguments[$0] } ?? NSNull()]
+                }
                 answer = marks
             }
             return (Self.text(answer), false)
@@ -874,7 +903,7 @@ import SwiftUI
                 .flatMap { Self.object($0) } ?? [:]
             let quiet = read.merging(["events": [Any](), "hasMore": false]) { $1 }
             var reply = Self.json(["jsonrpc": "2.0", "id": 1, "result": quiet])
-            reply.pace = 2
+            reply.pace = held.scenario.pollPace ?? 2
             return reply
         }
 
@@ -979,15 +1008,21 @@ import SwiftUI
                     lines.map { Self.progress(token, $0) } + [Self.message(text, isError: isError)], pace: pace)
             }
             if let write = settingWrite(tool, arguments, held: held, steps: steps) {
-                log(["tool": tool, "outcome": write.isError ? "refused" : "kept"])
+                log([
+                    "tool": tool, "outcome": write.isError ? "refused" : "kept",
+                    "sound": arguments["sound"] as? String ?? "",
+                ])
                 return ended(write.text, isError: write.isError)
             }
             switch tool {
             case "submit_request_for_owner":
                 let scripted: E2EReplay.SubmitReply? = E2EReplay.nextSubmit()
                 let typed = arguments["typed"] as? [String: Any]
-                let channel = (typed?["draft"] as? [String: Any])?["channel"] as? String
-                log(["tool": tool, "outcome": scripted?.outcome ?? "blocked", "channel": channel ?? ""])
+                let draft = typed?["draft"] as? [String: Any]
+                log([
+                    "tool": tool, "outcome": scripted?.outcome ?? "blocked",
+                    "channel": draft?["channel"] as? String ?? "", "text": draft?["text"] as? String ?? "",
+                ])
                 guard let scripted else { return ended("Blocked in inert E2E mode.", isError: true) }
                 return ended(scripted.text, isError: scripted.isError)
             case "answer_request_for_owner":

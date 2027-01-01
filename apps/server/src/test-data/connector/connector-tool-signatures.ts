@@ -3,14 +3,14 @@ import "../only-in-tests";
 export const CONNECTOR_TOOL_SIGNATURES =
   `act_in_chat(act,chat,confirmed,key,message,typing)
 adapt_message_to_chat_language(chat,into,text)
-answer_request_for_owner(approvedEdit,cardVersion,edit,excludeVoices,name,note,options,ownerVerified,person,rate,ref,revise,stopRevise,undo,until)
-apply_owner_instruction(about,alert,alsoReplaces,effect,home,replaces,restore,said,scope,skillChange,text,times,understood,until,via)
+answer_request_for_owner(approvedEdit,cardVersion,edit,excludeVoices,name,note,options,ownerVerified,person,rate,ref,revise,sendAtOnce,stopRevise,undo,unschedule,until)
+apply_owner_instruction(about,alert,alsoReplaces,effect,home,into,replaces,restore,said,scope,skillChange,text,times,understood,until,via)
 ask_life(cancelReason,catalog,closed,confirmVoice,continues,files,fromNotification,handed,input,isPartlyUnconfirmed,matter,opened,phoneChanges,press,react,reminder,ringing,screen,siri,speechStart,stop,tap,wakeStart,words,wroteAt)
 ask_owner_to_unlock_host(ref,why)
 change_ai_account(act,confirmed,creditId,instanceId,savedCount)
 change_design(change,said)
 change_directory_entry(action,aliases,area,called,domains,goal,goalsShown,handles,id,kind,languages,name,number,order,people,pictureFrom,projects,relation,repos,said,status,text)
-change_local_chat_state(archived,chats,filter,hiddenInLife,hide,markedUnread,matter,mutedUntil,notify,person,pinned,source,unhide)
+change_local_chat_state(archived,chats,filter,hiddenInLife,hide,markedUnread,matter,mutedUntil,notify,person,pinned,sound,source,unhide)
 change_registered_agent(action,agent,context,folder,model,name,options,runtime,said,step)
 change_setting(acceptsRetention,changes,confirmed,initialReporting,said)
 change_todo_item(due,kind,list,notes,obs,priority,prompt,recurrence,said,section,subtasks,target,title,urgent)
@@ -68,6 +68,6 @@ search(from,query,to)
 search_chat_messages(before,chat,includeHidden,limit,q,sources)
 search_phone(limit,query,tier)
 sleep_host(confirmed)
-submit_request_for_owner(acknowledgeRecentMail,answersAsk,ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,pluginActionProposalId,push,question,recommended,revises,subject,title,typed,visual,why,withdraw)`.split(
+submit_request_for_owner(acknowledgeRecentMail,answersAsk,ask,changed,context,deadline,doneSeenBy,draft,edits,gathered,keep,links,merges,multiSelect,needs,onSilence,options,plan,pluginActionProposalId,push,question,recommended,revises,sendAt,sound,subject,title,typed,visual,why,withdraw)`.split(
     "\n"
   );

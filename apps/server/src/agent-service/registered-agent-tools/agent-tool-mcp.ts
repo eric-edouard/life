@@ -23,10 +23,10 @@ import type { TurnCredentialGrant } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { agentToolCallerOf } from "./agent-tool-caller";
 import { artifactToolsOf } from "./artifact-tools";
+import { keptFileToolsOf } from "./kept-file-tools";
 import { mainSessionToolsOf } from "./main-session-tools";
 import { outsideWorkToolsOf } from "./outside-work-tools";
 import { peerToolsOf } from "./peer-tools";
-import { pictureToolsOf } from "./picture-tools";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { agentToolRoleOf, ANY_TURN } from "./registered-agent-tool";
 import { refuseAgentToolCall } from "./turn-refusal";
@@ -72,6 +72,7 @@ const NARROW_ROLE_EXCLUDED_READS = [
   "read_calendar",
   "read_chat_list",
   "search_chat_messages",
+  "read_integrations",
 ] as const;
 
 /**
@@ -91,6 +92,8 @@ export function readsServerOf(
     ...(role === "reminders" || role === "peers" || role === "host_update"
       ? { excludeTools: NARROW_ROLE_EXCLUDED_READS }
       : {}),
+    // The setup list is for the turns that can act on the computer.
+    ...(role === "reader" ? { excludeTools: ["read_integrations"] } : {}),
   });
   if (role === "main") {
     server.spokenEvidence = (conversation, refs) =>
@@ -130,7 +133,7 @@ const registeredAgentToolsOf = (agentService: AgentService, id: string) => [
   ...artifactToolsOf(agentService),
   ...outsideWorkToolsOf(agentService, id),
   ...peerToolsOf(agentService),
-  ...pictureToolsOf(agentService),
+  ...keptFileToolsOf(agentService),
 ];
 
 /** The assignment a managed-turn call acts on: strictly the granted `(turnId, assignmentId, subjectId)`. */
@@ -244,6 +247,8 @@ export function registeredAgentToolServer(
       access: "write",
       allowedAgentRoles: w.allowedAgentRoles,
       input,
+      // What most of his asks of the main session that end in an act come to, a chat page's draft always.
+      isLoadedAtStart: role === "main" && w.isLoadedAtStartForMain === true,
       isOffered: w.isOffered,
       name: w.name,
       run: (args, _s, _turn, caller) => w.run(args, caller),

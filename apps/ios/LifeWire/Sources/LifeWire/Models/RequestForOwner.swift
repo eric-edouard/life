@@ -510,7 +510,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let since: Said?
     /// The matters the answer rides on, by name.
     public let onMatters: [MatterRef]?
-    public let options: [Option]
+    public private(set) var options: [Option]
     public let clips: [Clip]
     /// How many recorded conversations this voice appears in (`voiceConfirmationsOf`); nil on non-voice cards.
     public let conversations: Int?
@@ -606,6 +606,8 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// The ask this card belongs to (`read_life_conversation`'s `ask`), and the option Life suggests (its id).
     public let ask: String?
     public let recommended: String?
+    /// What its notification plays; nil: his choice for its kind.
+    public let sound: String?
     /// He may tick several options and send them together with Done (`multiSelect`); its plain no stays one tap.
     public let multiSelect: Bool?
     public var isMultiSelect: Bool { multiSelect == true }
@@ -613,6 +615,15 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public func withEditedDraft(_ words: [String]) -> Self {
         var copy = self
         if let draft { copy.draft = Draft(draft, edited: words.map { .init(text: $0, translation: nil) }) }
+        return copy
+    }
+
+    /// The card with his own message where its draft was: his words, none of the draft's files or
+    /// translations, and nothing left to answer.
+    public func withOwnMessage(_ words: [String]) -> Self {
+        var copy = self
+        if let draft { copy.draft = Draft(draft, ownMessage: words) }
+        copy.options = []
         return copy
     }
 
@@ -638,6 +649,10 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     public let bubblesByOwner: [Int]?
     /// The end of his Later on it ("Back at <time>"); nil when not put off.
     public let laterUntil: Date?
+    /// When its asker means its message to go, while that is still ahead: his Send schedules it.
+    public let sendAt: Date?
+    /// He approved it and it has not gone: when Life sends it.
+    public let scheduledFor: Date?
     /// The newest message that stopped a send of its draft: this version's Send goes after it; nil when none did, or once
     /// the words are his own.
     public let blockedBy: BlockedBy?
@@ -696,7 +711,7 @@ public struct RequestForOwner: Decodable, Sendable, Equatable, Identifiable {
     /// Plain facts and appearance stamped by Life for a plugin approval card (`wire/plugin-card.ts`).
     public struct PluginCard: Decodable, Sendable, Equatable {
         public enum FactIcon: String, UnknownTolerant, Sendable, Equatable {
-            case chat, computer, memory, microphone, money, network, tool
+            case chat, computer, memory, money, network, tool
             case unknown
         }
 

@@ -81,8 +81,8 @@ case "$1 $2" in
       fi
     done
     test -f "$ipa"
-    test -f "$HOME/Library/Application Support/Life/voice/dsyms/12345678-1234-1234-1234-123456789ABC/build.json"
-    test ! -e "$HOME/Library/Application Support/Life/voice/dsyms/${OLD_UUID}"
+    test -f "$HOME/Library/Application Support/Life Release/dsyms/12345678-1234-1234-1234-123456789ABC/build.json"
+    test ! -e "$HOME/Library/Application Support/Life Release/dsyms/${OLD_UUID}"
     printf '%s' "$build" > "$HOME/published-build"
     echo publish >> "$HOME/events"
     ;;
@@ -301,7 +301,7 @@ const simulate = async (options: {
   await Bun.write(
     join(
       home,
-      `Library/Application Support/Life/voice/dsyms/${OLD_UUID}/build.json`
+      `Library/Application Support/Life Release/dsyms/${OLD_UUID}/build.json`
     ),
     JSON.stringify({ archivedAt: "2026-01-01T00:00:00.000Z" })
   );

@@ -15,6 +15,7 @@ import com.ericedouard.life.MainActivity
 import com.ericedouard.life.R
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.push.StandIns
@@ -45,6 +46,7 @@ class SystemThreadNotices(
     private val context: Context,
     private val standIns: StandIns,
     private val wording: NotificationWordingStore? = null,
+    private val sounds: NotificationSounds? = null,
     private val pairing: () -> LifeCredentials?,
 ) : ThreadNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -64,6 +66,7 @@ class SystemThreadNotices(
         val notification = builder(
             isReminder = reminder != null,
             isAlarm = news.isAlarm,
+            sound = if (alerts) sounds?.soundOf(if (reminder == null) news.sound else reminder.sound, if (reminder == null) news.kind else NotificationSounds.REMINDER) else null,
             openLink = if (news.startsLiveVoice && news.entryId != null) "life://open?screen=entry/${news.entryId}" else ScreenLink.THREAD_LINK,
         )
             .setContentTitle(title)
@@ -126,8 +129,8 @@ class SystemThreadNotices(
 
     private fun clear(isOne: (String) -> Boolean) = manager.activeNotifications.filter { it.tag?.let(isOne) == true }.forEach { manager.cancel(it.tag, it.id) }
 
-    private fun builder(isReminder: Boolean, isAlarm: Boolean = false, openLink: String = ScreenLink.THREAD_LINK): Notification.Builder {
-        val channel = when {
+    private fun builder(isReminder: Boolean, isAlarm: Boolean = false, sound: String? = null, openLink: String = ScreenLink.THREAD_LINK): Notification.Builder {
+        val ordinary = when {
             isReminder && isAlarm -> ReminderChannelPolicy.ALARM_CHANNEL.also { id ->
                 val alarmChannel = NotificationChannel(id, "Alarms", NotificationManager.IMPORTANCE_HIGH).apply {
                     setBypassDnd(true)
@@ -146,6 +149,8 @@ class SystemThreadNotices(
             }
             else -> threadChannel(manager)
         }
+        // An alarm keeps the alarm's own sound.
+        val channel = if (isAlarm) ordinary else sounds?.channel(ordinary, sound) ?: ordinary
         // The thread's own link: it closes what he left open over it. Whatever stands over the app goes too (the scanner).
         val thread = Intent(Intent.ACTION_VIEW, openLink.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

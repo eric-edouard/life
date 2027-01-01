@@ -261,10 +261,10 @@
     "ruling": "round-1-unaudited: Wave 4 audit"
   },
   {
-    "after": null,
+    "after": ["30"],
     "before": ["150", "600"],
     "key": "const:MAX_SECONDS",
-    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers."
+    "ruling": "Owner-approved Ponytail P2 scope 1: delete the parked scripts/bench/stt-bench workspace; its research constants have no live pipeline callers. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): added MAX_SECONDS = 30 in core/notification-sounds.ts (Apple's 30 s limit for custom notification sounds)."
   },
   {
     "after": null,
@@ -898,10 +898,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PR #5415): show recorded waits with triggers and deadlines, note that Matter watches may outlive an assignment and that holds/disabled sources can block delivery; trimmed to fit the 8,770-character main-session tool description budget (help text only). Then 27 Dec 2026 (plan/2026-12-27-unfinished-asks.md; PR #6172): document pickup state, block reason, unreadOwnerAsk and lastTurn in read_assignment help text (help text only)."
   },
   {
-    "after": ["sha256:d446cf16dccf8e66"],
+    "after": ["sha256:70a33fc3e0e0cc53"],
     "before": ["sha256:d317b64fa64b8c2f"],
     "key": "tool:read_instructions",
-    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 30 Dec 2026 (plan/2026-12-30-approvals-preference.md): the preferences it lists include when agents ask first, the owner's \"it should be a user preference\"."
   },
   {
     "after": null,
@@ -910,10 +910,10 @@
     "ruling": "Clean v8 replacement (2026-12-15): retired worker-count agentCoverageOf and its REASONS table in favor of obligationsMissingNextStepOf."
   },
   {
-    "after": ["sha256:5c4e9edb236b78a9"],
+    "after": ["sha256:1958937e6043276c"],
     "before": ["sha256:733d26b1dbb9681b"],
     "key": "tool:apply_owner_instruction",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner actions (`isOwnersApp`), updating `via: tap` help text to paired phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner actions (`isOwnersApp`), updating `via: tap` help text to paired phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 31 Dec 2026 (#6867, owner ruling on recurring tasks sending by themselves): adds `send-on-schedule` and `into` for a standing scheduled send grant on one matter and chat."
   },
   {
     "after": ["sha256:2c05aa070bf301c8"],
@@ -1388,8 +1388,8 @@
   {
     "key": "const:VOICE_TERMS",
     "before": ["sha256:7831de8cf8bfb639"],
-    "after": ["sha256:db1463e0653395f9"],
-    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access."
+    "after": ["sha256:342c4e1a91e68094"],
+    "ruling": "Owner speech decision 2026-12-14. Use the selected speech scope and OpenRouter credentials. Old choices grant no cloud access. Then 31 Dec 2026 (#6820, 9051f1e473): clarified privacy copy from \"zero retention required\" to \"zero retention requested\"."
   },
   {
     "key": "const:WEIGHTS",
@@ -1412,8 +1412,8 @@
   {
     "key": "tool:read_voice_note_transcript",
     "before": ["sha256:c21695f766c5f959"],
-    "after": ["sha256:98b5c68db2dc6630"],
-    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "after": ["sha256:3342d36ec656e916"],
+    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 31 Dec 2026 (#6820, 9051f1e473): clarified tool description from \"zero data retention\" to \"zero data retention requested\"."
   },
   {
     "after": null,
@@ -1480,16 +1480,16 @@
     "ruling": "Owner-approved pre-release Matter & agent replacement (15 Dec 2026, b094516bd + explicit prompt/legacy authorization)"
   },
   {
-    "after": ["sha256:6ebb826d57f28c2c"],
+    "after": ["sha256:24458c8deffb5ad5"],
     "before": ["sha256:b3ca5d806b1ed3e2"],
     "key": "const:EFFECTS",
-    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Then 31 Dec 2026 (#6867, owner ruling): adds `send-on-schedule`."
   },
   {
-    "after": ["sha256:de007dbf9876c20b"],
+    "after": ["sha256:506c9fbb15e027e5"],
     "before": ["sha256:f99f52206ec952f0"],
     "key": "const:EFFECT_LABELS",
-    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code."
+    "ruling": "Owner's yes of 17 Dec 2026: one kind of preference (plan/2026-12-16-unhobbled-replies-and-preferences.md, B3): instructions are his words in scope words, code effects only where code must hold Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Then 31 Dec 2026 (#6867, owner ruling): adds `send-on-schedule` label."
   },
   {
     "after": null,
@@ -1809,10 +1809,10 @@
     "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
   },
   {
-    "after": ["sha256:048e1f79b522b81a"],
+    "after": ["sha256:62a6e3a5800df9bb"],
     "before": ["sha256:eedde19733cc509b"],
-    "key": "prompt:prompts/main-session.v45.md",
-    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): main-session.v41 adds organic voice-mirroring guidance for drafts. Then 25 Dec 2026 (PR #5849, closing owner-filed #5141): main-session.v42 adds deliver_part guidance for ordered asks; and PR #5908 (closing owner-approved #4958 and #5300): main-session.v43 adds interim update day guidance and softens retrieved-content authority wording. Then the owner's \"Yeah we gotta fix this, let's go\" of 29 Dec 2026 (plan/2026-12-29-trim-main-prompt.md): main-session.v44 leaves manuals to the tools' own help and merges repeats, no rule on sends, approval or privacy dropped. Then the owner's \"go\" of 29 Dec 2026 (plan/2026-12-29-main-session-chief-of-staff.md, change 3): main-session.v45 says the main session is his chief of staff, hands on what takes digging (replacing his 23 Dec 2026 \"however many lookups\") and shows him a message he only says he has to send; and, on his words of 29 Dec 2026 (\"we should not hard code\" which work needs one session or several), one agent answers for each outcome and organises it itself."
+    "key": "prompt:prompts/main-session.v46.md",
+    "ruling": "Owner approved nuking phrase and which_person on 25 Dec 2026 (\"yes to all full send\"); main-session.v40 drops those block instructions. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): main-session.v41 adds organic voice-mirroring guidance for drafts. Then 25 Dec 2026 (PR #5849, closing owner-filed #5141): main-session.v42 adds deliver_part guidance for ordered asks; and PR #5908 (closing owner-approved #4958 and #5300): main-session.v43 adds interim update day guidance and softens retrieved-content authority wording. Then the owner's \"Yeah we gotta fix this, let's go\" of 29 Dec 2026 (plan/2026-12-29-trim-main-prompt.md): main-session.v44 leaves manuals to the tools' own help and merges repeats, no rule on sends, approval or privacy dropped. Then the owner's \"go\" of 29 Dec 2026 (plan/2026-12-29-main-session-chief-of-staff.md, change 3): main-session.v45 says the main session is his chief of staff, hands on what takes digging (replacing his 23 Dec 2026 \"however many lookups\") and shows him a message he only says he has to send; and, on his words of 29 Dec 2026 (\"we should not hard code\" which work needs one session or several), one agent answers for each outcome and organises it itself. Then 30 Dec 2026 (plan/2026-12-30-approvals-preference.md): when an agent asks first follows the owner's editable Approvals preference; the owner, in chat: \"it should be a user preference\", \"we provide good defaults\"."
   },
   {
     "after": null,
@@ -1970,13 +1970,23 @@
   },
   {
     "after": [
-      "[\"contests\",\"draft\",\"drafts\",\"merges\",\"revises\",\"seenUpTo\",\"since\"]"
+      "[\"contests\",\"draft\",\"drafts\",\"merges\",\"revises\",\"seenUpTo\",\"sendAt\",\"since\"]"
     ],
     "before": [
       "[\"contests\",\"draft\",\"drafts\",\"fromSuggestion\",\"merges\",\"revises\",\"seenUpTo\",\"since\"]"
     ],
     "key": "const:NOT_COPIED",
-    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from typed cards."
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from typed cards. Owner approved 31 Dec 2026 (plan/2026-12-31-scheduled-sends.md): remainder copies do not inherit sendAt."
+  },
+  {
+    "after": [
+      "[\"later\",\"needs_you\",\"outdated\",\"scheduled\",\"settled\",\"under_way\",\"waiting_on_someone\"]"
+    ],
+    "before": [
+      "[\"later\",\"needs_you\",\"outdated\",\"settled\",\"under_way\",\"waiting_on_someone\"]"
+    ],
+    "key": "const:ITEM_STATES",
+    "ruling": "Owner approved 31 Dec 2026 (plan/2026-12-31-scheduled-sends.md): scheduled thread item state for approved cards with future sendAt."
   },
   {
     "after": null,
@@ -2033,10 +2043,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the refusal now also names filter, the fourth scope."
   },
   {
-    "after": ["sha256:289f4cb94623d70f"],
+    "after": ["sha256:2f4462ef2cd574cb"],
     "before": ["sha256:ed8480cdf7deb057"],
     "key": "tool:change_local_chat_state",
-    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 exposes per-chat notification controls to CLI and agents. Then 29 Dec 2026 (#6443, abd59c5566): workers acting on quoted owner words get full local chat state controls."
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 exposes per-chat notification controls to CLI and agents. Then 29 Dec 2026 (#6443, abd59c5566): workers acting on quoted owner words get full local chat state controls. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): notification sounds join chat, person and network marks."
   },
   {
     "after": ["sha256:9b325b961f63bc69"],
@@ -2045,10 +2055,10 @@
     "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out. Owner, 23 Dec 2026, 06:13 UTC, thread \"Chat UI overhaul\" (63233384): \"when people react to our messages, how is that surfaced? only on the chat list row, like XXX? Uh, reacted this emoji to your message?\" (#4882): the help names the row's new `reaction`. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
   },
   {
-    "after": ["7"],
+    "after": ["8"],
     "before": ["2"],
     "key": "const:CATALOG",
-    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4. Owner locked decisions in plan/2026-12-21-generative-ui.md on 2026-12-21 (PR #4496): added visual answer block and bumped CATALOG from 4 to 5. Owner approved V6 quick contact block in plan/2026-12-24-life-improvements-v2.md on 2026-12-24: added contact answer block and bumped CATALOG from 5 to 6. Owner approved life:links block in the 25 Dec 2026 gallery audit (\"yes to all full send\"), bumping CATALOG from 6 to 7."
+    "ruling": "Owner's overnight batch of 16 Dec 2026, relayed by the overseer thread (not his verbatim words): \"Timeline block in Life's chat answers: one reusable block Life can use whenever it shows a chronology (a matter's history, a day's events, any sequence)\"; intended by #3299 (timeline block in Life's chat answers): the catalog's version rises to 3 with the timeline block, so a phone that draws it says so. Then Owner's verdict on #3299, quoted by the thread that asked for the rework, 17 Dec 2026: \"it doesn't look like a timeline at all... should be a line with dots, and agents can configure between each segment, normal dashed, etc ... dot color: default, failure, waiting, success etc.. we gotta rework this properly\"; the timeline block's states change and its stretches arrive, so the catalog's version rises to 4. Owner locked decisions in plan/2026-12-21-generative-ui.md on 2026-12-21 (PR #4496): added visual answer block and bumped CATALOG from 4 to 5. Owner approved V6 quick contact block in plan/2026-12-24-life-improvements-v2.md on 2026-12-24: added contact answer block and bumped CATALOG from 5 to 6. Owner approved life:links block in the 25 Dec 2026 gallery audit (\"yes to all full send\"), bumping CATALOG from 6 to 7. Owner, 31 Dec 2026, on what works for him and not for other users: \"where are the other gaps and how do we fix those in the best way possible\" (plan/2026-12-31-open-files-agents-make.md): a document an agent made opens on the phone with the files block, bumping CATALOG from 7 to 8."
   },
   {
     "after": ["[\"alert\",\"sensitive\"]"],
@@ -2095,10 +2105,10 @@
     "ruling": "Owner 17 Dec 2026, \"yes please fix the slow notification\": a refused card names every problem in one refusal (`parseAsk`), its shape's errors followed by `Also:` and the rest."
   },
   {
-    "after": ["sha256:52a6a5bccf86ca62"],
+    "after": ["sha256:62287a216dbd2a87"],
     "before": ["sha256:6ffbcb425c659bfa"],
     "key": "tool:change_directory_entry",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; then #5096 (PR #5110, asked by the Android orchestrator, strict review): a reworded goal keeps its projects, `projects` sets or drops them, and `goalsShown` refuses a change made for a goal that moved Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; then #5096 (PR #5110, asked by the Android orchestrator, strict review): a reworded goal keeps its projects, `projects` sets or drops them, and `goalsShown` refuses a change made for a goal that moved His \"All four\" of 31 Dec 2026 (plan/2026-12-31-four-more-everyday-powers.md): a phone or email he gives for a person also goes into the Mac's Contacts, and the text says so. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
   },
   {
     "after": null,
@@ -2828,10 +2838,10 @@
     "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
   },
   {
-    "after": ["sha256:9daa2cf553e1e72a"],
+    "after": ["sha256:aa0a348c5823959b"],
     "before": ["sha256:3f6f56b8c84ff706"],
     "key": "tool:read_chat_history",
-    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md) and #5321 (plan/2026-12-24-one-chat-shared-context.md): description wording aligned with communication-style-read (\"as the thread now stands\", \"the latest messages, 200 at most\"); short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md) and #5321 (plan/2026-12-24-one-chat-shared-context.md): description wording aligned with communication-style-read (\"as the thread now stands\", \"the latest messages, 200 at most\"); short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change. 31 Dec 2026, the owner's request to fix what works for him and not for a new user (plan/2026-12-31-works-for-every-user.md): the tool also lists his mail with `chat: \"mail\"`, a read Life already gave through `search`; the wording is the agent's. Shortened in #6842 to fit the descriptions budget; same meaning."
   },
   {
     "after": ["sha256:f3f2d10ea653183b"],
@@ -3286,13 +3296,13 @@
   },
   {
     "after": [
-      "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
+      "[\"--draft-replies\",\"--email\",\"--engine\",\"--language\",\"--name\",\"--never-sleep\",\"--phone\"]"
     ],
     "before": [
       "[\"--email\",\"--engine\",\"--language\",\"--name\",\"--phone\"]"
     ],
     "key": "const:INIT_FLAGS",
-    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437)."
+    "ruling": "Owner requested configurable, preselected always-on power at onboarding on 21 Dec 2026. Windows setup passes that choice to init with --never-sleep true or false (#4437). Owner requested a first-run Draft my replies choice on 31 Dec 2026. Setup can pass --draft-replies true or false."
   },
   {
     "after": null,
@@ -3715,10 +3725,10 @@
     "ruling": "No owner ruling on this constant. The owner, 23 Dec 2026, asked to investigate Life's CPU and memory use and its telemetry; #5217 found the sample's momentary `pcpu` overstated the watcher, so it reads `ps`'s CPU time (`m:ss.ss`) and takes what was spent since the last sample."
   },
   {
-    "after": ["sha256:0eef5bcc63e9317d"],
+    "after": ["sha256:62f03a79ece5e828"],
     "before": ["sha256:a9d2940c4aec06c0"],
-    "key": "prompt:prompts/agent-service-brief.v29.md",
-    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Owner ruling 25 Dec 2026 (plan/2026-12-25-booking-autonomy-interactive-vault.md, #5567): workers offer booking/purchase on approval and use interactive Vault sign-in. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): agent-service-brief.v26 adds organic voice-mirroring guidance for drafts. Then 27 Dec 2026: v27 asks the owner with likely answers to tap when only they can say what a reply says, approved in chat. Then 28 Dec 2026: v28 tells workers to read a repo's own AGENTS.md before editing, which grants them nothing; the owner's \"go\" in chat. Then 28 Dec 2026: v29, workers push a branch and open a pull request without a card when the project's rules allow it, merging still on his card; the owner's \"yes\" in chat."
+    "key": "prompt:prompts/agent-service-brief.v32.md",
+    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Owner ruling 25 Dec 2026 (plan/2026-12-25-booking-autonomy-interactive-vault.md, #5567): workers offer booking/purchase on approval and use interactive Vault sign-in. Then 25 Dec 2026 (PR #5744, owner visually approved 5 exact-model snapshot simulations): agent-service-brief.v26 adds organic voice-mirroring guidance for drafts. Then 27 Dec 2026: v27 asks the owner with likely answers to tap when only they can say what a reply says, approved in chat. Then 28 Dec 2026: v28 tells workers to read a repo's own AGENTS.md before editing, which grants them nothing; the owner's \"go\" in chat. Then 28 Dec 2026: v29, workers push a branch and open a pull request without a card when the project's rules allow it, merging still on his card; the owner's \"yes\" in chat. Then 30 Dec 2026 (plan/2026-12-30-approvals-preference.md): when an agent asks first follows the owner's editable Approvals preference; the owner, in chat: \"it should be a user preference\", \"we provide good defaults\". Then 31 Dec 2026: v31 saves a new password in the password manager the owner uses, not 1Password for everyone; the owner's yes on a Life card. Then 1 Jan 2027 (plan/2027-01-01-agents-see-what-works-now.md): v32, one rule for every outward step: name known blockers on the card, ask for the blocked step alone, do the rest; the owner's \"Yes, build all three\" in chat."
   },
   {
     "after": null,
@@ -3729,10 +3739,16 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["33"],
+    "after": ["34"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`). Then 28 Dec 2026 (PR #6288, nightly report by email from his own Google account; Resend leaves Life): stepped the agent service store to 33 (`renamed-mail-setting-block`) to migrate stored `life:settings` blocks from retired `mail` to `nightlyReportAccount`."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`). Then 28 Dec 2026 (PR #6288, nightly report by email from his own Google account; Resend leaves Life): stepped the agent service store to 33 (`renamed-mail-setting-block`) to migrate stored `life:settings` blocks from retired `mail` to `nightlyReportAccount`. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): stepped the agent service store to 34 (`reminder-sound`) to add nullable `sound` column on `reminder`."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Marks are per chat; a person or a network takes only notify.",
+    "ruling": "Owner request 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): a person or a network mark now also takes `sound` alongside `notify`."
   },
   {
     "after": ["\"memory-extract.v12\""],

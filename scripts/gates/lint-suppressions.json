@@ -877,11 +877,6 @@
       "count": 2
     }
   },
-  "apps/server/src/agent-service/registered-agent-tools/agent-tool-caller.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 1
-    }
-  },
   "apps/server/src/agent-service/registered-agent-tools/agent-tool-mcp.ts": {
     "typescript/no-unnecessary-condition": {
       "count": 2
@@ -4198,7 +4193,7 @@
       "count": 20
     },
     "typescript/no-unsafe-member-access": {
-      "count": 80
+      "count": 79
     },
     "typescript/no-unsafe-return": {
       "count": 1
@@ -5109,7 +5104,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 7
+      "count": 4
     }
   },
   "apps/server/src/memory/needs-owner/answered-himself.test.ts": {
@@ -7553,7 +7548,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 17
+      "count": 16
     }
   },
   "apps/server/src/sources/imessage/imessage-automation-proof.ts": {

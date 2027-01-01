@@ -77,6 +77,9 @@ struct CardFullScreenView: View {
     @State private var isConfirmingUndo = false
     /// The option his tap answered (`AnswerPills.later` for Later): its pill spins, then settles.
     @State private var tapped: String?
+    /// The answers already given when this page opened, those waiting for his computer among them: they never send him
+    /// back (`autoReturnToken`).
+    @State private var answersBeforeOpening: [AnswerRequest]?
     @State private var rated: Reaction?
     @State private var isRatingClosed = false
     @State private var earlierDraft: String?
@@ -176,6 +179,10 @@ struct CardFullScreenView: View {
             askShell
                 .onAppear {
                     resignKeyboard()
+                    if answersBeforeOpening == nil {
+                        answersBeforeOpening =
+                            life.runs.cardAnswers.values.map(\.request) + cards.queued.entries.map(\.request)
+                    }
                     let isCard: Bool =
                         if case .evidence = presentation.kind { false } else { true }
                     cards.registerOpenedAsk(id: presentation.id, isCard: isCard)
@@ -245,10 +252,12 @@ struct CardFullScreenView: View {
     }
 
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
-    /// Reads the one shared `cardAnswer` fact so reopened pages and remainder sends auto-return cleanly.
+    /// Reads the one shared `cardAnswer` fact, so words sent from the composer and remainder sends go back too. A card he
+    /// opened again once answered stays open until he leaves it.
     private var autoReturnToken: String? {
         guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let answer = life.runs.cardAnswer(on: ask.ref, version: ask.requestForOwner?.cardVersion)
+            .flatMap { answersBeforeOpening?.contains($0.request) == false ? $0 : nil }
         let answerOption =
             answer.flatMap { a in
                 a.request.options.isEmpty && a.request.note != nil ? AppPillID.somethingElse : a.request.options.first
@@ -257,7 +266,9 @@ struct CardFullScreenView: View {
         guard let effectiveTapped else { return nil }
         let ownerRequest = ask.requestForOwner ?? keptRequest
         let isSend = ownerRequest?.options.first { $0.id == effectiveTapped }?.outgoing == true
-        guard life.state(of: .answer(ref: ask.ref)).isConfirmed(isSend: isSend) else { return nil }
+        let state = life.state(of: .answer(ref: ask.ref))
+        let isScheduled = if case .succeeded(let proof, _) = state { proof.scheduledFor != nil } else { false }
+        guard isScheduled || state.isConfirmed(isSend: isSend) else { return nil }
         return "\(ask.ref):\(effectiveTapped)"
     }
 
@@ -518,6 +529,7 @@ struct CardFullScreenView: View {
                 requestForOwner: card, keptRequest: keptRequest, look: look, title: title, matter: matterLine,
                 state: state,
                 line: stateBadgeLine(of: ask, look: look, outcome: outcome),
+                isAnswering: tapped != nil && tapped != AnswerPills.later,
                 ended: endedBlock(of: ask, outcome: outcome), trouble: outcome
             )
             .arrivesAfterLoading(1)
@@ -641,7 +653,23 @@ struct CardFullScreenView: View {
         let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
 
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let card, card.draft != nil {
+            if let own = ask.ownMessage {
+                // His own message took the draft's place: his words as they went, or the way to them.
+                if let card, let words = own.words {
+                    DraftCard(
+                        requestForOwner: card.withOwnMessage(words), context: .card, isAnswerable: false,
+                        isSent: own.isSent)
+                } else if let card, let target = card.chatPage {
+                    let source = zoomID(zoomScope, "ownMessageChat")
+                    Button(PhoneCopy.seeFullChat) {
+                        door?.open(
+                            .chatPage(ChatPagePresentation(target: target, name: card.head?.name)),
+                            zoom: .from(source))
+                    }
+                    .buttonStyle(.pill(.quiet))
+                    .pageZoomSource(source)
+                }
+            } else if let card, card.draft != nil {
                 // The draft and its answers, the same card the chat and matter pages draw (`DraftCard`).
                 DraftCard(
                     requestForOwner: card, context: .card,
@@ -944,7 +972,7 @@ struct CardFullScreenView: View {
         if cards.isQueued(ask.ref) { return .queued }
         return switch ask.state {
         case .needsYou, .unknown: .needsYou
-        case .later: .later
+        case .later, .scheduled: .later
         case .underWay: .underWay(progress: 0, estimate: nil)
         case .waitingOnSomeone: .waitingOnSomeone
         case .settled: .settled

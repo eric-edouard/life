@@ -95,7 +95,7 @@ struct ThreadView: View, Equatable {
                 thread: thread,
                 hasReplyDirectlyBelow: hasReplyDirectlyBelow(questions: questions, turnAt: index, in: timeline),
                 answer: { question, words in
-                    thread.answerQuestion(question, in: turn.entry, with: words, screen: cards.threadScreen())
+                    thread.answerOpenQuestion(question, in: turn.entry, with: words, screen: cards.threadScreen())
                 },
                 reopen: { thread.reopenQuestion($0, in: turn.entry) },
                 writeOwn: { fillAsk?.answer(turn.entry, $0) },

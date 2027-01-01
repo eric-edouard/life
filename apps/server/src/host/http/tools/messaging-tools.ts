@@ -195,8 +195,8 @@ const changeLocalChatStateOf = (
       return done;
     },
     says: [
-      "Life-only chat marks: pin, mute, archive, hide, filter.",
-      "On {{owner}}'s tap, or on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), notify, mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default); `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
+      "Life-only chat marks: pin, mute, archive, hide, filter, sound.",
+      "On {{owner}}'s tap, or on {{owner}}'s words. Changes Life-only marks, never the network's: for `chats` (one, or a merged row's members) pin (an order), notify, mute until, archive, marked unread, hide or unhide messages, read in Life through; for a `person` or a `source` only `notify` (`null`: back to the default) and `sound`; `sound` is what a message plays, the chat's own before its person's before its network's; `filter` alone changes one of {{owner}}'s chat filters, {{owner}}'s words for what to keep out of {{owner}}'s list: `words` adds one; with its `id`, new `words`, `on` or `remove`. A chat {{owner}} unarchives stays listed whatever they say. Exactly one scope. Each is one action log line naming the app or {{owner}}'s words.",
     ],
   });
 
@@ -388,7 +388,7 @@ export function messagingToolsOf(
       },
       says: [
         "A voice note's words with their times.",
-        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. The voice server reuses stored text. Older notes without timings return empty words and are never transcribed again. New notes follow the transcription switch and language mode. Cloud transcription uses Microsoft MAI on Azure via OpenRouter with zero data retention. A note {{owner}} deleted or cut words from, or not on this Mac: no words.",
+        "A chat voice note's words (`message`) and each word's times (`words`: [start, end, length] in ms from the note's start and UTF-16 units of `text`, with the spacing before it), for lighting them as it plays. The voice server reuses stored text. Older notes without timings return empty words and are never transcribed again. New notes follow the transcription switch and language mode. Cloud transcription uses Microsoft MAI on Azure via OpenRouter with zero data retention requested. A note {{owner}} deleted or cut words from, or not on this Mac: no words.",
       ],
       surfaces: ["connector"],
     }),

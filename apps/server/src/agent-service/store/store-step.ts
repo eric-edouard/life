@@ -507,6 +507,14 @@ export const STORE_STEPS: readonly StoreStep[] = [
     id: "renamed-mail-setting-block",
     isBefore: (db) => answersWithRetiredBlocks(db).length > 0,
   },
+  {
+    change: (db) => {
+      db.run("alter table reminder add column sound text");
+    },
+    id: "reminder-sound",
+    isBefore: (db) =>
+      hasTable(db, "reminder") && !hasColumn(db, "reminder", "sound"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import android.text.format.DateFormat
 import androidx.compose.foundation.text.input.rememberTextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -18,13 +19,15 @@ import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.people.PartyFace
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.livevoice.changeLiveVoiceKey
 import com.ericedouard.life.settings.lives.ConnectLifeSteps
 import com.ericedouard.life.settings.lives.ConnectedLifeHistoryRows
 import com.ericedouard.life.settings.lives.ConnectedLifeRows
 import com.ericedouard.life.settings.lives.ConnectedLivesRows
 import com.ericedouard.life.settings.lives.LifeInstructionsRows
 import com.ericedouard.life.settings.lives.LivesScene
-import com.ericedouard.life.signin.SavedLoginsPage
+import com.ericedouard.life.signin.VaultPage
 import com.ericedouard.life.update.UpdatesPage
 import com.ericedouard.life.update.summary
 import com.ericedouard.life.settings.privacy.AboutYouRows
@@ -58,12 +61,16 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import com.ericedouard.life.settings.privacy.DataSourcesRows
+import com.ericedouard.life.settings.privacy.GoogleAccountsContent
 import com.ericedouard.life.settings.privacy.DiagnosticsRows
 import com.ericedouard.life.settings.phone.InterruptionsArea
 import com.ericedouard.life.settings.networks.MessageNotificationsBody
+import com.ericedouard.life.settings.networks.MessagingNetwork
 import com.ericedouard.life.settings.networks.MessagingNetworksContent
 import com.ericedouard.life.settings.networks.MessagingNetworksRow
 import com.ericedouard.life.settings.networks.NetworkSignInContent
+import com.ericedouard.life.settings.phone.NotificationSoundRows
+import com.ericedouard.life.settings.phone.NotificationSoundsRows
 import com.ericedouard.life.settings.privacy.OtherServicesPage
 import com.ericedouard.life.settings.phone.PendantMoreRows
 import com.ericedouard.life.settings.phone.PendantRows
@@ -128,6 +135,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     is SettingsPath.Ai -> AiChoiceContent(app, path.page)
     SettingsPath.Privacy(PrivacyPage.Sources) ->
         SettingsFrame(app, PrivacyPage.Sources.title, "What can Life read?", SettingsAsk.of(SettingsArea.Privacy)) { DataSourcesRows(app, it) }
+    SettingsPath.GoogleAccounts -> GoogleAccountsContent(app)
     SettingsPath.Privacy(PrivacyPage.ConnectedApps) ->
         SettingsFrame(app, PrivacyPage.ConnectedApps.title, "What can reach Life?", SettingsAsk.of(SettingsArea.Security)) { ConnectedAppsRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.AboutYou) ->
@@ -209,7 +217,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Codes -> PageFrame(app, "Codes and passwords", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
         OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
     }
-    SettingsPath.Vault -> SavedLoginsPage(app)
+    SettingsPath.Vault -> VaultPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
@@ -218,6 +226,34 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Agents -> AgentsContent(app)
     is SettingsPath.ReconnectNetwork -> NetworkSignInContent(app, path.network, path.name)
     SettingsPath.MessageNotifications -> MessageNotificationsScreen(app)
+    SettingsPath.NotificationSounds -> {
+        WhileInFront { app.store.networks.refresh() }
+        WhileInFront { app.store.settingsModel.refreshIntegrations() }
+        SettingsFrame(app, "Sounds", ask = SettingsAsk.of(SettingsArea.Interruptions)) { view ->
+            val model = app.store.settingsModel
+            NotificationSoundsRows(
+                view = view,
+                model = model,
+                pictures = app.chats.pictures,
+                hasPendant = pendantPlace(app) != ReportedPendant.Place.None,
+                networks = MessagingNetwork.all(app.store.networks.reaches.orEmpty(), model.integrations),
+                isReachable = app.thread.outOfReachSince == null,
+                loadSound = { app.store.sounds.audio(it) },
+                onOpen = { app.openSettings(SettingsOpening(listOf(SettingsPath.NotificationSound(it)))) },
+                onNewSound = { app.pages.open(SettingsAskPage(SettingsAsk.sound(it))) },
+            )
+        }
+    }
+    is SettingsPath.NotificationSound -> SettingsFrame(app, path.place.name, "What should it sound like?", SettingsAsk.of(SettingsArea.Interruptions)) { view ->
+        NotificationSoundRows(
+            place = path.place,
+            view = view,
+            model = app.store.settingsModel,
+            isReachable = app.thread.outOfReachSince == null,
+            loadSound = { app.store.sounds.audio(it) },
+            onNewSound = { app.pages.open(SettingsAskPage(SettingsAsk.sound(it))) },
+        )
+    }
     SettingsPath.MessagingNetworks -> MessagingNetworksContent(app)
     SettingsPath.ChatFilters -> ChatFiltersContent(app)
     SettingsPath.All -> SettingsFrame(app, "All settings", "A to Z") { AllRows(app, it) }
@@ -248,52 +284,62 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                 view = view,
                 pluginId = path.id,
                 model = app.store.settingsModel,
-                api = app.store::api,
-                onOpenVoicePicker = { settingKey ->
-                    app.openSettings(SettingsOpening(listOf(SettingsPath.PluginVoice(path.id, settingKey))))
-                },
                 onOpenSetting = { setting -> app.openSettings(SettingsMap.openingOf(setting)) },
                 onClose = { app.pages.back() },
             )
         }
     }
-    is SettingsPath.PluginVoice -> {
-        PluginVoicePickerPage(
-            app = app,
-            pluginId = path.pluginId,
-            settingKey = path.settingKey,
+    SettingsPath.LiveVoice -> SettingsFrame(app, "Live voice", ask = SettingsAsk.of(SettingsArea.Pendant)) { view ->
+        // The voice bar follows who he talks with.
+        LaunchedEffect(view.liveVoice.firstOrNull { it.isOn }?.id) { app.store.liveVoice.refreshAvailability() }
+        LiveVoiceRows(
+            view, app.store.settingsModel, app.store::api,
+            open = { app.openSettings(SettingsOpening(listOf(it))) },
+            openLanguage = { app.pages.open(SettingDetailPage("Language", listOf(it.key))) },
         )
+    }
+    SettingsPath.LiveVoiceVoices -> LiveVoiceVoicesPage(app)
+    is SettingsPath.LiveVoiceKey -> {
+        val name = app.store.settingsModel.view?.liveVoice?.firstOrNull { it.id == path.provider }?.company
+        SettingsFrame(app, if (name == null) "Live voice" else "$name key", ask = SettingsAsk.of(SettingsArea.Pendant)) { view ->
+            val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+            view.liveVoice.firstOrNull { it.id == path.provider }?.let { provider ->
+                LiveVoiceKeyRows(
+                    provider, isOutOfReach,
+                    change = { key ->
+                        val (sent, _) = app.store.settingsModel.changeTogether { it.changeLiveVoiceKey(provider.id, key) } ?: return@LiveVoiceKeyRows null
+                        app.store.liveVoice.refreshAvailability()
+                        (sent.exceptionOrNull() as LifeError?)?.reason
+                    },
+                    close = { if (app.pages.top.page == SettingsPathPage(path)) app.pages.back() },
+                )
+            }
+        }
     }
     SettingsPath.Developer -> SettingsFrame(app, "Developer", "For building and testing Life") { DeveloperRows(app, it) }
     else -> SettingsFrame(app, "Settings") { Said("This page isn’t on Android yet.", isLarge = true) }
 }
 
-/** Full-page voice picker for `SettingControl.Kind.Voice`: language button, horizontal filter chips, and LazyColumn up to 2,150+ voices. */
+/** The voices of the one he talks with: language, filters, and each with its sample. */
 @Composable
-internal fun PluginVoicePickerPage(
-    app: App,
-    pluginId: String,
-    settingKey: String,
-) {
+private fun LiveVoiceVoicesPage(app: App) {
     val model = app.store.settingsModel
     WhileInFront { model.refresh() }
     val view = model.view
-    val setting = view?.setting(settingKey)
-    val titleText = setting?.label ?: "Voice"
+    val provider = view?.liveVoice?.firstOrNull { it.isOn }
     val talk by app.store.liveVoice.state.collectAsStateWithLifecycle()
 
-    PageFrame(app, titleText, field = { AskForChange(app, SettingsAsk.home) }) { padding ->
-        if (view == null) {
+    PageFrame(app, "Voice", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Pendant)) }) { padding ->
+        if (view == null || provider == null) {
             SettingsColumn(padding) {
-                val problem = model.problem
-                Said(problem ?: "One moment", isProblem = problem != null)
-                if (problem != null) TryAgain(app, "Try again")
+                val problem = if (view == null) model.problem else "Choose who you talk with first."
+                Said(problem ?: "One moment", isProblem = view == null && problem != null)
+                if (view == null && problem != null) TryAgain(app, "Try again")
             }
         } else {
-            PluginVoicePickerBody(
+            LiveVoicePickerBody(
                 view = view,
-                pluginId = pluginId,
-                settingKey = settingKey,
+                providerId = provider.id,
                 model = model,
                 api = app.store::api,
                 contentPadding = padding,
@@ -301,11 +347,11 @@ internal fun PluginVoicePickerPage(
                 onEndTalk = { app.store.liveVoice.end() },
                 onOpenLanguages = { options, currentLanguage ->
                     app.pages.open(
-                        PluginVoiceLanguagePage(
+                        LiveVoiceLanguagePage(
                             options = options,
                             selectedCode = currentLanguage,
                             onPick = { picked ->
-                                PluginVoiceCache.setFilter(pluginId, VoiceFilter(language = picked))
+                                LiveVoiceCache.setFilter(provider.id, VoiceFilter(language = picked))
                                 app.pages.back()
                             },
                         ),
@@ -317,14 +363,14 @@ internal fun PluginVoicePickerPage(
 }
 
 /** Language selection subpage opened from the voice picker's top language button. */
-internal class PluginVoiceLanguagePage(
+internal class LiveVoiceLanguagePage(
     private val options: List<VoiceLanguageOption>,
     private val selectedCode: String?,
     private val onPick: (String?) -> Unit,
 ) : SettingsPlace {
     @Composable
     override fun Content(app: App) {
-        PageFrame(app, "Language") { padding -> PluginVoiceLanguageRows(options, selectedCode, padding, onPick) }
+        PageFrame(app, "Language") { padding -> LiveVoiceLanguageRows(options, selectedCode, padding, onPick) }
     }
 }
 
@@ -400,7 +446,9 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             lines(except = SettingsMap.sleep + SettingsMap.updates + SettingsMap.connection + SettingsMap.rememberedScreen)
         }
         SettingsArea.Interruptions -> lines(
-            except = listOf(SettingsMap.INTERRUPTION_LEVEL, SettingsMap.MESSAGE_NOTIFICATIONS, SettingsMap.GROUP_NOTIFICATIONS),
+            except = listOf(
+                SettingsMap.INTERRUPTION_LEVEL, SettingsMap.MESSAGE_NOTIFICATIONS, SettingsMap.GROUP_NOTIFICATIONS, SettingsMap.NOTIFICATION_SOUNDS,
+            ),
         )
         // Its choice, drawn by `AutomationArea`.
         SettingsArea.Automation -> {}

@@ -155,6 +155,44 @@ class ChatSendsTest {
         assertEquals(1, door.calls.size)
     }
 
+    /** Regression case `own-message-over-draft`: a draft his own message takes the place of is out from his tap, held or
+     * going, and after it went until a page read begun since; back at once when nothing went. */
+    @Test fun aDraftIsOutFromTheTapOnHisOwnMessage() = runBlocking {
+        val door = FakeDoor()
+        var now = 100L
+        val (sends, _) = makeSends(door) { now }
+        val first = async { sends.send(card("On my way"), over = setOf("dec_draft")) }
+        while (door.calls.isEmpty()) yield()
+        sends.send(card("Five minutes"), over = setOf("dec_later"))
+        // A read that lands while it goes still lists the draft: it changes nothing.
+        sends.readPage(askedAtMs = 101)
+        assertEquals(setOf("dec_draft", "dec_later"), sends.replaced)
+        now = 110
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        while (door.calls.size < 2) yield()
+        sends.readPage(askedAtMs = 109)
+        assertTrue("asked before Life answered", "dec_draft" in sends.replaced)
+        sends.readPage(askedAtMs = 111)
+        assertEquals("Life's own list is the truth from here", setOf("dec_later"), sends.replaced)
+        door.endNext(ChatAnswerEnd.OutOfReach)
+        first.await()
+        assertTrue("its words are back in the field", sends.replaced.isEmpty())
+
+        val third = async { sends.send(card("Leaving now"), over = setOf("dec_draft")) }
+        while (door.calls.size < 3) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_3", notSent()))
+        third.await()
+        assertTrue("nothing went", sends.replaced.isEmpty())
+        val id = sends.outgoing.last().id
+        val again = async { sends.tryAgain(id, over = setOf("dec_draft")) }
+        while (door.calls.size < 4) yield()
+        assertEquals(setOf("dec_draft"), sends.replaced)
+        val lost = ActionFailure("It wasn’t confirmed", isRetryAllowed = false, mayHaveHappened = true)
+        door.endNext(ChatAnswerEnd.Answered("dec_3", ActionState.Failed(lost)))
+        again.await()
+        assertEquals("it may have gone: never a second Send", setOf("dec_draft"), sends.replaced)
+    }
+
     @Test fun outOfReachGivesTheWordsBack() = runBlocking {
         val door = FakeDoor()
         val (sends, returned) = makeSends(door)
@@ -377,6 +415,23 @@ class ChatSendsTest {
 
         door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
         sending.await()
+        chats.forget()
+    }
+
+    @Test fun aChatLetGoOfHidesNoDraft() = runBlocking {
+        val door = FakeDoor()
+        val chats = Chats(api = { null }, sendDoor = door, keptByPerson = { false })
+        val target = ChatTarget(chat = ben.description)
+        chats.page(target).close()
+        val sending = async { chats.sends(target).send(card("On my way"), over = setOf("dec_draft")) }
+        while (door.calls.isEmpty()) yield()
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        sending.await()
+        assertEquals("until a read of the page", setOf("dec_draft"), chats.replacedDrafts)
+
+        for (i in 1..12) chats.page(ChatTarget(chat = "chat:whatsapp|idle-$i")).close()
+        assertFalse(chats.isHeldInMemory(target))
+        assertEquals("nothing is left to show it again", emptySet<String>(), chats.replacedDrafts)
         chats.forget()
     }
 

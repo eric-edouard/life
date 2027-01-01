@@ -2,13 +2,13 @@
 title: Overview
 description: Security boundaries, risks Life does not block, and steps to take if a phone or computer is lost.
 code:
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/server/src/agent-service-reads/assignment-power.ts
   - apps/server/src/core/restic.ts
   - apps/server/src/host/connector/oauth-store.ts
 ---
 
-Life keeps your memory on your computer and encrypts traffic between your computer and your phone. It does not encrypt the files on your computer, and agents run there with your own access unless you switch **Access for new agent work** to **Isolated**.
+Life keeps your memory on your computer and encrypts traffic between your computer and your phone. On a Mac (and on Windows Home or before backups are verified) Life does not encrypt the files on your computer; on supported Windows editions with verified backups, it encrypts its folder with Windows EFS. Agents run on your computer with your own access unless you switch **Access for new agent work** to **Isolated**.
 
 ## What Life protects against
 
@@ -34,7 +34,7 @@ Life keeps your memory on your computer and encrypts traffic between your comput
 
 ## If you lose your computer
 
-Life does not encrypt the memory files on your computer. Anyone who can read those files can see your memory.
+On a Mac (and on Windows without EFS), Life does not encrypt the memory files on your computer, so anyone who can read those files can see your memory. Even with Windows EFS, programs running as your Windows user can read them.
 
 1. Sign Life out from other devices: Google, each messaging network, your AI provider and 1Password.
 2. Restore your backup on a new computer with your recovery key. See [Back up and restore](../maintenance/back-up-and-restore.md).

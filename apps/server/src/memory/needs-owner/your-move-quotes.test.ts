@@ -1,4 +1,4 @@
-import { expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import { inputs, line } from "../../test-data/owner-requests-test-inputs";
 import { OWNER } from "../identity/read-truth";
@@ -50,6 +50,10 @@ const moves = (over: Partial<RequestInputs> = {}) =>
   requestsForOwnerOf({ ...base, ...over }).filter(
     (c) => c.group === "your move"
   );
+
+// Quotes omit the current year (`plain` in doubts.ts); pin the fixture year to 2026.
+beforeEach(() => setSystemTime(new Date("2026-12-20T12:00:00.000Z")));
+afterEach(() => setSystemTime());
 
 test("your-move-quote-names-its-message (#2532): a step made from a message quotes its sender, channel and day, opening that message; a read line names its speaker too", () => {
   const Msg = "msg:whatsapp|wamid-kit-1";

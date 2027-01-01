@@ -4,11 +4,13 @@ import {
   agentInRole,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { readEntrySounds } from "../../agent-service-reads/entry-sounds";
 import {
   isEntryUnderWay,
   threadEntriesAskedIn,
 } from "../../agent-service-reads/thread-reads";
 import { clock, MIN } from "../../core/clock";
+import { keepSound } from "../../core/notification-sounds";
 import { requestedWorkSince, setSettings } from "../../core/settings";
 import type {
   MainSessionAnswer,
@@ -26,7 +28,11 @@ import {
   setup,
 } from "../test-support/test-agent-service";
 import { wakeDue } from "../wakes/wake-due";
-import { answerFollowUp, deliverPart } from "./follow-up-answers";
+import {
+  answerFollowUp,
+  deliverPart,
+  setReplySound,
+} from "./follow-up-answers";
 import { askLife, stopMainSession } from "./main-session";
 import { carriedOf } from "./main-session-fresh";
 import { STOPPED } from "./main-turn-end";
@@ -386,6 +392,54 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(carried).not.toContain('"postedByAgent":"Part 1: Alder costs 120."');
     expect(carried).toContain('"postedByAgent":"Untrusted peer reply."');
     expect(carried).not.toContain('"answered":"Untrusted peer reply."');
+  });
+
+  test("answer-sound: the final reply, a part and a follow-up each keep their own; one with none keeps none", async () => {
+    const { t } = await opened(isRequestsOnly);
+    const { db } = t.agentService;
+    const [chime, drop, knock] = await Promise.all(
+      ["Chime", "Drop", "Knock"].map((name) =>
+        keepSound(name, { canReadFiles: false })
+      )
+    );
+    const compare = await comparing(t);
+    asking(t, "flight", FLIGHT);
+    await flush();
+    const flight = entryOf(t, FLIGHT)?.id ?? 0;
+    await answerFollowUp(
+      t.agentService,
+      compare.turn,
+      flight,
+      "18:40.",
+      "Drop"
+    );
+    const part = await deliverPart(
+      t.agentService,
+      compare.turn,
+      "Alder costs 120.",
+      "Knock"
+    );
+    await deliverPart(t.agentService, compare.turn, "Birch costs 150.");
+    await expect(
+      setReplySound(t.agentService, compare.turn, "Kazoo")
+    ).rejects.toThrow('no sound "Kazoo"');
+    await setReplySound(t.agentService, compare.turn, "Marimba");
+    await setReplySound(t.agentService, compare.turn, "Chime");
+    compare.release();
+    t.fake.hear(compare.ref, { kind: "words", text: "Go with Alder." });
+    t.fake.exit(compare.ref);
+    await compare.end;
+    expect(readEntrySounds(db)).toEqual(
+      new Map([
+        [flight, drop ?? ""],
+        [part.delivered, knock ?? ""],
+        [entryOf(t, COMPARE)?.id ?? 0, chime ?? ""],
+      ])
+    );
+    // For that one reply alone.
+    await expect(
+      setReplySound(t.agentService, compare.turn, "Chime")
+    ).rejects.toThrow("Not done");
   });
 
   test("deliverPart refuses delivery after his Stop", async () => {

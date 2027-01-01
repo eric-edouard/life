@@ -41,6 +41,7 @@ interface StandIns {
 class SystemStandIns(
     private val context: Context,
     private val wording: NotificationWordingStore? = null,
+    private val sounds: NotificationSounds? = null,
     private val pairing: () -> LifeCredentials? = { null },
 ) : StandIns {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -81,7 +82,7 @@ class SystemStandIns(
         val openLink = "life://open?" + stamp.joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" }
         val open = Intent(Intent.ACTION_VIEW, openLink.toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-        val builder = Notification.Builder(context, newsChannel())
+        val builder = Notification.Builder(context, sounding(newsChannel(), push))
             .setSmallIcon(R.drawable.ic_mark).setAutoCancel(true).setLocalOnly(true)
             .setOnlyAlertOnce(true)
             .setVisibility(Notification.VISIBILITY_PRIVATE)
@@ -134,7 +135,13 @@ class SystemStandIns(
         else -> ScreenLink.THREAD_LINK
     }
 
-    private fun channel(push: Push): String = when (push.kind.about) {
+    private fun channel(push: Push): String = sounding(ordinaryChannel(push), push)
+
+    /** Shown with no read of Life: a sound already here, or the ordinary one. */
+    private fun sounding(ordinary: String, push: Push): String =
+        if (push.level == PushLevel.PASSIVE) ordinary else sounds?.channel(ordinary, sounds.soundOf(own = null, push.kind.wire)) ?: ordinary
+
+    private fun ordinaryChannel(push: Push): String = when (push.kind.about) {
         PushKind.About.Card -> cardChannel(manager, push.level ?: PushLevel.ACTIVE)
         PushKind.About.Answer, PushKind.About.Ask -> threadChannel(manager, isQuiet = push.level == PushLevel.PASSIVE)
         PushKind.About.Other -> newsChannel()

@@ -41,6 +41,9 @@ class ComputerScreenView(
     private val writeClipboard: suspend (ClipboardWrite) -> Unit = {
         throw LifeError.Failed("Couldn’t send clipboard to your computer.")
     },
+    private val giveCard: suspend (ComputerScreen.CardWrite) -> Set<ComputerScreen.CardPart.Kind> = {
+        throw LifeError.Failed("Your card wasn’t filled.")
+    },
 ) {
     sealed interface Phase {
         data object Connecting : Phase
@@ -68,6 +71,12 @@ class ComputerScreenView(
         data class Failed(val why: String) : ClipboardPasteOutcome
     }
 
+    sealed interface CardFillOutcome {
+        /** The parts the page then holds; none when Life found no field for them. */
+        data class Filled(val parts: Set<ComputerScreen.CardPart.Kind>) : CardFillOutcome
+        data class Failed(val why: String) : CardFillOutcome
+    }
+
     data class Notice(val id: Int, val message: String)
 
     var phase by mutableStateOf<Phase>(Phase.Connecting)
@@ -76,6 +85,9 @@ class ComputerScreenView(
         private set
     /** Windows UAC / admin prompt keeping remote hands off what is in front (B126). */
     var isOutOfReach by mutableStateOf(false)
+        private set
+    /** Whether there is a page there to type his card into. */
+    var canFillCard by mutableStateOf(false)
         private set
     /** Latest clipboard summary pushed over frame 8 or refreshed on read/write (#5333). */
     var clipboardPreview by mutableStateOf<ClipboardPreview?>(null)
@@ -315,6 +327,17 @@ class ComputerScreenView(
         }
     }
 
+    /** Types parts of his card into the page he sees; `isTapped`: the one part, into the field he tapped. */
+    suspend fun fillCard(parts: List<ComputerScreen.CardPart>, isTapped: Boolean): CardFillOutcome {
+        val currentView = view?.takeIf { phase == Phase.Live }
+            ?: return CardFillOutcome.Failed("Your computer’s screen is no longer open here.")
+        return try {
+            CardFillOutcome.Filled(giveCard(ComputerScreen.CardWrite(currentView, parts, isTapped.takeIf { it })))
+        } catch (e: LifeError) {
+            CardFillOutcome.Failed(e.reason)
+        }
+    }
+
     private fun refreshClipboardPreview() {
         val currentView = view ?: return
         if (clipboardRefresh?.isActive == true) return
@@ -334,6 +357,7 @@ class ComputerScreenView(
         if (isOver) return
         when (heard) {
             is Heard.Opened -> view = heard.view
+            Heard.FillsCard -> canFillCard = true
             is Heard.Shown -> {
                 // Drop stale inputs made on the previous display, but NEVER drop a button-up release.
                 waiting.removeAll { it.kind != Input.Kind.Button || it.isDown == true }
@@ -400,6 +424,7 @@ class ComputerScreenView(
         view = null
         screen = null
         isOutOfReach = false
+        canFillCard = false
         clipboardPreview = null
         notice = null
         batches = 0

@@ -548,7 +548,7 @@ export async function readPayments(
 /** Voice's terms: it has no registry entry of its own. */
 const VOICE_TERMS: IntegrationTerms = {
   privacy:
-    "Speech is turned into text on this computer. If you turn on cloud transcription, audio goes to Microsoft Azure via OpenRouter with zero retention required, billed by use, and vocabulary hints may include names.",
+    "Speech is turned into text on this computer. If you turn on cloud transcription, audio goes to Microsoft Azure via OpenRouter with zero retention requested, billed by use, and vocabulary hints may include names.",
   requirements: [],
   value: {
     answer: "You and Sam agreed he'd send the quote by Friday.",

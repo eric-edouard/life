@@ -45,6 +45,7 @@ import com.ericedouard.life.dictation.DictationCapture
 import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.dictation.OggOpusWriter
 import com.ericedouard.life.files.PhoneFiles
+import com.ericedouard.life.files.readNotificationSound
 import com.ericedouard.life.health.HealthAPI
 import com.ericedouard.life.health.HealthConnectReader
 import com.ericedouard.life.health.HealthCursorStore
@@ -103,6 +104,7 @@ import com.ericedouard.life.push.LiveNotificationController
 import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.push.NewsWorker
 import com.ericedouard.life.push.PrefsLiveDismissedStore
+import com.ericedouard.life.push.NotificationSounds
 import com.ericedouard.life.push.NotificationWordingStore
 import com.ericedouard.life.push.Push
 import com.ericedouard.life.push.PushKind
@@ -230,14 +232,17 @@ class Store(private val context: Context) {
     val reminderRingerStore = ReminderRingerStore(prefs)
 
     val wording = NotificationWordingStore(prefs).resetWith { clear() }
+    val sounds: NotificationSounds = NotificationSounds(context, prefs, { pairing.load() }) { id, to ->
+        (api() ?: throw LifeError.NotPaired).readNotificationSound(id, to)
+    }.resetWith { clear() }
     /** Already-cached face bitmap lookup supplied by `App` while running (C165); never blocks. */
     @Volatile var faceBitmap: ((Party) -> Bitmap?)? = null
     /** Already-cached chat picture bitmap lookup by picture id, supplied by `App` while running. */
     @Volatile var chatPictureBitmap: ((String) -> Bitmap?)? = null
-    val standIns = SystemStandIns(context, wording) { pairing.load() }.resetWith { clear() }
-    private val cardNotices = SystemCardNotices(context, standIns, wording, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
-    val chatNotices = SystemChatNotices(context, pictureBitmap = { chatPictureBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
-    private val notices = SystemThreadNotices(context, standIns, wording) { pairing.load() }.resetWith { clear() }
+    val standIns = SystemStandIns(context, wording, sounds) { pairing.load() }.resetWith { clear() }
+    private val cardNotices = SystemCardNotices(context, standIns, wording, sounds, faceBitmap = { faceBitmap?.invoke(it) }) { pairing.load() }.resetWith { clear() }
+    val chatNotices = SystemChatNotices(context, pictureBitmap = { chatPictureBitmap?.invoke(it) }, sounds = sounds) { pairing.load() }.resetWith { clear() }
+    private val notices = SystemThreadNotices(context, standIns, wording, sounds) { pairing.load() }.resetWith { clear() }
     private val computerNotice = SystemComputerNotice(context).resetWith { clear() }
     val fixes = FixStore(File(context.filesDir, "location-fixes"))
     val locationSwitch = LocationSwitch(prefs)
@@ -326,6 +331,32 @@ class Store(private val context: Context) {
         val report = uiFailures.record(surface, action) ?: return
         scope.launch {
             PhoneProgressReporter.send(api(), report, isSharingEnabled = period === diagnosticConsent.diagnosticsPeriod)
+        }
+    }
+
+    private val heldReports = com.ericedouard.life.settings.phone.HeldReports(
+        read = { prefs.getString(HELD_REPORTS_KEY, null) },
+        write = { held -> prefs.edit { if (held == null) remove(HELD_REPORTS_KEY) else putString(HELD_REPORTS_KEY, held) } },
+    )
+
+    /** One failed dictation, or how a later try of it went: held until his computer can be reached. */
+    fun reportDictationFailure(trace: com.ericedouard.life.dictation.DictationTrace, outcome: String) {
+        if (pairing.load() == null) return
+        val report = com.ericedouard.life.settings.phone.PhoneReport.dictationFailure(
+            trace.phone, trace.computer, trace.languages, trace.missing, outcome, phoneBuild,
+        )
+        heldReports.add(listOf(PhoneProgressReporter.bodyOf(report)))
+        sendHeldReports()
+    }
+
+    private fun sendHeldReports() {
+        val period = diagnosticConsent.diagnosticsPeriod ?: return
+        val api = api() ?: return
+        scope.launch {
+            heldReports.send(
+                post = { PhoneProgressReporter.post(api, it) },
+                isAllowed = { period === diagnosticConsent.diagnosticsPeriod },
+            )
         }
     }
 
@@ -455,7 +486,7 @@ class Store(private val context: Context) {
                 }
             },
             onBeforeStart = {
-                com.ericedouard.life.settings.PluginVoiceCache.stopActiveSample()
+                com.ericedouard.life.settings.LiveVoiceCache.stopActiveSample()
                 onBeforeLiveVoiceStart?.invoke()
             },
             readScreenInFront = { readScreenInFront?.invoke() },
@@ -586,13 +617,21 @@ class Store(private val context: Context) {
                     choice(DiagnosticConsent.USAGE), view.analyticsSince,
                 )
                 if (before !== diagnosticConsent.diagnosticsPeriod) uiFailures.reset()
-                pairing.load()?.let { wording.follow(view, it.endpoint.origin, it.endpoint.clientId) }
+                if (diagnosticConsent.isDiagnosticsOn) sendHeldReports() else heldReports.clear()
+                pairing.load()?.let {
+                    wording.follow(view, it.endpoint.origin, it.endpoint.clientId)
+                    sounds.follow(view, it.endpoint.origin, it.endpoint.clientId)
+                    scope.launch(Dispatchers.IO) { sounds.fetchChosen() }
+                }
                 if (diagnosticConsent.isDiagnosticsOn || diagnosticConsent.isAnalyticsOn) scope.launch(Dispatchers.IO) { flushReports() }
                 syncHeyLifeSettings(view)
             },
             onReportingPick = { key, on ->
                 diagnosticConsent.choosing(key, on)
-                if (key == DiagnosticConsent.ERRORS && !on) uiFailures.reset()
+                if (key == DiagnosticConsent.ERRORS && !on) {
+                    uiFailures.reset()
+                    heldReports.clear()
+                }
             },
             onReportingAnswer = diagnosticConsent::answered,
             onTranscriptionOff = { liveAudio.liveAudio.transcription(false) },
@@ -628,7 +667,10 @@ class Store(private val context: Context) {
         ReminderRinger(
             api = object : ReminderRingingAPI {
                 override suspend fun ringing(request: PhoneRinging): PhoneRings =
-                    (api() ?: throw LifeError.NotPaired).ringing(request)
+                    (api() ?: throw LifeError.NotPaired).ringing(request).also { answer ->
+                        // Here before any of them rings, with Life out of reach by then.
+                        scope.launch(Dispatchers.IO) { sounds.fetch(answer.plan.map { it.sound }, within = 60_000) }
+                    }
 
                 override suspend fun answerReminder(answer: ReminderAnswer): ReminderAnswered =
                     (api() ?: throw LifeError.NotPaired).answerReminderResult(answer)
@@ -689,6 +731,7 @@ class Store(private val context: Context) {
     private fun clearReports() {
         diagnosticConsent.clear()
         uiFailures.reset()
+        heldReports.clear()
         prefs.edit { remove(HEARTBEAT_SCHEDULE_KEY) }
     }
 
@@ -1157,6 +1200,7 @@ class Store(private val context: Context) {
             ),
         )
         return result.onSuccess { page ->
+            fetchSounds(page)
             if (pairing.load()?.pairingId != api.pairingId) return@onSuccess
             presses.follow(page.entries)
             attempt { told.notify(api.pairingId, page) }
@@ -1171,12 +1215,17 @@ class Store(private val context: Context) {
     suspend fun tellPushedEntry(api: LifeAPI, push: Push): Boolean {
         val pushId = push.pushId ?: return false
         val page = attempt { api.readLifeConversation(pushId = pushId) }.getOrNull() ?: return false
+        fetchSounds(page)
         if (pairing.load()?.pairingId != api.pairingId || page.entries.isEmpty()) return false
         val matched = page.matchedEntryId?.let { id -> page.entries.firstOrNull { it.id == id } } ?: page.entries.last()
         presses.follow(page.entries)
         liveNotifications.publish(LiveNotificationSnapshot.fromEntry(api.pairingId, matched.withPressAnswer(page.entries), System.currentTimeMillis()))
         return attempt { told.notifyPush(api.pairingId, push.kind.wire, page, alerts = push.level != PushLevel.PASSIVE) }.getOrDefault(false)
     }
+
+    /** The sounds the notifications of `page` may play, here before they are posted: Android takes none afterwards. */
+    private suspend fun fetchSounds(page: ThreadPage) =
+        sounds.fetch(page.cards.map { it.card?.sound } + page.entries.flatMap { listOf(it.sound, it.reminder?.sound) })
 
     /** Reads a pushed calendar appointment (C114) and posts its rich notification with Calendar & Remove actions. */
     suspend fun tellPushedAppointment(api: LifeAPI, push: Push): Boolean {
@@ -1197,6 +1246,7 @@ class Store(private val context: Context) {
             }
             return false
         }
+        sounds.fetch(listOf(payload.sound))
         if (pairing.load()?.pairingId != api.pairingId) return false
         if (onForegroundChat?.invoke(push, payload) == true) return true
         chatNotices.post(payload, level = push.level ?: PushLevel.ACTIVE)
@@ -1470,6 +1520,7 @@ class Store(private val context: Context) {
     companion object {
         const val CLIPS_DIR = "clips"
         private const val HEARTBEAT_SCHEDULE_KEY = "heartbeatSchedule"
+        private const val HELD_REPORTS_KEY = "heldDictationFailures"
         private const val HEALTH_FOREGROUND_COOLDOWN_MS = 5L * 60_000L
         @Volatile private var shared: Store? = null
         /** Optional test override so emulator pictures run the real composer with no microphone. */

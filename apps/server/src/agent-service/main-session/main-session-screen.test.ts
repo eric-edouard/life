@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { setSettings } from "../../core/settings";
+import * as wordsModule from "../../memory/lookups/words";
 import * as readPeopleModule from "../../memory/people/read-people";
 import * as sourcesModule from "../../memory/units/sources";
 import {
@@ -12,7 +13,12 @@ import {
   fakePeople,
 } from "../../test-data/messaging-fake";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { readOpenName, screenLinesOf } from "./main-session-screen";
+import {
+  DRAFT_ASK,
+  readDraftChat,
+  readOpenName,
+  screenLinesOf,
+} from "./main-session-screen";
 
 // What the page open on his phone is called, read from its ref alone. Made-up people, chats and matters.
 
@@ -101,4 +107,36 @@ test("a name that is slow or fails never holds or breaks the ask", async () => {
   expect(await readOpenName(person)).toBeUndefined();
   people.mockRejectedValue(new Error("no people"));
   expect(await readOpenName(person)).toBeUndefined();
+});
+
+test("the chat a draft is asked for comes with its messages; no other ask's, and none he hid", async () => {
+  await withSources();
+  const pages = spyOn(wordsModule, "readChatsPage").mockResolvedValue(
+    "Mai: Are you bringing the tent?"
+  );
+  spies.push(pages);
+  const open = "chat:line|!mai:life.local";
+  expect(await readDraftChat({ open, tab: DRAFT_ASK })).toBe(
+    "Mai: Are you bringing the tent?"
+  );
+  expect(pages.mock.calls[0]?.[0].chat).toBe("line:!mai:life.local");
+  expect(await readDraftChat({ open, tab: "thread" })).toBeUndefined();
+  expect(
+    await readDraftChat({ open: "card:a", tab: DRAFT_ASK })
+  ).toBeUndefined();
+  expect(await readDraftChat(undefined)).toBeUndefined();
+  setSettings({ memory: { hiddenSources: ["line"] } });
+  expect(await readDraftChat({ open, tab: DRAFT_ASK })).toBeUndefined();
+  setSettings({ memory: { hiddenSources: [] } });
+  expect(pages).toHaveBeenCalledTimes(1);
+});
+
+test("a chat to draft into that is slow or fails never holds or breaks the ask", async () => {
+  const pages = spyOn(wordsModule, "readChatsPage");
+  spies.push(pages);
+  const ask = { open: "chat:line|!mai:life.local", tab: DRAFT_ASK };
+  pages.mockReturnValue(Promise.withResolvers<never>().promise);
+  expect(await readDraftChat(ask)).toBeUndefined();
+  pages.mockRejectedValue(new Error("no chat"));
+  expect(await readDraftChat(ask)).toBeUndefined();
 });

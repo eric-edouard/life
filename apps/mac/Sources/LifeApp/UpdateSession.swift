@@ -10,9 +10,19 @@ import Sparkle
     static let phonePreviewLimit = 2000
 
     let started = Files.now
-    let root: URL
+    /// Read each time: it moves when Life's folder is encrypted while this Life runs.
+    var root: URL { fixedRoot ?? Files.root }
+    private let fixedRoot: URL?
     var status: UpdateStatus
-    private var issued: Int64 = 0
+    private(set) var issued: Int64 = 0
+    /// The offer on screen is being looked up again, and Sparkle's own session for it is over or ending.
+    private(set) var refresh: Refresh?
+    struct Refresh { var isChecking = false }
+    /// False for an install Sparkle resumed: dismissing its question would install it at quit.
+    var canRefresh = true
+    /// Skipped while Sparkle had no session to tell: said when it next finds that version.
+    var pendingSkipTarget: String?
+    private var offeredAt: Int64 = 0
     private var recoveryIssued: Int64 = 0
     private var answer: ((SPUUserUpdateChoice) -> Void)?
     private(set) var generation = UUID()
@@ -28,8 +38,8 @@ import Sparkle
     var onActiveChanged: ((Bool) -> Void)?
     private var lastReportedActive = false
 
-    init(root: URL = Files.root) {
-        self.root = root
+    init(root: URL? = nil) {
+        fixedRoot = root
         status = UpdateStatus(
             current: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "")
     }
@@ -39,6 +49,44 @@ import Sparkle
     /// True while an accepted update (phone or local) is preparing, downloading, waiting or installing.
     var isActive: Bool {
         remote != nil || ["downloading", "waiting", "installing"].contains(status.phase)
+    }
+
+    /// A question of the updater's is still open in Sparkle, which finds nothing newer until it is answered.
+    var isAsking: Bool { answer != nil }
+
+    /// An offer nobody answered for an hour may have been overtaken by a newer release.
+    func isStale(now: Int64) -> Bool { isAsking && refresh == nil && now - offeredAt >= 3_600_000 }
+
+    /// Something for the next tick to do at once: the phone's request, or a lookup that hasn't started.
+    var hasRequest: Bool {
+        if let refresh, !refresh.isChecking { return true }
+        let files = [
+            "check.json", status.offerId.map { "decision-\($0).json" },
+            status.recoveryOfferId.map { "decision-\($0).json" }, status.attemptId.map { "decision-cancel-\($0).json" },
+        ]
+        return files.contains { name in
+            name.map { FileManager.default.fileExists(atPath: root.appending(path: $0).path) } ?? false
+        }
+    }
+
+    /// Keeps the offer on screen while its version is looked up again, and frees Sparkle to look.
+    func beginRefresh() {
+        guard refresh == nil else { return }
+        refresh = Refresh()
+        let old = answer
+        answer = nil
+        old?(.dismiss)
+    }
+
+    func noteRefreshChecking() { refresh?.isChecking = true }
+
+    /// The lookup ended with nothing to offer. A release that is gone ends its offer; a failed lookup keeps it.
+    func endRefresh(isGone: Bool) {
+        refresh = nil
+        offeredAt = Files.now
+        guard isGone else { return }
+        candidate = nil
+        status = UpdateStatus(current: status.current, lastCheckedAt: Files.now)
     }
 
     private func syncActive() {
@@ -110,6 +158,11 @@ import Sparkle
         }) {
             return "download"
         }
+        if chain.contains(where: { $0.domain == SUSparkleErrorDomain && ($0.code == 3001 || $0.code == 3002) }) {
+            return "signature"
+        }
+        if chain.contains(where: { $0.domain == SUSparkleErrorDomain && $0.code == 3000 }) { return "unpack" }
+        if let error = error as? RecoveryError { return error == .watcher ? "watcher" : "check_failed" }
         return "unknown"
     }
 
@@ -306,6 +359,7 @@ import Sparkle
     func disable() {
         candidate = nil
         pendingRetryTarget = nil
+        refresh = nil
         status = UpdateStatus(current: status.current)
         if remote != nil {
             fail()
@@ -321,14 +375,25 @@ import Sparkle
         reply: @escaping (SPUUserUpdateChoice) -> Void
     ) -> UUID {
         let old = answer
-        generation = UUID(); answer = reply
+        let before = status
+        let wasRefresh = refresh != nil
+        refresh = nil
+        generation = UUID(); answer = reply; offeredAt = Files.now
         downloadedBytes = 0; expectedBytes = nil
         status = UpdateStatus(
             current: status.current, phase: eligible ? "available" : "desktop", target: target,
             notes: Self.phonePreviewNotes(notes),
             capabilities: eligible ? ["check", "skip"] : ["check"],
             lastCheckedAt: Files.now)
-        if eligible { rotate() }
+        if before.target == target { status.downloaded = before.downloaded }
+        // The same offer looked up again keeps its id, so a tap made meanwhile counts. No other one ever takes it.
+        if eligible, wasRefresh, before.phase == "available", before.target == target, before.notes == status.notes,
+            let id = before.offerId
+        {
+            status.offerId = id
+        } else if eligible {
+            rotate()
+        }
         publish()
         old?(.dismiss)
         return generation
@@ -394,6 +459,7 @@ import Sparkle
 
     func begin(_ tx: Transaction) {
         remote = tx
+        refresh = nil
         activeSparkleAttemptId = tx.id
         isCancellingSparkleSession = false
         downloadedBytes = 0
@@ -408,6 +474,18 @@ import Sparkle
         status.recoveryOfferId = nil
         status.capabilities = ["check", "cancel"]
         status.phase = "waiting"
+        publish()
+    }
+
+    /// Accepted while Sparkle had no session for it: that exact version starts once it is found again.
+    func acceptUnasked(target: String) {
+        pendingRetryTarget = target
+        candidate = nil
+        status.phase = "waiting"
+        status.stage = "preparing"
+        status.stageAt = Files.now
+        status.capabilities = ["check"]
+        if refresh == nil { refresh = Refresh() }
         publish()
     }
 
@@ -504,6 +582,7 @@ import Sparkle
         activeSparkleAttemptId = nil
         candidate = nil
         pendingRetryTarget = nil
+        refresh = nil
         ready = false
         status.offerId = nil
         syncActive()

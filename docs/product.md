@@ -324,24 +324,29 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   follow-up came stays above it, and what it says next comes under it, including on reload; the one activity line is under
   his newest message still open. New words fade in from left to right, and that line comes in after them the same way. Longer work can
   include brief public updates about its scope and findings. An unsuccessful read can say what failed to load.
-- When a `live_voice` plugin is enabled, the Life thread's composer shows a voice key in Send's slot while the field is
+- Once he added a key for ChatGPT or Gemini (Settings, Pendant, **Live voice**), the Life thread's composer shows a voice key in Send's slot while the field is
   empty (morphing into Send when text is entered, with a voice key appearing left of the microphone; hidden while
   dictating, editing a draft, or outside Life's thread). Starting a conversation shows a live voice bar with the words
-  as they are said, audio level, the plugin's settings (a gear), mute, and end. The words rest on their last line: new
+  as they are said, audio level, the Live voice settings (a gear), mute, and end. The words rest on their last line: new
   ones fade in after those that stand, which never move back, the first lines fade away at the top, and his words give
-  way to Life's. In it, typed words go into the conversation, and files go as an ordinary
+  way to Life's. The bar says "Connecting" until the voice can hear him, and "Reconnecting" once the connection to his
+  computer is lost: the microphone stays open and the conversation goes on by itself when it is back, for five minutes at
+  most. When he says he is done, the voice says goodbye, two soft falling notes say it is closed, and the bar goes: he hears it
+  with the phone in his pocket. Words he says over that goodbye ("oh wait") keep the conversation going; a cough doesn't. In it, typed words go into the conversation, and files go as an ordinary
   message. It is one conversation with the Life chat: a question carries the screen in front of him, what lands in the
   chat meanwhile can be asked about aloud, and what the voice answers without asking Life shows as his words, its
   answer and one quiet line, "Answered by the voice" (`voiceExchange`). Asking Life to switch to voice starts it (`start_live_voice`, `startsLiveVoice: true` on the answer and its
   notification tap), once an ask. Asked through the pendant ("Hey Life, let's talk"), it starts on the phone whose app is in
   front, never on the Mac app; while that phone's microphone hears him, what the pendant hears goes to no other ask, and
   it is the pendant's again as soon as the conversation ends or the phone can't listen. A voice changed meanwhile is heard
-  from the next conversation. Settings includes a **Plugins** area listing each installed plugin with its icon and a manifest-driven
-  page (switch, voice picker with samples for `live_voice` plugins, and custom fields). The picker holds every voice of the provider:
+  from the next conversation. The Live voice page says who he talks with (ChatGPT, Gemini or Off), the voice, language, speed
+  and soft ticks of the one he chose, and its keys: adding one checks it with its company first, and the first of a company
+  picks its voice. A key is typed there and never shown again. The voice picker, with samples, holds every voice of the provider:
   the language first ("Any language" for those that speak them all), then women or men, pitch and place, each row titled
-  by how the voice sounds. A plugin's approval card shows its own tile, "Add Gemini Live?", its one line and what it
-  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". With no `live_voice` plugin
-  enabled, none of the voice UI or tool appears.
+  by how the voice sounds. A plugin's approval card shows its own tile, "Add Tide times?", its one line and what it
+  receives, does and reaches in plain rows; in the chat it is one row, "New plugin". Settings includes a **Plugins** area
+  listing each installed plugin with its icon and a manifest-driven page (switch and custom fields). With no key, or with Off
+  chosen, no voice key, bar or tool appears.
 - While any of Life's workers runs a turn (never the main session's own), the top pill (the model and effort) grows a
   second row, smaller and muted, and is exactly as tall as the buttons beside it: up to three small rings, then the one
   agent's step (else its title), or "N agents working", cut at its end. Nothing about agents stands over the composer. A
@@ -372,6 +377,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
+  A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
+  pushes while staying on its chat page, card page, matter and thread row with Cancel, Send now and hand edit; if it
+  fails or misses its 2-hour window, it reopens and notifies once.
   Every button that waits on Life shows it at once: its own spinner, the others faded and off, then its result or
   its failure in words, never a silent tap (his ask of 6 Dec 2026).
 - Voices to name open on their list: each waiting voice with Life's question and its reason, or where and when it was
@@ -392,6 +400,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 - An answered card keeps the page it was asked on: its words, context and draft as he saw them, his pick ticked
   ("Sent" once Life saw it go) with the other answers off, and Undo only while its chat still allows it; no Edit,
   since no network lets Life change a sent message (his ask of 7 Dec 2026).
+- A draft his own message took the place of settles by itself, in the thread and on its page (his ask of 31 Dec 2026): "You
+  answered <name>", his message where the draft was (or the way to the chat, when he wrote it in the network's app), "Your
+  message may have gone" when Life can't tell. Another card about the same person stays as it is.
 - A card about who someone is (a person, a name, a voice) has Skip in Later's place: Skip goes to the next card and
   this one waits until he says; its field asks "Who is this person?" (his ask of 7 Dec 2026).
 - A card's buttons are its options. One that needs a person, a name or a note asks for it on tap; one this build
@@ -407,19 +418,21 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   site asks one; the site's words show under it after a refused try. Signed in, Life answers the card itself. Its Sign in
   is never a notification's one tap (his ruling D1 of 17 Dec 2026). Matching logins sit above the form, unranked: 1Password's
   ("Sign in with 1Password · <item> · <account>") and those saved on this phone for the card's exact address ("Sign in with
-  saved login · <account>"), whose tap asks Face ID (on Android, fingerprint, face or screen lock), then sends through the form; cancelled, nothing is sent.
+  saved login · <account>"); with none, "Bring it from your password app" opens the import and what comes is offered there at once. A saved login's tap asks Face ID (on Android, fingerprint, face or screen lock), then sends through the form; cancelled, nothing is sent.
 - Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
   is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
   Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
-  Settings → Security → Saved logins shows how many there are, and after Face ID each one's site and account, never its password; its ✕ deletes one.
-  On Android, Settings → Privacy → Saved logins lists each one's site and account after the same check, never its password; Delete deletes one
+  Settings → Security → Your Vault shows how many there are, and after his check each one's site and account, never its password; Delete deletes one
   (Vault 3b, his word of 19 Dec 2026). They go when he removes the phone's screen lock: Android then says so there and on a card's tap.
+- Your Vault (his pick of 31 Dec 2026, one name on the three apps) lists Cards, then Logins. A card shows its brand, last four
+  digits and expiry ("Visa ending 4242", "Expires 08/29"), never more. Add a card takes it typed, filled by AutoFill, or from
+  his password app; the review of what an app sends lists cards above logins, all chosen. Nothing pays with a card yet.
 - An admin command card shows the whole command as Life wrote it, in the monospace face, wrapping, then the computer it
   runs on, the files it uses that other programs can change, and what the asker says it affects. Run once opens a
   "Computer password" field the first time; after that it asks Touch ID or Face ID alone. The card then says "Running on <computer>",
   "Done on <computer>", "It ended with an error" with its last line, or "No result yet: it may still be running, or Life
-  stopped". A refused password leaves the card open and says so. Settings → Security → Saved logins
-  has one row for the kept password; its ✕ deletes it. It is never a notification's one tap (his yes of 23 Dec 2026).
+  stopped". A refused password leaves the card open and says so. Settings → Security → Your Vault
+  has one row for the kept password; Delete deletes it. It is never a notification's one tap (his yes of 23 Dec 2026).
 - A Face ID check card ("Confirm it's you", asked by `request_owner_face_id` only when he asked for it) draws no new
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
   notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,
@@ -470,6 +483,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
+- **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
+  each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
+  Remove. The words come from the computer, once for the three apps (`host/setup/google-accounts.ts`): mail and contacts are
+  read from every account, the calendar and tasks only from the one each is set on. Its warning names what stops with it.
 - Once paired, the phone has three tabs, Life, Messaging and Search (no tab bar during onboarding). There is no sidebar. On an iPhone and on the
   Duo open upright they are three small icons centred under the field, the chosen one on a flat quiet pill that turns
   to clear glass only while it moves, Messaging's with its count; they hide while he types and on a chat page. A tap changes tab, never a swipe, and the field, the tabs and the
@@ -525,7 +542,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
   he is at the newest drops into place as the chat slides up; scrolled up, nothing moves and one glass pill says
   what waits: "2 new messages", "❤️ to your message" for a reaction out of view, or "Draft ready", and past a screen with
-  nothing new it is an arrow down. A reaction to a message he is looking at pops onto it with a light tap; the chat's
+  nothing new it is an arrow down. His own messages from another device never count. Send during a dictation sends the words as
+  they land, as in Life's thread; Stop keeps them in the field. A reaction to a message he is looking at pops onto it with a light tap; the chat's
   row says "Reacted ❤️ to your message" until something newer comes. A street address or a phone number in a
   message is underlined: a tap opens the address in his maps app (he picks when the phone has several) or offers the call. A message in another language carries its
   translation inside its bubble, in its own inset, made on his computer as the message arrives; one still being made holds
@@ -546,8 +564,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   - With a chat draft waiting, in its chat and on its own page, the composer says "Message <name>" and sends his own message
     (the owner's pick of 30 Dec 2026). While he writes one the draft fades, its Send leaves and its row says "Sending
     yours removes this draft", at the same height; emptied, the draft is back as it was. A tap on a faded message
-    still opens it to edit, his own words kept. Sent, his message takes the
-    draft's place, and from the draft's page the chat opens on it. A reaction, an edit of a sent message or a draft on
+    still opens it to edit, his own words kept. From his tap on Send his message takes the
+    draft's place: the draft leaves the chat and the chat list's row as his bubble rises, however slow the send, and its card and its
+    row in Life's chat say "Your message takes its place", with no Send. When nothing went the draft is back at once, with its Send; when it may have gone it is not.
+    From the draft's page the chat opens on his message. A reaction, an edit of a sent message or a draft on
     another network stays. A mail draft's page keeps Life's field.
   - Pencil or sparkle turns that composer into the draft's editor: a dashed outline, what is being edited, ✕, and a tick or a
     sparkle in Send's place. Nothing typed or said there can go to the person. His own words wait and are back once it closes.
@@ -590,9 +610,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   history with its bank details taken out. The gate's holds
   delay only a card's buzz: the card shows from the start.
 - A draft he sends from a chat page is the same bubble throughout: written, waiting, sending, then solid in place as his
-  message, so the page never jumps and no words show twice. From his tap to its last message nothing moves: Send spins,
-  then ticks, in its own place, each translation stays, and only then the row closes as "Sent", and any date line, come
-  (the owner, 30 Dec 2026). One that may have gone offers only "Check in <app>", never a
+  message, so the page never jumps and no words show twice. From his tap on nothing moves: Send spins, then ticks, in
+  its own place, each translation stays, and "Sent" then takes the place of the buttons, whose room stays. That room
+  goes, and any date line comes, only as something new moves the chat anyway: a message, someone typing, a new draft
+  (the owner, 31 Dec 2026). One that may have gone offers only "Check in <app>", never a
   second Send. A draft sent from another page or a notification still leaves the page once answered.
 - A chat's composer is one row: the +, the words, the microphone, and a sparkle that drafts a reply and becomes Send
   once he writes. On a merged chat Send wears the small mark of the app it sends through on its lower right corner; a
@@ -722,6 +743,10 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   Include `{original}` to keep the usual text inside a custom line. Remove a field to restore its default.
   The paired iPhone applies the wording after reading settings. Requests keep their actual question or draft.
   A custom draft title follows the recipient’s name. Requests without previews have separate fallback wording. If iOS skips the extension, the generic Apple alert still appears.
+- A notification plays its own sound (a card's, a reminder's or one answer's), else its chat's, person's, network's or kind's (`phone.notificationSounds`), else the device's
+  default. The owner asks Life for one in words, or picks one in Settings → Interruptions → Sounds (each kind, each messaging app, then who has their own; a tap plays it)
+  or on the Sound row of a chat's info. "New sound" there opens an ask in his words. A silent notification stays silent, and a sound the phone can't get within 4 seconds
+  (2 on Android) gives way to the default.
 - A spoken ask has one notification: "heard" at once, then the answer, or what went wrong, in its place (his "Replace with
   answer", 17 Dec 2026). A failure's title is its reason's first sentence. A false wake, or work that stopped because its
   matter was closed, notifies nothing: its line stands in the chat (25 Dec 2026). Held open, the answer is whole and drawn as in the chat: its Markdown, a place (a tap opens Apple
@@ -806,7 +831,7 @@ Settings → Privacy opens on a map: the sources Life reads, his computer in the
 
 Settings → Privacy → Connected Lives holds the people whose Life can ask his. Each is drawn the same way everywhere: two faces and a line. His phone stands in the line while Life asks him first, the line passes over it once Life answers directly, and a gap means paused or not connected. A Life's page has Ask me first or Answer directly, Instructions (while it answers directly), History, Pause and Disconnect, which asks first; the same controls stand on that person's own page, which offers "Connect your Lives" until theirs is connected. He sees only what his own Life answers, never what the other person set. Connecting makes an invite they scan or paste, which works once, for 5 minutes, and the page notices when it is used; from their invite he checks who it is, then picks how his Life answers. A new Life starts on Ask me first. History shows every question with its exact words and how it ended. In the chat, an answer Life gave directly is one quiet line, "Answered Maya's Life", that opens in place to what was asked and what Life said. An answer waiting for him is a card with Send answer across it, and Don't share and Later under it. "Never shared, whatever you choose: passwords, codes and payment details."
 
-Settings → Security holds who can use Life and what opens with his face: the Hey Life voice check card ("Me saying 'Hey Life'" vs "Only my voice, every word"), Unlock from iPhone, Saved logins, Connected apps, and Changed by you.
+Settings → Security holds who can use Life and what opens with his face: the Hey Life voice check card ("Me saying 'Hey Life'" vs "Only my voice, every word"), Unlock from iPhone, Your Vault, Connected apps, and Changed by you.
 
 Settings → Computer draws his computer as it is, awake, locked, asleep or unknown. On a Mac or Windows computer that is awake and unlocked, with "Screen on your phone" on, its real screen is in the drawn laptop (`ComputerStill`; on Windows via `life-screen.exe still`): a small picture on arrival, then about every 5 seconds, only while this page is the one in front of him; each fades in over the last ("Tap to use it from here"; "Getting its screen" until the first). When the next doesn't come, or the link drops, the last stays, dimmed: "Last seen at 09:32. Trying again." A tap on the laptop opens See my computer, which Settings' search also finds. Locked it draws a lock and shows no picture, asleep a black screen ("Wake it at the computer."). While the switch is off its screen offers "See its screen", over "Tap to see it, and tap and type from here", which turns it on, and without the computer's permission "Finish setup", which opens that step there. Nothing of Life's shows on the computer for it. Between those keys and the rows, the computer's processor, memory and disk are drawn as the parts themselves, filling as they are used, each with its percent and a word or the space free; orange and red say it in words too ("Working hard" or "Overloaded", "Getting full" or "Almost full"), a reading it lacks is an empty part with "Unknown", and nothing shows while it is asleep. It is nothing to tap, sends no notification and raises no card. Under the picture are Unlock and Sleep now (`sleep_host`, his phone alone) behind "Put your computer to sleep?", since a sleeping computer wakes only where it is. Unlock is drawn in every state, with what it waits for under it ("Tap to turn on", "Type it again", "Needs Touch ID or Face ID", "Not tried yet", "When locked", "Finish setup"). Set up in its sheet, the password typed once is kept on the phone behind Touch ID or Face ID. On a locked computer a tap asks Touch ID or Face ID, then the key leaves the button for the drawn lock ("Unlocking…", "Still unlocking…"), which opens only on the computer's own answer; when it doesn't, the key comes home and one sentence with one way on stands in the two keys' place. "Your password may still be typed there" is a red card that stays until a try clears the field. With Reduce Motion nothing travels. See my computer covers the app with his computer's screen (`ComputerScreenPage`), its Close top right, Type (Done while typing) and the displays (when there are several) at the foot. A tap clicks at once, a second one double clicks, two fingers scroll or tap for the other click, a held finger drags, a pinch zooms his own view; with the keyboard up, a bar adds ⌘ ⌥ ⌃ ⇧ (held for the next key or click), esc, tab and the arrows. It stays lit while shown. Leaving the app ends it. While "Screen on your phone" is off it says "See my computer is off", with Turn it on. When it ended, one line says why with the one thing to do: Try again, and without the computer's screen permission Set up on your computer beside it; a locked one says "Unlock it at the computer to see its screen."; without Accessibility he sees the screen and a line says how to allow taps. A Windows computer's bar has Ctrl, Alt, Shift and ⊞; while what is in front runs as administrator a line says Windows lets it be used only at the computer; one with no HEVC encoder says it needs graphics that can make HEVC video. It opens again by itself only when its token ran out. On the Mac, an iPhone sign with "Your iPhone is watching this computer" and Stop is in the menu bar for as long; on Windows an iPhone icon by the clock, announced once, and Windows' own border around the display. Computer sleep holds Keep awake and Keep awake while agents work; Backup and Updates open as sheets. Connection and setup is a page of picture tiles, each drawn from how it is now: Connection (its line broken while there is no link), Computer setup (a dot for each step that finishes at the computer, its permissions included, those left large), and the switches Unlock from iPhone, Screen on your phone and Open at login, each on its own tile; Developer once it is shown. Under them: a step a switch still waits for, the Unlock row with where it stands (`UnlockSetupRow`, which opens its sheet), any setting with no picture, and Defaults. Computer setup draws a ring with one tick per step, then what is left with its button, what he skipped, what Life can't read, and the done ones folded under their count. A switch that is on while its step at the computer isn't done says "Setup not finished", with that step under it, and Hey Life says when his voice isn't confirmed yet. New Macs sleep normally. From Keep Mac awake in the Mac menu or Computer sleep, plugged-in idle prevention needs no administrator. Only a laptop offers the separate closed-lid choice. Declining its administrator prompt leaves the earlier choice intact. Windows also leaves sleep unchanged on first run. Choose Keep awake later in Computer sleep.
 
@@ -820,14 +845,16 @@ On either desktop, screen access is optional after first run. Life asks one use 
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 
+While a shop's page is in his hands there (a shopping browser), "Fill card" stands beside the keyboard's button, cream: his check, then his card is in the page and the key says "Filled". Several cards: he picks one. None: "Add a card" opens. The card's own answer ("I paid") stays quiet until then. When Life can't tell a field, one line asks him to tap an empty field on the page, with Number, Expiry, Code and Name under it (only what the card has); each goes into the field he tapped. A card kept without its code says "Type the security code yourself". He presses Pay himself. Not in the Mac app, which keeps no cards.
+
 Settings → Security → Connected apps lists what is paired with Life, one row per name with when it was last used, each pairing revoked after "Are you sure?". Connect an app is one stage (`ConnectAppStage`): without a web address, the way to get one on the computer; then "Get a code" (`mint_pairing_code`, his phone's token only), a fresh one-use 5-minute code for an ordinary app shown large with Copy, over the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp`) and a bar that shrinks to its end. It reads again while the code waits: "Connected" only once the computer says this very code was used, "The code ran out" at its end, "A newer code was made" when another replaced it, "Too many wrong tries" once five wrong codes ended it, each with a new code one tap away. A copied code leaves the clipboard at its end. Under Privacy, "Privacy policy" opens Life's published page (`hostedbyme.app/privacy`) in the browser.
 
 Turning Agent service, Backup or Connector off pauses the service and keeps its configuration. Turning it back on restores the same settings and connector origin. Backup can also be turned off before it was ever set up: that is his choice to go without one. Open at login follows the next successful status read without restarting the app.
 
 Automation's Agents lists who works for him, those at work first, each on the mark of the AI it runs on, ringed while it is not stopped, with what it is on now. One opens over the page: its AI, model and thinking effort, and Stop, which asks first, or Start again.
 
-In Memory AI and Agent AI, OpenRouter models marked “May keep a copy” explain whether safety checks may keep
-flagged messages or the host makes no promise. Choosing the model accepts this for memory and agents. If the
+In Memory AI and Agent AI, OpenRouter models marked “May keep a copy” explain whether the host may keep
+any message to check for abuse or the host makes no promise. Choosing the model accepts this for memory and agents. If the
 promise changes, Life stops using it and offers “Keep using it” or “Choose another”. When Life cannot check, it
 tries again. Ask Life keeps interrupted questions for Continue.
 

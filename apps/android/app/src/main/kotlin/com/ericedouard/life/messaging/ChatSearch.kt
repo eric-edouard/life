@@ -22,26 +22,34 @@ import java.time.Instant
 
 /** Messaging owns both chat names and individual messages, including words carried over from Search. */
 @Composable
-internal fun ChatSearch(api: () -> LifeAPI?, chatList: Chats, pages: TabbedPages, words: String, padding: PaddingValues) = key(words) {
+internal fun ChatSearch(api: () -> LifeAPI?, chatList: Chats, pages: TabbedPages, words: String, padding: PaddingValues) {
     var reply by remember { mutableStateOf<ChatMessageSearchReply?>(null) }
     var failed by remember { mutableStateOf(false) }
     var attempt by remember { mutableIntStateOf(0) }
-    LaunchedEffect(attempt) {
+    var answered by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(words, attempt) {
         failed = false
+        answered = null
         delay(180)
         try {
             reply = api()?.searchChatMessages(words)
             failed = reply == null
+            answered = words
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
+            reply = null
             failed = true
         }
     }
     val tokens = GlobalSearch.tokens(words)
     val local = chatList.list.rows.filter { it.target != null && GlobalSearch.matches(it.name, tokens) }
-    val chats = reply?.chats.orEmpty().filter { chat -> ChatRef.parse(chat.ref) != null && local.none { it.ref == chat.ref } }
-    val hits = reply?.hits.orEmpty().filter { ChatRef.parse(it.chat.ref) != null }
+    // What was found for the letters before stays while it still matches, until these ones are answered.
+    fun stillMatches(text: String) = answered == words || GlobalSearch.matches(text, tokens)
+    val chats = reply?.chats.orEmpty().filter { chat -> stillMatches(chat.name) && ChatRef.parse(chat.ref) != null && local.none { it.ref == chat.ref } }
+    val hits = reply?.hits.orEmpty().filter {
+        ChatRef.parse(it.chat.ref) != null && stillMatches("${it.chat.name} ${GlobalSearch.plainSnippet(it.message.snippet)}")
+    }
     val clock = hisClock()
     val now = remember { Instant.now() }
     val pictures = chatList.pictures
@@ -79,7 +87,7 @@ internal fun ChatSearch(api: () -> LifeAPI?, chatList: Chats, pages: TabbedPages
                         QuietNote("Couldn’t search your chats.")
                         Pill("Try again", false) { attempt++ }
                     }
-                    reply == null -> CircularProgressIndicator(color = Brand.current.muted)
+                    answered != words -> CircularProgressIndicator(color = Brand.current.muted)
                     local.isEmpty() && chats.isEmpty() && hits.isEmpty() -> QuietNote("Nothing found")
                     else -> Unit
                 }

@@ -99,6 +99,15 @@ class HostUpdatesTest {
         assertEquals("All good", homeTitle(isReading = false))
     }
 
+    @Test fun anOfferDownloadedAheadSaysSoAndStillWaitsForHisChoice() = runBlocking {
+        updates.hear(status("available"))
+        assertEquals("Your computer downloads it, then Life restarts there.", updates.says().detail)
+        updates.hear(status("available", more = """"downloaded":true"""))
+        assertEquals("Already downloaded. Life restarts on your computer to install it.", updates.says().detail)
+        assertTrue(updates.canAccept)
+        assertTrue(sent.isEmpty())
+    }
+
     @Test fun anUpdateHeStartedIsSentOnceAndStaysUntilTheComputerProvesIt() = runBlocking {
         val offer = status("available")
         updates.hear(offer)
@@ -508,6 +517,25 @@ class HostUpdatesTest {
         }
     }
 
+    /** update-wait-hid-its-reason (30 Dec 2026): before the download, the wait claimed the update was downloaded. */
+    @Test fun aWaitingUpdateSaysWhatItWaitsFor() = runBlocking {
+        fun more(stage: String?, reason: String?) =
+            listOfNotNull(stage?.let { """"stage":"$it"""" }, reason?.let { """"reason":"$it"""" }, """"stageAt":1000000""").joinToString(",")
+        for ((stage, reason, minutes, line) in listOf(
+            Wait("preparing", null, 0, "Getting ready."),
+            Wait("preparing", "nightly", 0, "Life is updating your memory first, then the update starts."),
+            Wait("preparing", "nightly", 28, "It is updating your memory. The update has waited 28 minutes and goes in right after."),
+            Wait("preparing", "recoveryKey", 28, "Save your recovery key on your computer first."),
+            Wait(null, "import", 0, "Downloaded. Life is bringing in your older messages first, then it restarts by itself."),
+            Wait(null, "voice", 5, "It is finishing with a recording. The update has waited 5 minutes and goes in right after."),
+        )) {
+            updates.hear(status("waiting", more = more(stage, reason)))
+            assertEquals(line, updates.words(true, true, null, nowMillis = 1_000_000L + minutes * 60_000L).detail)
+        }
+    }
+
+    private data class Wait(val stage: String?, val reason: String?, val minutes: Int, val line: String)
+
     @Test fun aBarNeedsItsOwnStepAndAKnownTotal() {
         fun measure(phase: String, progress: String) = status(phase, more = """"progress":{$progress}""").measure
         assertEquals(0.25f to "25% downloaded", measure("downloading", """"completed":1,"total":4,"unit":"bytes""""))
@@ -515,6 +543,25 @@ class HostUpdatesTest {
         assertEquals(1f, measure("downloading", """"completed":9,"total":4,"unit":"bytes"""")!!.first)
         assertNull(measure("downloading", """"completed":5,"unit":"bytes""""))
         assertNull("the download is over", measure("installing", """"completed":4,"total":4,"unit":"bytes""""))
+    }
+
+    @Test fun aFailureLifeKnowsTheCauseOfIsNeverJustStopped() = runBlocking {
+        for (reason in listOf("still_running", "job_stuck", "watcher", "check_failed", "signature", "unpack")) {
+            updates.hear(status("failed", more = """"reason":"$reason","dataState":"untouched""""))
+            val words = updates.says()
+            assertTrue(reason, words.headline != "The update stopped")
+            assertTrue(reason, words.detail.orEmpty().endsWith("Nothing changed, and it still has Life 1.0.0."))
+        }
+    }
+
+    @Test fun aVersionPutBackAfterUpdatedShows() = runBlocking {
+        updates.hear(status("updated", current = "2.0.0", more = """"capabilities":[]"""))
+        assertTrue(updates.isSettling)
+        updates.hear(status("rolledBack", more = """"dataState":"restored""""))
+        assertFalse(updates.isSettling)
+        assertEquals("Life put version 1.0.0 back. Your data is safe.", updates.says().detail)
+        updates.hear(status("updated", current = "2.0.0", more = """"capabilities":["check"]"""))
+        assertFalse(updates.isSettling)
     }
 
     @Test fun aFailureSaysWhyAndWhetherHisDataIsSafe() = runBlocking {

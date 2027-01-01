@@ -1,4 +1,5 @@
 import LifeMessaging
+import LifeNavigation
 import LifeReadState
 import LifeWire
 import LifeUI
@@ -130,6 +131,7 @@ struct ChatInfoSheet: View {
                 guard let person = chat.personNotify?.person else { return }
                 Task { await messaging.list.notify(notify, for: .person(person)) }
             },
+            sound: sound(of: chat),
             hideChat: chatToggle,
             hidePerson: personToggle,
             showHidden: { page.showsHidden = $0 }
@@ -182,6 +184,22 @@ struct ChatInfoSheet: View {
             ChatInfoContent.Person(
                 name: chat.name, notify: messaging.list.notify(of: .person($0.person), read: $0.notify))
         }
+    }
+
+    /// The one sound his messages here play: this chat's own, else its person's, which every chat with them follows; a
+    /// group's is always its own.
+    private func sound(of chat: ChatPageChat) -> (title: String, words: String, open: (String) -> Void)? {
+        let view = settingsRead.value
+        guard view?.ownSounds != nil else { return nil }
+        let own = target.chatRef.map { SoundPlace.chat(ref: $0, name: chat.name) }
+        let person = chat.personNotify.map { SoundPlace.person(ref: $0.person, name: chat.name) }
+        let isOwn = person == nil || own?.chosen(in: view) != nil
+        guard let place = isOwn ? own : person else { return nil }
+        let first = chat.name.split(separator: " ").first.map(String.init) ?? chat.name
+        return (
+            isOwn ? "Sound for this chat" : "Sound for \(first)", place.words(for: place.chosen(in: view), in: view),
+            { door.openSettings(.notificationSound(place), zoom: .from($0)) }
+        )
     }
 
     /// How network `source`'s drafts notify, as Settings’ Messaging networks shows it (On when nothing is picked).

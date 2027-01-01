@@ -1,0 +1,421 @@
+{
+  "automation": {
+    "level": "custom",
+    "levels": [
+      {
+        "id": "wait",
+        "label": "Only when asked",
+        "needsConfirm": false,
+        "parts": {
+          "agentService": true,
+          "agentService.requestedWorkSince": true,
+          "autoAdd": false,
+          "messaging.agentReplies": false
+        }
+      },
+      {
+        "id": "ask",
+        "label": "Asks first",
+        "needsConfirm": true,
+        "parts": {
+          "agentService": true,
+          "agentService.requestedWorkSince": false,
+          "autoAdd": false,
+          "messaging.agentReplies": true
+        }
+      },
+      {
+        "id": "small",
+        "label": "Does small tasks",
+        "needsConfirm": true,
+        "parts": {
+          "agentService": true,
+          "agentService.requestedWorkSince": false,
+          "autoAdd": true,
+          "messaging.agentReplies": true
+        }
+      }
+    ],
+    "needsTodoApp": false
+  },
+  "macSteps": [],
+  "macStepWords": {
+    "button": "On your computer",
+    "buttonCaption": "Opens on your computer",
+    "statuses": {
+      "done": "Done",
+      "needed": "Not set up",
+      "waiting": "Waiting for your computer",
+      "broken": "Stopped working"
+    }
+  },
+  "ownSounds": {
+    "people": [
+      {
+        "ref": "person:nora-lindqvist",
+        "name": "Nora Lindqvist",
+        "partyKind": "person",
+        "picture": null,
+        "sound": "snd_39f134694234fe51"
+      }
+    ],
+    "chats": [
+      {
+        "ref": "chat:whatsapp|120363000000000001@g.us",
+        "name": "Climbing crew",
+        "source": "whatsapp",
+        "isGroup": true,
+        "partyKind": null,
+        "picture": null,
+        "sound": "default"
+      }
+    ],
+    "sources": {
+      "whatsapp": "snd_3e03084581dcc4e3"
+    }
+  },
+  "sections": [
+    {
+      "id": "general",
+      "title": "General"
+    },
+    {
+      "id": "notifications",
+      "title": "Notifications"
+    },
+    {
+      "id": "messaging",
+      "title": "Messaging"
+    },
+    {
+      "id": "appearance",
+      "title": "Appearance"
+    },
+    {
+      "id": "todosAndCalendar",
+      "title": "To-dos and calendar"
+    },
+    {
+      "id": "payments",
+      "title": "Payments"
+    },
+    {
+      "id": "pendant",
+      "title": "Pendant and voice"
+    },
+    {
+      "id": "sources",
+      "title": "Your data"
+    },
+    {
+      "id": "ai",
+      "title": "AI"
+    },
+    {
+      "id": "agents",
+      "title": "Agents"
+    },
+    {
+      "id": "profile",
+      "title": "Profile"
+    },
+    {
+      "id": "devicesAndPairing",
+      "title": "Devices and pairing"
+    },
+    {
+      "id": "host",
+      "title": "Your Mac"
+    },
+    {
+      "id": "developer",
+      "title": "Developer tools"
+    }
+  ],
+  "settings": [
+    {
+      "caption": "What each kind of notification plays.",
+      "control": {
+        "editor": {
+          "fields": [
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "answer",
+              "label": "Answer",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "calendar",
+              "label": "Calendar",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "draftReady",
+              "label": "Draft Ready",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "exactAlert",
+              "label": "Exact Alert",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "failure",
+              "label": "Failure",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "message",
+              "label": "Message",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "reminder",
+              "label": "Reminder",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "request",
+              "label": "Request",
+              "required": false
+            },
+            {
+              "editor": {
+                "kind": "union",
+                "variants": [
+                  {
+                    "choices": ["default"],
+                    "kind": "choice"
+                  },
+                  {
+                    "kind": "text"
+                  }
+                ]
+              },
+              "key": "voiceWaiting",
+              "label": "Voice Waiting",
+              "required": false
+            }
+          ],
+          "kind": "object"
+        },
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Your phone’s own sound.",
+        "effect": "Your phone plays it when the notification arrives. Muted and quiet notifications stay silent.",
+        "note": "Ask Life for a sound that isn’t listed and it can find or make one, under 30 seconds long.",
+        "title": "Sounds",
+        "what": "Choose the sound of each kind of notification. A person, a chat or a messaging app can have its own."
+      },
+      "isChanged": true,
+      "key": "phone.notificationSounds",
+      "label": "Sounds",
+      "section": "notifications",
+      "sounds": [
+        {
+          "id": "snd_b575af8408ad25b4",
+          "name": "Chime"
+        },
+        {
+          "id": "snd_3e03084581dcc4e3",
+          "name": "Drop"
+        },
+        {
+          "id": "snd_fec238339c539272",
+          "name": "Glass"
+        },
+        {
+          "id": "snd_39f134694234fe51",
+          "name": "Knock"
+        },
+        {
+          "id": "snd_67bbed2a00490aa9",
+          "name": "Marimba"
+        }
+      ],
+      "value": {
+        "message": "snd_3e03084581dcc4e3",
+        "reminder": "snd_b575af8408ad25b4"
+      }
+    },
+    {
+      "choices": [
+        {
+          "label": "Only what I ask",
+          "value": "asked"
+        },
+        {
+          "label": "Urgent only",
+          "value": "high"
+        },
+        {
+          "label": "Life decides",
+          "value": "medium"
+        }
+      ],
+      "control": {
+        "kind": "pills"
+      },
+      "default": "medium",
+      "info": {
+        "default": "Life decides, so what matters reaches you when you're free and the rest waits quietly in Life.",
+        "effect": "Pick Only what I ask to hear just what you asked for: the rest waits quietly in Life, even urgent things and deadlines. Pick Urgent only to hear what can't wait and what is nearly due.",
+        "title": "Interrupt level",
+        "what": "What may send you a notification. Every card is in Life at once, whatever you pick."
+      },
+      "isChanged": false,
+      "key": "preferences.minInterruptImpact",
+      "label": "Interrupt level",
+      "section": "notifications",
+      "value": "medium"
+    },
+    {
+      "caption": "Which messaging apps Life notifies you about when new messages arrive",
+      "control": {
+        "editor": {
+          "items": {
+            "kind": "boolean"
+          },
+          "kind": "map",
+          "keys": [
+            "voice",
+            "line",
+            "instagram",
+            "messenger",
+            "linkedin",
+            "telegram",
+            "whatsapp",
+            "imessage",
+            "phone",
+            "mail",
+            "gmail",
+            "github",
+            "git",
+            "screen",
+            "apple-health",
+            "photos",
+            "notes",
+            "claude",
+            "chatgpt",
+            "told-life",
+            "agent"
+          ]
+        },
+        "kind": "page"
+      },
+      "default": {},
+      "info": {
+        "default": "Off for every app, so you don't get double notifications until you turn off the other app's notifications.",
+        "effect": "When an app is on, Life notifies you deterministically using your per-chat, per-person, mute, archive, filter, and group settings. Pushes carry opaque IDs only; your phone reads the message over your encrypted link.",
+        "note": "Turn off notifications in the other messaging app to avoid duplicates.",
+        "title": "Message notifications",
+        "what": "Choose which messaging apps send notifications through Life when new messages arrive. Each change saves the full map of networks, so read the current value before toggling one app."
+      },
+      "isChanged": false,
+      "key": "messaging.messageNotifications",
+      "label": "Message notifications",
+      "section": "messaging",
+      "value": {
+        "whatsapp": true
+      }
+    }
+  ],
+  "version": "0123456789abcd01"
+}

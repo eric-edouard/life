@@ -39,6 +39,7 @@ struct SettingsFind: Identifiable {
             page(
                 "Recording privacy", .pendant, .recordingPrivacy,
                 ["Whose voices are kept?", "What is kept?", "Words only"]),
+            page("Live voice", .pendant, .liveVoice, ["ChatGPT", "Gemini", "Talk out loud", "Conversation"]),
             page(LightGuide.title, .pendant, .lightGuide, ["Pendant light", "LED", "Blinking"]),
             page("Hey Life", .pendant, .ownerVoice, ["Practice", "Instant feedback", "Voice setup"]),
             page("Pair with your computer", .computer, .phone(.pair), ["Pairing code"]),
@@ -59,11 +60,17 @@ struct SettingsFind: Identifiable {
             page("Chat filters", .phone, .chatFilters, ["Keep out of my list"]),
             page("Updates", .computer, .updates, ["Computer updates", "iPhone updates", "TestFlight", "Version"]),
             page("Codes and passwords", .security, .codes, ["Gate", "Door", "Wi-Fi", "Recovery phrase"]),
-            page("Saved logins", .security, .vault, ["Vault", "1Password", "Logins", "Passwords"]),
+            page(
+                "Your Vault", .security, .vault,
+                ["Saved logins", "1Password", "Logins", "Passwords"]
+                    + (PhoneServices.keepsPaymentCards ? ["Payment cards", "Credit card"] : [])),
             page("About you", .privacy, .privacy(.aboutYou), ["Profile", "Goals", "Languages", "You"]),
             page(
                 "Connected apps", .security, .privacy(.connectedApps),
                 ["Paired apps", "Connect an app", "Pairing code"]),
+            page(
+                "Google accounts", .privacy, .privacy(.googleAccounts),
+                ["Gmail", "Add an account", "Sign in", "Remove an account"]),
             page(
                 "Connected Lives", .privacy, .privacy(.connectedLives),
                 ["Connect a Life", "Ask me first", "Answer directly", "Invite", "Instructions"]),

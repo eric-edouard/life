@@ -47,7 +47,7 @@ public enum ChatFilterChange: Encodable, Sendable, Equatable {
 
 /// One change of chat marks (`change_local_chat_state`, `ChatMarksChange` in `records/chat-mark.ts`): exactly one scope, and
 /// each field absent while untouched. Each applies to every chat listed but `readInLifeThrough`, which each chat carries;
-/// `hide` and `unhide` take exactly one chat; a person or a network takes `notify` alone; `filter` is a scope alone.
+/// `hide` and `unhide` take exactly one chat; a network takes `notify` and `sound` alone; `filter` is a scope alone.
 public struct ChatMarksChange: Encodable, Sendable, Equatable {
     public enum Scope: Sendable, Equatable {
         /// One chat, or every member chat of a merged row.
@@ -88,15 +88,17 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
     public var hiddenInLife: Bool?
     /// A level set, or cleared back to the default (its person's, then its network's, then on).
     public var notify: Edit<ChatNotify>?
+    /// What its notifications play: a sound’s id or `default`; cleared, back to the wider choice.
+    public var sound: Edit<String>?
 
     public init(
         _ scope: Scope, pinned: Edit<Int>? = nil, mutedUntil: Edit<ChatMute>? = nil, archived: Bool? = nil,
         markedUnread: Bool? = nil, hide: [MessageRef]? = nil, unhide: [MessageRef]? = nil,
-        hiddenInLife: Bool? = nil, notify: Edit<ChatNotify>? = nil
+        hiddenInLife: Bool? = nil, notify: Edit<ChatNotify>? = nil, sound: Edit<String>? = nil
     ) {
         (self.scope, self.pinned, self.mutedUntil, self.archived) = (scope, pinned, mutedUntil, archived)
-        (self.markedUnread, self.hide, self.unhide, self.hiddenInLife, self.notify) =
-            (markedUnread, hide, unhide, hiddenInLife, notify)
+        (self.markedUnread, self.hide, self.unhide, self.hiddenInLife, self.notify, self.sound) =
+            (markedUnread, hide, unhide, hiddenInLife, notify, sound)
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -116,6 +118,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
         try container.encodeIfPresent(unhide, forKey: .unhide)
         try container.encodeIfPresent(hiddenInLife, forKey: .hiddenInLife)
         try Self.encode(notify, .notify, in: &container)
+        try Self.encode(sound, .sound, in: &container)
     }
 
     private static func encode<Value>(
@@ -130,7 +133,7 @@ public struct ChatMarksChange: Encodable, Sendable, Equatable {
 
     private enum Key: String, CodingKey {
         case chats, person, matter, source, filter, pinned, mutedUntil, archived, markedUnread, hide, unhide,
-            hiddenInLife, notify
+            hiddenInLife, notify, sound
     }
 }
 
@@ -149,6 +152,7 @@ public struct ChatMarksResult: Decodable, Sendable, Equatable {
         public let hidden: [String]?
         public let hiddenInLife: Bool?
         public let notify: ChatNotify?
+        public let sound: String?
     }
 
     public let marks: [Scope]

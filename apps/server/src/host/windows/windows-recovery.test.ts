@@ -22,15 +22,18 @@ import type { FeedAsset } from "./feed-asset";
 import { supervisorOf } from "./supervisor-loop";
 import { updateLoopOf } from "./update";
 import {
+  ARM_LIMIT_MS,
   isRecoverableFullAsset,
   markRefused,
   mayOffer,
   isRecoveryRunning,
+  isServingUpdate,
   outcome,
   publishWindows,
   recoveryWatcherArgsOf,
   takeCancelDecision,
   takeDecision,
+  untilArmed,
   windowsVersion,
 } from "./windows-recovery";
 
@@ -1061,6 +1064,7 @@ test("pr1-case-16-windows-durable-failure: markRefused preserves original at and
       at: t0,
       attemptId,
       phase: "failed",
+      reason: "watcher",
       target: full.Version,
     });
     // Explicit skip clears last-failure.json -> outcome() must NOT resurrect the skipped attempt!
@@ -1247,4 +1251,86 @@ test("pr1-case-17-windows-continuous-attemptId: one UUID from accept through ins
   await handoff;
   expect(armedAttemptIds).toEqual([dlId]);
   expect(refusedAttemptIds).toEqual([dlId]);
+});
+
+test("the new version serves only with every helper up, its own connector answering and no conversion to come", () => {
+  const dir = mkdtempSync(join(tmpdir(), "test-win-serving-"));
+  const id = crypto.randomUUID();
+  const now = 1_000_000_000;
+  const write = (
+    patch: {
+      helpers?: object;
+      journal?: object;
+      serving?: object;
+    } = {}
+  ) => {
+    const put = (name: string, value: object) =>
+      writeFileSync(join(dir, name), JSON.stringify(value));
+    put("transaction.json", {
+      id,
+      old: "0.0.1",
+      phase: "validating",
+      target: windowsVersion,
+      ...patch.journal,
+    });
+    put("helpers.json", {
+      at: now,
+      complete: true,
+      helpers: { gateway: 7 },
+      id,
+      version: windowsVersion,
+      ...patch.helpers,
+    });
+    put("serving.json", { at: now, pid: 7, ...patch.serving });
+    return isServingUpdate(dir, now);
+  };
+  const same = { shape: "a", targetShape: "a" };
+  try {
+    expect(isServingUpdate(dir, now)).toBe(false);
+    expect(write()).toBe(true);
+    expect(write({ journal: { phase: "preflight", ...same } })).toBe(true);
+    expect(
+      write({ journal: { phase: "preflight", ...same, targetShape: "b" } })
+    ).toBe(false);
+    for (const phase of ["installing", "migrating", "restoring", "updated"]) {
+      expect(write({ journal: { phase } })).toBe(false);
+    }
+    expect(write({ journal: { target: "99.0.0" } })).toBe(false);
+    expect(write({ helpers: { complete: false } })).toBe(false);
+    expect(write({ helpers: { id: crypto.randomUUID() } })).toBe(false);
+    expect(write({ helpers: { at: now - 60_000 } })).toBe(false);
+    expect(write({ serving: { pid: 8 } })).toBe(false);
+    expect(write({ serving: { at: now - 60_000 } })).toBe(false);
+    expect(write({ serving: { at: now + 60_000 } })).toBe(false);
+    mkdirSync(join(dir, id));
+    writeFileSync(join(dir, id, "migration.json"), "{}");
+    expect(write({ journal: { phase: "preflight", ...same } })).toBe(false);
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
+  }
+});
+
+test("a safety copy slower than 5 minutes still arms; a script that died or hangs doesn't", async () => {
+  const armedAfter = async (armsAt: number, diesAt = Infinity) => {
+    let at = 0;
+    const isArmed = await untilArmed(
+      () => at < diesAt,
+      () => at >= armsAt,
+      () => at,
+      (ms) => {
+        at += ms;
+        return Promise.resolve();
+      }
+    );
+    return { at, isArmed };
+  };
+  expect((await armedAfter(12 * 60_000)).isArmed).toBe(true);
+  expect(await armedAfter(Infinity, 1000)).toEqual({
+    at: 1000,
+    isArmed: false,
+  });
+  expect(await armedAfter(Infinity)).toEqual({
+    at: ARM_LIMIT_MS,
+    isArmed: false,
+  });
 });

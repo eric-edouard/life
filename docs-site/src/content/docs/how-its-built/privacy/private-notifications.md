@@ -2,6 +2,7 @@
 title: Notification privacy
 description: What push notifications contain, what relays and platform services receive, and how the phone fetches notification text.
 code:
+  - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
   - apps/push-relay/push.ts
   - apps/push-relay/relay.ts
   - apps/server/src/core/push-id.ts
@@ -45,13 +46,13 @@ Some notification types always show a fixed text, such as an exact alert or an a
 
 ## Encrypted Live Activities on iPhone
 
-iOS updates a Live Activity from the push payload itself, so the host compresses each snapshot and encrypts it with AES-256-GCM using a separate key for each paired iPhone before sending. The push relay and Apple see only the ciphertext, delivery metadata (push token, topic, size, event, priority, generation, sequence, timing) and a fixed start alert. Only that iPhone and its widget share the device-only decryption key in the Keychain. There is no plaintext fallback.
+iOS updates a Live Activity from the push payload itself, so the host compresses each snapshot and encrypts it with AES-256-GCM using a separate key for each paired iPhone before sending. The push relay and Apple see only the ciphertext, delivery metadata (push token, topic, size, event, priority, generation, sequence, timing) and a fixed start alert. That iPhone keeps the decryption key in the Keychain, with a copy for drawing the activity in a folder only Life and its extensions can read. Neither is included in backups. There is no plaintext fallback.
 
 This applies to asks started with "Hey Life" or typed in the app. Turning off Live Activities for Life in iPhone Settings makes the app clear the phone's Live Activity tokens on the host, and Life stops sending updates. If the phone is offline, this happens when it reconnects. Android builds its live notification on the phone, so Google never receives that text.
 
 ## Limits
 
-- The push relay accepts up to 4,096 bytes per push, 300 pushes per hour per phone and 3,000 per sender.
+- The push relay accepts up to 4,096 bytes per push, 1,000 pushes per hour per device token and 6,000 per sending IP address or network prefix.
 - Apple and Google still observe when a push is sent and to which device.
 
 ## In the code

@@ -22,12 +22,19 @@ import {
 } from "../connector/connector-http";
 import { localKey } from "../connector/local-key";
 import { hasPairedPhone } from "../connector/oauth-store";
-import { isUpdateChecksAllowed } from "../health/update-checks-policy";
+import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
+import {
+  isUpdateChecksAllowed,
+  isUpdateDownloadsAllowed,
+} from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
 import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
-import { hostPlatform } from "../platform/host-platform";
+import {
+  hostPlatform,
+  readStorageEncryptionStatus,
+} from "../platform/host-platform";
 import { readFullDiskAccessBootstrap } from "../platform/mac-access";
 import {
   isEmbedderModelDisabled,
@@ -50,6 +57,7 @@ import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { reportingPeriodsOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
+import { isLiveVoiceRunning } from "./live-voice-running";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
 // Neither keeps a copy of what a host keeps running or how often it runs the nightly.
@@ -119,8 +127,8 @@ const ownerInfo = () => {
 /**
  * What `life app` answers: whether Life is set up, whether a phone is paired, the status page the gateway serves on this
  * Mac with the key that opens it (`localKey`), and the helper commands a host keeps running with how often it runs the
- * nightly and restarts a stopped command (`supervisedOf`), whether an export is being imported (`importRunning`: an update waits), whether Life.app opens at login (`openAtLogin`) and whether its
- * Sparkle looks for updates (`updateChecks`), both applied as they change, the setup catalog its setup window draws
+ * nightly and restarts a stopped command (`supervisedOf`), whether an export is being imported (`importRunning`: an update waits) or a live voice conversation runs (`liveVoiceRunning`: it waits too), whether Life.app opens at login (`openAtLogin`) and whether its
+ * Sparkle looks for updates (`updateChecks`) and Life.app downloads the one on offer ahead (`updateDownloads`), all applied as they change, the setup catalog its setup window draws
  * (`SETUP_CATALOG`), and where an assistant adds Life (`connectorAddress`, the phone's own rule, `connectorAddressOf`:
  * the connector's `<origin>/mcp`, null while it is off or only this Mac reaches it), shown on `Pair an app…`.
  */
@@ -163,6 +171,7 @@ export function appAnswer() {
       64
     ),
     importRunning: runningImport() !== null,
+    liveVoiceRunning: isLiveVoiceRunning(),
     ...reportingPeriodsOf(current.reporting),
     moveParked,
     // A move's list is still open (`move-summary.ts`): what "Finish setup" opens.
@@ -179,6 +188,9 @@ export function appAnswer() {
     showTeachVoice: false,
     started: isSetUp(),
     status: { key: localKey(), url: `http://127.0.0.1:${LOCAL_PORT}/` },
+    storageEncryption: readStorageEncryptionStatus(
+      readStorageEncryptionEligibility()
+    ),
     supervised: moveSuppressed
       ? []
       : supervisedOf({
@@ -193,6 +205,7 @@ export function appAnswer() {
       ? false
       : current.host?.unlockFromPhone === true,
     updateChecks: isUpdateChecksAllowed(),
+    updateDownloads: isUpdateDownloadsAllowed(),
   };
 }
 

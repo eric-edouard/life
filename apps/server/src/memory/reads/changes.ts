@@ -525,7 +525,7 @@ export async function changeFeed(f: ChangeFilter = {}) {
     inferredPairs.length > 0 && hasDeletions
       ? await (async () => {
           const people = await readPeople();
-          return deletedQuotesOf(
+          return await deletedQuotesOf(
             inferredPairs,
             people.resolve,
             people.truth,

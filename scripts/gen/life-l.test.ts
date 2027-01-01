@@ -81,4 +81,16 @@ describe("the L mark", () => {
       DECIMALS
     );
   });
+
+  test("life.mark is a variable SF Symbols v3 template (Ultralight-S, Regular-S, Black-S) so ControlWidget can render it", () => {
+    const svg = markFilesOf()[PHONE_SYMBOL] ?? "";
+    for (const anchor of ["Ultralight-S", "Regular-S", "Black-S"]) {
+      expect(svg).toContain(`id="left-margin-${anchor}"`);
+      expect(svg).toContain(`id="right-margin-${anchor}"`);
+      expect(svg).toMatch(
+        new RegExp(`<g id="${anchor}">\\s*<path d="M[^"]+"/>\\s*</g>`, "u")
+      );
+    }
+    expect(svg).not.toContain('id="Regular-M"');
+  });
 });

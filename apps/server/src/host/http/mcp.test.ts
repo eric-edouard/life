@@ -821,8 +821,9 @@ test("built to serve reads only (pi agents, a second Life's agents), the connect
   }
   expect(names).toContain("read_people_and_organizations");
   expect(names).toContain("search");
-  // His log is his token's alone: never on a server with no token.
-  for (const n of HIS_ONLY) {
+  // His log is his token's alone: never on a server with no token. `read_integrations` is his token's alone on the
+  // connector, and on `/reads` for the main session and full-turn workers (`agent-tool-mcp.ts` excludes narrow roles).
+  for (const n of HIS_ONLY.filter((tool) => tool !== "read_integrations")) {
     expect(names).not.toContain(n);
   }
   // Only models read this server: each answer comes as data, wrapped where it is made.

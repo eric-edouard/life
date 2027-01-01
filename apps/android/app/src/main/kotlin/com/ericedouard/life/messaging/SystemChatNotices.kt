@@ -33,6 +33,8 @@ import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.wireInstant
 import com.ericedouard.life.cards.isUnlockedSoon
 import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.push.NotificationSounds
+import com.ericedouard.life.push.PushKind
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
@@ -301,6 +303,7 @@ class ChatNoticeActions(
 class SystemChatNotices(
     private val context: Context,
     private val pictureBitmap: (String) -> Bitmap? = { null },
+    private val sounds: NotificationSounds? = null,
     private val pairing: () -> LifeCredentials?,
 ) : ChatNotices {
     private val manager = context.getSystemService(NotificationManager::class.java)
@@ -322,7 +325,7 @@ class SystemChatNotices(
         val credentials = pairing() ?: return
         if (persist) payloads[payload.pushId] = payload
         val isQuiet = silent || payload.isAlreadyRead || level == PushLevel.PASSIVE
-        val channelId = chatChannel(manager, isQuiet = isQuiet)
+        val channelId = messageChannel(isQuiet, payload.sound)
         val openIntent = chatIntent(payload.chatRef, credentials)
         val openPending = PendingIntent.getActivity(
             context,
@@ -442,8 +445,14 @@ class SystemChatNotices(
         manager.notify("$CHAT_TAG${payload.pushId}", 0, builder.build())
     }
 
+    private fun messageChannel(isQuiet: Boolean, own: String?): String {
+        val ordinary = chatChannel(manager, isQuiet)
+        if (isQuiet || sounds == null) return ordinary
+        return sounds.channel(ordinary, sounds.soundOf(own, PushKind.CHAT_MESSAGE.wire))
+    }
+
     override fun postStandIn(pushId: String, level: PushLevel) {
-        val channelId = chatChannel(manager, isQuiet = level == PushLevel.PASSIVE)
+        val channelId = messageChannel(isQuiet = level == PushLevel.PASSIVE, own = null)
         val open = Intent(Intent.ACTION_VIEW, "life://open?screen=messaging".toUri(), context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val pending = PendingIntent.getActivity(

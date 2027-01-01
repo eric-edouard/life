@@ -25,7 +25,8 @@ import kotlinx.coroutines.withContext
 /** Network contract for live voice, kept narrow so JVM unit tests run with a scripted transport. */
 interface LiveVoiceTransport {
     suspend fun checkAvailable(): LiveVoiceInfo?
-    suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit)
+    /** `resume`: the conversation whose connection was lost. `ready` says whether the computer still held it. */
+    suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit)
     /** Returns true on 200, false on 409 (conversation over); throws on network or server errors. */
     suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray? = null, text: String? = null): Boolean
     /** Sends what is on screen (`POST /live-voice/screen`). */
@@ -37,9 +38,9 @@ interface LiveVoiceTransport {
 class LifeLiveVoiceTransport(private val api: () -> LifeAPI?) : LiveVoiceTransport {
     override suspend fun checkAvailable(): LiveVoiceInfo? = api()?.readLiveVoice()
 
-    override suspend fun openConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
+    override suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
         val current = api() ?: throw LifeError.NotPaired
-        current.watchLiveVoiceConversation(greets, onEvent)
+        current.watchLiveVoiceConversation(greets, resume, onEvent)
     }
 
     override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?): Boolean {
@@ -107,10 +108,18 @@ data class LiveVoiceState(
     val level: Float = 0f,
     val notice: String? = null,
     val isPermissionRefused: Boolean = false,
-    /** Typed words queued while live that were never sent before the conversation ended, restored to the field once. */
+    /** Typed words never sent, or never answered over a lost connection, restored to the field once. */
     val returnedDraft: String? = null,
 ) {
-    enum class Phase { Idle, Connecting, Active }
+    enum class Phase {
+        Idle,
+        Connecting,
+        Active,
+
+        /** The connection was lost: the microphone stays open and the conversation is asked for again. */
+        Reconnecting,
+    }
+
     enum class Speaker { None, Owner, Life }
 
     val isAvailable: Boolean get() = info != null
@@ -119,7 +128,8 @@ data class LiveVoiceState(
 
 /**
  * Plain Kotlin state machine for a live voice conversation.
- * - Opens the microphone at tap and buffers up to 4 s of 16 kHz PCM until `ready`.
+ * - Opens the microphone at tap and keeps the newest 4 s of 16 kHz PCM not sent yet.
+ * - Takes a lost connection up again by itself with the microphone still open, five minutes at most.
  * - Sends numbered posts (`n = 1, 2, ...`), one in flight, at least 160 ms of PCM each, retrying the same `n` once on a lost reply.
  * - While muted, sends an empty heartbeat post every 3 s.
  * - Never plays late sound arriving after end; `interrupted` flushes playback immediately.
@@ -139,6 +149,7 @@ class LiveVoiceSession(
     private val nowMs: () -> Long = System::currentTimeMillis,
     private val sleepMs: suspend (Long) -> Unit = { delay(it) },
     private val screenSleepMs: suspend (Long) -> Unit = { delay(it) },
+    private val reconnectSleepMs: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val _state = MutableStateFlow(LiveVoiceState(info = initialInfo))
     val state: StateFlow<LiveVoiceState> = _state.asStateFlow()
@@ -156,6 +167,14 @@ class LiveVoiceSession(
     private var generation = 0L
     private var lastSentAtMs = 0L
     private var isDrainingGoodbye = false
+    private class Post(val n: Int, val pcm: ByteArray?, val text: String?)
+    /** The post on its way: sent again with its own number if the same conversation comes back. */
+    private var unanswered: Post? = null
+    /** Since when no post was answered over a lost connection, and how often it was asked for again. */
+    private var lostAtMs: Long? = null
+    private var reconnects = 0
+    /** Which stream is the newest: a late event or end of an older one changes nothing. */
+    private var streamAttempt = 0
     private var streamJob: Job? = null
     private var senderJob: Job? = null
     private var screenJob: Job? = null
@@ -187,6 +206,9 @@ class LiveVoiceSession(
             conversationId = null
             nextSeq = 1
             lastSentAtMs = nowMs()
+            unanswered = null
+            lostAtMs = null
+            reconnects = 0
             isDrainingGoodbye = false
         }
         _state.update {
@@ -243,22 +265,71 @@ class LiveVoiceSession(
                 AudioStartResult.Started -> Unit
             }
             onActiveChanged(true)
-            streamJob = scope.launch {
-                try {
-                    withContext(ioDispatcher) {
-                        transport.openConversation(greets) { event -> handleEvent(gen, event) }
-                    }
-                    // Stream closed cleanly without an explicit ended event (unless goodbye drain owns closing).
-                    val draining = synchronized(lock) { generation == gen && isDrainingGoodbye }
-                    if (!draining) finish(gen, notice = CONNECTION_LOST_NOTICE, notifyServer = false)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Throwable) {
-                    val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
-                    finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
+            openStream(gen, greets, afterMs = 0)
+        }
+    }
+
+    private fun openStream(gen: Long, greets: Boolean, afterMs: Long) {
+        val attempt: Int
+        val resume: String?
+        synchronized(lock) {
+            if (generation != gen) return
+            attempt = ++streamAttempt
+            resume = conversationId
+        }
+        val isNewest = { synchronized(lock) { generation == gen && streamAttempt == attempt } }
+        val next = scope.launch {
+            val failure = try {
+                if (afterMs > 0) reconnectSleepMs(afterMs)
+                withContext(ioDispatcher) {
+                    transport.openConversation(greets, resume) { event -> if (isNewest()) handleEvent(gen, event) }
                 }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                e
+            }
+            connectionLost(gen, attempt, failure)
+        }
+        synchronized(lock) { if (isNewest()) streamJob = next else next.cancel() }
+    }
+
+    /** Takes the conversation up again by itself, unless it never began, this phone was signed out, or the limit passed. */
+    private fun connectionLost(gen: Long, attempt: Int, error: Throwable?) {
+        val isSignOut = error is LifeError.NotPaired || error is LifeError.UnknownPhone
+        val afterMs: Long
+        val lost: List<Job?>
+        synchronized(lock) {
+            if (generation != gen || streamAttempt != attempt || isDrainingGoodbye) return
+            val now = nowMs()
+            val since = lostAtMs ?: now
+            if (conversationId == null || isSignOut || now - since >= RECONNECT_LIMIT_MS) {
+                afterMs = -1
+                lost = emptyList()
+            } else {
+                // The stream and a post can fail at once: the first to come here takes it up.
+                streamAttempt++
+                lostAtMs = since
+                afterMs = RECONNECT_DELAYS_MS[reconnects.coerceAtMost(RECONNECT_DELAYS_MS.lastIndex)]
+                reconnects++
+                lost = listOf(senderJob, screenJob, streamJob)
+                senderJob = null
+                screenJob = null
+                streamJob = null
             }
         }
+        if (afterMs < 0) {
+            finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
+            return
+        }
+        lost.forEach { it?.cancel() }
+        audio.flushPlayback()
+        _state.update {
+            if (!it.isLive) it
+            else it.copy(phase = LiveVoiceState.Phase.Reconnecting, speaking = LiveVoiceState.Speaker.None, level = 0f)
+        }
+        openStream(gen, greets = false, afterMs = afterMs)
     }
 
     /** Queues typed words to go into the open conversation via `POST /live-voice/input` as `text`.
@@ -316,7 +387,7 @@ class LiveVoiceSession(
             if (pendingPcm.size() + chunk.size <= MAX_BUFFERED_PCM_BYTES) {
                 pendingPcm.write(chunk)
             } else {
-                // Keep the newest audio if buffering before `ready` exceeds 4 s.
+                // Keep the newest 4 s while it can't be sent.
                 val existing = pendingPcm.toByteArray()
                 pendingPcm.reset()
                 val keepFrom = (existing.size + chunk.size - MAX_BUFFERED_PCM_BYTES).coerceAtLeast(0)
@@ -326,7 +397,8 @@ class LiveVoiceSession(
         }
         val aboveFloor = rms >= MIC_NOISE_FLOOR
         _state.update { st ->
-            if (!st.isLive || st.isMuted) st
+            // The bars rest until the voice is there to hear him; his words are kept for it meanwhile.
+            if (st.phase != LiveVoiceState.Phase.Active || st.isMuted) st
             // While Life's sound is playing, echo in the mic must not steal the bars; `interrupted` or playback silence hands them over.
             else if (st.speaking == LiveVoiceState.Speaker.Life) st
             else if (aboveFloor) {
@@ -344,13 +416,22 @@ class LiveVoiceSession(
         if (!active) return
         when (event) {
             is LiveVoiceEvent.Ready -> {
+                var returned: String? = null
                 synchronized(lock) {
                     if (generation != gen) return
+                    if (conversationId != event.conversation) {
+                        // A new conversation counts from 1. Words the last one may have had go back to the field, never sent twice.
+                        nextSeq = 1
+                        returned = unanswered?.text
+                        unanswered = null
+                    }
                     conversationId = event.conversation
                     lastSentAtMs = nowMs()
                 }
                 audio.setSpeed(event.speed)
-                _state.update { it.copy(phase = LiveVoiceState.Phase.Active) }
+                _state.update {
+                    it.copy(phase = LiveVoiceState.Phase.Active, returnedDraft = returned ?: it.returnedDraft)
+                }
                 startSenderLoop(gen, event.conversation)
                 startScreenLoop(gen, event.conversation)
             }
@@ -378,7 +459,7 @@ class LiveVoiceSession(
                 if (synchronized(lock) { generation != gen || isDrainingGoodbye }) return
                 audio.play(event.pcm) { rms ->
                     _state.update { st ->
-                        if (!st.isLive) st
+                        if (st.phase != LiveVoiceState.Phase.Active) st
                         else if (rms > 0f) st.copy(speaking = LiveVoiceState.Speaker.Life, level = rms.coerceIn(0f, 1f))
                         else if (st.speaking == LiveVoiceState.Speaker.Life) st.copy(speaking = LiveVoiceState.Speaker.None, level = 0f)
                         else st
@@ -481,13 +562,18 @@ class LiveVoiceSession(
     }
 
     private fun startSenderLoop(gen: Long, conversation: String) {
-        senderJob?.cancel()
-        senderJob = scope.launch {
+        val attempt = synchronized(lock) { streamAttempt }
+        val next = scope.launch {
             while (isActive) {
-                if (synchronized(lock) { generation != gen }) return@launch
+                if (synchronized(lock) { generation != gen || streamAttempt != attempt }) return@launch
+                val again = synchronized(lock) { unanswered }
+                if (again != null) {
+                    if (!postWithOneRetry(gen, attempt, conversation, again)) return@launch
+                    continue
+                }
                 val text = synchronized(lock) { pendingTexts.removeFirstOrNull() }
                 if (text != null) {
-                    if (!postWithOneRetry(gen, conversation, pcm = null, text = text)) return@launch
+                    if (!postWithOneRetry(gen, attempt, conversation, numbered(text = text))) return@launch
                     continue
                 }
                 val pcmChunk = synchronized(lock) {
@@ -503,48 +589,69 @@ class LiveVoiceSession(
                     } else null
                 }
                 if (pcmChunk != null) {
-                    if (!postWithOneRetry(gen, conversation, pcm = pcmChunk, text = null)) return@launch
+                    if (!postWithOneRetry(gen, attempt, conversation, numbered(pcm = pcmChunk))) return@launch
                     continue
                 }
                 val isMuted = _state.value.isMuted
                 if (isMuted && nowMs() - lastSentAtMs >= MUTE_HEARTBEAT_MS) {
-                    if (!postWithOneRetry(gen, conversation, pcm = null, text = null)) return@launch
+                    if (!postWithOneRetry(gen, attempt, conversation, numbered())) return@launch
                     continue
                 }
                 sleepMs(SENDER_POLL_MS)
             }
         }
+        synchronized(lock) {
+            if (generation != gen || isDrainingGoodbye || streamAttempt != attempt) {
+                next.cancel()
+            } else {
+                senderJob?.cancel()
+                senderJob = next
+            }
+        }
     }
 
-    private suspend fun postWithOneRetry(gen: Long, conversation: String, pcm: ByteArray?, text: String?): Boolean {
-        val seq = synchronized(lock) {
-            if (generation != gen) return false
-            nextSeq++
-        }
-        var attempt = 0
-        while (attempt < 2) {
-            attempt++
+    private fun numbered(pcm: ByteArray? = null, text: String? = null): Post =
+        synchronized(lock) { Post(nextSeq++, pcm, text).also { unanswered = it } }
+
+    private suspend fun postWithOneRetry(gen: Long, attempt: Int, conversation: String, post: Post): Boolean {
+        var tries = 0
+        while (tries < 2) {
+            tries++
             try {
                 val accepted = withContext(ioDispatcher) {
-                    transport.sendInput(conversation, seq, pcm = pcm, text = text)
+                    transport.sendInput(conversation, post.n, pcm = post.pcm, text = post.text)
                 }
-                lastSentAtMs = nowMs()
+                synchronized(lock) {
+                    if (generation != gen || streamAttempt != attempt) return false
+                    unanswered = null
+                    if (accepted) {
+                        lostAtMs = null
+                        reconnects = 0
+                        lastSentAtMs = nowMs()
+                    } else if (post.text != null) {
+                        pendingTexts.addFirst(post.text)
+                    }
+                }
                 if (!accepted) {
-                    // 409 means the server ended before taking this text; return it so it is never lost.
-                    if (text != null) synchronized(lock) { pendingTexts.addFirst(text) }
-                    finish(gen, notice = null, notifyServer = false)
+                    // 409: this conversation is over and took none of it. The computer knows whether he ended it or its voice
+                    // was lost: asked to take it up again, it says so or starts another.
+                    connectionLost(gen, attempt, null)
                     return false
                 }
                 return true
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                val retryable = e is IOException || e is LifeError.Unreachable || e is LifeError.StreamDropped || e is LifeError.TimedOut
-                if (!retryable || attempt >= 2) {
+                val retryable = e is IOException || e is LifeError.Unreachable || e is LifeError.StreamDropped || e is LifeError.TimedOut ||
+                    e is LifeError.Failed && e.isGateways
+                if (retryable && tries < 2) continue
+                if (retryable) {
+                    connectionLost(gen, attempt, e)
+                } else {
                     val isSignOut = e is LifeError.NotPaired || e is LifeError.UnknownPhone
                     finish(gen, notice = if (isSignOut) null else CONNECTION_LOST_NOTICE, notifyServer = false)
-                    return false
                 }
+                return false
             }
         }
         return false
@@ -567,7 +674,10 @@ class LiveVoiceSession(
             activeConversation = conversationId
             conversationId = null
             pendingPcm.reset()
-            unsent = pendingTexts.toList()
+            // Lost on the way and never answered: his again, rather than gone.
+            val lost = unanswered?.text.takeIf { _state.value.phase == LiveVoiceState.Phase.Reconnecting }
+            unsent = listOfNotNull(lost) + pendingTexts
+            unanswered = null
             pendingTexts.clear()
             stJob = startJob
             startJob = null
@@ -613,7 +723,7 @@ class LiveVoiceSession(
     companion object {
         /** 160 ms of 16 kHz mono signed 16-bit PCM = 5,120 bytes. */
         const val MIN_PCM_POST_BYTES = 5_120
-        /** 4 seconds of pre-`ready` audio buffer at 16 kHz mono PCM16. */
+        /** 4 seconds of sound not sent yet at 16 kHz mono PCM16. */
         const val MAX_BUFFERED_PCM_BYTES = 16_000 * 2 * 4
         const val MUTE_HEARTBEAT_MS = 3_000L
         const val SCREEN_POLL_MS = 1_000L
@@ -622,6 +732,8 @@ class LiveVoiceSession(
         /** Microphone RMS floor above which the owner counts as speaking for the level bars. */
         const val MIC_NOISE_FLOOR = 0.06f
         private const val SENDER_POLL_MS = 40L
+        private val RECONNECT_DELAYS_MS = listOf(1_000L, 2_000L, 4_000L)
+        const val RECONNECT_LIMIT_MS = 5 * 60_000L
         const val PERMISSION_NOTICE = "Allow microphone access in Settings to talk with Life."
         const val MIC_BUSY_NOTICE = "The microphone is busy. Try again in a moment."
         const val CONNECTION_LOST_NOTICE = "The connection to your computer was lost."

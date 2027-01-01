@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import { readInstalledPhoneOffer } from "./ota-feeds";
 import { VOICE_SUPPORT_DIR } from "./ota-signing";
+import { releaseOutputDir } from "./release-output";
 
 /** One signature's group, as `diagnostics:recent --json` prints it. */
 export interface DiagnosticGroup {
@@ -106,9 +107,7 @@ const readGroups = async (days: number): Promise<DiagnosticGroup[]> => {
 };
 
 if (import.meta.main) {
-  const { latest } = await readInstalledPhoneOffer(
-    join(VOICE_SUPPORT_DIR, "ota")
-  );
+  const { latest } = await readInstalledPhoneOffer(releaseOutputDir("ota"));
   const build = latest?.build;
   if (build !== undefined && build !== "") {
     const [history, lastHour] = await Promise.all([

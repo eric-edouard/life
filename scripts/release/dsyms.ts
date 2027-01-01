@@ -5,7 +5,6 @@
 
 import { existsSync } from "node:fs";
 import { cp, mkdir, rm } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, dirname } from "node:path";
 
 import { clock, DAY } from "@life/server/src/core/clock";
@@ -14,7 +13,8 @@ import { execOk } from "@life/server/src/core/proc";
 import { Glob } from "bun";
 import { z } from "zod";
 
-const STORE = `${homedir()}/Library/Application Support/Life/voice/dsyms`;
+import { releaseOutputDir } from "./release-output";
+
 const KEPT_BUILD = z.object({ archivedAt: z.string().default("") });
 const BUILD_FILE = /^[0-9A-F-]{36}\/build\.json$/;
 const UUID_LINE = /^UUID: ([0-9A-F-]{36}) \((\w+)\) (.+)$/gm;
@@ -62,7 +62,7 @@ export const verifyAppSymbols = async (
 };
 
 /** Deletes the binaries archived over a day ago. Anything not named by a UUID, or undated, stays. */
-export async function deleteOldSymbols(store = STORE) {
+export async function deleteOldSymbols(store = releaseOutputDir("dsyms")) {
   const builds = [...new Glob("*/build.json").scanSync(store)].filter((file) =>
     BUILD_FILE.test(file)
   );
@@ -80,6 +80,7 @@ export async function deleteOldSymbols(store = STORE) {
 
 // Keep each binary's debug symbols by UUID.
 export async function archive(dir: string, pattern: string, commit: string) {
+  const store = releaseOutputDir("dsyms");
   const found = await dwarfsIn(dir, pattern);
   if (found.size === 0) {
     throw new Error(`no dSYMs under ${dir}`);
@@ -93,7 +94,7 @@ export async function archive(dir: string, pattern: string, commit: string) {
   };
   await Promise.all(
     [...found].map(async ([uuid, { bundle }]) => {
-      const into = `${STORE}/${uuid}`;
+      const into = `${store}/${uuid}`;
       await mkdir(into, { recursive: true });
       // Dated first: another build's cleanup must not take a framework both share while it is copied here.
       await Bun.write(
@@ -104,7 +105,7 @@ export async function archive(dir: string, pattern: string, commit: string) {
     })
   );
   // Housekeeping never fails a release.
-  await deleteOldSymbols().catch((error: unknown) => {
+  await deleteOldSymbols(store).catch((error: unknown) => {
     process.stderr.write(`old dSYMs stay: ${String(error)}\n`);
   });
   return build;
@@ -112,8 +113,9 @@ export async function archive(dir: string, pattern: string, commit: string) {
 
 // The DWARF file of each UUID the store has.
 export async function findDwarfs(uuids: Iterable<string>) {
+  const store = releaseOutputDir("dsyms");
   const sources = await Promise.all(
-    [...uuids].map((uuid) => dwarfsIn(`${STORE}/${uuid}`, "*.dSYM"))
+    [...uuids].map((uuid) => dwarfsIn(`${store}/${uuid}`, "*.dSYM"))
   );
   return new Map(sources.flatMap((source) => [...source]));
 }

@@ -27,7 +27,7 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 
-/** `GET /live-voice` (200 when a `live_voice` plugin is enabled; 204 otherwise). */
+/** `GET /live-voice` (200 when a live voice is ready; 204 otherwise). */
 @Serializable
 data class LiveVoiceInfo(
     val id: String,
@@ -73,7 +73,7 @@ enum class VoicePitch(val wire: String) {
     }
 }
 
-/** One voice offered by the active `live_voice` plugin (`GET /live-voice/voices`). */
+/** One voice of the live voice he talks with (`GET /live-voice/voices`). */
 @Serializable
 data class LiveVoiceVoice(
     val id: String,
@@ -160,14 +160,17 @@ fun parseLiveVoiceEventLine(raw: String): LiveVoiceEvent? {
 internal const val LIVE_VOICE_MIN_SPEED = 0.7
 internal const val LIVE_VOICE_MAX_SPEED = 1.5
 internal const val LIVE_VOICE_MAX_PCM_BYTES = 64 * 1024
-internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 20L
+/** The computer says it is alive every 5 s: silent for two of those, the connection is lost. */
+internal const val LIVE_VOICE_STREAM_IDLE_SECONDS = 10L
 private const val LIVE_VOICE_INPUT_TIMEOUT_SECONDS = 8L
+/** His computer asks the provider whether the key works before it keeps it. */
+private const val LIVE_VOICE_KEY_TIMEOUT_SECONDS = 20L
 private const val LIVE_VOICE_VOICES_MAX_BYTES = 2L * 1024L * 1024L
 private const val LIVE_VOICE_SAMPLE_MAX_BYTES = 4L * 1024L * 1024L
 internal const val LIVE_VOICE_LINK_ONLY =
     "Live voice works only on a phone paired by scanning your computer’s QR code."
 
-/** `GET /live-voice`: returns the active live voice plugin info, or null on 204. */
+/** `GET /live-voice`: the live voice he talks with, or null on 204. */
 suspend fun LifeAPI.readLiveVoice(): LiveVoiceInfo? {
     val reply = exchange("/live-voice", body = null, seconds = MCPClient.READ_TIMEOUT_SECONDS, isSecret = true, refusal = LIVE_VOICE_LINK_ONLY)
     return when (reply.code) {
@@ -180,8 +183,8 @@ suspend fun LifeAPI.readLiveVoice(): LiveVoiceInfo? {
 }
 
 /** `GET /live-voice/conversation`: streams NDJSON events over the Mac link until EOF or cancellation. */
-suspend fun LifeAPI.watchLiveVoiceConversation(greets: Boolean, onEvent: (LiveVoiceEvent) -> Unit) {
-    val path = if (greets) "/live-voice/conversation?greets=1" else "/live-voice/conversation"
+suspend fun LifeAPI.watchLiveVoiceConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
+    val path = "/live-voice/conversation?greets=${if (greets) 1 else 0}" + (resume?.let { "&resume=$it" } ?: "")
     watch(path, idleSeconds = LIVE_VOICE_STREAM_IDLE_SECONDS, refusal = LIVE_VOICE_LINK_ONLY, retryOnDrop = false) { response ->
         if (response.code !in 200..299) throw MCPClient.refusalOf(response)
         val source = response.body.source()
@@ -281,7 +284,25 @@ suspend fun LifeAPI.endLiveVoice(conversation: String) {
     )
 }
 
-/** `GET /live-voice/voices`: returns the voices offered by the active live voice plugin (up to 2 MiB). */
+/** `POST /live-voice/key`: 204 once kept or removed (null); refused with the provider's reason. Never sent again. */
+suspend fun LifeAPI.changeLiveVoiceKey(provider: String, key: String?) {
+    val reply = exchange(
+        path = "/live-voice/key",
+        // A key left out is not a key removed: null says it.
+        body = buildJsonObject { put("provider", provider); put("key", key) }.toString(),
+        seconds = LIVE_VOICE_KEY_TIMEOUT_SECONDS,
+        isSecret = true,
+        refusal = LIVE_VOICE_LINK_ONLY,
+    )
+    when (reply.code) {
+        in 200..299 -> {}
+        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
+        403 -> throw LifeError.Failed(LIVE_VOICE_LINK_ONLY, 403)
+        else -> throw LifeError.Failed(reply.text.ifBlank { "Life answered ${reply.code}." }, reply.code)
+    }
+}
+
+/** `GET /live-voice/voices`: the voices of the live voice he talks with (up to 2 MiB). */
 suspend fun LifeAPI.readLiveVoiceVoices(): List<LiveVoiceVoice> =
     watch("/live-voice/voices", idleSeconds = 15L, refusal = LIVE_VOICE_LINK_ONLY) { response ->
         when (response.code) {

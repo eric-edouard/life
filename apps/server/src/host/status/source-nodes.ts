@@ -604,10 +604,10 @@ export const aiWordsOf = ({ id, label }: SourcesRead["engine"]) =>
 
 const TRANSCRIBED = {
   hybrid:
-    "Some languages are turned into text on this Mac. The others go to Microsoft Azure, through OpenRouter, which keeps nothing.",
+    "Some languages are turned into text on this Mac. The others go to Microsoft Azure, through OpenRouter. Audio isn’t normally stored after processing.",
   local:
     "Turned into text on this Mac, unless you turn on cloud transcription.",
-  mai: "Recordings go to Microsoft Azure, through OpenRouter, to be turned into text. It keeps nothing.",
+  mai: "Recordings go to Microsoft Azure, through OpenRouter, to be turned into text. Audio isn’t normally stored after processing.",
 };
 
 function privacyOf(r: SourcesRead, s: MapSource) {

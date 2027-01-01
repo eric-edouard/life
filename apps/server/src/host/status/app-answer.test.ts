@@ -107,11 +107,15 @@ test("update-checks-off-reaches-life-app: his `updateChecks: false` turns Sparkl
     expect(appAnswer()).toMatchObject({
       openAtLogin: true,
       updateChecks: true,
+      updateDownloads: false,
     });
+    setSettings({ updateDownloads: true });
+    expect(appAnswer()).toMatchObject({ updateDownloads: true });
   } finally {
     setSettings({
       openAtLogin: openAtLogin ?? null,
       updateChecks: updateChecks ?? null,
+      updateDownloads: null,
     });
   }
 });
@@ -157,7 +161,7 @@ test("the OpenRouter setup card describes full coverage and the model mark", () 
   expect(openrouter?.name).toBe("OpenRouter");
   expect(openrouter?.line).toContain("Runs everything, no plan needed");
   expect(openrouter?.line).toContain(
-    "Models keep nothing you send, unless marked."
+    "What you send isn’t normally stored. Some models are marked “May keep a copy”."
   );
 });
 

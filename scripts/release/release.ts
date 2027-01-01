@@ -11,6 +11,7 @@ import {
   withScratchDir,
 } from "../shared/script-cli";
 import { createMacDmg } from "./create-mac-dmg";
+import { addMacDelta } from "./mac-delta";
 import { sparklePublicKey } from "./sparkle-signature";
 
 // Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,
@@ -59,6 +60,7 @@ if (!(version && repo)) {
 const zip = join(out, `Life-${version}.zip`);
 const dmg = join(out, `Life-${version}.dmg`);
 const updates = join(out, "updates");
+const urlPrefix = `https://github.com/${repo}/releases/download/v${version}/`;
 
 const SIGNING_KEYCHAIN = join(
   homedir(),
@@ -194,7 +196,7 @@ await timedStep("appcast", async () => {
     [
       join(ROOT, "apps", "mac", "Frameworks", "bin", "generate_appcast"),
       "--download-url-prefix",
-      `https://github.com/${repo}/releases/download/v${version}/`,
+      urlPrefix,
       "--ed-key-file",
       "-",
       updates,
@@ -202,4 +204,17 @@ await timedStep("appcast", async () => {
     sparklePrivateKey
   );
 });
+// Only a public release has one: everyone it is offered to comes from the public release before it.
+const previousZip = process.env.LIFE_PREVIOUS_ZIP ?? "";
+if (previousZip !== "") {
+  await timedStep("small download", () =>
+    addMacDelta({
+      previousZip,
+      signingKey: sparklePrivateKey,
+      updates,
+      urlPrefix,
+      zip,
+    })
+  );
+}
 console.log(`built, nothing published: ${zip} ${dmg} ${updates}/appcast.xml`);

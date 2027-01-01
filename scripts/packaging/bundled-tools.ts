@@ -16,15 +16,20 @@ import { join, resolve } from "node:path";
 import { digest, sha256Hasher } from "@life/server/src/core/hash";
 import {
   cachedDownload,
+  FFMPEG_SOURCE,
+  FFMPEG_VERSION,
   GIT_SOURCE,
   GIT_VERSION,
   GOG_SOURCE,
   GOG_VERSION,
   MATURIN,
+  OPUS_SOURCE,
+  OPUS_VERSION,
   RUST_PARTS,
   SYNAPSE_SOURCE,
   SYNAPSE_VERSION,
 } from "@life/server/src/core/pinned";
+import { H264_ENCODER, LOCAL_FILES_ONLY } from "@life/server/src/core/platform";
 import { allowlistEnv, exec, execOk } from "@life/server/src/core/proc";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 
@@ -37,12 +42,12 @@ import {
 } from "./catalyst";
 
 // The programs Life runs that a new Mac does not have, built at a pinned version for Life.app (scripts/packaging/app.ts):
-// git (macOS has none until the developer tools are installed, #1515) and gog in `Helpers/tools/bin`, one folder on the
+// git (macOS has none until the developer tools are installed, #1515) gog and ffmpeg in `Helpers/tools/bin`, one folder on the
 // PATH of the helper and its agents (`apps/mac/Sources/LifeApp/Helper.swift`), and each messaging bridge in
 // `Helpers/bridges/<network>` (`bundledBridge`, `host/bridges/bridges.ts`), so nothing is built with `go` on the user's Mac.
 // The bridges' homeserver, Synapse, is a wheel in `Resources/life/synapse` (`bundleSynapse`), which uv installs from there.
 // Each is for the build machine's chip. A bridge's pinned git ref is in `NETWORKS` (`ref`, a release tag or full commit SHA): bump one there to ship a newer
-// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `bridges-bin/*`, `synapse-*`) so repeat builds only copy and sign.
+// bridge. Built binaries are cached unsigned under `<cache>` (`git-*`, `gog-*`, `ffmpeg-*`, `bridges-bin/*`, `synapse-*`) so repeat builds only copy and sign.
 // A checkout builds the bridges and Synapse alone: `bun scripts/packaging/bundled-tools.ts <folder>`, then
 // `LIFE_BRIDGES_DIR=<folder>` and `UV_FIND_LINKS=<folder>`.
 
@@ -57,6 +62,18 @@ const MACOS_TARGET = {
   CGO_CFLAGS: CGO_FLAGS,
   CGO_LDFLAGS: CGO_FLAGS,
   MACOSX_DEPLOYMENT_TARGET: MACOS_MINIMUM,
+};
+
+/**
+ * The C compiler and macOS SDK a build uses, for its cache key. Never `cc --version` whole: its `Target:` line names the
+ * build machine's own macOS, so a release retried on GitHub's other Mac image found none of its builds.
+ */
+const macCompiler = async (env?: Record<string, string | undefined>) => {
+  const [compiler, sdk] = await Promise.all([
+    execOk(["cc", "--version"], { env }),
+    execOk(["xcrun", "--sdk", "macosx", "--show-sdk-build-version"], { env }),
+  ]);
+  return [compiler.split("\n", 1)[0], sdk.trim()];
 };
 
 /** Throws when the program `file` needs a newer macOS than `maximum`, or does not say which it needs. */
@@ -128,11 +145,11 @@ const GIT_MAKE = [
 ];
 
 /**
- * git's install, built from its pinned source once per source, make line, macOS target, chip and compiler, and kept in `cache`
+ * git's install, built from its pinned source once per source, make line, macOS target, chip, compiler and SDK, and kept in `cache`
  * (unsigned: a build signs its own copy). It lands whole or not at all.
  */
 async function builtGit(cache: string) {
-  const compiler = await execOk(["cc", "--version"]);
+  const compiler = await macCompiler();
   const key = digest(
     "sha256",
     JSON.stringify([
@@ -291,12 +308,7 @@ const MAC_BRIDGES: BridgeTarget = {
   key: async () => [
     MACOS_TARGET,
     process.arch,
-    ...(
-      await Promise.all([
-        execOk(["go", "version"]),
-        execOk(["cc", "--version"]),
-      ])
-    ).map((version) => version.trim()),
+    ...(await Promise.all([execOk(["go", "version"]), macCompiler()])),
   ],
   tools: () =>
     Promise.resolve({ env: { ...process.env, ...MACOS_TARGET }, go: "go" }),
@@ -384,11 +396,11 @@ const GOG_GO_BUILD = [
   `-ldflags=-s -w -X github.com/openclaw/gogcli/internal/cmd.version=v${GOG_VERSION}`,
 ];
 
-/** gog, from its pinned source, into `tools/bin`: its own release needs macOS 15. Built once per source, flags, macOS target, chip, Go and C compiler, as the bridges are. */
+/** gog, from its pinned source, into `tools/bin`: its own release needs macOS 15. Built once per source, flags, macOS target, chip, Go, C compiler and SDK, as the bridges are. */
 export async function bundleGog(tools: string, cache: string, sign: Sign) {
   const compilers = await Promise.all([
     execOk(["go", "version"]),
-    execOk(["cc", "--version"]),
+    macCompiler(),
   ]);
   const key = digest(
     "sha256",
@@ -422,6 +434,146 @@ export async function bundleGog(tools: string, cache: string, sign: Sign) {
   await sign(join(tools, "bin", "gog"));
 }
 
+/** Opus as a static library alone. */
+const OPUS_CONFIGURE = [
+  ...["./configure", "--disable-shared", "--enable-static"],
+  ...["--disable-doc", "--disable-extra-programs"],
+];
+/**
+ * ffmpeg alone, for local files: its own decoders, Opus, and macOS's H.264 encoder and zlib. No GPL part, no library found
+ * by chance on the build machine, no network.
+ */
+const FFMPEG_CONFIGURE = [
+  ...["./configure", "--disable-autodetect", "--disable-network"],
+  ...["--disable-doc", "--disable-debug", "--disable-ffplay"],
+  ...["--disable-ffprobe", "--disable-x86asm"],
+  ...["--enable-libopus", "--enable-videotoolbox", "--enable-zlib"],
+];
+
+/**
+ * ffmpeg finds Opus only through pkg-config, which a Mac has not: this one answers for the Opus just built. `configure`
+ * first asks its version, and takes a refusal for no pkg-config at all.
+ */
+export const OPUS_PKG_CONFIG = `#!/bin/sh
+case "$*" in --version | *opus*) ;; *) exit 1 ;; esac
+[ "$1" != --libs ] || echo "-lopus -lm"
+`;
+
+/** ffmpeg, from its pinned source, into `tools/bin`, and its licence with Opus's at `license`. Built once per source, configuration, macOS target, chip, C compiler and SDK. */
+export async function bundleFfmpeg(
+  tools: string,
+  license: string,
+  cache: string,
+  sign: Sign
+) {
+  const key = digest(
+    "sha256",
+    JSON.stringify([
+      [FFMPEG_SOURCE, OPUS_SOURCE],
+      [OPUS_CONFIGURE, FFMPEG_CONFIGURE],
+      MACOS_TARGET,
+      process.arch,
+      await macCompiler(),
+    ]),
+    16
+  );
+  const built = join(cache, `ffmpeg-${FFMPEG_VERSION}-${key}`);
+  if (!existsSync(built)) {
+    const partial = `${built}.partial`;
+    const opus = join(partial, "opus");
+    const src = join(partial, "src");
+    const installed = join(partial, "installed");
+    await rm(partial, { force: true, recursive: true });
+    await Promise.all([opus, src].map((d) => mkdir(d, { recursive: true })));
+    const env = { ...process.env, ...MACOS_TARGET };
+    const make = async (cwd: string, configure: string[], target: string) => {
+      const o = { cwd, env, timeout: 1_800_000 };
+      await execOk(configure, o);
+      await execOk(["make", "-j", "6", target], o);
+    };
+    for (const [pin, dir] of [
+      [OPUS_SOURCE, opus],
+      [FFMPEG_SOURCE, src],
+    ] as const) {
+      await execOk([
+        ...["tar", "-xf", await cachedDownload(pin, cache)],
+        ...["-C", dir, "--strip-components", "1"],
+      ]);
+    }
+    await make(opus, [...OPUS_CONFIGURE, `--prefix=${installed}`], "install");
+    const pkgConfig = join(partial, "pkg-config");
+    await writeFile(pkgConfig, OPUS_PKG_CONFIG, { mode: 0o755 });
+    await make(
+      src,
+      [
+        ...FFMPEG_CONFIGURE,
+        `--pkg-config=${pkgConfig}`,
+        `--extra-cflags=-I${join(installed, "include")} -I${join(installed, "include", "opus")}`,
+        `--extra-ldflags=-L${join(installed, "lib")}`,
+      ],
+      "ffmpeg"
+    );
+    const program = join(src, "ffmpeg");
+    await checkMacOSMinimum(program);
+    await checkConverts(program);
+    const licenses = [join(src, "COPYING.LGPLv2.1"), join(opus, "COPYING")];
+    const texts = await Promise.all(licenses.map((f) => readFile(f, "utf8")));
+    await writeFile(`${built}-LICENSE`, texts.join("\n\n"));
+    await rename(program, built);
+    await rm(partial, { force: true, recursive: true });
+  }
+  await mkdir(join(tools, "bin"), { recursive: true });
+  await copyFile(built, join(tools, "bin", "ffmpeg"));
+  await copyFile(`${built}-LICENSE`, license);
+  await sign(join(tools, "bin", "ffmpeg"));
+}
+
+/** Throws unless `ffmpeg` makes what Life asks of it: Ogg Opus, AAC, a JPEG and H.264, from made-up sound and picture. */
+export async function checkConverts(ffmpeg: string) {
+  const dir = await mkdtemp(join(tmpdir(), "life-ffmpeg-"));
+  const make = (args: string[], out: string) =>
+    execOk([ffmpeg, "-loglevel", "error", "-y", ...args, join(dir, out)]);
+  try {
+    await make(
+      ["-f", "lavfi", "-i", "sine=duration=1", "-c:a", "aac"],
+      "a.m4a"
+    );
+    await make(
+      [
+        ...LOCAL_FILES_ONLY,
+        "-i",
+        join(dir, "a.m4a"),
+        "-c:a",
+        "libopus",
+        "-b:a",
+        "32k",
+      ],
+      "a.ogg"
+    );
+    await make(
+      [
+        ...["-f", "lavfi", "-i", "testsrc=duration=1:size=640x480"],
+        ...["-c:v", ...H264_ENCODER, "-pix_fmt", "yuv420p"],
+      ],
+      "v.mp4"
+    );
+    await make(
+      [
+        ...LOCAL_FILES_ONLY,
+        "-i",
+        join(dir, "v.mp4"),
+        "-frames:v",
+        "1",
+        "-c:v",
+        "mjpeg",
+      ],
+      "v.jpg"
+    );
+  } finally {
+    await rm(dir, { force: true, recursive: true });
+  }
+}
+
 /** maturin's arguments. */
 const SYNAPSE_BUILD = [
   "build",
@@ -445,7 +597,7 @@ const SYNAPSE_LIBRARY = "synapse/synapse_rust.abi3.so";
 
 /**
  * Synapse's wheel, unpacked in a folder of its own name, built from its pinned source with pinned tools (its crates are
- * checked against the source's own `Cargo.lock`) once per pin, build line, macOS target and C compiler, and kept in
+ * checked against the source's own `Cargo.lock`) once per pin, build line, macOS target, C compiler and SDK, and kept in
  * `cache` (unsigned). The tools go with the build: only the wheel is kept. It builds in the system's temporary folder: cargo
  * reads a `.cargo/config.toml` in every folder above the source, so under a home folder it would read that person's.
  */
@@ -460,7 +612,7 @@ async function builtSynapse(cache: string) {
       [SYNAPSE_SOURCE, MATURIN, ...RUST_PARTS],
       SYNAPSE_BUILD,
       env,
-      await execOk(["cc", "--version"], { env }),
+      await macCompiler(env),
     ]),
     16
   );
@@ -570,6 +722,7 @@ export const bundledNotice = () =>
   [
     `git ${GIT_VERSION}, GPL v2: built unchanged from ${GIT_SOURCE.url}`,
     `gog ${GOG_VERSION}, MIT: built unchanged from ${GOG_SOURCE.url}/tree/${GOG_SOURCE.commit}`,
+    `ffmpeg ${FFMPEG_VERSION}, LGPL v2.1 or later: built unchanged from ${FFMPEG_SOURCE.url}, with Opus ${OPUS_VERSION}, BSD: ${OPUS_SOURCE.url}`,
     `Synapse ${SYNAPSE_VERSION}, AGPL v3: built unchanged from ${SYNAPSE_SOURCE.url}`,
     ...bridgeNotices(),
     "",

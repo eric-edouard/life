@@ -10,7 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
-import { realTime, SECOND } from "../../core/clock";
+import { MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import {
@@ -172,6 +172,8 @@ interface Transaction {
   id: string;
   start?: number;
   since?: number;
+  shape?: string;
+  targetShape?: string;
   watcher: number;
 }
 function transaction(folder = dir) {
@@ -209,6 +211,8 @@ export function markRefused(
     ...(attemptId === undefined ? {} : { attemptId }),
     at: preservedAt,
     old: windowsVersion,
+    // The safety copy or the hand-over could not be made: no installer ran.
+    reason: "watcher",
     target: asset.Version,
   });
 }
@@ -220,6 +224,7 @@ export function outcome(folder = dir) {
       target: string;
       attemptId?: string;
       at?: number;
+      reason?: string;
     }>(join(folder, "refused.json"));
     if (failed?.old === windowsVersion && semver.test(failed.target)) {
       if (
@@ -234,6 +239,7 @@ export function outcome(folder = dir) {
           : { attemptId: failed.attemptId }),
         ...(typeof failed.at === "number" ? { at: failed.at } : {}),
         phase: "failed",
+        ...(failed.reason === "watcher" ? { reason: "watcher" as const } : {}),
         target: failed.target,
       };
     }
@@ -335,6 +341,45 @@ export function outcome(folder = dir) {
       return { ...meta, phase: "manual", target };
     }
   }
+}
+
+/**
+ * Whether the new version already works while the recovery script still watches it: every helper runs, the connector
+ * answers and no conversion is to come. For the phone's words alone: `outcome` keeps saying `checking`, which is what
+ * bars a new offer and keeps the script's evidence written.
+ */
+export function isServingUpdate(folder = dir, now = realTime()): boolean {
+  const t = transaction(folder);
+  if (!t || !("id" in t) || t.target !== windowsVersion) {
+    return false;
+  }
+  const isWithin = (at: number | undefined, span: number) =>
+    at !== undefined && at <= now && now - at < span;
+  const isPastConversion =
+    t.phase === "validating" ||
+    (t.phase === "preflight" &&
+      t.targetShape === t.shape &&
+      !existsSync(join(folder, t.id, "migration.json")));
+  const helpers = readSmall<{
+    at?: number;
+    complete?: boolean;
+    helpers?: Record<string, number>;
+    id?: string;
+    version?: string;
+  }>(join(folder, "helpers.json"));
+  const serving = readSmall<{ at?: number; pid?: number }>(
+    join(folder, "serving.json")
+  );
+  return (
+    isPastConversion &&
+    helpers?.id === t.id &&
+    helpers.version === windowsVersion &&
+    helpers.complete === true &&
+    isWithin(helpers.at, 15 * SECOND) &&
+    serving?.pid !== undefined &&
+    serving.pid === helpers.helpers?.gateway &&
+    isWithin(serving.at, 25 * SECOND)
+  );
 }
 
 /** Whether the recovery script holds an update now, and so starts Life itself: a journal whose script died doesn't. */
@@ -534,6 +579,29 @@ export function resumeRecovery(): void {
   );
 }
 
+/**
+ * How long the safety copy may take before the installer runs: it reads the whole app three times, and a slow disk or a
+ * virus scan can take it past 5 minutes on every try. A script that fails exits by itself, so this only ends one that hangs.
+ */
+export const ARM_LIMIT_MS = 30 * MIN;
+
+/** Whether the recovery script armed, waiting while it lives. */
+export async function untilArmed(
+  isAlive: () => boolean,
+  isArmed: () => boolean,
+  now = realTime,
+  sleep: (ms: number) => Promise<void> = Bun.sleep
+): Promise<boolean> {
+  const until = now() + ARM_LIMIT_MS;
+  while (isAlive() && now() < until) {
+    if (isArmed()) {
+      return true;
+    }
+    await sleep(250);
+  }
+  return false;
+}
+
 export async function armRecovery(
   asset: FeedAsset,
   attemptId: string = crypto.randomUUID()
@@ -561,19 +629,18 @@ export async function armRecovery(
     scriptPath: script,
   }).join(" ");
   const watcherPid = launchWatcher(watcherArgs);
-  const until = realTime() + 300 * SECOND;
-  while (isProcessAlive(watcherPid) && realTime() < until) {
+  const isArmed = () => {
     const t = transaction();
-    if (
+    return (
       t?.phase === "installing" &&
       "id" in t &&
       t.id === id &&
       t.watcher === watcherPid
-    ) {
-      return () =>
-        isProcessAlive(watcherPid) && transaction()?.phase === "installing";
-    }
-    await Bun.sleep(250);
+    );
+  };
+  if (await untilArmed(() => isProcessAlive(watcherPid), isArmed)) {
+    return () =>
+      isProcessAlive(watcherPid) && transaction()?.phase === "installing";
   }
   if (isProcessAlive(watcherPid)) {
     try {

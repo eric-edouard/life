@@ -1,0 +1,24 @@
+{
+  "name": "Settings → Interruptions → Sounds: what each notification plays, and another sound for one person",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_settings": "e2e/read_settings_sounds.json",
+        "read_instructions": "wire/life/read_instructions.json",
+        "read_life_conversation": "wire/life/read_life_conversation.json",
+        "read_chat_list": "wire/life/read_chat_list_merged.json",
+        "read_integrations": "wire/life/read_integrations.json"
+      }
+    },
+    {
+      "reads": {
+        "read_settings": "e2e/read_settings_sounds_picked.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

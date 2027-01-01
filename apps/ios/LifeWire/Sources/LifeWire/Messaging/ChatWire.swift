@@ -232,6 +232,8 @@ public struct ChatRow: Decodable, Sendable, Equatable {
     public struct Draft: Decodable, Sendable, Equatable {
         public let by: ChatDraftBy
         public let preview: String
+        /// Its card.
+        public let requestForOwner: String
     }
 
     /// Someone's reaction to a message of his, newer than `last`.
@@ -845,6 +847,9 @@ public struct ChatPage: Decodable, Sendable, Equatable {
         public let bubblesByOwner: [Int]
         /// The end of his Later on it; nil when not put off.
         public let laterUntil: Date?
+        /// As the card's own (`RequestForOwner.sendAt`, `scheduledFor`).
+        public let sendAt: Date?
+        public let scheduledFor: Date?
         /// When a one-tap Later would bring it back, Life's choice; nil: no Later on it (SHARED-RULES §11).
         public let askAgainAt: Date?
         /// Its quick edits ("Shorter", "Warmer"); a tap answers this card with `revise` (empty: none, or unreadable).
@@ -875,7 +880,7 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             case requestForOwner, cardVersion, at, title, question, context, deadline, draft, matter, multiSelect,
                 notSent, failedSend, options, remainderOf, handEditedAt, bubblesByOwner, laterUntil, askAgainAt, edits,
                 revision,
-                isRevisable, isRecipientGuessed, isPayment, annotations
+                isRevisable, isRecipientGuessed, isPayment, annotations, sendAt, scheduledFor
         }
 
         public init(from decoder: any Decoder) throws {
@@ -899,6 +904,8 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             bubblesByOwner = try c.decodeIfPresent([Int].self, forKey: .bubblesByOwner) ?? []
             laterUntil = try c.decodeIfPresent(Date.self, forKey: .laterUntil)
             askAgainAt = try c.decodeIfPresent(Date.self, forKey: .askAgainAt)
+            sendAt = try c.decodeIfPresent(Date.self, forKey: .sendAt)
+            scheduledFor = try c.decodeIfPresent(Date.self, forKey: .scheduledFor)
             // Optional and tolerant: a shape this build doesn't know is none, never a failed page.
             edits = Self.tolerant { try c.decodeIfPresent([String].self, forKey: .edits) } ?? []
             revision = Self.tolerant { try c.decodeIfPresent(RequestForOwner.Revision.self, forKey: .revision) }
@@ -920,8 +927,10 @@ public struct ChatPage: Decodable, Sendable, Equatable {
             handEditedAt: String? = nil, askAgainAt: Date? = nil, edits: [String] = [],
             revision: RequestForOwner.Revision? = nil,
             isRevisable: Bool = false, isRecipientGuessed: Bool = false, isPayment: Bool = false,
-            annotations: [PluginAnnotation] = [], failedSend: RequestForOwner.NotSent? = nil
+            annotations: [PluginAnnotation] = [], failedSend: RequestForOwner.NotSent? = nil,
+            sendAt: Date? = nil, scheduledFor: Date? = nil
         ) {
+            (self.sendAt, self.scheduledFor) = (sendAt, scheduledFor)
             self.failedSend = failedSend
             (self.requestForOwner, self.cardVersion, self.draft, self.options, self.matter, self.title) = (
                 requestForOwner, cardVersion, draft, options, matter, title

@@ -174,7 +174,7 @@ private fun MemoryChoice(app: App, view: SettingsView) {
     }
     val isOpenRouter = shown?.text == "openrouter"
     if (isOpenRouter && openRouterRetention == com.ericedouard.life.settings.OpenRouterRetention.Nothing) {
-        Said("Your words are gone once it answers.")
+        Said("Your words aren’t normally stored after it answers.")
     }
     view.aiOverview?.memory?.status?.let { Said(it) }
     SignIns(app, view, "ai")
@@ -280,7 +280,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
         if (askOpenRouter) {
             AreYouSure(
                 "Turn on OpenRouter?",
-                "Ask Life and your agents will use OpenRouter. You pay by use. Models keep nothing you send, unless marked.",
+                "Ask Life and your agents will use OpenRouter. You pay by use. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
                 "Turn on",
                 isDestructive = false,
             ) { isYes ->

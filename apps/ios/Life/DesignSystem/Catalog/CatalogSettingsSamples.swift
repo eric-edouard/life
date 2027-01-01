@@ -74,8 +74,8 @@ extension CatalogView {
                         words: "Yes, she did. She can do Tuesday or Thursday.",
                         level: 0.7, isMuted: false, toggleMute: {}, end: {})
                 }
-                PluginHeroWave(accent: Palette.ai, isAnimating: false)
-                    .frame(maxWidth: .infinity, minHeight: PluginHeroWave.heroHeight)
+                LiveVoiceHeroWave(accent: Palette.ai, isAnimating: false)
+                    .frame(maxWidth: .infinity, minHeight: LiveVoiceHeroWave.heroHeight)
                     .background(Palette.ai.opacity(0.13), in: .rect(cornerRadius: Metrics.Settings.tileRadius))
             },
         ]

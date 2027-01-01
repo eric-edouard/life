@@ -4,6 +4,7 @@ description: Adding plain-language rules for Life, which effects code enforces, 
 code:
   - apps/server/src/memory/matters/instructions.ts
   - apps/server/src/memory/matters/apply-instruction.ts
+  - apps/server/src/memory/matters/approvals-preference.ts
   - apps/server/src/memory/matters/interruption-level.ts
   - apps/server/src/host/http/tools/instruction-tools.ts
   - apps/server/src/memory/observer/learn-skills-writer.ts
@@ -25,7 +26,7 @@ When a rule matches one of these effects, code enforces it without asking the AI
 
 | Category | Code-enforced rules |
 | --- | --- |
-| Sending | Always ask before sending, Send when I ask |
+| Sending | Always ask before sending, Send when I ask, Send on schedule without asking (one matter and one chat, up to 365 days, plain text only) |
 | Notifications | Alert me immediately, Interrupt me, Limit interruptions, Group into one, Show it later |
 | Drafts and wakes | Write drafts, No drafts, Start work on new messages immediately, Not directly |
 | Matters and privacy | Treat as important, Treat as minor, Show me its matters, Keep its matters private, Handle with care |
@@ -37,9 +38,11 @@ Alerts cannot watch unsupported mail folders such as spam, junk or trash; Life r
 
 Any rule without a built-in effect is labeled **Life follows this**. Life includes it in the AI's context when drafting, answering or observing matters, so code cannot guarantee it.
 
-## Personality, reply format and learned skills
+## Personality, reply format, approvals and learned skills
 
-In **Settings**, **Preferences**, **How Life responds** holds two texts you can edit: **Personality** and **Reply format**.
+In **Settings**, **Preferences**, **How Life behaves** holds three texts you can edit: **Personality**, **Reply format** and **Approvals**.
+
+**Approvals** says when an agent goes ahead and when it asks you first. By default, your request covers every step it needs, and Life asks before spending you haven't agreed to, extras that can't be undone and choices only you can make. Write your own version to be asked more or less often, for example "Ask me before every change". Agents judge by this text. It doesn't change how messages are sent.
 
 At night, Life may also save **Learned skills** from your feedback, such as your changes to drafts and your answers on cards. A learned skill is guidance for the AI model, not a rule or a permission. You can edit or remove each one on the same page.
 

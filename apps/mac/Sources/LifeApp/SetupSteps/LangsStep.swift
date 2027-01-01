@@ -88,7 +88,7 @@ struct LangsStep: View {
                 PrivacyLine(
                     local
                         ? "Turns calls, voice notes and recordings into text. No audio leaves this Mac."
-                        : "Sent to Microsoft Azure via OpenRouter with zero retention required, billed by use. Vocabulary hints may include names."
+                        : "Sent to Microsoft Azure via OpenRouter, billed by use. Audio isn’t normally stored after processing. Vocabulary hints may include names."
                 )
             }
         }

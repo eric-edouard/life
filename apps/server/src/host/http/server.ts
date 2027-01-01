@@ -44,6 +44,7 @@ import { codeSaveRoutes } from "./code-save-routes";
 import { computerScreenRoutes } from "./computer-screen-routes";
 import { computerSignInRoutes } from "./computer-sign-in-routes";
 import { watchHolds } from "./gateway-holds";
+import { googleAccountsRoutes } from "./google-accounts-routes";
 import { hostUpdateRoutes, watchServingConnector } from "./host-update-routes";
 import { liveActivityRoutes } from "./live-activity-routes";
 import { liveVoiceRoutes } from "./live-voice-routes";
@@ -56,6 +57,7 @@ import {
   createPromotableGateway,
   minimalGatewayRoutes,
 } from "./minimal-gateway";
+import { notificationSoundRoutes } from "./notification-sound-routes";
 import { phoneReportingRoute } from "./phone-reporting-route";
 import { pluginActionRoutes } from "./plugin-action-route";
 import { pluginChatRoutes } from "./plugin-chat-route";
@@ -513,9 +515,11 @@ export function publicPortRoutes(
     .route("/", macOverviewRoutes({ readOverview }))
     .route("/", hostUpdateRoutes())
     .route("/", notificationsTestRoute())
+    .route("/", notificationSoundRoutes())
     .route("/", codeSaveRoutes())
     .route("/", backupRoutes())
     .route("/", computerSignInRoutes())
+    .route("/", googleAccountsRoutes())
     .route("/", secondMacRoutes())
     .route("/", pluginChatRoutes())
     .use(bodyLimit({ maxSize: BODY }))

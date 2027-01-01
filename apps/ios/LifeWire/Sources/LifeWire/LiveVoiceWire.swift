@@ -1,7 +1,7 @@
 import Foundation
 import Wire
 
-/// Presence returned by `GET /live-voice` when a `live_voice` plugin is enabled (204 when none).
+/// Presence returned by `GET /live-voice` when a live voice is ready (204 when none).
 public struct LiveVoiceInfo: Codable, Equatable, Hashable, Sendable {
     public let id: String
     public let name: String
@@ -12,6 +12,22 @@ public struct LiveVoiceInfo: Codable, Equatable, Hashable, Sendable {
         self.name = name
         self.appearance = appearance
     }
+}
+
+/// One voice he can talk with, in `read_settings.liveVoice`: whether its key is on his computer, never the key.
+public struct LiveVoiceProvider: Decodable, Hashable, Sendable, Identifiable {
+    public let id: String
+    public let name: String
+    /// Who hears him and bills his key.
+    public let company: String
+    public let accent: IntegrationAppearance.Accent
+    public let hasKey: Bool
+    public let isOn: Bool
+    /// Where he makes a key.
+    public let keyPage: URL
+
+    /// The key of one of its settings (`liveVoice.<id>.<field>`).
+    public func settingKey(_ field: String) -> String { "liveVoice.\(id).\(field)" }
 }
 
 /// Why a live voice conversation ended (`ended.reason`).

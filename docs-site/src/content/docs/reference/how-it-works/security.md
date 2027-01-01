@@ -2,8 +2,10 @@
 title: "Security and privacy"
 description: "Where the owner's data is stored, every kind of path out of the computer, and the protection on each path."
 code:
+  - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
+  - .github/workflows/relay-proof.yml
   - .github/workflows/release.yml
-  - SECURITY.md
+  - docs/SECURITY.md
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
   - apps/ios/Kit/Sources/MacLink/MacLinkSecret.swift
   - apps/ios/Kit/Sources/MacLink/MacLinkURLProtocol.swift
@@ -55,9 +57,9 @@ Life stores the owner's memory on the owner's own Mac or Windows PC, in files th
 
 Some data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.
 
-The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The live activity on the phone carries words. Life does not encrypt its working files itself, so anyone who can use the owner's computer account can read them.
+The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. On Mac (and Windows Home or before backups are verified), Life does not encrypt its working files itself; on supported Windows editions with verified backups, it encrypts its folder with Windows EFS (excluding `logs` and `tray`). On either system, anyone who can use the owner's computer account can read those files.
 
-SECURITY.md lists what leaves, who receives it and how to turn it off. A test fails when the code names a host that the list does not.
+[Privacy and security](https://github.com/eric-edouard/life/blob/main/docs/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
 
 ## Steps
 
@@ -81,7 +83,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
 4. **Keys and sign-ins** (Stored on your computer): Store the computer's secrets in private files outside backups, and the iPhone's secrets in its Keychain.
 
-   On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Daily backups leave them out. A planned move creates a separate encrypted copy carrying the address transfer, non-phone assistant grants and OpenRouter key.
+   On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Daily backups leave them out. A planned move creates a separate encrypted copy carrying the address transfer, non-phone assistant grants, OpenRouter key and live voice keys.
 
    On the iPhone, the pairing secret and saved website logins are in the Keychain. When the owner keeps the computer's password on the iPhone, it is in the Keychain too. Each read needs Face ID or Touch ID, it is never synced, and changing the enrolled faces or fingers makes it unreadable.
 
@@ -91,7 +93,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    Before a memory call, Life removes lines that look like passwords and codes, key blocks, bank account numbers and card numbers. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.
 
-   With OpenRouter, Life uses hosts listed as keeping no data when the model has one. A model that may keep a copy is marked, and receives nothing until the owner chooses it in the app. See [AI accounts and models](ai-models.md).
+   With OpenRouter, Life uses hosts listed as having no routine storage when the model has one. A model that may keep a copy is marked, and receives nothing until the owner chooses it in the app. See [AI accounts and models](ai-models.md).
 
 6. **Work origin check** (Computer): Treats messages as data. Work started only by an unknown person's words runs read-only.
 
@@ -119,7 +121,7 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert; only that iPhone and its widget hold the decryption key in the Keychain. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
+   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert. The computer keeps the key with the pairing. The iPhone stores it in the Keychain and keeps a copy outside backups so the widget can draw the activity after the first unlock. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
 
 10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
 
@@ -151,17 +153,17 @@ SECURITY.md lists what leaves, who receives it and how to turn it off. A test fa
 
    The code accepts only names and values from fixed lists. No message, name, account or error text is included. The reporting company in the EU sees the internet address and the time of each request. A build without a project token sends nothing.
 
-15. **Public list of what leaves** (GitHub): Names each host in SECURITY.md. A test fails when the code names a host that is missing.
+15. **Public list of what leaves** (GitHub): Names each host in docs/SECURITY.md. A test fails when the code names a host that is missing.
 
    For each path, the list says what leaves, who receives it and how to turn it off. The test searches the program's code, scripts and configuration for host names and compares them with the list. Names that receive nothing are in a separate list with a reason.
 
-   The test finds missing hosts. It cannot judge whether a description is right. So a fresh agent also audits the code for privacy before each public release, and the release tag must record the answer "safe".
+   The test finds missing hosts. It cannot judge whether a description is right. A fresh agent audits the release commit independently. Only a “safe” verdict permits release.
 
 16. **Signed releases** (GitHub): Let the Mac refuse a changed update and let anyone check which code a GitHub build came from.
 
    The Mac app and its updates are signed, and Apple checks the app for known malware. Files built and published by the GitHub workflow also have a public record of their source commit.
 
-   Windows packages are not signed. The Windows app compares each update with the checksum in the release feed. See [Signed, verifiable releases](releases.md).
+   Windows packages are not signed. The Windows app compares each update with the checksum in the release feed. A separate GitHub workflow (`.github/workflows/relay-proof.yml`) also compares the public relay source against the running Fly images and signs matching verification receipts. See [Signed, verifiable releases](releases.md).
 
 Privacy and security: [Overview](../../privacy-and-security/overview.md).
 

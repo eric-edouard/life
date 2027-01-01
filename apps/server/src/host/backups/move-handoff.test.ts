@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import type { MacRequest, RelayAnswer } from "@life/web-relay/wire";
 
@@ -124,9 +124,14 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       join(srcState, "sign-in-keys.json"),
       JSON.stringify({ OPENROUTER_API_KEY: fakeOpenRouterKey })
     );
+    writePrivate(
+      join(srcState, "live-voice-keys.json"),
+      JSON.stringify({ openai: "made-up-openai" })
+    );
 
     const payload = collectMoveHandoff({ now, stateDir: srcState });
     expect(payload.openRouterKey).toBe(fakeOpenRouterKey);
+    expect(payload.liveVoiceKeys).toEqual({ openai: "made-up-openai" });
     expect(payload.relayTransfer?.name).toBe("garden");
     expect(payload.relayTransfer?.epoch).toBe(2);
     expect(payload.relayTransfer?.domain).toBe("life.example");
@@ -139,10 +144,13 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     expect(Object.keys(payload.oauth?.refresh ?? {})).toEqual(["hash-claude"]);
 
     // Fake restic round-trip for snapshotMoveHandoff -> unpackMoveHandoffFromRepo.
+    const machineDir = makeTemp("life-handoff-machine-");
+    const unpackedIn: string[] = [];
     const fakeExec: typeof exec = (cmd) => {
       const op = cmd[1];
       if (op === "backup") {
         const stagingDir = cmd.at(-1) ?? "";
+        unpackedIn.push(stagingDir);
         cpSync(stagingDir, join(repoStore, "snap-handoff-1"), {
           recursive: true,
         });
@@ -176,6 +184,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       }
       if (op === "restore") {
         const target = cmd[cmd.indexOf("--target") + 1] ?? "";
+        unpackedIn.push(target);
         cpSync(
           join(repoStore, "snap-handoff-1"),
           join(target, "tmp", "handoff"),
@@ -200,6 +209,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
     const snapId = await snapshotMoveHandoff({
       env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      machineDir,
       payload,
       resticBin: "restic",
       runExec: fakeExec,
@@ -208,6 +218,7 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
 
     const unpacked = await unpackMoveHandoffFromRepo({
       env: { RESTIC_PASSWORD: "k", RESTIC_REPOSITORY: repoStore },
+      machineDir,
       resticBin: "restic",
       runExec: fakeExec,
     });
@@ -215,6 +226,11 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
       throw new Error("expected unpacked handoff payload");
     }
     expect(unpacked.payload).toEqual(payload);
+    // Sign-ins: in Life's own folder, never the system's temporary one, where a crash would leave them readable.
+    expect(unpackedIn.map((dir) => dirname(dir))).toEqual([
+      join(machineDir, "move-staging"),
+      join(machineDir, "move-staging"),
+    ]);
 
     // Destination host already has its own signing key and paired phone.
     writePrivate(
@@ -232,6 +248,11 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
         phoneIds: ["d".repeat(64)],
         refresh: {},
       })
+    );
+
+    writePrivate(
+      join(dstState, "live-voice-keys.json"),
+      JSON.stringify({ gemini: "made-up-gemini", openai: "older" })
     );
 
     const applied = applyMoveHandoff(unpacked.payload, {
@@ -264,6 +285,11 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     expect(dstOAuth.clients["iphone-app"]).toBeUndefined();
     expect(dstOAuth.clients["probe-health"]).toBeUndefined();
     expect(Object.keys(dstOAuth.refresh)).toEqual(["hash-claude"]);
+
+    // The carried live voice key joins the one already there.
+    expect(
+      JSON.parse(readFileSync(join(dstState, "live-voice-keys.json"), "utf8"))
+    ).toEqual({ gemini: "made-up-gemini", openai: "made-up-openai" });
 
     // Destination OpenRouter key restored with private 0600 permissions.
     const keysFile = join(dstState, "sign-in-keys.json");
@@ -311,6 +337,20 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     } finally {
       rmSync(dir, { force: true, recursive: true });
     }
+  });
+
+  test("live voice keys that can't be read are never written over, and never stop a move", () => {
+    const dir = makeTemp("life-handoff-voice-");
+    const path = join(dir, "live-voice-keys.json");
+    writePrivate(path, "{ cut");
+    expect(
+      applyMoveHandoff(
+        { liveVoiceKeys: { openai: "made-up" }, version: 1 },
+        { stateDir: dir, syncPi: false }
+      ).failed
+    ).toEqual(["liveVoice"]);
+    expect(readFileSync(path, "utf8")).toBe("{ cut");
+    expect(collectMoveHandoff({ stateDir: dir }).liveVoiceKeys).toBeUndefined();
   });
 
   test("an emptied or broken sign-in counts as none", () => {

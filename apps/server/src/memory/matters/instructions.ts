@@ -16,6 +16,7 @@ import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
 import { MEMORY } from "../store/memory-paths";
+import { APPROVALS_SCOPE, approvalsBlockOf } from "./approvals-preference";
 import { interruptionLevelLine } from "./interruption-level";
 import { readMatterById, readMergedInto } from "./matter-index-reads";
 
@@ -49,6 +50,7 @@ export const EFFECTS = [
   "direct",
   "no-direct",
   "send-on-ask",
+  "send-on-schedule",
   "ask-before-send",
 ] as const;
 export type Effect = (typeof EFFECTS)[number];
@@ -71,24 +73,32 @@ export const EFFECT_LABELS: Record<Effect, string> = {
   private: "Keep its matters private",
   quiet: "Limit interruptions",
   "send-on-ask": "Send when I ask",
+  "send-on-schedule": "Send on schedule without asking",
   sensitive: "Handle with care",
 };
-/** The effects that decide whether the main session may send on his ask. */
+/** The effects that decide whether Life may send without his Send on the card. */
 const SEND_CONTROLS: ReadonlySet<unknown> = new Set<Effect>([
   "ask-before-send",
   "send-on-ask",
+  "send-on-schedule",
 ]);
 
-/** Refuses a worker's write that sets `effect` to, or touches in lines `ids`, a send control: whether Life sends on his ask is set through the main session or his own app. */
-export function refuseSendControl(ids: readonly string[], effect?: string) {
+/** Refuses a worker's write that sets, or touches in lines `ids`, what holds agents back: a send control, or his Approvals preference (`scope`). Those change through the main session or his own app. */
+export function refuseSendControl(
+  ids: readonly string[],
+  { effect, scope }: { effect?: string | undefined; scope?: string } = {}
+) {
   if (
     SEND_CONTROLS.has(effect) ||
+    scope?.trim() === APPROVALS_SCOPE ||
     readInstructions().some(
-      (i) => ids.includes(i.id) && SEND_CONTROLS.has(i.effect?.kind)
+      (i) =>
+        ids.includes(i.id) &&
+        (SEND_CONTROLS.has(i.effect?.kind) || i.scope === APPROVALS_SCOPE)
     )
   ) {
     throw notDone(
-      "only the main session or the owner's own app changes when Life sends on the owner's ask."
+      "only the main session or the owner's own app changes when Life sends on the owner's ask or when agents ask first."
     );
   }
 }
@@ -134,15 +144,26 @@ const ClockTimes = z
   .min(1)
   .max(12);
 
+/** One chat (by channel and canonical key) that a `send-on-schedule` grant covers, with its resolved real name. */
+const SendOnScheduleTarget = z
+  .object({
+    channel: z.string().min(1),
+    chat: z.string().min(1),
+    name: z.string().min(1).optional(),
+  })
+  .strict();
+export type SendOnScheduleTarget = z.infer<typeof SendOnScheduleTarget>;
+
 /**
  * A stored line's code effect: its kind, the one subject it holds on, an exact alert's spec, and the structured
  * timing the writer read from his words: a `batch` or `later` line's `times`, a `later` line's `home` (his next
- * arrival home ends it).
+ * arrival home ends it), or a `send-on-schedule` line's `into` target chat.
  */
 const CodeEffect = z
   .object({
     about: About,
     home: z.literal(true).optional(),
+    into: SendOnScheduleTarget.optional(),
     kind: z.enum(EFFECTS),
     /** Structured local predicate for `kind: "alert"`, evaluated directly by the watcher without any model call. */
     spec: ExactAlertSpec.optional(),
@@ -152,6 +173,16 @@ const CodeEffect = z
   .refine(
     (e) => e.spec === undefined || e.kind === "alert",
     '`spec` requires `kind: "alert"`'
+  )
+  .refine(
+    (e) => e.into === undefined || e.kind === "send-on-schedule",
+    '`into` requires `kind: "send-on-schedule"`'
+  )
+  .refine(
+    (e) =>
+      e.kind !== "send-on-schedule" ||
+      (e.about.startsWith("matter:") && e.into !== undefined),
+    "`send-on-schedule` requires `about` on one `matter:<id>` and `into`"
   )
   .refine(
     (e) => e.times === undefined || e.kind === "batch" || e.kind === "later",
@@ -188,6 +219,8 @@ export const InstructionRequest = z
     effect: z.enum([...EFFECTS, "none"]).optional(),
     /** A `later` line that waits for his arrival home. */
     home: z.literal(true).optional(),
+    /** One chat (`{channel, chat}`) for `effect: "send-on-schedule"`. */
+    into: SendOnScheduleTarget.omit({ name: true }).optional(),
     /** An instruction it corrects: that one stops; nothing else it does not address changes. */
     replaces: InstructionId.optional(),
     alsoReplaces: z.array(InstructionId).min(1).optional(),
@@ -212,6 +245,16 @@ export const InstructionRequest = z
   .refine(
     (r) => r.alert === undefined || r.effect === "alert",
     '`alert` requires `effect: "alert"`'
+  )
+  .refine(
+    (r) => r.into === undefined || r.effect === "send-on-schedule",
+    '`into` requires `effect: "send-on-schedule"`'
+  )
+  .refine(
+    (r) =>
+      r.effect !== "send-on-schedule" ||
+      (r.about ?? r.scope).startsWith("matter:"),
+    "`send-on-schedule` requires `about` on one `matter:<id>`"
   )
   .refine(
     (r) =>
@@ -364,12 +407,6 @@ export const instructionHistoryOf: (
     };
   };
 };
-
-/** `i` on the matters it names as they are now, after the deletions `d` (`onMattersNow` with `readMergedInto`). */
-export const readOnMattersNow = (
-  i: OwnerInstruction,
-  d: Deletions
-): OwnerInstruction => onMattersNow(i, readMergedInto(d));
 
 /** What was in force at any instant, oldest first, the files read once: none he said later, and one he deleted (a `deleted` correction naming its id) is none. */
 export function readInstructionsAt(): (now: Date) => OwnerInstruction[] {
@@ -704,8 +741,11 @@ const USE: Record<StandingStep, string> = {
 /** One line in force as a model reads it: when, where (his scope words), current wording and what code also does. Pure. */
 const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
   const until = i.until ? ` Until ${i.until}.` : "";
+  const into = i.effect?.into
+    ? ` into ${i.effect.into.name ?? i.effect.into.chat} (${i.effect.into.channel}:${i.effect.into.chat})`
+    : "";
   const enforced = i.effect
-    ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}) [${i.effect.kind}].`
+    ? ` Code also enforces: ${EFFECT_LABELS[i.effect.kind]} (${i.effect.about}${into}) [${i.effect.kind}].`
     : "";
   // Only words hold it back in a session: the code effect only keeps it off his lock screen.
   const unsaid =
@@ -748,21 +788,25 @@ export function standingInstructionsFor(
   return { block, lines };
 }
 
-/** These are ordinary instruction revisions. One named scope replaces one paragraph of the shipped voice. */
-const VOICE = [
+/** These are ordinary instruction revisions. One named scope replaces one shipped default: a paragraph of the voice, or the approvals text. */
+const PREFERENCES = [
   { key: "personality", title: "Personality", scope: "Life personality" },
   { key: "format", title: "Reply format", scope: "Life reply format" },
+  { key: "approvals", title: "Approvals", scope: APPROVALS_SCOPE },
 ] as const;
 
-export const isVoiceScope = (scope: string) =>
-  VOICE.some((part) => part.scope === scope);
+export const isPreferenceScope = (scope: string) =>
+  PREFERENCES.some((part) => part.scope === scope);
 
-export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
-  const defaults = briefText("life-voice.v2").trim().split("\n\n");
-  return VOICE.map((part, index) => {
+export function lifePreferencesOf(lines: readonly OwnerInstruction[]) {
+  const defaults = [
+    ...briefText("life-voice.v2").trim().split("\n\n"),
+    briefText("approvals-preference.v1").trim(),
+  ];
+  return PREFERENCES.map((part, index) => {
     const defaultText = defaults[index];
     if (defaultText === undefined || defaultText === "") {
-      throw new Error("Missing voice default");
+      throw new Error("Missing preference default");
     }
     const line = lines.find((i) => i.scope === part.scope && !i.effect);
     return {
@@ -776,8 +820,8 @@ export function voicePreferencesOf(lines: readonly OwnerInstruction[]) {
 
 /** Edited paragraphs already travel with their original scope and id in the standing block. */
 export function lifeVoice(lines: readonly OwnerInstruction[]) {
-  const remaining = voicePreferencesOf(lines).filter(
-    (part) => part.line === undefined
+  const remaining = lifePreferencesOf(lines).filter(
+    (part) => part.line === undefined && part.scope !== APPROVALS_SCOPE
   );
   if (remaining.length === 0) return "";
   return [
@@ -786,9 +830,18 @@ export function lifeVoice(lines: readonly OwnerInstruction[]) {
   ].join("\n");
 }
 
+/** When to act and when to ask first, until his own wording replaces it: that one travels in the standing block. */
+function approvalsDefault(lines: readonly OwnerInstruction[]) {
+  const part = lifePreferencesOf(lines).find(
+    (p) => p.scope === APPROVALS_SCOPE && p.line === undefined
+  );
+  return part ? approvalsBlockOf(part.defaultText) : "";
+}
+
 /**
  * What holds on every request a session makes (an agent's or the main session's), read fresh each time so it never
- * fades in a long session or at a compaction: Life's voice, his standing instructions (`standingInstructionsFor`), then,
+ * fades in a long session or at a compaction: Life's voice, the approvals default where the turn can act on it
+ * (`mayAct`), his standing instructions (`standingInstructionsFor`), then,
  * for an agent, his interruption level (the main session's cards answer his ask: no level holds them).
  */
 export const readInForce = (
@@ -796,11 +849,13 @@ export const readInForce = (
     StandingStep,
     "first_message" | "observer" | "person_now"
   > = "agent",
-  now = clock()
+  now = clock(),
+  mayAct = false
 ) => {
   const { block, lines } = standingInstructionsFor({ step }, now);
   return [
     lifeVoice(lines),
+    mayAct ? approvalsDefault(lines) : "",
     block,
     step === "agent" ? interruptionLevelLine() : "",
   ]

@@ -1,10 +1,18 @@
-import { existsSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
 import { clock, HOUR } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { MACHINE_DIR } from "../../core/platform";
 import { hostPlatform } from "../platform/host-platform";
 
@@ -63,6 +71,45 @@ export function isPidAlive(pid: number): boolean {
       error.code === "EPERM"
     );
   }
+}
+
+const stagingIn = (machineDir: string) => join(machineDir, "move-staging");
+
+/** One folder Windows still holds open must not keep the others. */
+function forgetOne(folder: string): void {
+  try {
+    rmSync(folder, { force: true, recursive: true });
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.staging.left" });
+  }
+}
+
+/** Deletes what a move that crashed left unpacked: each folder is named after the process that made it. Never throws. */
+export function forgetMoveStaging(machineDir = MACHINE_DIR): void {
+  const root = stagingIn(machineDir);
+  try {
+    for (const name of existsSync(root) ? readdirSync(root) : []) {
+      const pid = Number(name.split("-")[0]);
+      if (!(pid > 0 && isPidAlive(pid))) {
+        forgetOne(join(root, name));
+      }
+    }
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "move.staging.left" });
+  }
+}
+
+/**
+ * A private folder for a move's unpacked memory, recordings or sign-ins, inside Life's own folder and never in the
+ * system's temporary one: there a crash would leave them readable outside Life's encrypted storage.
+ */
+export function makeMoveStaging(
+  name: string,
+  machineDir = MACHINE_DIR
+): string {
+  forgetMoveStaging(machineDir);
+  mkdirSync(stagingIn(machineDir), { mode: 0o700, recursive: true });
+  return mkdtempSync(join(stagingIn(machineDir), `${process.pid}-${name}-`));
 }
 
 export const moveGatePath = (

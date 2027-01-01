@@ -38,6 +38,7 @@ import {
  *   busy: { abort: AbortController | null, label: string, since: number } | null,
  *   current: string,
  *   done: boolean,
+ *   draftReplies: boolean,
  *   drawn?: string,
  *   email: string,
  *   explicitStep: string,
@@ -1083,6 +1084,13 @@ export function createSetupHandlers(rawCtx) {
       goButton.disabled = isAnswerOff();
       goButton.textContent = label ?? "";
     };
+    /** @type {HTMLInputElement | null} */
+    const draftReplies = body.querySelector("[data-draft-replies]");
+    if (draftReplies !== null) {
+      draftReplies.onchange = () => {
+        S.draftReplies = draftReplies.checked;
+      };
+    }
     /** @type {HTMLInputElement | null} */
     const setupReport = body.querySelector("[data-setup-report]");
     if (setupReport !== null) {

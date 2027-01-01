@@ -107,6 +107,7 @@ const closed = [
   ["GET", "/computer-screen"],
   ["GET", "/computer-screen/still"],
   ["POST", "/computer-screen/input"],
+  ["POST", "/computer-screen/card"],
   ["GET", "/computer-screen/clipboard"],
   ["POST", "/computer-screen/clipboard"],
   ["POST", "/web-address/proof"],

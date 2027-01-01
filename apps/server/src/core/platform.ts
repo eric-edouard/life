@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, sep } from "node:path";
 
 import { clock } from "./clock";
+import { cmdBehindOtherWork, runThreadAheadOfOtherWork } from "./cpu-priority";
 import { appMachineDir } from "./helper-environment";
 import {
   LIFE_CODE_DIR,
@@ -51,24 +52,14 @@ export const WINDOWS_SYSTEM = readSystemDirectory();
 
 /**
  * Runs the calling thread ahead of ordinary work: what answers the owner. A worker is a thread of its own and calls it
- * itself; what it spawns stays ordinary. macOS schedules by quality of service, never by `nice`: 40 ms of work took
- * 210 ms beside 36 busy threads at nice 20, and 35 with this or 42 with `behindOtherWork` on them (30 Dec 2026).
+ * itself; what it spawns stays ordinary.
  */
-export const runAheadOfOtherWork = (): void => {
-  if (isMac) {
-    const userInitiated = 0x19; // QOS_CLASS_USER_INITIATED
-    dlopen("/usr/lib/libSystem.B.dylib", {
-      pthread_set_qos_class_self_np: {
-        args: [FFIType.u32, FFIType.i32],
-        returns: FFIType.i32,
-      },
-    }).symbols.pthread_set_qos_class_self_np(userInitiated, 0);
-  }
-};
+export const runAheadOfOtherWork = (): void =>
+  runThreadAheadOfOtherWork(process.platform);
 
 /** `cmd` run behind ordinary work, with everything it starts: heavy work nobody waits on. */
 export const behindOtherWork = (cmd: string[]): string[] =>
-  isMac ? ["/usr/sbin/taskpolicy", "-c", "utility", ...cmd] : cmd;
+  cmdBehindOtherWork(cmd, process.platform);
 
 /** Whether a file can be deleted while a process holds it open: Windows deletes none, so a store kept open would block its rebuild. */
 export const canDeleteOpenFiles = !WINDOWS;
@@ -290,3 +281,15 @@ export const bundledBridge = (network: string) => {
  */
 export const embeddedT3Dir = () =>
   process.env.LIFE_EMBEDDED_T3_DIR || undefined;
+
+/** ffmpeg's options before `-i`: a received file that names an address (a playlist) never makes it open one. */
+export const LOCAL_FILES_ONLY = ["-protocol_whitelist", "file"];
+
+/**
+ * ffmpeg's H.264 encoder and its options here: one the ffmpeg Life ships has, which has no GPL part (libx264). On a Mac, macOS's
+ * own, by software where there is no chip for it (a virtual Mac). Linux has no package and uses its distribution's.
+ */
+export const H264_ENCODER: readonly string[] =
+  process.platform === "darwin"
+    ? ["h264_videotoolbox", "-allow_sw", "1"]
+    : [WINDOWS ? "libopenh264" : "libx264"];

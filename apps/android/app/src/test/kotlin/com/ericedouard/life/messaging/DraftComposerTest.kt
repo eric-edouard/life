@@ -148,13 +148,12 @@ class DraftComposerTest {
             override suspend fun answerDraft(answer: ChatAnswer, isReachable: () -> Boolean): ChatAnswerEnd = error("never an edit")
         })
         val mine = ComposerStore.Slot<ThreadFile>().withText("Running late").ownerComposedMessage(chat, false, emptyList(), null)!!
-        val going = async { sends.send(mine) }
+        val going = async { sends.send(mine, over = setOf("dec_draft")) }
         while (sends.outgoing.isEmpty()) yield()
-        assertTrue(sends.removes(draft))
-        assertFalse(sends.removes(draft.copy(reaction = "👍", text = null)))
+        assertEquals(setOf("dec_draft"), sends.replaced)
         gate.complete(ChatAnswerEnd.Answered("dec_mine", ActionState.Failed(ActionFailure("Not sent", isRetryAllowed = true))))
         going.await()
-        assertFalse("it did not go: the draft is back", sends.removes(draft))
+        assertFalse("it did not go: the draft is back", "dec_draft" in sends.replaced)
     }
 
     /** Words said for a draft edit that closed as they landed are never typed among those he can send, nor the other way round. */
@@ -254,7 +253,7 @@ class DraftComposerTest {
                     answers = DraftAnswers(listOf(RequestForOwner.Option("send", "Send", outgoing = true), RequestForOwner.Option("discard", "Discard", discards = true))),
                     barState = DraftBarState.Open(), whyNotSend = null, isBusy = false, isSavingEdit = false, isEditing = false, isLifeOutOfReach = false,
                     canEdit = true, isHeld = false, isFaded = isFaded, heardAt = null, appName = "WhatsApp", openUrl = null,
-                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onSend = { _, _ -> taps += "send" },
+                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> taps += "send" },
                 )
             }
         }

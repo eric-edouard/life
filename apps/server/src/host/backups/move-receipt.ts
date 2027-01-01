@@ -10,7 +10,12 @@ import { MACHINE_DIR } from "../../core/platform";
 // failure is still said after a restart. Beside `move-parked.json`: this computer's own, never exported. No secret.
 
 /** The parts the encrypted handoff carries (`move-handoff.ts`), each applied on its own. */
-export const HandoffPart = z.enum(["address", "apps", "openrouter"]);
+export const HandoffPart = z.enum([
+  "address",
+  "apps",
+  "liveVoice",
+  "openrouter",
+]);
 export type HandoffPart = z.infer<typeof HandoffPart>;
 
 /** What the old computer used that no backup holds: plain facts, never what signs it in. */

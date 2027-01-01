@@ -29,6 +29,7 @@ code:
   - apps/server/src/core/wake-words.ts
   - apps/server/src/host/status/hey-life-request-end.ts
   - apps/server/src/host/watcher/spoken-ask/press/hear-press.ts
+  - apps/server/src/host/watcher/spoken-ask/wake/confirmed-wake.ts
   - apps/server/src/host/watcher/spoken-ask/wake/hear-wake-words.ts
   - apps/server/src/host/watcher/spoken-ask/heard-turn.ts
   - apps/server/src/host/watcher/spoken-ask/hearing-queue.ts
@@ -179,7 +180,7 @@ Instant detection is off by default and requires an iPhone or Android phone with
 
    The request takes the owner's turns until a pause of more than 15 seconds, a new “Hey Life”, another person's “Hey Life”, or the point where the AI model closed the request. Other people's words are left out.
 
-   Every turn must be recognised as the owner by voice. A name the owner corrected by hand is not enough. If a voice has no name yet, the computer waits up to 40 seconds, and then refuses. A detected “Hey Life” that leads to nothing still ends with a visible reason, such as “That didn't sound like you”.
+   Every turn must be recognised as the owner by voice. A name the owner corrected by hand elsewhere is not enough. If a voice has no name yet, the computer waits up to 40 seconds, and then refuses. A detected “Hey Life” that leads to nothing still ends with a visible reason, such as “That didn't sound like you”. Tapping **That was me** on that refusal teaches the clip as the owner's voice and runs the refused request once under the same hearing rules, keeping other speakers' words, deleted words and already-asked words out.
 
 Privacy and security: [Hey Life and dictation](../../ask-life/hey-life-and-dictation.md#privacy-and-security).
 

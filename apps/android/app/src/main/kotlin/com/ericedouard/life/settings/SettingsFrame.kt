@@ -132,17 +132,17 @@ fun SettingsQuestion(app: App) {
     val question = model.question ?: return
     val isHere = app.pages.top.page is SettingsPlace
     LaunchedEffect(isHere) { if (!isHere) model.answer(isYes = false) }
-    if (isHere) AreYouSure(question.title, question.message, question.action, question.isDestructive, model::answer)
+    if (isHere) AreYouSure(question.title, question.message, question.action, question.isDestructive, answer = model::answer)
 }
 
 @Composable
-fun AreYouSure(title: String, message: String, action: String, isDestructive: Boolean, answer: (isYes: Boolean) -> Unit) {
+fun AreYouSure(title: String, message: String, action: String, isDestructive: Boolean, no: String = "Cancel", answer: (isYes: Boolean) -> Unit) {
     val brand = Brand.current
     AlertDialog(
         onDismissRequest = { answer(false) },
         title = { Text(title) },
         text = { Text(message) },
         confirmButton = { TextButton({ answer(true) }) { Text(action, color = if (isDestructive) brand.flag else brand.ink) } },
-        dismissButton = { TextButton({ answer(false) }) { Text("Cancel") } },
+        dismissButton = { TextButton({ answer(false) }) { Text(no) } },
     )
 }

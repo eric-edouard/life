@@ -215,8 +215,17 @@ export const isChatCheckedOf = (
     bubblesByOwner?: readonly number[];
     draft?: Pick<MessageDraft, "replacesMessage">;
   },
-  { isTyped, sentFrom }: { isTyped: boolean; sentFrom: SentFrom | undefined }
+  {
+    isScheduled = false,
+    isTyped,
+    sentFrom,
+  }: {
+    isScheduled?: boolean;
+    isTyped: boolean;
+    sentFrom: SentFrom | undefined;
+  }
 ) =>
+  isScheduled ||
   !(
     d.draft?.replacesMessage !== undefined ||
     isTyped ||

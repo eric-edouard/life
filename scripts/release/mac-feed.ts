@@ -8,10 +8,11 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
-import { homedir } from "node:os";
 import { basename, join } from "node:path";
 
 import { DAY, HOUR, MIN } from "@life/server/src/core/clock";
+import { hostUpdateDirOf } from "@life/server/src/core/host-update-dir";
+import { APP_FOLDERS } from "@life/server/src/core/platform";
 import { execOk } from "@life/server/src/core/proc";
 import { requestHostUpdate } from "@life/server/src/host/updates/host-update-status";
 import { isNewerVersion } from "@life/server/src/host/windows/update";
@@ -21,7 +22,7 @@ import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 import type { Run } from "./check-mac-update";
 import { checkUpdate, readInfo, unpack } from "./check-mac-update";
 import { embedAppcastReleaseNotes } from "./embed-release-notes";
-import { VOICE_SUPPORT_DIR } from "./ota-signing";
+import { releaseOutputDir } from "./release-output";
 import { appcastVersionOf } from "./release-platforms";
 
 // The owner's own Mac is offered each promoted version without a public release (his ruling of 29 Dec 2026). One step per
@@ -32,13 +33,8 @@ import { appcastVersionOf } from "./release-platforms";
 // Set up once: the feed folder with its first appcast.xml, and the app's own `SUFeedURL` default (docs/releasing.md).
 // Prints OFFERED <version> when the feed changed; exits 3 when that version failed three times.
 
-const OTA_DIR = join(VOICE_SUPPORT_DIR, "ota");
-const FEED_DIR = join(OTA_DIR, "mac");
 const INSTALLED = "/Applications/Life.app";
-const UPDATE_DIR = join(
-  homedir(),
-  "Library/Application Support/Life/state/host-update"
-);
+const UPDATE_DIR = hostUpdateDirOf(APP_FOLDERS.state);
 const FAILED = 3;
 /** One build at a time. This many failures of one version, to build or to pass its checks, and an agent looks at it. */
 const MAX_FAILURES = 3;
@@ -509,13 +505,15 @@ if (import.meta.main) {
   if (!/^[0-9a-f]{40}$/u.test(commit)) {
     throw new Error(usage);
   }
-  if (existsSync(join(FEED_DIR, "appcast.xml"))) {
+  const otaDir = releaseOutputDir("ota");
+  const feedDir = join(otaDir, "mac");
+  if (existsSync(join(feedDir, "appcast.xml"))) {
     const { origin } = z
       .object({ origin: z.url({ protocol: /^https$/u }) })
-      .parse(await Bun.file(join(OTA_DIR, "config.json")).json());
+      .parse(await Bun.file(join(otaDir, "config.json")).json());
     const { failures = 0, said } = await feedStep(
       {
-        dir: FEED_DIR,
+        dir: feedDir,
         installed: INSTALLED,
         now: Date.now,
         origin,

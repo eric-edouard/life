@@ -39,6 +39,8 @@ export interface WriteCaller extends Caller {
   byOf: (said: string | undefined) => ChatMarksBy;
   /** His thread entry the words `hisWords` found are in, typed, spoken or tapped; none at the connector. */
   hisWordsEntryOf: (words: string) => number | undefined;
+  /** His words of THIS VERY TURN (never tapped, never an earlier ask), for `sendNow` and `send-on-schedule`; main session alone. */
+  hisWordsOfThisTurn?: (said: string | undefined) => string;
   hisWords: (
     said: string | undefined,
     mode?: "act" | "consent" | "quote"
@@ -173,6 +175,7 @@ export interface SharedWrite<S extends z.ZodObject> extends Omit<
   agentTool?: SurfaceInput;
   allowedAgentRoles: readonly AgentToolRole[];
   connector?: SurfaceInput;
+  isLoadedAtStartForMain?: boolean;
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
   turnRules?: TurnRules;
 }

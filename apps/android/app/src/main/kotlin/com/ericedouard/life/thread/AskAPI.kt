@@ -132,6 +132,8 @@ data class AskRequest(
     val wall: String? = null,
     /** True when the reminder should ring as an alarm through silent mode. */
     val alarm: Boolean? = null,
+    /** What it plays; null: his choice for reminders. */
+    val sound: String? = null,
 ) {
     @Serializable enum class Repeat {
         @SerialName("day") DAY,

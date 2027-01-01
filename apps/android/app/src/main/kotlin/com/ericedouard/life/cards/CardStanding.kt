@@ -39,6 +39,7 @@ import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.thread.ThreadPage
+import java.time.Instant
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
 sealed interface CardLoadPhase {
@@ -127,6 +128,8 @@ fun submitOwnWords(
 /** Whether a completed answer shows a confirmed tick and auto-returns. Never true for uncertain (`MayHaveGone`) sends or answers that leave the draft open (hand edits, Later, revision). */
 fun shouldAutoReturn(state: ActionState?, given: AnswerRequest?, card: RequestForOwner?): Boolean {
     if (state !is ActionState.Succeeded || card == null || given == null) return false
+    // Scheduled: its tick, until Life's read says when it goes.
+    if (state.result?.scheduledFor != null) return card.isSend(given) && card.scheduledFor == null
     if (given.leavesOpen || state.result?.keepsDraftOpen == true) return false
     return state.isConfirmed(card.isSend(given))
 }
@@ -137,6 +140,7 @@ fun doneTickLabel(state: ActionState?, given: AnswerRequest?, card: RequestForOw
     if (card?.plugin != null && given != null) {
         return "✓ ${card.plugin.outcomeOf(given.options) ?: "Done"}"
     }
+    if (state?.result?.scheduledFor != null) return "✓ Scheduled"
     return if (card != null && given != null && card.isSend(given)) "✓ Sent" else "✓ Done"
 }
 
@@ -304,9 +308,17 @@ fun liveLine(
     val outcome = AnswerOutcome.of(state, given?.let { card?.picked(it) }?.firstOrNull(), card?.needs.orEmpty(), card?.doneSeenBy, clock = clock)
     if (outcome != null) return CardLine(outcome.line)
     val isSend = card != null && given != null && card.isSend(given)
-    if (state.isRunning) return CardLine(if (isSend) "Sending…" else "Confirming…")
+    if (state.isRunning) return CardLine(
+        when {
+            given?.unschedule == true -> "Cancelling…"
+            isSend && card?.sendAt != null -> "Scheduling…"
+            isSend -> "Sending…"
+            else -> "Confirming…"
+        },
+    )
     if (!isSend) return state.heldAnswerWords("Done", clock)?.takeIf { !it.isDone }?.let { CardLine(it.words, isProblem = true) }
-    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel, isTapMayBeLost = isTapMayBeLost)
+    val said = state.sendOutcome(card.draft?.to, card.title, card.draft?.channel, clock, isTapMayBeLost = isTapMayBeLost)
+    if (state.result?.scheduledFor != null) return CardLine(said.line)
     return when (DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost)) {
         DraftDelivery.Sent -> CardLine(said.line)
         // Its reason already says that nothing went.
@@ -382,7 +394,8 @@ private fun partLine(state: ActionState?): CardLine? {
 /** What a card he can no longer answer says. Life's own record of the send comes first: he may have sent it since from
  * another device. Only Life's answer to his tap tells how far a send that stopped partway went. Then why this phone's
  * tap did not do what he asked, then what Life saw come of it. */
-fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock): CardLine {
+fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest?, clock: HisClock, now: Instant = Instant.now()): CardLine {
+    ask.ownMessageLine?.let { return CardLine(it) }
     if (ask.closed?.sent == null) partLine(state)?.let { return it }
     // A read may land while his send runs: what runs speaks first.
     if (ask.closed?.sent == null && state?.isRunning == true && given != null && (ask.card ?: ask.asked)?.isSend(given) == true) return CardLine("Sending…")
@@ -398,6 +411,7 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     return CardLine(
         when (ask.state) {
             State.LATER -> "Later"
+            State.SCHEDULED -> (ask.card?.scheduledFor)?.let { clock.goes(it, now) } ?: "Scheduled"
             State.UNDER_WAY -> "Under way"
             State.WAITING_ON_SOMEONE -> "Waiting on someone"
             State.SETTLED -> "Settled"

@@ -20,12 +20,14 @@ struct ComputerScreenPage: View {
             ActionProof
         >
     let refreshItems: @MainActor () async -> ReadOutcome
+    let savedCards: ComputerScreenSavedCards
     /// The card as he last saw it here; nil: opened from Settings.
     let presentation: ComputerScreenPresentation?
     @State private var view: ComputerScreenView
     @State private var picture = ComputerScreenPicture()
     @State private var hands: ComputerScreenHands
     @State private var focus: ComputerScreenFocus
+    @State private var cardFill = ComputerScreenCardFill()
     @State private var bars = ComputerScreenFocusTransform.Bars()
     @State private var pageHeight: CGFloat = 0
     @State private var isAnswering = false
@@ -51,12 +53,14 @@ struct ComputerScreenPage: View {
             @escaping @MainActor (AnswerRequest, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->
             ActionState<ActionProof>,
         refreshItems: @escaping @MainActor () async -> ReadOutcome,
+        savedCards: ComputerScreenSavedCards,
         close: @escaping () -> Void
     ) {
         self.close = close
         self.presentation = presentation
         self.answerRequest = answerRequest
         self.refreshItems = refreshItems
+        self.savedCards = savedCards
         let view = ComputerScreenView(api: api)
         _view = State(initialValue: view)
         _hands = State(initialValue: ComputerScreenHands(view: view))
@@ -141,7 +145,10 @@ struct ComputerScreenPage: View {
         .onChange(of: view.phase) { _, phase in
             // A screen he only watches is still in use.
             UIApplication.shared.isIdleTimerDisabled = phase == .live
-            if phase != .live { hands.isTyping = false }
+            if phase != .live {
+                hands.isTyping = false
+                cardFill.letGo()
+            }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { leave() }
@@ -168,12 +175,13 @@ struct ComputerScreenPage: View {
         VStack(spacing: Metrics.Spacing.xs) {
             if view.phase == .live, let screen = view.screen {
                 ComputerScreenKeys(
-                    view: view, hands: hands, screen: screen, focus: focus, isForCard: presentation != nil)
+                    view: view, hands: hands, screen: screen, focus: focus, cardFill: cardFill,
+                    savedCards: savedCards, isForCard: presentation != nil)
             }
             if let presentation, !hands.isTyping, view.phase == .live || isAnswering || failure != nil {
                 ComputerScreenDone(
-                    label: presentation.done?.label, isAnswering: isAnswering, failure: failure, answer: answer,
-                    viewCard: viewCard)
+                    label: presentation.done?.label, isNext: !view.canFillCard || cardFill.step == .filled,
+                    isAnswering: isAnswering, failure: failure, answer: answer, viewCard: viewCard)
             }
         }
     }
@@ -311,6 +319,7 @@ struct ComputerScreenPage: View {
 
     /// Tells the computer, given the few seconds iOS leaves an app that goes.
     private func leave() {
+        cardFill.letGo()
         guard view.phase == .live || view.phase == .connecting else { return }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "computer screen end") { awake.end() }

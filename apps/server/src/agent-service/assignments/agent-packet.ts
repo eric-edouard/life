@@ -32,6 +32,7 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { readPacketMatter } from "../../memory/needs-owner/matter-list";
 import { RECIPIENT_RULE } from "../../memory/owner-requests/requests-for-owner";
+import { notConnected } from "../../memory/units/sources";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";
@@ -56,13 +57,13 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v29.md`): the
- * agent tool contract, his one gate (what waits on his yes), where it may write and how it
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v32.md`): the
+ * agent tool contract, when to ask him first, where it may write and how it
  * waits; on his own Life, the send guard (`send-guard.ts`).
  */
 function contractOf(id: string, isOwn: boolean) {
   return briefText(
-    "agent-service-brief.v29",
+    "agent-service-brief.v32",
     [isOwn ? "ownLife" : "otherLife", "workerSubject"],
     {
       id,
@@ -328,6 +329,7 @@ export async function readAgentTurnContext(
     turn,
   });
   const chat = await chatContextLinesOf(db, s, cards, power);
+  const connect = isOwn ? notConnected() : [];
   const draftChanges =
     matter && power === "full"
       ? hisDraftChangesOf(db, matter.id, s.id, cards)
@@ -348,6 +350,11 @@ export async function readAgentTurnContext(
     ),
     ...(power === "full" ? priorAsksOf(agentService, s) : []),
     ...draftChanges,
+    ...(connect.length > 0
+      ? [
+          `## Not connected on this Life\nA step that needs one waits for the owner to connect it. Each connectAt opens the page for it in his Life app.\n${asDataOf("not_connected", JSON.stringify(connect))}`,
+        ]
+      : []),
     `## Events waiting\n${eventsDataOf(queued)[0] ?? "(none)"}`,
     ...forwardedWordsOf(agentService, s, queued),
     `## Your pending requests for the owner\n${pendingCardsOf(pending) ?? "none"}`,

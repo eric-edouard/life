@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
+import { ENTRY_SOUNDS_CURSOR } from "../../agent-service-reads/entry-sounds";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { SOUNDLESS_ENTRIES_CURSOR } from "../../agent-service-reads/soundless-entries";
 import { threadPushIdOf } from "../../agent-service-reads/thread-reads";
@@ -222,6 +223,41 @@ it("soundless-entry: one posted without a sound says so to a phone that reads it
   const read = await readLifeConversation();
   const items = "items" in read ? read.items : [];
   expect(items.map((e) => "isSoundless" in e)).toStrictEqual([false, true]);
+});
+
+it("answer-sound: his phone is told what one answer plays, on the ask that shares it too; an outside assistant is not", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  const sound = "snd_0123456789abcdef";
+  for (const id of [1, 2]) {
+    db.run(
+      "insert into thread_entry (id, asked_at, words, answer, answered_at) values (?, ?, 'Booked?', 'Yes.', ?)",
+      [id, at, at]
+    );
+  }
+  db.run(
+    "insert into thread_entry (id, asked_at, words, answer, answered_at, turn_id) values (3, ?, 'And paid?', '', ?, 7), (4, ?, 'Which seats?', 'Row C.', ?, 7)",
+    [at, at, at, at]
+  );
+  db.run("insert into cursor (name, value) values (?, ?)", [
+    ENTRY_SOUNDS_CURSOR,
+    JSON.stringify([
+      [2, sound],
+      [4, "default"],
+    ]),
+  ]);
+  const soundsFor = async (isHisPhone: boolean) => {
+    const read = await readLifeConversation({ isHisPhone });
+    return ("items" in read ? read.items : []).map((e) =>
+      "sound" in e ? e.sound : null
+    );
+  };
+  expect(await soundsFor(true)).toStrictEqual([
+    null,
+    sound,
+    "default",
+    "default",
+  ]);
+  expect(new Set(await soundsFor(false))).toStrictEqual(new Set([null]));
 });
 
 it("answer-names-a-hidden-person: someone he hid never links, even while he shows what he hid", async () => {

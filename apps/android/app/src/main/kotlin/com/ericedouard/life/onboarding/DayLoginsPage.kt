@@ -36,7 +36,7 @@ internal fun DayLoginsPage(
     var done by remember { mutableStateOf<Pair<String, String>?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     val start = rememberLoginImport(savedLogins, onProblem = { problem = it }) { outcome, isFile ->
-        if (outcome.saved + outcome.updated + outcome.skipped > 0) {
+        if (outcome.saved + outcome.updated + outcome.skipped + (outcome.cards?.let { it.saved + it.skipped } ?: 0) > 0) {
             done = loginImportSummary(outcome, isFile)
             onImported()
         } else {
