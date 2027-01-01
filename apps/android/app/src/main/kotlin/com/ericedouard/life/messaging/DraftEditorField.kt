@@ -20,6 +20,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -31,6 +32,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.dictation.DictationHost
 import com.ericedouard.life.dictation.DictationMicKey
 import com.ericedouard.life.dictation.DictationStatusBar
+import com.ericedouard.life.dictation.LiveWords
 import com.ericedouard.life.dictation.applyLandedText
 import com.ericedouard.life.dictation.bindFieldDictation
 import com.ericedouard.life.ui.Brand
@@ -76,7 +78,7 @@ internal fun DraftEditorField(
     val dictation = bindFieldDictation(dictationHost, dictationTarget) { run, landed, target ->
         applyLandedText(
             run, landed, target, words, onApply = onWordsChange,
-            onInserted = { range, text -> landedWords.land(range, text, fadesWords) },
+            onInserted = { range, text -> landedWords.land(range, text, fadesWords && run.state.value.heardSoFar == null) },
         )
     }
     val shape = RoundedCornerShape(24.dp)
@@ -93,16 +95,19 @@ internal fun DraftEditorField(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Box(Modifier.weight(1f).padding(vertical = 8.dp)) {
-                if (words.isEmpty()) BasicText(kind.placeholder, style = body(brand.muted))
+                val live = dictation.liveWords
+                if (words.isEmpty() && live == null) BasicText(kind.placeholder, style = body(brand.muted))
                 LandingTextField(
                     words,
                     onTextChange = onWordsChange,
                     landedWords,
+                    modifier = Modifier.alpha(if (live == null) 1f else 0f),
                     maxLines = 5,
                     keyboardOptions = if (kind == DraftEditKind.ByWords) KeyboardOptions(imeAction = ImeAction.Done) else KeyboardOptions.Default,
                     keyboardActions = KeyboardActions(onDone = { if (canGo) onGo() }),
                     fieldModifier = Modifier.focusRequester(focus).then(dictation.modifier),
                 )
+                if (live != null) LiveWords(words, live, maxLines = 5)
             }
             if (dictationHost != null && dictation.isOwnerActive) DictationMicKey(dictationHost.dictation)
             // Send's size and place.
