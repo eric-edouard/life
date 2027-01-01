@@ -153,20 +153,45 @@ const Layout = z.object({
   cssVisualViewport: z.object({ pageX: z.number(), pageY: z.number() }),
 });
 
-/** The frame element's box in the viewport once scrolled to, or null when no one can see it, or a frame of the site's holds it: its box there is no place on the page. */
+/**
+ * The frame element's box in the viewport once scrolled to, or null when no one can see it. In a frame of the site's own
+ * address it is cut to what that frame shows, so no press lands beside it; in another address's frame its place on the
+ * page can't be read.
+ */
 const BOX_OF_FRAME = `function () {
-  if (window !== window.top) return null;
-  if (!this.checkVisibility({ opacityProperty: true, visibilityProperty: true })) return null;
-  const at = () => { const r = this.getBoundingClientRect(); return { height: r.height, width: r.width, x: r.x, y: r.y }; };
-  const isIn = (r) => r.x >= 0 && r.y >= 0 && r.x + r.width <= innerWidth && r.y + r.height <= innerHeight;
-  if (!isIn(at())) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
-  const r = at();
-  const x = Math.max(0, r.x), y = Math.max(0, r.y);
-  return { height: Math.min(innerHeight, r.y + r.height) - y, width: Math.min(innerWidth, r.x + r.width) - x, x, y };
+  const chain = [this];
+  for (let w = window; w !== window.top; w = w.parent) {
+    if (!w.frameElement) return null;
+    chain.push(w.frameElement);
+  }
+  if (!chain.every((e) => e.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) return null;
+  const at = () => {
+    let left = 0, top = 0, right = Infinity, bottom = Infinity, isWhole = true;
+    chain.forEach((e, i) => {
+      const r = e.getBoundingClientRect(), view = e.ownerDocument.defaultView;
+      if (i === 0) {
+        left = r.left; top = r.top; right = r.right; bottom = r.bottom;
+      } else {
+        const style = view.getComputedStyle(e);
+        const x = r.left + e.clientLeft + parseFloat(style.paddingLeft), y = r.top + e.clientTop + parseFloat(style.paddingTop);
+        left += x; right += x; top += y; bottom += y;
+      }
+      const cut = [Math.max(0, left), Math.max(0, top), Math.min(view.innerWidth, right), Math.min(view.innerHeight, bottom)];
+      isWhole &&= cut[0] === left && cut[1] === top && cut[2] === right && cut[3] === bottom;
+      [left, top, right, bottom] = cut;
+    });
+    return { box: { height: bottom - top, width: right - left, x: left, y: top }, isWhole };
+  };
+  if (!at().isWhole) this.scrollIntoView({ behavior: "instant", block: "center", inline: "center" });
+  return at().box;
 }`;
 
-/** Which companies' answer fields are filled: true or false alone leaves the page, never the answer. */
-const SOLVED = `${JSON.stringify(PROVIDERS.map((p) => p.field))}.map((name) => [...document.getElementsByName(name)].some((e) => Boolean(e.value)))`;
+/** Which companies' answer fields are filled, in the page or a frame of its own address: true or false alone leaves the page, never the answer. */
+const SOLVED = `(() => {
+  const documentsOf = (w) => { try { return [w.document, ...Array.from(w.frames).flatMap(documentsOf)]; } catch { return []; } };
+  const all = documentsOf(window);
+  return ${JSON.stringify(PROVIDERS.map((p) => p.field))}.map((name) => all.some((d) => [...d.getElementsByName(name)].some((e) => Boolean(e.value))));
+})()`;
 
 const nodesOf = (node: FrameNode): FrameNode[] => [
   node,

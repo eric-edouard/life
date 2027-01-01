@@ -64,16 +64,26 @@ const provider = Bun.serve({
     key: readFileSync(keyPath, "utf8"),
   },
 });
+/** A wall: the CAPTCHA and its answer's field are in a frame of the site's own, which cuts it short above a button of the site. */
+const WALL: Partial<Record<string, string>> = {
+  "/wall": `<title>Wall</title><p style="height:900px">Blocked</p>
+    <iframe src="/wall-frame" style="border:3px solid;height:60px;padding:20px;width:330px"></iframe>
+    <button onclick="document.title = 'pressed'" style="display:block;height:60px;width:330px">Leave</button>`,
+  "/wall-frame": `<textarea name="g-recaptcha-response" style="display:none"></textarea>
+    <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe>
+    <script>addEventListener("message", (e) => { document.querySelector("textarea").value = e.data; })</script>`,
+};
 const site = Bun.serve({
   fetch: (req) =>
     html(
-      new URL(req.url).pathname === "/plain"
-        ? "<title>Plain</title><button>Search</button>"
-        : `<title>Checking</title><button>Before</button>
+      WALL[new URL(req.url).pathname] ??
+        (new URL(req.url).pathname === "/plain"
+          ? "<title>Plain</title><button>Search</button>"
+          : `<title>Checking</title><button>Before</button>
       <div onclick="" role="group" aria-label="Check"><textarea name="g-recaptcha-response" style="display:none"></textarea>
       <iframe src="https://www.google.com/recaptcha/api2/anchor" width="304" height="78"></iframe></div>
       <script>addEventListener("message", (e) => { if (e.data !== "made-up-token") return;
-        document.body.innerHTML = "<h1>Open 9 to 5</h1><button>Menu</button>"; })</script>`
+        document.body.innerHTML = "<h1>Open 9 to 5</h1><button>Menu</button>"; })</script>`)
     ),
   hostname: "127.0.0.1",
   port: 0,
@@ -180,6 +190,30 @@ try {
   assert.equal(captchaHoldOf(id), undefined);
   assert.match(await words({ id, kind: "look" }), /Open 9 to 5/u);
   assert.equal(await widthOf(id), width);
+
+  // One in a frame of the site's own: its picture is what that frame shows, and a press on it lands in the CAPTCHA.
+  got.length = 0;
+  await words({ id, kind: "goto", url: at("/wall") });
+  await Bun.sleep(1000);
+  await words({ id, kind: "captcha" });
+  const walled = await lookAtHeldCaptcha(id, undefined);
+  assert.ok(typeof walled === "object", JSON.stringify(walled));
+  assert.ok(walled.height <= 60 && walled.width > 290, "cut to its frame");
+  // The look scrolled to it, and Chrome drops a press on a frame that moved an instant ago: no one taps that fast.
+  await Bun.sleep(500);
+  let after = await lookAtHeldCaptcha(id, {
+    generation: walled.generation,
+    x: 20,
+    y: 20,
+  });
+  for (let i = 0; i < 10 && typeof after === "object"; i += 1) {
+    await Bun.sleep(300);
+    after = await lookAtHeldCaptcha(id, undefined);
+  }
+  assert.deepEqual(got, ["press"]);
+  assert.equal(after, "solved");
+  await releaseCaptcha(id);
+  assert.match(await words({ id, kind: "look" }), /Wall/u);
   process.stdout.write("A public page's CAPTCHA: passed.\n");
 } finally {
   await closeBrowserSessions();
