@@ -654,6 +654,7 @@ import XCTest
         pendant.tap()
         appears(element("pendant.sheet"), "the Pendant sheet")
         tap("pendant.settings.section")
+        tap(AID.settingsMore("pendant"))
         tap("pendant.replace")
         appears(app.staticTexts["Replace"], "the Replace confirmation sheet")
         let replaceNow = app.buttons["Replace now"]

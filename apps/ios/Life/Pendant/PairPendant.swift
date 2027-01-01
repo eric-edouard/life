@@ -28,14 +28,14 @@ struct PairPendant: View {
 
     private var failure: PendantPairing.Failure? {
         .of(
-            connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            connection: connection, found: capture.shown.foundPendant, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
     }
 
     private var phase: PendantPairing {
         if capture.omiUpdate.holdsPairing { return .pairing }
         return .of(
-            connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            connection: connection, found: capture.shown.foundPendant, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
             modelNumber: capture.shown.modelNumber)
     }
@@ -58,7 +58,7 @@ struct PairPendant: View {
                 PairPendantLook(
                     stage: stage,
                     // A new one may be a neighbour's, heard alone. Never his known one.
-                    canRefuse: !capture.hasKnownPendant, actions: actions(stage))
+                    canRefuse: capture.canRefusePendant, actions: actions(stage))
                 if stage.state == .paired {
                     // Here, not on the prompt: a prompt with nothing to show is no view, and its task would never run.
                     PendantTranscriptionPrompt()

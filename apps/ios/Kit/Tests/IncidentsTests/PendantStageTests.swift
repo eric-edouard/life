@@ -86,8 +86,8 @@ private let downloading = DrainPhase.downloading(DrainProgress(expected: 100, re
 @Test func everyPairingEndHasItsStage() {
     func stage(_ connection: ConnectionState, hasGivenUp: Bool = false) -> PendantPairStage.State {
         PendantPairStage(
-            phase: .of(connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp),
-            failure: .of(connection: connection, hasCaughtUp: true, hasGivenUp: hasGivenUp),
+            phase: .of(connection: connection, found: id, hasCaughtUp: true, hasGivenUp: hasGivenUp),
+            failure: .of(connection: connection, found: id, hasCaughtUp: true, hasGivenUp: hasGivenUp),
             isAsked: connection == .pairingPending(id), kind: nil
         ).state
     }

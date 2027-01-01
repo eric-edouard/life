@@ -363,9 +363,22 @@ public actor DrainCoordinator: OmiUpdateDrain {
         await apply(connection.handle(device.map { .start(knownDevice: $0) } ?? .discover))
     }
 
+    /// The owner pairs a pendant with this phone: a scan, even with one remembered (`ConnectionEvent.pair`).
+    public func pair(scanning kind: DeviceKind? = nil) async {
+        guard !isOffLinkForFirmwareUpdate else { return }
+        scanKind = kind
+        await apply(connection.handle(.pair))
+    }
+
     /// The owner picked his pendant among several heard (`ConnectionState.choosing`).
-    public func choose(_ id: UUID) async {
-        await apply(connection.handle(.choose(id)))
+    public func choose(_ id: UUID) async { await take(.choose(id)) }
+
+    /// What was known of the remembered pendant is never said of another one pairing takes in its place.
+    private func take(_ event: ConnectionEvent) async {
+        let remembered = connection.device
+        let effects = connection.handle(event)
+        if let remembered, connection.device != remembered { startFresh() }
+        await apply(effects)
     }
 
     /// Holds the pendant for a firmware update, before its link is up (first setup reads its version first) or while
@@ -439,19 +452,24 @@ public actor DrainCoordinator: OmiUpdateDrain {
         }
     }
 
-    /// Abandon an unfinished pairing without starting another scan.
-    public func cancelPairing() async {
-        await apply(connection.handle(.cancelPairing))
+    /// Abandon an unfinished pairing without starting another scan, and wait for the `remembered` pendant again.
+    public func cancelPairing(returningTo remembered: UUID? = nil) async {
+        await apply(connection.handle(.cancelPairing(returningTo: remembered)))
     }
 
     /// Replaces the Pendant: drops saved state and scans for any model again.
     public func forget(scanning kind: DeviceKind? = nil) async {
         scanKind = kind
+        await apply(connection.handle(.forget))
+        startFresh()
+    }
+
+    private func startFresh() {
         pressGate = PressGate()
         recording = RecordingControl()
-        await apply(connection.handle(.forget))
         var fresh = CaptureStatus()
         fresh.connection = connection.state
+        fresh.foundPendant = connection.found
         fresh.linksUp = status.linksUp
         fresh.saved = status.saved
         status = fresh
@@ -467,7 +485,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
     private func handle(_ event: TransportEvent) async {
         switch event {
         case .availability(let availability): await apply(connection.handle(.availability(availability)))
-        case .discovered(let heard): await apply(connection.handle(.discovered(heard)))
+        case .discovered(let heard): await take(.discovered(heard))
         case .restored(let id): await apply(connection.handle(.restored(id)))
         case .linkUp(let id):
             // A link that came up anyway (a connect already under way) is let go of at once.
@@ -529,6 +547,7 @@ public actor DrainCoordinator: OmiUpdateDrain {
             }
         }
         status.connection = connection.state
+        status.foundPendant = connection.found
         for effect in effects {
             switch effect {
             case .scan:

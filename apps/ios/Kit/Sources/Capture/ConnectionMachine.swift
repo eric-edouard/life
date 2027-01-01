@@ -6,9 +6,14 @@ public enum ConnectionEvent: Sendable, Equatable {
     /// The owner asked to find a Pendant (setup or retry). Only this may start a scan: launching never does,
     /// so a new install can never take the Pendant from another app on its own.
     case discover
+    /// The owner asked to pair one with this phone. It scans even with one remembered, whose id may be another
+    /// iPhone's (a restored backup): a Bluetooth id means nothing on another phone, so waiting on it alone never ends.
+    /// The remembered one's pending connect stays open beside the scan.
+    case pair
     /// Only an unfinished handshake on the device the owner just retried.
     case retryPairing(UUID)
-    case cancelPairing
+    /// Pairing was left unfinished. `returningTo`: the pendant this phone still remembers, waited for again.
+    case cancelPairing(returningTo: UUID? = nil)
     case scanTimedOut
     /// The owner replaces the Pendant: this phone lets go of the remembered one and looks for another, never taking
     /// that one again. It clears only the phone's own memory of the Pendant, never the Pendant's pairing or its audio.
@@ -49,8 +54,13 @@ public struct ConnectionMachine: Sendable {
     public private(set) var state: ConnectionState = .idle
     public private(set) var device: UUID?
     public private(set) var generation: UInt64 = 0
+    /// The pendant this phone really heard or linked with, until its session ends: a pending connect alone proves
+    /// nothing is there.
+    public private(set) var found: UUID?
     private var started = false
     private var discoveryAllowed = false
+    /// Pairing, with the remembered pendant not found yet: a scan runs beside its pending connect.
+    private var scansBesideKnown = false
     /// The Pendant the owner let go of: a scan skips it, so replacing finds the new one.
     private var forgotten: UUID?
     private var availability: BluetoothAvailability = .unknown
@@ -61,34 +71,46 @@ public struct ConnectionMachine: Sendable {
         switch event {
         case .start(let known):
             started = true
+            scansBesideKnown = false
             device = known ?? device
             if known != nil { forgotten = nil }
             return resume()
         case .scanTimedOut:
             guard state == .scanning else { return [] }
             discoveryAllowed = false
+            scansBesideKnown = false
             state = .scanTimedOut
             return [.stopScan]
-        case .discover:
+        case .discover, .pair:
             started = true
             discoveryAllowed = true
+            if event == .pair { scansBesideKnown = needsScanToPair }
             // After a missed scan, an explicit Scan again allows re-pairing the previously forgotten pendant.
             if state == .scanTimedOut { forgotten = nil }
             return resume()
-        case .cancelPairing:
+        case .cancelPairing(let known):
+            scansBesideKnown = false
+            if let known {
+                // Paired meanwhile, or never looked past the remembered one: nothing to undo.
+                if case .ready = state { return [] }
+                if device == known, ![.scanning, .scanTimedOut].contains(state), !isChoosing { return [] }
+            }
             let ended = endSession()
             let stop: [ConnectionEffect] = state == .scanning ? [.stopScan] : device == nil ? [] : [.disconnect]
-            device = nil
-            started = false
+            device = known
+            found = nil
+            started = known != nil
             discoveryAllowed = false
             if availability == .poweredOn { state = .idle }
-            return ended + stop
+            return ended + stop + resume()
         case .forget:
             started = true
             discoveryAllowed = true
             let ended = endSession()
             forgotten = device
             device = nil
+            found = nil
+            scansBesideKnown = false
             if availability == .poweredOn { state = .idle }
             // The disconnect cancels a live link or a pending connect to the old Pendant, and it is not one for the next.
             return ended + (forgotten == nil ? [] : [.disconnect]) + resume()
@@ -105,25 +127,24 @@ public struct ConnectionMachine: Sendable {
             case .unsupported: state = .unsupported
             case .unknown: state = .idle
             }
+            found = nil
             return ended
         case .discovered(let heard):
             // Scanning means no known pendant: one heard is his, several wait for his pick. Connecting to a
             // neighbour's Omi would drain it, and a drain deletes what it read.
             guard state == .scanning else { return [] }
             let candidates = heard.filter { $0.id != forgotten }
-            guard let only = candidates.first else { return [] }
-            guard candidates.count == 1 else {
+            guard let first = candidates.first else { return [] }
+            // The remembered one, heard under this phone's own id, is his whoever else is near.
+            let known = candidates.first { $0.id == device }
+            guard let only = known ?? (candidates.count == 1 ? first : nil) else {
                 state = .choosing(candidates)
                 return [.stopScan]
             }
-            device = only.id
-            state = .connecting(only.id)
-            return [.stopScan, .connect(only.id)]
+            return [.stopScan] + take(only.id)
         case .choose(let id):
             guard case .choosing(let candidates) = state, candidates.contains(where: { $0.id == id }) else { return [] }
-            device = id
-            state = .connecting(id)
-            return [.connect(id)]
+            return take(id)
         case .restored(let id):
             device = id
             if state == .idle { state = .connecting(id) }
@@ -131,8 +152,12 @@ public struct ConnectionMachine: Sendable {
         case .linkUp(let id):
             // Once ready, the link is up: a second one must not leave its session running under "not ready" (25 Oct).
             guard id == device, state != .ready(id) else { return [] }
+            // The remembered one came back while pairing scanned for any.
+            let stop: [ConnectionEffect] = state == .scanning ? [.stopScan] : []
+            found = id
+            scansBesideKnown = false
             state = .discovering(id)
-            return []
+            return stop
         case .ready(let id):
             guard id == device else { return [] }
             generation += 1
@@ -141,6 +166,7 @@ public struct ConnectionMachine: Sendable {
         case .pairingRequired(let id):
             guard id == device else { return [] }
             let ended = endSession()
+            found = id
             state = .pairingPending(id)
             return ended
         case .unresponsive(let id), .firmwareTooOld(let id):
@@ -177,7 +203,7 @@ public struct ConnectionMachine: Sendable {
             guard id == device else { return [] }
             let ended = endSession()
             switch state {
-            case .busyElsewhere, .resting: return ended
+            case .busyElsewhere, .resting, .scanning, .scanTimedOut, .choosing: return ended
             default: break
             }
             guard availability == .poweredOn else { return ended }
@@ -196,6 +222,10 @@ public struct ConnectionMachine: Sendable {
                 return []
             default: break
             }
+            if scansBesideKnown {
+                state = .scanning
+                return [.scan, .connect(device)]
+            }
             // A known Pendant is a pending connect, never a scan: it completes whenever it comes back in range.
             let stop: [ConnectionEffect] = state == .scanning ? [.stopScan] : []
             state = .connecting(device)
@@ -209,8 +239,30 @@ public struct ConnectionMachine: Sendable {
         return [.scan]
     }
 
-    private func endSession() -> [ConnectionEffect] {
-        if case .ready = state { return [.sessionEnded(generation: generation)] }
-        return []
+    /// Whether pairing must scan although one is remembered: not for one on a live link, found by this attempt, or let
+    /// go between drains.
+    private var needsScanToPair: Bool {
+        switch state {
+        case .ready, .discovering, .pairingPending, .resting: false
+        default: device != nil && device != found
+        }
+    }
+
+    private var isChoosing: Bool { if case .choosing = state { true } else { false } }
+
+    /// Connects to one just heard, letting go of a pending connect to another.
+    private mutating func take(_ id: UUID) -> [ConnectionEffect] {
+        let letGo: [ConnectionEffect] = device == nil || device == id ? [] : [.disconnect]
+        device = id
+        found = id
+        scansBesideKnown = false
+        state = .connecting(id)
+        return letGo + [.connect(id)]
+    }
+
+    private mutating func endSession() -> [ConnectionEffect] {
+        guard case .ready = state else { return [] }
+        found = nil
+        return [.sessionEnded(generation: generation)]
     }
 }

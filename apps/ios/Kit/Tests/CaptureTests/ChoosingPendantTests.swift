@@ -34,7 +34,7 @@ import Testing
         }
         _ = machine.handle(.ready(id))
         #expect(machine.handle(.retryPairing(id)).isEmpty)
-        _ = machine.handle(.cancelPairing)
+        _ = machine.handle(.cancelPairing())
         #expect(machine.device == nil && machine.state == .idle)
         #expect(machine.handle(.ready(id)).isEmpty)
         #expect(machine.handle(.disconnected(id, .linkLost(nil))).isEmpty)
@@ -59,7 +59,7 @@ import Testing
         let old = heard(1)
         _ = machine.handle(.discovered(old))
         _ = machine.handle(.forget)
-        _ = machine.handle(.cancelPairing)
+        _ = machine.handle(.cancelPairing())
         #expect(machine.handle(.discover) == [.scan])
         #expect(machine.handle(.discovered(old)).isEmpty)
         _ = machine.handle(.scanTimedOut)
@@ -74,7 +74,7 @@ import Testing
         #expect(machine.handle(.forget).isEmpty)
         #expect(machine.state == .bluetoothOff)
         #expect(machine.handle(.availability(.poweredOn)) == [.scan])
-        #expect(machine.handle(.cancelPairing) == [.stopScan])
+        #expect(machine.handle(.cancelPairing()) == [.stopScan])
         _ = machine.handle(.availability(.poweredOff))
         #expect(machine.handle(.availability(.poweredOn)).isEmpty)
         #expect(machine.state == .idle)
@@ -154,6 +154,120 @@ import Testing
         var restored = ConnectionMachine()
         #expect(restored.handle(.restored(known)).isEmpty)
         #expect(restored.handle(.availability(.poweredOn)).allSatisfy { $0 != .scan })
+    }
+}
+
+/// Regression case `restored-pendant-other-iphone`: a new iPhone starts with the pendant its predecessor paired. A
+/// Bluetooth id means nothing on another iPhone, so waiting for it alone showed "Found one" and never ended.
+@Suite struct PairingWithOneRemembered {
+    private func remembering(_ id: UUID) -> ConnectionMachine {
+        var machine = ConnectionMachine()
+        _ = machine.handle(.availability(.poweredOn))
+        _ = machine.handle(.start(knownDevice: id))
+        return machine
+    }
+
+    @Test func pairingScansBesideTheRememberedOneAndTakesTheOneHeard() {
+        let (old, new) = (UUID(), DiscoveredPendant(id: UUID(), name: "Pendant"))
+        var machine = remembering(old)
+        #expect(machine.found == nil, "a pending connect finds nothing")
+        #expect(machine.handle(.pair) == [.scan, .connect(old)])
+        #expect(machine.state == .scanning && machine.found == nil)
+        #expect(machine.handle(.discovered([new])) == [.stopScan, .disconnect, .connect(new.id)])
+        #expect(machine.found == new.id)
+        // The old pending connect ending late changes nothing.
+        #expect(machine.handle(.disconnected(old, .cancelled)).isEmpty)
+        #expect(machine.state == .connecting(new.id))
+    }
+
+    @Test func theRememberedOneComingBackIsTakenFirst() {
+        let old = UUID()
+        let neighbour = DiscoveredPendant(id: UUID(), name: "Pendant", rssi: -30)
+        var machine = remembering(old)
+        _ = machine.handle(.pair)
+        #expect(machine.handle(.linkUp(old)) == [.stopScan])
+        #expect(machine.found == old && machine.state == .discovering(old))
+        // Heard with a closer neighbour's: this phone's own, never a question.
+        var heard = remembering(old)
+        _ = heard.handle(.pair)
+        #expect(
+            heard.handle(.discovered([neighbour, DiscoveredPendant(id: old, name: nil)]))
+                == [.stopScan, .connect(old)])
+        // Two others: nothing connects before his pick.
+        var two = remembering(old)
+        _ = two.handle(.pair)
+        #expect(
+            two.handle(.discovered([neighbour, DiscoveredPendant(id: UUID(), name: nil)])) == [.stopScan])
+        #expect(two.handle(.choose(neighbour.id)) == [.disconnect, .connect(neighbour.id)])
+    }
+
+    @Test func hearingNothingEndsAndLeavingWaitsForTheRememberedOneAgain() {
+        let old = UUID()
+        var machine = remembering(old)
+        _ = machine.handle(.pair)
+        #expect(machine.handle(.scanTimedOut) == [.stopScan])
+        #expect(machine.state == .scanTimedOut)
+        #expect(machine.handle(.disconnected(old, .cancelled)).isEmpty && machine.state == .scanTimedOut)
+        #expect(machine.handle(.pair) == [.scan, .connect(old)], "Look again scans again")
+        #expect(machine.handle(.cancelPairing(returningTo: old)) == [.stopScan, .connect(old)])
+        #expect(machine.state == .connecting(old))
+        // Left with another one half paired: that one is let go.
+        _ = machine.handle(.pair)
+        _ = machine.handle(.discovered([DiscoveredPendant(id: UUID(), name: nil)]))
+        #expect(machine.handle(.cancelPairing(returningTo: old)) == [.disconnect, .connect(old)])
+        #expect(machine.device == old && machine.found == nil)
+    }
+
+    @Test func aLivePendantIsNeverDisturbedByPairing() {
+        let old = UUID()
+        var machine = remembering(old)
+        _ = machine.handle(.linkUp(old))
+        #expect(machine.handle(.pair).isEmpty)
+        _ = machine.handle(.ready(old))
+        #expect(machine.handle(.pair).isEmpty)
+        #expect(machine.handle(.cancelPairing(returningTo: old)).isEmpty)
+        #expect(machine.handle(.cancelPairing(returningTo: UUID())).isEmpty, "paired just as he left")
+        #expect(machine.state == .ready(old))
+        // Lost later, it was found before, not now.
+        _ = machine.handle(.disconnected(old, .linkLost(nil)))
+        #expect(machine.found == nil)
+    }
+
+    @Test func withBluetoothOffPairingScansOnceItIsOn() {
+        let old = UUID()
+        var machine = ConnectionMachine()
+        _ = machine.handle(.start(knownDevice: old))
+        _ = machine.handle(.availability(.poweredOff))
+        #expect(machine.handle(.pair).isEmpty)
+        #expect(machine.handle(.availability(.poweredOn)) == [.scan, .connect(old)])
+        // Left while Bluetooth is off: back on, it only waits for the remembered one.
+        _ = machine.handle(.availability(.poweredOff))
+        _ = machine.handle(.cancelPairing(returningTo: old))
+        #expect(machine.handle(.availability(.poweredOn)) == [.connect(old)])
+    }
+
+    @Test func aReplacementAlreadyFoundIsNotScannedForAgain() {
+        var machine = remembering(UUID())
+        _ = machine.handle(.forget)
+        let new = DiscoveredPendant(id: UUID(), name: nil)
+        _ = machine.handle(.discovered([new]))
+        #expect(machine.handle(.pair) == [.connect(new.id)])
+        #expect(machine.found == new.id)
+    }
+
+    @Test func aNewPhonePairsThePendantItsPredecessorPaired() async {
+        let harness = Harness(.acknowledge)
+        let restored = UUID()
+        await harness.run(knownDevice: restored) {
+            // Launched long before he taps Pair.
+            #expect(await eventually { await harness.status().connection == .connecting(restored) })
+            await harness.coordinator.pair()
+            #expect(
+                await eventually {
+                    await harness.status().connection == .ready(harness.fake.id)
+                })
+            #expect(await harness.status().foundPendant == harness.fake.id)
+        }
     }
 }
 

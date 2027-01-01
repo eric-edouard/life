@@ -2,6 +2,7 @@ import LifeOnboarding
 import Wire
 import CaptureTypes
 import LifeWire
+import MacLink
 import AudioPipeline
 import Capture
 import CoreBluetooth
@@ -84,7 +85,10 @@ final class CaptureStore {
             Date(timeIntervalSince1970: Double($0) / 1000)
         }
     }
-    private(set) var hasKnownPendant = UserDefaults.standard.string(forKey: knownDeviceKey) != nil
+    private(set) var hasKnownPendant = {
+        dropAnotherPhonesPendant()
+        return UserDefaults.standard.string(forKey: knownDeviceKey) != nil
+    }()
     /// Source-store incidents still open (replay conflicts, rotted bytes, held pages). A conflict or rotted
     /// bytes hold the ACK at its index until resolved; refreshed when a sync settles.
     private(set) var openIncidents: [StorageIncident] = []
@@ -126,6 +130,32 @@ final class CaptureStore {
     private static let knownKindKey = "pendantKind"
     private static let lastDeviceIDKey = "lastPendantDeviceID"
     nonisolated private static let savedRecordingModeKey = "pendantRecordingMode"
+    /// The same stamp in the settings, which a backup or a transfer carries to a new iPhone, and in the Keychain's
+    /// this-device-only items, which stay (`PendantStamp`).
+    private static let stampKey = "pendantPhoneStamp"
+
+    /// A pendant another iPhone paired, restored here with its settings: its Bluetooth id means nothing on this phone.
+    /// Its source id is kept, so a backup it left still uploads.
+    private static func dropAnotherPhonesPendant() {
+        let defaults = UserDefaults.standard
+        guard pairedPeripheral != nil, let saved = defaults.string(forKey: stampKey),
+            PendantStamp.isFromAnotherPhone(saved: saved, here: Keychain.app.lookUp(stampKey))
+        else { return }
+        forgetPairedPeripheral()
+    }
+
+    private static func forgetPairedPeripheral() {
+        if pairedPeripheral != nil { UserDefaults.standard.set(deviceID, forKey: lastDeviceIDKey) }
+        for key in [knownDeviceKey, savedRecordingModeKey, stampKey] { UserDefaults.standard.removeObject(forKey: key) }
+    }
+
+    /// Marks the pendant just connected as this phone's.
+    private static func stampPairedPeripheral() {
+        guard UserDefaults.standard.string(forKey: stampKey) == nil else { return }
+        if case .missing = Keychain.app.lookUp(stampKey) { Keychain.app.add(UUID().uuidString, account: stampKey) }
+        guard case .found(let stamp) = Keychain.app.lookUp(stampKey) else { return }
+        UserDefaults.standard.set(stamp, forKey: stampKey)
+    }
 
     private struct SavedRecordingMode: Codable {
         let peripheral: UUID
@@ -408,20 +438,26 @@ final class CaptureStore {
         guard isPairing, !Task.isCancelled else { return }
         beforeScan()
         if skippingTried {
-            guard !hasKnownPendant else { return }
+            guard canRefusePendant else { return }
             await coordinator?.forget(scanning: kind)
+        } else if let id {
+            await coordinator?.reconnect(retrying: id)
         } else {
-            await coordinator?.reconnect(scanning: kind, retrying: id)
+            await coordinator?.pair(scanning: kind)
         }
     }
     private var isPairing = false
+    /// Whether the one found may be somebody else's: never the pendant this phone remembers.
+    var canRefusePendant: Bool {
+        !hasKnownPendant || (status.foundPendant != nil && status.foundPendant != knownPeripheral)
+    }
 
     func leavePairing() {
         guard isPairing, !omiUpdate.state.isRunning else { return }
         isPairing = false
-        guard !hasKnownPendant else { omiUpdate.leaveSetup(); return }
+        let remembered = hasKnownPendant ? knownPeripheral : nil
         Task {
-            await coordinator?.cancelPairing()
+            await coordinator?.cancelPairing(returningTo: remembered)
             if !isPairing { omiUpdate.leaveSetup() }
         }
     }
@@ -467,11 +503,7 @@ final class CaptureStore {
         isPairing = true
         await omiUpdate.checkAtSetup(linksUp: status.linksUp)
         await coordinator?.forget()
-        if Self.pairedPeripheral != nil {
-            UserDefaults.standard.set(Self.deviceID, forKey: Self.lastDeviceIDKey)
-        }
-        UserDefaults.standard.removeObject(forKey: Self.knownDeviceKey)
-        UserDefaults.standard.removeObject(forKey: Self.savedRecordingModeKey)
+        Self.forgetPairedPeripheral()
         hasKnownPendant = false
         // Clear last-known recording state and emit a fresh heartbeat immediately so the server exits Paired.
         status.lastKnownRecording = nil
@@ -707,13 +739,17 @@ final class CaptureStore {
             old.connection != new.connection || old.deviceKind != new.deviceKind || !hasKnownPendant
         {
             if persistKnownDevice {
+                // The light sent last was another pendant's: this one gets Life's.
+                if Self.pairedPeripheral != id { Settings.shared.lightBrightnessLevel = nil }
                 UserDefaults.standard.set(id.uuidString, forKey: Self.knownDeviceKey)
                 UserDefaults.standard.set(new.deviceKind?.rawValue, forKey: Self.knownKindKey)
                 UserDefaults.standard.set(
                     (new.deviceKind ?? Self.pairedKind).deviceID(for: id), forKey: Self.lastDeviceIDKey)
+                Self.stampPairedPeripheral()
             } else {
                 #if DEBUG
                     Self.fakePairedKind = new.deviceKind
+                    fakeKnownPeripheral = id
                 #endif
             }
             if !hasKnownPendant {

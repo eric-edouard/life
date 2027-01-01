@@ -34,16 +34,28 @@ public struct Keychain: Sendable {
     }
 
     public func read(_ account: String) -> String? {
+        guard case .found(let value) = lookUp(account) else { return nil }
+        return value
+    }
+
+    /// What a read found. `unreadable` (locked before the first unlock, or any other error) never means there is none.
+    public enum Lookup: Equatable, Sendable {
+        case found(String)
+        case missing, unreadable
+    }
+
+    public func lookUp(_ account: String) -> Lookup {
         var item: CFTypeRef?
         let search = query(account).merging([
             kSecReturnData as String: true, kSecMatchLimit as String: kSecMatchLimitOne,
         ]) {
             $1
         }
-        guard SecItemCopyMatching(search as CFDictionary, &item) == errSecSuccess, let data = item as? Data else {
-            return nil
+        let status = SecItemCopyMatching(search as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else {
+            return status == errSecItemNotFound ? .missing : .unreadable
         }
-        return String(decoding: data, as: UTF8.self)
+        return .found(String(decoding: data, as: UTF8.self))
     }
 
     /// Replaces the item in one write (never a delete then an add, which a crash between would leave empty), or adds it.

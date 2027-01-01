@@ -28,7 +28,8 @@ struct DayPendantPage: View {
 
     private var failure: PendantPairing.Failure? {
         .of(
-            connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            connection: capture.shown.connection, found: capture.shown.foundPendant, hasCaughtUp: true,
+            hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
     }
 
@@ -40,7 +41,8 @@ struct DayPendantPage: View {
         // A missed scan has no discovered model. Use the one selected on this screen.
         if let kind, let help = failure?.setupHelp(for: kind) { return .failed(help) }
         return .of(
-            connection: capture.shown.connection, hasCaughtUp: true, hasGivenUp: hasGivenUp,
+            connection: capture.shown.connection, found: capture.shown.foundPendant, hasCaughtUp: true,
+            hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
             modelNumber: capture.shown.modelNumber)
     }
@@ -161,7 +163,7 @@ struct DayPendantPage: View {
                     }(),
                     checkingBluetooth: capture.shown.connection == .idle, kind: kind, choose: choose,
                     rescan: { Task { await pair(skippingTried: false) } },
-                    notThisOne: capture.hasKnownPendant ? nil : { Task { await pair(skippingTried: true) } })
+                    notThisOne: capture.canRefusePendant ? { Task { await pair(skippingTried: true) } } : nil)
             }
             if display.showsUpdateSection { OmiUpdateSection(isPairing: true) }
             if let kind, failure?.needsBluetoothSettings != true, failure != .bluetoothUnsupported,

@@ -123,6 +123,8 @@ public struct Stall: Sendable, Equatable {
 /// Everything the UI shows about the Pendant, as one Sendable value.
 public struct CaptureStatus: Sendable, Equatable {
     public var connection: ConnectionState = .idle
+    /// The pendant really heard or linked with (`ConnectionMachine.found`), unlike one only waited for.
+    public var foundPendant: UUID?
     public var recording: RecordingState = .unknown
     public var lastKnownRecording: Observed<KnownRecording>?
     public var sync: DrainPhase = .idle
