@@ -143,6 +143,25 @@ import XCTest
         XCTAssertTrue(app.keyboards.firstMatch.exists)
     }
 
+    /// His words show over the keys while his computer hears them, and the final ones take their place.
+    internal func testLiveWordsShowWhileHeSpeaks() {
+        let said = "Tell her the table is booked for eight, and that we are bringing the cake."
+        app.launchEnvironment["E2E_COMPOSER_LIVE"] = "1"
+        launchDictating(said)
+        tapAtRest(dictate)
+        let stop = app.buttons["Stop dictating"]
+        let live = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "booked for eight", "booked for eight")
+        ).firstMatch
+        appears(live, "his words while he speaks")
+        comesToRest(stop)
+        XCTAssertTrue(stop.exists)
+        XCTAssertLessThan(live.frame.midY, stop.frame.minY)
+        add(XCTAttachment(screenshot: app.screenshot(), quality: .original))
+        stop.tap()
+        poll("final text lands in draft") { self.field.value as? String == said }
+    }
+
     /// Words another language's sound-alikes may have written fill the field under a line that says so, never send
     /// themselves, and lose the line once he changes them.
     func testUnsureWordsWaitForHisLook() {
