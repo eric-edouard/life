@@ -1,7 +1,8 @@
-# One Pendant page, and moving it to a new phone [IMPLEMENTING]
+# One Pendant page, and moving it to a new phone [BLOCKED]
 
 Created: 2027-01-01
-Updated: 2027-01-01
+Updated: 2027-01-02
+Waits for: a Limitless Pendant to try the release on (2c). All the rest is on main.
 Branch: t3/unify-pendant-phone-change
 Design: docs/design/2027-01-01-pendant-and-new-phone/visual.html ("One page" approved by the owner, 1 Jan 2027: "1st option of one screen is good [...] let's just make it look good")
 
@@ -141,7 +142,7 @@ every shipped build. Any "no" goes back to the owner.
 
 - [x] One page on iPhone and Mac · P01 (#6936)
 - [x] One page on Android · P02 (#6936)
-- [ ] Button guide and the corrected pairing advice, both phones · P03
-- [ ] Old phone shows the new phone's code · P05
+- [x] Button guide and the corrected pairing advice, both phones · P03 (#6942)
+- [x] Old phone shows the new phone's code · P05 (#6944)
 - [ ] The release, proven on a real pendant · P06
-- [ ] Docs, glossary, names · P04
+- [x] Docs, glossary, names · P04 (with each part; the release brings its own)
