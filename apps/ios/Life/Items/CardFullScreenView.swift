@@ -160,7 +160,9 @@ struct CardFullScreenView: View {
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
-        guard let ask, ask.requestForOwner?.plugin == nil else { return nil }
+        guard let ask, ask.requestForOwner?.plugin == nil,
+            DraftAnswerBar.Aside.replacing(ask.ref, cards: cards, messaging: messaging) == nil
+        else { return nil }
         if let deadline = ask.requestForOwner?.deadline {
             return "Due \(deadline.relativeDay(now: life.now()))"
         }

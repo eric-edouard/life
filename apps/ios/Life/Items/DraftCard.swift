@@ -181,11 +181,14 @@ struct DraftCard: View {
         case .writing, .suggesting, .busy, .sending, .done, .mayHaveGone, .scheduled: return false
         }
     }
-    /// His own message, on its way or gone, took its place (its own page and Life's thread; the chat leaves it out).
-    private var replacing: DraftAnswerBar.Aside? { .replacing(card.ref, cards: cards, messaging: messaging) }
+    /// His own message, on its way or gone, took its place (its own page and Life's thread; the chat leaves it out). Once
+    /// the card is settled it says so itself, and this only draws his message.
+    private var replacing: DraftAnswerBar.Aside? {
+        isAnswerable ? .replacing(card.ref, cards: cards, messaging: messaging) : nil
+    }
     /// His words in its place, as Life has them once it went.
     private var own: DraftView.OwnMessage? {
-        guard context != .chat, card.draft?.isMail != true else { return nil }
+        guard replacing != nil, context != .chat, card.draft?.isMail != true else { return nil }
         return DraftAnswerBar.Aside.ownWords(over: card.ref, cards: cards, messaging: messaging)
     }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
