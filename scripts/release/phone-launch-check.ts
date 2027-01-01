@@ -39,7 +39,8 @@ const STAY_OPEN_MS = 9000;
 const POLL_MS = 250;
 const SIM_BUILD_LIMIT = 1_200_000;
 const INSTALL_LIMIT = 120_000;
-const LAUNCH_CMD_LIMIT = 60_000;
+// The first launch on a freshly booted simulator can take over a minute, whatever the app.
+const LAUNCH_CMD_LIMIT = 300_000;
 const CODESIGN_LIMIT = 60_000;
 const MH_MAGIC_64 = 0xfeed_facf;
 const LC_MAIN = 0x8000_0028;

@@ -212,6 +212,33 @@ describe("phone launch gate", () => {
     ).toBe(999);
   });
 
+  it("waits out a first launch slowed by a fresh simulator, and stops one that never returns", async () => {
+    const launchTaking = (ms: number) => {
+      let launches = 0;
+      const result = launchPairedApp({
+        bundleId: "com.example.life",
+        launchArgs: [],
+        retryDelayMs: 1,
+        runLaunch: (_udid, _args, _bundleId, timeoutMs = Infinity) => {
+          launches += 1;
+          return ms > timeoutMs
+            ? Promise.reject(new TimedOut("launch timed out"))
+            : Promise.resolve("com.example.life: 999\n");
+        },
+        udid: "SIM-1",
+      });
+      return { launches: () => launches, result };
+    };
+
+    const slow = launchTaking(70_000);
+    expect(await slow.result).toBe(999);
+    expect(slow.launches()).toBe(1);
+
+    const hung = launchTaking(HOUR);
+    await expect(hung.result).rejects.toThrow(LaunchCheckUnavailable);
+    expect(hung.launches()).toBe(1);
+  });
+
   it("relaunches once on alive-with-0-calls, and fails at once on a real crash without relaunching", async () => {
     let launches = 0;
     expect(
