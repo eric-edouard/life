@@ -58,7 +58,7 @@ struct PairPendant: View {
     var body: some View {
         Group {
             if isFreeing {
-                FreePendant(kind: capture.guidanceKind, canPairAnother: elsewhere != nil) { _ in
+                FreePendant(kind: capture.guidanceKind, elsewhere: elsewhere, canPairAnother: elsewhere != nil) { _ in
                     (hasGivenUp, freeing) = (false, false)
                 }
             } else {
@@ -131,7 +131,7 @@ struct PairPendant: View {
             free: PendantFreeing.mayHelp(failure, kind: capture.guidanceKind)
                 ? {
                     capture.leavePairing()
-                    (startedAt, freeing) = (nil, true)
+                    (startedAt, hasGivenUp, freeing) = (nil, false, true)
                 } : nil)
     }
 

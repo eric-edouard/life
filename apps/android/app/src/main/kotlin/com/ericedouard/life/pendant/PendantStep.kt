@@ -309,9 +309,15 @@ fun DayPendantPage(
     DaySwap(id = swapMode, value = swapMode) { mode ->
         if (mode == 3) {
             DayPage(
-                heading = "", lead = "", picture = {},
+                heading = "",
                 middle = {
-                    FreePendant(selectedKind, holderOf(place), canPairAnother = selectedKind == null) { model ->
+                    FreePendant(
+                        selectedKind, holderOf(place), canPairAnother = selectedKind == null,
+                        cancel = {
+                            wantsPairHere = false
+                            isFreeing = false
+                        },
+                    ) { model ->
                         selectedKind = model
                         isFreeing = false
                         sync.askToLook()

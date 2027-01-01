@@ -59,7 +59,11 @@ struct DayPendantPage: View {
     private var isConnected: Bool { isLit && !capture.omiUpdate.holdsPairing }
 
     private var elsewhereReport: ReportedPendant? {
-        guard !capture.hasKnownPendant, !wantsPairHere else { return nil }
+        wantsPairHere ? nil : holder
+    }
+
+    private var holder: ReportedPendant? {
+        guard !capture.hasKnownPendant else { return nil }
         return reported?.place(
             isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
         ).reported
@@ -70,7 +74,10 @@ struct DayPendantPage: View {
             id: mode, value: mode
         ) { mode in
             if mode == 3 {
-                FreePendant(kind: kind, canPairAnother: kind == nil) { model in
+                FreePendant(
+                    kind: kind, elsewhere: holder, canPairAnother: kind == nil,
+                    cancel: { (wantsPairHere, isFreeing) = (false, false) }
+                ) { model in
                     (kind, isFreeing, isStarting) = (model, false, true)
                 }
             } else if mode == 2, let report = elsewhereReport {

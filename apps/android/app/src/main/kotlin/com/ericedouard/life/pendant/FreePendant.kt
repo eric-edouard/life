@@ -71,6 +71,8 @@ fun FreePendant(
     holder: String,
     /** Where he came to move it here: he may have another one. */
     canPairAnother: Boolean,
+    /** Out of the guide, where the page around it has no Cancel. */
+    cancel: (() -> Unit)? = null,
     /** It is free: pairing starts, for that model. */
     done: (PendantKind) -> Unit,
 ) {
@@ -85,8 +87,13 @@ fun FreePendant(
             page.title, Modifier.fillMaxWidth().semantics { heading(); liveRegion = LiveRegionMode.Polite },
             style = title(brand.ink).copy(textAlign = TextAlign.Center),
         )
-        BasicText(page.lead(holder), Modifier.fillMaxWidth(), style = body(brand.muted).copy(textAlign = TextAlign.Center))
+        // The cost is in it: read out as the page changes, as the title is.
+        BasicText(
+            page.lead(holder), Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
+            style = body(brand.muted).copy(textAlign = TextAlign.Center),
+        )
         if (page == PendantFreeing.Save && kind == null) {
+            Said("Which pendant?")
             Column { for (each in PendantKind.entries) ChoiceRow(each.label, isPicked = picked == each) { picked = each } }
         }
         Wide(page.button, primary = true) { next() }
@@ -99,6 +106,7 @@ fun FreePendant(
             PendantFreeing.Press -> Wide(PendantFreeing.StaysRed.title, primary = false) { page = PendantFreeing.StaysRed }
             PendantFreeing.StaysRed -> {}
         }
+        cancel?.let { Wide("Cancel", primary = false, it) }
     }
 }
 

@@ -9,25 +9,27 @@ import SwiftUI
 struct FreePendant: View {
     /// Its model; nil: he picks it.
     let kind: DeviceKind?
+    /// The phone that holds it, where his computer knows; nil: "your other phone".
+    let elsewhere: ReportedPendant?
     /// Shown where he came to move it here: he may have another one.
     var canPairAnother = false
+    /// Out of the guide, where the page around it has no close button.
+    var cancel: (() -> Void)?
     /// It is free: pairing starts, for that model.
     let done: (DeviceKind) -> Void
-    @Environment(ReportedPendantStore.self) private var reported: ReportedPendantStore?
     @State private var page = PendantFreeing.save
     @State private var picked = DeviceKind.limitless
 
     private var model: DeviceKind { kind ?? picked }
 
     private var holder: String {
-        reported?.reported.map { ReportedPendant.holderName(for: .iphone, platform: $0.linkedPlatform) }
-            ?? "your other phone"
+        elsewhere.map { ReportedPendant.holderName(for: .iphone, platform: $0.linkedPlatform) } ?? "your other phone"
     }
 
     var body: some View {
         SetupStage(
             title: page.title, lead: page.lead(holder: holder), button: page.button, id: "pendant.free.act", act: next,
-            others: others,
+            others: others + (cancel.map { [SetupChoice(words: "Cancel", act: $0)] } ?? []),
             picture: {
                 PendantPicture(light: 0, isSquare: model == .limitless, led: page.light?.led)
                     .frame(height: Metrics.Settings.pairLamp)
@@ -42,6 +44,10 @@ struct FreePendant: View {
             }
         )
         .motion(Motion.standard, value: page)
+        // The cost is in the lead: it is read out, not only the title.
+        .onChange(of: page) { _, page in
+            AccessibilityNotification.Announcement("\(page.title). \(page.lead(holder: holder))").post()
+        }
     }
 
     private var others: [SetupChoice] {
@@ -61,5 +67,7 @@ struct FreePendant: View {
 }
 
 #if DEBUG
-    #Preview("Free: save") { ScrollView { FreePendant(kind: nil) { _ in /* made up */ }.padding(Metrics.gutter) } }
+    #Preview("Free: save") {
+        ScrollView { FreePendant(kind: nil, elsewhere: nil) { _ in /* made up */ }.padding(Metrics.gutter) }
+    }
 #endif

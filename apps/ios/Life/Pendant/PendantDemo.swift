@@ -101,7 +101,6 @@
                 ScrollView {
                     FreePendant(kind: nil, canPairAnother: true) { _ in /* made up */ }.padding(Metrics.gutter)
                 }
-                .environment(reportedStore(viewer: .iphone, recording: "recording", age: 60, isAway: false))
                 .background(Palette.bg.ignoresSafeArea())
             }
         }

@@ -49,6 +49,7 @@ class PairPendantPictures : Pictures() {
     @Test fun freeingStaysRed() = freeing("free-stays-red", "The reset didn’t take: why, and again.", "too far apart", "It’s done", "Show me how", "It stays red")
 
     private fun freeing(name: String, shows: String, says: String, vararg taps: String) = picture(name, "Pair a pendant", shows, Light, Dark, LargeText) {
+        see(MadeUpDay.WORKING)
         open(MadeUpFreeing)
         for (each in taps) tap(each)
         see(says)
@@ -63,12 +64,12 @@ class PairPendantPictures : Pictures() {
     private fun pairing(
         name: String, shows: String, says: String, phase: PendantPairing, kind: PendantKind? = null, vararg looks: Look = arrayOf(Light),
     ) = picture(name, "Pair a pendant", shows, *looks) {
+        see(MadeUpDay.WORKING)
         open(MadeUpPairing(phase, kind))
         see(says)
     }
 
     private fun open(page: Page) {
-        see(MadeUpDay.WORKING)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val activity = ActivityLifecycleMonitorRegistry.getInstance().getActivitiesInStage(Stage.RESUMED).single() as MainActivity
             ViewModelProvider(activity)[App::class.java].pages.open(page)
