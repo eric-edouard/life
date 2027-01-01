@@ -62,6 +62,7 @@ import XCTest
 
     /// Regression: the chat he had left open was not heard, and the bar stood on its composer.
     internal func testTheBarStandsOverAChatLeftOpen() {
+        app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.words
         launch("DK1")
         tap(AID.messagingTab)
         tap(AID.chatRow)
