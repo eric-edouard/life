@@ -75,7 +75,7 @@ test("a processing run shows a file he deleted as a tag, never its description",
 test("deleted-unit-never-rebuilt: a chat-day he deleted whole is not gathered again, and its row stays out of every read", async () => {
   const before = readSettings().sources;
   const { add, now, source } = whatsappFixture();
-  add(1, "P1", 0, "Made-up words about the harbour", 300, null);
+  add(1, "P1", 0, "Made-up words about the harbour", 300);
   copyWhatsapp(source, ARCHIVE, now);
   const day = localDate(new Date(now).toISOString());
   const run = async () =>
