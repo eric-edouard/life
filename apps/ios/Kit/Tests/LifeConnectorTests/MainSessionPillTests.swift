@@ -274,6 +274,13 @@ struct MainSessionPillTests {
               "agents":{"effective":"Off","configured":"Agents are turned off"}
             }}
             """)
+        let cached = try ThreadRead.parsed(
+            """
+            {"items":[],"version":"test","mainSession":{"working":false,"compacting":false,"model":"Example Main"}}
+            """)
+        let session = try #require(cached.mainSession)
+        #expect(!MainSessionPillPresentation.canStartFirstConversation(status: session, settings: nil))
+        #expect(!MainSessionPillPresentation.canStartFirstConversation(status: session, settings: deferred))
         let deferredPill = MainSessionPillPresentation(
             status: nil, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
         #expect(!deferredPill.hasKnownModel)

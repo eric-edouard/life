@@ -901,16 +901,9 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
                 QuietNote("Reading what Life sent…")
             }
             app.thread.page != null -> {
-                val settingsView = app.store.settingsModel.view
-                val mainSession = app.thread.page?.mainSession
-                val canStart = MainSessionPillPresentation.canStartFirstConversation(
-                    status = mainSession,
-                    settings = settingsView,
-                    isOutOfReach = app.thread.outOfReachSince != null,
-                )
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
-                if (settingsView == null || app.thread.outOfReachSince != null) return@Column
-                if (!canStart) {
+                if (app.store.settingsModel.view == null || app.thread.outOfReachSince != null) return@Column
+                if (!app.canStartFirstConversation()) {
                     QuietNote("Set up AI in Settings to ask Life questions.")
                     Pill("Set up AI", primary = false) {
                         app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
