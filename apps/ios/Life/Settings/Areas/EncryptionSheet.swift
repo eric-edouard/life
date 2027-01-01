@@ -1,5 +1,6 @@
 import LifeNavigation
 import LifeReadState
+import LifeSettingsCore
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -56,18 +57,18 @@ struct EncryptionSheet: View {
     @Environment(OutsideThreadDoor.self) private var door
     @State private var busy = false
     @State private var note: String?
-    @State private var isHere: Bool? = PhoneServices.canUnlockComputer ? true : nil
+    @State private var window: EncryptionWindow = PhoneServices.canUnlockComputer ? .local : .checking
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let state = settings.value?.storageEncryption {
-                if isHere != false
+                if window != .remote
                     && (state.state == "on" || (state.state == "off" && state.problem == nil && note == nil))
                 {
                     StoragePicture(locked: state.state == "on")
                 }
                 Text("Encryption").font(.settingsFigure).foregroundStyle(Palette.fg)
-                if state.mac == true && isHere == false {
+                if state.mac == true && window == .remote {
                     LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
                         .foregroundStyle(Palette.fg)
                     Text("Turn it on in Life on that computer, or on your phone.")
@@ -84,7 +85,7 @@ struct EncryptionSheet: View {
                         Text(
                             "The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup."
                         )
-                        if isHere == true, let swap = state.swappedAt {
+                        if window == .local, let swap = state.swappedAt {
                             Button("Delete original") { confirm(swap) }.buttonStyle(.pill(.quiet))
                         }
                     }
@@ -105,7 +106,7 @@ struct EncryptionSheet: View {
                         LabeledContent("Computer") { Text(state.words).foregroundStyle(state.statusColor) }
                             .foregroundStyle(Palette.fg)
                     }
-                    if isHere == true, state.canEncrypt == true {
+                    if window == .local, state.canEncrypt == true {
                         if PhoneServices.canUnlockComputer, !life.isMacPasswordKept {
                             SignInField(
                                 prompt: "Computer password", text: $password, content: .password, isSecret: true)
@@ -115,7 +116,7 @@ struct EncryptionSheet: View {
                         }
                         .buttonStyle(.pill(.filled))
                         .disabled(PhoneServices.canUnlockComputer && !life.isMacPasswordKept && password.isEmpty)
-                    } else if isHere == true, state.mac == true {
+                    } else if window == .local, state.mac == true {
                         Button("Try again", action: refresh).buttonStyle(.pill(.filled))
                     }
                 }
@@ -128,12 +129,6 @@ struct EncryptionSheet: View {
         .font(.titleLight).foregroundStyle(Palette.muted).disabled(busy)
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
-        .task {
-            target = life.pairedLife
-            if !PhoneServices.canUnlockComputer, let target {
-                isHere = await life.isHostWindow(for: target.target)
-            }
-        }
         .onChange(of: phase) { if phase == .background { password = "" } }
         .onDisappear { password = "" }
         .task(id: busy) { await followMove() }
@@ -151,12 +146,18 @@ struct EncryptionSheet: View {
     private func refresh() { Task { await life.refreshSettings() } }
 
     private func followMove() async {
+        if target == nil { target = life.pairedLife }
         let end = ContinuousClock.now + .seconds(3600)
         repeat {
+            if window != .local, let target {
+                window = await life.isHostWindow(for: target.target) ? .local : .remote
+            }
             await life.refreshSettings()
+            let storage = settings.value?.storageEncryption
+            guard window.shouldRefresh(mac: target != nil && storage?.mac == true, busy: busy, state: storage?.state)
+            else { return }
             do { try await Task.sleep(for: .seconds(2)) } catch { return }
-        } while (busy || ["waiting", "encrypting"].contains(settings.value?.storageEncryption?.state ?? ""))
-            && ContinuousClock.now < end
+        } while ContinuousClock.now < end
     }
 
     private func submit(_ swap: Int64?) {

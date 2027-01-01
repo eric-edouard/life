@@ -19,6 +19,7 @@ import {
   storageMountLineOf,
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
+import { storageFailureOf } from "../health/storage-encryption";
 import type { Admitted } from "./auth";
 import { storageRoutes } from "./storage-routes";
 
@@ -113,6 +114,11 @@ test("approval reads the Mac journal only while making this tap’s volume", () 
   expect(failure.id).toBe(id);
   expect(failure.why).toBe("space");
   expect(failure.missingBytes).toBe(32_000_000_000);
+  expect(storageFailureOf(failure, 60_000_000_000)).toEqual({
+    reason: "space",
+    missingBytes: 20_000_000_000,
+    failed: true,
+  });
 });
 
 test("a request belongs to one tap until timeout, even when a second tap arrives", async () => {
@@ -172,5 +178,20 @@ test("a request belongs to one tap until timeout, even when a second tap arrives
 test("the selected peer must have an address on this computer", () => {
   expect(macLink.isHostAddress("127.0.0.1:1234")).toBe(true);
   expect(macLink.isHostAddress("192.0.2.1:1234", {})).toBe(false);
+  const interfaces = {
+    en0: [
+      {
+        family: "IPv6" as const,
+        address: "fe80::1",
+        netmask: "ffff:ffff:ffff:ffff::",
+        mac: "00:00:00:00:00:00",
+        internal: false,
+        cidr: "fe80::1/64",
+        scopeid: 1,
+      },
+    ],
+  };
+  expect(macLink.isHostAddress("[fe80::1%en0]:12345", interfaces)).toBe(true);
+  expect(macLink.isHostAddress("[fe80::2%en0]:12345", interfaces)).toBe(false);
   expect(macLink.isHostAddress("relay")).toBe(false);
 });

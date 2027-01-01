@@ -600,7 +600,9 @@ export function isHostAddress(
   remote: string,
   interfaces = networkInterfaces()
 ) {
-  const match = /^(?:\[([a-fA-F0-9:]+)\]|([0-9.]+)):[0-9]+$/u.exec(remote);
+  const match = /^(?:\[([a-fA-F0-9:]+)(?:%[\w.-]+)?\]|([0-9.]+)):[0-9]+$/u.exec(
+    remote
+  );
   const ip = match?.[1] ?? match?.[2];
   return (
     ip !== undefined &&

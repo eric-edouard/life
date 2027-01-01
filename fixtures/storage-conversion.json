@@ -11,7 +11,8 @@
     "id": "42bfdd56-e481-4a46-8546-eaeebcd3fd20",
     "why": "space",
     "at": 1800000000000,
-    "missingBytes": 32000000000
+    "missingBytes": 32000000000,
+    "requiredBytes": 80000000000
   },
   "request": {
     "id": "42bfdd56-e481-4a46-8546-eaeebcd3fd20",

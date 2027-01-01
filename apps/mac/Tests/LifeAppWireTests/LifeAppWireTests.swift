@@ -401,7 +401,8 @@ func conversionWire() throws {
     let journal = StorageConversionJournal(
         id: id, bytes: 69_000_000_000, name: "Life-12345678",
         uuid: "5F1C0E1A-0000-4000-8000-000000000002", step: .making, jobs: [])
-    let failure = StorageConversionFailure(id: id, missingBytes: 32_000_000_000, why: .space, at: 1_800_000_000_000)
+    var failure = StorageConversionFailure(id: id, missingBytes: 32_000_000_000, why: .space, at: 1_800_000_000_000)
+    failure.requiredBytes = 80_000_000_000
     func encoded(_ value: some Encodable) throws -> NSDictionary {
         try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(value)) as? NSDictionary)
     }
