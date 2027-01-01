@@ -55,6 +55,7 @@ import XCTest
         appears(text("You answered Ben · "), "the card says he answered, and when")
         appears(text(Self.own), "his message, where the draft was")
         XCTAssertFalse(saying(Self.draft).exists || draftSend.exists, "no old draft, no Send")
+        XCTAssertFalse(text("Your message takes its place").exists, "settled, it is on its way no more")
         Thread.sleep(forTimeInterval: 1)
         shot("5 its card")
     }
@@ -94,7 +95,7 @@ import XCTest
         shot("3 Life's thread, sending")
         row.tap()
         appears(text("Your message takes its place"), "the card's row says so")
-        XCTAssertFalse(draftSend.exists, "no Send of the draft")
+        XCTAssertFalse(draftSend.exists || text("Draft").exists, "no Send of the draft, and it is called one no more")
         shot("4 its card, sending")
         letSlowAnswersLand()
         appears(text("You answered Ben"), "the same row says he answered")

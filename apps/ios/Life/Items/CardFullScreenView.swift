@@ -160,7 +160,9 @@ struct CardFullScreenView: View {
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
-        guard let ask, ask.requestForOwner?.plugin == nil else { return nil }
+        guard let ask, ask.requestForOwner?.plugin == nil,
+            DraftAnswerBar.Aside.replacing(ask.ref, cards: cards, messaging: messaging) == nil
+        else { return nil }
         if let deadline = ask.requestForOwner?.deadline {
             return "Due \(deadline.relativeDay(now: life.now()))"
         }
@@ -658,7 +660,7 @@ struct CardFullScreenView: View {
                 if let card, let words = own.words {
                     DraftCard(
                         requestForOwner: card.withOwnMessage(words), context: .card, isAnswerable: false,
-                        isSent: own.isSent)
+                        isSent: own.isSent, isHisOwn: true)
                 } else if let card, let target = card.chatPage {
                     let source = zoomID(zoomScope, "ownMessageChat")
                     Button(PhoneCopy.seeFullChat) {
