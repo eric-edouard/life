@@ -55,7 +55,7 @@ class DictationBarPictures : Pictures() {
 
     @Test fun outsideLife() = picture(
         "dictation-outside", "The phone’s shade, with Life away", "He left Life while dictating: the recording goes on under a notification with its time and Stop.",
-        Light, Dark, life = ::life,
+        life = ::life,
     ) { dictateAndLeave() }
 
     @Test fun stoppedOutsideLife() = picture(
