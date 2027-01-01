@@ -872,7 +872,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   example `still_running`, `disk_space` or `signature`, and `other` for anything else), never an error's text.
   A messaging app that couldn't be linked is a fixed category for why: it took the linking code and never linked
   (`linking_code_stalled`), or its bridge was outdated, rate limited, disconnected or failed to pair (`link_*`). Only
-  WhatsApp reports these today, so they tell that WhatsApp was being linked, with no number, code or log line.
+  WhatsApp reports these today, so they tell that WhatsApp was being linked. Any network's bridge that asks for a step
+  Life doesn't know is `link_unknown_step`. None carries a number, code or log line.
   Under Share error reports, fixed AI failure categories distinguish Codex, Claude or other, a
   confirmed plan limit, a limit of unknown kind, other provider errors, failed backup
   attempts, sign-ins and updates, and fixed pre-prompt Ask Life refusal reasons (`ask_refused_*`:

@@ -418,7 +418,8 @@ restart schedule still own process recovery.
 A network can change how it links, and the pinned bridge (`ref` in `NETWORKS`) then fails until it is raised. Life logs a
 `run.error` of step `bridge.linking-code`, with the bridge's version, when the app took the linking code and never linked.
 A link the bridge itself says failed is a `run.error` of step `bridge.link`, with the bridge's error code; a code for an
-outdated client is `bridge.link.client-outdated`: raise the pin. Where Share error reports is on, the developer gets the
+outdated client is `bridge.link.client-outdated`: raise the pin. `bridge.link.unknown-step` is a step Life can't show, such
+as a passkey. Where Share error reports is on, the developer gets the
 category alone (`linking_code_stalled`, `link_client_outdated`), beside the release, which tells the pinned bridge.
 
 ## Backups and exports

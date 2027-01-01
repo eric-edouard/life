@@ -323,6 +323,14 @@ const logLinkFailure = (error: unknown, n: Network, isCodeTaken: boolean) => {
   });
 };
 
+/** The steps Life can show. A bridge may ask for another, such as a passkey, which no app of Life's can draw. */
+const KNOWN_STEPS = new Set<string>([
+  "complete",
+  "cookies",
+  "display_and_wait",
+  "user_input",
+] satisfies LoginStep["type"][]);
+
 /** The bridge's next step; once it is `complete`, the network linked (`afterLinked`), whether or not he is still here. */
 const linkedOf = (
   n: Network,
@@ -331,6 +339,17 @@ const linkedOf = (
 ) =>
   step.then(
     (s) => {
+      if (!KNOWN_STEPS.has(s.type)) {
+        log("run.error", {
+          bridge: n.ref,
+          error: "The bridge asked for a kind of step Life doesn't know",
+          network: n.name,
+          step: "bridge.link.unknown-step",
+        });
+        throw notDone(
+          `${n.label} asked for a step this version of Life can't do yet.`
+        );
+      }
       if (s.type === "complete") {
         afterLinked(n);
       }
@@ -440,7 +459,8 @@ async function heldWait<A>(
       };
     }
     waits.delete(key);
-    // The bridge gives up by itself too, mostly saying only that it timed out.
+    // The bridge gives up by itself too, mostly saying only that it timed out. Whatever it says, the QR code is what he
+    // can do next; its reason is logged (`linkedOf`).
     if (
       "stalled" in settled ||
       ("e" in settled && codeTakenAt?.() !== undefined)
@@ -922,10 +942,7 @@ const resolveRememberedStep = async (
     throw refusalOf(error, n);
   });
   if (submitted.outcome === "step") {
-    if (submitted.step.type === "complete") {
-      afterLinked(n);
-    }
-    return submitted.step;
+    return await linkedOf(n, Promise.resolve(submitted.step));
   }
   if (submitted.outcome === "transient") {
     throw notDone(`${n.label} couldn't be reached right now. Try again.`);

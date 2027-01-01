@@ -39,6 +39,7 @@ describe("developer reporting", (): void => {
       ["bridge.link.disconnected", "link_disconnected"],
       ["bridge.link.pairing-failed", "link_pairing_failed"],
       ["bridge.link.rate-limited", "link_rate_limited"],
+      ["bridge.link.unknown-step", "link_unknown_step"],
       ["bridge.link", "bridge_failed"],
       ["chat-sync.join", "chat_sync_failed"],
       ["watch.translations.chat", "translation_failed"],
