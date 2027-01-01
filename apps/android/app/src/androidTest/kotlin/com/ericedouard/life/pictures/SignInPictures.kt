@@ -32,14 +32,15 @@ class SignInPictures : Pictures() {
         see("Enter the code")
     }
 
-    @Test fun captcha() = picture("sign-in-captcha", "A sign-in card", "The site's CAPTCHA, whole, on the card: its heading, the puzzle, Start over, where his taps go.", Light, Dark, life = {
+    @Test fun captcha() = picture("sign-in-captcha", "A sign-in card", "The site's CAPTCHA, whole, on the card: the puzzle from its first line to its button, and Start over, with no scrolling.", Light, Dark, life = {
         life("""{"outcome":"captchaNeeded","why":"the site shows a CAPTCHA"}""")
     }) {
         open()
         writeInCard("made-up-password")
         tap("Sign in")
-        see("Solve the CAPTCHA to continue")
-        scrollTo("Your taps go to")
+        // Where the page stops by itself: nobody scrolls to the puzzle.
+        seeSpoken("CAPTCHA from")
+        see("Start over")
     }
 
     @Test fun refused() = picture("sign-in-refused", "A sign-in card", "The site refused the password: why, and an empty field.", life = {
