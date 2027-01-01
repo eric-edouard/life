@@ -180,9 +180,9 @@ import os
                 Task {
                     do {
                         try await install(recognizer)
-                        Self.errors.withLock { $0.model = nil }
+                        Self.lastModelError.withLock { $0 = nil }
                     } catch {
-                        Self.errors.withLock { $0.model = Self.code(of: error) }
+                        Self.lastModelError.withLock { $0 = Self.code(of: error) }
                         Self.log.notice("speech model not here yet: \(String(describing: error), privacy: .public)")
                     }
                 }
@@ -194,11 +194,9 @@ import os
         private static let askedAt: OSAllocatedUnfairLock<[AppleSpeechDictation.Recognizer: ContinuousClock.Instant]> =
             .init(initialState: [:])
 
-        /// The last hearing's error, and the last model's that did not come.
-        private static let errors: OSAllocatedUnfairLock<(hearing: String?, model: String?)> = .init(
-            initialState: (nil, nil))
+        private static let lastModelError: OSAllocatedUnfairLock<String?> = .init(initialState: nil)
 
-        internal var lastError: String? { Self.errors.withLock { $0.hearing ?? $0.model } }
+        internal var modelError: String? { Self.lastModelError.withLock { $0 } }
 
         /// An error's family and number alone, never its text: a closed code that may leave in a report.
         internal static func code(of error: any Error) -> String {
@@ -254,15 +252,13 @@ import os
             pcm16kMono: Data, with recognizers: [AppleSpeechDictation.Recognizer]
         ) async throws -> [AppleSpeechDictation.Heard] {
             try Task.checkCancellation()
-            Self.errors.withLock { $0.hearing = nil }
             let modules: [Module] = recognizers.map(Self.module)
             guard
                 let analyzerFormat: AVAudioFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
                     compatibleWith: modules.map(\.raw))
             else {
                 // No sound these recognizers take in common, or at all.
-                Self.errors.withLock { $0.hearing = "life:1" }
-                throw AppleDictationError.transcriptionFailed
+                throw AppleHearingFailure(reason: .transcriptionFailed, code: "life:1")
             }
             let (inputSequence, inputContinuation):
                 (
@@ -275,7 +271,7 @@ import os
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                throw AppleDictationError.transcriptionFailed
+                throw AppleHearingFailure(reason: .transcriptionFailed, code: "life:3")
             }
 
             let analyzer: SpeechAnalyzer = .init(modules: modules.map(\.raw))
@@ -302,8 +298,8 @@ import os
                 for collect in collects { collect.cancel() }
                 await analyzer.cancelAndFinishNow()
                 if Task.isCancelled || error is CancellationError { throw CancellationError() }
-                Self.errors.withLock { $0.hearing = Self.code(of: error) }
-                throw Self.mapError(error, defaultTo: .transcriptionFailed)
+                throw AppleHearingFailure(
+                    reason: Self.mapError(error, defaultTo: .transcriptionFailed), code: Self.code(of: error))
             }
         }
     }

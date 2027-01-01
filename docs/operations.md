@@ -689,7 +689,7 @@ ORDER BY installs DESC, max_attempt DESC
 ## Failed dictations
 
 Under Share error reports, a dictation that brought no words sends `dictation_failure`: `phone` and `computer` (why each
-wrote nothing), `languages` (heard in), `missing` (no speech model yet), `appleError` (why the iPhone's or Mac's own speech failed: an error's family and number, `life:1` it takes no sound, `life:2` it never answered, none when a model was only still on its way), `outcome` (`failed`, then
+wrote nothing), `languages` (heard in), `missing` (no speech model yet), `appleError` (why the iPhone's or Mac's own speech failed: an error's family and number, `life:1` it takes no sound, `life:2` it never answered, `life:3` the recording could not be given to it, none when a model was only still on its way), `outcome` (`failed`, then
 `recovered_by_itself`, `recovered_by_retry` or `retry_failed`), `platform`, `phoneBuild` and the computer's `$app_version`.
 One from a phone out of reach arrives later, when its computer answers again. One whose computer runs a Life too old to know
 the event (before 1.9.1) arrives once that computer is updated, within 7 days: until then, silence proves nothing. No event says a dictation worked.

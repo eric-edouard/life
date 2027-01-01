@@ -14,7 +14,7 @@
         private struct OlderPhone: AppleSpeechDictation.Backend {
             private let live: AppleSpeechLiveBackend = .init()
             var isSpeechTranscriberAvailable: Bool { false }
-            var lastError: String? { live.lastError }
+            var modelError: String? { live.modelError }
 
             func speechTranscriberLocale(equivalentTo _: Locale) async -> Locale? { nil }
             func dictationTranscriberLocale(equivalentTo locale: Locale) async -> Locale? {

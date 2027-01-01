@@ -71,14 +71,14 @@ public actor AppleThenHost {
         internal let hearOnceReady: @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard?
         /// Has every model fetched, and gives the languages still missing one.
         public let prepare: @Sendable () async -> [String]
-        /// Why Apple last failed (`Trace.appleError`).
-        internal let lastError: @Sendable () -> String?
+        /// Why the last fetch of a model failed (`Trace.appleError`).
+        internal let modelError: @Sendable () -> String?
 
         internal init(
             hearOnceReady: @escaping @Sendable (Data, [String], Duration) async throws -> AppleSpeechDictation.Heard? =
                 { _, _, _ in nil },
             prepare: @escaping @Sendable () async -> [String] = { [] },
-            lastError: @escaping @Sendable () -> String? = { nil },
+            modelError: @escaping @Sendable () -> String? = { nil },
             hear: @escaping @Sendable (Data) async throws -> AppleSpeechDictation.Heard
         ) {
             // Apple's calls can hang and ignore a cancellation: whoever stops waiting for one leaves it behind.
@@ -96,7 +96,7 @@ public actor AppleThenHost {
                     return []  // Apple doesn't say, so nothing is claimed missing.
                 }
             }
-            self.lastError = lastError
+            self.modelError = modelError
         }
 
         /// Apple's speech in the languages `locales` names at each hearing.
@@ -107,7 +107,7 @@ public actor AppleThenHost {
                         pcm16kMono: pcm, locales: await locales(), heardIn: heard, within: limit)
                 },
                 prepare: { await speech.prepare(locales: await locales()) },
-                lastError: { speech.lastError },
+                modelError: { speech.modelError },
                 hear: { try await speech.hear(pcm16kMono: $0, locales: await locales()) })
         }
     }
@@ -128,8 +128,8 @@ public actor AppleThenHost {
         public var languages: [String] = []
         /// Those whose speech model wasn't on the phone.
         public var missing: [String] = []
-        /// Why Apple failed, hearing or bringing a model: an error's family and number ("speech:15"), "life:1" when it takes
-        /// no sound, "life:2" when it never answered; nil when a model is only still on its way.
+        /// Why Apple failed, hearing (`AppleHearingFailure`, "life:2" when it never answered) or else bringing a model; nil
+        /// when a model is only still on its way.
         public var appleError: String?
 
         public init() {
@@ -212,8 +212,10 @@ public actor AppleThenHost {
         } catch {
             // Cancelled from outside: nobody waits for these words.
             try Task.checkCancellation()
-            if error is OutOfTime { trace.appleError = "life:2" }
-            let failure: AppleDictationError = error as? AppleDictationError ?? .transcriptionFailed
+            let hearing = error as? AppleHearingFailure
+            trace.appleError = error is OutOfTime ? "life:2" : hearing?.code
+            let failure: AppleDictationError =
+                hearing?.reason ?? error as? AppleDictationError ?? .transcriptionFailed
             trace.phone =
                 switch failure {
                 case .modelUnavailable: .modelMissing
@@ -254,6 +256,7 @@ public actor AppleThenHost {
     private enum Help: Sendable {
         case computer(Result<Dictation.Written, any Error>)
         case phone(Dictation.Written?)
+        case phoneFailed(AppleHearingFailure)
     }
 
     /// The computer's words, or the phone's own once a missing speech model came, whichever is good first; then the
@@ -272,6 +275,7 @@ public actor AppleThenHost {
         let modelWait: Duration = doubtful == nil ? limits.modelWait.wordless : limits.modelWait.doubtful
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
         var hostError: (any Error)?
+        var late: AppleHearingFailure?
         try await withThrowingTaskGroup(of: Help.self) { group in
             if let host {
                 group.addTask {
@@ -288,6 +292,8 @@ public actor AppleThenHost {
                             return .phone(nil)
                         }
                         return .phone(.init(text: late.text, isUnsure: Doubt.of(late, pcm16kMono: pcm) != .sure))
+                    } catch let error as AppleHearingFailure {
+                        return .phoneFailed(error)
                     } catch is AppleDictationError {
                         return .phone(nil)
                     }
@@ -308,12 +314,18 @@ public actor AppleThenHost {
                     kept = written
                     if !written.isUnsure { return }
                 case .phone(nil): break
+                case .phoneFailed(let error): late = error
                 }
             }
         }
         try Task.checkCancellation()
-        if !trace.missing.isEmpty || trace.phone == .failed { trace.appleError = trace.appleError ?? phone.lastError() }
         var failure = failure
+        if let late, doubtful == nil {
+            // Its model came and hearing still failed: nothing is downloading any more.
+            (trace.phone, trace.appleError, failure) = (.failed, late.code, late.reason)
+            trace.missing = await phone.prepare()
+        }
+        if !trace.missing.isEmpty { trace.appleError = trace.appleError ?? phone.modelError() }
         if doubtful?.doubt == .strong, kept?.text == doubtful?.text, !(hostError is NoWords), !trace.missing.isEmpty {
             // Likely the sound-alikes of a language whose model is still on its way: his recording is worth more.
             (kept, failure) = (nil, .modelUnavailable)
