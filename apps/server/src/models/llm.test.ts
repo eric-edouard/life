@@ -796,11 +796,11 @@ test("one-deadline: a slow host list on OpenRouter uses up the call's time, and 
 });
 
 test("one-deadline: Codex's own catalog read uses up the call's time, and no program starts after it", async () => {
-  const slow = await spawnBoth({ ephemeral: true, timeoutMs: 400 }, 0, 200);
+  const slow = await spawnBoth({ ephemeral: true, timeoutMs: 1200 }, 0, 400);
   // Claude has no step before it: nearly all its time; Codex what its catalog left.
-  expect(slow.runs.map((r) => (r.timeout ?? 0) > 300)).toEqual([true, false]);
-  expect(slow.runs[1]?.timeout).toBeLessThanOrEqual(200);
-  const late = await spawnBoth({ ephemeral: true, timeoutMs: 100 }, 0, 200, [
+  expect(slow.runs.map((r) => (r.timeout ?? 0) > 900)).toEqual([true, false]);
+  expect(slow.runs[1]?.timeout).toBeLessThanOrEqual(800);
+  const late = await spawnBoth({ ephemeral: true, timeoutMs: 100 }, 0, 400, [
     { ok: true },
     "timed_out",
   ]);

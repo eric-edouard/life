@@ -131,7 +131,9 @@ const installFixtureTools = async (
 };
 
 const readOutbox = async (dir: string): Promise<string> => {
-  const names = (await readdir(dir).catch((): string[] => [])).sort();
+  const names = (await readdir(dir).catch((): string[] => []))
+    .filter((name) => name.endsWith(".json"))
+    .sort();
   return (
     await Promise.all(names.map((name) => readFile(join(dir, name), "utf8")))
   ).join("\n");
