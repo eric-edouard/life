@@ -16,7 +16,7 @@ import { sparklePublicKey } from "./sparkle-signature";
 
 // Build a release a friend can open: Life.app signed with the owner's Developer ID under the hardened runtime,
 // notarized and stapled; a zip of it (what Sparkle downloads, listed in appcast.xml with its EdDSA signature) and a DMG
-// holding it; both as a GitHub release of the
+// holding it (none with `LIFE_MAC_ONLY=true`); both as a GitHub release of the
 // repository the releases go to (`LIFE_RELEASES_REPO`, owner/name). Usage:
 //   LIFE_RELEASES_REPO=<owner/name> LIFE_VERSION=0.1.0 bun scripts/release/release.ts build
 // Publication is exclusive to the protected release workflow after attestation.
@@ -175,7 +175,9 @@ await timedStep("zip notarize and staple", async () => {
   await run(["ditto", "-c", "-k", "--norsrc", "--keepParent", app, zip]);
 });
 
-await timedStep("dmg create, sign and notarize", async () => {
+// The owner's own Mac takes the zip, and nobody gets this build's DMG: eight minutes of his wait, mostly Apple's.
+const macOnly = process.env.LIFE_MAC_ONLY === "true";
+const makeDmg = async () => {
   const stage = join(out, "dmg");
   await rm(stage, { force: true, recursive: true });
   await mkdir(stage, { recursive: true });
@@ -185,7 +187,10 @@ await timedStep("dmg create, sign and notarize", async () => {
   await createMacDmg(stage, dmg);
   await run(["codesign", "--sign", identity, "--timestamp", dmg]);
   await notarize(dmg, dmg);
-});
+};
+if (!macOnly) {
+  await timedStep("dmg create, sign and notarize", makeDmg);
+}
 
 // The feed: Sparkle's generate_appcast signs the zip with the key read above and lists it, downloaded from this release.
 await timedStep("appcast", async () => {
@@ -217,4 +222,6 @@ if (previousZip !== "") {
     })
   );
 }
-console.log(`built, nothing published: ${zip} ${dmg} ${updates}/appcast.xml`);
+console.log(
+  `built, nothing published: ${zip} ${macOnly ? "(no DMG)" : dmg} ${updates}/appcast.xml`
+);

@@ -1,4 +1,4 @@
-# The owner's own Mac build makes no DMG [DRAFTING]
+# The owner's own Mac build makes no DMG [IMPLEMENTING]
 
 Created: 2027-01-01
 Branch: t3/mac-only-no-dmg
@@ -25,13 +25,17 @@ take the zip. The DMG's check is still the only step that starts the signed app 
    checks (signature, Gatekeeper, ticket, window, packaged onboarding, both launches). Only what concerns the DMG itself is
    left out: its signature, mount, Finder layout and `/Applications` link. Any other file name is refused.
 3. `release.yml`'s check step names the zip for `mac_only`, the DMG for everything else.
-4. `docs/releasing.md` and the public releases page say so.
+4. `docs/releasing.md` says so. The public releases page describes public releases, which keep their DMG.
 
 | Run | `inputs.mac_only` | DMG |
 | --- | --- | --- |
 | Public tag `vX.Y.0` and trial `-rc.*` (push) | empty | built, notarized, checked |
 | Manual dry run of both platforms | `false` | built, notarized, checked |
 | Manual `mac_only` | `true` | none; the app from the zip is checked |
+| `rehearse_recovery` | not read | never packaged, as before |
+
+These rows are the fresh builds. A tag that reuses its trial build takes that build's checked DMG, and one that changes
+nothing on the Mac carries the last release's.
 
 ## What stays
 
@@ -40,9 +44,10 @@ without one. What is lost: a fault in the DMG step alone now shows at the next `
 
 ## Checks
 
-- `check-mac-dmg.test.ts`: a zip reaches the app checks and its broken app is refused; a file that is neither is refused.
+- `check-mac-dmg.test.ts`: a zip is unpacked and its app reaches the shared checks, where a broken one is refused; a file that
+  is neither is refused. One function checks the app of both kinds, so neither can lose a check alone.
 - A workflow test: `LIFE_MAC_ONLY` and the checked file both follow `inputs.mac_only`, and the DMG stays in the tag's upload.
-- After promotion, the next "Sign production for the Mac" run: no DMG step, the onboarding and both launches still logged,
+- After promotion, the next "Sign production for the Mac" run: no DMG step, the onboarding and launches still logged (the window opens on `macos-26` only, as today),
   the version offered, and the `release` job near 18 minutes instead of 26.
 
 ## Recovery
