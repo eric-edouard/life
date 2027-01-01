@@ -27,6 +27,7 @@ const Said = z.object({
         z.object({
           gives: z.string(),
           name: z.string(),
+          allowAt: z.string().optional(),
           openStep: z.string().optional(),
           status: z.string(),
         })
@@ -194,11 +195,16 @@ describe("computer_now", () => {
             Promise.resolve({ statuses: { ...ALL_ON.statuses, automation } }),
         })
       ).permissionsOff;
-    const [refused] = await automationAs("refused");
-    expect(refused).toMatchObject({ status: "refused" });
-    expect(refused).not.toHaveProperty("openStep");
-    expect(await automationAs("missing")).toMatchObject([
-      { status: "unknown" },
+    const entry = {
+      allowAt: "System Settings, Privacy & Security, Automation",
+      gives: "React, reply, edit and unsend in Messages",
+      name: "Automation of Messages",
+    };
+    expect(await automationAs("refused")).toStrictEqual([
+      { ...entry, status: "refused" },
+    ]);
+    expect(await automationAs("missing")).toStrictEqual([
+      { ...entry, status: "unknown" },
     ]);
   });
 
