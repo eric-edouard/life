@@ -518,7 +518,7 @@ describe("phone bridge reconnect: a code WhatsApp took and never linked", () => 
     type: "display_and_wait" as const,
   };
   const STALLED =
-    "Not done: WhatsApp took the code but didn't finish linking. Use the QR code instead";
+    "Not done: WhatsApp took the code but didn't finish linking. Scan the QR code in Life on your computer instead, with WhatsApp on your phone.";
   const look = { ...LINKING };
   /** Starts the wait over an old attempt's log, which says nothing of this one, then has `lines` written. */
   const waitThen = async (lines: string): Promise<void> => {

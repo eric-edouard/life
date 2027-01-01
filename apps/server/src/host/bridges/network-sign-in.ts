@@ -270,7 +270,7 @@ const codeStalled = (n: Network) => {
     step: "bridge.linking-code",
   });
   return notDone(
-    `${n.label} took the code but didn't finish linking. Use the QR code instead: show it in Life on your computer, then scan it with ${n.label} on your phone.`
+    `${n.label} took the code but didn't finish linking. Scan the QR code in Life on your computer instead, with ${n.label} on your phone.`
   );
 };
 
