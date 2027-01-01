@@ -49,7 +49,8 @@ struct PendantScreen<Facts: View, Action: View, Details: View, Rows: View>: View
                         .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pendant.status")
                     ZStack(alignment: .top) {
                         VStack(spacing: Metrics.Spacing.xs) {
-                            ForEach(0..<3, id: \.self) { _ in Text(verbatim: " ").font(.line) }
+                            ForEach(0..<2, id: \.self) { _ in Text(verbatim: " ").font(.line) }
+                            Text(verbatim: " ").font(.bodyStrong)
                         }
                         .hidden()
                         VStack(spacing: Metrics.Spacing.xs) {
@@ -60,7 +61,14 @@ struct PendantScreen<Facts: View, Action: View, Details: View, Rows: View>: View
                             facts
                         }
                     }
-                    if hasAction { action.frame(maxWidth: .infinity, minHeight: Metrics.Settings.row) }
+                    if hasAction {
+                        // The clear view keeps the room when there is no action: a frame around nothing is nothing.
+                        ZStack {
+                            Color.clear.frame(height: Metrics.Settings.row)
+                            action
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 details
