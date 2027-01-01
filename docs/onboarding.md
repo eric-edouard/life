@@ -1,6 +1,6 @@
 # Life onboarding master grid
 
-Reference for changes to setup. Revision 4, 29 December 2026. Computer and phone handoff. Git keeps earlier grids.
+Reference for changes to setup. Revision 5, 1 January 2027. First run with AI deferred and notifications declined. Git keeps earlier grids.
 
 | Fresh install | What the owner sees before leaving the computer |
 | --- | --- |
@@ -55,15 +55,15 @@ The Mac column covers the host except where marked client. Settings remain avail
 | H6a Mac client | Separate | Local connection, or the app link copied on the main computer | No equivalent client | — | — | Added #6206 | Catalyst uses a distinct grant. It does not start P1–P12. |
 | H7 Pair later | Branch | Overview | Closing screen | — | — | #6345 / #6365 | AI, apps, backup and pairing. No automatic phone sequence. |
 | P0 Intro | Phone | Host reports setup facts and integrations | Host reports setup facts and integrations | Begin or resume this computer | Begin or resume this computer | Day #5180 / #5528 | Skip completed, skipped and unreadable questions. Revisit newly open ones. |
-| P5 Sleep data (health) | Phone | — | — | Apple Health if available | Health Connect if available | Former access list | Not now before the system prompt. Permission request is distinct from receiving samples. |
-| P6 Alerts (notifications) | Phone | — | — | Notifications, possible Focus request | Notification access | Former access list | Not now before the system prompt. Revisit system settings after denial. |
+| P5 Sleep data (health) | Phone | — | — | Apple Health if available | Health Connect if available | Former access list | Not now before the system prompt. Asking does not prove access to samples. If AI is deferred, explain what a future provider could read. |
+| P6 Alerts (notifications) | Phone | — | — | Notifications, possible Focus request | Notification access | Former access list | Not now before the system prompt. After denial, **Go on** leaves alerts off. **Change my mind** offers another request if Android allows it, otherwise system settings. |
 | P8 Places (place, location) | Phone | — | — | Precise and background access | Fine and background access | Former access list | Not now before the system prompt. Partial access can require OS settings. |
 | P9 Pendant (pendant) | Phone | Receives recordings | Receives recordings | Choose device, Bluetooth, pair | Nearby devices, pair | Former access list | No pendant hides dependent questions. Later keeps the choice open. Check other devices first. |
 | P10 Speech (langs, transcription, voice, owner_voice) | Phone | Choose languages and local or cloud speech as available | Check build capability | With pendant, resolve speech then teach voice | With pendant, resolve speech then teach voice | Former langs #4470 | Cloud speech sends audio and may cost money. Without a pendant use speech settings or first voice use. |
 | P10a Recording privacy (recording_privacy) | Phone | Saves shared choice | Saves shared choice | Separate local pendant page | Separate local pendant page | Added #6358 | After voice. Leave for later and revisit from the finale or Settings. |
 | P12 Finale | Phone | Supplies current status | Supplies current status | Review or open Life | Review or open Life | Replaced All set #5180 | Both phones show computer status without asking again. Only phone choices reopen. Open Life works without a host reply. |
-| P12a Resume from Settings | Optional | — | — | Set up your phone | Set up your phone | After the handoff | Revisit remaining phone choices without restarting computer setup. |
-| P13 First conversation (plate, interview) | Moved | — | — | Thread asks what matters | Thread asks what matters | Thread instead of day page | Neither phone asks this as a separate day page. No assumption that AI can answer. |
+| P12a Resume from Settings | Optional | — | — | Set up your phone | Set up your phone | After the handoff | The phone count covers remaining phone choices. The overall count also covers computer setup. Reopening phone setup asks only phone questions. |
+| P13 First conversation (plate, interview) | Moved | — | — | Thread asks what matters | Thread asks what matters | Thread instead of day page | Wait for settings. With AI deferred, the empty thread offers **Set up AI**. Only invite a first conversation with a model available and memory configured. |
 | P4 Answers (answers, agents) | Settings | Agent accounts | Agent accounts | Eligible sign-in | Eligible sign-in | Agent accounts #3797 | Separate consent for agent accounts. No guided Answers page. |
 | L1 Connect apps without a phone | Later | Apps, backup | Apps, backup | Computer setup | Computer setup | Sources → messaging → history when applicable. Backup is separate. | After Pair later, show one useful next action based on what is missing. |
 | L2 Local data | Later | Local Apple stores | Satellite Photos only for Apple libraries | Data sources | Data sources | Mac Messages, Mail, Notes, calls, Screen Time and local Photos need disk access. Contacts and Reminders have their own conditions. Windows lacks the local Apple stores. | Explain unavailable sources at selection. Never repeat a blanket grant. |
