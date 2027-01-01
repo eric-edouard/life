@@ -93,7 +93,7 @@ describe("composer fast Parakeet", (): void => {
     ["el", "Καλημέρα", "Καλημέρα"],
     ["nl", "Goedemorgen", "Goedemorgen"],
     ["hi", "subh", ""],
-  ])(
+  ] as const)(
     "keeps %s words only when Parakeet writes that language",
     async (language, said, text) => {
       await withServers(async (env, mai, speech): Promise<void> => {
