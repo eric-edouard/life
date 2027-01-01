@@ -6,6 +6,7 @@ import SwiftUI
 /// the site draws it, and where he pressed until the next picture answers. Life neither reads nor keeps it.
 struct CaptchaPicture: View {
     let captcha: SiteSignIn.Captcha?
+    let image: UIImage?
     let presses: [SiteSignIn.CaptchaPress]
     let isChecking: Bool
     /// At `x`, `y` of the picture's own points.
@@ -17,7 +18,6 @@ struct CaptchaPicture: View {
 
     var body: some View {
         let size = captcha.map { CGSize(width: $0.width, height: $0.height) } ?? Self.firstSize
-        let image = captcha.flatMap { UIImage(data: $0.picture) }
         let isWaiting = image == nil || isChecking
         Color.clear
             .aspectRatio(size.width / max(size.height, 1), contentMode: .fit)

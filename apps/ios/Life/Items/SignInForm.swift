@@ -60,6 +60,8 @@ struct SignInForm: View {
     @State private var paired: PairedLife?
     /// The look at the CAPTCHA on its way: one at a time, finished though he leaves the card.
     @State private var look: Task<Void, Never>?
+    /// The CAPTCHA's picture, decoded once as its look lands.
+    @State private var captchaImage: UIImage?
     /// A look his computer takes longer over: the site is checking what he did.
     @State private var isChecking = false
     @FocusState private var focus: SiteSignIn.FlowStep?
@@ -72,6 +74,7 @@ struct SignInForm: View {
     private static let checksAfter: Duration = .seconds(2)
     private static let waitsForPress: Duration = .milliseconds(100)
     private static let waitsPerLook = 10
+    private static let pictureMaxPixels = 2048
 
     /// A step has faded in (`Motion.fade`, 0.3 s).
     private static let settlesAfter: Duration = .milliseconds(350)
@@ -114,6 +117,7 @@ struct SignInForm: View {
                 signIn(with: initialMatch)
             }
         }
+        .onChange(of: flow.step) { captchaImage = nil }
         .task(id: flow.step) { await focusOnceSettled() }
         .task(id: Following(step: flow.step, isInFront: scenePhase == .active)) {
             if scenePhase == .active { await followCaptcha() }
@@ -210,7 +214,7 @@ struct SignInForm: View {
 
     @ViewBuilder private var captchaStep: some View {
         Text("Solve the CAPTCHA to continue").font(.bodyStrong).foregroundStyle(Palette.fg)
-        CaptchaPicture(captcha: flow.captcha, presses: flow.presses, isChecking: isChecking) {
+        CaptchaPicture(captcha: flow.captcha, image: captchaImage, presses: flow.presses, isChecking: isChecking) {
             flow.press(x: $0, y: $1)
         }
         .accessibilityLabel("CAPTCHA from \(site)")
@@ -228,7 +232,7 @@ struct SignInForm: View {
     }
 
     private var caption: String {
-        if flow.step == .captcha { return "Your taps go to \(site), open in Life's browser on your computer." }
+        if flow.step == .captcha { return "Your taps go to \(site), open in Life’s browser on your computer." }
         let base =
             need.interactive == true
             ? "Your password goes only to \(site), through your computer. Signing in lets Life act on \(site) for this task. Life keeps your password only if you tap Save, on this \(DestinationCopy.phone)."
@@ -335,6 +339,12 @@ struct SignInForm: View {
             let answer = try await life.solveSignInCaptcha(
                 SiteSignIn.CaptchaLook(
                     ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion, press: press), for: paired)
+            let picture = answer.captcha?.picture
+            let image =
+                if let picture { await ImageDecoding.image(picture, maxPixels: Self.pictureMaxPixels) } else {
+                    captchaImage
+                }
+            captchaImage = image
             flow.finishLook(answer: answer, after: press)
         } catch {
             flow.failLook(MCPError.of(error), after: press)
