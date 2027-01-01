@@ -99,7 +99,7 @@ import XCTest
         letSlowAnswersLand()
         appears(text("You answered Ben"), "the same row says he answered")
         appears(text(Self.own), "his message, where the draft was")
-        XCTAssertFalse(saying(Self.draft).exists)
+        XCTAssertFalse(saying(Self.draft).exists, "the draft, gone for VoiceOver too")
         Thread.sleep(forTimeInterval: 1)
         shot("5 its card, sent")
     }

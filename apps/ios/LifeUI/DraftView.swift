@@ -339,7 +339,10 @@ public struct DraftView: View {
                     OutgoingDraftStack(note: shownNote) {
                         outgoingChatBubbles
                     }
-                    .opacity(own == nil ? 1 : 0).accessibilityHidden(own != nil).allowsHitTesting(own == nil)
+                    .opacity(own == nil ? 1 : 0).allowsHitTesting(own == nil)
+                    // Each bubble is an element of its own, which hiding what is around it leaves to VoiceOver.
+                    .accessibilityElement(children: own == nil ? .contain : .ignore)
+                    .accessibilityHidden(own != nil)
                     if let own { ownBubbles(own).transition(.opacity) }
                 }
                 .motion(Motion.standard, value: own)
