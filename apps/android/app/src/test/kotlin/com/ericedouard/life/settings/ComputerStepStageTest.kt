@@ -62,5 +62,17 @@ class ComputerStepStageTest {
         val unknown = ComputerStepStage.of("google", null, isOutOfReach = false)
         assertEquals(FinishStage.State.Unknown, unknown.state)
         assertNull(unknown.button(false))
+
+        // Deferred AI ("Not set up") falls back to "your AI" instead of "Sign in to Not set up again".
+        val deferredView = view("ai", MacStep.Status.Broken).copy(
+            aiOverview = AiOverview(
+                memory = AiOverview.Memory("Not set up"),
+                askLife = AiOverview.User("Off"),
+                agents = AiOverview.User("Off"),
+            ),
+        )
+        assertNull(deferredView.aiOverview?.memory?.configuredProvider)
+        val deferredRepair = ComputerStepStage.of("ai", deferredView, isRepair = true, isOutOfReach = false)
+        assertEquals("Sign in to your AI again", deferredRepair.title)
     }
 }

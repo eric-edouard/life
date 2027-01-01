@@ -152,7 +152,13 @@ data class MainSessionPillPresentation(
 
             val rawModel = status?.model?.trim()?.ifEmpty { null }
             val fallbackModel = overview?.effective
-                ?.takeIf { it.isNotEmpty() && it != "Off" }
+                ?.takeIf {
+                    overview.hasNoAccount != true &&
+                        it.isNotEmpty() &&
+                        it != "Off" &&
+                        it != "No account" &&
+                        it != "Not set"
+                }
                 ?.let { eff ->
                     val parts = eff.split(" · ")
                     if (parts.size > 1) parts[1] else eff
@@ -200,6 +206,45 @@ data class MainSessionPillPresentation(
                 pendingSwitchText = pendingSwitchText,
                 hasKnownModel = chosenModel != null,
             )
+        }
+
+        /**
+         * Whether Life can answer and remember a first conversation (setup interview) right now:
+         * requires an available model (not "Model unavailable"), agents not pending/broken, and Memory AI not deferred.
+         */
+        fun canStartFirstConversation(
+            status: MainSessionStatus?,
+            settings: SettingsView?,
+            isOutOfReach: Boolean = false,
+        ): Boolean {
+            if (isOutOfReach) return false
+            val presentation = of(
+                status = status,
+                settings = settings,
+                isCompacting = false,
+                isWorking = false,
+                isOutOfReach = false,
+            )
+            if (!presentation.hasKnownModel) return false
+            val agentsState = settings?.setupStep("agents")?.state
+            if (agentsState != null &&
+                agentsState != com.ericedouard.life.settings.ListedSetupStep.State.Done &&
+                agentsState != com.ericedouard.life.settings.ListedSetupStep.State.Working
+            ) {
+                return false
+            }
+            val aiState = settings?.setupStep("ai")?.state
+            if (aiState != null &&
+                aiState != com.ericedouard.life.settings.ListedSetupStep.State.Done &&
+                aiState != com.ericedouard.life.settings.ListedSetupStep.State.Working
+            ) {
+                return false
+            }
+            val overview = settings?.aiOverview
+            if (overview != null && (overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == null)) {
+                return false
+            }
+            return true
         }
 
         /** Formats token counts concisely (`850`, `4.2k`, `48k`, `1.2M`). */

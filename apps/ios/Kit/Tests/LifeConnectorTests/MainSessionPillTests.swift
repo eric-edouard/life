@@ -258,4 +258,58 @@ struct MainSessionPillTests {
         #expect(suffixedPicker.efforts.count == 2)
         #expect(suffixedPicker.currentEffortFraction == 0.5)
     }
+
+    @Test func firstConversationRequiresAvailableModelAndConfiguredMemoryAI() throws {
+        let base = Date(timeIntervalSince1970: 1_760_000_000)
+
+        // Deferred AI ("Set up later"): agentService off (no "agents" step), askLife Off, memory "Not set up".
+        let deferred = try SettingsView.parsed(
+            """
+            {"sections":[],"settings":[],"setupSteps":[
+              {"id":"ai","label":"AI","gain":"Life remembers","state":"needed","isSkippable":true}
+            ],"aiOverview":{
+              "at":"2026-12-21T22:30:00Z",
+              "memory":{"provider":"Not set up","status":"Choose an AI account"},
+              "askLife":{"effective":"Off","configured":"Agents are turned off","source":"unset"},
+              "agents":{"effective":"Off","configured":"Agents are turned off"}
+            }}
+            """)
+        let deferredPill = MainSessionPillPresentation(
+            status: nil, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
+        #expect(!deferredPill.hasKnownModel)
+        #expect(deferredPill.modelTitle == "Model unavailable")
+        #expect(!MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: deferred))
+
+        // No account fallback must not masquerade as a model name.
+        let noAccount = try SettingsView.parsed(
+            """
+            {"sections":[],"settings":[],"aiOverview":{
+              "at":"2026-12-21T22:30:00Z",
+              "memory":{"provider":"Claude"},
+              "askLife":{"effective":"No account","configured":"None","source":"unset","hasNoAccount":true},
+              "agents":{"effective":"No account","configured":"None","hasNoAccount":true}
+            }}
+            """)
+        let noAccountPill = MainSessionPillPresentation(
+            status: nil, settings: noAccount, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
+        #expect(!noAccountPill.hasKnownModel)
+        #expect(!MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: noAccount))
+
+        // Ready model + done agents + configured Memory AI allows the setup interview.
+        let ready = try SettingsView.parsed(
+            """
+            {"sections":[],"settings":[],"setupSteps":[
+              {"id":"ai","label":"AI","gain":"Life remembers","state":"done","isSkippable":true},
+              {"id":"agents","label":"Agents","gain":"Agents work","state":"done","isSkippable":true}
+            ],"aiOverview":{
+              "at":"2026-12-21T22:30:00Z",
+              "memory":{"provider":"Claude"},
+              "askLife":{"effective":"Claude · Claude Sonnet 5.6","configured":"Chosen","source":"custom"},
+              "agents":{"effective":"Claude · Claude Opus 5.6","configured":"Chosen"}
+            }}
+            """)
+        #expect(MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: ready))
+        #expect(
+            !MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: ready, isOutOfReach: true))
+    }
 }

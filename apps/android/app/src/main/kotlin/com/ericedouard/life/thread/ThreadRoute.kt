@@ -275,8 +275,11 @@ fun ThreadRoute(app: App) {
 }
 
 private fun App.showsFirstConversation(): Boolean =
-    store.settingsModel.view?.setupStep("agents")?.state == com.ericedouard.life.settings.ListedSetupStep.State.Done &&
-        setup.isInterviewing(thread)
+    MainSessionPillPresentation.canStartFirstConversation(
+        status = thread.page?.mainSession,
+        settings = store.settingsModel.view,
+        isOutOfReach = thread.outOfReachSince != null,
+    ) && setup.isInterviewing(thread)
 
 @Composable
 internal fun SetupLineNotice(app: App) {

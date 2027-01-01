@@ -298,6 +298,16 @@ private func setup(
     #expect(progress("Life works at night").nextWords == "Next: Life works at night.")
     #expect(progress("x", "It isn’t trusted yet.").nextWords == "Unlock: It isn’t trusted yet.")
     #expect(progress("x").words == "1 step left")
+    #expect(progress("x").overallWords == "1 step left overall")
+    let two = SetupProgress(
+        done: 0,
+        left: [
+            ListedSetupStep(id: "x", label: "Unlock", gain: "a", macStep: "x"),
+            ListedSetupStep(id: "y", label: "Backup", gain: "b", macStep: "y"),
+        ])
+    #expect(two.overallWords == "2 steps left overall")
+    #expect(SetupProgress.phoneWords(left: 1) == "1 step left on this iPhone")
+    #expect(SetupProgress.phoneWords(left: 2) == "2 steps left on this iPhone")
 }
 
 /// One of each: a new alert doesn't compile here until it has a place in this walk.

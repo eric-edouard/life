@@ -96,6 +96,10 @@ import com.ericedouard.life.cards.rowLongPressLaterEffect
 import com.ericedouard.life.spokenask.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
+import com.ericedouard.life.settings.SettingsArea
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
@@ -897,8 +901,22 @@ private fun NothingYet(app: App, padding: PaddingValues, isLoadingEntry: Boolean
                 QuietNote("Reading what Life sent…")
             }
             app.thread.page != null -> {
+                val settingsView = app.store.settingsModel.view
+                val mainSession = app.thread.page?.mainSession
+                val canStart = MainSessionPillPresentation.canStartFirstConversation(
+                    status = mainSession,
+                    settings = settingsView,
+                    isOutOfReach = app.thread.outOfReachSince != null,
+                )
                 Icon(painterResource(R.drawable.ic_mark), contentDescription = null, Modifier.size(48.dp), tint = Brand.current.muted)
-                QuietNote("Ask Life anything")
+                if (!canStart && (settingsView != null || mainSession != null)) {
+                    QuietNote("Set up AI in Settings to ask Life questions.")
+                    Pill("Set up AI", primary = false) {
+                        app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+                    }
+                } else {
+                    QuietNote("Ask Life anything")
+                }
             }
             problem != null -> {
                 QuietNote(problem)

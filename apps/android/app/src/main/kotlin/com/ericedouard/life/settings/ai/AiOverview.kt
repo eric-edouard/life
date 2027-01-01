@@ -35,10 +35,20 @@ import com.ericedouard.life.settings.wordsOf
     @Serializable data class Memory(val provider: String, val engine: String? = null, val status: String? = null, val usage: Usage? = null) {
         /** The memory's own login's reading, never one of `accounts`. */
         @Serializable data class Usage(val usedPercent: Double, val resetsAt: WireInstant? = null)
+
+        /** The provider's display name when Memory AI is set up; null when deferred ("Not set up") or blank. */
+        val configuredProvider: String?
+            get() = provider.trim().takeIf { it.isNotEmpty() && !it.equals("Not set up", ignoreCase = true) }
     }
 
     /** Ask Life or the agents: `instanceId` is the row of `accounts` it runs on, `effective` its name and model. */
-    @Serializable data class User(val effective: String, val instanceId: String? = null, val status: String? = null, val switch: Switch? = null) {
+    @Serializable data class User(
+        val effective: String,
+        val instanceId: String? = null,
+        val status: String? = null,
+        val switch: Switch? = null,
+        val hasNoAccount: Boolean? = null,
+    ) {
         /** A move to another account, under way or failed. */
         @Serializable data class Switch(val status: String? = null, val target: String, val reason: String)
 

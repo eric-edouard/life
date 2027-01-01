@@ -64,7 +64,10 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
 
         let rawModel = status?.model?.trimmingCharacters(in: .whitespacesAndNewlines)
         let fallbackModel: String? = {
-            guard let effective = overview?.effective, !effective.isEmpty, effective != "Off" else { return nil }
+            guard overview?.hasNoAccount != true,
+                let effective = overview?.effective, !effective.isEmpty,
+                effective != "Off", effective != "No account", effective != "Not set"
+            else { return nil }
             let pieces = effective.components(separatedBy: " · ")
             return pieces.count > 1 ? pieces[1] : effective
         }()
@@ -111,6 +114,34 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
         } else {
             self.pendingSwitchText = nil
         }
+    }
+
+    /// Whether Life can answer and remember a first conversation (setup interview) right now:
+    /// requires an available model (not "Model unavailable"), agents not pending/broken, and Memory AI not deferred.
+    public static func canStartFirstConversation(
+        status: MainSessionStatus?,
+        settings: SettingsView?,
+        isOutOfReach: Bool = false
+    ) -> Bool {
+        guard !isOutOfReach else { return false }
+        let presentation = MainSessionPillPresentation(
+            status: status, settings: settings, isCompacting: false, isWorking: false,
+            isOutOfReach: false, now: .now)
+        guard presentation.hasKnownModel else { return false }
+        if let agentsState = settings?.setupSteps?.first(where: { $0.id == "agents" })?.state,
+            agentsState != .done && agentsState != .working
+        {
+            return false
+        }
+        if let aiState = settings?.setupSteps?.first(where: { $0.id == "ai" })?.state,
+            aiState != .done && aiState != .working
+        {
+            return false
+        }
+        if let overview = settings?.aiOverview {
+            if overview.askLife.hasNoAccount == true || overview.memory.configuredProvider == nil { return false }
+        }
+        return true
     }
 
     /// Formats a token count concisely (`850`, `48k`, `1.2M`).

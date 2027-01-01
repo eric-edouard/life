@@ -129,7 +129,7 @@ struct SettingsHome: View {
     @ViewBuilder private var phoneSetupRow: some View {
         if PhoneServices.needsPhoneSetup, let onboarding, case let left = onboarding.walk.phoneLeft.count, left > 0 {
             SettingsRowButton(
-                title: "Set up your phone", detail: left == 1 ? "1 thing left" : "\(left) things left",
+                title: "Set up your phone", detail: SetupProgress.phoneWords(left: left),
                 id: "settings.phoneSetup"
             ) {
                 door.closeAll(in: door.selectedTab)

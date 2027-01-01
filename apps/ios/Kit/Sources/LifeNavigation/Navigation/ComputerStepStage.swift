@@ -92,7 +92,7 @@ public struct ComputerStepStage: Hashable, Sendable {
         self.state = state
         let again =
             isRepair || step?.status == .broken
-            ? ComputerStepWords.again(step, ai: view?.aiOverview?.memory.provider) : nil
+            ? ComputerStepWords.again(step, ai: view?.aiOverview?.memory.configuredProvider) : nil
         let name = again?.title ?? step?.label ?? "This step"
         title =
             switch state {

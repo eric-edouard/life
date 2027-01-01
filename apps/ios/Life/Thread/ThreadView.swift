@@ -489,7 +489,7 @@ struct ThreadView: View, Equatable {
             }
         } else if asksInterview(isThreadEmpty: true) {
             interview
-        } else if !isFirstConversationAvailable {
+        } else if !isFirstConversationAvailable, settings.value != nil || thread.mainSession != nil {
             VStack(spacing: Metrics.Spacing.m) {
                 Glyph(.life, size: Metrics.tapTarget).foregroundStyle(Palette.muted)
                 Text("Set up AI in Settings to ask Life questions.")
@@ -512,8 +512,8 @@ struct ThreadView: View, Equatable {
     }
 
     private var isFirstConversationAvailable: Bool {
-        guard let state = settings.value?.setupStep(at: "agents")?.state else { return true }
-        return state == .done || state == .working
+        MainSessionPillPresentation.canStartFirstConversation(
+            status: thread.mainSession, settings: settings.value, isOutOfReach: life.isOutOfReach)
     }
 
     private func asksInterview(isThreadEmpty: Bool) -> Bool {

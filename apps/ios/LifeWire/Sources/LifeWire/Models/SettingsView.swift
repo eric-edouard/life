@@ -461,6 +461,13 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
         public let status: String?
         public let isPausedReserve: Bool?
         public let usage: Usage?
+
+        /// The provider's display name when Memory AI is set up; nil when deferred ("Not set up") or blank.
+        public var configuredProvider: String? {
+            let trimmed = provider.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty, trimmed.caseInsensitiveCompare("Not set up") != .orderedSame else { return nil }
+            return trimmed
+        }
     }
 
     public struct SwitchState: Decodable, Sendable, Equatable {

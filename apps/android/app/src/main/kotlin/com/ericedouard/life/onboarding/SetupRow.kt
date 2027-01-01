@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.settings.SetupProgress
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -35,7 +36,7 @@ fun SetupRow(setup: Setup) {
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         BasicText("Set up your phone", style = heading(brand.ink))
-        BasicText(if (left == 1) "1 thing left" else "$left things left", style = small(brand.muted))
+        BasicText(SetupProgress.phoneWords(left), style = small(brand.muted))
     }
 }
 
