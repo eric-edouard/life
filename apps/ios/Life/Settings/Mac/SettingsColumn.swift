@@ -273,7 +273,7 @@ struct SettingsColumn: View {
                 onOpenPath(.updates)
             }
         } else if let setup = needs.setup {
-            let label = "Finish setup, \(setup.overallWords)"
+            let label = "Finish setup, \(setup.checklistWords)"
             footButton(title: label, isFlagged: false, id: "settings.column.setup") {
                 onOpenPath(.computerSetup)
             }

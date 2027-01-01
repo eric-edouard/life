@@ -58,11 +58,11 @@ struct SettingsSetupCard: View {
                 }
                 .buttonStyle(SpringPressStyle(pressedScale: 0.96))
                 .pageZoomSource(ringSource)
-                .accessibilityLabel("\(setup.overallWords). See all steps")
+                .accessibilityLabel("\(setup.checklistWords). See all steps")
                 VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                     Text("Finish your setup").font(.rowTitle).foregroundStyle(Palette.fg)
                         .accessibilityAddTraits(.isHeader)
-                    let line = [setup.overallWords + ".", setup.nextWords].compactMap(\.self).joined(separator: " ")
+                    let line = [setup.checklistWords + ".", setup.nextWords].compactMap(\.self).joined(separator: " ")
                     Text(line).font(.body15).foregroundStyle(Palette.muted)
                 }
                 .fixedSize(horizontal: false, vertical: true)
@@ -80,7 +80,7 @@ struct SettingsSetupCard: View {
             .pageZoomSource(continueSource)
             .accessibilityIdentifier(AID.settingsSetupContinue)
         }
-        .settingsCard("Finish your setup, \(setup.overallWords)", id: AID.settingsSetup)
+        .settingsCard("Finish your setup, \(setup.checklistWords)", id: AID.settingsSetup)
     }
 }
 
@@ -175,7 +175,7 @@ struct SettingsRestRow: View {
     }
 
     private func detail(_ count: Int) -> String {
-        guard count > 1 else { return alerts.isEmpty ? setup?.overallWords ?? "" : "Waiting too" }
+        guard count > 1 else { return alerts.isEmpty ? setup?.checklistWords ?? "" : "Waiting too" }
         return (alerts.enumerated().map { $0 == 0 ? $1.name : $1.nameInside } + (setup == nil ? [] : ["setup"]))
             .joined(separator: ", ")
     }
@@ -209,7 +209,7 @@ struct SettingsWaitingSheet: View {
             if let setup = needs.setup, let landing = setup.next?.landing {
                 row(
                     "Finish your setup",
-                    [setup.overallWords + ".", setup.nextWords].compactMap(\.self).joined(separator: " "),
+                    [setup.checklistWords + ".", setup.nextWords].compactMap(\.self).joined(separator: " "),
                     id: SettingsReminders.setup
                 ) {
                     SetupRing(setup: setup, size: Metrics.Settings.waitingIcon)

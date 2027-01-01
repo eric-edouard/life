@@ -237,8 +237,8 @@ data class SetupProgress(val done: Int, val left: List<ListedSetupStep>) {
 
     val words get() = if (left.size == 1) "1 step left" else "${left.size} steps left"
 
-    /** Scoped overall count, distinct from this phone's own setup row. */
-    val overallWords get() = "$words overall"
+    /** Setup checklist count, distinct from this phone's own setup row. */
+    val checklistWords get() = "$words on this list"
 
     /** "Next: your memory survives." */
     val nextWords: String?
@@ -252,7 +252,7 @@ data class SetupProgress(val done: Int, val left: List<ListedSetupStep>) {
         }
 
     companion object {
-        /** Scoped phone-only setup count, distinct from overall Life setup. */
+        /** Scoped phone-only setup count, distinct from the setup checklist. */
         fun phoneWords(left: Int): String = if (left == 1) "1 step left on this phone" else "$left steps left on this phone"
 
         /** Null until the computer has said its list. What is unknown, skipped or Life's own work counts nowhere, nor does a

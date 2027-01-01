@@ -252,10 +252,10 @@ class SettingsAlertTest {
         assertEquals("Next: your memory survives.", words("Your memory survives"))
         assertEquals("Next: Life works at night.", words("Life works at night"))
         assertEquals("Unlock: It isn’t trusted yet.", words("x", "It isn’t trusted yet."))
-        assertEquals("1 step left overall", SetupProgress(0, listOf(ListedSetupStep("x", "Unlock", "a", macStep = "x"))).overallWords)
+        assertEquals("1 step left on this list", SetupProgress(0, listOf(ListedSetupStep("x", "Unlock", "a", macStep = "x"))).checklistWords)
         assertEquals(
-            "2 steps left overall",
-            SetupProgress(0, listOf(ListedSetupStep("x", "Unlock", "a", macStep = "x"), ListedSetupStep("y", "Backup", "b", macStep = "y"))).overallWords,
+            "2 steps left on this list",
+            SetupProgress(0, listOf(ListedSetupStep("x", "Unlock", "a", macStep = "x"), ListedSetupStep("y", "Backup", "b", macStep = "y"))).checklistWords,
         )
         assertEquals("1 step left on this phone", SetupProgress.phoneWords(1))
         assertEquals("2 steps left on this phone", SetupProgress.phoneWords(2))
