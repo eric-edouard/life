@@ -1,7 +1,5 @@
 package com.ericedouard.life.messaging
 
-import com.ericedouard.life.connector.OutOfReachReason
-
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
@@ -12,6 +10,7 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -54,8 +53,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -71,8 +70,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import com.ericedouard.life.ui.keepsRoomOnly
-import kotlinx.coroutines.launch
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -81,19 +78,22 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face
 import com.ericedouard.life.ui.Motion
-import com.ericedouard.life.ui.body
-import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.PluginAnnotationSheet
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.hueOf
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.PlaybackStore
+import kotlinx.coroutines.launch
 
 private val SENDER_FACE = 28.dp
 
@@ -116,6 +116,8 @@ internal fun MessageView(
     formatting: List<String> = emptyList(),
     /** Not sent yet: the same bubble, dashed, so nothing moves as it goes. */
     isDrafted: Boolean = false,
+    /** How far it went is no longer said, and keeps its line (`ChatSends.keepsCaption`). */
+    isStatusOutOfSight: Boolean = false,
 ) {
     val message = row.message
     message.call?.let { call ->
@@ -272,7 +274,7 @@ internal fun MessageView(
             val statusWord = if (message.fromMe && message.deleted == null) deliveryCaption(delivery) else null
             val showEdited = message.edited != null && message.deleted == null
             if (statusWord != null || showEdited) {
-                MessageCaption(statusWord, showEdited, openVersions, isMine = message.fromMe)
+                MessageCaption(statusWord, showEdited, openVersions, isMine = message.fromMe, isStatusOutOfSight)
             }
         }
     }
@@ -533,7 +535,9 @@ private fun Quote(quote: ChatMessage.ReplyTo, ink: Color, jump: (String) -> Unit
 
 /** Quiet caption outside the bubble: "Edited" (opens versions) and delivery status on the owner's newest message (A214). */
 @Composable
-internal fun MessageCaption(status: String?, showEdited: Boolean = false, openVersions: () -> Unit = {}, isMine: Boolean = true) {
+internal fun MessageCaption(status: String?, showEdited: Boolean = false, openVersions: () -> Unit = {}, isMine: Boolean = true, isStatusOutOfSight: Boolean = false) {
+    val statusAlpha by animateFloatAsState(if (isStatusOutOfSight) 0f else 1f, if (isReducedMotion) snap() else tween(180), label = "statusLine")
+    val statusRoom = if (isStatusOutOfSight) Modifier.alpha(statusAlpha).clearAndSetSemantics {} else Modifier
     val brand = Brand.current
     val style = small(brand.muted).copy(fontSize = 12.sp, lineHeight = 16.sp)
     Row(
@@ -548,8 +552,8 @@ internal fun MessageCaption(status: String?, showEdited: Boolean = false, openVe
                 style = style,
             )
         }
-        if (showEdited && status != null) BasicText("·", style = style)
-        if (status != null) BasicText(status, style = style)
+        if (showEdited && status != null) BasicText("·", statusRoom, style = style)
+        if (status != null) BasicText(status, statusRoom, style = style)
     }
 }
 

@@ -174,6 +174,11 @@ class ChatSendsTest {
         assertTrue("asked before Life answered", "dec_draft" in sends.replaced)
         sends.readPage(askedAtMs = 111)
         assertEquals("Life's own list is the truth from here", setOf("dec_later"), sends.replaced)
+        assertEquals("Life's thread has not read it yet", listOf("On my way"), sends.replacedWords["dec_draft"])
+        sends.readThread(askedAtMs = 109)
+        assertTrue("dec_draft" in sends.replacedWords)
+        sends.readThread(askedAtMs = 111)
+        assertEquals(setOf("dec_later"), sends.replacedWords.keys)
         door.endNext(ChatAnswerEnd.OutOfReach)
         first.await()
         assertTrue("its words are back in the field", sends.replaced.isEmpty())
@@ -191,6 +196,29 @@ class ChatSendsTest {
         door.endNext(ChatAnswerEnd.Answered("dec_3", ActionState.Failed(lost)))
         again.await()
         assertEquals("it may have gone: never a second Send", setOf("dec_draft"), sends.replaced)
+    }
+
+    /** Regression case `own-message-moves-nothing`: the chat keeps the draft's room, and the line under his message before it,
+     * until something new moves it or he leaves. */
+    @Test fun aDraftHeSendsOverLeavesItsRoom() = runBlocking {
+        val door = FakeDoor()
+        val (sends, _) = makeSends(door) { 100L }
+        fun message(n: Int, fromMe: Boolean) =
+            ChatMessage("msg:whatsapp|$n", ben.description, Instant.parse("2026-12-09T12:00:0${n}Z"), fromMe = fromMe, text = "Word $n")
+        val mine = message(1, fromMe = true)
+        sends.shown(listOf(mine))
+        sends.captioned(mine.id)
+        assertFalse(sends.keepsDraftRoom || sends.keepsCaption(mine.id))
+        val first = async { sends.send(card("On my way"), over = setOf("dec_draft")) }
+        while (door.calls.isEmpty()) yield()
+        assertTrue(sends.keepsDraftRoom && sends.keepsCaption(mine.id))
+        assertEquals(1, sends.draftRoom)
+        door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
+        first.await()
+        sends.shown(listOf(mine, message(2, fromMe = true)))
+        assertTrue("his own landing gives nothing back", sends.keepsDraftRoom)
+        sends.shown(listOf(mine, message(2, fromMe = true), message(3, fromMe = false)))
+        assertFalse("their answer moves the chat anyway", sends.keepsDraftRoom || sends.keepsCaption(mine.id))
     }
 
     @Test fun outOfReachGivesTheWordsBack() = runBlocking {
@@ -427,11 +455,11 @@ class ChatSendsTest {
         while (door.calls.isEmpty()) yield()
         door.endNext(ChatAnswerEnd.Answered("dec_1", sent()))
         sending.await()
-        assertEquals("until a read of the page", setOf("dec_draft"), chats.replacedDrafts)
+        assertEquals("until a read of the page", mapOf("dec_draft" to listOf("On my way")), chats.replacedDrafts)
 
         for (i in 1..12) chats.page(ChatTarget(chat = "chat:whatsapp|idle-$i")).close()
         assertFalse(chats.isHeldInMemory(target))
-        assertEquals("nothing is left to show it again", emptySet<String>(), chats.replacedDrafts)
+        assertEquals("nothing is left to show it again", emptyMap<String, List<String>>(), chats.replacedDrafts)
         chats.forget()
     }
 

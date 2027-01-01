@@ -98,7 +98,8 @@ import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.messaging.FadedDraft
-import com.ericedouard.life.messaging.RemovedByYours
+import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.messaging.DraftAside
 import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
@@ -167,8 +168,9 @@ fun RequestCard(
     editsInComposer: Boolean = false,
     /** He writes a message of his own, which takes this draft's place: its answers give way to that. */
     isFaded: Boolean = false,
-    /** His own message is on its way, or went, in the draft's place. */
-    isReplaced: Boolean = false,
+    /** His own message is on its way, or went, in the draft's place: what its row says, and his words. */
+    replacing: DraftAside? = null,
+    own: OwnInPlace? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -428,7 +430,7 @@ fun RequestCard(
                     )
                 }
             }
-            FadedDraft(isFaded) { DraftBlock(
+            FadedDraft(isFaded && own == null) { DraftBlock(
                 draft,
                 shownCard,
                 clock,
@@ -440,10 +442,11 @@ fun RequestCard(
                 editingBubble = activeEdit?.bubble,
                 editedWords = overlayWords,
                 priorBubbles = remainderChain?.sentBubbles.orEmpty(),
-                onTapBubble = beginEdit,
+                onTapBubble = beginEdit.takeIf { replacing == null },
+                own = own,
             ) }
-            if (editsInComposer && !isFaded && editableCard != null && card?.changeUnderWay(state, given) == null && state?.isRunning != true && doneTick == null) {
-                Row(Modifier.align(Alignment.End), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (editsInComposer && editableCard != null && card?.changeUnderWay(state, given) == null && state?.isRunning != true && doneTick == null) {
+                Row(Modifier.align(Alignment.End).keepsRoomOnly(isFaded), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     DraftKey(R.drawable.ic_pencil, "Edit draft", isOn = activeEdit != null) { beginEdit?.invoke(activeEdit?.bubble ?: 0) }
                     if (editableCard.canRevise) DraftKey(R.drawable.ic_sparkle, "Ask Life to change it", isOn = draftEdits?.changingRef == ask.ref) {
                         if (draftEdits?.changingRef == ask.ref) draftEdits.closeChange() else draftEdits?.beginChange(ask.ref)
@@ -509,7 +512,7 @@ fun RequestCard(
             return@Column
         }
         if (isFaded) {
-            RemovedByYours(isReplaced)
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterEnd) { AsideLine(replacing ?: DraftAside.RemovedByYours) }
             return@Column
         }
         val changing = card.changeUnderWay(state, given)

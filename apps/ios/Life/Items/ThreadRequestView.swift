@@ -154,6 +154,8 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
     let subtitle: String?
     /// The subtitle says what went wrong.
     var isSubtitleTrouble = false
+    /// Said in the second line's room, with nothing left to review.
+    var replacing: DraftAnswerBar.Aside?
     var verb: ThreadRequestPresentation.Verb?
     var isPrimaryVerb = false
     let isExpanded: Bool
@@ -187,10 +189,17 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
                                 .foregroundStyle(isSubtitleTrouble ? Palette.flag : Palette.muted)
                                 .accessibleLineLimit(2)
                                 .fixedSize(horizontal: false, vertical: true)
+                                .opacity(replacing == nil ? 1 : 0).accessibilityHidden(replacing != nil)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .overlay(alignment: .topLeading) {
+                                    DraftAnswerBar.AsideLine(
+                                        aside: replacing, ref: ref, alignment: .topLeading, isInRow: true)
+                                }
                         }
                         if dynamicTypeSize.isAccessibilitySize, let verb, !isExpanded {
                             ThreadRequestVerbPill(verb: verb, isPrimary: isPrimaryVerb)
                                 .padding(.top, Metrics.Spacing.xs)
+                                .heldOutOfSight(replacing != nil)
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,9 +229,9 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
         ZStack(alignment: .trailing) {
             if let verb, !dynamicTypeSize.isAccessibilitySize {
                 ThreadRequestVerbPill(verb: verb, isPrimary: isPrimaryVerb)
-                    .opacity(isExpanded ? 0 : 1)
+                    .opacity(isExpanded || replacing != nil ? 0 : 1)
                     .scaleEffect(isExpanded && !reduceMotion ? 0.9 : 1)
-                    .accessibilityHidden(isExpanded)
+                    .accessibilityHidden(isExpanded || replacing != nil)
             }
             Glyph(.fold, size: 16)
                 .foregroundStyle(Palette.muted)
@@ -231,6 +240,7 @@ struct ThreadRequestCompactHeader<MenuContent: View>: View {
                 .accessibilityHidden(true)
         }
         .motion(Motion.standard, value: isExpanded)
+        .motion(Motion.standard, value: replacing)
     }
 }
 
@@ -318,6 +328,7 @@ struct ThreadRequestView: View {
             contentView(perItemDismiss: perItemDismiss)
         }
         .settlesInPlace(liveAsk.state)
+        .stands(as: "request: \(ask.ref)")
         .id(liveAsk.ref)
     }
 

@@ -101,6 +101,7 @@ struct AskHeader: View {
                 .heldOutOfSight(line == nil)
             }
         }
+        .stands(as: "card head")
         .onChange(of: line, initial: true) { _, now in if now != nil || !isAnswering { stood = now } }
     }
 }

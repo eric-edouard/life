@@ -17,10 +17,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.runtime.key
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
-import com.ericedouard.life.search.SearchField
-import com.ericedouard.life.search.SearchList
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
@@ -37,8 +34,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -62,13 +61,15 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
-import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
-import com.ericedouard.life.settings.phone.FollowAppearance
+import com.ericedouard.life.search.SearchField
+import com.ericedouard.life.search.SearchList
 import com.ericedouard.life.settings.SettingsQuestion
+import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
@@ -82,6 +83,7 @@ import com.ericedouard.life.ui.clampedTabFontScale
 import com.ericedouard.life.ui.isReducedMotion
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /**
@@ -323,10 +325,19 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                     launch { app.hostUpdates.follow() }
                     if (app.people.directory == null) launch { app.people.loadDirectory() }
                 }
+                // A draft his own message replaced keeps its place while he looks, then settles out of sight, past the
+                // motion of what comes over it.
+                launch {
+                    snapshotFlow { app.pages.isRequestOnTop }.collectLatest { isOnTop ->
+                        if (!isOnTop) delay(LOOKED_AWAY_MILLIS)
+                        app.thread.looks(isOnTop)
+                    }
+                }
                 app.readLook()
                 awaitCancellation()
             } finally {
                 app.thread.isInFront = false
+                app.thread.looks(false)
                 app.store.isAppInFront = false
                 app.store.isThreadVisible = false
             }
@@ -352,6 +363,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
     }
 }
 
+private const val LOOKED_AWAY_MILLIS = 600L
 private const val FOLLOWED_MILLIS = 10_000L
 
 /** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */

@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -29,8 +30,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
@@ -64,6 +67,7 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
 import com.ericedouard.life.cards.OptionButton
+import com.ericedouard.life.cards.OwnInPlace
 import com.ericedouard.life.cards.RequestMediaGallery
 import com.ericedouard.life.cards.RequestMediaGalleryView
 import com.ericedouard.life.cards.RequestMediaLoadState
@@ -79,12 +83,13 @@ import com.ericedouard.life.ui.dashedOutline
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.small
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * Foot of a chat page (`ChatPageSends.swift`):
@@ -102,13 +107,14 @@ internal fun ChatPageSends(
     unsureSends: Map<String, UnsureSend> = emptyMap(),
     onStopAsk: () -> Unit,
     onTapAnnotation: ((PluginAnnotation) -> Unit)? = null,
+    /** How much of the room kept for a draft he sent over still stands (`DraftRoom`). */
+    roomShare: () -> Float = { 0f },
     modifier: Modifier = Modifier,
 ) {
     val activeTarget = model.effectiveTarget
     val sends = app.chats.sends(activeTarget)
     val haptics = LocalHapticFeedback.current
     val slots = draftFootSlots(openDrafts, sends, writing)
-    if (sends.outgoing.isEmpty() && slots.isEmpty()) return
     val brand = Brand.current
     val clock = hisClock()
     val list = app.chats.list.newest
@@ -120,8 +126,9 @@ internal fun ChatPageSends(
     // Only what goes last tells how far it is, as only his newest message will.
     val lastStanding = if (slots.none { it.active != null }) sends.standing.lastOrNull() else null
 
+    val translateInto = list?.translateInto ?: "en"
     // What stands here brings its own room over it, as a message does.
-    Column(modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
+    DraftRoom(sends.draftRoom, roomShare, modifier.fillMaxWidth(), his = {
         /** The messages the page does not show yet, exactly as they will stand, by the bubble each belongs to; `label`: what TalkBack says of each. */
         @Composable fun Pending(sent: List<Pair<Int, ChatMessage>>, before: ChatMessage?, isPending: (Int) -> Boolean, label: (Int, ChatMessage) -> String) {
             val rows = pendingRows(sent.map { it.second }, before ?: model.messages.lastOrNull(), clock.zone)
@@ -140,7 +147,6 @@ internal fun ChatPageSends(
         }
 
         // Outgoing typed sends
-        val translateInto = list?.translateInto ?: "en"
         for (one in sends.standing) {
             val card = one.card
             val isPending = one.phase == ChatSends.Phase.Held || one.phase == ChatSends.Phase.Going
@@ -198,6 +204,7 @@ internal fun ChatPageSends(
             }
         }
 
+    }) {
         // Life's drafts and the writing bubble
         var before = sends.sentBefore(null)
         for (slot in slots) {
@@ -550,15 +557,99 @@ internal fun FadedDraft(isFaded: Boolean, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().alpha(alpha), horizontalAlignment = Alignment.End) { content() }
 }
 
+/** What a draft's row says in place of its buttons. */
+sealed interface DraftAside {
+    val words: String
+
+    data object RemovedByYours : DraftAside { override val words = "Sending yours removes this draft" }
+    /** His message is on its way. */
+    data object Replaced : DraftAside { override val words = "Your message takes its place" }
+    /** The card ended with it while he looks (`ThreadModel.replacedInView`). */
+    data class Ended(override val words: String, val isSent: Boolean) : DraftAside
+}
+
+/** His own message in the place of draft `ref`, null when none is. */
+internal fun App.replacing(ref: String): DraftAside? = thread.replacedInView(ref)?.let { ended ->
+    ended.ownMessageLine?.let { DraftAside.Ended(it, isSent = ended.ownMessage?.isSent == true) }
+} ?: DraftAside.Replaced.takeIf { ref in chats.replacedDrafts }
+
+/** His words in that draft's place, as Life has them once it went; null when none is, or Life has none to show. */
+internal fun App.ownInPlaceOf(ref: String): OwnInPlace? = when (val aside = replacing(ref)) {
+    null -> null
+    else -> (thread.replacedInView(ref)?.ownMessage?.words ?: chats.replacedDrafts[ref])
+        ?.let { OwnInPlace(it, isGoing = aside == DraftAside.Replaced) }
+}
+
+/** A long draft's first lines; his own message in its place stands in their room. */
 @Composable
-internal fun RemovedByYours(
-    /** His message is on its way, or went. */
-    isReplaced: Boolean = false,
-) = BasicText(
-    if (isReplaced) "Your message takes its place" else "Sending yours removes this draft",
-    Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    style = small(Brand.current.muted).copy(textAlign = TextAlign.End),
-)
+internal fun ClippedWords(preview: String, own: OwnInPlace?) {
+    val style = body(Brand.current.ink)
+    Box {
+        BasicText(
+            preview, if (own == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+            style = style, maxLines = 4, overflow = TextOverflow.Ellipsis,
+        )
+        if (own != null) BasicText(
+            own.words.joinToString("\n"), Modifier.matchParentSize().alpha(if (own.isGoing) 0.6f else 1f),
+            style = style, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** One aside cross-fades into the next where it stands. */
+@Composable
+internal fun AsideLine(aside: DraftAside, modifier: Modifier = Modifier, textAlign: TextAlign = TextAlign.End) {
+    val brand = Brand.current
+    Crossfade(aside, modifier, if (isReducedMotion) snap() else tween(180), label = "draftAside") { said ->
+        Row(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }, Arrangement.spacedBy(4.dp), Alignment.CenterVertically) {
+            if (said is DraftAside.Ended) Icon(
+                painterResource(if (said.isSent) R.drawable.ic_tick else R.drawable.ic_clock), contentDescription = null,
+                modifier = Modifier.size(12.dp), tint = if (said.isSent) brand.ok else brand.muted,
+            )
+            BasicText(said.words, style = small(brand.muted).copy(textAlign = textAlign))
+        }
+    }
+}
+
+/** The foot: his messages over Life's drafts. A draft his message takes the place of leaves its room to it: his stands at
+ * its top, and the rest stays empty under it until the room is given back (`ChatSends.keepsDraftRoom`), as `share` falls
+ * from 1 to 0. */
+@Composable
+internal fun DraftRoom(number: Int, share: () -> Float, modifier: Modifier = Modifier, his: @Composable () -> Unit, drafts: @Composable () -> Unit) {
+    val kept = remember { KeptRoom(number) }
+    Layout(
+        {
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) { his() }
+            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.End) { drafts() }
+        },
+        modifier,
+    ) { (hisPart, draftsPart), constraints ->
+        val mine = hisPart.measure(constraints.copy(minHeight = 0))
+        val theirs = draftsPart.measure(constraints.copy(minHeight = 0))
+        if (number != kept.number) {
+            kept.number = number
+            kept.room = kept.height
+            kept.taken = kept.his
+        }
+        kept.taken += maxOf(0, mine.height - kept.his)
+        kept.his = mine.height
+        kept.height = mine.height + maxOf((maxOf(0, kept.room - kept.taken) * share()).roundToInt(), theirs.height)
+        layout(maxOf(mine.width, theirs.width), kept.height) {
+            mine.place(0, 0)
+            theirs.place(0, mine.height)
+        }
+    }
+}
+
+private class KeptRoom(var number: Int) {
+    /** The foot, and his messages in it, as last laid out. */
+    var height = 0
+    var his = 0
+    /** The foot at his tap, and how much of it his messages took since. One that lands is the page's: it gives nothing
+     * back, so what is left under it never changes. */
+    var room = 0
+    var taken = 0
+}
 
 /** A sent draft's row: once every message of it shows, how far they went (`status`) stands right under the last, in the
  * room its buttons keep, so nothing moves (`ChatSends.rested`). */
@@ -758,6 +849,6 @@ internal fun DraftControlRow(
             }
         }
     }
-    if (isFaded) RemovedByYours()
+    if (isFaded) AsideLine(DraftAside.RemovedByYours)
     }
 }

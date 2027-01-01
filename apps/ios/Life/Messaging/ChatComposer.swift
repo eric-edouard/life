@@ -216,6 +216,7 @@ struct ChatComposer: View {
                 if ask == nil {
                     sends.stopHolding()
                     sends.endRest()
+                    sends.endDraftRoom()
                 }
             }
     }

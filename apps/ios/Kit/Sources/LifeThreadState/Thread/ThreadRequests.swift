@@ -436,6 +436,8 @@ public final class ThreadRequests {
             ReadState(), QueuedAnswers(), nil, nil, AnswerTaps(), PushedCards(), [:], [:], OpenedCards()
         )
         localRemainders.removeAll()
+        openDrafts.removeAll()
+        matterRefs.removeAll()
         inFlightQueuedRefs.removeAll()
         (naming, namingWords, namedVoices, draftEdits, sentChange, shownRows) = (nil, "", [], [:], nil, [])
         (savedEdits, keptEdits, heldChanges, heldAnswers, asked) = ([:], [:], [:], [:], nil)
@@ -449,6 +451,8 @@ public final class ThreadRequests {
         resolutions = [:]
         (pushedCards, answeredAsks, matterChecks) = (PushedCards(), [:], [:])
         localRemainders.removeAll()
+        openDrafts.removeAll()
+        matterRefs.removeAll()
     }
 
     // MARK: Asks
@@ -473,9 +477,47 @@ public final class ThreadRequests {
         localRemainders[pair.remainder.ref] = pair.remainder
     }
 
+    /// Something that shows requests is in front of him (`RootView`).
+    public var isLookedAt = false { didSet { if isLookedAt != oldValue { letGoOfReplaced() } } }
+    /// Each open draft as the last read had it.
+    private var openDrafts: [String: RequestThreadItem] = [:]
+
+    /// How draft `ref` ended when his own message took its place while he looked. `ask` still gives the open card, so
+    /// nothing on screen moves; once he looks elsewhere it is the closed one.
+    public func replacedInView(_ ref: String) -> RequestThreadItem? {
+        guard isLookedAt, openDrafts[ref] != nil, let ended = known(ref), ended.ownMessage != nil else { return nil }
+        return ended
+    }
+
+    /// The refs a matter's page lists: `shown`, as Life reads them now, and where it last stood each replaced in view.
+    public func withReplacedInView(_ shown: [String], of matter: String) -> [String] {
+        var refs = shown
+        for (place, ref) in matterRefs[matter, default: []].enumerated()
+        where !refs.contains(ref) && replacedInView(ref) != nil { refs.insert(ref, at: min(place, refs.count)) }
+        matterRefs[matter] = refs
+        return refs
+    }
+    @ObservationIgnored private var matterRefs: [String: [String]] = [:]
+
+    private func letGoOfReplaced() {
+        openDrafts = openDrafts.filter { known($0.key)?.ownMessage == nil }
+    }
+
+    private func keepOpenDrafts(_ read: ThreadRead) {
+        var open = openDrafts.filter { replacedInView($0.key) != nil }
+        for item in pushedCards.cards + read.cards where item.isAnswerable && item.requestForOwner?.draft != nil {
+            open[item.ref] = item
+        }
+        if open != openDrafts { openDrafts = open }
+    }
+
+    public func ask(_ ref: String) -> RequestThreadItem? {
+        replacedInView(ref) == nil ? known(ref) : openDrafts[ref]
+    }
+
     /// Prefer a local answer (including a closed parent from a stop) over a stale read or local remainder;
     /// otherwise prefer the host read over a local remainder once it lands.
-    public func ask(_ ref: String) -> RequestThreadItem? {
+    private func known(_ ref: String) -> RequestThreadItem? {
         if let answered = answeredAsks[ref] { return answered }
         if let local = localRemainders[ref] { return read.value?.ask(ref) ?? local }
         return read.value?.ask(ref) ?? pushedCards.cards.first { $0.ref == ref }
@@ -594,7 +636,8 @@ public final class ThreadRequests {
     /// Whether `ref` is currently a live, answerable card in the main Life thread at `cardVersion`.
     public func canAnswerCardInThread(_ ref: String, cardVersion: String?) -> Bool {
         guard latestRef(from: ref) == ref, let live = ask(ref), live.isAnswerable,
-            let card = live.requestForOwner, answeredAsks[ref] == nil, !isWithdrawn(ref), !isQueued(ref)
+            let card = live.requestForOwner, answeredAsks[ref] == nil, !isWithdrawn(ref), !isQueued(ref),
+            replacedInView(ref) == nil
         else { return false }
         return cardVersion == nil || card.cardVersion == cardVersion
     }
@@ -602,7 +645,9 @@ public final class ThreadRequests {
     /// Whether `ref` is currently a live, inline-eligible draft in the main Life thread that the persistent composer can edit.
     public func canEditDraftInThread(_ ref: String, isDiscarded: (RequestForOwner) -> Bool) -> Bool {
         let liveRef = latestRef(from: ref)
-        guard liveRef == ref, let live = ask(ref), let card = live.requestForOwner, answeredAsks[ref] == nil else {
+        guard liveRef == ref, let live = ask(ref), let card = live.requestForOwner, answeredAsks[ref] == nil,
+            replacedInView(ref) == nil
+        else {
             return false
         }
         guard
@@ -767,6 +812,7 @@ public final class ThreadRequests {
         // ponytail: one Life reopens on its own reads settled until the next pairing; drop answeredAsks with #2224.
         answeredAsks = answeredAsks.filter { read.ask($0.key).map { $0.state == .needsYou } ?? true }
         localRemainders = localRemainders.filter { read.ask($0.key) == nil }
+        keepOpenDrafts(read)
         // Safe bounded cleanup: drop dismissed signatures for requests that closed, moved, or changed evidence.
         let liveWaiting = read.waiting.compactMap { candidate -> RequestThreadItem? in
             let liveRef = RequestThreadItem.latestRef(from: candidate.ref) { read.ask($0) }
@@ -793,7 +839,10 @@ public final class ThreadRequests {
 
     /// Hold the tapped card unless a newer thread read confirmed it absent.
     @discardableResult
-    public func hold(_ ask: RequestThreadItem, at: Date) -> Bool { pushedCards.hold(ask, at: at) }
+    public func hold(_ ask: RequestThreadItem, at: Date) -> Bool {
+        if ask.isAnswerable, ask.requestForOwner?.draft != nil { openDrafts[ask.ref] = ask }
+        return pushedCards.hold(ask, at: at)
+    }
 
     /// Whether a later thread read confirmed the pushed card or its replacement absent.
     public func isWithdrawn(_ ref: String) -> Bool {

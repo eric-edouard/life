@@ -731,6 +731,7 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         store.readScreenInFront = screenInFront
         store.stopInThread = stopInThread
+        thread.onRead = chats::readThread
         store.showInFront = showInFront
         store.onForegroundPush = onForegroundPush
         store.onForegroundChat = onForegroundChat

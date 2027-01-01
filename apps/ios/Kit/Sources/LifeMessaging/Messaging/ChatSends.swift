@@ -94,21 +94,27 @@ public final class ChatSends {
     /// The drafts each message of his takes the place of, by the message's id (`takesPlace(of:)`).
     private struct InPlace {
         let drafts: Set<String>
+        /// His words, one per message, as the draft's card shows them in its place.
+        let words: [String]
         /// Nothing went: they are back until he tries again.
         private(set) var isBack = false
         /// When Life answered that it went, or may have.
         private(set) var answered: Date?
+        /// The chat's own list says what is open from here; Life's thread and the draft's card wait for the thread's read.
+        var isReadOnPage = false
 
-        mutating func goes() { (isBack, answered) = (false, nil) }
+        mutating func goes() { (isBack, answered, isReadOnPage) = (false, nil, false) }
         mutating func went(at now: Date) { (isBack, answered) = (false, now) }
         mutating func didNotGo() { (isBack, answered) = (true, nil) }
     }
     private var inPlaceOf: [UUID: InPlace] = [:] {
         didSet { replacedChanged() }
     }
-    /// The drafts a message of his took the place of (`takesPlace(of:)`), by ref.
-    var replaced: Set<String> {
-        inPlaceOf.values.reduce(into: []) { if !$1.isBack { $0.formUnion($1.drafts) } }
+    /// The drafts a message of his took the place of, by ref, with his words: until Life's thread has read how they ended.
+    var replaced: [String: [String]] {
+        inPlaceOf.values.reduce(into: [:]) { all, one in
+            if !one.isBack { for ref in one.drafts { all[ref] = one.words } }
+        }
     }
     @ObservationIgnored var replacedChanged: @MainActor () -> Void = {}
     /// Every draft he sent that stands at the foot, by the ref he sent it from, whatever its stage.
@@ -366,19 +372,57 @@ public final class ChatSends {
 
     /// Whether a message of his took the place of draft `ref`: from his tap until a read of the page begun after Life
     /// answered it, whose list is then the truth. It shows again at once when nothing went.
-    public func takesPlace(of ref: String) -> Bool { replaced.contains(ref) }
+    public func takesPlace(of ref: String) -> Bool {
+        inPlaceOf.values.contains { !$0.isBack && !$0.isReadOnPage && $0.drafts.contains(ref) }
+    }
 
     /// A read of the page asked at `asked` landed: it lists what his answered messages left open.
     func readPage(asked: Date) {
-        guard !inPlaceOf.isEmpty else { return }
-        inPlaceOf = inPlaceOf.filter { $0.value.answered.map { $0 >= asked } ?? true }
+        for (id, one) in inPlaceOf where !one.isReadOnPage && one.answered.map({ $0 < asked }) == true {
+            inPlaceOf[id]?.isReadOnPage = true
+        }
     }
+
+    /// A read of Life's thread asked at `asked` landed: with the page's own, every place knows how the draft ended.
+    func readThread(asked: Date) {
+        guard inPlaceOf.values.contains(where: \.isReadOnPage) else { return }
+        inPlaceOf = inPlaceOf.filter { !($0.value.isReadOnPage && $0.value.answered.map { $0 < asked } == true) }
+    }
+
+    // MARK: The room of the draft he sent his own over
+
+    /// His message took a draft's place here: the foot keeps that draft's room, so nothing over it moves, until something
+    /// new moves the chat or he leaves (`endDraftRoom`).
+    public private(set) var keepsDraftRoom = false
+    /// Which room is kept: another with each message of his that takes a draft's place.
+    public private(set) var draftRoom = 0
+    /// How many were given back.
+    public private(set) var draftRoomsEnded = 0
+    @ObservationIgnored private var newestShown: MessageRef?
+    @ObservationIgnored private var roomSince: MessageRef?
+    /// The messages that said how far they went while the room is kept: their lines fade and keep their place.
+    @ObservationIgnored private var captions: Set<MessageRef> = []
+
+    private func takesDraftRoom() {
+        (keepsDraftRoom, roomSince) = (true, newestShown)
+        draftRoom += 1
+    }
+    public func endDraftRoom() {
+        guard keepsDraftRoom else { return }
+        keepsDraftRoom = false
+        draftRoomsEnded += 1
+    }
+    /// Whether the line under this message of his, no longer the last, keeps its place.
+    public func keepsCaption(of message: MessageRef) -> Bool { keepsDraftRoom && captions.contains(message) }
 
     /// Submit now or hold behind the active send. `drafts`: the ones it takes the place of, by ref.
     public func send(_ card: OwnerComposedMessage, over drafts: Set<String> = [], id: UUID = UUID()) async {
         refusal = nil
         if let message = card.editedMessage { await edit(message, card); return }
-        if !drafts.isEmpty { inPlaceOf[id] = InPlace(drafts: drafts) }
+        if !drafts.isEmpty {
+            inPlaceOf[id] = InPlace(drafts: drafts, words: card.shownWords)
+            takesDraftRoom()
+        }
         outgoing.append(Outgoing(id: id, card: card, sentAt: now(), phase: .held))
         launched += 1
         rising.insert(id)
@@ -398,7 +442,10 @@ public final class ChatSends {
         guard let one = outgoing.first(where: { $0.id == id }), case .ended(let failure) = one.phase,
             failure.canTryAgain, !isGoing
         else { return }
-        if !drafts.isEmpty { inPlaceOf[id] = InPlace(drafts: drafts) }
+        if !drafts.isEmpty {
+            inPlaceOf[id] = InPlace(drafts: drafts, words: one.card.shownWords)
+            takesDraftRoom()
+        }
         // Some went: from here it is the rest alone, on its own card, whatever becomes of this try.
         if let stopped = failure.stopped, let remainder = stopped.remainder,
             let at = outgoing.firstIndex(where: { $0.id == id })
@@ -519,6 +566,8 @@ public final class ChatSends {
 
     /// A file can arrive before its caption. Only file-only sends count that as their bubble.
     func shown(messages: [ChatMessage]) {
+        newestShown = messages.last?.id
+        if keepsDraftRoom, let last = messages.last, !last.fromMe, last.id != roomSince { endDraftRoom() }
         guard !outgoing.isEmpty || !standIns.isEmpty else { return }
         let filesOnly = Set(outgoing.compactMap { $0.card.words == [""] ? $0.ref : nil })
         var (counts, files): ([String: Int], [String: [String]]) = ([:], [:])
@@ -606,7 +655,10 @@ public final class ChatSends {
     public func captioned(in shown: some BidirectionalCollection<ChatMessage>) -> MessageRef? {
         guard standing.isEmpty, let last = shown.last(where: { !holdsLine(over: $0) }) else { return nil }
         let isStopped = last.sentByCard.map { ref in activeDrafts.values.contains { $0.draft.remainderOf == ref } }
-        return isStopped == true ? nil : last.id
+        guard isStopped != true else { return nil }
+        if !keepsDraftRoom { captions = [] }
+        captions.insert(last.id)
+        return last.id
     }
     /// When the Send standing before `id` went (nil: before what follows them all); one that failed never comes between.
     public func sentBefore(_ id: UUID?) -> Date? {

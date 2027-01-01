@@ -1,6 +1,7 @@
 package com.ericedouard.life.messaging
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -31,6 +32,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -58,17 +60,18 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.cards.hisClock
-import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.proposePluginAction
-import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.files.ChatFileItem
 import com.ericedouard.life.files.ChatFilePage
+import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.ui.Brand
@@ -80,18 +83,18 @@ import com.ericedouard.life.ui.PluginAnnotationPills
 import com.ericedouard.life.ui.PluginAnnotationSheet
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.RowHeights
-import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.small
+import java.time.Instant
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
-import java.time.Instant
 
 /** A chat from its foot up. At the newest it follows what comes; above, only his finger or a jump moves it, and older
  * messages go in over what he reads with nothing moving (the list counts from the foot). */
@@ -166,14 +169,20 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val hasWaitingDraft = DraftReply.hasWaitingDraft(openDrafts, sends)
     var draftReveal by remember(activeTarget) { mutableStateOf(PageDraftReveal(isPending = true)) }
     val hasNewAtFoot = sends.outgoing.isNotEmpty() || openDrafts.isNotEmpty() || sends.activeDrafts.isNotEmpty() || writing != null
-    val showsFoot = hasNewAtFoot || sends.rested != null
+    val roomClosing = animateFloatAsState(if (sends.keepsDraftRoom) 1f else 0f, if (sends.keepsDraftRoom || reducedMotion) snap() else tween(300), label = "draftRoom")
+    val isRoomClosing by remember { derivedStateOf { roomClosing.value > 0f } }
+    val showsFoot = hasNewAtFoot || sends.rested != null || sends.keepsDraftRoom || isRoomClosing
     // At the foot of the chat, not of a page in its middle.
     val typers = if (model.hasLater) emptyList() else app.chats.typingIn(chat.chats)
     // Never over what he drafts or sends: each message of it would land above the dots. The head says who is typing.
     val typing = if (showsFoot) emptyList() else typers
     // What he sent makes room for a new draft, a message of his own, or someone typing now.
-    LaunchedEffect(sends.rested, hasNewAtFoot, typers.isEmpty()) { if (hasNewAtFoot || typers.isNotEmpty()) sends.endRest() }
+    LaunchedEffect(sends.rested, hasNewAtFoot, typers.isEmpty()) {
+        if (hasNewAtFoot || typers.isNotEmpty()) sends.endRest()
+        if (typers.isNotEmpty()) sends.endDraftRoom()
+    }
     DisposableEffect(sends) { onDispose { sends.endRest() } }
+    LifecycleStartEffect(sends) { onStopOrDispose { sends.endDraftRoom() } }
     /** What stands under the newest message. */
     val underRows by rememberUpdatedState((if (typing.isEmpty() && !model.isLaterMissing) 0 else 1) + (if (showsFoot) 1 else 0))
 
@@ -337,6 +346,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
     val nowInstant = remember(now) { now }
     val today = remember(now, clock.zone) { now.atZone(clock.zone).toLocalDate() }
     val captionedId = captionedMessageId(model.messages, sends)
+    SideEffect { captionedId?.let(sends::captioned) }
     // Item 0 is the foot: under what he sees are the rows before the first shown.
     val heights = remember(activeTarget) { RowHeights() }
     val isFarUp = rememberIsFarUp(state) {
@@ -379,6 +389,7 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                             unsureSends,
                             onStopAsk = ::stopDraftAsk,
                             onTapAnnotation = { selectedAnnotation = it },
+                            roomShare = { if (sends.keepsDraftRoom) 1f else roomClosing.value },
                             modifier = line,
                         )
                     }
@@ -392,8 +403,9 @@ internal fun ChatPageScreen(app: App, model: ChatPageModel, around: String?, has
                         if (!sends.holdsLine(row.message)) lineOver(row, today, clock)?.let { ChatLine(it) }
                         if (row.isFirstUnread) UnreadDivider()
                         MessageView(
-                            row, chat.isGroup, if (row.message.id == captionedId) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
+                            row, chat.isGroup, if (row.message.id == captionedId || sends.keepsCaption(row.message.id)) model.delivery(row.message) else null, clock.time(row.message.at), isFlashed = flashed == row.message.id,
                             app.chats.pictures, jump = { jump(row.message, it) }, openVersions = { edited = row.message },
+                            isStatusOutOfSight = row.message.id != captionedId,
                             canHide = app.thread.outOfReachSince == null, hide = { hide(row.message, it) },
                             outOfReachReason = app.thread.outOfReachReason,
                             media = app.chats.media, chatKey = chatTempKey(activeTarget), open = chat.openFor(row.message.chat),

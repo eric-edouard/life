@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeUI
 import SwiftUI
 
@@ -28,14 +29,16 @@ struct LineArrival: Transition {
     }
 }
 
-/// A draft leaving the foot: it shrinks and fades where it stands, while the drafts' `ClosingRoom` closes.
+/// A draft leaving the foot: it shrinks and fades where it stands, while the drafts' `ClosingRoom` closes. One his own
+/// message takes the place of only fades: its room stays (`ChatSends.keepsDraftRoom`).
 struct DraftRemoval: Transition {
     var scales = true
+    var sends: ChatSends?
 
     func body(content: Content, phase: TransitionPhase) -> some View {
         let isThere = phase.isIdentity
         content
-            .scaleEffect(scales && !isThere ? 0.9 : 1, anchor: .bottomTrailing)
+            .scaleEffect(scales && !isThere && sends?.keepsDraftRoom != true ? 0.9 : 1, anchor: .bottomTrailing)
             .opacity(isThere ? 1 : 0)
     }
 }

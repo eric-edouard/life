@@ -82,7 +82,7 @@ public final class MessagingStore {
     @ObservationIgnored private var chatSends: [ChatPageTarget: ChatSends] = [:]
     /// The drafts a message of his took the place of (`ChatSends.takesPlace(of:)`), over every chat: the chat list's row and
     /// the request's row in the thread read it with no chat opened.
-    public private(set) var replacedDrafts: Set<String> = []
+    public private(set) var replacedDrafts: [String: [String]] = [:]
     /// What each chat filter keeps out, by its id, as its Settings page asked.
     @ObservationIgnored private var filtered: [String: ChatListStore] = [:]
     @ObservationIgnored private var poll: Task<Void, Never>?
@@ -247,8 +247,11 @@ public final class MessagingStore {
         return sends
     }
 
+    /// Life's thread was read, asked at `asked` (`ChatSends.readThread`).
+    public func readThread(asked: Date) { chatSends.values.forEach { $0.readThread(asked: asked) } }
+
     private func readReplacedDrafts() {
-        let now = chatSends.values.reduce(into: Set<String>()) { $0.formUnion($1.replaced) }
+        let now = chatSends.values.reduce(into: [String: [String]]()) { $0.merge($1.replaced) { $1 } }
         if now != replacedDrafts { replacedDrafts = now }
     }
 
@@ -588,7 +591,7 @@ public final class MessagingStore {
         filtered = [:]
         recentChats = []
         chatSends = [:]
-        replacedDrafts = []
+        replacedDrafts = [:]
         follow(front.visibility, tab: front.tab)
     }
 

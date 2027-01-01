@@ -47,7 +47,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
-import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
@@ -62,7 +61,7 @@ import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.messaging.ChatComposer
@@ -72,8 +71,10 @@ import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.NotifiedDraft
 import com.ericedouard.life.messaging.isRemovedByHisOwn
-import com.ericedouard.life.messaging.toPageTarget
+import com.ericedouard.life.messaging.ownInPlaceOf
+import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.messaging.target
+import com.ericedouard.life.messaging.toPageTarget
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
@@ -83,6 +84,7 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
+import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
@@ -108,7 +110,7 @@ class CardPage(
 
     @Composable override fun Content(app: App) {
         val localRemainders by app.store.answers.localRemainders.collectAsStateWithLifecycle()
-        val page = app.thread.page?.withLocalRemainders(localRemainders)
+        val page = app.thread.page?.withLocalRemainders(localRemainders)?.let(app.thread::asHeLooks)
         val activeRef = page?.latestRef(ref) ?: ref
         val ask = page?.card(activeRef) ?: app.matters.askOnAMatter(activeRef) ?: app.matters.askOnAMatter(ref)
         val gone by app.discards.gone.collectAsStateWithLifecycle()
@@ -212,10 +214,12 @@ class CardPage(
                 delay(Chats.RETRY_MILLIS)
             }
         }
-        val isDraftReplaced = chatPage != null && activeRef in app.chats.replacedDrafts
-        val isDraftFaded = chatPage != null && ask?.isAnswerable == true && states[activeRef]?.isRunning != true && confirmedTick == null &&
-            app.draftEdits.activeEdit() == null && app.draftEdits.changingRef == null &&
-            (isDraftReplaced || app.isRemovedByHisOwn(draftCard?.draft, chatPage.effectiveTarget))
+        // His own message takes its place, on its way or gone.
+        val replacing = app.replacing(activeRef)
+        val isDraftFaded = ask?.isAnswerable == true && states[activeRef]?.isRunning != true && confirmedTick == null && (
+            replacing != null || chatPage != null && app.draftEdits.activeEdit() == null && app.draftEdits.changingRef == null &&
+                app.isRemovedByHisOwn(draftCard?.draft, chatPage.effectiveTarget)
+            )
         PageFrame(app, "From Life", field = { if (chatPage != null && app.draftEdits.answer?.ref != activeRef) ChatComposer(
             app, chatPage, app.chats.run { list.rows + archived.rows }.firstOrNull { it.target == chatPage.effectiveTarget }, ask,
         ) else AskField(
@@ -355,7 +359,8 @@ class CardPage(
                             onCommitEdit = { app.commitDraftEdit() },
                             editsInComposer = chatPage != null,
                             isFaded = isDraftFaded,
-                            isReplaced = isDraftReplaced,
+                            replacing = replacing,
+                            own = app.ownInPlaceOf(activeRef),
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id
@@ -380,7 +385,7 @@ class CardPage(
 
 /** Resolves an answerable card with thread precedence so a closed card on `thread.page` never falls back to a stale `matterChecks` copy. */
 internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref): RequestForOwner? {
-    val threadItem = thread.shownPage?.card(ref)
+    val threadItem = thread.knownPage?.card(ref)
     if (threadItem != null) return threadItem.takeIf { it.isAnswerable }?.card
     return (matters.askOnAMatter(ref) ?: matters.askOnAMatter(fallbackRef))?.takeIf { it.isAnswerable }?.card
 }
@@ -388,7 +393,7 @@ internal fun App.cardToAnswerWithMatter(ref: String, fallbackRef: String = ref):
 /** Where a tap on the card `ref`, or its notification, leads: straight to his computer's screen when that is all it asks,
  * to [DraftLandingPage] for an open plain chat draft with a known chat, else the card. */
 internal fun App.cardPage(ref: String): Page {
-    val page = thread.shownPage
+    val page = thread.knownPage
     val answers = store.answers
     val ask = page?.card(page.latestRef(ref))
         ?: matters.askOnAMatter(ref)

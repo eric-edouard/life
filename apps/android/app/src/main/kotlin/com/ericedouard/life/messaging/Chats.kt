@@ -117,7 +117,7 @@ class Chats(
 
     /** The drafts a message of his took the place of (`ChatSends.replaced`), over every chat: the chat list's row and the
      * request's row in the thread read it with no chat opened. */
-    var replacedDrafts by mutableStateOf<Set<String>>(emptySet())
+    var replacedDrafts by mutableStateOf<Map<String, List<String>>>(emptyMap())
         private set
     /** Per-chat composer state kept in memory only, dropped on unpair/pairing change. */
     val composers = ComposerStore<ThreadFile>()
@@ -369,8 +369,11 @@ class Chats(
     }
 
     private fun readReplacedDrafts() {
-        replacedDrafts = chatSends.values.flatMapTo(mutableSetOf()) { it.replaced }
+        replacedDrafts = buildMap { chatSends.values.forEach { putAll(it.replacedWords) } }
     }
+
+    /** A read of Life's thread asked at `askedAtMs` landed. */
+    fun readThread(askedAtMs: Long) = chatSends.values.forEach { it.readThread(askedAtMs) }
 
     internal fun isHeldInMemory(target: ChatTarget): Boolean = target in pages
 
@@ -680,7 +683,7 @@ class Chats(
         messagePages.clear()
         chatSends.values.forEach(ChatSends::stopHolding)
         chatSends.clear()
-        replacedDrafts = emptySet()
+        replacedDrafts = emptyMap()
         composers.startOver()
         typing.clear()
         refused.clear()

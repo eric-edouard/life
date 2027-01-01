@@ -651,6 +651,7 @@ final class LifeStore {
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
         if outcome == .succeeded, let asked = cards.readConfirmedAt, let read = cards.read.value {
             cards.reconcile(read, asked: asked)
+            messaging.readThread(asked: asked)
             let openCards = read.cards.filter(\.isAnswerable).map {
                 (ref: $0.ref, cardVersion: $0.requestForOwner?.cardVersion)
             }

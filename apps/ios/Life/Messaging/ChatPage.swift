@@ -45,6 +45,7 @@ struct ChatPage: View {
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageID) private var pageID
     @Environment(\.isTopLayer) private var isTopLayer
+    @Environment(\.scenePhase) private var scenePhase
     @State private var didOpen = false
     @State private var position = ScrollPosition(idType: MessageRef.self)
     /// The foot is in view above the field, as the geometry has it.
@@ -298,12 +299,22 @@ struct ChatPage: View {
             // Opened further up, all of it now read in: what comes from here on is new.
             if !hasLater, !page.isAtNewest { leftAt = page.shown.last?.message.id }
         }
-        .onChange(of: page.shown.isEmpty, initial: true) {
-            if drawnSince == nil { drawFrom(firstDrawn) }
-        }
+        // Held again as older ones come in over the few it opened on: held at one of those, it would hold nothing.
+        .onChange(of: page.shown.first?.message.id, initial: true) { drawFrom(firstDrawn) }
         .task(id: page.shown.last?.message.id) { await narrowAtRest() }
         // Someone types now: what he sent makes room for it.
         .onChange(of: sends.rested != nil && !page.typing.isEmpty) { _, isTyped in if isTyped { sends.endRest() } }
+        // The dots take the room of the draft he sent his own over, and it closes once he looks elsewhere.
+        .onChange(of: sends.keepsDraftRoom && showsTyping && !hasOwnAtFoot && !page.typing.isEmpty) { _, isTyped in
+            if isTyped { sends.endDraftRoom() }
+        }
+        .task(id: isTopLayer && scenePhase != .background) {
+            guard !isTopLayer || scenePhase == .background else { return }
+            if scenePhase != .background {
+                do { try await Task.sleep(for: RootView.lookedAway) } catch { return }
+            }
+            sends.endDraftRoom()
+        }
         .onScrollPhaseChange { _, phase in
             place.phase = phase
             if Self.isHis(phase) {
@@ -411,7 +422,7 @@ struct ChatPage: View {
             item: item,
             chat: chat,
             isFocused: focus?.id == item.id,
-            isNewest: item.id == newest,
+            isNewest: item.id == newest, keepsCaption: sends.keepsCaption(of: item.id),
             isHighlighted: flashed == item.id,
             today: today
         ) {
@@ -420,7 +431,8 @@ struct ChatPage: View {
                 pageView: { [place] in place.pageView },
                 jump: jump(to:in:),
                 focus: { lift($0) }, isFocused: focus?.id == item.id,
-                isNewest: item.id == newest, isHighlighted: flashed == item.id
+                isNewest: item.id == newest, keepsCaption: sends.keepsCaption(of: item.id),
+                isHighlighted: flashed == item.id
             )
         }
         .equatable()
@@ -732,6 +744,7 @@ private struct UnchangedMessageRow<Content: View>: View, Equatable {
     let chat: ChatPageChat
     let isFocused: Bool
     let isNewest: Bool
+    let keepsCaption: Bool
     let isHighlighted: Bool
     let today: Date
     @ViewBuilder let content: () -> Content
@@ -740,7 +753,7 @@ private struct UnchangedMessageRow<Content: View>: View, Equatable {
 
     nonisolated static func == (a: Self, b: Self) -> Bool {
         a.item == b.item && a.chat == b.chat && a.isFocused == b.isFocused && a.isNewest == b.isNewest
-            && a.isHighlighted == b.isHighlighted && a.today == b.today
+            && a.keepsCaption == b.keepsCaption && a.isHighlighted == b.isHighlighted && a.today == b.today
     }
 }
 

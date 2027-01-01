@@ -391,6 +391,14 @@ extension OutsideThread: TabbedPage {
         default: return .init()
         }
     }
+    /// Whether what is in front of him shows requests: Life's thread, a card or a matter.
+    var isRequestInFront: Bool {
+        if isRootVisible(.life) { return true }
+        return switch pageInFront {
+        case .ask, .matter: true
+        default: false
+        }
+    }
     /// The Ask page in front of him, nothing over it.
     var askInFront: AskPresentation? { if case .ask(let shown) = pageInFront { shown } else { nil } }
     /// Whether the Pendant screen is currently the top layer.

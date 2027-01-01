@@ -10,6 +10,8 @@ struct MessageCaption: View {
     var status: String?
     var openVersions: (() -> Void)?
     let isMine: Bool
+    /// Its word fades where it stands, and its room stays.
+    var isOutOfSight = false
 
     static func status(_ delivery: ChatMessage.Delivery) -> String? {
         switch delivery {
@@ -32,6 +34,8 @@ struct MessageCaption: View {
                 ZStack(alignment: isMine ? .trailing : .leading) {
                     Text(status).stands(as: "caption").id(status).transition(.opacity)
                 }
+                .opacity(isOutOfSight ? 0 : 1).accessibilityHidden(isOutOfSight)
+                .motion(Motion.standard, value: isOutOfSight)
                 .motion(Motion.standard, value: status)
             }
         }

@@ -136,10 +136,44 @@ private typealias Flag = Box<Bool>
     #expect(sends.takesPlace(of: "dec_draft"), "asked before Life answered")
     sends.readPage(asked: Date(timeIntervalSince1970: 111))
     #expect(!sends.takesPlace(of: "dec_draft"), "Life's own list is the truth from here")
+    // Life's thread and the draft's card have not heard yet: between the two reads the draft never comes back there.
+    sends.readThread(asked: Date(timeIntervalSince1970: 109))
+    #expect(sends.replaced["dec_draft"] == ["On my way"])
+    sends.readThread(asked: Date(timeIntervalSince1970: 112))
+    #expect(sends.replaced["dec_draft"] == nil)
     #expect(sends.takesPlace(of: "dec_later"))
     await entry.end(.outOfReach)
     await first.value
     #expect(!sends.takesPlace(of: "dec_later"), "its words are back in the field")
+}
+
+/// Regression case `own-message-moves-nothing`: the foot keeps the room of the draft he sent his own over, and the line
+/// under his last message its own, until someone else writes or he leaves; another send over a draft takes its room.
+@Test @MainActor func aDraftHeSendsOverLeavesItsRoom() async throws {
+    let entry = Entry()
+    let sends = sends(entry)
+    let page = try JSONDecoder.wire.decode(
+        ChatPage.self, from: Data(wireText("life/read_messaging_chat_page_draft_full_own_message.json").utf8))
+    let others = page.messages.filter { !$0.fromMe }
+    let (theirs, later) = (try #require(others.first), try #require(others.last))
+    let mine = try landed(by: nil)
+    sends.shown(messages: [theirs, mine])
+    #expect(sends.captioned(in: [theirs, mine]) == mine.id)
+    let plain = Task { await sends.send(card("Hi")) }
+    #expect(!sends.keepsDraftRoom && !sends.keepsCaption(of: mine.id))
+    await entry.end(.answered(ref: "dec_0", try sent()))
+    await plain.value
+    let over = Task { await sends.send(card("On my way"), over: ["dec_draft"]) }
+    while entry.asked.count < 2 { await Task.yield() }
+    #expect(sends.keepsDraftRoom && sends.draftRoom == 1 && sends.keepsCaption(of: mine.id))
+    sends.shown(messages: [theirs, mine])
+    #expect(sends.keepsDraftRoom, "nothing new")
+    await entry.end(.answered(ref: "dec_1", try sent()))
+    await over.value
+    sends.shown(messages: [theirs, mine, later])
+    #expect(!sends.keepsDraftRoom && sends.draftRoomsEnded == 1 && !sends.keepsCaption(of: mine.id))
+    sends.endDraftRoom()
+    #expect(sends.draftRoomsEnded == 1)
 }
 
 /// The same: nothing went, so the draft is back at once, and out again on Try again.
@@ -690,7 +724,7 @@ private func agentDraft(
     let end = try sent()
     store.answer = { _, _ in end }
     await store.sends(page).send(card("On my way"), over: ["dec_draft"])
-    #expect(store.replacedDrafts == ["dec_draft"])
+    #expect(store.replacedDrafts == ["dec_draft": ["On my way"]])
     store.closePages(notIn: [])
     for n in 0...MessagingStore.maxClosedChats {
         let other = try #require(ChatRef("chat:whatsapp|idle-\(n)"))

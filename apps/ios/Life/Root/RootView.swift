@@ -454,6 +454,7 @@ struct RootView: View {
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
         }
+        .task(id: door.isRequestInFront && scenePhase != .background) { await noteLooking() }
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
@@ -553,6 +554,17 @@ struct RootView: View {
         MapsApp.offered { app in
             app.probe.map { isAppInstalled($0, isEveryAppInstalled: isEveryAppInstalled) } ?? false
         }
+    }
+
+    /// Past the motion of what comes over a request.
+    static let lookedAway = Duration.milliseconds(600)
+    /// A draft his own message replaced keeps its place while he looks, then settles out of sight.
+    private func noteLooking() async {
+        let isLooking = door.isRequestInFront && scenePhase != .background
+        if !isLooking, scenePhase != .background {
+            do { try await Task.sleep(for: Self.lookedAway) } catch { return }
+        }
+        cards.isLookedAt = isLooking
     }
 
     /// An address tapped in a chat: at once in the one maps app here, else he picks.

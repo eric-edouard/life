@@ -25,17 +25,22 @@ struct ChatPageSends: View {
         let reply = DraftReply(life: life, target: target)
         let slots = self.slots(reply)
         let firstSent = slots.first { $0.active != nil }?.id
-        VStack(spacing: Metrics.Spacing.zero) {
-            // Its last message landed: it leaves at once, never fading over the message that replaced it.
-            ForEach(sends.standing) { one in
-                let isDated = page.opensLine(at: one.sentAt, after: sends.sentBefore(one.id))
-                let joins: Bool =
-                    !isDated
-                    && (one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel, at: one.sentAt))
-                if isDated { dateLine(at: one.sentAt) }
-                outgoing(one, joins: joins)
-                    .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
-                    .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
+        DraftRoom(
+            number: sends.draftRoom, isKept: sends.keepsDraftRoom, ended: sends.draftRoomsEnded,
+            hasDrafts: !slots.isEmpty
+        ) {
+            VStack(spacing: Metrics.Spacing.zero) {
+                // Its last message landed: it leaves at once, never fading over the message that replaced it.
+                ForEach(sends.standing) { one in
+                    let isDated = page.opensLine(at: one.sentAt, after: sends.sentBefore(one.id))
+                    let joins: Bool =
+                        !isDated
+                        && (one.id != sends.standing.first?.id || continuesRun(one.card.draft.channel, at: one.sentAt))
+                    if isDated { dateLine(at: one.sentAt) }
+                    outgoing(one, joins: joins)
+                        .padding(.top, joins ? Metrics.Spacing.optical : Metrics.Spacing.row)
+                        .appears(Self.launchThenGone, reduced: Self.fadeThenGone)
+                }
             }
             ClosingRoom(count: slots.count) {
                 VStack(spacing: Metrics.Spacing.zero) {
@@ -55,12 +60,13 @@ struct ChatPageSends: View {
                                     ? Metrics.Spacing.zero : joins ? Metrics.Spacing.optical : Metrics.Spacing.row
                             )
                             .appears(
-                                slot.active == nil ? Self.launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
+                                slot.active == nil ? launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
                                 reduced: slot.active == nil || isAllLanded ? Self.fadeThenClose : Self.fadeThenGone)
                     }
                 }
             }
         }
+        .motion(Motion.turn, value: sends.draftRoomsEnded)
         .motion(Motion.turn, value: slots.map(\.pose))
         .motion(Motion.turn, value: sends.launched)
         // A new draft or a message of his own takes the foot.
@@ -97,9 +103,9 @@ struct ChatPageSends: View {
     }
 
     /// Up from the field, as a message he sends; gone, it shrinks and fades as its room closes (`ClosingRoom`).
-    private static let launch = AnyTransition.asymmetric(
-        insertion: rises,
-        removal: AnyTransition(DraftRemoval()).animation(Motion.leave))
+    private var launch: AnyTransition {
+        .asymmetric(insertion: Self.rises, removal: AnyTransition(DraftRemoval(sends: sends)).animation(Motion.leave))
+    }
     /// Reduced motion: fades in and out, without travel.
     private static let fadeThenClose = AnyTransition.asymmetric(
         insertion: Motion.fade,
@@ -373,5 +379,65 @@ extension OwnerComposedMessage.File {
         case "application/pdf": .pdf
         default: .document
         }
+    }
+}
+
+/// The foot: his messages over Life's drafts. A draft his message takes the place of leaves its room to it: his stands at
+/// its top, and the rest stays empty under it until the room is given back (`ChatSends.keepsDraftRoom`), in one glide.
+private struct DraftRoom: Layout {
+    let number: Int
+    let isKept: Bool
+    let ended: Int
+    let hasDrafts: Bool
+    /// Follows `ended`: behind it while a room closes.
+    private var closed: CGFloat
+    var animatableData: CGFloat {
+        get { closed }
+        set { closed = newValue }
+    }
+
+    init(number: Int, isKept: Bool, ended: Int, hasDrafts: Bool) {
+        (self.number, self.isKept, self.ended, self.hasDrafts) = (number, isKept, ended, hasDrafts)
+        closed = CGFloat(ended)
+    }
+
+    struct Cache {
+        var number: Int
+        /// The foot, and his messages in it, as last laid out.
+        var height: CGFloat = 0
+        var his: CGFloat = 0
+        /// The foot at his tap, and how much of it his messages took since. One that lands is the page's: it gives
+        /// nothing back, so what is left under it never changes.
+        var room: CGFloat = 0
+        var taken: CGFloat = 0
+    }
+    func makeCache(subviews: Subviews) -> Cache { Cache(number: number) }
+    func updateCache(_ cache: inout Cache, subviews: Subviews) {}
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) -> CGSize {
+        guard subviews.count == 2 else { return .zero }
+        let sizes = subviews.map { $0.sizeThatFits(.init(width: proposal.width, height: nil)) }
+        let (his, drafts) = (sizes[0].height, sizes[1].height)
+        let width = proposal.width ?? max(sizes[0].width, sizes[1].width)
+        guard let asked = proposal.width, asked.isFinite, asked > 0 else {
+            return CGSize(width: width, height: his + drafts)
+        }
+        if number != cache.number { (cache.number, cache.room, cache.taken) = (number, cache.height, cache.his) }
+        cache.taken += max(0, his - cache.his)
+        let left = max(0, cache.room - cache.taken) * (isKept ? 1 : min(1, max(0, CGFloat(ended) - closed)))
+        cache.his = his
+        cache.height = his + max(left, isLeaving ? 0 : drafts)
+        return CGSize(width: width, height: cache.height)
+    }
+
+    /// The draft he sent over fades where it stood, his message in its place.
+    private var isLeaving: Bool { isKept && !hasDrafts }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Cache) {
+        guard subviews.count == 2 else { return }
+        let room = ProposedViewSize(width: bounds.width, height: nil)
+        let top = isLeaving ? 0 : subviews[0].sizeThatFits(room).height
+        subviews[0].place(at: bounds.origin, proposal: room)
+        subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.minY + top), proposal: room)
     }
 }

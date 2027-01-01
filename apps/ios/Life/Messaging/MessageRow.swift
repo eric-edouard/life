@@ -42,6 +42,8 @@ struct MessageRow: View {
     var isFocused = false
     /// The chat's last word: his says how far it went under it.
     var isNewest = false
+    /// It said how far it went until he sent over a draft: the line fades, its room stays.
+    var keepsCaption = false
     /// Just jumped to via a reply quote or search hit: highlight clipped strictly to the bubble's shape.
     internal var isHighlighted: Bool = false
     @Environment(LifeReachability.self) private var reachability
@@ -127,10 +129,10 @@ struct MessageRow: View {
                 .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
             }
             MessageCaption(
-                status: isNewest && isMine && !isLine && !isCall
+                status: (isNewest || keepsCaption) && isMine && !isLine && !isCall
                     ? page.delivery(of: message).flatMap(MessageCaption.status) : nil,
                 openVersions: isEdited ? { door.open(.messageVersions(message.id), zoom: .system) } : nil,
-                isMine: isMine
+                isMine: isMine, isOutOfSight: keepsCaption && !isNewest
             )
             .padding(.leading, hasGutter ? Metrics.Chat.headFace + Metrics.Spacing.s : Metrics.Spacing.zero)
         }

@@ -41,6 +41,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -56,14 +57,17 @@ import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.cards.CardRowMenu
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
-import com.ericedouard.life.cards.holdsStill
-import com.ericedouard.life.messaging.RemovedByYours
-import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.cards.notSentLine
+import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.messaging.ClippedWords
+import com.ericedouard.life.messaging.ownInPlaceOf
+import com.ericedouard.life.messaging.replacing
+import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
@@ -214,7 +218,11 @@ internal fun GroupedThreadRequestRow(
 
     val verb = ThreadRequestPresentation.verb(ask, presentation)
     // His own message, on its way or gone, took its place.
-    val isReplaced = ask.isAnswerable && ask.ref in app.chats.replacedDrafts
+    val replacing = app.replacing(ask.ref).takeIf { ask.isAnswerable }
+    // Folded, its second line says so, with nothing left to review.
+    val rowGivesWay by animateFloatAsState(
+        if (replacing == null) 1f else 0f, Motion.finiteSpec(Motion.Standard, isReducedMotion), label = "requestRowReplaced",
+    )
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
     val reducedMotion = isReducedMotion
     val expandProgress by animateFloatAsState(
@@ -249,13 +257,19 @@ internal fun GroupedThreadRequestRow(
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         BasicText(title, style = heading(brand.ink), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         if (!subtitle.isNullOrBlank()) {
-                            BasicText(subtitle, style = small(if (notSent != null) brand.flag else brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            Box {
+                                BasicText(
+                                    subtitle, if (replacing == null || isExpanded) Modifier else Modifier.graphicsLayer { alpha = rowGivesWay }.clearAndSetSemantics {},
+                                    style = small(if (notSent != null) brand.flag else brand.muted), maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                )
+                                if (replacing != null && !isExpanded) AsideLine(replacing, Modifier.graphicsLayer { alpha = 1f - rowGivesWay }, TextAlign.Start)
+                            }
                         }
                     }
                     Box(contentAlignment = Alignment.CenterEnd) {
                         Box(
                             Modifier.graphicsLayer {
-                                alpha = 1f - expandProgress
+                                alpha = (1f - expandProgress) * rowGivesWay
                                 val s = if (reducedMotion) 1f else 1f - 0.1f * expandProgress
                                 scaleX = s
                                 scaleY = s
@@ -280,7 +294,7 @@ internal fun GroupedThreadRequestRow(
                     expanded = menuOpen,
                     onDismissRequest = { menuOpen = false },
                     title = title,
-                    laterEffect = laterEffect,
+                    laterEffect = laterEffect.takeIf { replacing == null },
                     onHide = onDismiss,
                     onLater = if (laterEffect != null) ({ app.thread.answers.tell(AnswerRequest.later(ask.ref)) }) else null,
                     onCopyTitle = { copyCardTitle(context, it) { app.toasts.say("Copied") } },
@@ -297,7 +311,7 @@ internal fun GroupedThreadRequestRow(
         ) {
             val inCard = if (showsCompactHeader) Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp) else Modifier
             // Hide leaves while his answer runs, its room does not.
-            Column(inCard.fillMaxWidth().holdsHeight(isHeld), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Column(inCard.fillMaxWidth().holdsHeight(isHeld || replacing != null), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (requiresExpandGate) {
                 Column(
                     if (showsCompactHeader) Modifier.fillMaxWidth()
@@ -306,11 +320,11 @@ internal fun GroupedThreadRequestRow(
                 ) {
                     if (!showsCompactHeader) BasicText(title, style = heading(brand.ink))
                     if (preview.isNotBlank()) {
-                        BasicText(preview, style = body(if (isReplaced) brand.muted else brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        ClippedWords(preview, own = replacing?.let { app.ownInPlaceOf(ask.ref) })
                     } else {
                         QuietNote("Long content collapsed until opened.")
                     }
-                    if (isReplaced) RemovedByYours(isReplaced = true) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (replacing != null) AsideLine(replacing, textAlign = TextAlign.Start) else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Pill(
                             text = if (presentation is ThreadRequestPresentation.InlineDraft) "Show full draft" else "Show details",
                             primary = false,
@@ -326,7 +340,7 @@ internal fun GroupedThreadRequestRow(
                 RequestCard(
                     ask = shownAsk,
                     answers = app.store.answers,
-                    cardNow = { app.thread.shownPage.cardToAnswer(ask.ref) },
+                    cardNow = { app.thread.knownPage.cardToAnswer(ask.ref) },
                     check = { app.check(ask.ref) },
                     discard = { option -> app.discard(option, card) },
                     signIns = app.store.signIns,
@@ -352,11 +366,12 @@ internal fun GroupedThreadRequestRow(
                     showHeader = !showsCompactHeader,
                     framed = !showsCompactHeader,
                     isSentOnRecord = isSentOnRecord,
-                    isFaded = isReplaced,
-                    isReplaced = isReplaced,
+                    isFaded = replacing != null,
+                    replacing = replacing,
+                    own = app.ownInPlaceOf(ask.ref),
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )
-                if (onDismiss != null && !showsCompactHeader && !isBusy) {
+                if (onDismiss != null && !showsCompactHeader && !isBusy && replacing == null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         Pill("Hide", primary = false, onClick = onDismiss)
                     }

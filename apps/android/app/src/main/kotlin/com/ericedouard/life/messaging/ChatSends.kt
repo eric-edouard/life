@@ -101,10 +101,14 @@ class ChatSends(
     /** The drafts a message of his takes the place of, by ref. */
     private data class InPlace(
         val drafts: Set<String>,
+        /** His words, one per message, as the draft's card shows them in its place. */
+        val words: List<String>,
         /** Nothing went: they are back until he tries again. */
         val isBack: Boolean = false,
         /** When Life answered that it went, or may have. */
         val answeredAtMs: Long? = null,
+        /** The chat's own list says what is open from here; Life's thread and the draft's card wait for the thread's read. */
+        val isReadOnPage: Boolean = false,
     )
 
     private val inPlaceState = mutableStateOf<Map<String, InPlace>>(emptyMap())
@@ -120,7 +124,41 @@ class ChatSends(
 
     /** The drafts his messages took the place of: each from his tap until a read of the page begun after Life answered
      * it, whose list is then the truth. One shows again at once when nothing went. */
-    val replaced: Set<String> get() = inPlaceOf.values.filterNot { it.isBack }.flatMapTo(mutableSetOf()) { it.drafts }
+    val replaced: Set<String> get() = inPlaceOf.values.filterNot { it.isBack || it.isReadOnPage }.flatMapTo(mutableSetOf()) { it.drafts }
+
+    /** The same everywhere else, with his words: until Life's thread has read how each ended. */
+    val replacedWords: Map<String, List<String>> get() = buildMap {
+        for (one in inPlaceOf.values) if (!one.isBack) for (ref in one.drafts) put(ref, one.words)
+    }
+
+    /** His message took a draft's place here: the foot keeps that draft's room, so nothing over it moves, until something
+     * new moves the chat or he leaves (`endDraftRoom`). */
+    var keepsDraftRoom by mutableStateOf(false)
+        private set
+    /** Which room is kept: another with each message of his that takes a draft's place. */
+    var draftRoom by mutableIntStateOf(0)
+        private set
+    private var newestShown: String? = null
+    private var roomSince: String? = null
+    /** The messages that said how far they went while the room is kept: their lines fade and keep their place. */
+    private val captions = mutableSetOf<String>()
+
+    private fun takesDraftRoom() {
+        keepsDraftRoom = true
+        roomSince = newestShown
+        draftRoom += 1
+    }
+
+    fun endDraftRoom() { keepsDraftRoom = false }
+
+    /** `message` says how far it went. */
+    fun captioned(message: String) {
+        if (!keepsDraftRoom) captions.clear()
+        captions += message
+    }
+
+    /** Whether the line under this message of his, no longer the last, keeps its place. */
+    fun keepsCaption(message: String): Boolean = keepsDraftRoom && message in captions
 
     var launched by mutableIntStateOf(0)
         private set
@@ -308,7 +346,16 @@ class ChatSends(
 
     /** A read of the page asked at `askedAtMs` landed: it lists what his answered messages left open. */
     fun readPage(askedAtMs: Long) {
-        inPlaceOf = inPlaceOf.filterValues { it.answeredAtMs == null || it.answeredAtMs >= askedAtMs }
+        if (inPlaceOf.values.none { !it.isReadOnPage && it.answeredAtMs != null && it.answeredAtMs < askedAtMs }) return
+        inPlaceOf = inPlaceOf.mapValues { (_, one) ->
+            if (one.answeredAtMs != null && one.answeredAtMs < askedAtMs) one.copy(isReadOnPage = true) else one
+        }
+    }
+
+    /** A read of Life's thread asked at `askedAtMs` landed: with the page's own, every place knows how the draft ended. */
+    fun readThread(askedAtMs: Long) {
+        if (inPlaceOf.values.none { it.isReadOnPage }) return
+        inPlaceOf = inPlaceOf.filterValues { !it.isReadOnPage || it.answeredAtMs == null || it.answeredAtMs >= askedAtMs }
     }
 
     private fun place(id: String, transform: (InPlace) -> InPlace) {
@@ -373,10 +420,15 @@ class ChatSends(
         rested?.let { standIns = standIns - it.originalRef }
     }
 
+    private fun takesPlace(id: String, of: Set<String>, card: OwnerComposedMessage) {
+        inPlaceOf = inPlaceOf + (id to InPlace(of, card.shownWords))
+        takesDraftRoom()
+    }
+
     /** Submits now or holds behind the active send. `over`: the drafts it takes the place of, by ref. */
     suspend fun send(card: OwnerComposedMessage, id: String = UUID.randomUUID().toString(), over: Set<String> = emptySet()) {
         refusal = null
-        if (over.isNotEmpty()) inPlaceOf = inPlaceOf + (id to InPlace(over))
+        if (over.isNotEmpty()) takesPlace(id, over, card)
         val one = Outgoing(id = id, card = card, sentAtMs = nowMs(), phase = Phase.Held)
         outgoing = outgoing + one
         launched += 1
@@ -388,7 +440,7 @@ class ChatSends(
         val one = outgoing.firstOrNull { it.id == id } ?: return
         val failure = (one.phase as? Phase.Ended)?.failure ?: return
         if (!failure.canTryAgain || isGoing) return
-        if (over.isNotEmpty()) inPlaceOf = inPlaceOf + (id to InPlace(over))
+        if (over.isNotEmpty()) takesPlace(id, over, one.card)
         replace(id) { it.copy(sentAtMs = nowMs()) }
         go(id, after = failure)
     }
@@ -535,6 +587,9 @@ class ChatSends(
 
     /** Updates landed counts from the page's messages; a file without words counts only for a files-only send. */
     fun shown(messages: List<ChatMessage>) {
+        val last = messages.lastOrNull()
+        newestShown = last?.id
+        if (keepsDraftRoom && last != null && !last.fromMe && last.id != roomSince) endDraftRoom()
         if (outgoing.isEmpty() && standIns.isEmpty()) return
         val filesOnly = outgoing.filter { it.card.words == listOf("") }.mapNotNull { it.ref }.toSet()
         val counts = mutableMapOf<String, Int>()
@@ -596,7 +651,7 @@ class ChatSends(
         if (index < 0) return
         val current = outgoing[index]
         replace(id) { it.copy(phase = Phase.Going) }
-        place(id) { InPlace(it.drafts) }
+        place(id) { InPlace(it.drafts, it.words) }
 
         val remainderRef = after?.stopped?.remainder
         val remainderVersion = after?.stopped?.remainderCardVersion
@@ -655,7 +710,7 @@ class ChatSends(
                 val failed = (end.state as? ActionState.Failed)?.failure
                 // Anything that went, or may have, withdrew them in Life.
                 val isNothingSent = delivery == DraftDelivery.NotSent && failed != null
-                place(id) { InPlace(it.drafts, isBack = isNothingSent, answeredAtMs = if (isNothingSent) null else nowMs()) }
+                place(id) { InPlace(it.drafts, it.words, isBack = isNothingSent, answeredAtMs = if (isNothingSent) null else nowMs()) }
                 when {
                     delivery == DraftDelivery.Sent -> {
                         replace(id) { it.copy(phase = Phase.Sent) }

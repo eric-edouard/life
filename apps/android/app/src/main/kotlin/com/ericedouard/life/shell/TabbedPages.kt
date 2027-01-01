@@ -6,6 +6,8 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
+import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.matters.MatterPage
 import java.util.UUID
 
 /** The app's tabs: his thread with Life, his chats and Search. */
@@ -100,6 +102,9 @@ class TabbedPages(
     /** Whether he has the thread itself before him, so what it shows he was told: not a page over it, another tab, or
      * the app away. */
     val isThreadInFront: Boolean get() = isThreadOnTop && isInFront
+
+    /** Whether what is on top shows requests: Life's thread, a card or a matter. */
+    val isRequestOnTop: Boolean get() = isThreadOnTop || top.page.let { it is CardPage || it is MatterPage }
 
     /** Whether the app itself is before him: not the phone locked, or another app. */
     val isInFront: Boolean get() = awaySince == null
