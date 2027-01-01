@@ -163,6 +163,7 @@ struct Dictating: ViewModifier {
 
     private func configure(suspending: Bool = true) {
         if let sendStake { run.dictation.liveDestination = sendStake }
+        run.dictation.recoveryTarget = recoveryTargetKey
         #if DEBUG && targetEnvironment(simulator)
             if let replay = E2EComposer.replay {
                 run.dictation.configure(for: target, begin: replay.begin, words: replay.words, suspending: suspending)
@@ -170,7 +171,6 @@ struct Dictating: ViewModifier {
             }
         #endif
         run.dictation.recoveryStore = recoveryTargetKey != nil ? .shared : nil
-        run.dictation.recoveryTarget = recoveryTargetKey
         let client: ServerClient? = sync.client
         let phone = AppleThenHost.Phone(locales: Self.spokenLocales)
         // The speech models he may need come before he does, never on his mobile data.
