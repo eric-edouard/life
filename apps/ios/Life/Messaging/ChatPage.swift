@@ -299,9 +299,8 @@ struct ChatPage: View {
             // Opened further up, all of it now read in: what comes from here on is new.
             if !hasLater, !page.isAtNewest { leftAt = page.shown.last?.message.id }
         }
-        .onChange(of: page.shown.isEmpty, initial: true) {
-            if drawnSince == nil { drawFrom(firstDrawn) }
-        }
+        // Held again as older ones come in over the few it opened on: held at one of those, it would hold nothing.
+        .onChange(of: page.shown.first?.message.id, initial: true) { drawFrom(firstDrawn) }
         .task(id: page.shown.last?.message.id) { await narrowAtRest() }
         // Someone types now: what he sent makes room for it.
         .onChange(of: sends.rested != nil && !page.typing.isEmpty) { _, isTyped in if isTyped { sends.endRest() } }

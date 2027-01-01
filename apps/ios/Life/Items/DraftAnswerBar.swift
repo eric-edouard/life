@@ -115,6 +115,15 @@ struct DraftAnswerBar: View {
             }
             return messaging.replacedDrafts[ref] == nil ? nil : .replaced
         }
+
+        /// His words in that draft's place, as Life has them once it went.
+        @MainActor static func ownWords(
+            over ref: String, cards: ThreadRequests, messaging: MessagingStore
+        ) -> DraftView.OwnMessage? {
+            guard let aside = replacing(ref, cards: cards, messaging: messaging) else { return nil }
+            let words = cards.replacedInView(ref)?.ownMessage?.words ?? messaging.replacedDrafts[ref]
+            return words.map { .init(words: $0, isGoing: aside == .replaced) }
+        }
     }
 
     /// What an `Aside` says, one cross-fading into the next where it stands.

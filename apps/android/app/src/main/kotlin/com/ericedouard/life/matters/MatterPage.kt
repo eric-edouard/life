@@ -53,7 +53,6 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +76,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.messaging.ClippedWords
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
@@ -576,7 +576,7 @@ private fun MatterInlineRequestRow(
                         BasicText(title, style = heading(brand.ink))
                     }
                     if (preview.isNotBlank()) {
-                        BasicText(preview, style = body(if (replacing != null) brand.muted else brand.ink), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        ClippedWords(preview, own = replacing?.let { app.ownInPlaceOf(ask.ref) })
                     } else {
                         QuietNote("Long content collapsed until opened.")
                     }

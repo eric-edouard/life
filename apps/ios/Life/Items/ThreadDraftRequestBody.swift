@@ -163,13 +163,23 @@ struct ThreadDraftRequestBody: View {
     private var clippedPreview: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             if !info.collapsedPreview.isEmpty {
+                let own = DraftAnswerBar.Aside.ownWords(over: card.ref, cards: cards, messaging: messaging)
+                // The draft's words keep their room, his own in it.
                 Text(info.collapsedPreview)
-                    .font(.body15)
-                    .foregroundStyle(Palette.fg)
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
+                    .opacity(own == nil ? 1 : 0)
+                    .accessibilityHidden(own != nil)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .opacity(replacing == nil ? 1 : Metrics.Opacity.pending)
+                    .overlay(alignment: .topLeading) {
+                        if let own {
+                            Text(own.words.joined(separator: "\n"))
+                                .opacity(own.isGoing ? Metrics.Opacity.pending : 1)
+                                .transition(.opacity)
+                        }
+                    }
+                    .font(.body15)
+                    .foregroundStyle(Palette.fg)
             }
             Button {
                 Motion.animate(Motion.standard) { rowState.expandFullContent() }

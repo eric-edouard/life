@@ -628,43 +628,46 @@ describe("draft-send-in-place on the wire", () => {
 
   // Regression case `own-message-over-draft`: his phone's E2E flow MS23 replays it.
   it.each([
-    { hasHistory: false, name: "own_message" },
-    { hasHistory: true, name: "draft_full_own_message" },
-  ])("own-message-over-draft-wire: his own message went, and the draft it took the place of is on no page ($name)", async ({
-    hasHistory,
-    name,
-  }) => {
-    const { chatsNow, lands, pageNow, state } = pageFixture({
-      bubbles: [HIS_OWN],
-      hasHistory,
-    });
-    lands(1);
-    const typed = cardOf({
-      ...ANSWERED,
-      draft: { bubbles: [HIS_OWN], ...WHERE, to: "Ben" },
-      id: TYPED,
-      origin: "typed",
-      send: {
-        at: "2026-12-09T12:00:01.000Z",
-        eventId: "out1",
+    { hasHistory: false, name: "read_messaging_chat_page_own_message" },
+    {
+      hasHistory: true,
+      name: "read_messaging_chat_page_draft_full_own_message",
+    },
+  ])(
+    "own-message-over-draft-wire: his own message went, and the draft it took the place of is on no page ($name)",
+    async ({ hasHistory, name }) => {
+      const { chatsNow, lands, pageNow, state } = pageFixture({
+        bubbles: [HIS_OWN],
+        hasHistory,
+      });
+      lands(1);
+      const typed = cardOf({
+        ...ANSWERED,
+        draft: { bubbles: [HIS_OWN], ...WHERE, to: "Ben" },
         id: TYPED,
-        kind: "sent",
-        schemaVersion: OWNER_REQUESTS_VERSION,
-      },
-    });
-    state.cards = [cardOf({ state: "withdrawn" }), typed];
-    state.stamp = "d1";
-    const page = await pageNow();
-    expect(page.drafts).toEqual([]);
-    expect(page.messages[0]).toMatchObject({
-      sentByCard: TYPED,
-      text: HIS_OWN,
-    });
-    expectWire(`read_messaging_chat_page_${name}`, page);
-    if (!hasHistory) {
-      expectWire("read_chat_list_own_message", await chatsNow());
+        origin: "typed",
+        send: {
+          at: "2026-12-09T12:00:01.000Z",
+          eventId: "out1",
+          id: TYPED,
+          kind: "sent",
+          schemaVersion: OWNER_REQUESTS_VERSION,
+        },
+      });
+      state.cards = [cardOf({ state: "withdrawn" }), typed];
+      state.stamp = "d1";
+      const page = await pageNow();
+      expect(page.drafts).toEqual([]);
+      expect(page.messages[0]).toMatchObject({
+        sentByCard: TYPED,
+        text: HIS_OWN,
+      });
+      expectWire(name, page);
+      if (!hasHistory) {
+        expectWire("read_chat_list_own_message", await chatsNow());
+      }
     }
-  });
+  );
 
   // The chat was quiet for more than an hour before it: its first message opens a date line.
   it("draft-send-keeps-translations-wire: each landed bubble carries the draft's own translation from its first read", async () => {

@@ -44,6 +44,7 @@ import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
@@ -577,6 +578,22 @@ internal fun App.ownInPlaceOf(ref: String): OwnInPlace? = when (val aside = repl
     null -> null
     else -> (thread.replacedInView(ref)?.ownMessage?.words ?: chats.replacedDrafts[ref])
         ?.let { OwnInPlace(it, isGoing = aside == DraftAside.Replaced) }
+}
+
+/** A long draft's first lines; his own message in its place stands in their room. */
+@Composable
+internal fun ClippedWords(preview: String, own: OwnInPlace?) {
+    val style = body(Brand.current.ink)
+    Box {
+        BasicText(
+            preview, if (own == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+            style = style, maxLines = 4, overflow = TextOverflow.Ellipsis,
+        )
+        if (own != null) BasicText(
+            own.words.joinToString("\n"), Modifier.matchParentSize().alpha(if (own.isGoing) 0.6f else 1f),
+            style = style, overflow = TextOverflow.Ellipsis,
+        )
+    }
 }
 
 /** One aside cross-fades into the next where it stands. */

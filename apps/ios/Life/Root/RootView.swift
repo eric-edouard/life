@@ -454,18 +454,7 @@ struct RootView: View {
             capture.notifier.isOnMainThread = onThread
             thread.isOnMainThread = onThread
         }
-        // A draft his own message replaced keeps its place while he looks, then settles out of sight.
-        .task(id: door.isRequestInFront && scenePhase != .background) {
-            guard door.isRequestInFront, scenePhase != .background else {
-                // Past the motion of what comes over it.
-                if scenePhase != .background {
-                    do { try await Task.sleep(for: .milliseconds(600)) } catch { return }
-                }
-                cards.isLookedAt = false
-                return
-            }
-            cards.isLookedAt = true
-        }
+        .task(id: door.isRequestInFront && scenePhase != .background) { await noteLooking() }
         // His "Hey Life" ask as soon as Life hears it, then its steps, whatever became of its bubble.
         .task(id: visibility.isOnScreen && life.isPaired) {
             guard visibility.isOnScreen, life.isPaired else { return }
@@ -568,6 +557,17 @@ struct RootView: View {
     }
 
     /// An address tapped in a chat: at once in the one maps app here, else he picks.
+    /// Past the motion of what comes over a request.
+    private static let lookedAway = Duration.milliseconds(600)
+    /// A draft his own message replaced keeps its place while he looks, then settles out of sight.
+    private func noteLooking() async {
+        let isLooking = door.isRequestInFront && scenePhase != .background
+        if !isLooking, scenePhase != .background {
+            do { try await Task.sleep(for: Self.lookedAway) } catch { return }
+        }
+        cards.isLookedAt = isLooking
+    }
+
     private func openInMaps(_ address: String) {
         let apps = mapsApps
         if apps.count == 1, let only = apps.first { openInMaps(only, address) } else { addressToOpen = address }

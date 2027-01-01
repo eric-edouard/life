@@ -185,9 +185,8 @@ struct DraftCard: View {
     private var replacing: DraftAnswerBar.Aside? { .replacing(card.ref, cards: cards, messaging: messaging) }
     /// His words in its place, as Life has them once it went.
     private var own: DraftView.OwnMessage? {
-        guard let replacing, context != .chat, card.draft?.isMail != true else { return nil }
-        let words = cards.replacedInView(card.ref)?.ownMessage?.words ?? messaging.replacedDrafts[card.ref]
-        return words.map { .init(words: $0, isGoing: replacing == .replaced) }
+        guard context != .chat, card.draft?.isMail != true else { return nil }
+        return DraftAnswerBar.Aside.ownWords(over: card.ref, cards: cards, messaging: messaging)
     }
     /// This draft in the field: he writes in one of its messages, or says what Life should change.
     private var inField: DraftEdit? { cards.draftEdit(in: field).flatMap { $0.ref == card.ref ? $0 : nil } }

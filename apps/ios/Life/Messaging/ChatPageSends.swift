@@ -60,7 +60,7 @@ struct ChatPageSends: View {
                                     ? Metrics.Spacing.zero : joins ? Metrics.Spacing.optical : Metrics.Spacing.row
                             )
                             .appears(
-                                slot.active == nil ? Self.launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
+                                slot.active == nil ? launch : isAllLanded ? Self.rowCloses : Self.launchThenGone,
                                 reduced: slot.active == nil || isAllLanded ? Self.fadeThenClose : Self.fadeThenGone)
                     }
                 }
@@ -103,9 +103,9 @@ struct ChatPageSends: View {
     }
 
     /// Up from the field, as a message he sends; gone, it shrinks and fades as its room closes (`ClosingRoom`).
-    private static let launch = AnyTransition.asymmetric(
-        insertion: rises,
-        removal: AnyTransition(DraftRemoval()).animation(Motion.leave))
+    private var launch: AnyTransition {
+        .asymmetric(insertion: Self.rises, removal: AnyTransition(DraftRemoval(sends: sends)).animation(Motion.leave))
+    }
     /// Reduced motion: fades in and out, without travel.
     private static let fadeThenClose = AnyTransition.asymmetric(
         insertion: Motion.fade,

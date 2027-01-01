@@ -98,8 +98,8 @@ public struct DraftView: View {
     /// His own message in the draft's place: his words where its bubbles stand, their room kept.
     public var own: OwnMessage?
     public struct OwnMessage: Equatable, Sendable {
-        let words: [String]
-        let isGoing: Bool
+        public let words: [String]
+        public let isGoing: Bool
         public init(words: [String], isGoing: Bool) { (self.words, self.isGoing) = (words, isGoing) }
     }
     /// The part drawn (`all` but on iPhone Duo's split card).
