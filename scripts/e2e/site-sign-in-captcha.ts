@@ -341,5 +341,5 @@ try {
   await rm(dir, { force: true, recursive: true });
 }
 process.stdout.write(
-  "sign-in CAPTCHA: held on a check page, between account and password, beside the form, as it is filled, and after the submit; solved by one press on its picture, each went on by itself with the password sent once, a code step after included; a stale press and one outside did nothing; a badge asked nothing; a wrong password read as one; no password reached the CAPTCHA company, and nothing at all did once signed in\n"
+  "sign-in CAPTCHA: held on a check page, between account and password, beside the form, as it is filled, and after the submit; solved by one press on its picture, each went on by itself with the password sent once, a code step after included; a stale press and one outside did nothing; a badge asked nothing; a wrong password read as one; no password reached the CAPTCHA company, and none of its frames or posts did once signed in\n"
 );

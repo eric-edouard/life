@@ -596,7 +596,8 @@ const enterCodeByHisWord = ({
 
 /**
  * The CAPTCHA card `ref`'s sign-in waits on: its picture, after his press on the last one if he made one. Solved, the
- * sign-in goes on by itself and this says what it came to, again to a look whose connection dropped meanwhile.
+ * sign-in goes on by itself and this says what it came to; again to a call after a
+ * dropped connection, whose press then does nothing.
  */
 const solveCaptchaByHisWord = ({
   cardVersion,
@@ -606,7 +607,7 @@ const solveCaptchaByHisWord = ({
   SiteSignInResult & { captcha?: CaptchaPicture }
 > => {
   const now = sessions.get(ref);
-  if (press === undefined && now?.cardVersion === cardVersion) {
+  if (now?.cardVersion === cardVersion) {
     const outcome = running.has(ref) ? "captchaNeeded" : now.state;
     if (running.has(ref) || outcome !== "captchaNeeded") {
       return Promise.resolve({ outcome, why: "" });

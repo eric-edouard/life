@@ -319,11 +319,14 @@ describe("his sign-in form's CAPTCHA step", () => {
       CONFLICT,
       OK,
       OK,
-      CONFLICT,
+      OK,
       OK,
       OK,
     ]);
-    expect(await caughtUp.json()).toEqual({ outcome: "codeNeeded", why: "" });
+    expect([await again.json(), await caughtUp.json()]).toEqual([
+      { outcome: "codeNeeded", why: "" },
+      { outcome: "codeNeeded", why: "" },
+    ]);
     expect(await picture.json()).toEqual({
       captcha: PICTURE,
       outcome: "captchaNeeded",

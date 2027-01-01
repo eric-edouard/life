@@ -517,7 +517,7 @@ const signInOnSite = async ({
     const attempt = attemptOf(b, origin, account, password);
     /**
      * Holds the page for him when a CAPTCHA waits: a phone's shape, and what it does from here is the CAPTCHA's answer.
-     * Signed in, the browser is a worker's: the CAPTCHA companies are refused again, as his yes covers the sign-in alone.
+     * Signed in, the browser is a worker's: the CAPTCHA companies' frames and posts are refused again, as his yes covers the sign-in alone.
      */
     const hold = async (
       result: SiteSignInResult
