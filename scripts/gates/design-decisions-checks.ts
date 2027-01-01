@@ -110,7 +110,7 @@ export function extraDesignDecisionChecksOf({
         ".safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }"
       );
       expect(rootView).toMatch(
-        /let hasComposer = !isTypingSecret && \(page\?\.what\.isFieldPage \?\? true\)[\s\S]*?if hasComposer \{[\s\S]*?ChatComposer\(target: chat, review: review, ask: ask\)[\s\S]*?\} else \{\s*askField\s*\}/
+        /let hasComposer = !isTypingSecret && \(page\?\.what\.isFieldPage \?\? true\)[\s\S]*?if hasComposer \{[\s\S]*?ChatComposer\(target: chat, review: review, ask: ask\)[\s\S]*?\} else \{\s*askField\(under: page\)\s*\}/
       );
       expect(app("Root/OutsideThread")).toMatch(
         /var isFieldPage: Bool \{\s*switch self \{\s*case \.file, \.artifact, \.pendant, \.settings, \.settingsPage\b[\s\S]*?:\s*false\s*default: true\s*\}\s*\}/
