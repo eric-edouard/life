@@ -102,6 +102,24 @@ test("bun check, bun lint, git push, and 1-10 explicit test files auto-route off
   expect(runCmd(["git", "push", "--force-with-lease"]).lane).toBe("push");
   expect(runCmd(["bun", "check"]).lane).toBe("light");
   expect(runCmd(["bun", "lint", "--type-aware"]).lane).toBe("light");
+  expect(runCmd(["bun", "run", "lint:changed"]).lane).toBe("light");
+  expect(runCmd(["bun", "lint:changed"]).lane).toBe("light");
+  expect(runCmd(["bun", "scripts/gates/changed-lint.ts"]).lane).toBe("light");
+  expect(
+    runCmd([
+      "bun",
+      "scripts/evals/prompt-versions.ts",
+      "--run-cases",
+      "--stage",
+      "observer",
+    ]).lane
+  ).toBe("eval");
+  expect(
+    runCmd(["bun", "scripts/evals/replay-turns.ts", "--sample", "5"]).lane
+  ).toBe("eval");
+  expect(
+    runCmd(["bun", "run", "scripts/evals/fact-eval.ts", "--json"]).lane
+  ).toBe("eval");
   expect(runCmd(["bun", "test", "--isolate", "a.test.ts"]).lane).toBe("light");
   expect(
     runCmd(["bun", "test", "--timeout", "30000", "a.test.ts", "b.test.ts"]).lane
@@ -111,6 +129,7 @@ test("bun check, bun lint, git push, and 1-10 explicit test files auto-route off
       .lane
   ).toBe("light");
   expect(runCmd(["bun", "test", "apps/server/src/"]).lane).toBe("default");
+  expect(runCmd(["bun", "test", "scripts/evals/"]).lane).toBe("default");
   expect(runCmd(["bun", "test", "--parallel=8", "a.test.ts"]).lane).toBe(
     "light"
   );
@@ -125,6 +144,9 @@ test("bun check, bun lint, git push, and 1-10 explicit test files auto-route off
     ]).lane
   ).toBe("default");
   expect(runCmd(["swift", "test", "--package-path", "Kit"], "sim").lane).toBe(
+    "default"
+  );
+  expect(runCmd(["swift", "test", "--package-path", "Kit"], "eval").lane).toBe(
     "default"
   );
 });
