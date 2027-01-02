@@ -1,4 +1,5 @@
 import Foundation
+import LocalAuthentication
 import Security
 import Testing
 
@@ -58,12 +59,13 @@ private func typed(account: String? = "someone@example.test", ref: String = "ask
     #expect(logins.list().count == 6)
 }
 
-@Test func listingReadsAttributesOnlyAndNeverSkipsTheAuthenticationUI() {
+@Test func listingReadsAttributesOnlyAndNeverPrompts() {
     let query = SavedLogins.listQuery
     #expect(query[kSecClass as String] as? String == kSecClassInternetPassword as String)
     #expect(query[kSecReturnAttributes as String] as? Bool == true)
     #expect(query[kSecReturnData as String] == nil)
     #expect(query[kSecUseAuthenticationUI as String] == nil)
+    #expect((query[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)
 }
 
 @MainActor @Test func saveAddsOneItemBehindThePasscodeAndUserPresence() async throws {
