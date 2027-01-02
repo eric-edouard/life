@@ -474,14 +474,7 @@ private struct HeyLifeStages: View {
             DayButton(title: "Check again", act: flow.checkAgain)
             if isWalk, flow.isKnown { goOn } else { skip }
         case .needsUpdate:
-            DayButton(title: PhoneCopy.openUpdates) {
-                // First setup has no tab to push a page on: there it comes as a sheet.
-                if isWalk {
-                    door.open(.settings(.setting("computer/updates")), zoom: .system)
-                } else {
-                    door.openUpdates()
-                }
-            }
+            DayButton(title: PhoneCopy.openUpdates) { door.openUpdates() }
             DayQuietPair {
                 DayQuiet(title: "Check again", act: flow.checkAgain)
                 if isWalk, flow.isKnown { goOn } else { skip }

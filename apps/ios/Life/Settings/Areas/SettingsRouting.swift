@@ -21,13 +21,6 @@ extension OutsideThreadDoor {
         }
     }
 
-    /// Updates, for a side proven too old. The sheets over its page close first: they would cover it.
-    func openUpdates() {
-        let settings = modals.firstIndex { $0.what.modalNavigation == .settings }
-        closeModal(from: settings.map { $0 + 1 } ?? 0)
-        openSettings(.updates, zoom: .system)
-    }
-
     /// A place in Settings tapped elsewhere in the app: its page alone over the one shown, so back returns there. Settings
     /// as a sheet stays for a link from outside, and here for a setting no read has placed yet.
     internal func openPage(_ place: SettingsPlace, in view: SettingsView?, zoom: ZoomOrigin) {

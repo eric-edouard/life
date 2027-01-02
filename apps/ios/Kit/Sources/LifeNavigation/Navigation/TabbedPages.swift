@@ -255,6 +255,15 @@ public final class TabbedPages<Page: TabbedPage> {
         close(Array(list[level...]))
     }
 
+    /// Closes the sheets that would cover Updates on Settings' stack or a tab's. True: setup covers the tabs, so Updates
+    /// opens as a sheet over what is there, which stays as he left it.
+    public func makeWayForUpdates(isInSetup: Bool) -> Bool {
+        let settings = modals.firstIndex { $0.what.modalNavigation == .settings }
+        if settings == nil, isInSetup { return true }
+        closeModal(from: settings.map { $0 + 1 } ?? 0)
+        return false
+    }
+
     /// Dismisses any hidden pushed pages (and pages stacked above them), hidden modals, and matching `settingsPath`
     /// entries. Returns whether anything was dismissed.
     @discardableResult
