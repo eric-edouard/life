@@ -422,6 +422,10 @@ enum class AnswerIcon(override val wire: String) : WireWord {
         val reason: String,
         /** Someone wrote before it went: the card says who (`blockedBy`). */
         val wrote: BlockedBy? = null,
+        /** Google refused this account, the draft's own sender: the one to sign in to again. */
+        val googleAddress: String? = null,
+        /** macOS won't let Life use this app, the one the draft goes through: the one to allow. */
+        val automationTarget: AnswerResult.AutomationTarget? = null,
     ) {
         val line: String get() = reason.trim().let { if (it.isEmpty()) "Not sent" else "Not sent: $it" }
     }

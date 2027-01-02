@@ -514,7 +514,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   sign-in page in the system's sheet on the phone wherever Settings or an answer asked for the computer to
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
-  type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  type). From a mail Google refused, that page keeps **Back to the draft** and the computer's button in the same places
+  throughout. A draft or a message he typed that macOS won't let Life send has the same page from **Allow** beside its reason: it names Messages or Mail and opens
+  Automation on the computer. Life never tests it or sends again by itself. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
 - **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
@@ -572,7 +574,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   with the page. A direct chat's header fits its name. A group shows its own photo or a group icon and one muted line of members
   separated by a comma and space. Typing temporarily replaces the names. Both leave room before the apps' marks, each of which
   opens the chat in its app. "New messages" stands over what came since he last read or answered, on any device. A
-  forwarded message shows its own words only. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
+  forwarded message shows its own words only. One under way or that may have gone is never offered again, even after the
+  app closes; Pair again, Reconnect or the PIN opens over Forward and comes back to the chat he picked, and pairing again closes both. A chat page shows every kind of message, reactions, "Edited" versions and others' typing,
   with Copy and "Open in <app>"; a quiet line opens each day ("Yesterday 19:46"), and again after an hour of quiet. No bubble
   shows a time (his ask of 23 Dec 2026): a long press opens the menu on the message's day and time, and only his newest
   message says how far it is ("Sending…", "Sent", "Delivered", "Read") under it. His own bubble rises from the field, up and a little to the right; theirs drops straight down, the same motion. A message that lands while
@@ -696,7 +699,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready" with its network's name ("WhatsApp"), every bubble whole in its body and its expanded view,
   never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already
-  holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. On Android such a draft's Send waits in the app too: Check who opens that question, and his answer sends nothing. Send reads the draft again
+  holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. On Android such a draft's Send waits in the app too: Check who opens that question, and his answer sends nothing. A guess nobody asks about (on no open matter, or one he doesn’t care about) is named on Send in its chat instead: "Send to ~ Kit". Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it, and the card then offers Send anyway in the app alone. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
   page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and

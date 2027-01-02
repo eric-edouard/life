@@ -26,7 +26,7 @@ import java.io.ByteArrayOutputStream
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class MessagingPictures : Pictures() {
     @Test fun chats() = picture(
@@ -316,7 +316,18 @@ class MessagingPictures : Pictures() {
         see("Can’t do Friday")
     }
 
-    private fun overDraft(name: String, shows: String, slowBy: Long = 0, walk: Walk.() -> Unit) = picture(
+    @Test fun ownMessageAutomationRefused() = overDraft(
+        "automation", "macOS won't let Life use Messages for his own message: why, Allow beside it, Delete and Try again under it.",
+        answer = {
+            it.replace("someone wrote in Kit Moreau since this draft was written", "Life isn’t allowed to use Messages on your computer")
+                .replace("\"wrote\": null", "\"wrote\": null, \"automationTarget\": \"messages\"")
+        },
+    ) {
+        see("Allow")
+        see("Try again")
+    }
+
+    private fun overDraft(name: String, shows: String, slowBy: Long = 0, answer: (String) -> String = { it }, walk: Walk.() -> Unit) = picture(
         "chat-draft-own-$name", "His own message over a draft", shows, Light, Dark,
         life = {
             MadeUpLife(
@@ -324,7 +335,7 @@ class MessagingPictures : Pictures() {
                     "read_life_conversation" to MadeUpDay.thread,
                     "read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!,
                     "submit_request_for_owner" to MadeUpLife.fixture("submit_request_for_owner_typed")!!,
-                    "answer_request_for_owner" to MadeUpLife.fixture("answer_request_for_owner_not_sent")!!,
+                    "answer_request_for_owner" to answer(MadeUpLife.fixture("answer_request_for_owner_not_sent")!!),
                     PAGE to MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z"),
                 ),
                 onTool = { tool, _ -> if (tool == "answer_request_for_owner") SystemClock.sleep(slowBy); null },
@@ -364,51 +375,57 @@ class MessagingPictures : Pictures() {
         see("Life changes the draft")
     }
 
+    @Test fun draftGuessed() = guessed("", "Life only guesses who the draft goes to: why, Check who, and Send held until he says.", Light, Dark, LargeText) {
+        see("Check who")
+    }
+
     /** Regression case `guessed-recipient-has-a-way`: no chat change tells of his answer, so the chat reads again as he comes back. */
-    @Test fun draftGuessedThenConfirmed() {
-        val isConfirmed = AtomicBoolean()
+    @Test fun draftGuessedThenConfirmed() = guessed("-confirmed", "He said who it is and came back: the draft as it was, Send there, and nothing sent.", Light) {
+        answerWho("Yes", "this-is")
+        see("Send")
+    }
+
+    /** The same case, his answer "I don't care": Life still guesses and asks no more, so Send names the guess. */
+    @Test fun draftGuessedThenDeclined() = guessed("-declined", "He doesn't care who it is: no question left, Send names the guess, and nothing sent.", Light, Dark, LargeText) {
+        answerWho("I don't care", "not-relevant")
+        see("Send to ~ ")
+    }
+
+    private fun Walk.answerWho(words: String, option: String) {
+        tap("Check who")
+        see("Is +33600000001 the watchmaker?")
+        tap(words)
+        see("Perfect, see you there")
+        waitUntilUnsaid("Check who")
+        check(answers.size == 1 && "person:inf_kit" in answers.single() && option in answers.single()) { "More than who it is was answered: $answers" }
+    }
+
+    private fun guessed(name: String, shows: String, vararg looks: Look, walk: Walk.() -> Unit) = picture(
+        "chat-draft-guessed$name", "A chat, a draft in it", shows, *looks, life = { guessedChat() },
+    ) {
+        tap("Messaging")
+        tapRow("Ben")
+        walk()
+    }
+
+    private fun guessedChat(): MadeUpLife {
+        val page = MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z")
+        val answer = AtomicReference<String?>()
         fun item(ref: String, more: JsonObject) = MadeUpDay.card(
             ref, "09:30", "Reply to Ben", "Send this?", "Reply to Ben", options = null, recommended = "send", more = more,
         )
-        picture(
-            "chat-draft-guessed", "A chat, a draft in it", "Life only guesses who the draft goes to: why, Check who, and Send held until he says.", Light, Dark, LargeText,
-            life = {
-                isConfirmed.set(false)
-                guessedChat(isConfirmed, listOf(item("person:inf_kit", MadeUpDay.guess), item("dec_000000000001", buildJsonObject { putJsonArray("confirm") { add(MadeUpDay.guess) } })))
-            },
-        ) {
-            tap("Messaging")
-            tapRow("Ben")
-            see("Check who")
-        }
-        picture(
-            "chat-draft-guessed-confirmed", "A chat, a draft in it", "He said who it is and came back: the draft as it was, Send there, and nothing sent.", Light,
-            life = {
-                isConfirmed.set(false)
-                guessedChat(isConfirmed, listOf(item("person:inf_kit", MadeUpDay.guess), item("dec_000000000001", buildJsonObject { putJsonArray("confirm") { add(MadeUpDay.guess) } })))
-            },
-        ) {
-            tap("Messaging")
-            tapRow("Ben")
-            tap("Check who")
-            see("Is +33600000001 the watchmaker?")
-            tap("Yes")
-            see("Perfect, see you there")
-            waitUntilUnsaid("Check who")
-            see("Send")
-            check(answers.size == 1 && "person:inf_kit" in answers.single()) { "More than who it is was answered: $answers" }
-        }
-    }
-
-    private fun guessedChat(isConfirmed: AtomicBoolean, asks: List<JsonObject>): MadeUpLife {
-        val page = MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z")
+        fun draft(vararg confirm: JsonObject) = item("dec_000000000001", buildJsonObject { putJsonArray("confirm") { confirm.forEach { add(it) } } })
         return MadeUpLife(
             mapOf("read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!),
-            onRead = { MadeUpDay.thread(if (isConfirmed.get()) emptyList() else asks) },
-            onTool = { tool, _ ->
+            onRead = { MadeUpDay.thread(if (answer.get() == null) listOf(item("person:inf_kit", MadeUpDay.guess), draft(MadeUpDay.guess)) else listOf(draft())) },
+            onTool = { tool, body ->
                 when (tool) {
-                    PAGE -> (if (isConfirmed.get()) page else page.replace("\"isRecipientGuessed\": false", "\"isRecipientGuessed\": true")) to false
-                    "answer_request_for_owner" -> MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false
+                    PAGE -> (if (answer.get() == "this-is") page else page.replace("\"isRecipientGuessed\": false", "\"isRecipientGuessed\": true")) to false
+                    "answer_request_for_owner" -> {
+                        val said = if ("not-relevant" in body) "not-relevant" else "this-is"
+                        answer.set(said)
+                        MadeUpDay.GUESS_ANSWERED.replace("this-is", said) to false
+                    }
                     else -> null
                 }
             },

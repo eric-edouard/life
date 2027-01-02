@@ -235,6 +235,9 @@ internal fun ChatComposer(
     val effectiveNetworks = app.chats.networksForReach(activeTarget, into?.source).orEmpty()
     val canSend = isRead && into != null && MessagingReach.canSend(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into.source)
     val disabledReason = sendDisabledReason(isLifeOutOfReach, sendsFromHere, effectiveNetworks, into?.source)
+    // A draft held by the same network offers its way out on its own row, here or on its card.
+    val held = app.heldSendNow(into?.source, effectiveNetworks)
+        ?.takeIf { ask == null && model.drafts.none { it.draft?.channel == into?.source } }
     val canAttach = ChatFiles.canAttach(chat, into)
     val readyFiles = ChatFiles.readyFiles(trayAttachments.map { it.sent }, slot.attachments)
     for (attachment in trayAttachments) key(attachment.id) {
@@ -495,6 +498,7 @@ internal fun ChatComposer(
                 subtitle = null,
                 isWarning = true,
                 onDismiss = null,
+                action = "Pair again" to { app.openRecovery(SendRecovery.Pair) },
             )
             app.chats.composers.stranded[pageTarget] != null -> {
                 val stranded = app.chats.composers.stranded[pageTarget].orEmpty()
@@ -527,7 +531,8 @@ internal fun ChatComposer(
                     onDismiss = { sends.endAsk() },
                 )
             }
-            disabledReason != null && (!slot.isEmpty || hasFiles) -> BasicText(disabledReason, style = small(brand.muted))
+            disabledReason != null && (!slot.isEmpty || hasFiles) ->
+                if (held != null) HeldSendLine(held, onRecover = app::openRecovery) else BasicText(disabledReason, style = small(brand.muted))
         }
 
         if (isEditingDraft) {

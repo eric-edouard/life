@@ -582,6 +582,48 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(!failure.mayHaveHappened)
 }
 
+/// Google's refusal carries the account Life named; an unconfirmed send never does, whatever it holds.
+@Test func aNotSentGoogleRefusedCarriesItsAccount() async throws {
+    func failure(_ state: String) async throws -> ActionFailure? {
+        let life = FakeLife()
+        let text = try wireText("life/answer_request_for_owner_not_sent.json")
+            .replacingOccurrences(of: #""wrote": null"#, with: #""wrote": null, "googleAddress": "ana@example.test""#)
+            .replacingOccurrences(of: #""state": "not_sent""#, with: #""state": "\#(state)""#)
+        life.answers = [{ _ in text }]
+        let ended = await run {
+            await LifeActions(api: life).answer(
+                request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
+        }
+        if case .failed(let failure, _) = ended { return failure }
+        return nil
+    }
+    #expect(try await failure("not_sent")?.googleAddress == "ana@example.test")
+    let unsure = try #require(try await failure("may_have_gone"))
+    #expect(unsure.googleAddress == nil && !unsure.canTryAgain)
+}
+
+/// macOS's refusal carries the app Life named; an unconfirmed send never does, whatever it holds.
+@Test func aNotSentMacOSRefusedCarriesItsApp() async throws {
+    func failure(_ state: String, _ target: String) async throws -> ActionFailure? {
+        let life = FakeLife()
+        let text = try wireText("life/answer_request_for_owner_not_sent.json")
+            .replacingOccurrences(of: #""wrote": null"#, with: #""wrote": null, "automationTarget": "\#(target)""#)
+            .replacingOccurrences(of: #""state": "not_sent""#, with: #""state": "\#(state)""#)
+        life.answers = [{ _ in text }]
+        let ended = await run {
+            await LifeActions(api: life).answer(
+                request, key: "tap-1", for: PairedLife(origin: lifeA, generation: 0), emit: $0)
+        }
+        if case .failed(let failure, _) = ended { return failure }
+        return nil
+    }
+    #expect(try await failure("not_sent", "messages")?.automationTarget == .messages)
+    #expect(try await failure("not_sent", "mail")?.automationTarget == .mail)
+    #expect(try await failure("not_sent", "calendar")?.automationTarget == .unknown)
+    let unsure = try #require(try await failure("may_have_gone", "messages"))
+    #expect(unsure.automationTarget == nil && !unsure.canTryAgain)
+}
+
 @Test func aNotSentBecauseSomeoneWroteCarriesTheMessageLifeNamed() async throws {
     let life = FakeLife()
     let text = try wireText("life/answer_request_for_owner_not_sent.json").replacingOccurrences(
@@ -723,6 +765,38 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(failure.retry == .allowed)
     #expect(failure.isSameTap)
     #expect(life.keys.withLock { $0.count } == 3)
+}
+
+/// The refusal is of the repeat: the try cut off before it may have run, whatever came between. Any answer on this path
+/// says so (a send, a plain yes), and none is offered again. A try that never reached Life leaves the refusal its word.
+@Test(arguments: ["send", "yes"]) func aRefusalAfterATryThatWasCutOffDoesNotSayNothingWent(option: String) async {
+    func ended(_ errors: [MCPError]) async -> ActionState<ActionProof> {
+        let life = FakeLife()
+        life.answers = errors.map { error in { _ in throw error } }
+        return await run {
+            await LifeActions(api: life, pause: noPause).answer(
+                AnswerRequest(ref: "dec_1", options: [option]), key: "k",
+                for: PairedLife(origin: lifeA, generation: 0), emit: $0)
+        }
+    }
+    for refusal in [MCPError.refused("Not done: it is no longer open."), .notPaired] {
+        for cut in [[MCPError.streamDropped], [.streamDropped, .unreachable]] {
+            let state = await ended(cut + [refusal])
+            guard case .failed(let failure, _) = state else {
+                Issue.record("\(state)")
+                continue
+            }
+            #expect(failure.reason == refusal.reason && failure.mayHaveHappened && !failure.canTryAgain)
+            #expect(DraftDelivery(state) == .mayHaveGone())
+        }
+        #expect(DraftDelivery(await ended([.unreachable, refusal])) == .notSent)
+    }
+    // Cut off, then out of reach to the end: the cut try is still what he is told.
+    guard case .failed(let failure, _) = await ended([.streamDropped, .unreachable, .unreachable]) else {
+        Issue.record("It ended without a failure")
+        return
+    }
+    #expect(failure.kind == "dropped" && failure.isSameTap)
 }
 
 @Test func whatLifeRefusesIsFinalAndNotRepeated() async {

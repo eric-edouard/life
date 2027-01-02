@@ -5,12 +5,15 @@ import com.ericedouard.life.answers.ActionProof
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.Handed
@@ -386,6 +389,35 @@ class DraftReplyAndChatDraftsTest {
         assertEquals("Review and send on your computer", draft().copy(draft = null).whyNotSend(DRAWN_DRAFT_FIELDS, false, true, waOk))
     }
 
+    /** Regression case `guessed-recipient-has-a-way`: a guess Life asks about waits for his answer; one it never asked about, or he
+     * said he doesn't care about, has no question to open, so only what holds any other Send holds it. */
+    @Test fun onlyAGuessLifeAsksAboutHoldsItsSend() {
+        val guessed = draft(isRecipientGuessed = true)
+        val card = guessed.toRequestForOwner("Pat Sample")
+        val asked = RequestThreadItem("dec_1", card = card.copy(confirm = listOf(card.copy(ref = "person:inf_pat"))))
+        val unasked = RequestThreadItem("dec_1", card = card)
+        assertEquals(listOf(true, false), listOf(asked, unasked).map { it.asksWho })
+        // Not read yet, or not readable here: it counts as asked.
+        assertTrue((null as RequestThreadItem?).asksWho)
+        assertTrue(RequestThreadItem("dec_1").asksWho)
+
+        fun why(item: RequestThreadItem?, draft: ChatPageDraft = guessed, isOffline: Boolean = false, isPaired: Boolean = true, state: String = "ready") =
+            draft.whyNotSend(
+                DRAWN_DRAFT_FIELDS, isOffline, isPaired, listOf(ListedNetwork("whatsapp", "WhatsApp", state = state, why = "WhatsApp signed you out")),
+                isWhoAsked = item.asksWho,
+            )
+        assertEquals(CHECK_WHO_FIRST, why(asked))
+        assertEquals(CHECK_WHO_FIRST, why(null))
+        assertNull(why(unasked))
+        // Who it goes to comes before the sign-in, and every other hold stands for a guess nobody asks about.
+        assertEquals(CHECK_WHO_FIRST, why(asked, state = "signed_out"))
+        assertEquals("WhatsApp signed you out.", why(unasked, state = "signed_out"))
+        assertEquals("Your computer is offline", why(unasked, isOffline = true))
+        assertEquals(PAIR_AGAIN_TO_SEND, why(unasked, isPaired = false))
+        val redoing = guessed.copy(revision = RequestForOwner.Revision("2026-12-24T12:00:00Z", "shorter", RequestForOwner.Revision.State.REDOING))
+        assertEquals("Life is changing it. Send waits for the new words.", why(unasked, redoing))
+    }
+
     @Test fun chatDraftBarStateMayHaveGoneNeverOffersRetryAndHandEditKeepsNotSent() {
         val sends = ChatSends(FakeDoor())
         val d = draft()
@@ -420,6 +452,25 @@ class DraftReplyAndChatDraftsTest {
         assertEquals(DraftBarState.Open(), bar(draft()))
         assertEquals("never beside a send that may have gone", DraftBarState.MayHaveGone, bar(failed, isUnsure = true))
         assertEquals(DraftBarState.Sending, bar(failed, ActionState.Running(), "send"))
+    }
+
+    /** A typed message macOS refused, read again with its chat: the page names the app to allow, only while Try again is there. */
+    @Test fun aTypedMessageMacOSRefusedNamesItsAppOnItsPage() {
+        fun bar(target: String, canRetry: Boolean = true, action: ActionState = ActionState.Idle, tapped: String? = null): DraftBarState {
+            val failed = wireJson.decodeFromString<RequestForOwner.NotSent>(
+                """{"at":"2027-01-02T09:00:00Z","canRetry":$canRetry,"reason":"Life isn’t allowed to use Messages","automationTarget":$target}""",
+            )
+            return chatDraftBarState(DraftFootSlot("dec_1", draft = draft().copy(failedSend = failed)), action, tapped, "send", ChatSends(FakeDoor()))
+        }
+        val line = "Not sent: Life isn’t allowed to use Messages"
+        assertEquals(DraftBarState.NotSent(line, AnswerResult.AutomationTarget.MESSAGES), bar("\"messages\""))
+        assertEquals(DraftBarState.NotSent(line, AnswerResult.AutomationTarget.MAIL), bar("\"mail\""))
+        for (none in listOf("null", "\"calendar\"")) assertEquals(none, DraftBarState.NotSent(line), bar(none))
+        assertEquals(DraftBarState.Open(line), bar("\"messages\"", canRetry = false))
+        // His newest Send speaks for itself, whatever Life's older record holds.
+        val down = ActionFailure("Messages is down", isRetryAllowed = true)
+        assertEquals(DraftBarState.NotSent("Messages is down"), bar("\"messages\"", action = ActionState.Failed(down), tapped = "send"))
+        assertEquals(DraftBarState.Sending, bar("\"messages\"", action = ActionState.Running(), tapped = "send"))
     }
 
     @Test fun uncertainDraftStaysMayHaveGoneAfterStopHoldingAndReopen() {

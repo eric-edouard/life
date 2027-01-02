@@ -70,7 +70,10 @@ import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.NotifiedDraft
+import com.ericedouard.life.messaging.SendRecovery
+import com.ericedouard.life.messaging.heldSendOf
 import com.ericedouard.life.messaging.isRemovedByHisOwn
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.messaging.target
@@ -80,6 +83,9 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -362,6 +368,12 @@ class CardPage(
                             replacing = replacing,
                             own = app.ownInPlaceOf(activeRef),
                             onCheckWho = { app.pages.open(CardPage(it)) },
+                            held = app.heldSendOf(shown.card)
+                                // His chat's composer stands on this page, with its own Pair again.
+                                ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },
+                            onRecover = app::openRecovery,
+                            googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                            allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

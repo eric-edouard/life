@@ -34,6 +34,7 @@ enum AID {
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
     static let chatComposer = "messaging.chatComposer"
+    static let sendRecovery = "messaging.sendRecovery"
     /// Send on the review of a translated message.
     static let sendTranslation = "messaging.sendTranslation"
 

@@ -301,6 +301,66 @@ class DraftComposerTest {
         assertEquals(listOf("who", "discard", "send"), taps)
     }
 
+    /** Regression case `guessed-recipient-has-a-way`: he doesn't care who it is, so the question goes and Send names the guess; only his tap sends. */
+    @Test fun aDeclinedGuessIsNamedOnSendAndWaitsForHisTap() {
+        var why by mutableStateOf<String?>(CHECK_WHO_FIRST)
+        val taps = mutableListOf<String>()
+        rule.setContent {
+            Column {
+                DraftControlRow(
+                    ChatPageDraft("dec_a", "v1", draft = draft, isRevisable = true, isRecipientGuessed = true), chat = null,
+                    answers = DraftAnswers(listOf(RequestForOwner.Option("send", "Send", outgoing = true))),
+                    barState = DraftBarState.Open(), whyNotSend = why, onCheckWho = { taps += "who" }, isBusy = false, isSavingEdit = false,
+                    isEditing = false, isLifeOutOfReach = false, canEdit = true, isHeld = false, heardAt = null, appName = "WhatsApp", openUrl = null,
+                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> taps += "send" },
+                )
+            }
+        }
+        rule.onNodeWithText("Send to ~ Nora Lind").performClick()
+        assertEquals(emptyList<String>(), taps)
+        why = null
+        rule.waitForIdle()
+        rule.onNodeWithText("Check who").assertDoesNotExist()
+        assertEquals(emptyList<String>(), taps)
+        rule.onNodeWithText("Send to ~ Nora Lind").performClick()
+        assertEquals(listOf("send"), taps)
+    }
+
+    /** What holds Send keeps its room, button and all, while he writes his own or his edit saves. */
+    @Test fun aHeldDraftsWayOutKeepsItsRoom() {
+        var isFaded by mutableStateOf(false)
+        var isSaving by mutableStateOf(false)
+        var held by mutableStateOf<HeldSend?>(null)
+        rule.setContent {
+            Column(Modifier.testTag("row")) {
+                DraftControlRow(
+                    ChatPageDraft("dec_a", "v1", draft = draft, isRevisable = true), chat = null,
+                    answers = DraftAnswers(listOf(RequestForOwner.Option("send", "Send", outgoing = true))),
+                    barState = DraftBarState.Open(), whyNotSend = held?.why ?: CHECK_WHO_FIRST, held = held, isBusy = false, isSavingEdit = isSaving,
+                    isEditing = false, isLifeOutOfReach = false, canEdit = true, isHeld = false, isFaded = isFaded, heardAt = null, appName = "WhatsApp", openUrl = null,
+                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> },
+                )
+            }
+        }
+        fun height() = rule.onNodeWithTag("row").getUnclippedBoundsInRoot().let { it.bottom - it.top }
+        for ((hold, button) in listOf(null to "Check who", HeldSend(SendBlocker.SIGNED_OUT, "Signed out.", SendRecovery.Reconnect("whatsapp")) to "Reconnect")) {
+            held = hold
+            rule.onNodeWithText(button).assertIsDisplayed()
+            val before = height()
+            isFaded = true
+            rule.onNodeWithText("Sending yours removes this draft").assertIsDisplayed()
+            rule.onNodeWithText(button).assertDoesNotExist()
+            assertEquals(button, before, height())
+            isFaded = false
+            isSaving = true
+            rule.onNodeWithText("Saving…").assertIsDisplayed()
+            assertEquals(button, before, height())
+            isSaving = false
+            rule.onNodeWithText(button).assertIsDisplayed()
+            assertEquals(button, before, height())
+        }
+    }
+
     /** The editor's only way out for his words is the draft's card. */
     @Test fun theEditorHasATickOrASparkleAndNoSend() {
         var kind by mutableStateOf(DraftEditKind.ByHand)

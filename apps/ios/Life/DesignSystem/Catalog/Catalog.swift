@@ -739,7 +739,10 @@ struct CatalogView: View {
     private static let barStates: [DraftBarState] = [
         .writing, .suggesting, .open(failure: nil), .open(failure: "WhatsApp is down"), .redrafting,
         .busy(option: "no-reply"),
-        .sending, .notSent("WhatsApp is down"), .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
+        .sending, .notSent("WhatsApp is down"),
+        .notSent("Not sent: Google refused access", googleAddress: "ana@example.test"),
+        .notSent("Not sent: Life isn’t allowed to use Messages on your computer", automationTarget: .messages),
+        .mayHaveGone, .later(until: Date(timeIntervalSinceNow: 3600 * 20)),
         .scheduled(at: Date(timeIntervalSinceNow: 3600 * 20)),
     ]
 

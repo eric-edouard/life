@@ -78,6 +78,8 @@ import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.messaging.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
+import com.ericedouard.life.messaging.heldSendOf
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
@@ -88,6 +90,9 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.pluginSymbolDrawable
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -613,6 +618,10 @@ private fun MatterInlineRequestRow(
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
                     onCheckWho = { app.pages.open(CardPage(it)) },
+                    held = app.heldSendOf(card),
+                    onRecover = app::openRecovery,
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                    allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

@@ -248,8 +248,11 @@ public struct MCPClient: Sendable {
             do {
                 return try await send(
                     request, progressToken: envelope.progressToken, isToolCall: envelope.method == "tools/call",
-                    reportConnectionLost: canRetryDrop && !retriedDrop, onProgress: onProgress)
-            } catch is LifeHTTP.ConnectionLost where canRetryDrop && !retriedDrop {
+                    reportConnectionLost: envelope.answerKey != nil || canRetryDrop && !retriedDrop,
+                    onProgress: onProgress)
+            } catch is LifeHTTP.ConnectionLost {
+                // His tap may have left on the connection it lost: it never reads as one that could not be made.
+                guard canRetryDrop else { throw MCPError.streamDropped }
                 retriedDrop = true
             } catch is Unauthorized {
                 guard !refreshedBearer else { throw MCPError.unknownPhone }
@@ -808,9 +811,14 @@ public struct MCPClient: Sendable {
         }
     }
 
+    /// What a proxy or a tunnel answers for a computer that gave it no answer.
+    private static func isGateways(_ answer: HTTPURLResponse) -> Bool {
+        [502, 503, 504, 530].contains(answer.statusCode)
+    }
+
     private static func check(_ answer: HTTPURLResponse) throws {
         guard answer.statusCode != 401 else { throw Unauthorized() }
-        if [502, 503, 504, 530].contains(answer.statusCode) { throw MCPError.unreachable }
+        if isGateways(answer) { throw MCPError.unreachable }
         guard (200..<300).contains(answer.statusCode) else {
             throw MCPError.failed("Life answered \(answer.statusCode).")
         }
@@ -835,8 +843,12 @@ public struct MCPClient: Sendable {
             where error.code == .timedOut
         {
             throw MCPError.timedOut
+        } catch let error as URLError where reportConnectionLost && error.code == .networkConnectionLost {
+            throw LifeHTTP.ConnectionLost()
         } catch { throw MCPError.of(error) }
         guard let http = response as? HTTPURLResponse else { throw MCPError.failed("Not an HTTP answer.") }
+        // A proxy may answer so after it passed the call on.
+        if reportConnectionLost, Self.isGateways(http) { throw LifeHTTP.ConnectionLost() }
         try Self.check(http)
         let isStream = http.value(forHTTPHeaderField: "content-type")?.contains("text/event-stream") == true
         var parser = SSEParser()

@@ -3,9 +3,11 @@ package com.ericedouard.life.answers
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.CardLine
 import com.ericedouard.life.cards.SendBlock
+import com.ericedouard.life.cards.automationToAllow
 import com.ericedouard.life.cards.buttonLabel
 import com.ericedouard.life.cards.sendBlock
 import com.ericedouard.life.cards.deliveryOf
+import com.ericedouard.life.cards.googleAddressToSignIn
 import com.ericedouard.life.cards.isUnsure
 import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.cards.offered
@@ -595,6 +597,66 @@ class AnswersTest {
         assertNull(card.notSentLine(ActionState.Running(), send, emptyMap()))
         assertNull(card.notSentLine(mayHaveGone, send, emptyMap()))
         assertNull(card.notSentLine(null, null, unsure))
+    }
+
+    /** A mail Google refused offers its own account's sign-in beside Try again: the send that just failed first, else Life's
+     * record; never from words alone, nor while the same Send is not there to try again (the iPhone's cases). */
+    @Test fun aMailGoogleRefusedNamesTheAccountToSignInTo() {
+        fun mail(address: String? = "ana@example.test", canRetry: Boolean = true) = card(
+            options,
+            """"draft":{"to":"kit@example.test","channel":"gmail","from":"ana@example.test","text":"Hi"},"notSent":{"at":"2027-01-02T09:00:00Z",
+            "canRetry":$canRetry,"reason":"Google refused access","wrote":null,"googleAddress":${address?.let { "\"$it\"" }}}""",
+        )
+        val card = mail()
+        val send = card.answer(card.option("send"))!!
+        fun address(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null, unsure: Map<String, UnsureSend> = emptyMap()) =
+            card.googleAddressToSignIn(state, given, unsure)
+        assertEquals("ana@example.test", address(card))
+        assertEquals("Try again", card.buttonLabel(card.option("send"), null, null))
+        assertNull("the same words, no account", address(mail(address = null)))
+        assertNull("past its deadline", address(mail(canRetry = false)))
+
+        val refused = ActionFailure("Not sent: Google refused access", isRetryAllowed = true, googleAddress = "ben@example.test")
+        assertEquals("ben@example.test", address(card, ActionState.Failed(refused), send))
+        assertNull("the newest failure is another", address(card, ActionState.Failed(refused.copy(googleAddress = null)), send))
+        assertNull("another answer failed", address(card, ActionState.Failed(refused), card.answer(card.option("wait"))))
+        assertNull(address(card, ActionState.Failed(refused), send.copy(cardVersion = "another")))
+        assertNull(address(card, ActionState.Failed(refused.copy(isRetryAllowed = false)), send))
+
+        assertNull(address(card, ActionState.Running(), send))
+        assertNull(address(card, succeeded(decoded(sent)), send))
+        assertNull(address(card, ActionState.Failed(refused.copy(mayHaveHappened = true)), send))
+        assertNull(address(card, unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false))))
+    }
+
+    /** A draft macOS refused to send names the app to allow, by Life's own word alone: never from the reason's words, for an app this
+     * version doesn't know, or while the same Send is not there to try again (the iPhone's cases). */
+    @Test fun aDraftMacOSRefusedNamesTheAppToAllow() {
+        fun draft(target: String? = "messages", canRetry: Boolean = true) = card(
+            options,
+            """"draft":{"to":"Kit","channel":"imessage","text":"Hi"},"notSent":{"at":"2027-01-02T09:00:00Z",
+            "canRetry":$canRetry,"reason":"Life isn’t allowed to use Messages (-1743)","wrote":null,"automationTarget":${target?.let { "\"$it\"" }}}""",
+        )
+        val card = draft()
+        val send = card.answer(card.option("send"))!!
+        fun target(card: RequestForOwner, state: ActionState? = null, given: AnswerRequest? = null, unsure: Map<String, UnsureSend> = emptyMap()) =
+            card.automationToAllow(state, given, unsure)
+        assertEquals(AnswerResult.AutomationTarget.MESSAGES, target(card))
+        assertEquals(AnswerResult.AutomationTarget.MAIL, target(draft("mail")))
+        assertEquals("Try again", card.buttonLabel(card.option("send"), null, null))
+        assertNull("the same words, no app", target(draft(null)))
+        assertNull("an app this version has no words for", target(draft("calendar")))
+        assertNull("past its deadline", target(draft(canRetry = false)))
+
+        val refused = ActionFailure("Not sent", isRetryAllowed = true, automationTarget = AnswerResult.AutomationTarget.MAIL)
+        assertEquals(AnswerResult.AutomationTarget.MAIL, target(card, ActionState.Failed(refused), send))
+        assertNull("the newest failure is another", target(card, ActionState.Failed(refused.copy(automationTarget = null)), send))
+        assertNull("another answer failed", target(card, ActionState.Failed(refused), card.answer(card.option("wait"))))
+        assertNull(target(card, ActionState.Failed(refused.copy(isRetryAllowed = false)), send))
+        assertNull(target(card, ActionState.Running(), send))
+        assertNull(target(card, succeeded(decoded(sent)), send))
+        assertNull(target(card, ActionState.Failed(refused.copy(mayHaveHappened = true)), send))
+        assertNull(target(card, unsure = mapOf(card.ref to UnsureSend(card.cardVersion, false))))
     }
 
     @Test fun aSendStoppedByAMessageSaysWhoAndGoesAnywayOnTheCardThatShowsIt() {

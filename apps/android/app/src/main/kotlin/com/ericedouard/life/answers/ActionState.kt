@@ -36,9 +36,16 @@ data class ActionFailure(
     val kind: String = "failed",
     val wrote: AnswerResult.Wrote? = null,
     val stopped: AnswerResult.Stopped? = null,
+    /** A send Google refused for this account, the draft's own sender: Life's own word for it, never read from `reason`. */
+    val googleAddress: String? = null,
+    /** A send macOS refused because Life may not use this app: Life's own word for it, never read from `reason`. */
+    val automationTarget: AnswerResult.AutomationTarget? = null,
 ) {
     /** The one rule on whether a screen offers it again. */
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened
+
+    /** The Mac app to allow before the same send is tried again. */
+    val automationToAllow: AnswerResult.AutomationTarget? get() = automationTarget?.known?.takeIf { canTryAgain }
 
     /** Life refused it because the draft is no longer the one he saw: the same tap can only fail again. */
     val isDraftChanged: Boolean get() = reason == DRAFT_CHANGED
