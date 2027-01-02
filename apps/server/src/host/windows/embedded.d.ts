@@ -127,8 +127,18 @@ declare module "*/setup-agents.js" {
     aiInt?: { problem?: string; state?: string; why?: string },
     isClosing?: boolean
   ): {
-    agents: { detail?: string; kind: string; label: string };
-    memory: { detail?: string; kind: string; label: string };
+    agents: {
+      detail?: string;
+      kind: string;
+      label: string;
+      needsSetup?: boolean;
+    };
+    memory: {
+      detail?: string;
+      isQuotaPaused?: boolean;
+      kind: string;
+      label: string;
+    };
   } | null;
   export function agentLimitSummaryOf(
     account: {

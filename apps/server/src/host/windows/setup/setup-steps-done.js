@@ -5,20 +5,147 @@ import { aiReadinessOf, esc, mark, whyLine } from "./setup-agents.js";
 import { invalidPhone } from "./setup-state.js";
 import { srcState } from "./setup-steps-helpers.js";
 
+/** @typedef {{
+ *   app?: {
+ *     aiOverview?: {
+ *       askLife?: { setup?: string }
+ *     } | null,
+ *     backupKeyUnsaved?: boolean,
+ *     moveUnfinished?: boolean,
+ *     phonePaired?: boolean,
+ *     started?: boolean,
+ *     transcriptionStatus?: string
+ *   } | null,
+ *   backupWhy?: string,
+ *   flows?: { ai?: { running?: boolean } },
+ *   hasBackup?: boolean,
+ *   ints?: { state?: string }[],
+ *   settings?: { aiDeferred?: boolean, engine?: string, sources?: string[], voice?: { transcriber?: string } } | null,
+ *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
+ *   webState?: string
+ * }} DoneState */
+
+/** Single closing AI decision shared by paired (`nextAction`) and unpaired (`done-actions`) views.
+ * @param {{
+ *   aiInt: { isUnread?: boolean, openStep?: string, problem?: string, state?: string, why?: string } | undefined,
+ *   askLifePaused: boolean,
+ *   deferred: boolean,
+ *   readiness: ReturnType<typeof aiReadinessOf>,
+ *   state: DoneState,
+ *   unreadWhy: string | undefined
+ * }} input */
+function closingAiActionOf({
+  aiInt,
+  askLifePaused,
+  deferred,
+  readiness,
+  state,
+  unreadWhy,
+}) {
+  /** @param {string} actionLabel @param {string} detail @param {string} [actionAttr] @param {{ actionLabel: string, detail: string, step: string, title: string } | null} [nextAction] */
+  const act = (
+    actionLabel,
+    detail,
+    actionAttr = "data-accounts",
+    nextAction = null
+  ) => ({ actionAttr, actionLabel, detail, nextAction });
+  if (deferred) {
+    return act(
+      "Set up",
+      "Memory and Ask Life need an account.",
+      'data-open-step="ai"',
+      {
+        actionLabel: "Choose AI",
+        detail:
+          "Choose an AI account so Life can build your memory and answer from your phone.",
+        step: "ai",
+        title: "Choose an AI account",
+      }
+    );
+  }
+  if (readiness === null) {
+    return act(
+      "Check",
+      unreadWhy ??
+        (state.flows?.ai?.running === true
+          ? "Setting up your AI account…"
+          : "Checking AI account…")
+    );
+  }
+  const memoryQuotaPaused = readiness.memory.isQuotaPaused === true;
+  const memoryNeedsSetup =
+    readiness.memory.kind === "not_ready" &&
+    aiInt?.isUnread !== true &&
+    !memoryQuotaPaused &&
+    (aiInt?.openStep === "ai" || aiInt?.state === "waiting_on_user");
+  if (memoryNeedsSetup) {
+    const detail =
+      readiness.memory.detail ??
+      "Finish setting up your AI account so Life can build your memory.";
+    return act("Set up", detail, 'data-open-step="ai"', {
+      actionLabel: "Open AI setup",
+      detail,
+      step: "ai",
+      title: "Finish Memory AI setup",
+    });
+  }
+  if (
+    !askLifePaused &&
+    (readiness.agents.kind === "memory_only" ||
+      readiness.agents.needsSetup === true)
+  ) {
+    return act(
+      "Set up",
+      readiness.agents.detail ??
+        "Connect an agent account so Ask Life can answer from your phone.",
+      "data-accounts",
+      {
+        actionLabel: "Open AI accounts",
+        detail:
+          "Connect an agent account so Ask Life can answer from your phone.",
+        step: "agents",
+        title: "Set up Ask Life",
+      }
+    );
+  }
+  if (memoryQuotaPaused) {
+    return act("Manage", readiness.memory.detail ?? "Memory quota is paused.");
+  }
+  if (
+    readiness.memory.kind === "not_ready" ||
+    (!askLifePaused && readiness.agents.kind === "not_ready")
+  ) {
+    return act(
+      "Check",
+      (readiness.memory.kind === "not_ready"
+        ? readiness.memory.detail
+        : readiness.agents.detail) ?? "Check your AI account status."
+    );
+  }
+  if (
+    readiness.memory.kind === "checking" ||
+    readiness.agents.kind === "checking"
+  ) {
+    return act(
+      "Check",
+      readiness.memory.kind === "checking"
+        ? (unreadWhy ?? readiness.memory.label)
+        : readiness.agents.label
+    );
+  }
+  return act(
+    "Manage",
+    askLifePaused
+      ? "Memory is ready. Ask Life is paused."
+      : "Connected and ready."
+  );
+}
+
 /** Renders the closing ("done") step HTML. */
 export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
-  const state =
-    /** @type {{
-     *   app?: { backupKeyUnsaved?: boolean, moveUnfinished?: boolean, phonePaired?: boolean, transcriptionStatus?: string } | null,
-     *   backupWhy?: string,
-     *   hasBackup?: boolean,
-     *   ints?: { state?: string }[],
-     *   settings?: { aiDeferred?: boolean, sources?: string[], voice?: { transcriber?: string } } | null,
-     *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
-     *   webState?: string
-     * }} */ (/** @type {unknown} */ (S));
+  const state = /** @type {DoneState} */ (/** @type {unknown} */ (S));
   const readAiIntegration =
-    /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
+    /** @type {(() => { isUnread?: boolean, openStep?: string, problem?: string, state?: string, why?: string } | undefined) | undefined} */ (
       /** @type {unknown} */ (aiIntegration)
     );
   const readHasEnabledSources = /** @type {() => boolean} */ (
@@ -28,6 +155,12 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
   const aiInt = readAiIntegration?.();
   const deferred = state.settings?.aiDeferred === true;
   const readiness = deferred ? null : aiReadinessOf(S, aiInt, true);
+  const unreadWhy =
+    aiInt?.isUnread === true &&
+    typeof aiInt.why === "string" &&
+    aiInt.why !== ""
+      ? aiInt.why
+      : undefined;
   const voice = (state.settings?.sources ?? []).includes("voice");
   const transcriber = state.settings?.voice?.transcriber;
   const voiceWhere =
@@ -69,8 +202,9 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
       ? `<span class="ok">${esc(readiness.memory.label)}</span>`
       : esc(
           readiness?.memory.detail ??
+            unreadWhy ??
             readiness?.memory.label ??
-            (deferred ? "Not set up" : "Checking…")
+            (deferred ? "Choose an AI account" : "Checking…")
         );
   const agentStatus =
     readiness?.agents.kind === "ready"
@@ -78,56 +212,55 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
       : esc(
           readiness?.agents.detail ??
             readiness?.agents.label ??
-            (deferred ? "Not set up" : "Checking…")
+            (deferred ? "Choose an AI account" : "Checking…")
         );
-  const agentUnready =
-    deferred ||
-    readiness?.agents.kind === "memory_only" ||
-    readiness?.agents.kind === "not_ready";
+  const askLifePaused = state.app?.aiOverview?.askLife?.setup === "paused";
+  const aiAction = closingAiActionOf({
+    aiInt,
+    askLifePaused,
+    deferred,
+    readiness,
+    state,
+    unreadWhy,
+  });
   const transcriptionNeeded =
     state.app?.transcriptionStatus !== undefined
       ? state.app.transcriptionStatus !== "done"
       : !voice;
-  const nextAction = !isPaired
-    ? null
-    : agentUnready
-      ? {
-          actionLabel: "Open AI accounts",
-          detail:
-            "Connect an agent account so Ask Life can answer from your phone.",
-          step: "agents",
-          title: "Set up Ask Life",
-        }
-      : !readHasEnabledSources()
-        ? {
-            actionLabel: "Connect sources",
-            detail:
-              "Choose which mail and accounts Life should read on this PC.",
-            step: "sources",
-            title: "Connect your sources",
-          }
-        : state.hasBackup !== true
-          ? {
-              actionLabel: "Set up backup",
-              detail:
-                "Keep an encrypted nightly copy in OneDrive or Google Drive.",
-              step: "backup",
-              title: "Turn on encrypted backup",
-            }
-          : webStatus === "ready" &&
-              state.web?.canChange === true &&
-              (state.web.pendingName ?? "") === ""
-            ? {
-                actionLabel: "Web address",
-                detail: "Keep your random address, or rename it once.",
-                step: "address",
-                title: "Choose a custom web address",
-              }
-            : null;
+  /** @type {{ actionLabel: string, detail: string, step: string, title: string } | null} */
+  let nextAction = null;
+  if (isPaired) {
+    if (aiAction.nextAction !== null) {
+      nextAction = aiAction.nextAction;
+    } else if (!readHasEnabledSources()) {
+      nextAction = {
+        actionLabel: "Connect sources",
+        detail: "Choose which mail and accounts Life should read on this PC.",
+        step: "sources",
+        title: "Connect your sources",
+      };
+    } else if (state.hasBackup !== true) {
+      nextAction = {
+        actionLabel: "Set up backup",
+        detail: "Keep an encrypted nightly copy in OneDrive or Google Drive.",
+        step: "backup",
+        title: "Turn on encrypted backup",
+      };
+    } else if (
+      webStatus === "ready" &&
+      state.web?.canChange === true &&
+      (state.web.pendingName ?? "") === ""
+    ) {
+      nextAction = {
+        actionLabel: "Web address",
+        detail: "Keep your random address, or rename it once.",
+        step: "address",
+        title: "Choose a custom web address",
+      };
+    }
+  }
   const needsAttention =
-    deferred ||
-    (readiness !== null && readiness.memory.kind !== "ready") ||
-    readiness?.agents.kind === "not_ready" ||
+    aiAction.nextAction !== null ||
     (Array.isArray(state.ints) &&
       state.ints.some((i) => i.state === "broken")) ||
     (typeof state.backupWhy === "string" && state.backupWhy !== "");
@@ -147,10 +280,6 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
     isPaired || readiness !== null
       ? `<div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : ""}${voiceNote}</div>`
       : "";
-  const aiNeedsSetup =
-    readiness === null ||
-    readiness.memory.kind !== "ready" ||
-    readiness.agents.kind !== "ready";
   const backupSummary =
     state.app?.backupKeyUnsaved === true
       ? "Recovery key needs saving."
@@ -159,10 +288,10 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
         : "No backup yet.";
   const deferredActions = isPaired
     ? ""
-    : `<div class="tile done-actions"><div class="move-row"><span data-glyph="agents"></span><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" ${deferred ? 'data-open-step="ai"' : "data-accounts"}>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><span data-glyph="memory"></span><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><span data-glyph="drive"></span><div><b>Backup</b><small>${backupSummary}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true && state.app?.backupKeyUnsaved !== true ? "Manage" : "Set up"}</button></div><div class="move-row"><span data-glyph="iphone"></span><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
+    : `<div class="tile done-actions"><div class="move-row"><span data-glyph="agents"></span><div><b>AI account</b><small>${esc(aiAction.detail)}</small></div><button type="button" class="chip sm" ${aiAction.actionAttr}>${esc(aiAction.actionLabel)}</button></div><div class="move-row"><span data-glyph="memory"></span><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><span data-glyph="drive"></span><div><b>Backup</b><small>${backupSummary}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true && state.app?.backupKeyUnsaved !== true ? "Manage" : "Set up"}</button></div><div class="move-row"><span data-glyph="iphone"></span><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
   const nextTile =
     nextAction !== null
-      ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
+      ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" ${nextAction.step === "agents" ? "data-accounts" : `data-open-step="${esc(nextAction.step)}"`}>${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
       : "";
   const finishMoveAction =
     state.app?.moveUnfinished === true

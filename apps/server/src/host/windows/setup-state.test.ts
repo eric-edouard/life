@@ -1403,7 +1403,7 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
       expect(customAgent?.memory.kind).toBe("ready");
       expect(customAgent?.agents).toEqual({ kind: "ready", label: "✓ Codex" });
 
-      // 3. Disabled agent service (`source: "unset", effective: "Off"`) must never claim ready even with a signed-in Claude row.
+      // 3. Explicitly paused agent service must never claim ready even with a signed-in Claude row.
       AGENTS.rows = [
         {
           enabled: true,
@@ -1425,6 +1425,7 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
               askLife: {
                 configured: "Agents are turned off",
                 effective: "Off",
+                setup: "paused",
                 source: "unset",
               },
               at: "2026-12-21T22:30:00Z",
@@ -1538,6 +1539,7 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
             detail: "Sign in to Claude in AI accounts so Ask Life can run.",
             kind: "not_ready",
             label: "Not ready",
+            needsSetup: true,
           });
         }
         // The same row with no sign-in to offer: unread, never called signed out.
