@@ -1,6 +1,6 @@
 # Siri off for new installs
 
-[PLAN]
+[IMPLEMENTING]
 
 ## Goal
 
@@ -12,18 +12,15 @@ The owner approved on 2 Jan 2027: new users start with **Siri** off. Existing in
 
 ## Change
 
-1. Absent means off. `setting-rows.json` defaults to `false` and the host lets Siri through only when `phone.siri === true`. iPhone already reads the host's value and treats unknown as off.
-2. One step in the settings owner (`migrateSettingsFile`, which runs at startup admission and staged restore, under the lock, with a dated backup): a file from before this change with no `phone.siri` gets `true`. An explicit `false` stays.
-3. The step needs to know a file predates the change, or it would turn Siri on for a new install at its second start, or after a reset to default. Each settings write stamps `siriOptIn: true`. The step runs only on a file without the stamp, then adds it. A missing file is a new install: nothing to convert.
-4. A restored backup without the stamp keeps Siri on, as it was when saved.
-5. Update the setting's words, `docs/SECURITY.md`, the docs site pages, and `PRIVACYANDSECURITY.md` if it mentions Siri.
+1. Absent means off. `setting-rows.json` defaults to `false` and the host lets Siri through only when `phone.siri === true`.
+2. `convertSettings`: an existing file with no `phone.siri` gets `true`. An explicit `false` stays.
+3. `setSettings`: only when `settings.json` doesn't exist yet, it writes `phone.siri: false`, so the step never turns Siri on for a new install.
+4. `settingsWithOf`: a reset of `phone.siri` stores `false` instead of removing the key, for the same reason.
+5. `SharedWithPage.swift`: shows Siri as receiving data only when the setting is known to be on.
+6. A backup from before the change restores with Siri on, as it was when saved.
+7. Update the setting's words, `docs/SECURITY.md` and the docs site pages. Synthetic new-install seeds that write the file directly include `phone.siri: false`.
 
-## Open points for review
-
-- Is there a simpler marker than a stamp on every write?
-- Older versions parse settings strictly or drop unknown keys: can a rollback still read the stamped file (`scripts/packaging/rollback-shape.ts`)?
-- Can anything write `settings.json` before startup admission on an existing install, and so stamp it unconverted?
-- Is a new install's file ever created without the stamp (Windows setup, `init`, seeds)?
+The independent review of 2 Jan 2027 rejected a separate stamp: the settings schema is strict, so an older version could not read a stamped file. `phone.siri` is already in every shipped schema.
 
 ## Proof
 
