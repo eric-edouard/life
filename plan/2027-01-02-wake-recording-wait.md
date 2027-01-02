@@ -4,7 +4,7 @@ Created: 2027-01-02
 Updated: 2027-01-02
 Branch: t3/fix-wake-recording-wait
 Thread: mcp:4bd9aa57-3303-495a-894b-466f153253e0
-PRs: pending
+PRs: #7023
 
 Work-Outcome: Once spoken words appear on screen after "Hey Life", the request starts quickly on the fast or recording path, or Life stops waiting and says plainly what went wrong while keeping the request ready to send.
 Work-Outcome: Repeatable tests reproduce the slow/stuck cases, fail before the fix, pass after, and report before/after timings from last word to start.

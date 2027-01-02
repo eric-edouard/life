@@ -236,7 +236,7 @@ public enum HeyLifeWait: String, Codable, Hashable, Sendable {
     /// No check is in flight, and the pendant's audio has not reached the computer yet.
     case sending
     /// Nothing is waited for any more: his words stay, ready for his tap on Send (`SpokenAskState.waitLine` says why).
-    case needsSend
+    case needsSend = "needsSend"
 }
 
 /// Why a wake ended with no answer, as only the phone can know it. An ended entry shows its own line instead

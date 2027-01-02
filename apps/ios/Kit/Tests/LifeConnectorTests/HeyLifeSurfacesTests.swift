@@ -352,7 +352,8 @@ private func opens(_ url: URL) -> ScreenLink? {
     #expect(decoded == needsSend)
     // A state with no reason, as his computer pushes it, still reads.
     let pushed = try JSONEncoder().encode(ask(.transcribing))
-    #expect(!String(decoding: pushed, as: UTF8.self).contains("waitLine"))
+    let pushedText = try #require(String(bytes: pushed, encoding: .utf8))
+    #expect(!pushedText.contains("waitLine"))
 }
 
 @Test(arguments: [
