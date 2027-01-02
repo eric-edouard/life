@@ -347,7 +347,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
     }
 
     view.setting(SettingsMap.AGENT_ACCESS)?.let { access ->
-        SettingsRow(access.label, access.now(model.shown(access))) {
+        SettingsRow(access.label, AgentAccessMode.rowDetail(access, model.shown(access))) {
             app.openSettings(SettingsMap.openingOf(access))
         }
     }

@@ -44,6 +44,7 @@ import com.ericedouard.life.pendant.hasBluetoothLe
 import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
+import com.ericedouard.life.settings.ai.AgentAccessPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -307,6 +308,7 @@ internal fun openSettingsHub(app: App, opening: SettingsOpening) {
             when (sheet.key) {
                 BACKUP -> BackupPage
                 SettingsMap.UNLOCK_FROM_PHONE -> UnlockPage
+                SettingsMap.AGENT_ACCESS -> AgentAccessPage
                 else -> SettingDetailPage(labelOf(sheet.key), listOf(sheet.key))
             },
         )

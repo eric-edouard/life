@@ -26,4 +26,16 @@ extension LifeStore {
         _ = await refreshItemsChecked(onlyNews: true)
         return response
     }
+
+    /// Resumes work after an expired or restart-cut runtime approval card (`POST /requests/:id/continue`).
+    /// Returns nil on success, else the server or transport reason.
+    func continueRuntimeApproval(id: String) async -> String? {
+        do {
+            try await api.continueRuntimeApproval(id: id)
+            _ = await refreshItemsChecked(onlyNews: true)
+            return nil
+        } catch {
+            return MCPError.of(error).reason
+        }
+    }
 }

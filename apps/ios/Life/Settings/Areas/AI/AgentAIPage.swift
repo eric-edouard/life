@@ -198,7 +198,8 @@ struct AgentAIPage: View {
         return VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
             if let access = view.setting(SettingsMap.agentAccess) {
                 SettingsRowButton(
-                    title: access.label, detail: access.now, id: AID.settingsRow(access.key),
+                    title: access.label, detail: AgentAccessMode.rowDetail(for: access),
+                    id: AID.settingsRow(access.key),
                     zooming: { door.openSetting(access, zoom: .from($0)) })
             }
             SettingsRowButton(
