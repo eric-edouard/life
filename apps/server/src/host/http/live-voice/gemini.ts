@@ -91,6 +91,23 @@ export class GeminiLiveSession extends LiveVoiceSession {
     socket.send(JSON.stringify(this.setupMessage()));
   }
 
+  protected isKeyRefused(message: Record<string, unknown>): boolean {
+    const { error } = message;
+    return (
+      isRecord(error) &&
+      Array.isArray(error.details) &&
+      error.details.some(
+        (detail: unknown) =>
+          isRecord(detail) &&
+          detail["@type"] === "type.googleapis.com/google.rpc.ErrorInfo" &&
+          detail.domain === "googleapis.com" &&
+          detail.reason === "API_KEY_INVALID" &&
+          isRecord(detail.metadata) &&
+          detail.metadata.service === "generativelanguage.googleapis.com"
+      )
+    );
+  }
+
   protected setUp(_socket: WebSocket, message: Record<string, unknown>) {
     return "setupComplete" in message ? ("ready" as const) : undefined;
   }

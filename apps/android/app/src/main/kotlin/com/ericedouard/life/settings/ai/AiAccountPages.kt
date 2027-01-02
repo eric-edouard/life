@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import java.time.Instant
@@ -32,6 +33,7 @@ import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.StepRow
 import com.ericedouard.life.settings.TryAgain
+import com.ericedouard.life.settings.UpdateNeeded
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.hasOpenRouterAccount
 import com.ericedouard.life.settings.inset

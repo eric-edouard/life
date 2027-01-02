@@ -544,6 +544,26 @@ class Store(private val context: Context) {
         },
     )
 
+    // Before `init`, whose collectors use it at once on another thread.
+    val presses: PressCoordinator by lazy {
+        PressCoordinator(
+            scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
+            { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
+            receipt = { isPaused -> SystemPendantNotices(context).pressed(isPaused) },
+            hurry = { UploadWorker.start(context, now = true) },
+            clearReceipt = { SystemPendantNotices(context).clearPress() },
+            onLiveVoiceAct = ::startLiveVoiceAskedIn,
+            pressStatus = {
+                if (pendant.kind == com.ericedouard.life.pendant.PendantKind.Limitless) pendant.pressStatus?.await() else null
+            },
+            onFastEvent = { fields ->
+                val event = com.ericedouard.life.settings.phone.DiagnosticSanitizer.event("press.fast", fields, System.currentTimeMillis())
+                    ?: return@PressCoordinator
+                scope.launch(Dispatchers.IO) { runCatching { voiceReports()?.postEvent(event) } }
+            },
+        )
+    }
+
     init {
         // An alert whose level he turned off goes at once, not at the next copy.
         scope.launch(Dispatchers.IO) { settings.phone.collect { pendantAlerts.levelsChanged() } }
@@ -871,25 +891,6 @@ class Store(private val context: Context) {
 
     private fun recordsLive() = liveAudio.liveAudio.transcriptionOn == true && pendant.isSyncOn && pendant.recorder != null &&
         pendant.status.value.recording !is RecordingState.Paused
-
-    val presses: PressCoordinator by lazy {
-        PressCoordinator(
-            scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
-            { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() }, ::recordsLive,
-            receipt = { isPaused -> SystemPendantNotices(context).pressed(isPaused) },
-            hurry = { UploadWorker.start(context, now = true) },
-            clearReceipt = { SystemPendantNotices(context).clearPress() },
-            onLiveVoiceAct = ::startLiveVoiceAskedIn,
-            pressStatus = {
-                if (pendant.kind == com.ericedouard.life.pendant.PendantKind.Limitless) pendant.pressStatus?.await() else null
-            },
-            onFastEvent = { fields ->
-                val event = com.ericedouard.life.settings.phone.DiagnosticSanitizer.event("press.fast", fields, System.currentTimeMillis())
-                    ?: return@PressCoordinator
-                scope.launch(Dispatchers.IO) { runCatching { voiceReports()?.postEvent(event) } }
-            },
-        )
-    }
 
     internal fun onButton(report: ButtonReport, mode: PressMode, hurryCopy: () -> Unit) {
         val pairingAtPress = currentVoicePairingId()

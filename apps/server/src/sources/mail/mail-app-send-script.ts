@@ -1,9 +1,24 @@
 /**
  * What osascript runs to send one mail by Mail.app (`mail-app-send.ts`): its arguments are the sender, subject, text,
  * `to` and `cc` (an address a line), the message replied to (account, mailbox, Mail's id, Message-ID; empty for a new
- * mail), then the files' paths. It fails with nothing sent, or answers `sent` or what went wrong once handed over.
+ * mail), then the files' paths. Only preparation can report a refusal that leaves the draft open.
  */
 export const MAIL_APP_SEND_SCRIPT = `on run argv
+  try
+    set m to my prepareMail(argv)
+  on error why number n
+    if n is -1743 then return "automation_refused"
+    return "preparation_failed:" & why
+  end try
+  tell application "Mail"
+    try
+      if (send m) then return "sent"
+    end try
+    return "refused"
+  end tell
+end run
+
+on prepareMail(argv)
   set {fromAddress, theSubject, theText, toList, ccList, onAccount, onMailbox, onId, onHeader} to items 1 thru 9 of argv
   set thePaths to {}
   if (count of argv) > 9 then set thePaths to items 10 thru -1 of argv
@@ -59,14 +74,9 @@ export const MAIL_APP_SEND_SCRIPT = `on run argv
       end try
       error why number n
     end try
-    try
-      if (send m) then return "sent"
-      return "refused"
-    on error why
-      return why
-    end try
+    return m
   end tell
-end run
+end prepareMail
 
 on joinedLines(theList)
   set AppleScript's text item delimiters to linefeed

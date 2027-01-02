@@ -58,7 +58,7 @@ export type AskFailure =
 /** Fixed telemetry category per classified pre-prompt refusal, never prose or raw diagnostics. */
 export const PRE_PROMPT_FAILURE_CATEGORY: Record<
   PrePromptRefusalReason,
-  AskFailure
+  AskFailure | undefined
 > = {
   account_mismatch: "ask_refused_account_mismatch",
   account_unavailable: "ask_refused_account_unavailable",
@@ -66,6 +66,8 @@ export const PRE_PROMPT_FAILURE_CATEGORY: Record<
   isolated_unavailable: "ask_refused_account_unavailable",
   memory_only: "ask_refused_memory_only",
   missing_host_hooks: "ask_refused_missing_host_hooks",
+  // An unmade setup choice was never a reportable failure.
+  no_agent_choice: undefined,
   model_paused: "ask_refused_check_unavailable",
   model_unavailable: "ask_refused_model_unavailable",
   previous_work_unconfirmed: "ask_refused_check_unavailable",
