@@ -313,7 +313,7 @@ export function register(
   const { db } = agentService;
   if (isFull(db)) {
     throw new Error(
-      "Not done: the agent service keeps 50 agents active at most."
+      "Not done: the agent service keeps 200 agents active at most."
     );
   }
   return db.transaction(() => {

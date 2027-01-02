@@ -9,6 +9,7 @@ import type { AgentRow, AssignmentRow, TurnRow } from "./agent-service-read";
 import {
   agentChangeOf,
   agentOf,
+  MAX_ACTIVE,
   openAssignmentsOf,
 } from "./agent-service-read";
 
@@ -340,19 +341,19 @@ export const matterWorkOf = (
   return row ? toMatterWorkRow(row) : null;
 };
 
-/** Every live matter execution state (active agents with open matter assignments, bounded by 50). */
+/** Every live matter execution state (active agents with open matter assignments, bounded by `MAX_ACTIVE`). */
 export const liveMatterWorks = (db: Database): MatterWorkRow[] =>
   db
-    .query<DerivedMatterRow, []>(
+    .query<DerivedMatterRow, [number]>(
       `select s.matter_id, s.agent_id, a.session, a.status as agent_status,
         exists(select 1 from turn t where t.assignment_id = s.id and t.ended_at is null) as has_open_turn,
         (select t.outcome from turn t where t.assignment_id in (select id from assignment where matter_id = s.matter_id) and t.ended_at is not null order by t.id desc limit 1) as last_result,
         (select t.ended_at from turn t where t.assignment_id in (select id from assignment where matter_id = s.matter_id) and t.ended_at is not null order by t.id desc limit 1) as last_turn_at
        from assignment s join agent a on a.id = s.agent_id
        where s.matter_id is not null and s.closed_at is null and a.status = 'active'
-       order by s.rowid limit 50`
+       order by s.rowid limit ?`
     )
-    .all()
+    .all(MAX_ACTIVE)
     .map(toMatterWorkRow);
 
 /** The active agent holding an open execution claim on `matterId`, or null. */

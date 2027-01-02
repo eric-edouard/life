@@ -3,6 +3,7 @@ package com.ericedouard.life.unlock
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.PhoneProtection
 import com.ericedouard.life.answers.passed
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -66,6 +67,7 @@ class UnlockStoreTest {
         key: FakeMacPasswordKey = FakeMacPasswordKey(),
         biometryAvailable: () -> Boolean = { true },
         biometricOutcome: () -> Outcome = { passed() },
+        biometry: () -> PhoneBiometry = { if (biometryAvailable()) readyBiometry else noBiometry },
     ): Triple<UnlockStore, MacPassword, CoroutineScope> {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val passwords = MacPassword(
@@ -79,7 +81,7 @@ class UnlockStoreTest {
             passwords = passwords,
             prefs = prefs,
             scope = scope,
-            biometry = { if (biometryAvailable()) readyBiometry else noBiometry },
+            biometry = biometry,
             unlockedForMillis = 20L,
             busyForMillis = 20L,
             slowAfterMillis = 50L,
@@ -259,6 +261,21 @@ class UnlockStoreTest {
             }
         } finally {
             scope.cancel()
+        }
+    }
+
+    /** A finger or face not set up is his to add; a phone without the sensor, or one that can't say, has nothing to set up. */
+    @Test fun onlyBiometricsNotSetUpAreSaidToBeMissing() = runBlocking {
+        for (code in listOf(1, 11, 12, 15, -1)) {
+            val biometry = PhoneBiometry.fromCode(code)
+            val (store, _, scope) = harness(biometry = { biometry })
+            try {
+                val failed = store.run(FakeUnlockTransport(), isOutOfReach = false, state = UnlockState.NoBiometry) as HostUnlock.Outcome.Failed
+                assertEquals("$code", PhoneProtection.Biometrics.takeIf { code == 11 }, failed.missing)
+                assertEquals(biometry.help, failed.why)
+            } finally {
+                scope.cancel()
+            }
         }
     }
 

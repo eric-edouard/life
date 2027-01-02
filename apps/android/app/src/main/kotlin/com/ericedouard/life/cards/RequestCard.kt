@@ -783,6 +783,7 @@ fun RequestCard(
                 target != null -> CardWayOutLine(line.words, line.isProblem, label = "Allow") { allowing = target }
                 else -> Line(line)
             }
+            if ((state as? ActionState.Failed)?.failure?.missing != null) SecuritySettingsPill()
         }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }

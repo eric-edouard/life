@@ -2,8 +2,8 @@ import { Database } from "bun:sqlite";
 import { describe, expect, it } from "bun:test";
 
 import { explainedOf } from "../test-data/query-plan-fixture";
-import { agentForMatterInStore } from "./agent-reads";
-import { standingAgents } from "./agent-service-read";
+import { lastActiveWorkerOnMatter } from "./agent-reads";
+import { activeProjectOwnerOf, standingAgents } from "./agent-service-read";
 import { SCHEMA } from "./agent-service-schema";
 import { assignmentSpendOf } from "./agent-service-turn-reads";
 import {
@@ -127,23 +127,6 @@ describe("the entry holding an answer", () => {
   });
 });
 
-const ROUTING_TRUTH = {
-  projects: [
-    {
-      area: "work",
-      chats: [],
-      deadlines: [],
-      id: "proj-code",
-      name: "Code",
-      notes: "",
-      people: [],
-      repos: ["/tmp/repo"],
-      schemaVersion: 1 as const,
-      status: "active" as const,
-    },
-  ],
-};
-
 const seedRouting = (db: Database): void => {
   db.run(`insert into agent (id, name, brief, runtime, role, status, folder, created_at) values
     ('agt_000000000001', 'First', 'Test brief', 'claude', null, 'active', '/tmp/a', '2026-12-01T00:00:00Z'),
@@ -154,39 +137,26 @@ const seedRouting = (db: Database): void => {
     ('asg_2', 'agt_000000000003', 'matter_code', '2026-12-01T01:00:00Z', '2026-12-01T02:00:00Z', 'owner')`);
 };
 
-describe("agentForMatterInStore", () => {
-  it("agent-for-matter-unified-last-worker: wires lastActiveWorkerOnMatter and honors ownerPick", () => {
+describe("standingAgents and activeProjectOwnerOf", () => {
+  it("reads project ownership, open assignment counts, and lastActiveWorkerOnMatter", () => {
     const db = dbOf();
     try {
       seedRouting(db);
-      const agentFor = agentForMatterInStore(db, ROUTING_TRUTH);
-      expect(agentFor({ id: "matter_admin", projects: [] })).toBe(
+      db.run("update agent set project = 'proj-code' where id = ?", [
+        "agt_000000000003",
+      ]);
+      const standing = standingAgents(db);
+      expect(standing.find((a) => a.id === "agt_000000000003")).toMatchObject({
+        openAssignments: 0,
+        project: "proj-code",
+      });
+      expect(activeProjectOwnerOf(db, "proj-code")).toBe("agt_000000000003");
+      expect(activeProjectOwnerOf(db, "proj-none")).toBeUndefined();
+      expect(lastActiveWorkerOnMatter(db, "matter_admin")).toBe(
         "agt_000000000002"
       );
-      expect(agentFor({ id: "matter_code", projects: ["proj-code"] })).toBe(
+      expect(lastActiveWorkerOnMatter(db, "matter_code")).toBe(
         "agt_000000000003"
-      );
-      expect(
-        agentFor({ id: "matter_admin", projects: [] }, "agt_000000000003")
-      ).toBe("agt_000000000003");
-    } finally {
-      db.close();
-    }
-  });
-
-  it("threads lastActiveWorkerOnMatter through explicit standing and skips non-coding workers on coding matters", () => {
-    const db = dbOf();
-    try {
-      seedRouting(db);
-      const standing = standingAgents(db).map((a) =>
-        Object.assign(a, { canCode: a.id !== "agt_000000000002" })
-      );
-      const typed = agentForMatterInStore(db, ROUTING_TRUTH, standing);
-      expect(typed({ id: "matter_admin", projects: [] })).toBe(
-        "agt_000000000002"
-      );
-      expect(typed({ id: "matter_admin", projects: ["proj-code"] })).toBe(
-        "agt_000000000001"
       );
     } finally {
       db.close();

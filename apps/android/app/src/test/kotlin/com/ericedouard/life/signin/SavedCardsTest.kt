@@ -81,7 +81,7 @@ class SavedCardsTest {
         val other = PaymentCard.of("5555555555554444", "Sam", "2031-04", null, now)!!
         for ((ended, refusal) in listOf(
             Outcome.NotPassed.cancelled to VaultRefusal.Cancelled,
-            Outcome.NotPassed.noScreenLock to VaultRefusal.NoScreenLock,
+            OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_NO_DEVICE_CREDENTIAL) to VaultRefusal.NoScreenLock,
             OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT) to VaultRefusal.TooManyTries,
             OwnerPrompt.stopped to null,
             OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) to null,

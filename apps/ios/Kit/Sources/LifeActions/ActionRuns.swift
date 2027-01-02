@@ -93,6 +93,21 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         cardAnswers[ref] = nil
     }
 
+    /// Back in the app: an answer refused for want of what this device now has is forgotten, never sent. His next tap is a
+    /// new check.
+    public func protectionAdded(keyOf: (String) -> Key, isSet: (DeviceProtection) -> Bool) {
+        for ref in cardAnswers.keys {
+            guard let missing = self.missing(keyOf(ref)), isSet(missing) else { continue }
+            forget(keyOf(ref))
+            forgetAnswer(on: ref)
+        }
+    }
+
+    /// What this device lacked when the action under `key` ended.
+    public func missing(_ key: Key) -> DeviceProtection? {
+        if case .failed(let failure, _) = book[key] { failure.missing } else { nil }
+    }
+
     /// Another Life is paired, as pairing `pairing`: nothing of the last one's stays.
     public func startOver(pairing: Int) {
         book.startOver(pairing: pairing)

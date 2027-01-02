@@ -84,7 +84,7 @@ Reference: the existing helper for each need in the server. Search this page bef
 | Resolve matter from step/matter refs | `matterOfSteps`, `matterFinderOf` | `memory/matters/matter-steps.ts` |
 | Matter goal and next step | `GoalText`, `NextStep`, `nextStepNow` | `records/matter.ts`, `memory/matters/matters.ts` |
 | Unattended matter dispatch authorization | `isMatterAuthorizedForUnattendedWork`, `automaticAssignmentBlockOf`, `isHeldOf` | `memory/matters/matter-subject.ts`, `agent-service/wakes/wake-due.ts`, `memory/needs-owner/matter-list.ts`, `memory/matters/held-matters.ts` |
-| Choose worker agent for a matter | `selectWorkerOf`, `agentForMatterOf` | `memory/matters/held-matters.ts`, `memory/needs-owner/matter-list.ts` |
+| Choose worker agent for a matter | `selectWorkerOf` | `memory/matters/held-matters.ts` |
 | Check whether an agent holds a matter | `isHeldOf`, `heldStampOf`, `HOLD_DAYS`, `MATTER_OVER_OUTCOME` | `memory/matters/held-matters.ts`, `agent-service-reads/agent-service-read.ts` |
 | Matter importance and project membership | `MatterView.important`, `projectMatter`, `withOverridesOf`, `rankedItems`, `rankedMattersOf`, `MatterView.projects`, `projectOf` | `memory/matters/matters.ts`, `memory/lookups/open-items.ts`, `memory/lookups/read-open-items.ts`, `memory/pages/situation-parts.ts` |
 | Matter and ask Lucide icons | `iconNow`, `readIconPicks`, `pickIcons`, `withIconPicks` | `memory/ledger/icon-picks.ts`, `memory/ledger/pick-icons.ts` |

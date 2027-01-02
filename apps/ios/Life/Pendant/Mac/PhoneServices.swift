@@ -7,6 +7,7 @@ import UIKit
 nonisolated enum PhoneServices {
     static let needsPhoneSetup = false
     static let ownerReason = "Confirm it’s you with Touch ID or your Mac password"
+    static let setPasscode = "Set a password for your Mac user in System Settings → Users & Groups, then try again."
     static let pairingDestination = PairLink.Destination.mac
     static let pendantViewer = ReportedPendant.Viewer.mac
     static let pollsPendantWhileInactive = true

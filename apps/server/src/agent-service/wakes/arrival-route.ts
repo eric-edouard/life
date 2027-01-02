@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { shortMatterTitleOf } from "../../agent-service-reads/agent-label";
 import {
   agentHasEventId,
   assignmentHasEventId,
@@ -85,8 +86,8 @@ export { isOwnPromiseWaitingOf, matterArrivalFactsOf } from "./arrival-news";
 
 // Unified matter wake router (#2443, C2): routes facts-only `matter.woke` wakes from the single watch loop
 // (`host/matters/matter-waits.ts`: non-ending watch match or `until` expiry) and from observer-attached news to the worker
-// holding that matter's `matter_work` lease. Respects `control === "owner"`, never emits message
-// words, and never registers an agent (unleased matters stay eligible for cheap re-read).
+// holding that matter's assignment (or claims one via `selectWorkerOf`). Respects `control === "owner"` and never emits
+// message words; unleased matters stay eligible for cheap re-read.
 
 /** How many hours of units each poll reads to place an arrival's chat. */
 const LOOK_BACK = 12 * HOUR;
@@ -175,7 +176,8 @@ const isAuthorizedForClaim = (
  * Subject-based claim for an unleased eligible Matter wake: verifies the Matter is open, not owner-held, not parked,
  * passes the trust boundary (SECURITY.md, "Agents": `isMatterAuthorizedForUnattendedWork`; a reply matter he asked for by
  * Draft my replies instead, read-only for an unknown sender; or his standing ask, `isStandingAskOf`), and honors `requestedWorkSince`
- * before claiming a standing worker profile (`selectWorkerOf`). Never spawns ad-hoc agents.
+ * before claiming a worker (`selectWorkerOf`: active last worker, single project owner, or a new worker named after the matter).
+ * Runs inside the caller's transaction without opening a second one.
  */
 const claimUnassignedMatter = (
   agentService: AgentService,
@@ -197,13 +199,13 @@ const claimUnassignedMatter = (
     return undefined;
   }
   const scope = readScopeOfMatter(canonical);
-  const claimed = runAgentServiceTransaction(agentService.db, () =>
-    claimStandingWorkerForMatter(agentService.db, canonical, {
-      openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
-      scope,
-      workerBrief: readWorkerBrief,
-    })
-  );
+  const claimed = claimStandingWorkerForMatter(agentService.db, canonical, {
+    name: shortMatterTitleOf(matter.title) || undefined,
+    openedBy: matter.origin === "inferred" ? "agent_service" : "owner",
+    projects: matter.projects,
+    scope,
+    workerBrief: readWorkerBrief,
+  });
   return claimed
     ? (assignmentOf(agentService.db, claimed.assignmentId) ?? undefined)
     : undefined;

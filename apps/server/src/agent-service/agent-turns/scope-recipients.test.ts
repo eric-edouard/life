@@ -115,14 +115,24 @@ test("a turn on an instance its matter's scope leaves out is refused in words be
   ).toEqual(["fake", "made-up-claude"]);
 });
 
-test("his Start on a matter no worker of its scope's choice holds registers a worker on that choice; without one it is refused as before", () => {
+test("his Start on a matter registers a worker on its scope's choice (and refuses when scope leaves out the default runtime)", () => {
   const { agentService } = setup();
   aShopMatter();
   // A worker on another instance stands: not one his scope takes.
   register(agentService, { brief: "Other", runtime: "fake" });
   const start = { action: "start" as const, matter: MATTER };
+  setSettings({
+    agentService: {
+      ...before,
+      defaultSelection: { instanceId: "fake" },
+      scopes: {
+        "project:made-up-shop": { allowed: ["made-up-claude"] },
+      },
+    },
+  });
   expect(startOnHisWords(agentService, start, "Restock it")).toEqual({
-    error: "no agent takes this matter: start a registered agent first",
+    error:
+      "no agent takes this matter: start a registered agent first on one of made-up-claude, which its scope allows",
   });
   setSettings({
     agentService: {

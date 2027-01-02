@@ -276,6 +276,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
         device.pressEnter()
     }
 
+    /** Android asks for no PIN by itself. */
+    fun seeNoPrompt() = check(!device.wait(Until.hasObject(By.clazz("android.widget.EditText").pkg(SYSTEM)), 2_000)) { "Android asked for the PIN by itself" }
+
     fun cancelPrompt() {
         find(By.clazz("android.widget.EditText").pkg(SYSTEM), "Android’s field for the PIN")
         device.pressBack()
@@ -290,6 +293,9 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun holdRow(words: String) = find(By.textStartsWith(words), words).longClick()
 
     fun back() { device.pressBack() }
+
+    /** One of these apps is in front. */
+    fun waitForApp(vararg names: String) = waitFor(names.joinToString(" or ")) { device.currentPackageName in names }
 
     /** Drawn again between found and tapped, it is found again. */
     private fun click(what: BySelector, words: String) {

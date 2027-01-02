@@ -62,20 +62,36 @@ test("the most specific choice wins; every allowed list holds, so a program must
   expect(scopeRefusalOf(["area:home"], "pi")).toBeUndefined();
 });
 
-test("a matter goes only to a worker its scope takes; none when none does, his own pick still wins", () => {
+test("a matter respects its scope for existing workers and new workers; his own pick still wins", () => {
   const standing = [
     { id: "agt_codex", name: null, role: null, runtime: "codex" },
     { id: "agt_claude", name: null, role: null, runtime: "claudeAgent" },
-  ];
+  ] as const;
   const select = selectWorkerOf(standing);
-  expect(select({})?.id).toBe("agt_codex");
-  expect(select({ runsOn: "claudeAgent" })?.id).toBe("agt_claude");
-  expect(select({ allowed: ["claudeAgent", "pi"] })?.id).toBe("agt_claude");
-  expect(select({ lastWorker: "agt_codex", runsOn: "claudeAgent" })?.id).toBe(
-    "agt_claude"
-  );
-  expect(select({ runsOn: "pi" })).toBeUndefined();
-  expect(select({ ownerPick: "agt_codex", runsOn: "pi" })?.id).toBe(
-    "agt_codex"
-  );
+  // With no lastWorker or project owner, spawns a new worker on the scope's/default runtime.
+  expect(select({ defaultRuntime: "codex" })).toEqual({
+    kind: "new",
+    runtime: "codex",
+  });
+  expect(select({ runsOn: "claudeAgent" })).toEqual({
+    kind: "new",
+    runtime: "claudeAgent",
+  });
+  // Active lastWorker is kept only when its runtime satisfies runsOn and allowed.
+  expect(
+    select({ allowed: ["claudeAgent", "pi"], lastWorker: "agt_claude" })
+  ).toEqual({ agent: standing[1], kind: "existing" });
+  expect(select({ lastWorker: "agt_codex", runsOn: "claudeAgent" })).toEqual({
+    kind: "new",
+    runtime: "claudeAgent",
+  });
+  expect(select({ allowed: ["claudeAgent"], runsOn: "pi" })).toEqual({
+    kind: "none",
+    reason: "scope_refused",
+  });
+  // Owner's explicit pick still wins while active.
+  expect(select({ ownerPick: "agt_codex", runsOn: "pi" })).toEqual({
+    agent: standing[0],
+    kind: "existing",
+  });
 });

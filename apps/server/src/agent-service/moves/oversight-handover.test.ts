@@ -49,10 +49,15 @@ test("a stopped agent stays stopped when another starts; a stopped agent on a ma
   const m = await startedOn({});
   await applied({ action: "re_point", agent: m, matter, steps: [step] });
   await stopped(m);
+  let replacement = "";
   await withMatters([matterView(matter, [step])], async () => {
-    expect(await startedOn({ matter, steps: [step] })).toBe(worker);
+    replacement = await startedOn({ matter, steps: [step] });
   });
-  expect(agentOf(agentService.db, m)?.outcome).toBe(`replaced by ${worker}`);
+  expect(replacement).not.toBe(m);
+  expect(replacement).not.toBe(worker);
+  expect(agentOf(agentService.db, m)?.outcome).toBe(
+    `replaced by ${replacement}`
+  );
 });
 
 test("a stopped agent re-pointed onto a matter stays stopped; resume clears its stop time", async () => {
@@ -96,7 +101,7 @@ test("a re-pointed agent shows no doing from its old subject", async () => {
 });
 
 // The confirming round on #810: a resume at the cap hid another agent's assignments from the clock.
-test("a resume while 50 agents are active is refused, saying why", async () => {
+test("a resume while 200 agents are active is refused, saying why", async () => {
   const c = await startedOn({ name: "Test capped" });
   await stopped(c);
   const active = () =>
@@ -106,7 +111,7 @@ test("a resume while 50 agents are active is refused, saying why", async () => {
       )
       .get()?.n ?? 0;
   const filler: string[] = [];
-  while (active() < 50) {
+  while (active() < 200) {
     const id = `agt_${(0xf_00 + filler.length).toString(16).padStart(12, "0")}`;
     seeding(agentService.db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'claude', ?, 'active', ?)",
@@ -116,7 +121,7 @@ test("a resume while 50 agents are active is refused, saying why", async () => {
   }
   try {
     expect((await applied({ action: "resume", agent: c }))?.error).toBe(
-      "the agent service keeps 50 agents active at most"
+      "the agent service keeps 200 agents active at most"
     );
     expect(agentOf(agentService.db, c)?.status).toBe("stopped");
   } finally {
