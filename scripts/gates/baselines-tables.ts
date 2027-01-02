@@ -48,6 +48,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "ESCAPES",
     "APPLE_TARGET_LIMITS",
     "CACHE_TARGET_LIMITS",
+    "EXTRACTED_TARGET_LIMITS",
     "MAC_EXCEPTIONS",
   ],
   "scripts/gates/test-only-exports.test.ts": ["KNOWN_TEST_ONLY_EXPORTS"],
