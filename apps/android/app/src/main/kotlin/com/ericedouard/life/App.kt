@@ -174,6 +174,7 @@ class App(application: Application) : AndroidViewModel(application) {
         lease = matterHoldLease,
         pairing = { store.pairing.load()?.pairingId },
         onDropAnswerTargets = answerFields::drop,
+        onMoveAnswerTargets = answerFields::move,
     ).resetWith { startOver() }
     val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches).resetWith { resetForBackground() }
     internal val hiddenPageViews = mutableMapOf<String, String>().resetWith { clear() }

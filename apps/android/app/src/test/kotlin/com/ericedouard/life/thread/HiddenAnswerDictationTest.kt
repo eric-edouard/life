@@ -31,7 +31,7 @@ class HiddenAnswerDictationTest {
     )
     private val host = DictationHost(engine, scope) {}
     private val fields = AnswerFields()
-    private val edits = DraftEditStore(onDropAnswerTargets = fields::drop)
+    private val edits = DraftEditStore(onDropAnswerTargets = fields::drop, onMoveAnswerTargets = fields::move)
     private val before = CardAnswer("dec_row", "v1", null, "Something else", "Rowing class", null)
     private val after = before.copy(cardVersion = "version-2")
 
