@@ -72,7 +72,7 @@ public struct ImportSaveOutcome: Sendable {
 
 extension ImportParseResult {
     /// Saves the picked logins (by id), then the picked cards (by place).
-    @MainActor public func save(
+    @preconcurrency @MainActor public func save(
         logins pickedLogins: Set<String>, cards pickedCards: Set<Int>, into savedLogins: SavedLogins,
         _ savedCards: SavedCards, reason: String
     ) async -> ImportSaveOutcome {
