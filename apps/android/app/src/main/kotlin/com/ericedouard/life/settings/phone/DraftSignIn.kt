@@ -12,11 +12,15 @@ import com.ericedouard.life.settings.SettingsView
 internal data class DraftSignIn(
     val address: String,
     private val hasOpened: Boolean = false,
-    /** The step needed him when the window opened, so reading it done is news. */
+    /** The step needed him when a window opened and has not read done at a later opening, so reading it done is news. */
     private val canConfirm: Boolean = false,
 ) {
     /** The window opened there. `view`: read just before, null when that read failed. */
-    fun opened(view: SettingsView?) = copy(hasOpened = true, canConfirm = canConfirm || statusIn(view).needsSignIn)
+    fun opened(view: SettingsView?): DraftSignIn {
+        val before = statusIn(view)
+        // Opened again over a done read: that read is no news of this account any more.
+        return copy(hasOpened = true, canConfirm = before.needsSignIn || (canConfirm && before != MacStep.Status.Done))
+    }
 
     private fun statusIn(view: SettingsView?): MacStep.Status? {
         val status = view?.macStep("google")?.status
@@ -76,6 +80,6 @@ internal data class DraftSignIn(
             ),
             FinishLine("Tap Try again on your draft", FinishLine.Mark.Next),
         )
-        return ComputerStepStage(state, title, lead, lines, back = if (isAsked) "Back to the draft" else null)
+        return ComputerStepStage(state, title, lead, lines, back = "Back to the draft")
     }
 }

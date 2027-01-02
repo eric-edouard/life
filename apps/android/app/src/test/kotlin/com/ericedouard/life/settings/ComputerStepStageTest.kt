@@ -37,7 +37,7 @@ class ComputerStepStageTest {
         val asked = fresh.stage(broken, isOutOfReach = false)
         assertEquals(FinishStage.State.Ask, asked.state)
         assertEquals("ana@example.test", asked.title)
-        assertNull(asked.back)
+        assertEquals("Back to the draft", asked.back)
         val signIn = fresh.opened(broken)
         val open = signIn.stage(view("google", MacStep.Status.Waiting), isOutOfReach = false)
         assertEquals(FinishStage.State.Open, open.state)
@@ -52,6 +52,10 @@ class ComputerStepStageTest {
         assertEquals(FinishStage.State.Done, done.state)
         assertEquals("Back to the draft", done.back)
         assertTrue("ana@example.test" in done.lead && "Try again" in done.lead)
+        assertEquals("Open it again", done.button(isOpening = false))
+        // Opened again over that done read, it is no news any more.
+        val healthy = view("google", MacStep.Status.Done)
+        assertEquals(FinishStage.State.Open, signIn.opened(healthy).stage(healthy, isOutOfReach = false).state)
     }
 
     /** A step that read done all along says nothing of the account Google just refused. */
@@ -63,7 +67,7 @@ class ComputerStepStageTest {
             system = ComputerSystem.Mac, isOpening = false, draftSignIn = signIn,
         )
         assertEquals(FinishStage.State.Ask, resolved(fresh).state)
-        assertNull(resolved(fresh).back)
+        assertEquals("Back to the draft", resolved(fresh).back)
         assertTrue("refused this mail" in resolved(fresh).lead)
         val open = resolved(fresh.opened(healthy))
         assertEquals(FinishStage.State.Open, open.state)
@@ -73,7 +77,10 @@ class ComputerStepStageTest {
         // No read just before the window opened: nothing to compare with.
         assertEquals(FinishStage.State.Ask, fresh.stage(null, isOutOfReach = false).state)
         assertEquals(FinishStage.State.Open, fresh.opened(null).stage(healthy, isOutOfReach = false).state)
-        // Settings keeps its own rule.
+        // A window an earlier tap left open, opened again: never seen to need him, so done proves nothing.
+        assertEquals(FinishStage.State.Open, fresh.opened(view("google", MacStep.Status.Waiting)).stage(healthy, isOutOfReach = false).state)
+        // Settings keeps its own rule, its one button and no way back.
+        assertEquals("Done", resolved(null).buttonLabel)
         assertEquals(FinishStage.State.Done, resolved(null).state)
         assertNull(resolved(null).back)
     }

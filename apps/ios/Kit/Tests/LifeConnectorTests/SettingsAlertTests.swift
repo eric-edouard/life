@@ -196,7 +196,7 @@ private func setup(
     var signIn = DraftSignIn(address: "ana@example.test")
     let broken = try view(["google": "broken"])
     let asked = signIn.stage(broken, isOutOfReach: false)
-    #expect(asked.state == .ask && asked.title == "ana@example.test" && asked.back == nil)
+    #expect(asked.state == .ask && asked.title == "ana@example.test" && asked.back == "Back to the draft")
     #expect(asked.button(isOpening: false) == "Open it on my computer")
     signIn.opened(after: broken)
     let open = signIn.stage(try view(["google": "waiting"]), isOutOfReach: false)
@@ -213,6 +213,15 @@ private func setup(
     // The setup list still says it stopped: not done.
     let stopped = try view(["google": "broken"], atComputer: ["google": "done"])
     #expect(signIn.stage(stopped, isOutOfReach: false).state == .ask)
+    // Both buttons stand in every state, and only the way back closes the page.
+    let gone = signIn.stage(try view(["google": "waiting"]), isOutOfReach: true)
+    for stage in [asked, open, gone, done] {
+        #expect(stage.back == "Back to the draft" && stage.button(isOpening: false) != nil)
+    }
+    #expect(done.button(isOpening: false) == "Open it again")
+    // Opened again over that done read, it is no news any more.
+    signIn.opened(after: try view(["google": "done"]))
+    #expect(signIn.stage(try view(["google": "done"]), isOutOfReach: false).state == .open)
 }
 
 /// A step that read done all along says nothing of the account Google just refused.
@@ -220,7 +229,7 @@ private func setup(
     let healthy = try view(["google": "done"])
     var signIn = DraftSignIn(address: "ana@example.test")
     let asked = signIn.stage(healthy, isOutOfReach: false)
-    #expect(asked.state == .ask && asked.back == nil && asked.lead.contains("refused this mail"))
+    #expect(asked.state == .ask && asked.back == "Back to the draft" && asked.lead.contains("refused this mail"))
     signIn.opened(after: healthy)
     let open = signIn.stage(healthy, isOutOfReach: false)
     #expect(open.state == .open && open.back == "Back to the draft")
@@ -232,8 +241,13 @@ private func setup(
     unread.opened(after: nil)
     #expect(unread.stage(try view(["google": "waiting"]), isOutOfReach: false).state == .open)
     #expect(unread.stage(healthy, isOutOfReach: false).state == .open)
-    // Settings keeps its own rule.
-    #expect(ComputerStepStage("google", view: healthy, isOutOfReach: false).state == .done)
+    // A window an earlier tap left open, opened again: never seen to need him, so done proves nothing.
+    var again = DraftSignIn(address: "ana@example.test")
+    again.opened(after: try view(["google": "waiting"]))
+    #expect(again.stage(healthy, isOutOfReach: false).state == .open)
+    // Settings keeps its own rule, its one button and no way back.
+    let settings = ComputerStepStage("google", view: healthy, isOutOfReach: false)
+    #expect(settings.state == .done && settings.back == nil && settings.button(isOpening: false) == "Done")
 }
 
 @Test func allGoodNeedsEveryAnswer() throws {

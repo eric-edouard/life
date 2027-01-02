@@ -5,10 +5,13 @@ import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.pictures.Look.Wide
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicReference
 
 /** A card's draft, drawn as it would go. */
 class DraftPictures : Pictures() {
@@ -75,6 +78,65 @@ class DraftPictures : Pictures() {
         check(answers.size == 1) { "Sign in sent something: $answers" }
     }
 
+    @Test fun googleRefusedAtComputer() = picture(
+        "draft-google-at-computer", "A card", "Google's sign-in open at the computer: Back to the draft leads, Open it again under it.", Light, Dark, LargeText,
+        life = { googleRefusedLife() },
+    ) { finishAtComputer() }
+
+    @Test fun googleSignedInAtComputer() = picture(
+        "draft-google-signed-in", "A card", "The computer's Google step went from needed to done: both buttons are where they were.", Light,
+        life = { googleRefusedLife() },
+    ) {
+        finishAtComputer()
+        val places = { topOf("Back to the draft") to topOf("Open it again") }
+        var before = places()
+        waitFor("the sheet standing still") { places().let { now -> (now == before).also { before = now } } }
+        google.set("done")
+        see("Google works again")
+        waitFor("both buttons where they were") { places() == before }
+    }
+
+    @Test fun googleRefusedReturn() = picture(
+        "draft-google-return", "A card", "Back to the draft tapped: the draft as it was, with Sign in and Try again. Nothing more was sent.", Light, Dark,
+        life = { googleRefusedLife() },
+    ) {
+        finishAtComputer()
+        tap("Back to the draft")
+        waitUntilUnsaid("Back to the draft")
+        see("Google refused access")
+        see("Sign in")
+        see("Try again")
+        check(answers.size == 1) { "The way back sent something: $answers" }
+    }
+
+    private fun Walk.finishAtComputer() {
+        refuseSend()
+        tap("Sign in")
+        scrollTo("Finish at my computer")
+        tap("Finish at my computer")
+        seeSpoken("Sign in to me@example.test")
+        scrollTo("Open it again")
+        see("Back to the draft")
+    }
+
+    /** What the computer says of its Google step; opening it there makes it wait. */
+    private val google = AtomicReference("needed")
+
+    private fun googleStep(tool: String): Pair<String, Boolean>? = when (tool) {
+        "open_mac_setup_step" -> {
+            google.set("waiting")
+            """{"id":"google","status":"waiting"}""" to false
+        }
+        "read_settings" -> {
+            val read = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+            val steps = read.getValue("macSteps").jsonArray.map {
+                if (it.jsonObject["id"] == JsonPrimitive("google")) JsonObject(it.jsonObject + ("status" to JsonPrimitive(google.get()))) else it
+            }
+            JsonObject(read + ("macSteps" to JsonArray(steps))).toString() to false
+        }
+        else -> null
+    }
+
     private fun Walk.refuseSend() {
         expandDraft()
         scrollTo("Send it")
@@ -84,12 +146,16 @@ class DraftPictures : Pictures() {
     }
 
     /** The computer's own read suggests another account, which the draft's must win over. */
-    private fun googleRefusedLife() = withDraft(
-        """{"channel":"gmail","from":"me@example.test","to":"helene@example.test","subject":"Re: Lease","text":"Signed copy attached tomorrow."}""",
-        null, "not_sent", plain = mapOf("/computer-sign-in" to MadeUpLife.fixture("computer-sign-in")!!),
-    ) {
-        it.replace("someone wrote in Kit Moreau since this draft was written", "Google refused access")
-            .replace("\"wrote\": null", "\"wrote\": null, \"googleAddress\": \"me@example.test\"")
+    private fun googleRefusedLife(): MadeUpLife {
+        google.set("needed")
+        return withDraft(
+            """{"channel":"gmail","from":"me@example.test","to":"helene@example.test","subject":"Re: Lease","text":"Signed copy attached tomorrow."}""",
+            null, "not_sent", plain = mapOf("/computer-sign-in" to MadeUpLife.fixture("computer-sign-in")!!),
+            onTool = { tool, _ -> googleStep(tool) },
+        ) {
+            it.replace("someone wrote in Kit Moreau since this draft was written", "Google refused access")
+                .replace("\"wrote\": null", "\"wrote\": null, \"googleAddress\": \"me@example.test\"")
+        }
     }
 
     @Test fun notSentEarlier() = drawn(
@@ -158,6 +224,7 @@ class DraftPictures : Pictures() {
 
     private fun withDraft(
         draft: String, more: String?, answer: String?, state: String? = null, plain: Map<String, String> = emptyMap(),
+        onTool: ((tool: String, body: String) -> Pair<String, Boolean>?)? = null,
         said: (String) -> String = { it },
     ): MadeUpLife {
         val card = MadeUpDay.card(
@@ -169,6 +236,7 @@ class DraftPictures : Pictures() {
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card))) +
                 listOfNotNull(answered?.let { "answer_request_for_owner" to it }),
             plain = plain,
+            onTool = onTool,
         )
     }
 

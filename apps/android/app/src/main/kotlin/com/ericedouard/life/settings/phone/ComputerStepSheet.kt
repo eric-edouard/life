@@ -117,8 +117,6 @@ internal fun ComputerStepSheet(
     val stageTitle = resolved.title
     val stageLead = resolved.lead
     val stageLines = resolved.lines
-    val buttonLabel = resolved.buttonLabel
-    val isMain = resolved.isMain
     val finishStage = resolved.finishStage
     val isWatching = state.isWaiting || (hasOpened && state == FinishStage.State.Ask)
 
@@ -195,21 +193,24 @@ internal fun ComputerStepSheet(
             if (state != FinishStage.State.NoAnswer) failure?.let {
                 BasicText(it, Modifier.fillMaxWidth(), style = small(brand.flag))
             }
-            // Once asked there, the way back leads and the window can be opened again under it.
-            val back = resolved.back
-            back?.let { Pill(it, primary = true, Modifier.fillMaxWidth(), onClick = close) }
-            buttonLabel?.takeIf { back == null || state != FinishStage.State.Done }?.let { label ->
-                Pill(label, primary = isMain && back == null, Modifier.fillMaxWidth()) {
-                    if (isOpening) return@Pill
-                    if (state == FinishStage.State.Done || state == FinishStage.State.LeftOff) close()
-                    else openOnComputer()
-                }
+            StepSheetPills(resolved, onBack = close) {
+                if (isOpening) return@StepSheetPills
+                if (resolved.back == null && (state == FinishStage.State.Done || state == FinishStage.State.LeftOff)) close()
+                else openOnComputer()
             }
             if (!isRepair && draftAddress == null) {
                 SkipSetupStep(app, Landing.ComputerStep(stepId), onSkip = close)
             }
         }
     }
+}
+
+/** With a way back, both buttons keep their places in every state; only which one leads changes. */
+@Composable
+internal fun StepSheetPills(stage: StepSheetStage, onBack: () -> Unit, onAct: () -> Unit) {
+    val isActNext = stage.isMain && (stage.back == null || stage.state != FinishStage.State.Done)
+    stage.back?.let { Pill(it, primary = !isActNext, Modifier.fillMaxWidth(), onClick = onBack) }
+    stage.buttonLabel?.let { Pill(it, primary = isActNext, Modifier.fillMaxWidth(), onClick = onAct) }
 }
 
 /** Resolved stage model for `ComputerStepSheet`, avoiding any cross-branch null fallback. */

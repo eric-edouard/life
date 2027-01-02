@@ -66,7 +66,7 @@ public struct ComputerStepStage: Hashable, Sendable {
     public let title: String
     public let lead: String
     public let lines: [FinishLine]
-    /// The way back to what sent him here, once the window was asked for (`DraftSignIn`).
+    /// The way back to what sent him here, in every state so nothing takes its place (`DraftSignIn`).
     public let back: String?
 
     init(state: FinishStage.State, title: String, lead: String, lines: [FinishLine], back: String?) {
@@ -142,6 +142,8 @@ public struct ComputerStepStage: Hashable, Sendable {
     public func button(isOpening: Bool) -> String? {
         switch state {
         case .unknown: nil
+        // The way back closes the page, so this control stays what it was.
+        case .done where back != nil: isOpening ? "Opening it there" : "Open it again"
         case .done, .leftOff: "Done"
         case .noAnswer: isOpening ? "Trying" : "Try again"
         case .open, .locked: isOpening ? "Opening it there" : "Open it again"

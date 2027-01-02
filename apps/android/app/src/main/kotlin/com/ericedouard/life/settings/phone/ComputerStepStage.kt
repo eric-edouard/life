@@ -60,13 +60,15 @@ data class ComputerStepStage(
     val title: String,
     val lead: String,
     val lines: List<FinishLine>,
-    /** The way back to what sent him here, once the window was asked for (`DraftSignIn`). */
+    /** The way back to what sent him here, in every state so nothing takes its place (`DraftSignIn`). */
     val back: String? = null,
 ) {
     /** Null: there is nothing to tap. */
     fun button(isOpening: Boolean): String? = when (state) {
         FinishStage.State.Unknown -> null
-        FinishStage.State.Done, FinishStage.State.LeftOff -> "Done"
+        // The way back closes the page, so this control stays what it was.
+        FinishStage.State.Done, FinishStage.State.LeftOff ->
+            if (back == null) "Done" else if (isOpening) "Opening it there" else "Open it again"
         FinishStage.State.NoAnswer -> if (isOpening) "Trying" else "Try again"
         FinishStage.State.Open, FinishStage.State.Locked -> if (isOpening) "Opening it there" else "Open it again"
         FinishStage.State.Ask -> if (isOpening) "Opening it there" else "Open it on my computer"

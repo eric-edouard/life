@@ -510,7 +510,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   sign-in page in the system's sheet on the phone wherever Settings or an answer asked for the computer to
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
-  type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  type). From a mail Google refused, that page keeps **Back to the draft** and the computer's button in the same places
+  throughout. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
 - **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page

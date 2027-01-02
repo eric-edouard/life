@@ -5,7 +5,7 @@ import LifeWire
 public struct DraftSignIn: Hashable, Sendable {
     public let address: String
     private var hasOpened = false
-    /// The step needed him when the window opened, so reading it done is news.
+    /// The step needed him when a window opened and has not read done at a later opening, so reading it done is news.
     private var canConfirm = false
 
     public init(address: String) { self.address = address }
@@ -13,7 +13,9 @@ public struct DraftSignIn: Hashable, Sendable {
     /// The window opened there. `view`: read just before, nil when that read failed.
     public mutating func opened(after view: SettingsView?) {
         hasOpened = true
-        canConfirm = canConfirm || [.needed, .broken].contains(Self.status(view))
+        let before = Self.status(view)
+        // Opened again over a done read: that read is no news of this account any more.
+        canConfirm = [.needed, .broken].contains(before) || (canConfirm && before != .done)
     }
 
     private static func status(_ view: SettingsView?) -> MacStep.Status? {
@@ -77,6 +79,6 @@ public struct DraftSignIn: Hashable, Sendable {
                     FinishLine("Sign in to \(address)", state == .open ? .now : .next, note: note),
                     FinishLine("Tap Try again on your draft", .next),
                 ],
-            back: isAsked ? "Back to the draft" : nil)
+            back: "Back to the draft")
     }
 }

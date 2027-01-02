@@ -338,7 +338,7 @@ struct ComputerStepView: View {
                     stage: stage, isOpening: isOpening, failure: stage.state == .noAnswer ? nil : failure,
                     goBack: onDone
                 ) {
-                    if stage.state == .done { onDone() } else { open() }
+                    if stage.state == .done, stage.back == nil { onDone() } else { open() }
                 }
             }
         }
@@ -388,15 +388,19 @@ struct ComputerStepLook: View {
 
     var body: some View {
         let button = stage.button(isOpening: isOpening)
-        // Once asked there, the way back leads and the window can be opened again under it.
+        // With a way back, both buttons keep their places in every state; only which one leads changes.
         let back = stage.back
+        let isOpenNext = stage.state == .ask || stage.state == .noAnswer
         SetupStage(
             title: isSetupDay && stage.state == .ask ? "Finish at your computer" : stage.title, lead: stage.lead,
             lines: stage.lines, failure: failure,
-            button: back ?? button, isMain: back != nil || ![.open, .locked].contains(stage.state),
+            button: back ?? button, isMain: back == nil ? ![.open, .locked].contains(stage.state) : !isOpenNext,
             isBusy: back == nil && isOpening, id: AID.finishAct, act: back == nil ? act : goBack,
-            others: back == nil || stage.state == .done
-                ? [] : [button].compactMap(\.self).map { SetupChoice(words: $0, act: act) }
+            others: back == nil
+                ? []
+                : [button].compactMap(\.self).map {
+                    SetupChoice(words: $0, isMain: isOpenNext, isBusy: isOpening, act: act)
+                }
         ) {
             LaptopPicture(screen: stage.state == .noAnswer ? .dark : stage.state == .locked ? .locked : .life)
                 .frame(maxWidth: Metrics.Settings.finishLaptop)
