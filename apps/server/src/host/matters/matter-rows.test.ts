@@ -54,13 +54,18 @@ test("a row needs him for his own next step or a check that waits on him, never 
 test("the agent service's count: an open request on a matter's step makes its next step his", () => {
   const v = {
     id: "decided",
-    nextStep: { kind: "do", text: "Do it" },
+    nextStep: {
+      at: "2026-12-01T00:00:00.000Z",
+      by: "life" as const,
+      kind: "do" as const,
+      text: "Do it",
+    },
     status: "moving",
     steps: [{ ref: "obs_decided" }],
   };
   const requestsForOwner = [{ question: "Which?", subject: "obs_decided" }];
   const [r] = matterRowsNowOf(
-    [{ ...v, nextStep: nextStepNow(v as never, requestsForOwner) }],
+    [{ ...v, nextStep: nextStepNow(v, requestsForOwner) }],
     []
   );
   expect(r?.needsYou).toBe(true);
@@ -96,8 +101,16 @@ test("a person's read and read_matters take their rows from one reader, read aga
       generation: 3,
     });
     open.mockResolvedValue({
-      matters: [{ id: "matter_000000000001" }],
-    } as never);
+      matters: [
+        {
+          agent: undefined,
+          control: "life",
+          id: "matter_000000000001",
+          name: "Matter one",
+          status: "moving",
+        },
+      ],
+    });
     expect((await readMatterRowsNow()).version).not.toBe(first.version);
     expect(open).toHaveBeenCalledTimes(3);
     requestsForOwner.mockResolvedValue({

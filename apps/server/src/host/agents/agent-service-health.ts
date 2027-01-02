@@ -115,7 +115,10 @@ export const requestOnIdleMatterOf = (
   find: Find
 ) =>
   requestsForOwner.flatMap((d) => {
-    const v = d.subject ? find([d.subject], d.matter) : undefined;
+    const v =
+      d.subject !== undefined && d.subject !== ""
+        ? find([d.subject], d.matter)
+        : undefined;
     return v && !isOpenAndNotDormant(v)
       ? [
           oddity(
@@ -195,8 +198,8 @@ export function peopleRowsOf(i: {
   const nameOf = (id: string) =>
     i.truth.people.find((p) => p.id === id)?.name ?? id;
   const isEnded = (org: string, person: string, last: string | undefined) => {
-    const ran = last && yearAfter(last);
-    return ran
+    const ran = last !== undefined && last !== "" ? yearAfter(last) : undefined;
+    return ran !== undefined
       ? ran <= i.today &&
           (ran > i.sinceDay || i.changed.has(`${org}|${person}`))
       : i.changed.has(`${org}|${person}`);

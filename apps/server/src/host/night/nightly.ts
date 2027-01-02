@@ -119,8 +119,7 @@ async function acted(now: Date, rec: Pick<RunRecorder, "error">) {
   try {
     actions = readLedger();
   } catch (e) {
-    const { message } = e as Error;
-    problems.push(`ledger.jsonl: ${message}`);
+    problems.push(`ledger.jsonl: ${errorOf(e).error}`);
     rec.error(e, { step: "memory.nightly.actions" });
   }
   return {
@@ -167,7 +166,10 @@ function screenYesterday(day: string, rec: Pick<RunRecorder, "error">) {
       windowRanges({ from: y, to: y }, readZones()).flatMap(({ from, to }) =>
         enabledSources().flatMap(
           (s) =>
-            s.stints?.(from ? new Date(from) : new Date(0), new Date(to)) ?? []
+            s.stints?.(
+              from !== undefined && from !== "" ? new Date(from) : new Date(0),
+              new Date(to)
+            ) ?? []
         )
       )
     );
@@ -417,7 +419,11 @@ async function spent(rec: Metered, now: Quota | undefined) {
     const page = await runs({ cursor: cursor ?? undefined, everyStep: true });
     recent.push(...page.items);
     ({ cursor } = page);
-  } while (cursor && (recent.at(-1)?.startedAt ?? "") >= since);
+  } while (
+    cursor !== null &&
+    cursor !== "" &&
+    (recent.at(-1)?.startedAt ?? "") >= since
+  );
   const id = `memory.nightly/${rec.run}`;
   const use = recent.find((r) => r.id === id)?.use;
   return {

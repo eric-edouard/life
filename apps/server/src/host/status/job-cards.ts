@@ -11,7 +11,9 @@ type Backup = Awaited<ReturnType<typeof lifeStatus>>["backup"];
 /** The Backup card: a failed verification, then a failed run, then an old verification, before "verified". */
 const backupCardOf = (backup: Backup, now: number): Card => {
   const isOverdue =
-    !backup?.verifiedAt || now - Date.parse(backup.verifiedAt) > 48 * HOUR;
+    backup?.verifiedAt === undefined ||
+    backup.verifiedAt === "" ||
+    now - Date.parse(backup.verifiedAt) > 48 * HOUR;
   const health = firstOf(
     [
       Boolean(backup?.verifyError),
@@ -40,7 +42,10 @@ const backupCardOf = (backup: Backup, now: number): Card => {
     [
       true,
       {
-        headline: backup?.verifiedAt ? localTime(backup.verifiedAt) : "",
+        headline:
+          backup?.verifiedAt !== undefined && backup.verifiedAt !== ""
+            ? localTime(backup.verifiedAt)
+            : "",
         tone: "ok",
         word: "verified",
       },

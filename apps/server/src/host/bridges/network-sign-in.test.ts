@@ -175,7 +175,7 @@ beforeAll(() => {
 });
 
 afterAll(() => {
-  bridge.stop(true);
+  void bridge.stop(true);
   if (kept === undefined) {
     rmSync(config, { force: true });
   } else {

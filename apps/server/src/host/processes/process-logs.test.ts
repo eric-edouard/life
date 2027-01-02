@@ -105,12 +105,17 @@ test("a backup is whole even when the disk takes a write in parts", () => {
   const big = Buffer.alloc(10_000_001, "y");
   writeFileSync(join(dir, "life-agent-service.log"), big);
   const write = fs.writeSync;
-  const short = spyOn(fs, "writeSync").mockImplementation(((
-    fd: number,
-    b: NodeJS.ArrayBufferView,
-    off: number,
-    n: number
-  ) => write(fd, b, off, Math.min(n, 4096))) as typeof fs.writeSync);
+  const short = spyOn(fs, "writeSync").mockImplementation((...args) => {
+    const [fd, data, off, n] = args;
+    if (
+      typeof data !== "string" &&
+      typeof off === "number" &&
+      typeof n === "number"
+    ) {
+      return write(fd, data, off, Math.min(n, 4096));
+    }
+    return typeof data === "string" ? write(fd, data) : write(fd, data);
+  });
   try {
     expect(rotateProcessLogs(dir)).toEqual(["life-agent-service.log"]);
     expect(

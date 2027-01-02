@@ -497,16 +497,15 @@ describe("action reader contracts", () => {
     const query = { before: "2026-12-01T00:15:00.000Z", limit: PAGE_SIZE };
     try {
       readActionLog(query, readers.deleted);
-      expect({
-        cards: readers.cards.mock.calls.map(([q]) => q),
-        checks: readers.checks.mock.calls.map(([q]) => q),
-      }).toStrictEqual({
-        cards: [{ ...query, after: undefined, limit: PAGE_SIZE + 1 }],
-        checks: [
-          { ...query, limit: PAGE_SIZE + 1, keep: expect.any(Function) },
-        ],
-      });
-      const keep = readers.checks.mock.calls[0]?.[0].keep;
+      expect(readers.cards.mock.calls.map(([q]) => q)).toStrictEqual([
+        { ...query, after: undefined, limit: PAGE_SIZE + 1 },
+      ]);
+      expect(readers.checks.mock.calls).toHaveLength(1);
+      const checkQuery = readers.checks.mock.calls[0]?.[0];
+      expect(checkQuery?.before).toBe(query.before);
+      expect(checkQuery?.limit).toBe(PAGE_SIZE + 1);
+      expect(typeof checkQuery?.keep).toBe("function");
+      const keep = checkQuery?.keep;
       expect([
         keep?.({
           at: query.before,

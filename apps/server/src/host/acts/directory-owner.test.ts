@@ -3,6 +3,7 @@ import { rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { parse, stringify } from "yaml";
+import { z } from "zod";
 
 import { OWNER_DATA_DIR } from "../../core/paths";
 import { Settings, setSettings, settings } from "../../core/settings";
@@ -669,9 +670,19 @@ test("voice-unconfigured-preserves-mode: startup/reconcile with unset, legacy sp
   const originalVoice = settings().voice;
   const server = voiceServer({ "/switches": () => ({}) });
   try {
-    const truth = parse(before) as {
-      people: { id: string; languages?: string[] }[];
-    };
+    const truth = z
+      .object({
+        people: z.array(
+          z
+            .object({
+              id: z.string(),
+              languages: z.array(z.string()).optional(),
+            })
+            .passthrough()
+        ),
+      })
+      .passthrough()
+      .parse(parse(before));
     for (const person of truth.people) {
       if (person.id === "me") {
         person.languages = ["en", "th", "ja"];

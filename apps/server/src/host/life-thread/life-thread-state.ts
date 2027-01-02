@@ -78,7 +78,7 @@ export function itemStateOf(x: {
     return "scheduled";
   }
   if (x.isOpen) {
-    return x.later ? "later" : "needs_you";
+    return x.later !== undefined && x.later !== "" ? "later" : "needs_you";
   }
   if (
     x.requestForOwner?.state === "withdrawn" ||
@@ -99,8 +99,12 @@ export type ThreadCaller = Pick<
   "carriesOut" | "isHisPhone" | "isMacApp"
 >;
 
-export const storedRefsOf = (e: Pick<ThreadEntryRow, "refs">) =>
-  JSON.parse(e.refs) as string[];
+export const storedRefsOf = (e: Pick<ThreadEntryRow, "refs">): string[] => {
+  const parsed: unknown = JSON.parse(e.refs);
+  return Array.isArray(parsed)
+    ? parsed.filter((r): r is string => typeof r === "string")
+    : [];
+};
 
 export const aboutReadsOf = (
   requests: readonly SubmittedRequestForOwner[],
@@ -186,7 +190,7 @@ export const withMatterIcons = <
 ) => {
   const iconOf = <M extends { id: string }>(m: M) => {
     const icon = looks.get(m.id)?.icon;
-    return icon ? { ...m, icon } : m;
+    return icon !== undefined && icon !== "" ? { ...m, icon } : m;
   };
   return {
     ...c,
@@ -220,7 +224,7 @@ const AROUND = 10;
  */
 export function conversationAroundOf(db: Database, entry: number) {
   const at = shownEntryOf(db, entry)?.asked_at;
-  if (!at) {
+  if (at === undefined || at === "") {
     return [];
   }
   const gone = deletionsNow().refs;
@@ -238,7 +242,7 @@ export function conversationAroundOf(db: Database, entry: number) {
       at: e.asked_at,
       ...(e.heardByVoice === null ? {} : { heardByVoice: e.heardByVoice }),
       id: e.id,
-      refs: JSON.parse(e.refs) as string[],
+      refs: storedRefsOf(e),
       words: e.words,
     }));
 }
@@ -287,7 +291,7 @@ export const isEntryHolding = (
       e.answer,
       ...actTextsOf(e.acts),
     ],
-    [...(JSON.parse(e.refs) as string[]), ...savedLineRefsOf(e.acts)]
+    [...storedRefsOf(e), ...savedLineRefsOf(e.acts)]
   );
 
 /**

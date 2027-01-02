@@ -57,6 +57,7 @@ afterEach(() => {
   writeSettings(SETTINGS, BEFORE);
 });
 
+const noSteps = () => Promise.resolve(new Map<string, MacStepStatus>());
 const set = (key: string, value: unknown) =>
   changeSetting([{ key, value }], "test", "typed", { by: "tap" });
 const lastChange = () => rowsOf(OWNER_CHANGES, OwnerChange).at(-1);
@@ -172,7 +173,7 @@ test("settings-read-no-live-status: every setting has its words, value and defau
   // This assertion checks fields; live integration checks are covered by mac-steps.test.ts.
   const { sections, settings } = await readSettingsView(
     { section: "ai" },
-    async () => new Map()
+    noSteps
   );
   expect(sections.map((s) => s.title)).toStrictEqual(["AI"]);
   expect(settings.find((s) => s.key === "budget.monthlyUsd")).toMatchObject({
@@ -194,8 +195,8 @@ test("settings-read-no-live-status: every setting has its words, value and defau
     power: "done",
     unlock: "done",
   };
-  const steady = async (steps: MacStep[] = []) =>
-    new Map(steps.map(({ id }) => [id, odd[id] ?? "needed"]));
+  const steady = (steps: MacStep[] = []) =>
+    Promise.resolve(new Map(steps.map(({ id }) => [id, odd[id] ?? "needed"])));
   const messaging = await readSettingsView({ section: "messaging" }, (steps) =>
     steady(steps?.filter((s) => s.id !== "network:line"))
   );
@@ -358,11 +359,20 @@ test("voice's settings go to the voice server first, settings.json after; a voic
   let terms: string[] = [];
   const server = voiceServer({
     "/switches": (body) => {
-      switches = { ...switches, ...(body as object) };
+      if (typeof body === "object" && body !== null) {
+        switches = { ...switches, ...body };
+      }
       return switches;
     },
     "/vocabulary": (body) => {
-      terms = (body as { terms?: string[] } | undefined)?.terms ?? terms;
+      if (
+        typeof body === "object" &&
+        body !== null &&
+        "terms" in body &&
+        Array.isArray(body.terms)
+      ) {
+        terms = body.terms.filter((t): t is string => typeof t === "string");
+      }
       return { terms };
     },
   });
@@ -437,7 +447,7 @@ test("photos-source-sets-describe-photos-in-verb: adding Photos starts its descr
 test("readSettingsView omits macStep when the step is absent on this platform", async (): Promise<void> => {
   const { settings } = await readSettingsView(
     { key: "connector.origin" },
-    async () => new Map()
+    noSteps
   );
   const first = settings[0];
   expect(first?.key).toBe("connector.origin");
@@ -449,7 +459,7 @@ test("readSettingsView omits macStep when the step is absent on this platform", 
 test("settings-single-read: readSettingsView reads settings.json once per call and scopes profile to its section", async (): Promise<void> => {
   const reads = spyOn(fs, "readFileSync");
   try {
-    const whole = await readSettingsView({}, async () => new Map());
+    const whole = await readSettingsView({}, noSteps);
     const settingsReads = reads.mock.calls.filter(([p]) => p === SETTINGS);
     expect(settingsReads.length).toBe(1);
     expect(whole.profile).toStrictEqual({
@@ -462,15 +472,9 @@ test("settings-single-read: readSettingsView reads settings.json once per call a
   } finally {
     reads.mockRestore();
   }
-  const profileOnly = await readSettingsView(
-    { section: "profile" },
-    async () => new Map()
-  );
+  const profileOnly = await readSettingsView({ section: "profile" }, noSteps);
   expect(profileOnly.profile?.called).toBe("Test");
-  const agentsOnly = await readSettingsView(
-    { section: "agents" },
-    async () => new Map()
-  );
+  const agentsOnly = await readSettingsView({ section: "agents" }, noSteps);
   expect(agentsOnly.profile).toBeUndefined();
 });
 
@@ -573,7 +577,9 @@ test("settings-voice-unpin-transcriber: cloud requires OpenRouter key and resett
   };
   const server = voiceServer({
     "/switches": (body) => {
-      switches = { ...switches, ...(body as object) };
+      if (typeof body === "object" && body !== null) {
+        switches = { ...switches, ...body };
+      }
       return switches;
     },
   });
@@ -643,7 +649,9 @@ test("settings-engine-voice-stopped: changing engine succeeds while voice is set
   };
   const server = voiceServer({
     "/switches": (body) => {
-      switches = { ...switches, ...(body as object) };
+      if (typeof body === "object" && body !== null) {
+        switches = { ...switches, ...body };
+      }
       return switches;
     },
   });
@@ -737,7 +745,7 @@ test("settings-pair-is-one: when the second key of a pair is refused, neither is
 });
 
 test("structured-settings-editors: every composite value exposes editable schema fields", async (): Promise<void> => {
-  const view = await readSettingsView({}, async () => new Map());
+  const view = await readSettingsView({}, noSteps);
   for (const key of [
     "todoList",
     "appointmentsCalendar",
@@ -749,16 +757,17 @@ test("structured-settings-editors: every composite value exposes editable schema
     "agentService.claudeLogin",
     "personal.histories",
   ]) {
-    expect(view.settings.find((s) => s.key === key)?.control).toMatchObject({
-      editor: { kind: expect.any(String) },
-      kind: "page",
-    });
+    const control = view.settings.find((s) => s.key === key)?.control;
+    expect(control?.kind).toBe("page");
+    expect(
+      control?.kind === "page" ? typeof control.editor.kind : undefined
+    ).toBe("string");
   }
 });
 
 test("settings-host-words: Windows projects computer words while macOS keeps Mac words", async (): Promise<void> => {
-  const statuses = async (steps: MacStep[] = []) =>
-    new Map(steps.map((s) => [s.id, "done" as const]));
+  const statuses = (steps: MacStep[] = []) =>
+    Promise.resolve(new Map(steps.map((s) => [s.id, "done" as const])));
   const mac = await readSettingsView({}, statuses, false);
   const windows = await readSettingsView({}, statuses, true);
   expect(mac.sections.find((s) => s.id === "host")?.title).toBe("Your Mac");
@@ -795,7 +804,7 @@ test("settings-spending-cap-removal-needs-confirmation", async (): Promise<void>
 });
 
 test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<void> => {
-  const view = await readSettingsView({}, async () => new Map());
+  const view = await readSettingsView({}, noSteps);
   const voice = view.settings.filter(
     (s) => "isUnavailable" in s && s.isUnavailable === true
   );
@@ -838,10 +847,9 @@ test("settings-switches-preserve-config: pause/resume retains every configured s
         connector: isConnectorOn,
       }[key](paused)
     ).toBe(false);
-    expect(
-      (await readSettingsView({ key }, async () => new Map())).settings[0]
-        ?.value
-    ).toBe(false);
+    expect((await readSettingsView({ key }, noSteps)).settings[0]?.value).toBe(
+      false
+    );
     await set(key, true);
     expect(readSettings()[key]).toStrictEqual(configured[key]);
     await set(key, null);

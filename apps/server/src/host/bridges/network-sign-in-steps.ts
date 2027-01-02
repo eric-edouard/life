@@ -18,8 +18,9 @@ const { forgetForm, pinFromInstructions, unlinkBridge } = matrixService;
 const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/u);
 
 /** The valid messaging bridge names, in NETWORKS order. */
-const NETWORK_NAMES = NETWORKS.map((n): Network["name"] => n.name) as [
-  Network["name"],
+const NETWORK_NAMES: [Network["name"], ...Network["name"][]] = [
+  NETWORKS[0].name,
+  ...NETWORKS.slice(1).map((n): Network["name"] => n.name),
 ];
 
 export const NetworkSignIn = z

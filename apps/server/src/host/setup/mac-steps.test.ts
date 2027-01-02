@@ -34,9 +34,10 @@ import { readSettingsView } from "./settings-view";
 
 test("every Mac step has its words and a pane to open, and each network has an installation step", () => {
   const steps = macStepsOf();
-  expect(steps.map((s) => s.id)).toEqual(
-    expect.arrayContaining(["ai", "google", "pair", "network:whatsapp"])
-  );
+  const ids = steps.map((s) => s.id);
+  for (const expected of ["ai", "google", "pair", "network:whatsapp"]) {
+    expect(ids).toContain(expected);
+  }
   for (const s of steps) {
     expect([s.id, s.label.length > 0, Boolean(s.page ?? s.permission)]).toEqual(
       [s.id, true, true]

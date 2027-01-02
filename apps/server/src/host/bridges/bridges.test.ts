@@ -151,7 +151,10 @@ test("the one job runs the homeserver and every added bridge, and stops each on 
   );
   const has = (f: string) => existsSync(join(out, f));
   await untilAnswers(
-    async () => (has("synapse.started") && has("line.started")) || undefined,
+    () =>
+      Promise.resolve(
+        (has("synapse.started") && has("line.started")) || undefined
+      ),
     "the made-up programs",
     5000
   );
@@ -281,8 +284,12 @@ test("the double-puppet registration is a secret, made once, listed while the ga
   const homeserver = join(BRIDGES, "synapse", "homeserver.yaml");
   mkdirSync(join(homeserver, ".."), { recursive: true });
   writeFileSync(homeserver, "app_service_config_files: [line.yaml]\n");
-  const listed = () =>
-    readYaml(homeserver).app_service_config_files as string[];
+  const listed = () => {
+    const files = readYaml(homeserver).app_service_config_files;
+    return Array.isArray(files)
+      ? files.filter((f): f is string => typeof f === "string")
+      : [];
+  };
 
   const token = doublePuppetTokenOf(OPEN);
   expect(token).toMatch(HEX_TOKEN);
@@ -293,11 +300,22 @@ test("the double-puppet registration is a secret, made once, listed while the ga
     sender_localpart: "life-doublepuppet",
     url: null,
   });
-  const { regex } = (
-    readYaml(SECRETS.doublePuppet).namespaces as {
-      users: { regex: string }[];
-    }
-  ).users[0] as { regex: string };
+  const regNamespaces = readYaml(SECRETS.doublePuppet).namespaces;
+  const regUsers =
+    typeof regNamespaces === "object" &&
+    regNamespaces !== null &&
+    "users" in regNamespaces &&
+    Array.isArray(regNamespaces.users)
+      ? regNamespaces.users
+      : [];
+  const firstUser: unknown = regUsers[0];
+  const regex =
+    typeof firstUser === "object" &&
+    firstUser !== null &&
+    "regex" in firstUser &&
+    typeof firstUser.regex === "string"
+      ? firstUser.regex
+      : "";
   expect(new RegExp(regex).test(OWNER)).toBe(true);
   expect(new RegExp(regex).test("@ownerx:life.local")).toBe(false);
   expect(listed()).toEqual(["line.yaml", SECRETS.doublePuppet]);
@@ -327,10 +345,12 @@ test("a bridge's config is written 0600, its last state kept once a day beside i
   writeBridgeConfig(path, { bridge: { a: 2 } });
   const dated = readdirSync(dir).filter((f) => f.startsWith("config.yaml."));
   expect(dated).toHaveLength(1);
-  expect(readFileSync(join(dir, dated[0] as string), "utf-8")).toBe(
-    "bridge: {}\n"
-  );
-  for (const f of ["config.yaml", dated[0] as string]) {
+  const datedFile = dated[0];
+  if (datedFile === undefined) {
+    throw new Error("Expected dated backup config");
+  }
+  expect(readFileSync(join(dir, datedFile), "utf-8")).toBe("bridge: {}\n");
+  for (const f of ["config.yaml", datedFile]) {
     expect(modeOf(join(dir, f))).toBe("600");
   }
   expect(readYaml(path)).toEqual({ bridge: { a: 2 } });
@@ -358,11 +378,12 @@ describe("heal-bridges-rewrites-config", (): void => {
     const files = await readdir(dir);
     const backups = files.filter((f) => f.startsWith("config.yaml."));
     const mode = (await stat(cfgPath)).mode.toString(octalBase).slice(modeTail);
-    const backupMode = backups[0]
-      ? (await stat(join(dir, backups[0]))).mode
-          .toString(octalBase)
-          .slice(modeTail)
-      : undefined;
+    const backupMode =
+      backups[0] !== undefined && backups[0] !== ""
+        ? (await stat(join(dir, backups[0]))).mode
+            .toString(octalBase)
+            .slice(modeTail)
+        : undefined;
     const second = bridgeConfigOf(afterFirst, {
       asToken: "t0k",
       gate: OPEN,

@@ -22,7 +22,7 @@ export const firstOf = (
     Pick<Card, "tone" | "word"> & Partial<Pick<Card, "headline">>,
   ][]
 ) =>
-  rules.find(([holds]) => holds)?.[1] ?? {
+  rules.find(([holds]) => holds === true)?.[1] ?? {
     tone: "idle" as Tone,
     word: "unknown",
   };

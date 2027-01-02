@@ -5,14 +5,18 @@ import {
   cpSync,
   existsSync,
   mkdirSync,
-  readFileSync,
   renameSync,
   rmdirSync,
   rmSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
 
-import { readJson, stageBeside, whileBusy } from "../../core/files";
+import {
+  readJson,
+  readJsonIfThere,
+  stageBeside,
+  whileBusy,
+} from "../../core/files";
 import { sha256Hasher, sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -66,7 +70,6 @@ const HERE: Install = {
   state: LIFE_STATE_DIR,
 };
 type Part = "archive" | "data" | "state";
-const PARTS = new Set<Part>(["state", "archive", "data"]);
 
 const short = (
   have: Record<string, number>,
@@ -76,13 +79,15 @@ const short = (
   Object.entries(want)
     .filter(([t, n]) => (exact ? have[t] !== n : (have[t] ?? 0) < n))
     .map(([t]) => t);
+const isPart = (value: string | undefined): value is Part =>
+  value === "archive" || value === "data" || value === "state";
 /** A manifest path's part (`data/x` is data's `x`; `notes/<asg>.md` an agent service notes file), and the path inside it; one that leaves its part is refused. */
-const partOf = (p: string) => {
+const partOf = (p: string): { part: Part | "notes"; path: string } => {
   const [part, ...rest] = p.split("/");
-  if (!(PARTS.has(part as Part) || part === "notes") || rest.includes("..")) {
+  if (!(isPart(part) || part === "notes") || rest.includes("..")) {
     throw new Error(`${p} is no path of an export: nothing was changed`);
   }
-  return { part: part as Part | "notes", path: rest.join("/") };
+  return { part, path: rest.join("/") };
 };
 
 /**
@@ -106,7 +111,14 @@ export async function putRestoredFiles(
         copyFileSync(n.from, n.to, constants.COPYFILE_EXCL);
         made.push(n);
       } catch (error) {
-        if ((error as { code?: string }).code !== "EEXIST") {
+        if (
+          !(
+            typeof error === "object" &&
+            error !== null &&
+            "code" in error &&
+            error.code === "EEXIST"
+          )
+        ) {
           throw error;
         }
         if ((await sha256Of(n.to)) !== n.sha256) {
@@ -146,8 +158,14 @@ function rowDigestOf(values: unknown[]) {
       hash.update(`S:${buf.byteLength}:`);
       hash.update(buf);
       hash.update("\0");
-    } else {
+    } else if (
+      typeof v === "number" ||
+      typeof v === "boolean" ||
+      typeof v === "bigint"
+    ) {
       hash.update(`${typeof v}:${String(v)}\0`);
+    } else {
+      hash.update(`${typeof v}:${JSON.stringify(v)}\0`);
     }
   }
   return hash.digest("hex");
@@ -445,10 +463,13 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
   }
   for (const [p, want] of Object.entries(m.counts.rows)) {
     const { part, path } = partOf(p);
+    if (part === "notes") {
+      throw new Error(`${p} is no path of an export: nothing was changed`);
+    }
     const off =
       kept && part === "archive"
         ? []
-        : short(rowsIn(join(at[part as Part], path)), want, true);
+        : short(rowsIn(join(at[part], path)), want, true);
     if (off.length > 0) {
       throw new Error(
         `${p} is not as exported (${off.join(", ")}): nothing was changed`
@@ -535,9 +556,10 @@ export async function restore(
     voiceArchivePath?: string;
   } = {}
 ) {
-  const read = JSON.parse(
-    readFileSync(join(dir, "manifest.json"), "utf-8")
-  ) as Manifest;
+  const read = readJsonIfThere<Manifest>(join(dir, "manifest.json"));
+  if (read === undefined) {
+    throw new Error(`${join(dir, "manifest.json")} is missing`);
+  }
   const m = restorableOf(read);
   const skipped = read.files.length - m.files.length;
   const kept = await refusal(dir, m, to);

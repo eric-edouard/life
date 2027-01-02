@@ -3,11 +3,12 @@ import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 
 import { clock } from "../../core/clock";
-import { tendHeap } from "../../core/log";
+import { log, tendHeap } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { runAheadOfOtherWork } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { readPeople } from "../../memory/people/read-people";
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
 import {
@@ -167,55 +168,57 @@ if (port) {
   // Load owner-installed local source plugins at worker boot so worker-backed search sees plugin sources.
   const pluginsReady = loadPlugins({ capabilities: ["source"] });
   port.on("close", closePlugins);
-  port.on(
-    "message",
-    async (
-      asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
-        id: number;
-        isRunningMatters?: true;
-        matterList?: MatterListQuery;
-        phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
-        phoneNames?: Parameters<typeof phoneNamesFor>[0];
-        phoneRespelling?: string;
-        traceId?: string;
-      }
-    ) => {
-      const started = performance.now();
-      let phases: SearchPhases | undefined;
-      try {
-        await pluginsReady;
-        const result = asked.matterList
-          ? JSON.stringify(await readMatterList(asked.matterList))
-          : asked.isRunningMatters
-            ? JSON.stringify(await readMatterRowsNow())
-            : asked.phoneMemory
-              ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
-              : asked.phoneNames
-                ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
-                : asked.phoneRespelling !== undefined
-                  ? JSON.stringify(
-                      await phoneRespellingFor(asked.phoneRespelling)
-                    )
-                  : await searchFor({
-                      ...asked,
-                      onPhases: (measured) => {
-                        phases = measured;
-                      },
-                    });
-        port.postMessage({
-          id: asked.id,
-          phases,
-          result,
-          workerMs: performance.now() - started,
-        });
-      } catch (e) {
-        port.postMessage({
-          error: (e as Error).message,
-          id: asked.id,
-          phases,
-          workerMs: performance.now() - started,
-        });
-      }
+  const handleMessage = async (
+    asked: Omit<Parameters<typeof searchFor>[0], "onPhases"> & {
+      id: number;
+      isRunningMatters?: true;
+      matterList?: MatterListQuery;
+      phoneMemory?: Parameters<typeof phoneMemoryInWorker>[0];
+      phoneNames?: Parameters<typeof phoneNamesFor>[0];
+      phoneRespelling?: string;
+      traceId?: string;
     }
-  );
+  ) => {
+    const started = performance.now();
+    let phases: SearchPhases | undefined;
+    try {
+      await pluginsReady;
+      const result = asked.matterList
+        ? JSON.stringify(await readMatterList(asked.matterList))
+        : asked.isRunningMatters
+          ? JSON.stringify(await readMatterRowsNow())
+          : asked.phoneMemory
+            ? JSON.stringify(await phoneMemoryFor(asked.phoneMemory))
+            : asked.phoneNames
+              ? JSON.stringify(await phoneNamesFor(asked.phoneNames))
+              : asked.phoneRespelling !== undefined
+                ? JSON.stringify(
+                    await phoneRespellingFor(asked.phoneRespelling)
+                  )
+                : await searchFor({
+                    ...asked,
+                    onPhases: (measured) => {
+                      phases = measured;
+                    },
+                  });
+      port.postMessage({
+        id: asked.id,
+        phases,
+        result,
+        workerMs: performance.now() - started,
+      });
+    } catch (e) {
+      port.postMessage({
+        error: thrownErrorOf(e).message,
+        id: asked.id,
+        phases,
+        workerMs: performance.now() - started,
+      });
+    }
+  };
+  port.on("message", (asked: Parameters<typeof handleMessage>[0]) => {
+    handleMessage(asked).catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "search.worker.message" });
+    });
+  });
 }

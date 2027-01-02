@@ -222,10 +222,11 @@ const kindHealthOf = (f: IntegrationFacts): IntegrationHealth => {
       // Signed out, its sign-in requirement has already stopped it: here it reads his Google accounts.
       return { state: "working", tone: "ok", word: "connected" };
     }
-    default: {
+    case "voice": {
       return voiceHealthOf(f);
     }
   }
+  throw new Error("unreachable");
 };
 
 /** An integration's state, in the order the user meets it: off, absent local store, a requirement missing, not readable, then by kind. */
@@ -479,7 +480,7 @@ export const googleProblemOf = (
   const revoked = google
     .filter((a) => !a.valid && a.isUnchecked !== true)
     .map((a) => a.address);
-  const shortList = Array.isArray(short) ? short : [];
+  const shortList = short ?? [];
   if (revoked.length > 0 || shortList.length > 0) {
     const all = [...new Set([...revoked, ...shortList])];
     const suffix = shortList.length > 0 ? " and tick every box." : ".";
@@ -487,7 +488,7 @@ export const googleProblemOf = (
       missing: `Sign in with Google again for ${all.join(", ")}${suffix}`,
     };
   }
-  return Array.isArray(short) && !google.some((a) => a.isUnchecked === true)
+  return short !== null && !google.some((a) => a.isUnchecked === true)
     ? {}
     : { isUnchecked: true };
 };

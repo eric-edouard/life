@@ -327,7 +327,10 @@ function buildConversationItems({
       state: itemStateOf({
         isOpen,
         later,
-        matterStatus: d.matter ? looks.get(d.matter)?.status : undefined,
+        matterStatus:
+          d.matter !== undefined && d.matter !== ""
+            ? looks.get(d.matter)?.status
+            : undefined,
         requestForOwner: d,
         running: running.has(d.id),
       }),
@@ -350,7 +353,7 @@ function buildConversationItems({
       : []),
     // Life's own requests for the owner, never asked at an instant, and the steps of his he ended: on the first page, as
     // now. The phones draw none of his steps, "looks done" checks or broken setup as chat rows; every link, block and page that names one reads it here.
-    ...(before
+    ...(before !== undefined && before !== ""
       ? []
       : [...open.values()]
           .filter((c) => c.group !== "agent question")
@@ -423,7 +426,7 @@ export async function readLifeConversation(
   } = {}
 ) {
   const now = clock();
-  if (o.pushId) {
+  if (o.pushId !== undefined && o.pushId !== "") {
     return await readPushIdConversation(o.pushId, o, now);
   }
   const to = o.before ?? now.toISOString();
@@ -462,7 +465,9 @@ export async function readLifeConversation(
   const isShown = readDraftShown("lifeThread", now);
   const cards = all.filter(
     (d) =>
-      (open.has(d.id) || d.state === "scheduled" ? !o.before : d.at >= from) &&
+      (open.has(d.id) || d.state === "scheduled"
+        ? o.before === undefined || o.before === ""
+        : d.at >= from) &&
       d.at < to &&
       isShown(d) &&
       !isHiddenCard({
@@ -539,7 +544,10 @@ export async function readLifeConversation(
     cards,
     closed,
     closedReads,
-    ended: o.before ? [] : endedMoveItemsOf(readCorrections(), now, gone),
+    ended:
+      o.before !== undefined && o.before !== ""
+        ? []
+        : endedMoveItemsOf(readCorrections(), now, gone),
     caller: o,
     laterUntil,
     looks,

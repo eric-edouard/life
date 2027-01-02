@@ -391,13 +391,14 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
     const readNow = deletedReadOf("whatsapp", source.read);
     expect(readNow(new Date(0)).map((e) => e.id)).toEqual(["S2"]);
     // Every reader of the sources' tables sees the message gone, `read_chat_history` among them: the table's read is guarded.
-    const chatSource = {
-      chatDays: 1,
+    const chatSource: Descriptor = {
       kind: "chat",
       label: "WhatsApp",
       name: "whatsapp",
+      onMap: false,
       read: source.read,
-    } as unknown as Descriptor;
+      silentAfter: 0,
+    };
     expect(
       readChatHistory(range, tablesOf([chatSource]).CHATS).events.map(
         (e) => e.id
@@ -416,9 +417,7 @@ test("a voice turn's words cut, then a message gone: gone from every read, the s
       ).state
     ).toBe("deleted");
     // A draft's own read is raw: his Send goes into the chat as he approved it.
-    const sources = [
-      { ...source, kind: "chat", label: "WhatsApp" },
-    ] as unknown as Parameters<typeof wroteSince>[1];
+    const sources: Parameters<typeof wroteSince>[1] = [chatSource];
     expect(
       wroteSince(
         [

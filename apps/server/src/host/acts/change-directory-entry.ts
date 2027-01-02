@@ -16,6 +16,7 @@ import { writeWhole } from "../../core/files";
 import { oneAtATimeAcross } from "../../core/lock";
 import { parseFrontmatter } from "../../core/markdown-frontmatter";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "../../core/paths";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { Entry } from "../../memory/identity/read-truth";
 import {
   directoryPartiesOf,
@@ -99,7 +100,7 @@ function projectWrite(a: DirectoryEntryChange, read: Read) {
     ? directoryEntryIdOf(a.id, need(a.name, "`name`"))
     : slug.parse(need(a.id, "`id`"));
   const path = `projects/${id}.md`;
-  if (a.goal && !a.said.includes(a.goal)) {
+  if (a.goal !== undefined && a.goal !== "" && !a.said.includes(a.goal)) {
     refuse("a project's `goal` is his ask, word for word: in `said`.");
   }
   if (isAdd) {
@@ -108,20 +109,24 @@ function projectWrite(a: DirectoryEntryChange, read: Read) {
     }
     return [
       path,
-      `---\nschemaVersion: 1\nid: ${id}\nname: ${JSON.stringify(need(a.name, "`name`"))}\narea: ${JSON.stringify(need(a.area, "`area`"))}\n${a.goal ? `goal: ${JSON.stringify(a.goal)}\n` : ""}status: ${a.status ?? "active"}\npeople: ${JSON.stringify(people ?? [])}\nchats: []\nrepos: ${JSON.stringify(a.repos ?? [])}\n---\n`,
+      `---\nschemaVersion: 1\nid: ${id}\nname: ${JSON.stringify(need(a.name, "`name`"))}\narea: ${JSON.stringify(need(a.area, "`area`"))}\n${a.goal !== undefined && a.goal !== "" ? `goal: ${JSON.stringify(a.goal)}\n` : ""}status: ${a.status ?? "active"}\npeople: ${JSON.stringify(people ?? [])}\nchats: []\nrepos: ${JSON.stringify(a.repos ?? [])}\n---\n`,
     ] as const;
   }
   const text = read(path);
-  const old = (parseFrontmatter(text)?.data ?? null) as Record<string, unknown>;
+  const parsedData: unknown = parseFrontmatter(text)?.data;
+  const current: Record<string, unknown> =
+    typeof parsedData === "object" && parsedData !== null
+      ? { ...parsedData }
+      : {};
   return [
     path,
     withFrontmatter(text, {
-      ...(a.name && { name: a.name }),
-      ...(a.area && { area: a.area }),
-      ...(a.goal && { goal: a.goal }),
+      ...(a.name !== undefined && a.name !== "" && { name: a.name }),
+      ...(a.area !== undefined && a.area !== "" && { area: a.area }),
+      ...(a.goal !== undefined && a.goal !== "" && { goal: a.goal }),
       ...(a.status && { status: a.status }),
-      ...(people && { people: union(old.people, people) }),
-      ...(a.repos && { repos: union(old.repos, a.repos) }),
+      ...(people && { people: union(current.people, people) }),
+      ...(a.repos && { repos: union(current.repos, a.repos) }),
     }),
   ] as const;
 }
@@ -136,9 +141,10 @@ function handlesWith(
     ...(h.email && { email: union(old.email, h.email) }),
     ...(h.phone && { phone: union(old.phone, h.phone) }),
     ...(h.whatsapp && { whatsapp: union(old.whatsapp, h.whatsapp) }),
-    ...(h.github && { github: h.github }),
-    ...(h.telegram && { telegram: h.telegram }),
-    ...(h.voice && { voice: h.voice }),
+    ...(h.github !== undefined && h.github !== "" && { github: h.github }),
+    ...(h.telegram !== undefined &&
+      h.telegram !== "" && { telegram: h.telegram }),
+    ...(h.voice !== undefined && h.voice !== "" && { voice: h.voice }),
   };
 }
 
@@ -177,15 +183,17 @@ function partyFieldsOf(a: Change, was: Entry) {
   return {
     ...(a.aliases && { aliases: union(was.aliases, a.aliases) }),
     ...(Object.keys(handles).length > 0 && { handles }),
-    ...(a.relation && { relation: a.relation }),
-    ...(a.pictureFrom && { pictureFrom: a.pictureFrom }),
+    ...(a.relation !== undefined &&
+      a.relation !== "" && { relation: a.relation }),
+    ...(a.pictureFrom !== undefined &&
+      a.pictureFrom !== "" && { pictureFrom: a.pictureFrom }),
     ...(a.kind === "person" && a.languages && { languages: a.languages }),
   };
 }
 
 /** A person's, an organization's or an area's entry as it will read: what was there, with his changes (lists added to, never replaced). */
-function entryWrite(a: Change, read: Read) {
-  const key = LISTS[a.kind as keyof typeof LISTS];
+function entryWrite(a: Change, kind: keyof typeof LISTS, read: Read) {
+  const key = LISTS[kind];
   const file = `${key}.yaml`;
   const text = read(file);
   const isAdd = a.action === "add";
@@ -312,7 +320,9 @@ function writeOf(a: Change, read: Read): readonly [string, string | null] {
       withMayKeep(read("me.md"), keptOwnerText(need(a.text, "`text`"))),
     ] as const;
   }
-  return a.kind === "project" ? projectWrite(a, read) : entryWrite(a, read);
+  return a.kind === "project"
+    ? projectWrite(a, read)
+    : entryWrite(a, a.kind, read);
 }
 
 /** What the change is called in the commit and in what Life keeps of his words. */
@@ -379,7 +389,7 @@ export async function addOrganizationPersonByHisWord(
   const id = organization.replace(PERSON, "");
   const member = person.replace(PERSON, "");
   const o = (await loadTruth()).organizations.find((x) => x.id === id);
-  if (o?.people.some((m) => m.id === member)) {
+  if (o?.people.some((m) => m.id === member) === true) {
     refuse(`${member} is already at ${id}.`);
   }
   return await changeDirectoryEntry({
@@ -439,7 +449,7 @@ async function apply(
       refuse(`his directory would not be consistent: ${issues.join("; ")}`);
     }
   } catch (error) {
-    const { message } = error as Error;
+    const { message } = thrownErrorOf(error);
     throw new Error(
       message.startsWith("Not done")
         ? message

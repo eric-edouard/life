@@ -163,7 +163,8 @@ export async function readVoiceInputs(
     extra,
     openRouterKey: readOpenRouterKey(),
     heyLifeTranscriber: current.voice?.heyLifeTranscriber,
-    publicUrl: origin ? `${origin}/voice` : VOICE_URL,
+    publicUrl:
+      origin !== undefined && origin !== "" ? `${origin}/voice` : VOICE_URL,
     recognizes: hostPlatform.canRecognizeHere(),
     recordingChoice: current.voice?.recordingChoice,
     secrets,
@@ -228,7 +229,7 @@ export const pairLinkOf = (
   `life://pair?${new URLSearchParams({
     code,
     life: origin,
-    ...(phoneProof && { phoneProof }),
+    ...(phoneProof !== undefined && phoneProof !== "" && { phoneProof }),
     ...(!macLink && activityProof !== undefined && { activityProof }),
     ...macLink,
   })}`;
@@ -393,7 +394,10 @@ export async function voiceStop(stop = stopRunning) {
 /** What a child is given of this process's environment (`PASSED`), with `own` over it. */
 export const passedWith = (own: Record<string, string>) => ({
   ...Object.fromEntries(
-    PASSED.flatMap((k) => (process.env[k] ? [[k, process.env[k]]] : []))
+    PASSED.flatMap((k) => {
+      const value = process.env[k];
+      return value !== undefined && value !== "" ? [[k, value]] : [];
+    })
   ),
   ...own,
 });
@@ -490,8 +494,10 @@ export function voiceLineOf(
   keepsVoice: HostPlatform["keepsVoice"] = "launchd"
 ) {
   const all = Object.entries(children);
-  const why = all.find(([, c]) => c.why && c.why !== "off")?.[1].why;
-  if (why) {
+  const why = all.find(
+    ([, c]) => c.why !== null && c.why !== "" && c.why !== "off"
+  )?.[1].why;
+  if (why !== undefined && why !== null && why !== "") {
     return why;
   }
   if (!answering) {
@@ -501,7 +507,9 @@ export function voiceLineOf(
     return "Running";
   }
   const down = all
-    .filter(([, c]) => !c.why && c.state !== "running")
+    .filter(
+      ([, c]) => (c.why === null || c.why === "") && c.state !== "running"
+    )
     .map(([name]) => name);
   return down.length > 0
     ? `Running; not running: ${down.join(", ")}`
@@ -557,28 +565,31 @@ export async function voiceStatus(
       at,
       readVoiceSecrets(),
       () => Promise.resolve(""),
-      async () => undefined
+      () => Promise.resolve(undefined)
     );
   } catch (error) {
-    return { line: (error as Error).message };
+    return { line: errorOf(error).error };
   }
-  const [children, answering] = await Promise.all([
-    Promise.all(
-      VOICE_CHILDREN.map(async (c) => {
-        const launch = VOICE_LAUNCHES[c](inputs);
-        const why = typeof launch === "object" ? null : (launch ?? "off");
-        const state =
-          isOwn && platform.keepsVoice === "launchd"
-            ? await platform.launchd.readJobState(jobOf(c))
-            : undefined;
-        return [c, { state: state ?? null, why }] as const;
-      })
-    ).then(
-      (entries) =>
-        Object.fromEntries(entries) as Record<VoiceChild, VoiceChildStatus>
-    ),
+  const readChildStatus = async (c: VoiceChild): Promise<VoiceChildStatus> => {
+    const launch = VOICE_LAUNCHES[c](inputs);
+    const why = typeof launch === "object" ? null : (launch ?? "off");
+    const state =
+      isOwn && platform.keepsVoice === "launchd"
+        ? await platform.launchd.readJobState(jobOf(c))
+        : undefined;
+    return { state: state ?? null, why };
+  };
+  const [embedder, identity, server, answering] = await Promise.all([
+    readChildStatus("embedder"),
+    readChildStatus("identity"),
+    readChildStatus("server"),
     isOwn ? isVoiceAnswering() : Promise.resolve(false),
   ]);
+  const children: Record<VoiceChild, VoiceChildStatus> = {
+    embedder,
+    identity,
+    server,
+  };
   return {
     answering,
     /** Whether Life's own backup is set: voice's backups go there. */

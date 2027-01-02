@@ -226,7 +226,7 @@ function startBackup(
   const dir = resolve(folder);
   const { repository } = backupSettingsOf(dir);
   const isFolder =
-    statSync(dir, { throwIfNoEntry: false })?.isDirectory() &&
+    statSync(dir, { throwIfNoEntry: false })?.isDirectory() === true &&
     !existsSync(repository);
   if (!isFolder) {
     throw new Error(`backup: needs a folder with no Life backup in it: ${dir}`);
@@ -291,7 +291,7 @@ export function resticExecutor(
  */
 async function isBackupReady(runExec: typeof exec = exec): Promise<boolean> {
   const target = await readBackupTarget();
-  if (!target?.repository) {
+  if (target === undefined || target.repository === "") {
     return false;
   }
   // Setup polls this read-only check even while another process owns the repository.
@@ -334,9 +334,11 @@ function backupLine(now: Date, s = readBackup()): string {
     return "Backup: off";
   }
   const size = backupSize(s);
-  const last = s?.okAt ? `${localTime(s.okAt)}, ${size}` : "none";
+  const okAt = s?.okAt !== undefined && s.okAt !== "" ? s.okAt : undefined;
+  const last = okAt !== undefined ? `${localTime(okAt)}, ${size}` : "none";
   // No good snapshot in the last 48 h.
-  const isOverdue = !s?.okAt || now.getTime() - Date.parse(s.okAt) > 48 * HOUR;
+  const isOverdue =
+    okAt === undefined || now.getTime() - Date.parse(okAt) > 48 * HOUR;
   const leftOut =
     s?.projectFilesLeftOut &&
     `project files left out: ${s.projectFilesLeftOut.join(", ")}`;
@@ -569,7 +571,7 @@ async function withStagedBackup(
       leftOut = (await runStage(staging, undefined, last)).projectFilesLeftOut;
     } catch (e) {
       discard.push("manifest.json");
-      const error = `staging: ${(e as Error).message}`;
+      const error = `staging: ${errorOf(e).error}`;
       try {
         writeJson(BACKUP_STATUS, {
           ...readJson<BackupStatus>(BACKUP_STATUS),

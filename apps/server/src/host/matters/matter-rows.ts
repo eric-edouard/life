@@ -45,12 +45,12 @@ export const matterRowsNowOf = <
     const on = requestsOnMatterOf(open.filter(isListedRequest), m.id);
     const pendingOwnerRequestCount = waitingCountOf(on);
     const isYourMove = on.some(
-      (c) => c.group === "your move" && !c[HOW_ASKED]?.isQuiet
+      (c) => c.group === "your move" && c[HOW_ASKED]?.isQuiet !== true
     );
     const deepLink = deepLinkOf(m.id);
     return {
       ...m,
-      ...(deepLink && { deepLink }),
+      ...(deepLink !== null && deepLink !== "" ? { deepLink } : {}),
       needsYou: needsYouOf(m, pendingOwnerRequestCount, isYourMove),
       pendingOwnerRequestCount,
     };
@@ -140,11 +140,16 @@ export async function readPeopleAndOrganizations(
       requestsForOwner: requestsForOwner.map(requestWithEventZones),
     };
   });
-  const isNoOne = typeof read === "object" && "noOne" in read;
-  const isNow = typeof read === "object" && "communicationStyleState" in read;
+  if (typeof read !== "object") {
+    return read;
+  }
+  const isNoOne = "noOne" in read;
+  const isNow = "communicationStyleState" in read;
   const mail =
-    name && (isNoOne || isNow) && (await readMailStyleNow(name, sentDraftsNow));
-  if (!mail) {
+    name !== undefined && name !== "" && (isNoOne || isNow)
+      ? await readMailStyleNow(name, sentDraftsNow)
+      : undefined;
+  if (mail === undefined) {
     return read;
   }
   return isNoOne

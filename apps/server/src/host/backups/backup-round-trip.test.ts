@@ -34,13 +34,13 @@ const restoredExportIn = (target: string) => {
   const manifest = readdirSync(target, { recursive: true, withFileTypes: true })
     .map((entry) => join(entry.parentPath, entry.name))
     .find((path) => path.endsWith("manifest.json"));
-  if (!manifest) {
+  if (manifest === undefined || manifest === "") {
     throw new Error("no export in the restored snapshot");
   }
   return dirname(manifest);
 };
 
-test.skipIf(!Bun.which("restic"))(
+test.skipIf(Bun.which("restic") === null)(
   "a backup restic snapshotted comes back whole into a new install",
   async () => {
     const before = settings().backup;
@@ -83,7 +83,17 @@ test.skipIf(!Bun.which("restic"))(
         );
       const listed = await list();
       expect(listed).toMatchObject({ code: 0 });
-      const snapshots = JSON.parse(listed.stdout) as { id: string }[];
+      const parsedSnapshots: unknown = JSON.parse(listed.stdout);
+      const snapshots = Array.isArray(parsedSnapshots)
+        ? parsedSnapshots.flatMap((s: unknown): { id: string }[] =>
+            typeof s === "object" &&
+            s !== null &&
+            "id" in s &&
+            typeof s.id === "string"
+              ? [{ id: s.id }]
+              : []
+          )
+        : [];
       expect(snapshots.length).toBe(1);
       expect(readBackup()).toMatchObject({
         snapshot: snapshots[0]?.id.slice(0, 8),

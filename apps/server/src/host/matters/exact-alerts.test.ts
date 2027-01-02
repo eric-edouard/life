@@ -23,6 +23,8 @@ import {
   standingInstructionsFor,
 } from "../../memory/matters/instructions";
 import type { People } from "../../memory/people/read-people";
+import { parseOwnerText } from "../../records/owner-text";
+import { Person } from "../../records/people-file";
 import type { SourceEvent } from "../../records/source";
 import { runExactAlertsJob, WATCH_JOBS } from "../watcher/watch-jobs";
 import type { ExactAlertPush } from "./exact-alerts";
@@ -36,31 +38,43 @@ const ALERT_ID_RE = /^alrt_[0-9a-f]{12}$/u;
 const BURST_COUNT = 3;
 const TOTAL_STORED_ALERTS = 4;
 
-const testPeople = (): People =>
-  ({
-    canon: (ref: string) => ref,
-    isKnownToHim: (ref: string) => ref === "person:kestrel",
-    nameOf: (ref: string) => (ref === "person:kestrel" ? "Kestrel" : ref),
-    outsideDirectory: [],
-    partyOf: (ref: string) => ({ id: ref, kind: "person", name: ref }),
-    refOf: (who: string) =>
-      who === "kestrel@example.test" || who === "person:kestrel"
-        ? "person:kestrel"
-        : who,
-    resolve: (who: string) =>
-      who === "kestrel@example.test" || who === "person:kestrel"
-        ? "person:kestrel"
-        : undefined,
-    truth: {
-      areas: [],
-      me: { name: "Test" },
-      organizations: [],
-      people: [
-        { aliases: [], handles: {}, id: "kestrel", name: "Kestrel", notes: "" },
-      ],
-      projects: [],
-    },
-  }) as unknown as People;
+const testPeople = (): People => ({
+  ambiguousCards: [],
+  candidatesFor: () => [],
+  canon: (ref: string) => ref,
+  contacts: [],
+  corrections: [],
+  holdersOf: () => [],
+  inferred: [],
+  isGuess: () => false,
+  isKnownToHim: (ref: string) => ref === "person:kestrel",
+  isKnownWriter: () => false,
+  isOrganization: () => false,
+  nameOf: (ref: string) => (ref === "person:kestrel" ? "Kestrel" : ref),
+  names: new Map([["person:kestrel", "Kestrel"]]),
+  outsideDirectory: [],
+  ownerOfCard: () => undefined,
+  partyOf: (ref: string) => ({ kind: "person", name: ref, ref }),
+  pictureChoicesOf: () => [],
+  readingNow: () => null,
+  refOf: (who: string) =>
+    who === "kestrel@example.test" || who === "person:kestrel"
+      ? "person:kestrel"
+      : who,
+  relationOf: () => null,
+  resolve: (who: string) =>
+    who === "kestrel@example.test" || who === "person:kestrel"
+      ? "person:kestrel"
+      : null,
+  truth: {
+    areas: [],
+    chats: [],
+    me: parseOwnerText(""),
+    organizations: [],
+    people: [Person.parse({ id: "kestrel", name: "Kestrel" })],
+    projects: [],
+  },
+});
 
 const fakeSource = (events: readonly SourceEvent[]): ListenedSource => ({
   incoming: (from) => ({

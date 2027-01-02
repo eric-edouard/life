@@ -5,6 +5,7 @@ import { z } from "zod";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { newTraceId, recordSpan } from "../../core/trace";
 import {
   PhoneMemoryHits,
@@ -89,7 +90,11 @@ function spawnSlot(): Slot {
       // A search worker that cannot start names its own cause.
       log("run.error", { ...why, step: "search.worker" });
     }
-    worker.terminate().catch(() => undefined);
+    worker
+      .terminate()
+      .catch((error: unknown) =>
+        log("run.error", { ...errorOf(error), step: "search.worker" })
+      );
     for (const call of slot.pending.values()) {
       call.reject(new Error("Life's search worker stopped: read again."));
     }
@@ -138,10 +143,10 @@ function readInWorker(op: string, asked: object, traceId = newTraceId()) {
   return new Promise<string>((resolve, reject) => {
     slot.pending.set(id, { op, reject, resolve, started, traceId });
     try {
-      slot.worker.postMessage({ ...asked, id, traceId });
+      slot.worker.postMessage({ ...asked, id, traceId }, []);
     } catch (e) {
       slot.pending.delete(id);
-      reject(e);
+      reject(thrownErrorOf(e));
     }
   });
 }

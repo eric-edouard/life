@@ -58,7 +58,8 @@ type OpenRequestForOwner = Awaited<ReturnType<typeof readOpenRequests>>[number];
 
 // Made-up asks, answers and cards throughout.
 
-const spies: ReturnType<typeof spyOn>[] = [];
+const spies: { mockRestore: () => void }[] = [];
+let readPeopleSpy: { mock: { calls: unknown[] }; mockRestore: () => void };
 let db: Database;
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
@@ -79,12 +80,13 @@ beforeEach(async () => {
   );
   const who = await import("../../memory/people/read-people");
   const people = await who.readPeople();
+  readPeopleSpy = spyOn(who, "readPeople").mockResolvedValue(people);
   spies.push(
     spyOn(
       await import("../open-requests/open-requests"),
       "readOpenRequests"
     ).mockResolvedValue([]),
-    spyOn(who, "readPeople").mockResolvedValue(people),
+    readPeopleSpy,
     spyOn(
       await import("../../memory/matters/matters"),
       "readMatterBook"
@@ -680,13 +682,12 @@ it("a closed card on the page: a second poll with nothing changed reads no peopl
     now,
     via: "connector",
   });
-  const readPeople = spies[1];
-  const first = (await readLifeConversation()) as { version: string };
-  const reads = readPeople.mock.calls.length;
+  const first = await readLifeConversation();
+  const reads = readPeopleSpy.mock.calls.length;
   expect(await readLifeConversation({ ifNot: first.version })).toMatchObject({
     version: first.version,
   });
-  expect(readPeople.mock.calls.length).toBe(reads);
+  expect(readPeopleSpy.mock.calls.length).toBe(reads);
 });
 
 it("an approved scheduled message stays on the first page, whole, until it goes", async () => {
@@ -1223,7 +1224,7 @@ it("other-message-files-open: read_life_conversation mints recent and quoted cha
   expectWire(
     "read_life_conversation_chat_files",
     JSON.parse(
-      JSON.stringify({ ...first, version: "fixed" }, (key, value) =>
+      JSON.stringify({ ...first, version: "fixed" }, (key, value: unknown) =>
         key === "token" ? "cf_fixture" : value
       )
     ),

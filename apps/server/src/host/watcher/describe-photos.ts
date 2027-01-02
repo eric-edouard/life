@@ -62,7 +62,7 @@ export async function describePhotos(
         ...(w.fingerprint !== undefined ? { fingerprint: w.fingerprint } : {}),
       };
       const image = await readPhotoImage(w, join(tmp, `${w.uuid}.jpg`));
-      if (image) {
+      if (image !== undefined && image !== "") {
         images.set(w.uuid, { ...identity, image });
       } else {
         rows.push({
@@ -129,10 +129,12 @@ export async function readPhotoImage(
   w: { original?: string; preview?: string },
   jpeg: string
 ) {
-  if (w.preview) {
+  if (w.preview !== undefined && w.preview !== "") {
     return w.preview;
   }
-  return w.original && (await toJpeg(w.original, jpeg, IMAGE_PX))
+  return w.original !== undefined &&
+    w.original !== "" &&
+    (await toJpeg(w.original, jpeg, IMAGE_PX))
     ? jpeg
     : undefined;
 }

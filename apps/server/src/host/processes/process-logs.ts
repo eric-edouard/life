@@ -14,7 +14,7 @@ import { basename, join } from "node:path";
 
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { LOGS, MACHINE_DIR } from "../../core/platform";
+import { LOGS, MACHINE_DIR, WINDOWS } from "../../core/platform";
 import { hostPlatform } from "../platform/host-platform";
 
 const LOG_END = /\.log$/;
@@ -34,6 +34,14 @@ const DEFAULT_EXTRA_LOGS = () => [join(MACHINE_DIR, "t3", "server.log")];
  * ponytail: a line written between the copy and the truncate is lost (logrotate's copytruncate); a child's output
  * can't be reopened without restarting it.
  */
+const errorCodeOf = (error: unknown): string | undefined =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  typeof error.code === "string"
+    ? error.code
+    : undefined;
+
 export function rotateProcessLogs(
   dir = LOGS,
   extraPaths: readonly string[] = dir === LOGS ? DEFAULT_EXTRA_LOGS() : []
@@ -44,7 +52,7 @@ export function rotateProcessLogs(
     names = readdirSync(dir).filter((n) => PROCESS_LOG.test(n));
   } catch (e) {
     // No folder yet means no log yet: nothing to rotate, and not an error.
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+    if (errorCodeOf(e) !== "ENOENT") {
       log("run.error", { ...errorOf(e), step: "watch.logs" });
     }
   }
@@ -80,10 +88,13 @@ export function rotateProcessLogs(
 function rotateLog(path: string) {
   let fd: number;
   try {
-    fd = openSync(path, constants.O_RDWR | constants.O_NOFOLLOW);
+    fd = openSync(
+      path,
+      WINDOWS ? constants.O_RDWR : constants.O_RDWR + constants.O_NOFOLLOW
+    );
   } catch (e) {
     // Gone since the listing, or a link.
-    if (["ELOOP", "ENOENT"].includes((e as NodeJS.ErrnoException).code ?? "")) {
+    if (["ELOOP", "ENOENT"].includes(errorCodeOf(e) ?? "")) {
       return false;
     }
     throw e;

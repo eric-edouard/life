@@ -576,9 +576,7 @@ it.each([
       });
       await voiceStart(paths, o);
       expect(kept).toContain("voice-server");
-      if (!capable) {
-        expect(stopped).toContain("voice-identity");
-      }
+      expect(capable || stopped.includes("voice-identity")).toBe(true);
       kept.length = 0;
       await voiceStart(paths, o);
       expect(kept).toStrictEqual([]);
@@ -735,7 +733,7 @@ it("only his own Life's helper reads voice's secrets: a checkout or a second Lif
     } else {
       process.env.VOICE_TOKEN = token;
     }
-    server.stop(true);
+    void server.stop(true);
   }
 });
 
