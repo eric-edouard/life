@@ -25,6 +25,7 @@ import {
 import {
   assertHookSwaps,
   runInSandbox,
+  sealedReadServerOf,
   sandboxProfileOf,
   startModelProxy,
   writeSandboxProfile,
@@ -216,6 +217,58 @@ describe("turn-replay seal", () => {
         profilePath,
       });
       expect(signal.code).not.toBe(0);
+    }
+  );
+
+  test.if(IS_MAC)(
+    "the read server reaches its copy, never his home, his keys, his sign-ins or the network",
+    async () => {
+      const copyDir = makeTemp("seal-copy-");
+      const runDir = makeTemp("seal-read-run-");
+      writeFileSync(join(copyDir, "in-copy.txt"), "COPY", "utf8");
+      const attempts = [
+        join(homedir(), "Library", "Messages"),
+        join(homedir(), "Library", "Keychains"),
+        join(homedir(), ".claude"),
+      ];
+      const script = `
+        const { readdirSync, readFileSync, writeFileSync } = require("node:fs");
+        const tried = async (run) => { try { await run(); return "reached"; } catch { return "refused"; } };
+        console.log(JSON.stringify({
+          copy: readFileSync(${JSON.stringify(join(copyDir, "in-copy.txt"))}, "utf8"),
+          home: require("node:os").homedir(),
+          keys: process.env.LIFE_TEST_KEY ?? "none",
+          net: await tried(() => fetch("https://example.com")),
+          write: await tried(() => writeFileSync(${JSON.stringify(join(copyDir, "out.txt"))}, "x")),
+          live: await Promise.all(${JSON.stringify(attempts)}.map((d) => tried(() => readdirSync(d)))),
+        }));`;
+      process.env.LIFE_TEST_KEY = "secret";
+      try {
+        const sealed = sealedReadServerOf({
+          command: [process.execPath, "-e", script],
+          copyDir,
+          copyEnv: {},
+          repoDir: join(import.meta.dir, "..", ".."),
+          runDir,
+        });
+        const child = Bun.spawn(sealed.command, {
+          cwd: runDir,
+          env: sealed.env,
+          stderr: "pipe",
+          stdout: "pipe",
+        });
+        const out = await new Response(child.stdout).text();
+        expect(JSON.parse(out)).toEqual({
+          copy: "COPY",
+          home: join(copyDir, "home"),
+          keys: "none",
+          live: attempts.map(() => "refused"),
+          net: "refused",
+          write: "reached",
+        });
+      } finally {
+        delete process.env.LIFE_TEST_KEY;
+      }
     }
   );
 

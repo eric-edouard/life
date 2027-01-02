@@ -57,6 +57,7 @@ import {
 import {
   assertHookSwaps,
   runInSandbox,
+  sealedReadServerOf,
   startModelProxy,
   writeSandboxProfile,
 } from "./turn-replay-seal";
@@ -395,21 +396,29 @@ const CasesFileSchema = z.object({
 async function startMcpChild(
   copyDir: string,
   configPath: string,
-  stderrPath: string
+  stderrPath: string,
+  runDir: string
 ): Promise<{
   agentServiceUrl: string;
   readsUrl: string;
   stop: () => void;
 }> {
-  const child = startScriptProcess(
-    ["bun", join(import.meta.dir, "turn-replay-mcp.ts"), configPath],
-    {
-      // No token of the live voice server: this child runs outside the sandbox.
-      env: { ...process.env, ...envOf(copyDir), VOICE_TOKEN: undefined },
-      stderr: Bun.file(stderrPath),
-      stdout: "pipe",
-    }
-  );
+  const sealed = sealedReadServerOf({
+    command: [
+      process.execPath,
+      join(import.meta.dir, "turn-replay-mcp.ts"),
+      configPath,
+    ],
+    copyDir,
+    copyEnv: envOf(copyDir),
+    repoDir: join(import.meta.dir, "..", ".."),
+    runDir,
+  });
+  const child = startScriptProcess(sealed.command, {
+    env: sealed.env,
+    stderr: Bun.file(stderrPath),
+    stdout: "pipe",
+  });
   const line = await firstScriptLine(child);
   if (line === "") {
     child.kill();
@@ -508,7 +517,8 @@ async function executeSingleTurn(opts: {
     mcp = await startMcpChild(
       opts.copyDir,
       mcpConfigArgPath,
-      `${opts.stderrOutPath}.mcp`
+      `${opts.stderrOutPath}.mcp`,
+      opts.runDir
     );
   } catch (err) {
     return {

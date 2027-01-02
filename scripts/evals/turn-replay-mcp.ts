@@ -90,25 +90,22 @@ const SAFE_AGENT_SERVICE_READS = new Set([
 
 /**
  * The only connector reads that run here: they answer from the copy's own stores. Anything else, a tool added later too, is
- * unavailable: this server runs outside the sandbox, and the integrations, status, calendar, to-do and peer reads reach live accounts.
+ * unavailable rather than wrong: settings, integrations, status, calendar, to-do and peer reads ask about the present. What
+ * one of these still tries outside the copy, the server's own sandbox refuses (`sealedReadServerOf`).
  */
 const SAFE_CONNECTOR_READS = new Set([
   "fetch",
   "read_action_log",
-  "read_agent_work",
   "read_area_page_by_area_or_project",
   "read_chat_history",
   "read_current_situation",
   "read_day",
   "read_design_catalog",
-  "read_events_since_cursor",
   "read_instructions",
   "read_life_conversation",
   "read_matter",
   "read_matters",
   "read_memory_changes",
-  "read_message_versions",
-  "read_model_spending",
   "read_observation",
   "read_payments",
   "read_pending_owner_requests",
@@ -116,7 +113,6 @@ const SAFE_CONNECTOR_READS = new Set([
   "read_places_visited",
   "read_processing_runs",
   "read_registered_agents",
-  "read_settings",
   "search",
   "search_chat_messages",
 ]);

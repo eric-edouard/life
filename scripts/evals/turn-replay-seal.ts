@@ -7,7 +7,9 @@ import {
 } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+
+import { EMBEDDER_URL } from "@life/server/src/core/embedder";
 
 import { hookCommandOf, shellQuote } from "./turn-replay-hook";
 
@@ -34,8 +36,12 @@ export interface SandboxProfileOptions {
   allowWriteClaudeProjectDir?: boolean;
   /** Path to the run's copied Claude project directory under `~/.claude/projects/` (optional). */
   claudeProjectDir?: string;
+  /** False for Life's own read server: nothing of the Claude CLI, its sign-in or the Keychain files. */
+  canUseClaude?: boolean;
   /** Additional paths under `$HOME` allowed for reading (e.g. a binary path). */
   extraReadSubpaths?: readonly string[];
+  /** Additional folders allowed for writing (the replayed copy). */
+  extraWriteSubpaths?: readonly string[];
   /** Home directory to lock down (defaults to `homedir()`). */
   homeDir?: string;
   /** The only loopback ports the run may reach: its model proxy and its own MCP server. */
@@ -53,19 +59,28 @@ export function sandboxProfileOf(opts: SandboxProfileOptions): string {
   const runDir = realpathSync(opts.runDir);
   const uid = process.getuid ? process.getuid() : 501;
   const claudeBashTmp = `/private/tmp/claude-${uid}/${claudeProjectSlugOf(runDir)}`;
+  const canUseClaude = opts.canUseClaude ?? true;
   const readLiterals = [
     home,
-    join(home, ".claude"),
-    join(home, ".claude.json"),
-    join(home, ".claude", ".credentials.json"),
+    ...(canUseClaude
+      ? [
+          join(home, ".claude"),
+          join(home, ".claude.json"),
+          join(home, ".claude", ".credentials.json"),
+        ]
+      : []),
   ];
   const readSubpaths = [
     runDir,
-    join(home, ".local"),
     join(home, ".bun"),
-    join(home, ".claude", "cache"),
-    join(home, ".claude", "downloads"),
-    join(home, "Library", "Keychains"),
+    ...(canUseClaude
+      ? [
+          join(home, ".local"),
+          join(home, ".claude", "cache"),
+          join(home, ".claude", "downloads"),
+          join(home, "Library", "Keychains"),
+        ]
+      : []),
     ...(opts.claudeProjectDir !== undefined ? [opts.claudeProjectDir] : []),
     ...(opts.extraReadSubpaths ?? []),
   ];
@@ -89,6 +104,9 @@ export function sandboxProfileOf(opts: SandboxProfileOptions): string {
     opts.claudeProjectDir !== undefined
       ? [`(allow file-write* (subpath "${sbQuote(opts.claudeProjectDir)}"))`]
       : []),
+    ...(opts.extraWriteSubpaths ?? []).map(
+      (p) => `(allow file-write* (subpath "${sbQuote(p)}"))`
+    ),
     '(allow file-write* (subpath "/dev"))',
     `(deny file-read-data (subpath "${sbQuote(home)}"))`,
     ...readLiterals.map(
@@ -268,11 +286,52 @@ export async function runInSandbox(opts: {
 }
 
 /** Writes the sandbox `.sb` file into `runDir` and returns its path. */
-export function writeSandboxProfile(opts: SandboxProfileOptions): string {
+export function writeSandboxProfile(
+  opts: SandboxProfileOptions,
+  name = "replay"
+): string {
   mkdirSync(opts.runDir, { recursive: true });
-  const profilePath = join(opts.runDir, "replay.sb");
+  const profilePath = join(opts.runDir, `${name}.sb`);
   writeFileSync(profilePath, sandboxProfileOf(opts), "utf8");
   return profilePath;
+}
+
+/**
+ * The command and environment of Life's read server, sealed: it reads the copy, this checkout and nothing else of his
+ * home, writes the copy and the run folder, and reaches no network but the local embedder. Its home is the copy's own, so a
+ * source that looks for his messages, mail, contacts or photos finds none, as on a fresh computer.
+ */
+export function sealedReadServerOf(opts: {
+  command: readonly string[];
+  copyDir: string;
+  copyEnv: Record<string, string>;
+  repoDir: string;
+  runDir: string;
+}) {
+  const home = join(opts.copyDir, "home");
+  mkdirSync(home, { recursive: true });
+  const copyDir = realpathSync(opts.copyDir);
+  const profilePath = writeSandboxProfile(
+    {
+      canUseClaude: false,
+      extraReadSubpaths: [copyDir, realpathSync(opts.repoDir)],
+      extraWriteSubpaths: [copyDir],
+      loopbackPorts: [Number(new URL(EMBEDDER_URL).port)],
+      runDir: opts.runDir,
+    },
+    "read-server"
+  );
+  return {
+    command: ["sandbox-exec", "-f", profilePath, ...opts.command],
+    env: {
+      ...opts.copyEnv,
+      HOME: home,
+      LOGNAME: process.env.LOGNAME,
+      PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+      TMPDIR: opts.runDir,
+      USER: process.env.USER,
+    },
+  };
 }
 
 /**
