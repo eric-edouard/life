@@ -171,6 +171,21 @@ test("a slow Google check still offers the available AI accounts", async () => {
   });
 });
 
+test("losing the account service preserves Google setup and reports the failed start", async () => {
+  const signIn = createPhoneSignIn({
+    ...deps,
+    providers: () =>
+      Promise.resolve({ kind: "lost", why: "Account check failed" }),
+  });
+  expect(await signIn.offer()).toEqual({
+    accounts: [],
+    googleAddress: "ana@example.test",
+  });
+  await expect(
+    signIn.start({ what: "agents", account: "codex" })
+  ).rejects.toThrow("Account check failed");
+});
+
 test("a missing or now unavailable account cannot replace another pending sign-in", async () => {
   const signIn = createPhoneSignIn(deps);
   const started = Started.parse(

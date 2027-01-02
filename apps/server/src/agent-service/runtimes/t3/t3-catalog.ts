@@ -267,6 +267,12 @@ export function classifyT3Refusal(
       refusal: { program, reason: "signed_out" },
     };
   }
+  if (p.auth.status === "unauthenticated") {
+    return {
+      detail: "it isn't signed in (unauthenticated)",
+      refusal: { program, reason: "account_unavailable" },
+    };
+  }
   if (p.status !== "ready") {
     return {
       detail: `its status is ${p.status}${p.message === undefined ? "" : `: ${p.message}`}`,
@@ -275,17 +281,8 @@ export function classifyT3Refusal(
   }
   if (p.auth.status !== "authenticated") {
     return {
-      detail:
-        p.auth.status === "unauthenticated"
-          ? "it isn't signed in (unauthenticated)"
-          : "its sign-in could not be checked",
-      refusal: {
-        program,
-        reason:
-          p.auth.status === "unauthenticated"
-            ? "account_unavailable"
-            : "check_unavailable",
-      },
+      detail: "its sign-in could not be checked",
+      refusal: { program, reason: "check_unavailable" },
     };
   }
   const missing = missingHostHooksOf(p, config.settings);

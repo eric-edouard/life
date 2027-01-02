@@ -372,6 +372,9 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
   };
   const signIn = `On your computer, open Life’s menu and choose AI accounts. Sign in to Studio, then ask again.`;
   expect(await refusalOf([account])).toEqual({ signIn });
+  expect(
+    await refusalOf([{ ...account, setup: { canAuthenticate: false } }])
+  ).toBe("it isn't signed in (unauthenticated)");
   const accountClient = {
     config: () =>
       Promise.resolve({ settings: lifeSettings, providers: [account] }),

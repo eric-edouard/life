@@ -107,12 +107,10 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     return reply.json;
   };
 
-  const availableAccounts = async () => {
-    const reply = await deps.providers(JSON.stringify({ op: "list" }));
-    return reply.kind === "done"
-      ? Accounts.parse(reply.json).filter((a) => a.canSignIn)
-      : [];
-  };
+  const availableAccounts = async () =>
+    Accounts.parse(await askProviders({ op: "list" })).filter(
+      (a) => a.canSignIn
+    );
 
   const startAgents = async (account: string): Promise<Started | null> => {
     const first = Step.parse(
@@ -260,7 +258,7 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     async offer() {
       // An unread account list leaves the address to him and never blocks the AI choices.
       const [accounts, google] = await Promise.all([
-        availableAccounts(),
+        availableAccounts().catch(() => []),
         Promise.race([
           deps.googleAccounts().catch(() => []),
           deps.wait(STEP_MS).then(() => []),
