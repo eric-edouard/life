@@ -16,9 +16,10 @@ import { readStandingMainState } from "../../agent-service-reads/standing-main-r
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
 import { selectionKeyOf } from "../../core/model-selection";
+import { isAgentServiceEnabled } from "../../core/outputs";
 import { MEMORY_QUOTA_STATE } from "../../core/paths";
 import type { Settings } from "../../core/settings";
-import { isAgentServiceOn, settings } from "../../core/settings";
+import { settings } from "../../core/settings";
 import { reserved, reservePercent } from "../../memory/runs/schedule";
 import { zoneAt } from "../../memory/time/zone-store";
 import {
@@ -478,7 +479,7 @@ export function readAIAccountsOverview(
       ? { backup: summary, backupInstanceId: catalog.backup.instanceId }
       : {};
   const accounts = accountPlanUsagesAt(catalog, now);
-  if (!isAgentServiceOn({ agentService: service })) {
+  if (!isAgentServiceEnabled({ ...current, agentService: service })) {
     // Never set up is not a pause: only his own off says "turned off".
     const configured =
       service === undefined ? "Not set up yet" : "Agents are turned off";

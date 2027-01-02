@@ -224,6 +224,7 @@ test("AI setup keeps a pause or agent preferences saved while it waits to write"
     for (const agentService of [
       { off: true },
       { setupProvider: "codex" as const, keepAwake: false },
+      { keepAwake: false },
     ]) {
       setSettings({ agentService: null, budget: null });
       const choosing = changeSetting(
@@ -237,7 +238,11 @@ test("AI setup keeps a pause or agent preferences saved while it waits to write"
       setSettings({ agentService, budget: { monthlyUsd: 7 } });
       const written = await choosing;
       const saved = readSettings();
-      expect(saved.agentService).toEqual(agentService);
+      expect(saved.agentService).toEqual(
+        agentService.off || agentService.setupProvider
+          ? agentService
+          : { ...agentService, setupProvider: "pi" }
+      );
       expect(saved.budget).toEqual({ monthlyUsd: 7 });
       expect(saved.engine).toBe("openrouter");
       expect(written.map(({ key }) => key)).toEqual(["engine"]);

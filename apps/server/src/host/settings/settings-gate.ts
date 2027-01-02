@@ -9,7 +9,7 @@ import type { SettingToggledKey } from "../../core/developer-reporting";
 import type { EngineChoice } from "../../core/engine";
 import { readGoogleAccountsAfresh } from "../../core/gog";
 import { FLASH_MODEL } from "../../core/model-selection";
-import { off } from "../../core/outputs";
+import { isAgentServiceEnabled, off } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { notDone, Refused } from "../../core/refused";
 import { readOpenRouterKey } from "../../core/secret";
@@ -1004,9 +1004,10 @@ async function changePartsOf(
         // Check the latest settings under the writer lock so a concurrent manual choice wins.
         if (
           isAiSetup &&
-          !skippedDefaults.has("agentService") &&
           isObject(next.agentService) &&
-          now.agentService?.off !== true &&
+          (now.agentService === undefined || isAgentServiceEnabled(now)) &&
+          (!skippedDefaults.has("agentService") ||
+            now.agentService?.setupProvider === undefined) &&
           now.agentService?.defaultSelection === undefined
         ) {
           next.agentService = {
