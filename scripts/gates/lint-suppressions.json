@@ -3509,20 +3509,8 @@
     }
   },
   "apps/server/src/host/owner-requests/answer-result-doing.test.ts": {
-    "require-await": {
-      "count": 1
-    },
-    "typescript/no-unsafe-call": {
-      "count": 1
-    },
-    "typescript/no-unsafe-member-access": {
-      "count": 1
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
-    },
     "typescript/no-unsafe-type-assertion": {
-      "count": 3
+      "count": 2
     }
   },
   "apps/server/src/host/owner-requests/answer-result-fix.test.ts": {

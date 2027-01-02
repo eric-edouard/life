@@ -5,6 +5,7 @@ import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { isoDateTime } from "../../records/fields";
 import type { StoredDraft } from "../asks/draft";
 import type { StoredReviewFile } from "../asks/review-files";
+import type { EventTarget } from "./owner-request-add";
 import type { RequestForOwner } from "./requests-for-owner";
 import type { SendFailed } from "./submitted-request-events";
 
@@ -167,6 +168,8 @@ export interface RequestVersionClosure {
 
 /** Act-only inputs outside `RequestForOwner`'s own fields that an acting answer reads (`cardVersionOf`). */
 export interface RequestVersionAction {
+  /** The account and calendar being approved, or null when no calendar is chosen. */
+  eventTarget?: EventTarget | null;
   /** Persisted return time shown for `Not yet` / `Later`, when set and valid. */
   askAgainAt?: string | null;
   /** For `agent question`: the message that stopped its last send, read ids included (`sendBlockOf`). */
@@ -287,6 +290,9 @@ export function cardVersionOf(
         ? {}
         : { closures: canonicalClosuresOf(act.closures) }),
       ...(act.doneSeen ? { doneSeen: act.doneSeen } : {}),
+      ...(act.eventTarget === undefined
+        ? {}
+        : { eventTarget: act.eventTarget }),
       ...(act.endingBasis === undefined
         ? {}
         : { endingBasis: act.endingBasis }),
