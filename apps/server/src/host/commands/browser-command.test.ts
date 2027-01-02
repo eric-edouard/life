@@ -25,14 +25,47 @@ test("isHandCommand admits browser alongside events, pair and visual", () => {
   expect(isHandCommand(["memory", "validate"])).toBe(false);
 });
 
-test("buildBrowserCommand exposes verify-checkout-url and hand --checkout-url", () => {
+test("buildBrowserCommand exposes verify-checkout-url [--from] and hand [--checkout-url | --in-app] with mutual exclusion", async () => {
   const cmd = buildBrowserCommand({ code: 0 });
   const verify = cmd.commands.find((c) => c.name() === "verify-checkout-url");
   expect(verify).toBeDefined();
   expect(verify?.options.map((o) => o.long)).toEqual([
+    "--from",
     "--expect-item",
     "--expect-total",
   ]);
   const hand = cmd.commands.find((c) => c.name() === "hand");
-  expect(hand?.options.map((o) => o.long)).toEqual(["--checkout-url"]);
+  expect(hand?.options.map((o) => o.long)).toEqual([
+    "--checkout-url",
+    "--in-app",
+  ]);
+
+  await expect(
+    buildBrowserCommand({ code: 0 }).parseAsync(["verify-checkout-url"], {
+      from: "user",
+    })
+  ).rejects.toThrow("Pass a <url> or --from <web_id>");
+  await expect(
+    buildBrowserCommand({ code: 0 }).parseAsync(
+      [
+        "verify-checkout-url",
+        "https://shop.example/cart/1:1",
+        "--from",
+        "web_0123456789abcdef",
+      ],
+      { from: "user" }
+    )
+  ).rejects.toThrow("not both");
+  await expect(
+    buildBrowserCommand({ code: 0 }).parseAsync(
+      [
+        "hand",
+        "web_0123456789abcdef",
+        "--checkout-url",
+        "https://shop.example/cart/1:1",
+        "--in-app",
+      ],
+      { from: "user" }
+    )
+  ).rejects.toThrow("not both");
 });

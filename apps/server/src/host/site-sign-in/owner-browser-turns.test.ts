@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, mock, test } from "bun:test";
+import { afterEach, beforeEach, expect, mock, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
@@ -7,6 +7,8 @@ import { Hono } from "hono";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
+import * as logModule from "../../core/log";
+import * as signInReady from "../../memory/asks/sign-in-ready";
 import {
   answerRequestForOwner,
   recordDoneSeenIfOpen,
@@ -14,6 +16,7 @@ import {
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import * as macLink from "../connector/mac-link";
 import type { Admitted } from "../http/auth";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import { undoOf } from "../owner-requests/answer-undo";
@@ -215,6 +218,20 @@ const launch = z
         if (method === "Target.getTargets") {
           return Promise.resolve({ targetInfos: [] });
         }
+        if (method === "Storage.getCookies") {
+          return Promise.resolve({
+            cookies: [
+              {
+                domain: "example.com",
+                httpOnly: true,
+                name: "guest_cart",
+                path: "/",
+                secure: true,
+                value: "cart_tok_99",
+              },
+            ],
+          });
+        }
         if (method === "Page.captureScreenshot") {
           return Promise.resolve({ data: "cGFnZQ==" });
         }
@@ -240,12 +257,16 @@ const asked = async (
   browser: string,
   {
     assignment = "asg_made_up",
+    checkoutUrl,
+    inAppCheckout,
     minutes = 29,
     mode = "captcha",
     others = [] as { kind: "link"; url: string }[],
     site = "example.com",
   }: {
     assignment?: string;
+    checkoutUrl?: string;
+    inAppCheckout?: true;
     minutes?: number;
     mode?: "captcha" | "page";
     others?: { kind: "link"; url: string }[];
@@ -258,7 +279,17 @@ const asked = async (
       ask: mode === "captcha" ? "Solve the CAPTCHA" : "Pay at checkout",
       context: "Life is helping you on this site.",
       deadline: new Date(Date.now() + minutes * MIN).toISOString(),
-      needs: [{ browser, kind: "browser", mode, site }, ...others],
+      needs: [
+        {
+          browser,
+          ...(checkoutUrl === undefined ? {} : { checkoutUrl }),
+          ...(inAppCheckout === true ? { inAppCheckout: true } : {}),
+          kind: "browser",
+          mode,
+          site,
+        },
+        ...others,
+      ],
       onSilence: null,
       options:
         mode === "captcha"
@@ -1038,4 +1069,249 @@ test("registered sign-in CAPTCHA queues a tap behind an in-flight poll instead o
   expect(tapRes.applied).toBe("sent");
   expect(tapRes.view).toEqual(VIEW);
   unregisterBrowserTurn(ref);
+});
+
+test("POST /browser-turn/handoff enforces phone+Mac-link auth, card eligibility, keeps browser held, and emits content-free telemetry", async () => {
+  let paired = true;
+  const handoffApp = (extra: Record<string, unknown>): Hono<Admitted> =>
+    new Hono<Admitted>()
+      .use(async (c: Context<Admitted>, next: Next) => {
+        c.set("auth", {
+          clientId: "phone-client",
+          extra,
+          scopes: [],
+          token: "made-up",
+        });
+        return await next();
+      })
+      .route("/", browserTurnRoutes({ isPaired: () => paired }));
+
+  const postHandoff = (app: Hono<Admitted>, body: unknown) =>
+    app.request("/browser-turn/handoff", {
+      body: typeof body === "string" ? body : JSON.stringify(body),
+      method: "POST",
+    });
+
+  const linkSpy = spyOn(macLink, "isOverMacLink").mockReturnValue(false);
+  const logEvents: { fields?: Record<string, unknown>; kind: string }[] = [];
+  const logSpy = spyOn(logModule, "log").mockImplementation((kind, fields) => {
+    logEvents.push({ fields, kind });
+  });
+  try {
+    const phone = handoffApp({ phone: true });
+    const macApp = handoffApp({ macApp: true });
+    const agent = handoffApp({ agent: "planner" });
+    const satellite = handoffApp({ satellite: true });
+    const generic = handoffApp({});
+
+    // Without Mac link, even phone is refused (403); Mac app, agent, satellite, generic always refused (403).
+    for (const app of [phone, macApp, agent, satellite, generic]) {
+      expect(
+        (await postHandoff(app, { cardVersion: "v1", ref: "dec_1" })).status
+      ).toBe(403);
+    }
+
+    linkSpy.mockReturnValue(true);
+    // Even over Mac link, Mac app / agent / satellite / generic are still refused (403).
+    for (const app of [macApp, agent, satellite, generic]) {
+      expect(
+        (await postHandoff(app, { cardVersion: "v1", ref: "dec_1" })).status
+      ).toBe(403);
+    }
+
+    // Strict schema + 1024-byte body limit.
+    expect(
+      (await postHandoff(phone, { cardVersion: "v1", extra: true, ref: "d" }))
+        .status
+    ).toBe(400);
+    expect((await postHandoff(phone, "x".repeat(1200))).status).toBe(413);
+
+    // Prepare an open `inAppCheckout` page card.
+    const id = await started();
+    await wordsOf({ id, inAppCheckout: true, kind: "hand" });
+    const ref = await asked(id, { inAppCheckout: true, mode: "page" });
+    const { cardVersion } = await readOpenRequestForOwner(ref);
+
+    // Stale cardVersion -> 409.
+    expect(
+      (await postHandoff(phone, { cardVersion: "stale", ref })).status
+    ).toBe(409);
+
+    // Revoked phone -> 409.
+    paired = false;
+    expect((await postHandoff(phone, { cardVersion, ref })).status).toBe(409);
+    paired = true;
+
+    // Non-eligible cards are rejected (409): plain page without inAppCheckout, checkoutUrl card, CAPTCHA card, signin card, purchase card.
+    const plainRef = await asked(id, { mode: "page" });
+    const plainVer = (await readOpenRequestForOwner(plainRef)).cardVersion;
+    expect(
+      (await postHandoff(phone, { cardVersion: plainVer, ref: plainRef }))
+        .status
+    ).toBe(409);
+
+    const urlRef = await asked(id, {
+      checkoutUrl: "https://example.com/cart/1:1",
+      mode: "page",
+    });
+    const urlVer = (await readOpenRequestForOwner(urlRef)).cardVersion;
+    expect(
+      (await postHandoff(phone, { cardVersion: urlVer, ref: urlRef })).status
+    ).toBe(409);
+
+    const captchaId = await started();
+    await wordsOf({ id: captchaId, kind: "captcha" });
+    const captchaRef = await asked(captchaId, { mode: "captcha" });
+    const captchaVer = (await readOpenRequestForOwner(captchaRef)).cardVersion;
+    expect(
+      (await postHandoff(phone, { cardVersion: captchaVer, ref: captchaRef }))
+        .status
+    ).toBe(409);
+
+    const signInReadySpy = spyOn(signInReady, "canSignInNow").mockReturnValue(
+      true
+    );
+    let signInRef: string;
+    try {
+      signInRef = (
+        await submitOwnerRequest(
+          "planner",
+          {
+            ask: "Sign in",
+            context: "Sign in",
+            deadline: new Date(Date.now() + 20 * MIN).toISOString(),
+            needs: [{ kind: "signin", url: "https://example.com/login" }],
+            onSilence: null,
+            options: [
+              { id: "in", label: "Sign in", signsIn: true },
+              { id: "no", label: "Skip" },
+            ],
+            question: "Sign in?",
+            title: "Sign in",
+          },
+          undefined,
+          undefined,
+          { assignment: "asg_made_up" }
+        )
+      ).id;
+    } finally {
+      signInReadySpy.mockRestore();
+    }
+    const signInVer = (await readOpenRequestForOwner(signInRef)).cardVersion;
+    expect(
+      (await postHandoff(phone, { cardVersion: signInVer, ref: signInRef }))
+        .status
+    ).toBe(409);
+
+    const { id: purchaseRef } = await submitOwnerRequest(
+      "agent_service",
+      {
+        ask: "Pay €12.30 to example.com for Pencil?",
+        context: "Checkout ready",
+        deadline: new Date(Date.now() + 9 * MIN).toISOString(),
+        needs: [
+          {
+            amount: 1230,
+            browser: id,
+            button: "0-2",
+            checkout: {
+              address: "https://example.com/checkout",
+              amounts: ["€12.30"],
+              button: "Pay €12.30",
+              document: 1,
+              orderLine: "Pencil €12.30",
+              path: "/html/body/button",
+              picture: "aGk=",
+              rowPath: "/html/body/li",
+              seller: "example.com",
+            },
+            currency: "EUR",
+            item: "Pencil",
+            kind: "purchase",
+            quantity: "1",
+            row: "0-1",
+            total: "€12.30",
+          },
+        ],
+        onSilence: null,
+        options: [
+          { id: "pay", label: "Pay", pays: true },
+          { icon: "drop", id: "no", label: "Cancel" },
+        ],
+        question: "Pay €12.30 to example.com for Pencil?",
+        title: "Buy Pencil",
+      },
+      undefined,
+      undefined,
+      {
+        assignment: "asg_made_up",
+        claim: (_s, _m, _id, _r, write) => write({ assignment: "asg_made_up" }),
+        purchaseWorker: true,
+      }
+    );
+    const openPurchase = await readOpenRequestForOwner(purchaseRef);
+    await answerRequestForOwner(
+      openPurchase,
+      { cardVersion: openPurchase.cardVersion, options: ["pay"] },
+      "connector",
+      {
+        purchase: {
+          assignment: "asg_made_up",
+          browser: id,
+          kind: "hand",
+          seller: "example.com",
+        },
+      }
+    );
+    expect(
+      (
+        await postHandoff(phone, {
+          cardVersion: openPurchase.cardVersion,
+          ref: purchaseRef,
+        })
+      ).status
+    ).toBe(409);
+
+    // Valid phone + Mac link handoff succeeds with no-store headers, returns URL/host/cookies, keeps browser held.
+    logEvents.length = 0;
+    const res = await postHandoff(phone, { cardVersion, ref });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const body: unknown = await res.json();
+    expect(body).toEqual({
+      cookies: [
+        {
+          domain: "example.com",
+          httpOnly: true,
+          name: "guest_cart",
+          path: "/",
+          secure: true,
+          value: "cart_tok_99",
+        },
+      ],
+      host: "example.com",
+      url: "https://example.com/hours",
+    });
+
+    // Computer browser stays open & locked out from agents for instant fallback.
+    expect(isBrowserOpen(id)).toBe(true);
+    await expect(wordsOf({ id, kind: "look" })).rejects.toThrow(
+      "owner has this browser"
+    );
+
+    // Strictly content-free telemetry logged (no URL, host, or cookies).
+    const stepLogs = logEvents.filter((e) => e.kind === "browser-turn.step");
+    expect(stepLogs).toHaveLength(1);
+    expect(stepLogs[0]?.fields).toMatchObject({
+      action: "handoff",
+      mode: "page",
+      outcome: "waiting",
+      shotBytes: 0,
+    });
+    expect(JSON.stringify(stepLogs)).not.toContain("example.com");
+    expect(JSON.stringify(stepLogs)).not.toContain("cart_tok_99");
+  } finally {
+    linkSpy.mockRestore();
+    logSpy.mockRestore();
+  }
 });

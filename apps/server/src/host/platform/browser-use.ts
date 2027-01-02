@@ -19,7 +19,20 @@ export const BrowserUse = z.discriminatedUnion("kind", [
     .object({
       checkoutUrl: z.string().optional(),
       id: SessionId,
+      inAppCheckout: z.literal(true).optional(),
       kind: z.literal("hand"),
+    })
+    .strict()
+    .refine(
+      (u) => u.checkoutUrl === undefined || u.inAppCheckout === undefined,
+      "pass either checkoutUrl or inAppCheckout, not both"
+    ),
+  z
+    .object({
+      expectedItems: z.array(z.string()).optional(),
+      expectedTotal: z.string().optional(),
+      id: SessionId,
+      kind: z.literal("verifyCheckout"),
     })
     .strict(),
   /** The page shows a CAPTCHA: the owner solves it from a card, then the browser is the agent's again. */

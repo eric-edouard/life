@@ -10,6 +10,7 @@ import { CardPart } from "../platform/card-field";
 import {
   fillBrowserTurnCard,
   handleBrowserTurn,
+  handoffBrowserTurn,
   openBrowserTurnStream,
 } from "../site-sign-in/owner-browser-turns";
 import { type Admitted, requireOwnerRoute } from "./auth";
@@ -143,6 +144,13 @@ const BrowserTurnCardBody = z
       (isTapped !== true || parts.length === 1)
   );
 
+const BrowserTurnHandoffBody = z
+  .object({
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    ref: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
+
 const BrowserTurnStreamDim = (min: number, max: number) =>
   z
     .string()
@@ -236,5 +244,26 @@ export const browserTurnRoutes = (
         });
         return { filled };
       })
+    )
+    .post(
+      "/browser-turn/handoff",
+      phoneOverMacLink,
+      jsonBodyLimit(CARD_BYTES),
+      jsonPost(
+        BrowserTurnHandoffBody,
+        "not a checkout handoff",
+        async (b, c) => {
+          const { clientId, expiresAt } = c.get("auth");
+          const mayGoOn = (): boolean =>
+            !c.req.raw.signal.aborted &&
+            (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
+            isPaired(clientId);
+          return await handoffBrowserTurn({
+            cardVersion: b.cardVersion,
+            mayGoOn,
+            ref: b.ref,
+          });
+        }
+      )
     );
 };

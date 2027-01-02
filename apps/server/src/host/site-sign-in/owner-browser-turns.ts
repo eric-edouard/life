@@ -17,8 +17,10 @@ import {
 } from "../../memory/owner-requests/submitted-requests";
 import { recordOwnerChange } from "../health/owner-changes";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
+import type { OwnerBrowserHandoff } from "../platform/browser-sessions";
 import {
   closeOwnerBrowser,
+  exportOwnerBrowserHandoff,
   fillOwnerBrowserCard,
   isBrowserOpen,
   lookAtOwnerBrowser,
@@ -840,5 +842,76 @@ export const fillBrowserTurnCard = async ({
       const raw = error instanceof Error ? error.message : "card fill failed.";
       throw notDone(scrubCardSecret(raw, parts));
     }
+  });
+};
+
+/**
+ * Exports the current public `https:` URL and sanitized guest cookies of an open `mode: "page"` `inAppCheckout` card
+ * (`POST /browser-turn/handoff`, phone over Mac link only) while keeping the computer browser held and locked out
+ * from agents so "Open on computer instead" stays instant. Never logs URL or cookies.
+ */
+export const handoffBrowserTurn = async ({
+  cardVersion,
+  mayGoOn,
+  ref,
+}: {
+  cardVersion: string;
+  mayGoOn: () => boolean;
+  ref: string;
+}): Promise<OwnerBrowserHandoff> => {
+  const startedAt = performance.now();
+  if (!mayGoOn()) {
+    throw notDone("this device is no longer authorized for checkout handoff.");
+  }
+  const stored = readSubmittedRequestById(ref);
+  if (stored === undefined || handedPurchaseOf(stored) !== undefined) {
+    throw notDone("this card cannot hand off an in-app checkout.");
+  }
+  const need = browserNeedOf(stored.needs);
+  if (
+    need?.mode !== "page" ||
+    need.inAppCheckout !== true ||
+    need.checkoutUrl !== undefined
+  ) {
+    throw notDone("this card does not offer an in-app checkout handoff.");
+  }
+  return await withCardTurnQueue(ref, async () => {
+    if (!mayGoOn()) {
+      throw notDone(
+        "this device is no longer authorized for checkout handoff."
+      );
+    }
+    const card = await readOpenRequestForOwner(ref);
+    if (card.cardVersion !== cardVersion) {
+      throw notDone("the card changed since you opened it: open it again.");
+    }
+    const hold = ownerHoldOf(need.browser);
+    if (hold?.mode !== "page" || !siteMatches(hold.site, need.site, false)) {
+      throw notDone("this checkout browser is no longer open.");
+    }
+    watchPublicHold(need.browser);
+    const handoff = await exportOwnerBrowserHandoff(need.browser, () => {
+      const live = readSubmittedRequestById(ref);
+      return (
+        mayGoOn() &&
+        ownerHoldOf(need.browser)?.mode === "page" &&
+        live !== undefined &&
+        live.withdrawn === undefined &&
+        live.answer === undefined
+      );
+    });
+    recordPageTurnOnce(
+      need.browser,
+      ref,
+      "handed off an isolated checkout to his phone"
+    );
+    log("browser-turn.step", {
+      action: "handoff",
+      mode: "page",
+      outcome: "waiting",
+      serverMs: Math.round(performance.now() - startedAt),
+      shotBytes: 0,
+    });
+    return handoff;
   });
 };

@@ -3,10 +3,16 @@ import { once } from "node:events";
 import type { Server } from "node:http";
 import { createServer } from "node:http";
 
+import { z } from "zod";
+
 import type { VerifyCheckoutBrowser, VerifyCheckoutPage } from "./checkout-url";
 import {
+  MAX_CHECKOUT_COOKIES,
+  MAX_CHECKOUT_COOKIES_BYTES,
   MAX_CHECKOUT_URL_CHARS,
+  sanitizeCheckoutCookies,
   validateCheckoutUrl,
+  verifyCookieCheckoutUrl,
   verifyZeroCookieCheckoutUrl,
 } from "./checkout-url";
 
@@ -173,11 +179,13 @@ function makeFakeDocument(
 function makeHttpTestLauncher(options?: {
   onClickLabel?: (label: string) => void;
   onClose?: () => void;
+  onSetCookies?: (cookies: unknown[]) => void;
 }): () => Promise<VerifyCheckoutBrowser> {
   return () => {
     let currentUrl = "about:blank";
     let currentHtml = "";
     let currentDoc = makeFakeDocument("", options?.onClickLabel);
+    const cookieJar: { name: string; value: string }[] = [];
 
     const page: VerifyCheckoutPage = {
       evaluate: async <T>(fn: () => T): Promise<T> => {
@@ -199,8 +207,17 @@ function makeHttpTestLauncher(options?: {
       goto: async (url: string) => {
         // Follow same-server redirects manually so tests can observe redirect to disallowed hosts without dialing them.
         let target = url;
+        const cookieHeader =
+          cookieJar.length > 0
+            ? cookieJar.map((c) => `${c.name}=${c.value}`).join("; ")
+            : undefined;
         for (let hops = 0; hops < 5; hops += 1) {
-          const res = await fetch(target, { redirect: "manual" });
+          const res = await fetch(target, {
+            ...(cookieHeader === undefined
+              ? {}
+              : { headers: { cookie: cookieHeader } }),
+            redirect: "manual",
+          });
           const location = res.headers.get("location");
           if (res.status >= 300 && res.status < 400 && location !== null) {
             const next = new URL(location, target).toString();
@@ -235,6 +252,18 @@ function makeHttpTestLauncher(options?: {
       close: () => {
         options?.onClose?.();
         return Promise.resolve();
+      },
+      send: (method, params) => {
+        if (method === "Storage.setCookies" && Array.isArray(params.cookies)) {
+          options?.onSetCookies?.(params.cookies);
+          const parsedCookies = z
+            .array(z.object({ name: z.string(), value: z.string() }))
+            .safeParse(params.cookies);
+          if (parsedCookies.success) {
+            cookieJar.push(...parsedCookies.data);
+          }
+        }
+        return Promise.resolve({});
       },
     });
   };
@@ -386,6 +415,25 @@ describe("verifyZeroCookieCheckoutUrl", () => {
             <div>Qty 2 · €231.90</div>
           </details>
         </body></html>`);
+        return;
+      }
+      if (path === "/cart/cookie-only") {
+        const cookie = req.headers.cookie ?? "";
+        res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+        if (cookie.includes("cart_id=tok_guest_42")) {
+          res.end(`<!doctype html><html><head><title>Checkout</title></head><body>
+            <h1>Checkout</h1>
+            <details>
+              <summary>Order summary</summary>
+              <div>Ceramic Mug - Sage</div>
+              <div>Total €29.50</div>
+            </details>
+          </body></html>`);
+        } else {
+          res.end(`<!doctype html><html><head><title>Your Cart</title></head><body>
+            <h1>Your cart is empty</h1>
+          </body></html>`);
+        }
         return;
       }
       if (path === "/cart/redirect-private") {
@@ -724,5 +772,321 @@ describe("verifyZeroCookieCheckoutUrl", () => {
       },
     });
     expect(await lateClosed.promise).toBe("closed");
+  });
+
+  test("verifyCookieCheckoutUrl seeds sanitized cookies via Storage.setCookies (omitting domain for host-only) and rebuilds cookie-only cart", async () => {
+    const zeroResult = await verifyZeroCookieCheckoutUrl({
+      allowLoopback: true,
+      expectedItems: ["Ceramic Mug - Sage"],
+      expectedTotal: "€29.50",
+      launch: makeHttpTestLauncher(),
+      url: `${baseUrl}/cart/cookie-only`,
+    });
+    expect(zeroResult.ok).toBe(false);
+    expect(zeroResult.hasEmptyCartSignal).toBe(true);
+
+    const sentCookies: unknown[] = [];
+    const cookieResult = await verifyCookieCheckoutUrl({
+      allowLoopback: true,
+      cookies: [
+        {
+          domain: "127.0.0.1",
+          expires: -1,
+          httpOnly: true,
+          name: "cart_id",
+          path: "/",
+          sameSite: "Lax",
+          secure: false,
+          session: true,
+          value: "tok_guest_42",
+        },
+        {
+          domain: ".shop.example.com",
+          expires: 1_900_000_000,
+          httpOnly: false,
+          name: "currency",
+          path: "/checkout",
+          sameSite: "Strict",
+          secure: true,
+          value: "EUR",
+        },
+      ],
+      expectedItems: ["Ceramic Mug - Sage"],
+      expectedTotal: "€29.50",
+      launch: makeHttpTestLauncher({
+        onSetCookies: (cookies) => {
+          sentCookies.push(...cookies);
+        },
+      }),
+      url: `${baseUrl}/cart/cookie-only`,
+    });
+    expect(cookieResult.ok).toBe(true);
+    expect(cookieResult.matchedItems).toEqual(["Ceramic Mug - Sage"]);
+    expect(cookieResult.matchedTotal).toBe(true);
+    expect(sentCookies).toEqual([
+      {
+        httpOnly: true,
+        name: "cart_id",
+        path: "/",
+        sameSite: "Lax",
+        url: "https://127.0.0.1/",
+        value: "tok_guest_42",
+      },
+      {
+        domain: ".shop.example.com",
+        expires: 1_900_000_000,
+        name: "currency",
+        path: "/checkout",
+        sameSite: "Strict",
+        secure: true,
+        url: "https://shop.example.com/checkout",
+        value: "EUR",
+      },
+    ]);
+  });
+
+  test("verifyCookieCheckoutUrl keeps fail-closed Fetch.enable redirect guard active on mid-chain private hops", async () => {
+    const setCookiesCalls: Record<string, unknown>[] = [];
+    const failedRequests: Record<string, unknown>[] = [];
+    const listeners = new Map<
+      string,
+      Set<(params: unknown, sid?: string) => void>
+    >();
+
+    const result = await verifyCookieCheckoutUrl({
+      allowLoopback: false,
+      cookies: [
+        {
+          domain: "shop.example",
+          name: "__Host-cart",
+          path: "/",
+          secure: true,
+          value: "abc123",
+        },
+      ],
+      expectedItems: ["Sneaker"],
+      launch: () =>
+        Promise.resolve({
+          browser: {
+            context: {
+              pages: () =>
+                Promise.resolve([
+                  {
+                    evaluate: () => Promise.reject(new Error("must not run")),
+                    goto: () => {
+                      for (const listener of listeners.get(
+                        "Fetch.requestPaused"
+                      ) ?? []) {
+                        listener(
+                          {
+                            request: { url: "https://192.168.1.9/hop" },
+                            requestId: "req-cookie-private-1",
+                          },
+                          "sid-cookie-1"
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                    title: () => Promise.resolve("Checkout"),
+                    url: () => "https://shop.example/checkout",
+                  },
+                ]),
+            },
+          },
+          close: () => Promise.resolve(),
+          listen: (event, fn) => {
+            let set = listeners.get(event);
+            if (set === undefined) {
+              set = new Set();
+              listeners.set(event, set);
+            }
+            set.add(fn);
+            return () => {
+              set.delete(fn);
+            };
+          },
+          send: (method, params) => {
+            if (method === "Storage.setCookies") {
+              setCookiesCalls.push(params);
+            }
+            if (method === "Target.getTargets") {
+              return Promise.resolve({
+                targetInfos: [{ targetId: "t-1", type: "page" }],
+              });
+            }
+            if (method === "Target.attachToTarget") {
+              return Promise.resolve({ sessionId: "sid-cookie-1" });
+            }
+            if (method === "Fetch.failRequest") {
+              failedRequests.push(params);
+            }
+            return Promise.resolve({});
+          },
+        }),
+      url: "https://shop.example/checkout",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("disallowed URL");
+    expect(setCookiesCalls).toEqual([
+      {
+        cookies: [
+          {
+            name: "__Host-cart",
+            path: "/",
+            secure: true,
+            url: "https://shop.example/",
+            value: "abc123",
+          },
+        ],
+      },
+    ]);
+    expect(failedRequests).toEqual([
+      { errorReason: "BlockedByClient", requestId: "req-cookie-private-1" },
+    ]);
+  });
+});
+
+describe("sanitizeCheckoutCookies", () => {
+  test("preserves host-only vs domain cookies, strips CDP extras, and normalizes lowercase domain", () => {
+    const out = sanitizeCheckoutCookies([
+      {
+        domain: "Shop.Example.COM",
+        expires: -1,
+        httpOnly: true,
+        name: "__Host-session",
+        path: "/",
+        priority: "Medium",
+        sameSite: "Lax",
+        secure: true,
+        session: true,
+        size: 20,
+        value: "tok_123",
+      },
+      {
+        domain: ".Example.COM",
+        expires: 1_900_000_000,
+        httpOnly: false,
+        name: "cart",
+        path: "/shop",
+        sameSite: "None",
+        secure: true,
+        value: "item_9",
+      },
+    ]);
+    expect(out).toEqual([
+      {
+        domain: "shop.example.com",
+        httpOnly: true,
+        name: "__Host-session",
+        path: "/",
+        sameSite: "Lax",
+        secure: true,
+        value: "tok_123",
+      },
+      {
+        domain: ".example.com",
+        expires: 1_900_000_000,
+        name: "cart",
+        path: "/shop",
+        sameSite: "None",
+        secure: true,
+        value: "item_9",
+      },
+    ]);
+  });
+
+  test("rejects semicolon, CR/LF, C0/C1 control chars, invalid paths, non-public domains, and IP literals", () => {
+    const base = {
+      domain: "shop.example.com",
+      name: "cart",
+      path: "/",
+      value: "abc",
+    };
+    const rejected = [
+      { ...base, name: "" },
+      { ...base, name: "a=b" },
+      { ...base, name: "a;b" },
+      { ...base, name: "a\rb" },
+      { ...base, name: "a\nb" },
+      { ...base, name: "a\u0000b" },
+      { ...base, name: "a\u0085b" },
+      { ...base, value: "abc; Domain=evil.com" },
+      { ...base, value: "abc\r\nSet-Cookie: x=1" },
+      { ...base, value: "abc\u001fdef" },
+      { ...base, value: "abc\u007fdef" },
+      { ...base, value: "abc\u009fdef" },
+      { ...base, path: "checkout" },
+      { ...base, path: "" },
+      { ...base, path: "/cart;evil" },
+      { ...base, path: "/cart\n" },
+      { ...base, domain: "localhost" },
+      { ...base, domain: ".localhost" },
+      { ...base, domain: "shop.local" },
+      { ...base, domain: ".shop.local" },
+      { ...base, domain: "api.internal" },
+      { ...base, domain: "1.0.0.127.in-addr.arpa" },
+      { ...base, domain: "127.0.0.1" },
+      { ...base, domain: "192.168.1.5" },
+      { ...base, domain: "8.8.8.8" },
+      { ...base, domain: "::1" },
+      { ...base, domain: "com" },
+      { ...base, domain: ".com" },
+      { ...base, domain: "..example.com" },
+      { ...base, domain: "shop.example.com;evil" },
+      { ...base, domain: "shop.example.com\n" },
+    ];
+    for (const bad of rejected) {
+      expect(
+        () => sanitizeCheckoutCookies([bad]),
+        JSON.stringify(bad)
+      ).toThrow();
+    }
+
+    // allowLoopback permits loopback hosts while still rejecting private/non-loopback IPs and reserved suffixes.
+    expect(
+      sanitizeCheckoutCookies([{ ...base, domain: "127.0.0.1" }], {
+        allowLoopback: true,
+      })[0]?.domain
+    ).toBe("127.0.0.1");
+    expect(
+      sanitizeCheckoutCookies([{ ...base, domain: "localhost" }], {
+        allowLoopback: true,
+      })[0]?.domain
+    ).toBe("localhost");
+    expect(() =>
+      sanitizeCheckoutCookies([{ ...base, domain: "192.168.1.5" }], {
+        allowLoopback: true,
+      })
+    ).toThrow();
+    expect(() =>
+      sanitizeCheckoutCookies([{ ...base, domain: "printer.local" }], {
+        allowLoopback: true,
+      })
+    ).toThrow();
+  });
+
+  test("rejects payloads exceeding 150 cookies or 64 KiB serialized UTF-8 JSON", () => {
+    const tooMany = Array.from(
+      { length: MAX_CHECKOUT_COOKIES + 1 },
+      (_, i) => ({
+        domain: "shop.example.com",
+        name: `c${i}`,
+        path: "/",
+        value: "v",
+      })
+    );
+    expect(() => sanitizeCheckoutCookies(tooMany)).toThrow("150");
+
+    const bigValue = "x".repeat(Math.ceil(MAX_CHECKOUT_COOKIES_BYTES / 10));
+    const tooLarge = Array.from({ length: 12 }, (_, i) => ({
+      domain: "shop.example.com",
+      name: `big${i}`,
+      path: "/",
+      value: bigValue,
+    }));
+    expect(() => sanitizeCheckoutCookies(tooLarge)).toThrow(
+      String(MAX_CHECKOUT_COOKIES_BYTES)
+    );
   });
 });
