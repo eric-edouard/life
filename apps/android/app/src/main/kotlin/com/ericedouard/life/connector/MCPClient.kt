@@ -517,7 +517,7 @@ class MCPClient(
         const val PROTOCOL_VERSION = "2026-07-28"
 
         /** The card options this app carries out itself (the computer's `APP_ACTS`): one it leaves out is never on a card here. */
-        private val CARRIES_OUT = listOf(
+        internal val CARRIES_OUT = listOf(
             "open_encryption", "runsAdmin", "showsComputer", "signsIn", "unlocksHost", "verifiesOwner",
         )
         const val READ_TIMEOUT_SECONDS = 10L

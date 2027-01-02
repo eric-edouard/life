@@ -173,6 +173,7 @@ object CardNotification {
     fun isOneTap(option: Option, card: RequestForOwner): Boolean =
         !card.isForTheCard && !card.isBrokenSetup && (!card.multiSelect || option.plainNo) && card.group != RequestForOwnerGroup.VOICE &&
             option.takes == null && !option.outgoing && option.ends == null && !option.showsComputer && !option.adds &&
+            !(card.asker == "life" && option.id == "open_encryption") &&
             !card.requiresProofReview(option) &&
             (!option.looks || card.doneSeenBy == DoneSeenBy.ACCESS) &&
             !card.isHandOver(option) && !card.createsOrganizationBySheet(option)

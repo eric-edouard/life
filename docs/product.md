@@ -148,7 +148,7 @@ The owner approves on the phone. Life stops to copy and check the files, then co
 
 ### A card shows only what its app can do
 
-A button the app can't carry out is never on the card. When the app is too old for it, the card opens with "Update Life on this phone first." and Update Life, which opens Updates. On a Mac, what only the phone may do (run as administrator, see or unlock the computer) reads "Do this from Life on your phone." Everything else on the card stays. Once the app is updated, the button is back.
+A button the app can't carry out is never on the card. When the app is too old for it, the card opens with "Update Life on this phone first." and Update Life, which opens Updates. On a Mac, what only the phone may do (run as administrator, encrypt, see or unlock the computer) reads "Do this from Life on your phone." Everything else on the card stays. Once the app is updated, the button is back. A notification never offers such a button: it opens in the app.
 
 ### What Life is doing, outside Life
 
