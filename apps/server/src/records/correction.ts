@@ -299,8 +299,8 @@ export const Correction = z
   .refine(
     (c) =>
       c.kind !== "matter-direction" ||
-      (c.goal !== undefined && c.goal !== "") ||
-      (c.nextStep !== undefined && c.nextStep !== ""),
+      c.goal !== undefined ||
+      c.nextStep !== undefined,
     {
       message: "a matter-direction gives a goal, a next step or both",
     }
