@@ -210,7 +210,7 @@ class SiteSignIns(
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
             Outcome.SignedIn -> onStep(Step.Login, null).copy(isDone = true, approval = null, onePasswordOtp = null)
-            Outcome.ApprovalNeeded -> onStep(Step.Approval, why).copy(approval = answer.approval, onePasswordOtp = null)
+            Outcome.ApprovalNeeded -> awaitApproval(answer.approval, why)
             // The first ask for a code is no failure: the step says it.
             Outcome.CodeNeeded -> onStep(Step.Code, why.takeIf { step == Step.Code }).copy(approval = null, onePasswordOtp = answer.onePasswordOtp)
             Outcome.CaptchaNeeded -> onStep(Step.Captcha, null).copy(approval = null)
@@ -218,11 +218,15 @@ class SiteSignIns(
         }
     }
 
+    private fun Flow.awaitApproval(request: SignInApproval?, explanation: String?) =
+        if (request == null) onStep(Step.Login, "The approval details are missing. Start again.")
+        else onStep(Step.Approval, explanation).copy(approval = request)
+
     private fun Flow.afterTurn(answer: BrowserTurnAnswer): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
             BrowserTurnAnswer.Outcome.SignedIn, BrowserTurnAnswer.Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
-            BrowserTurnAnswer.Outcome.ApprovalNeeded -> onStep(Step.Approval, null).copy(approval = answer.approval)
+            BrowserTurnAnswer.Outcome.ApprovalNeeded -> awaitApproval(answer.approval, null)
             BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null).copy(onePasswordOtp = answer.onePasswordOtp)
             BrowserTurnAnswer.Outcome.Waiting -> copy(step = Step.Captcha, said = null, view = answer.view ?: view)
             BrowserTurnAnswer.Outcome.Failed, BrowserTurnAnswer.Outcome.Unknown -> onStep(Step.Login, why)

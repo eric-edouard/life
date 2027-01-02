@@ -1399,7 +1399,7 @@ class Store(private val context: Context) {
     }
 
     /** Optional device-authenticated retention of the Vault sync recovery key, scoped to pairing and vault. */
-    val vaultKeyRetention by lazy {
+    internal val vaultKeyRetention by lazy {
         VaultKeyRetention(prefs, KeystoreRememberedVaultKey()) { reason, cipher -> ownerPrompt.check(reason, cipher) }
     }
 

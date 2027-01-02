@@ -387,7 +387,7 @@ import Observation
     public func confirmRotation(
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?, entry: String
     ) async {
-        guard !busy, isRotating, let oldKey = key, let targetKey = nextKey, let paired = current(),
+        guard !busy, pendingWrite == nil, isRotating, let oldKey = key, let targetKey = nextKey, let paired = current(),
             pairing == nil || paired == pairing
         else { return }
         guard entry == targetKey.recovery else {
@@ -449,7 +449,8 @@ import Observation
     public func confirmReset(
         api: any LifeAPI, logins: SavedLogins, cards: SavedCards?, current: () -> PairedLife?, entry: String
     ) async {
-        guard !busy, isResetting, let expected = resetExpected, let targetKey = nextKey, let paired = current(),
+        guard !busy, pendingWrite == nil, isResetting, let expected = resetExpected, let targetKey = nextKey,
+            let paired = current(),
             pairing == nil || paired == pairing
         else { return }
         guard entry == targetKey.recovery else {

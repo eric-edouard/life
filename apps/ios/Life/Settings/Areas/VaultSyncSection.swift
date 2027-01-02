@@ -181,7 +181,8 @@ struct VaultSyncSection: View {
     }
 
     @ViewBuilder private var pendingView: some View {
-        SettingsNoteLine(text: "Keep these keys until your computer’s Vault is confirmed.")
+        SettingsNoteLine(
+            text: "Keep this screen open and check status. Leaving locks your Vault and clears the keys shown here.")
         if let old = sync.oldRecovery {
             Text("Previous key").font(.bodyStrong)
             keyBlock(old, copyLabel: "Copy previous key")
