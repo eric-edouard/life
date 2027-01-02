@@ -2,10 +2,12 @@ package com.ericedouard.life.settings.phone
 
 import android.Manifest
 import android.app.AlarmManager
+import android.app.NotificationManager
 import android.app.UiModeManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -71,6 +73,7 @@ import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.text
+import com.ericedouard.life.thread.mayFillScreen
 import kotlinx.coroutines.launch
 
 /** Life light, dark, or as the phone is: his pick at once, what this phone kept while Life is out of reach. Android
@@ -136,15 +139,17 @@ internal fun DrawScope.handset(brand: Brand) {
 }
 
 /** What Life asks this phone for, as Android groups it. */
-private enum class PhonePermission(val title: String, val why: String, val names: List<String>) {
+internal enum class PhonePermission(val title: String, val why: String, val names: List<String>) {
     Nearby("Nearby devices", "Finds your pendant and gets its recordings", listOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)),
     Notifications("Notifications", "Tells you when Life has answered", listOf(Manifest.permission.POST_NOTIFICATIONS)),
     Microphone("Microphone", "Lets you speak to Life in the app", listOf(Manifest.permission.RECORD_AUDIO)),
     Alarms("Alarms", "Rings your alarm reminders on time", emptyList()),
+    FullScreenAlarms("Full-screen alarms", "Shows a ringing alarm over your lock screen", emptyList()),
     Location("Location", "Notes where you were, for your days and conversations", listOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION));
 
     fun isAllowed(context: Context) = when (this) {
         Alarms -> (context.getSystemService(Context.ALARM_SERVICE) as? AlarmManager)?.canScheduleExactAlarms() == true
+        FullScreenAlarms -> context.getSystemService(NotificationManager::class.java).mayFillScreen()
         else -> names.all { context.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED }
     }
 
@@ -154,9 +159,18 @@ private enum class PhonePermission(val title: String, val why: String, val names
         else -> "On"
     }
 
+    /** Android's page for what it never asks about in a prompt; null for the rest. */
+    fun settingsIntent(packageName: String): Intent? = when (this) {
+        Alarms -> Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM
+        FullScreenAlarms -> Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT
+        else -> null
+    }?.let { Intent(it, "package:$packageName".toUri()) }
+
     companion object {
-        /** Nearby devices is omitted when the owner has no pendant; Location is shown to everyone. */
-        fun asked(pendantState: PendantState) = entries.filter { it != Nearby || pendantState != PendantState.None }
+        /** Nearby devices is omitted when the owner has no pendant, and full-screen alarms before Android 14, which has no switch for
+         * them; Location is shown to everyone. */
+        fun asked(pendantState: PendantState, sdk: Int = Build.VERSION.SDK_INT) =
+            entries.filter { (it != Nearby || pendantState != PendantState.None) && (it != FullScreenAlarms || sdk >= 34) }
     }
 }
 
@@ -240,10 +254,9 @@ internal fun PermissionsContent(app: App) {
                 } else {
                     PlainRow(permission.title, "${permission.state(context)}\n${permission.why}", trailing = {
                         RowButton(if (isAllowed) "Change" else "Allow", permission.title) {
-                            if (permission == PhonePermission.Alarms) {
-                                context.startActivity(
-                                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, "package:${context.packageName}".toUri())
-                                )
+                            val page = permission.settingsIntent(context.packageName)
+                            if (page != null) {
+                                context.startActivity(page)
                             } else if (isAllowed) {
                                 openSettings()
                             } else {
