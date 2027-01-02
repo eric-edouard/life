@@ -52,6 +52,8 @@ import {
   Stored,
   sizeLimit,
 } from "./common";
+import { SwitchesView } from "./switches";
+import { MacLlmView } from "./sync";
 
 const MAX_EVENT_BYTES = 8 * 1024;
 const LiveStatus = z
@@ -59,7 +61,7 @@ const LiveStatus = z
     backup: BackupStatus,
     identity: IdentityStatus,
     mac: z
-      .unknown()
+      .object({ llm: MacLlmView })
       .describe("Whether model calls run on this computer now, and why not"),
     pendant: PendantStatus.nullable().describe(
       "The Pendant as the phone that last knew it saw it; null before any heartbeat"
@@ -88,7 +90,7 @@ const LiveStatus = z
         "Each phone heard from in the last 30 days, by model, newest first"
       ),
     pipeline: Pipeline,
-    switches: z.unknown().describe("The owner's switches"),
+    switches: SwitchesView,
     transcription: z.object({
       quota: z
         .unknown()
