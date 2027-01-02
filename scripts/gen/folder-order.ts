@@ -123,7 +123,6 @@ const HOST_OUTSIDE = [
   "agent-service-reads",
   "wire",
   "push-relay",
-  "web-relay-wire",
 ];
 /** A folder that comes before another one it stays unknown to: neither `http/` nor the Windows host runs `commands/`. */
 const HOST_KEPT_FROM: Record<string, string[]> = {
