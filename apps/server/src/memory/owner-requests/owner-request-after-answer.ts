@@ -172,6 +172,8 @@ function withdrawAnswerInTurn(
   if (!d?.answer) {
     throw notDone(`${id} has no answer to undo.`);
   }
+  if (d.answer.purchase || d.answer.purchaseReport)
+    throw notDone("A purchase answer cannot be undone.");
   const act = actDueOf(d);
   if (isActRunningOf(d, act)) {
     throw notDone(`the ${act} his answer started is still running.`);
@@ -208,6 +210,11 @@ function withdrawAnswerInTurn(
   return line;
 }
 
+export {
+  recordHandOver,
+  recordPurchaseResult,
+  settleInterruptedPurchases,
+} from "./purchase-attempts";
 /** Why a Send waits for his newer one still running into the same chat. */
 export const NEWER_STILL_GOING =
   "a newer message he sent into its chat is still going: answer again only if it ends not sent.";

@@ -41,6 +41,7 @@ class Answers(
     val needsUnlockSetUp: Boolean get() = unlock.needsSetUp
 
     private val runs = ActionRuns<String>(pairing(), now, beat = beat)
+    internal val purchases = Purchases(records)
     private val taps = AnswerTaps(records)
     private val queue = AnswerQueue(records, now)
     private val actions = LifeActions(call, now, pause)
@@ -301,7 +302,7 @@ class Answers(
 
     private fun isOfCard(request: AnswerRequest, card: RequestForOwner): Boolean {
         val picked = card.picked(request)
-        return request.ref == card.ref && request.ownerVerified == null && picked.size == request.options.size &&
+        return picked.none { it.pays } && request.ref == card.ref && request.ownerVerified == null && picked.size == request.options.size &&
             (request.cardVersion == card.cardVersion || (request.cardVersion == null && picked.isNotEmpty() && picked.all { it.isPutOff }))
     }
 

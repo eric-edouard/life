@@ -106,6 +106,13 @@ data class AnswerOutcome(val state: State, val line: String) {
         /** A closed card's outcome as Life's read keeps it. It is never still looking, so only a step seen done or an admin run carries over. */
         fun of(closed: RequestThreadItem.Closed?, asked: RequestForOwner?): AnswerOutcome? {
             if (closed?.withdrawn != null) return null
+            closed?.purchaseResult?.let {
+                return when (it.outcome) {
+                    "paid" -> AnswerOutcome(State.SETTLED, "Paid")
+                    "bankCheck" -> AnswerOutcome(State.LOOKING, "Your bank wants a yes from you")
+                    else -> AnswerOutcome(State.LOOKING, "This may have been paid")
+                }
+            }
             runOutcome(closed, asked)?.let { return it }
             return of(closed?.added, asked?.doneSeen?.takeIf { it.state == DoneSeen.State.SEEN }, asked?.needs.orEmpty())
         }

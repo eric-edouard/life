@@ -1,7 +1,7 @@
 {
-  "codeSha256": "9f25c8e87b905188d5babed4b33f9c6576cf889b3a08ab28098d44fe52e80001",
+  "codeSha256": "fae2af5e944671f11bd5b4f730b9a7487514ce324492b5c689a3b5f5a0c0d7e0",
   "engine": "claude",
-  "file": "ask-pages.v13.md",
+  "file": "ask-pages.v14.md",
   "mode": "live",
   "model": "haiku",
   "outcomes": [
@@ -32,10 +32,24 @@
       "outputSha256": "740d5554a235f509b4bffb761f22d1a7002730c6cba22bc7bc3964bc125ce2d1",
       "passed": true,
       "systemSha256": "59f65d3823066d62ca8ce06619ca194d5e6bc75a8fd58d13dde230fe3c615355"
+    },
+    {
+      "id": "ask-pages-shop-checkout-is-a-purchase-card",
+      "inputSha256": "56d14917537194d88222750f750cfe5888158db73b9b60e173e3da715e2ab35b",
+      "outputSha256": "90130d35bfb3cee65e1caa20aad63022d9298b791e34466a53d296311d4bec49",
+      "passed": true,
+      "systemSha256": "d3d2ec82eaa302ecce6baf3d2c697497e9711e693860b3427f36df873b5e5da2"
+    },
+    {
+      "id": "ask-pages-room-booking-stays-outgoing",
+      "inputSha256": "0a758dba57af922cd84c9f9c23a80d05a6b9fdae2ca3a2a7ce0884a4aa0f2975",
+      "outputSha256": "55704b4f2d6ed70a8964e1f971ec6377f55acebf38aa82bea9a180ec643ebf94",
+      "passed": true,
+      "systemSha256": "d3d2ec82eaa302ecce6baf3d2c697497e9711e693860b3427f36df873b5e5da2"
     }
   ],
   "outputs": "prompts/rechecks/ask-pages.calls.json",
-  "outputsSha256": "59cc2b7b33d0849d2a942c4305f8998135f6da439d15430b9772030e1ca2aedf",
-  "promptSha256": "7bfaddb6e4fb41195de6d4432c2c69e829aa5549454e152c6a053274a4270949",
-  "realCalls": 4
+  "outputsSha256": "b00b3fdcecc39b8811783041dc6b857d596ab3c9a4115d172adea2f16e4ced1d",
+  "promptSha256": "a52134dae13494bc045a4875bede12dce5f3f5f5d3d5ebf5f405634bb230cac1",
+  "realCalls": 6
 }

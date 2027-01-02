@@ -24,6 +24,7 @@ import {
   agentQuestionCheckOf,
   submittedRequestOf,
 } from "../../memory/needs-owner/submitted-request-summary";
+import { recordHandOver } from "../../memory/owner-requests/purchase-attempts";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -78,6 +79,29 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
     affects: "Installs one system update",
     command: ["/usr/sbin/softwareupdate", "--install", "--all"],
     kind: "admin",
+  },
+  purchase: {
+    kind: "purchase",
+    amount: 1230,
+    currency: "EUR",
+    browser: "web_1111111111111111",
+    button: "0-1",
+    item: "Pencil",
+    quantity: "Qty 1",
+    row: "0-2",
+    total: "EUR 12.30",
+    checkout: {
+      seller: "shop.example",
+      address: "https://shop.example/cart",
+      amounts: ["EUR 12.30"],
+      button: "Pay",
+      path: "//button",
+      rowPath: "//li",
+      earlierTotal: "EUR 11.00",
+      orderLine: "Pencil Qty 1",
+      document: 1798753581739.723,
+      picture: "YWJj",
+    },
   },
   amount: { currency: "THB", kind: "amount", value: 4500 },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
@@ -376,6 +400,60 @@ test("the card parts beyond its question: quick edits, what changed, and each op
       read
     )
   ).id;
+  const assignment = "asg_111111111111";
+  const shopping = (question: string, more: object) =>
+    submitOwnerRequest(
+      "planner",
+      {
+        ask: question,
+        context: "One pencil, delivery included.",
+        deadline: new Date(Date.now() + 300000).toISOString(),
+        onSilence: null,
+        question,
+        title: question,
+        ...more,
+      },
+      undefined,
+      read,
+      {
+        assignment,
+        purchaseWorker: true,
+        claim: (_s, _m, _r, _merge, write) => write({ assignment }),
+      }
+    );
+  const purchase = await shopping("Buy the pencil?", {
+    needs: [NEEDS.purchase],
+    options: [
+      { id: "pay", label: "Pay", pays: true },
+      { id: "no", label: "No" },
+    ],
+  });
+  const attempt = "web_2222222222222222";
+  await recordHandOver(
+    {
+      kind: "hand",
+      assignment,
+      browser: attempt,
+      seller: "stationery.example",
+    },
+    () => true
+  );
+  const report = await shopping("Did you pay for the pencil?", {
+    options: [
+      { id: "see", label: "See my computer", showsComputer: true },
+      {
+        id: "yes",
+        label: "I paid",
+        purchaseReport: { attempt, outcome: "paid" },
+      },
+      {
+        id: "no",
+        label: "Didn't pay",
+        icon: "no",
+        purchaseReport: { attempt, outcome: "notPaid" },
+      },
+    ],
+  });
   // Every card but the one his change replaced.
   const open = agentQuestionsNow().filter((d) => d.id !== changed);
   expect(open.map((d) => d.id)).toEqual([
@@ -386,6 +464,8 @@ test("the card parts beyond its question: quick edits, what changed, and each op
     faceId,
     unlock,
     seen,
+    purchase.id,
+    report.id,
   ]);
   // Each as the open requests hold it (the shape `read_life_conversation` gives an open ask's `card`).
   expectWire(

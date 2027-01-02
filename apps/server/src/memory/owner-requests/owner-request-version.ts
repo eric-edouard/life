@@ -168,6 +168,7 @@ export interface RequestVersionClosure {
 
 /** Act-only inputs outside `RequestForOwner`'s own fields that an acting answer reads (`cardVersionOf`). */
 export interface RequestVersionAction {
+  purchase?: import("../asks/purchase").Purchase;
   /** The account and calendar being approved, or null when no calendar is chosen. */
   eventTarget?: EventCalendarTarget | null;
   /** Persisted return time shown for `Not yet` / `Later`, when set and valid. */
@@ -267,6 +268,10 @@ export function cardVersionOf(
     id: o.id,
     ...(o.looks ? { looks: true } : {}),
     ...(o.outgoing ? { outgoing: true } : {}),
+    ...(o.pays ? { pays: true } : {}),
+    ...(o.purchaseReport
+      ? { purchaseReport: canonicalOf(o.purchaseReport) }
+      : {}),
     ...(o.runsAdmin ? { runsAdmin: true } : {}),
     ...(o.showsComputer ? { showsComputer: true } : {}),
     ...(o.computerFocus ? { computerFocus: o.computerFocus } : {}),
@@ -280,6 +285,7 @@ export function cardVersionOf(
     JSON.stringify({
       ...ofDraft,
       about: d.about,
+      ...(act.purchase ? { purchase: canonicalOf(act.purchase) } : {}),
       ...(askAgainAt !== null && askAgainAt !== undefined && askAgainAt !== ""
         ? { askAgainAt }
         : {}),

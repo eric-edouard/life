@@ -1,6 +1,7 @@
 package com.ericedouard.life.answers
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.decodeFromJsonElement
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.Locale
@@ -54,6 +55,7 @@ data class Need(
     val computer: String? = null,
     val affects: String? = null,
     val uses: List<Use>? = null,
+    val purchase: Purchase? = null,
 ) {
     @Serializable(with = Kind.Reader::class)
     enum class Kind(override val wire: String) : WireWord {
@@ -61,7 +63,7 @@ data class Need(
         EVENT("event"),
         LINK("link"), PLACE("place"), TEXT("text"), QR("qr"),
         /** A command to run as administrator on his Mac (C5, Vault plan section 4). */
-        ADMIN("admin"), UNKNOWN("unknown");
+        ADMIN("admin"), PURCHASE("purchase"), UNKNOWN("unknown");
 
         object Reader : WireWordReader<Kind>("Need.Kind", entries, UNKNOWN)
     }
@@ -82,6 +84,7 @@ data class Need(
 
     object Reader : FieldByFieldReader<Need>("Need", { o ->
         Need(
+            purchase = if (o.orNull<String>("kind") == "purchase") runCatching { wireJson.decodeFromJsonElement<Purchase>(o) }.getOrNull() else null,
             kind = o.orNull("kind") ?: Kind.UNKNOWN,
             line = requireNotNull(o.orNull("line")) { "A need without its line." },
             bank = o.orNull("bank"), number = o.orNull("number"), holder = o.orNull("holder"), scheme = o.orNull("scheme"),
@@ -139,7 +142,7 @@ data class Need(
             )
             // A CAPTCHA is its own step on the card (`captchaSite`).
             // A call and a code are drawn as their own box; one this phone won't dial or draw is its line.
-            Kind.ACCESS, Kind.ADMIN, Kind.CALL, Kind.CAPTCHA, Kind.QR, Kind.UNKNOWN -> emptyList()
+            Kind.ACCESS, Kind.ADMIN, Kind.PURCHASE, Kind.CALL, Kind.CAPTCHA, Kind.QR, Kind.UNKNOWN -> emptyList()
         }
 
     /** A call one tap makes. The phone checks the number itself, a full international one or nothing, and builds what it

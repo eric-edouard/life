@@ -15,6 +15,7 @@ import {
   captchaNeedOf,
   isQrAskingOtherOf,
 } from "../asks/needs";
+import { PurchaseAttempt, PurchaseReport } from "../asks/purchase";
 import { StoredReviewFile } from "../asks/review-files";
 import { sourceRefOf } from "../corrections/deletions";
 import { SubmittedRequestId } from "../refs/ref-kinds";
@@ -108,6 +109,21 @@ export const SubmittedRequestDetails = Ask.extend({
   /** The fingerprint of its matter's cited sources when asked (`sourceVersionsOf`), the agent service's: a card on the same matter after his Drop or Discard is asked again only once it changed (`repeatProblemOf`). Cards before 3 Dec 2026, or off a matter, have none. */
   sourceVersions: optionalNonemptyText,
 }).strict();
+export const Handed = z.strictObject({
+  at: isoDateTime,
+  id: z.string(),
+  kind: z.literal("purchase-handed"),
+  attempt: PurchaseAttempt.options[0],
+  schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+});
+export const PurchaseResult = z.strictObject({
+  at: isoDateTime,
+  id: SubmittedRequestId,
+  kind: z.literal("purchase-result"),
+  outcome: z.enum(["paid", "bankCheck", "unknown"]),
+  schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+});
+export type PurchaseResult = z.infer<typeof PurchaseResult>;
 export const Answered = z
   .object({
     /** One tap's key, made by his app and kept on every repeat of that tap: a repeat finds this line and sends nothing. Lines before it have none. */
@@ -127,6 +143,8 @@ export const Answered = z
     grant: InstructionId.optional(),
     id: SubmittedRequestId,
     kind: z.literal("answered"),
+    purchase: PurchaseAttempt.optional(),
+    purchaseReport: PurchaseReport.optional(),
     note: optionalNonemptyText,
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
@@ -148,6 +166,7 @@ export const Withdrawn = z
     byOwner: z.literal(true).optional(),
     id: SubmittedRequestId,
     kind: z.literal("withdrawn"),
+    checkoutChanged: z.literal(true).optional(),
     /** The card that took its place: the newer card his Send sent (Life's withdrawal), or, worked out, the holder's combined card (`merges`). */
     replacedBy: SubmittedRequestId.optional(),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
@@ -156,6 +175,7 @@ export const Withdrawn = z
   .strict();
 /** The holder's keep of its card against the waiting card `id` (`keepDraft`): `id` waits until the held card settles. */
 export const Kept = Withdrawn.omit({
+  checkoutChanged: true,
   answeredInChatAt: true,
   byOwner: true,
   kind: true,
@@ -415,6 +435,8 @@ export const DraftEdited = z
   .strict();
 export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   SubmittedRequestDetails,
+  Handed,
+  PurchaseResult,
   Answered,
   Withdrawn,
   Kept,
@@ -527,6 +549,7 @@ export type SubmittedRequestForOwner = Omit<
   end?: Ended;
   /** His "Run once"'s outcome, or, read past the act's limit, that there is none yet. */
   ran?: Ran;
+  purchaseResult?: PurchaseResult;
   /** The holder's keep, while this card waits on its card. */
   kept?: z.infer<typeof Kept>;
   /** His latest mark on it. */

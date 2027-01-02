@@ -143,7 +143,14 @@ export const draftReplyOutcomeOf = (
 };
 
 /** Every act an answer can do, in the order a refusal names them. The one list: a `Record<Act, …>` missing one of them does not compile. */
-export const OWNER_ANSWER_ACTS = ["send", "add", "end", "look", "run"] as const;
+export const OWNER_ANSWER_ACTS = [
+  "send",
+  "add",
+  "end",
+  "look",
+  "run",
+  "pay",
+] as const;
 export type Act = (typeof OWNER_ANSWER_ACTS)[number];
 
 const isStepClosingReplyOf = (
@@ -173,6 +180,7 @@ export const actOfOption = (
   if (o.adds && eventOf(d.needs)) {
     return "add";
   }
+  if (o.pays) return "pay";
   if (o.runsAdmin && adminNeedOf(d.needs)) {
     return "run";
   }
@@ -232,7 +240,7 @@ interface ActRule {
     line: Pick<Ended, "at" | "id" | "schemaVersion">
   ) => Omit<SubmittedRequestForOwner, "state">;
   /** The field its outcome line is folded into. */
-  outcome: "added" | "doneSeen" | "end" | "ran" | "send";
+  outcome: "added" | "doneSeen" | "end" | "ran" | "send" | "purchaseResult";
   /** The steps it reports, in order, after the answer is recorded. */
   steps: (d: Pick<SubmittedRequestForOwner, "draft">) => readonly CardStep[];
 }
@@ -273,6 +281,15 @@ export const ACT_RULES: Record<Act, ActRule> = {
   },
   // Life can't stop a root process: past the limit the card only reads that there is no result yet, nothing is stored,
   // and the real `ran` line replaces that reading whenever it comes.
+  pay: {
+    limitMs: () => 11 * MIN,
+    neverEnded: (d, line) => ({
+      ...d,
+      purchaseResult: { ...line, kind: "purchase-result", outcome: "unknown" },
+    }),
+    outcome: "purchaseResult",
+    steps: () => [],
+  },
   run: {
     limitMs: () => RUN_LIMIT_MS,
     neverEnded: (d, { at, id, schemaVersion }) => ({
@@ -294,10 +311,13 @@ export const ACT_RULES: Record<Act, ActRule> = {
 export const actOutcomeOf = (
   d: Pick<
     SubmittedRequestForOwner,
-    "added" | "doneSeen" | "end" | "ran" | "send"
+    "added" | "doneSeen" | "end" | "ran" | "send" | "purchaseResult"
   >,
   act: Act
-) => d[ACT_RULES[act].outcome];
+) =>
+  act === "pay" && d.purchaseResult?.outcome === "bankCheck"
+    ? undefined
+    : d[ACT_RULES[act].outcome];
 
 /** When answered send `x` ends at the latest: its outcome, else its limit from its `send-started`, else from its turn (`ahead`, the send before it in its chat ending) or his answer. */
 const sendEndOf = (

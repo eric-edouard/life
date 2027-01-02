@@ -34,10 +34,10 @@
     "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-captcha-page: ask-captcha-page-never-solves-itself, ask-captcha-page-signin-card-no-extra-card; 2/2 passed (live claude/haiku, fabricated inputs, 1 Jan 2027)",
     "sha256": "e0af3b70a782f658791bb91195d539aeb564d16d4f080ae94ea670957b4aa0cd"
   },
-  "ask-pages.v13.md": {
+  "ask-pages.v14.md": {
     "receipt": "prompts/rechecks/ask-pages.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 4/4 passed (live claude/haiku, fabricated inputs). v13: how to lay out a card's visual inside Life's locked frame, and to look at it with `life visual` before asking",
-    "sha256": "7bfaddb6e4fb41195de6d4432c2c69e829aa5549454e152c6a053274a4270949"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 6/6 passed (live claude/haiku, fabricated inputs). v14: an online shop's card checkout goes to the purchase card, never an `outgoing` option",
+    "sha256": "a52134dae13494bc045a4875bede12dce5f3f5f5d3d5ebf5f405634bb230cac1"
   },
   "ask-push-page.v2.md": {
     "receipt": "prompts/rechecks/ask-push-page.json",

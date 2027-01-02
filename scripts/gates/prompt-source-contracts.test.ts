@@ -277,7 +277,7 @@ const pageVersions = new Map([
   ["owner-request-rules", "owner-request-rules.v9"],
   ["owner-request-self-check", "owner-request-self-check.v2"],
   ["event-revision-asked", "event-revision-asked.v3"],
-  ["ask-pages", "ask-pages.v13"],
+  ["ask-pages", "ask-pages.v14"],
   ["ask-access-page", "ask-access-page.v4"],
 ]);
 

@@ -204,9 +204,12 @@ public protocol LifeAPI: Sendable {
         -> WebAddressProof.Answer
     /// His card's sign-in form (`POST /sign-in`): what the site showed.
     func signIn(_ form: SiteSignIn.Form, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    func purchase(_ approval: PurchaseApproval, browser: String, for target: PairingTarget) async throws
+        -> PurchaseApproval.Outcome
     func isHostWindow(for target: PairingTarget) async throws -> Bool
     func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
         -> EncryptionAnswer
+    /// His "Run once" on an admin command card (`POST /admin/run`).
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer

@@ -150,12 +150,49 @@ export const adminProblemOf = (ask: z.infer<typeof Ask>) => {
   return need !== undefined && adminCommandProblemOf(need.command);
 };
 
-/** Shared rule for a 1:1 option mark (`adds`/`runsAdmin`/`signsIn`) paired with one need (`event`/`admin`/`signin`). */
+/** Shared rule for a 1:1 option mark (`adds`/`runsAdmin`/`signsIn`/`pays`) paired with one need (`event`/`admin`/`signin`/`purchase`). */
+export function purchaseProblemOf(ask: z.infer<typeof Ask>) {
+  const reports = ask.options.filter((o) => o.purchaseReport);
+  const pays = ask.options.find((o) => o.pays);
+  if (!pays && !reports.length) return false;
+  if (
+    ask.multiSelect ||
+    ask.onSilence !== null ||
+    ask.needs?.some((n) => n.kind !== "purchase") === true ||
+    ask.draft ||
+    ask.options.some((o) =>
+      optionMarksOf(o).some(
+        (mark) => !["pays", "purchaseReport", "showsComputer"].includes(mark)
+      )
+    )
+  )
+    return "A purchase takes one pick, no other action and onSilence: null.";
+  if (pays)
+    return (
+      (pays.label !== "Pay" ||
+        ask.needs?.length !== 1 ||
+        reports.length ||
+        ask.options.some((o) => o.showsComputer)) &&
+      "Use Pay alone for the purchase."
+    );
+  return (
+    (reports.length !== 2 ||
+      new Set(reports.map((o) => o.purchaseReport?.attempt)).size !== 1 ||
+      new Set(reports.map((o) => o.purchaseReport?.outcome)).size !== 2 ||
+      reports.some(
+        (o) =>
+          markCountOf(o) !== 1 ||
+          o.label !==
+            (o.purchaseReport?.outcome === "paid" ? "I paid" : "Didn't pay")
+      )) &&
+    "Ask I paid and Didn't pay for the same attempt."
+  );
+}
 export function optionNeedProblemOf(
   ask: z.infer<typeof Ask>,
   silence: z.infer<typeof Option> | undefined,
-  mark: "adds" | "runsAdmin" | "signsIn",
-  need: "admin" | "event" | "signin",
+  mark: "pays" | "adds" | "runsAdmin" | "signsIn",
+  need: "purchase" | "admin" | "event" | "signin",
   onSilenceNothing: string
 ) {
   const a = mark === "adds" ? "an" : "a";

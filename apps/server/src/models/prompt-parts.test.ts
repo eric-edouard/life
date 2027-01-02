@@ -70,7 +70,7 @@ const BRIEFS = new Set([
   "ask-admin-page.v1",
   "ask-captcha-page.v1",
   "answer-first.v3",
-  "ask-pages.v13",
+  "ask-pages.v14",
   "approvals-preference.v1",
   "ask-push-page.v2",
   "ask-sign-in-page.v3",

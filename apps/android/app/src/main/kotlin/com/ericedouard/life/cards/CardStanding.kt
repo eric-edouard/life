@@ -36,6 +36,7 @@ import com.ericedouard.life.answers.isSend
 import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.mayHaveGone
 import com.ericedouard.life.answers.optionsInOrder
+import com.ericedouard.life.answers.isPurchase
 import com.ericedouard.life.answers.overflowMenuOptions
 import com.ericedouard.life.answers.picked
 import com.ericedouard.life.answers.sendOutcome
@@ -64,6 +65,7 @@ fun cardLoadPhase(
     failureReason: String? = null,
 ): CardLoadPhase = when {
     ask != null && isDiscarded -> CardLoadPhase.DraftDiscarded
+    ask != null && (ask.closed?.purchaseResult != null || ask.asked?.isPurchase == true) -> CardLoadPhase.Ask(ask.ref)
     ask != null && !ask.isAnswerable && (ask.state == State.SETTLED || ask.state == State.OUTDATED) && !ask.isSendUnconfirmed ->
         CardLoadPhase.AlreadyHandled
     ask != null -> CardLoadPhase.Ask(ask.ref)
@@ -80,7 +82,7 @@ fun RequestForOwner.multiSelectRows(
     loadedReviewFileIDs: Set<String>? = null,
 ): List<Option> =
     if (!multiSelect) emptyList() else optionsInOrder.filter { option ->
-        !option.plainNo && option.takes == null && !option.signsIn && !option.runsAdmin && !option.unlocksHost &&
+        !option.plainNo && option.takes == null && !option.pays && !option.signsIn && !option.runsAdmin && !option.unlocksHost &&
             !option.showsComputer && !option.adds &&
             !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
             !(isOutOfReach && SendTap.isOutwardAction(option, this))
@@ -188,7 +190,7 @@ private fun RequestForOwner.isOneTapHere(
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME || option.takes == Option.Takes.NOTE) &&
-        !option.signsIn && !option.runsAdmin && !option.showsComputer &&
+        !option.pays && !option.signsIn && !option.runsAdmin && !option.showsComputer &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
         (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, loadedReviewFileIDs))

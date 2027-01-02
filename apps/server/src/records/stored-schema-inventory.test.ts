@@ -38,6 +38,8 @@ const COVERED = [
     "Kept",
     "SubmittedRequestEvent",
     "DoneSeen",
+    "Handed",
+    "PurchaseResult",
     "Answered",
     "Rated",
     "AnswerWithdrawn",

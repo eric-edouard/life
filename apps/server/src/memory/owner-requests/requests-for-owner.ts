@@ -80,6 +80,8 @@ export interface OwnerAnswerOption {
     y: number;
   };
   /** An admin card's "Run once": his iPhone answers it with Face ID (`POST /admin/run`), never a tap of his. */
+  pays?: true;
+  purchaseReport?: import("../asks/purchase").PurchaseReport;
   runsAdmin?: true;
   /** A sign-in card's one option his phone's sign-in form answers (`signInByHisWord`), never a tap of his. */
   signsIn?: true;

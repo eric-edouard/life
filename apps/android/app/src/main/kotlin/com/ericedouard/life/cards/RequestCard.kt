@@ -47,6 +47,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.ActionState
+import com.ericedouard.life.answers.isPurchase
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.Answers
@@ -144,7 +145,7 @@ fun RequestCard(
     adminRuns: AdminRuns? = null,
     onOpenEncryption: (() -> Unit)? = null,
     onChooseCalendar: (() -> Unit)? = null,
-    onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
+    onOpenComputerScreen: ((ComputerScreenLaunch?) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
@@ -268,6 +269,18 @@ fun RequestCard(
             delay(AUTO_RETURN_MILLIS)
             onDone()
         }
+    }
+    val purchaseCard = card ?: ask.asked
+    if (purchaseCard?.isPurchase == true || ask.closed?.purchaseResult != null) {
+        androidx.compose.runtime.key(ask.ref, purchaseCard?.cardVersion, pairingId) {
+            PurchaseCard(
+                ask, purchaseCard, answers, signIns.saved, api, cardNow, refresh,
+                openComputer = { onOpenComputerScreen?.invoke(null) },
+                busy = state?.isRunning == true || state is ActionState.Succeeded || queued.any { it.request.ref == ask.ref },
+                offline = isOutOfReach, modifier = containerModifier,
+            )
+        }
+        return
     }
     val pluginCard = ask.pluginCard
     if (pluginCard != null && !ask.isAnswerable && doneTick == null) {

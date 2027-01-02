@@ -278,6 +278,10 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
 const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
   "unlock.memory":
     "what this iPhone remembers of its Unlock key per computer (UnlockMemory), never the password",
+  e2ePurchasePictures:
+    "test-only flag: a UI test asks for the purchase pictures",
+  "purchase.attempts":
+    "how each approved purchase ended on this iPhone, so a restart never pays it again (PurchaseAttempts)",
   alertSettings:
     "local applied cache of phone warning settings, followed by PhoneSettings",
   appearance: "local cache of phone.appearance for first paint",
