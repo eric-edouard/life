@@ -14,14 +14,19 @@ internal struct SpeechSetupTests {
     private static let audio: Data = pcm([(2, -20)])
 
     /// A read of his computer, with its speech models and its `transcription` step where given.
-    private static func read(models: String? = nil, mode: String = "full", step: String? = nil) throws -> SettingsView {
-        let models = models.map { #","speechModels":{"state":"\#($0)","mode":"\#(mode)"}"# } ?? ""
+    private static func read(
+        models: String? = nil, mode: String? = "full", step: String? = nil, granted: Bool = false
+    ) throws -> SettingsView {
+        let mode = mode.map { #","mode":"\#($0)""# } ?? ""
+        let models = models.map { #","speechModels":{"state":"\#($0)"\#(mode)}"# } ?? ""
+        let consent =
+            #"{"key":"voice.speechModelsConsent","label":"A","section":"pendant","value":\#(granted),"isChanged":\#(granted)}"#
         let step = step.map {
             #"{"id":"transcription","label":"A","section":"pendant","status":"\#($0)","canOpen":true}"#
         }
         return try JSONDecoder.json().decode(
             SettingsView.self,
-            from: Data(#"{"sections":[],"settings":[],"macSteps":[\#(step ?? "")]\#(models)}"#.utf8))
+            from: Data(#"{"sections":[],"settings":[\#(consent)],"macSteps":[\#(step ?? "")]\#(models)}"#.utf8))
     }
 
     @Test
@@ -43,6 +48,49 @@ internal struct SpeechSetupTests {
         }
         // Only who speaks is missing there, not the words.
         #expect(SpeechSetup(try Self.read(models: "needs_consent", mode: "recognition", step: "done")) == nil)
+    }
+
+    /// With Recordings off the `transcription` step stays needed, and full speech writes a field's words all the same.
+    @Test
+    internal func fullSpeechNeverAsksForRecordings() throws {
+        for step in ["needed", "waiting", "broken", "done"] {
+            #expect(SpeechSetup(try Self.read(models: "needs_consent", step: step)) == .models)
+            for state in ["downloading", "ready", "failed"] {
+                let read = try Self.read(models: state, step: step, granted: true)
+                let shown = Dictation.Problem.hostOff(Self.audio).shown(in: read)
+                #expect(shown.setup == nil && shown.line == "Not written yet\nYour recording is saved.")
+            }
+        }
+    }
+
+    /// Knowing who speaks writes no words: the step is still what is missing.
+    @Test
+    internal func recognitionAloneIsNotSpeech() throws {
+        for state in ["needs_consent", "downloading", "ready", "failed"] {
+            let read = try Self.read(models: state, mode: "recognition", step: "needed", granted: true)
+            #expect(SpeechSetup(read) == .computerStep(isRepair: false))
+        }
+        #expect(
+            SpeechSetup(try Self.read(models: "off", mode: nil, step: "needed", granted: true))
+                == .computerStep(isRepair: false))
+    }
+
+    /// An older computer names no mode once he said yes. Without his yes, nothing says its speech is on the way.
+    @Test
+    internal func anOlderComputerNeverTrapsHimInSetup() throws {
+        for state in ["downloading", "ready", "failed"] {
+            #expect(SpeechSetup(try Self.read(models: state, mode: nil, step: "needed", granted: true)) == nil)
+            #expect(
+                SpeechSetup(try Self.read(models: state, mode: nil, step: "needed")) == .computerStep(isRepair: false))
+        }
+    }
+
+    @Test
+    internal func unreadSettingsKeepTheReasonAndTryAgain() {
+        let off = Dictation.Problem.hostOff(Self.audio)
+        let shown = off.shown(in: nil)
+        #expect(shown.setup == nil && shown.line == "Speech isn’t set up\nYour recording is saved.")
+        #expect(off.fix?.title == "Try again")
     }
 
     @Test

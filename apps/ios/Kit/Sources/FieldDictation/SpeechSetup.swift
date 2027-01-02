@@ -9,10 +9,17 @@ public enum SpeechSetup: Equatable, Sendable {
 
     /// Nil unless the computer itself says something is left to set up: done, downloading, failed and unread offer none.
     public init?(_ settings: SettingsView?) {
-        // First: the step can read done while the models still wait for his yes.
-        if let models = settings?.speechModels, models.state == "needs_consent", models.mode == "full" {
+        // First: full speech writes a field's words with Recordings off, and the step then still reads needed.
+        if let models = settings?.speechModels, models.mode == "full" {
+            guard models.state == "needs_consent" else { return nil }
             self = .models
             return
+        }
+        // An older computer names no mode once he said yes: its step could send him back to setup for good.
+        if let models = settings?.speechModels, models.mode == nil, models.state != "off",
+            settings?.setting("voice.speechModelsConsent")?.value.isOn == true
+        {
+            return nil
         }
         switch settings?.macStep("transcription")?.status {
         case .needed, .waiting: self = .computerStep(isRepair: false)
@@ -24,10 +31,10 @@ public enum SpeechSetup: Equatable, Sendable {
 
 extension Dictation.Problem {
     /// What the field says and the setup it offers in place of Try again, for the computer as `settings` has it now.
-    /// Set up meanwhile, the saved recording is simply one to try again.
+    /// Set up meanwhile, the saved recording is simply one to try again. Unread, the computer's own reason stands.
     public func shown(in settings: SettingsView?) -> (line: String, setup: SpeechSetup?) {
         guard case .hostOff(let audio) = self else { return (line, nil) }
         let setup: SpeechSetup? = .init(settings)
-        return (setup == nil ? Self.notWrittenRetry(audio).line : line, setup)
+        return (settings != nil && setup == nil ? Self.notWrittenRetry(audio).line : line, setup)
     }
 }

@@ -823,7 +823,7 @@ internal data object SpeechModelsPage : SettingsPlace {
 internal class ComputerSpeechSetup(private val app: App) : SpeechSetup {
     private val model get() = app.store.settingsModel
 
-    override val isLeft: Boolean get() = SpeechSetupStep.of(model.view) != null
+    override val isLeft: Boolean? get() = model.view?.let { SpeechSetupStep.of(it) != null }
 
     @Composable
     override fun KeepRead() = WhileInFront { model.refresh() }

@@ -230,7 +230,7 @@ fun DictationStatusBar(
         state.problem != null -> {
             val problem = state.problem!!
             val setup = LocalSpeechSetup.current
-            val isSetupLeft = setup?.isLeft == true
+            val isSetupLeft = setup?.isLeft
             var isSettingUp by remember { mutableStateOf(false) }
             if (setup != null && problem is Dictation.Problem.HostOff) {
                 setup.KeepRead()

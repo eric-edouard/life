@@ -20,11 +20,13 @@ import org.junit.Test
 class SpeechSetupTest {
     private val pcm = ByteArray(32_000) { 7 }
 
-    private fun read(models: String? = null, mode: String = "full", step: String? = null): SettingsView {
-        val speech = models?.let { ""","speechModels":{"state":"$it","mode":"$mode"}""" }.orEmpty()
+    private fun read(models: String? = null, mode: String? = "full", step: String? = null, granted: Boolean = false): SettingsView {
+        val named = mode?.let { ""","mode":"$it"""" }.orEmpty()
+        val speech = models?.let { ""","speechModels":{"state":"$it"$named}""" }.orEmpty()
+        val consent = """{"key":"voice.speechModelsConsent","label":"A","section":"pendant","value":$granted,"isChanged":$granted}"""
         val steps = step?.let { """{"id":"transcription","label":"A","section":"pendant","status":"$it","canOpen":true}""" }.orEmpty()
         return SettingsView.of(
-            LifeAPI.json.parseToJsonElement("""{"sections":[],"settings":[],"macSteps":[$steps]$speech}""").jsonObject,
+            LifeAPI.json.parseToJsonElement("""{"sections":[],"settings":[$consent],"macSteps":[$steps]$speech}""").jsonObject,
         )
     }
 
@@ -43,6 +45,43 @@ class SpeechSetupTest {
         for (state in listOf("downloading", "failed", "ready")) assertNull(SpeechSetupStep.of(read(state, step = "done")))
         // Only who speaks is missing there, not the words.
         assertNull(SpeechSetupStep.of(read("needs_consent", mode = "recognition", step = "done")))
+    }
+
+    /** With Recordings off the `transcription` step stays needed, and full speech writes a field's words all the same. */
+    @Test fun fullSpeechNeverAsksForRecordings() {
+        for (step in listOf("needed", "waiting", "broken", "done")) {
+            assertEquals(SpeechSetupStep.Models, SpeechSetupStep.of(read("needs_consent", step = step)))
+            for (state in listOf("downloading", "ready", "failed")) {
+                assertNull("$state, $step", SpeechSetupStep.of(read(state, step = step, granted = true)))
+            }
+        }
+    }
+
+    /** Knowing who speaks writes no words: the step is still what is missing. */
+    @Test fun recognitionAloneIsNotSpeech() {
+        val atComputer = SpeechSetupStep.AtComputer(isRepair = false)
+        for (state in listOf("needs_consent", "downloading", "ready", "failed")) {
+            assertEquals(atComputer, SpeechSetupStep.of(read(state, mode = "recognition", step = "needed", granted = true)))
+        }
+        assertEquals(atComputer, SpeechSetupStep.of(read("off", mode = null, step = "needed", granted = true)))
+    }
+
+    /** An older computer names no mode once he said yes. Without his yes, nothing says its speech is on the way. */
+    @Test fun anOlderComputerNeverTrapsHimInSetup() {
+        for (state in listOf("downloading", "ready", "failed")) {
+            assertNull(state, SpeechSetupStep.of(read(state, mode = null, step = "needed", granted = true)))
+            assertEquals(
+                SpeechSetupStep.AtComputer(isRepair = false),
+                SpeechSetupStep.of(read(state, mode = null, step = "needed")),
+            )
+        }
+    }
+
+    @Test fun unreadSettingsKeepTheReasonAndTryAgain() {
+        val off = Dictation.Problem.HostOff(pcm)
+        assertFalse(off.offersSetup(isLeft = null))
+        assertEquals("Speech isn’t set up\nYour recording is saved.", off.shownLine(isLeft = null))
+        assertEquals("Try again", off.fixLabel)
     }
 
     @Test fun onlyAComputerWithNoSpeechIsOfferedIt() {
