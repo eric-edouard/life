@@ -27,6 +27,9 @@ struct OwnerCodesPage: View {
             title: "Codes and passwords", question: "What people sent you, kept locked.", ask: .security
         ) {
             if let failure = codes.failure { SettingsNoteLine(text: failure) }
+            if codes.checkingDeletions {
+                SettingsNoteLine(text: "Open here while connected to confirm deletions on your computer.")
+            }
             if codes.pending {
                 SettingsNoteLine(text: "Waiting for your computer. This save isn’t confirmed.")
                 Button("Cancel pending save") { perform { await codes.remove(nil) } }

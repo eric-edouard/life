@@ -58,10 +58,12 @@ class ChatPageModelTest {
         val host = CodeSaves(recovery.identity, listOf(CodeSaves.Record(record)), emptyList())
         journal.reconcile(host, recovery)
         journal.write(file)
+        val emptyHost = java.util.concurrent.atomic.AtomicBoolean()
         val offline = java.util.concurrent.atomic.AtomicBoolean()
         life.route("/code-saves") { exchange ->
             when {
                 offline.get() -> exchange.answer(503)
+                emptyHost.get() && exchange.requestMethod == "GET" -> exchange.answer(200, "null")
                 exchange.requestMethod == "GET" -> exchange.answer(200, Json.encodeToString(host))
                 else -> exchange.answer(413, "Encrypted saves are full", "text/plain")
             }
@@ -75,7 +77,7 @@ class ChatPageModelTest {
         }
         var approve: suspend () -> Boolean = { advance(35_000); true }
         lateinit var currentVisit: VaultSession.Visit
-        fun controller() = OwnerCodes(timers, api, root, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
+        fun controller(directory: java.io.File = root) = OwnerCodes(timers, api, directory, com.ericedouard.life.cards.OwnerPrompt(), Chats(api) { false },
             deviceKey = { if (it.startsWith("copies.")) copies else linked },
             newSession = { pairing ->
                 val visit = VaultSession.Visit({ clock.currentTime }) { prompts.incrementAndGet(); approve() }
@@ -90,6 +92,34 @@ class ChatPageModelTest {
             val reference = secret.copy(id = "msg:whatsapp|whatsapp:test/2",
                 text = "Recovery phrase: alpha beta gamma delta one two three four five six seven eight")
             vault.capture(page.copy(messages = listOf(secret, reference)), checkNotNull(vault.ticket()))
+            for (cancel in listOf(true, false)) {
+                val directory = root.resolve("initial-$cancel")
+                val records = directory.resolve("code-copies/records")
+                val fresh = controller(directory)
+                emptyHost.set(true)
+                fresh.pair()
+                val source = fresh.items.first { !it.sensitive }
+                life.answer = { wire(listOf(secret)) }
+                fresh.open(source, save = true)
+                val offered = checkNotNull(fresh.recoveryCode)
+                assertFalse(records.exists())
+                if (cancel) {
+                    fresh.lock()
+                    emptyHost.set(false)
+                    fresh.open()
+                    assertTrue(fresh.needsKey)
+                    fresh.open(code = offered)
+                    assertFalse(records.exists())
+                    fresh.open(code = recovery.code)
+                    assertTrue(fresh.items.any { it.record != null })
+                } else {
+                    fresh.open(source, save = true, acknowledged = true)
+                    assertEquals(offered, VaultCopies.read(records).unlock(copies).code)
+                }
+                fresh.lock()
+            }
+            emptyHost.set(false)
+            prompts.set(0)
             val hidden = setOf("person:test")
             codes.updateHidden(hidden)
             codes.pair()
@@ -207,6 +237,7 @@ class ChatPageModelTest {
             restarted.open(remove = true)
             assertFalse(restarted.pending)
             restarted.open(saved, remove = true)
+            assertTrue(restarted.checkingDeletions)
             assertTrue(restarted.unlocked && restarted.items.isEmpty())
         } finally {
             codes.lock()

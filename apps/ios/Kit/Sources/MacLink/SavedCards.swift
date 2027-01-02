@@ -7,7 +7,8 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     public let face: PaymentCard.Face
     /// The Keychain's own handle on the item, so a read or delete reaches this one item alone.
     public let ref: Data
-    public var id: PaymentCard.Face { face }
+    public var id: Data { ref }
+    public let position: Int
 }
 
 /// Payment cards in his phone's Keychain (his "cards in the vault too" of 31 Dec 2026), kept as `SavedLogins` keeps
@@ -34,29 +35,48 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// Every saved card, from attributes alone: no Face ID.
-    public func list() -> [SavedCard] {
+    public func list() -> [SavedCard] { available() ?? [] }
+
+    public func available() -> [SavedCard]? {
         let (status, result) = items.copyMatching(Self.listQuery)
-        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return [] }
+        if status == errSecItemNotFound { return [] }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
         return rows.compactMap { row in
             guard let account = row[kSecAttrAccount as String] as? String, let face = Self.face(account),
                 let ref = row[kSecValuePersistentRef as String] as? Data
             else { return nil }
-            return SavedCard(face: face, ref: ref)
+            return SavedCard(
+                face: face, ref: ref, position: Int(account.split(separator: "|").last.map(String.init) ?? "") ?? 1)
         }
-        .sorted { Self.account($0.face) < Self.account($1.face) }
+        .sorted { ($0.face == $1.face) ? $0.position < $1.position : Self.account($0.face) < Self.account($1.face) }
     }
 
-    /// Saves `cards`; one already here stays as it is. Adding asks for no Face ID, as with logins.
-    public func add(_ cards: [PaymentCard]) -> ImportBatchResult {
-        guard hasPasscode() else { return ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: cards.count) }
-        var held = Set(list().map(\.face))
+    /// Only an authenticated comparison can tell if matching labels are the same card.
+    public func add(_ cards: [PaymentCard]) async -> ImportBatchResult {
+        let failure = ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: cards.count)
+        guard !cards.isEmpty, hasPasscode(), let held = available() else { return failure }
+        var seen: [PaymentCard.Face: Set<String>] = [:]
+        var positions: [PaymentCard.Face: Int] = [:]
+        for saved in held where cards.contains(where: { $0.face == saved.face }) {
+            guard let existing = await card(saved, reason: "Check for a matching card", now: Date()) else {
+                return failure
+            }
+            seen[saved.face, default: []].insert(existing.number)
+            positions[saved.face] = max(positions[saved.face] ?? 0, saved.position)
+        }
+        guard available() == held else { return failure }
         var (saved, skipped, failed) = (0, 0, 0)
         for card in cards {
-            guard held.insert(card.face).inserted else {
+            guard seen[card.face, default: []].insert(card.number).inserted else {
                 skipped += 1
                 continue
             }
-            if let item = Self.newItem(card), items.add(item) == errSecSuccess { saved += 1 } else { failed += 1 }
+            positions[card.face, default: 0] += 1
+            if let item = Self.newItem(card, position: positions[card.face] ?? 1), items.add(item) == errSecSuccess {
+                saved += 1
+            } else {
+                failed += 1
+            }
         }
         return ImportBatchResult(saved: saved, updated: 0, skipped: skipped, failed: failed)
     }
@@ -105,7 +125,7 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// Nil when the access control can't be made: never an item without it.
-    nonisolated private static func newItem(_ card: PaymentCard) -> [String: Any]? {
+    nonisolated private static func newItem(_ card: PaymentCard, position: Int) -> [String: Any]? {
         guard let access = SavedLogins.accessControl() else { return nil }
         let secret: Data
         do {
@@ -114,20 +134,20 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
         return [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
-            kSecAttrAccount as String: account(card.face),
+            kSecAttrAccount as String: account(card.face) + (position == 1 ? "" : "|\(position)"),
             kSecValueData as String: secret,
             kSecAttrAccessControl as String: access,
         ]
     }
 
-    /// The face in the item's account, `Visa|4242|2031-04`: the Keychain itself then refuses a second one.
+    /// The face in the item's account, `Visa|4242|2031-04`: with an ordinal for matching labels.
     nonisolated private static func account(_ face: PaymentCard.Face) -> String {
         "\(face.brand)|\(face.lastFour)|\(face.expiry.text)"
     }
 
     nonisolated private static func face(_ account: String) -> PaymentCard.Face? {
         let parts = account.split(separator: "|").map(String.init)
-        guard parts.count == 3, let expiry = PaymentCard.Expiry(text: parts[2]) else { return nil }
+        guard parts.count == 3 || parts.count == 4, let expiry = PaymentCard.Expiry(text: parts[2]) else { return nil }
         return PaymentCard.Face(brand: parts[0], lastFour: parts[1], expiry: expiry)
     }
 }

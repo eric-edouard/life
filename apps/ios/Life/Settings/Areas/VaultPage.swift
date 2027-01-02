@@ -11,6 +11,8 @@ struct VaultPage: View {
     @Environment(LifeStore.self) private var life
     @Environment(OutsideThreadDoor.self) private var door
     /// Nil until Face ID let him see them.
+    @Environment(\.scenePhase) private var phase
+    @State private var storeError: String?
     @State private var shown: [SavedLogin]?
     @State private var cards: [SavedCard] = []
     @State private var method = InlineFaceID.Method.passcode
@@ -23,11 +25,13 @@ struct VaultPage: View {
     @State private var revokeStatusLine: String?
 
     var body: some View {
-        let count = shown?.count ?? life.savedLogins.list().count
+        let total = shown?.count ?? life.savedLogins.available()?.count
+        let count = total ?? 0
         SettingsPageScaffold(
             title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
             ask: .security
         ) {
+            if let storeError { SettingsNoteLine(text: storeError) }
             if PhoneServices.keepsPaymentCards {
                 SettingsGroupTitle(title: "Cards")
                 ForEach(cards, content: cardRow)
@@ -40,7 +44,9 @@ struct VaultPage: View {
             SettingsGroupTitle(title: "Logins")
             if isPasswordKept { passwordRow }
             // "None yet" would deny the password shown right above it.
-            if count == 0, !isPasswordKept {
+            if total == nil {
+                SettingsNoteLine(text: "Couldn’t read saved logins.")
+            } else if count == 0, !isPasswordKept {
                 Text("None yet. When Life asks you to sign in somewhere, tap Save login there.")
                     .font(.line).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             } else if count == 0 {
@@ -91,13 +97,31 @@ struct VaultPage: View {
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
         .onAppear {
             isPasswordKept = life.isMacPasswordKept
-            cards = life.savedCards.list()
+            refreshVault()
         }
         .onChange(of: life.vaultAdditions) {
-            if shown != nil { shown = life.savedLogins.list() }
-            Motion.animate { cards = life.savedCards.list() }
+            refreshVault()
         }
+        .onChange(of: phase) { if phase == .background { shown = nil } }
         .onDisappear { shown = nil }
+    }
+
+    private func refreshVault(reveal: Bool = false) {
+        storeError = nil
+        if PhoneServices.keepsPaymentCards {
+            if let next = life.savedCards.available() {
+                cards = next
+            } else {
+                storeError = "Couldn’t refresh saved cards."
+            }
+        }
+        if reveal || shown != nil {
+            if let next = life.savedLogins.available() {
+                shown = next
+            } else {
+                storeError = "Couldn’t refresh saved logins."
+            }
+        }
     }
 
     private var behind: String {
@@ -115,6 +139,7 @@ struct VaultPage: View {
 
     private var onePassword: String {
         guard let status else { return isReading ? "Asking your computer" : "Unknown" }
+        if status.connected && (!status.opFound || !status.opSupported) { return "Needs attention" }
         return status.connected ? "Connected. Life asks before it uses a login" : "Not connected"
     }
 
@@ -213,10 +238,10 @@ struct VaultPage: View {
         HStack(spacing: Metrics.Spacing.m) {
             Glyph(.card, size: 22).foregroundStyle(Palette.fg).frame(width: Metrics.Settings.rowTile)
                 .accessibilityHidden(true)
-            SettingsRowWords(title: card.face.name, detail: card.face.expires, isFlagged: false)
+            SettingsRowWords(title: card.displayName, detail: card.face.expires, isFlagged: false)
                 .privacySensitive()
                 .frame(maxWidth: .infinity, alignment: .leading)
-            deleteKey("Delete \(card.face.name)") { confirmDelete(card) }
+            deleteKey("Delete \(card.displayName)") { confirmDelete(card) }
         }
         .frame(minHeight: Metrics.Settings.row)
     }
@@ -226,11 +251,11 @@ struct VaultPage: View {
             .confirm(
                 .init(
                     title: "Delete this card?",
-                    message: "\(card.face.name). Life can’t pay with it until you add it again.",
+                    message: "\(card.displayName). Life can’t pay with it until you add it again.",
                     action: "Delete", isDestructive: true
                 ) {
-                    life.savedCards.delete(card)
-                    Motion.animate { cards = life.savedCards.list() }
+                    guard life.savedCards.delete(card) else { storeError = "Couldn’t delete this card."; return }
+                    refreshVault()
                 }), zoom: .system)
     }
 
@@ -249,7 +274,7 @@ struct VaultPage: View {
     private func show() {
         Task {
             guard await LifeStore.authenticateDeviceOwner(reason: "See your saved logins") else { return }
-            Motion.animate { shown = life.savedLogins.list() }
+            refreshVault(reveal: true)
         }
     }
 
@@ -260,8 +285,8 @@ struct VaultPage: View {
                     title: "Delete this login?", message: "\(login.account) on \(login.origin.text)", action: "Delete",
                     isDestructive: true
                 ) {
-                    life.savedLogins.delete(login)
-                    shown = life.savedLogins.list()
+                    guard life.savedLogins.delete(login) else { storeError = "Couldn’t delete this login."; return }
+                    refreshVault()
                 }), zoom: .system)
     }
 }

@@ -234,6 +234,7 @@ class MessageVaultTest {
             val device = SyntheticKey()
             val file = root.resolve("copies")
             val recovery = VaultRecovery()
+            VaultCopies.enroll(VaultRecovery(), device, file)
             val copies = VaultCopies.enroll(recovery, device, file)
             val message = VaultMessage("msg:whatsapp|whatsapp:test/1", "chat:whatsapp|test", Instant.EPOCH,
                 null, null, VaultMessage.Kind.Password, "syntheticviolet")

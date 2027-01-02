@@ -8,8 +8,13 @@ struct VaultCopies: Codable {
     var labels: [String: MessageVault.Row] = [:]
     private(set) var pending: CodeSaves.Change?
 
+    var isEmpty: Bool { pending == nil && saves.records.isEmpty && saves.deleted.isEmpty && labels.isEmpty }
+
     static func enroll(_ recovery: VaultRecovery, key: any VaultKey, at file: URL, reason: String) throws -> Self {
-        guard !FileManager.default.fileExists(atPath: file.path) else { throw VaultFailure.stale }
+        if FileManager.default.fileExists(atPath: file.path) {
+            let previous = try JSONDecoder().decode(Self.self, from: Data(contentsOf: file))
+            guard previous.isEmpty, previous.saves.vault != recovery.identity else { throw VaultFailure.stale }
+        }
         try key.enroll()
         let wrapped = try key.seal(Data(recovery.code.utf8))
         let copies = Self(wrapped: wrapped, saves: CodeSaves(vault: recovery.identity, records: [], deleted: []))

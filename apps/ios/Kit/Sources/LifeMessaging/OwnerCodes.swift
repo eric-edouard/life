@@ -45,6 +45,7 @@ public final class OwnerCodes {
     public private(set) var busy = false
     public private(set) var recoveryCode: String?
     public private(set) var needsKey = false
+    public private(set) var checkingDeletions = false
     public private(set) var pending = false
     public private(set) var hasRecoveryKey = false
     private var linked: [MessageVault.Row] = []
@@ -131,6 +132,7 @@ public final class OwnerCodes {
         let old = vault
         vault = nil
         enabled = false
+        checkingDeletions = false
         pending = false
         saved = []
         linked = []
@@ -172,6 +174,7 @@ public final class OwnerCodes {
                     saved = journal.saves.records.compactMap { record in
                         journal.labels[record.id].map { Item(row: $0, record: record) }
                     }
+                    checkingDeletions = !journal.saves.deleted.isEmpty
                     pending = journal.pending != nil
                 }
                 try await bind(next)
@@ -309,6 +312,7 @@ public final class OwnerCodes {
             try check(token)
             try journal.remove(id)
             try journal.write(to: local)
+            checkingDeletions = true
             saved.removeAll { $0.id == id }
             pending = journal.pending != nil
             try await bind(vault)
@@ -449,11 +453,19 @@ public final class OwnerCodes {
         let scope = vault.identifier("pairing")
         let known = try matches(binding, scope)
         if offline && !known { if item != nil { throw VaultFailure.stale }; return }
-        if let journal, let host, journal.saves.vault != host.vault { throw VaultFailure.stale }
+        if let local = journal, let host, local.saves.vault != host.vault {
+            guard local.isEmpty else { throw VaultFailure.stale }
+            journal = nil
+        }
         if journal == nil {
-            if host != nil && code == nil { needsKey = true; return }
+            if host != nil && code == nil { recoveryCode = nil; needsKey = true; return }
             if host == nil && !save { return }
-            let newKey = try code.map { try VaultRecovery(code: $0) } ?? VaultRecovery()
+            if host == nil && !acknowledged {
+                recoveryCode = VaultRecovery().code
+                return
+            }
+            guard let entered = host == nil ? recoveryCode : code else { throw VaultFailure.stale }
+            let newKey = try VaultRecovery(code: entered)
             if let host {
                 guard host.vault == newKey.identity else { throw VaultFailure.stale }
                 for record in host.records { _ = try newKey.restore(record) }
@@ -496,6 +508,7 @@ public final class OwnerCodes {
             do {
                 try await journal.sync(at: local, using: recovery, initial: host, read: read, send: send)
                 try check(token)
+                checkingDeletions = false
                 if let item, save {
                     guard let row = linked.first(where: { $0.id == item.row.id }) else { throw VaultFailure.stale }
                     let opened = try await vault.open(row, reason: reason, preserve: recovery) { ref in

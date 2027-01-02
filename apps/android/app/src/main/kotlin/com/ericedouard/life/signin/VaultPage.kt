@@ -291,9 +291,13 @@ private fun OnePasswordPart(app: App) {
         isOutOfReach -> Said("This needs your computer.")
         shown == null -> button("Try again") { scope.launch { ask { readOnePassword() } } }
         shown.connected -> {
+            if (!shown.opFound || !shown.opSupported) {
+                val action = if (shown.opFound) "Update" else "Install"
+                Said("$action 1Password’s command line tool on your computer.", isProblem = true)
+            }
             Said(
                 "Life reads only the vault you granted to this service account. Disconnecting deletes the token from your computer " +
-                    "and closes any sign-in made with 1Password.",
+                    "and stops sign-ins in progress. Sites you chose to stay signed in to remain signed in.",
             )
             button("Disconnect") { scope.launch { ask { disconnectOnePassword() } } }
         }

@@ -19,12 +19,13 @@ internal class VaultCopies private constructor(
 ) {
     val saves get() = state
     val pending get() = change
+    val isEmpty get() = change == null && state.records.isEmpty() && state.deleted.isEmpty() && labels.isEmpty()
 
     companion object {
         fun read(file: File) = Json.decodeFromString<VaultCopies>(file.readText())
 
         fun enroll(recovery: VaultRecovery, key: VaultKey, file: File): VaultCopies {
-            check(!file.exists())
+            if (file.exists()) read(file).let { check(it.isEmpty && it.saves.vault != recovery.identity) }
             key.enroll()
             val wrapped = key.recipient().sealRecord(recovery.code.toByteArray())
             val copies = VaultCopies(Base64.getEncoder().encodeToString(wrapped), CodeSaves(recovery.identity, emptyList(), emptyList()))

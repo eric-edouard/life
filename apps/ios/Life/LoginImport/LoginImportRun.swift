@@ -52,7 +52,7 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
     private(set) var stage = Stage.reading
     private(set) var isSaving = false
     var selected: Set<String> = []
-    var selectedCards: Set<PaymentCard.Face> = []
+    var selectedCards: Set<Int> = []
     private var hasBegun = false
 
     init(_ origin: Origin) { self.origin = origin }
@@ -79,7 +79,7 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
             // He picked them in the other app a moment ago; a file holds whatever it holds.
             if !isFile {
                 selected = Set(parsed.candidates.map(\.id))
-                selectedCards = Set(parsed.cards.map(\.face))
+                selectedCards = Set(parsed.cards.indices)
             }
             stage = .review(parsed)
         } catch {
@@ -95,11 +95,11 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
         let savedLogins = await logins.importBatch(
             parsed.candidates.filter { selected.contains($0.id) },
             reason: "Save imported logins on this \(DestinationCopy.device)")
-        let picked = parsed.cards.filter { selectedCards.contains($0.face) }
+        let picked = parsed.cards.indices.filter { selectedCards.contains($0) }.map { parsed.cards[$0] }
         // Adding a card asks no Face ID of its own: his Cancel on the logins' stops the cards too.
         let savedCards =
             savedLogins.failed == 0
-            ? cards.add(picked) : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: picked.count)
+            ? await cards.add(picked) : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: picked.count)
         isSaving = false
         stage = .done(logins: savedLogins, cards: savedCards)
     }
