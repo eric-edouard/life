@@ -45,6 +45,10 @@ public protocol LifeVaultAPI: Sendable {
     /// Types his card into the card's open checkout browser (`POST /browser-turn/card`, phone over Mac link only).
     func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for target: PairingTarget) async throws
         -> Set<BrowserTurn.CardPart.Kind>
+    /// Exports the card's current public checkout URL and sanitized guest cookies (`POST /browser-turn/handoff`, phone
+    /// over Mac link only).
+    func handoffBrowserTurn(ref: String, cardVersion: String, for target: PairingTarget) async throws
+        -> BrowserTurn.Handoff
     /// Approves one verified guest purchase (`POST /purchase`, phone over Mac link only).
     func purchase(_ approval: PurchaseApproval, browser: String, for target: PairingTarget) async throws
         -> PurchaseApproval.Outcome

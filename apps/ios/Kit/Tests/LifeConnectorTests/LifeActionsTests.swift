@@ -371,6 +371,11 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     {
         []
     }
+    func handoffBrowserTurn(ref _: String, cardVersion _: String, for _: PairingTarget) async throws
+        -> BrowserTurn.Handoff
+    {
+        BrowserTurn.Handoff(url: "https://shop.example/checkout", host: "shop.example", cookies: [])
+    }
     func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) -> SiteSignIn.MatchesAnswer {
         SiteSignIn.MatchesAnswer(matches: [])
     }

@@ -154,6 +154,10 @@ enum AID {
     static let browserTurnList = "browserTurn.list"
     static let browserTurnDialog = "browserTurn.dialog"
     static let browserTurnFailure = "browserTurn.failure"
+    static let checkoutWebView = "checkout.webView"
+    static let checkoutOpenInSafari = "checkout.openInSafari"
+    static let checkoutOpenOnComputer = "checkout.openOnComputer"
+    static let checkoutClosePopup = "checkout.closePopup"
     static func browserTurnOpen(_ ref: String) -> String { "ask.browserTurn.open.\(ref)" }
     static func browserTurnOnComputer(_ ref: String) -> String { "ask.browserTurn.onComputer.\(ref)" }
 

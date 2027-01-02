@@ -157,6 +157,40 @@ extension MCPClient {
             })
     }
 
+    /// Exports the card's current public checkout URL and sanitized guest cookies (`POST /browser-turn/handoff`, phone
+    /// over Mac link only).
+    func handoffBrowserTurn(ref: String, cardVersion: String, for target: PairingTarget) async throws
+        -> BrowserTurn.Handoff
+    {
+        struct Request: Encodable {
+            let ref: String
+            let cardVersion: String
+        }
+        let pairing = try await session.pairing(for: target)
+        guard pairing.macLink != nil else { throw MCPError.failed(Self.handoffLinkOnly) }
+        let body = try JSONEncoder().encode(Request(ref: ref, cardVersion: cardVersion))
+        return try await files(
+            method: "POST", path: "browser-turn/handoff", type: "application/json",
+            timeout: Self.readTimeoutSeconds, of: pairing,
+            words: { (_: BrowserTurn.Handoff) in "" },
+            exchange: { request in
+                var request = request
+                request.httpBody = body
+                let (data, answer) = try await Self.whole(request, idle: Self.stillIdle)
+                switch answer.statusCode {
+                case 200:
+                    return (try JSONDecoder().decode(BrowserTurn.Handoff.self, from: data), answer)
+                case 403: throw MCPError.failed(Self.handoffLinkOnly)
+                case 404: throw MCPError.needsUpdate("Update Life on your computer to open checkout here.")
+                case 409:
+                    let words = String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    throw MCPError.refused(
+                        (words?.isEmpty == false ? words : nil) ?? "Couldn’t hand off checkout from your computer.")
+                default: throw MCPError.failed("Couldn’t hand off checkout from your computer.")
+                }
+            })
+    }
+
     private static func clipboardError(_ code: String) -> String {
         viewError(code, else: "Couldn’t reach your computer’s clipboard.")
     }
@@ -222,5 +256,6 @@ extension MCPClient {
     }
 
     private static let cardLinkOnly = "Your computer fills your card only from an iPhone paired by its QR code."
+    private static let handoffLinkOnly = "Your computer hands off checkout only to an iPhone paired by its QR code."
     private static let linkOnly = "Your computer shows its screen only to an iPhone paired by its QR code."
 }

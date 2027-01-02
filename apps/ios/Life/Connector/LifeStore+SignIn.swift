@@ -87,6 +87,13 @@ extension LifeStore {
         }
     }
 
+    /// Exports the card's current public checkout URL and sanitized guest cookies (`POST /browser-turn/handoff`), over
+    /// the Mac link alone.
+    func handoffBrowserTurn(of card: RequestForOwner, for life: PairedLife) async throws -> BrowserTurn.Handoff {
+        guard life.generation == parties.generation.current else { throw MCPError.notPaired }
+        return try await api.handoffBrowserTurn(ref: card.ref, cardVersion: card.cardVersion, for: life.target)
+    }
+
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`), bound to `life`. Never cached on disk.
     func signInMatches(_ request: SiteSignIn.MatchesRequest, for life: PairedLife) async throws
         -> SiteSignIn.MatchesAnswer

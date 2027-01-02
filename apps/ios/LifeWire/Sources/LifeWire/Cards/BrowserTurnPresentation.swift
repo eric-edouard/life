@@ -7,10 +7,13 @@ public struct BrowserTurnPresentation: Sendable, Equatable {
     public let site: String
     /// The single plain non-decline answer on the card (e.g. `I paid`), if unambiguous.
     public let done: RequestForOwner.Option?
+    /// Whether the turn opens in Life's clean in-app checkout web view (Tier 2) before falling back to the computer.
+    public var startsInApp: Bool
 
-    public init(card: RequestForOwner, site: String) {
+    public init(card: RequestForOwner, site: String, startsInApp: Bool = false) {
         self.card = card
         self.site = site
+        self.startsInApp = startsInApp
         done = card.browserPageDone
     }
 
