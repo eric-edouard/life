@@ -1,6 +1,9 @@
 import { afterEach, beforeEach, expect, mock, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import type { AuthInfo } from "@modelcontextprotocol/server";
+import type { Context, Next } from "hono";
+import { Hono } from "hono";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
@@ -8,41 +11,48 @@ import { recordDoneSeenIfOpen } from "../../memory/needs-owner/answer-owner-requ
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import type { Admitted } from "../http/auth";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import { undoOf } from "../owner-requests/answer-undo";
-import {
-  closeBrowserSessions,
-  releaseCaptcha,
-} from "../platform/browser-sessions";
-import * as captcha from "../platform/captcha";
+import type { BrowserTurnAction } from "../platform/browser-view";
+import * as browserView from "../platform/browser-view";
 
-// A public page's CAPTCHA on a worker's card, with a made-up browser: what each side may do while the page is his, and
-// each way it ends. The real browser is driven by `bun run e2e:page-captcha`.
+// Unified owner browser-turn lifecycle tests: public page CAPTCHAs, registered turns (e.g. sign-in CAPTCHAs),
+// shared per-card locking, drag + press actions, route validation, and failure/withdrawal cleanup.
 
-/** What the page shows: a CAPTCHA until he presses it, none, or a browser that broke. */
 let shows: "broken" | "captcha" | "none" = "captcha";
-/** What happens while his look is on its way. */
 let during: () => Promise<void> = () => Promise.resolve();
-const PICTURE = { generation: "now", height: 78, picture: "aGk=", width: 304 };
+let lastAction: BrowserTurnAction | undefined;
+const VIEW = { generation: "now", height: 78, picture: "aGk=", width: 304 };
 const nothing = (): Promise<void> => Promise.resolve();
-void mock.module("../platform/captcha", () => ({
-  ...captcha,
+void mock.module("../platform/browser-view", () => ({
+  ...browserView,
   isCaptchaFocused: () => Promise.resolve(shows === "captcha"),
-  lookAtCaptcha: async (_page: unknown, press?: { generation: string }) => {
+  lookAtCaptchaView: async (_page: unknown, action?: BrowserTurnAction) => {
+    lastAction = action;
     await during();
     if (shows === "broken") {
       throw new Error("Chrome closed");
     }
-    if (press?.generation === "now") {
+    if (action?.generation === "now") {
       shows = "none";
     }
-    return shows === "captcha" ? PICTURE : undefined;
+    return shows === "captcha" ? VIEW : undefined;
   },
   shapeForCaptcha: nothing,
   unshapeForCaptcha: nothing,
 }));
-const { closeLeftCaptchaCards, solvePageCaptcha, runPublicBrowserUse } =
-  await import("./page-captcha");
+const { closeBrowserSessions, releaseOwnerBrowser } =
+  await import("../platform/browser-sessions");
+const {
+  closeLeftBrowserTurns,
+  handleBrowserTurn,
+  registerBrowserTurn,
+  runPublicBrowserUse,
+  unregisterBrowserTurn,
+  withCardTurnLock,
+} = await import("./owner-browser-turns");
+const { browserTurnRoutes } = await import("../http/browser-turn-routes");
 
 const TREE = "[1-1] RootWebArea\n  [1-2] button: Search\n  [1-3] div: Check";
 const page = {
@@ -125,16 +135,31 @@ const asked = async (
   );
   return id;
 };
-const lookAt = async (ref: string, press?: { generation: string }) =>
-  await solvePageCaptcha({
+const lookAt = async (ref: string, action?: BrowserTurnAction) =>
+  await handleBrowserTurn({
+    action,
     cardVersion: (await readOpenRequestForOwner(ref)).cardVersion,
-    press: press && { ...press, x: 10, y: 10 },
     ref,
   });
+
+const routeApp = (extra: Record<string, unknown>): Hono<Admitted> =>
+  new Hono<Admitted>()
+    .use(async (c: Context<Admitted>, next: Next) => {
+      const auth: AuthInfo = {
+        clientId: "app",
+        extra,
+        scopes: [],
+        token: "made-up",
+      };
+      c.set("auth", auth);
+      return await next();
+    })
+    .route("/", browserTurnRoutes());
 
 beforeEach(() => {
   shows = "captcha";
   during = nothing;
+  lastAction = undefined;
   rmSync(OWNER_REQUESTS, { force: true });
 });
 afterEach(async () => {
@@ -163,7 +188,7 @@ test("a page with no CAPTCHA is not held for him", async () => {
   expect(await wordsOf({ id, kind: "look" })).toContain("Search");
 });
 
-test("held, the browser takes no agent's use; solved, its card is done with no answer of his and the browser is the agent's again", async () => {
+test("held, the browser takes no agent's use; press or drag solves it, records doneSeen, and returns browser to agent", async () => {
   const id = await started();
   expect(await wordsOf({ id, kind: "captcha" })).toContain(
     JSON.stringify({ browser: id, kind: "captcha", site: "example.com" })
@@ -178,20 +203,31 @@ test("held, the browser takes no agent's use; solved, its card is done with no a
     await expect(wordsOf(use)).rejects.toThrow("owner has this browser");
   }
   expect(await lookAt(ref)).toMatchObject({
-    captcha: PICTURE,
-    outcome: "captchaNeeded",
+    outcome: "waiting",
+    view: VIEW,
   });
-  expect(await lookAt(ref, { generation: "older" })).toMatchObject({
-    outcome: "captchaNeeded",
+  expect(
+    await lookAt(ref, { generation: "older", kind: "press", x: 10, y: 10 })
+  ).toMatchObject({
+    outcome: "waiting",
   });
   const { cardVersion } = await readOpenRequestForOwner(ref);
-  expect(await lookAt(ref, { generation: "now" })).toMatchObject({
+  const drag: BrowserTurnAction = {
+    fromX: 12,
+    fromY: 20,
+    generation: "now",
+    kind: "drag",
+    toX: 220,
+    toY: 20,
+  };
+  expect(await lookAt(ref, drag)).toMatchObject({
     outcome: "solved",
   });
+  expect(lastAction).toEqual(drag);
   const card = readSubmittedRequestById(ref);
   expect([card?.doneSeen?.state, card?.answer]).toEqual(["seen", undefined]);
-  // The same call again, its first answer lost on the way.
-  expect(await solvePageCaptcha({ cardVersion, ref })).toMatchObject({
+  // Retry after a dropped reply returns solved without touching the browser.
+  expect(await handleBrowserTurn({ cardVersion, ref })).toMatchObject({
     outcome: "solved",
   });
   expect(await wordsOf({ id, kind: "look" })).toContain("Search");
@@ -211,7 +247,7 @@ test("a browser that breaks or closes withdraws the card with why, never marks i
   await expect(lookAt(first)).rejects.toThrow("timed out");
   const closed = "web_0123456789abcdef";
   const left = await asked(closed);
-  await closeLeftCaptchaCards();
+  await closeLeftBrowserTurns();
   for (const ref of [first, left]) {
     const card = readSubmittedRequestById(ref);
     expect([card?.withdrawn?.why, card?.doneSeen]).toEqual([
@@ -227,9 +263,10 @@ test("a look still on its way when another device solved it says solved, and lea
   const ref = await asked(id);
   during = async () => {
     during = nothing;
-    expect(await lookAt(ref)).toMatchObject({ why: "" });
+    // Concurrent poll while the shared lock is held returns waiting cleanly.
+    expect(await lookAt(ref)).toEqual({ outcome: "waiting", why: "" });
     await recordDoneSeenIfOpen(ref, { state: "seen" }, new Date());
-    await releaseCaptcha(id);
+    await releaseOwnerBrowser(id);
     shows = "broken";
   };
   expect(await lookAt(ref)).toMatchObject({ outcome: "solved" });
@@ -276,7 +313,115 @@ test("only a worker asks one, 30 minutes at most, and its taps go to the site it
   ).rejects.toThrow("only one");
   const ref = await asked(id, { site: "bank.example" });
   await expect(lookAt(ref)).rejects.toThrow("another site");
-  await expect(solvePageCaptcha({ cardVersion: "older", ref })).rejects.toThrow(
-    "the card changed"
+  await expect(
+    handleBrowserTurn({ cardVersion: "older", ref })
+  ).rejects.toThrow("the card changed");
+});
+
+test("registered turns share the per-card lock and enforce readiness checks (e.g. 1Password disconnect)", async () => {
+  const { id } = await submitOwnerRequest(
+    "planner",
+    {
+      ask: "Sign in",
+      context: "Needs sign-in",
+      deadline: new Date(Date.now() + 20 * MIN).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "ok", label: "Continue" },
+        { id: "no", label: "Cancel" },
+      ],
+      question: "Continue?",
+      title: "Sign in",
+    },
+    undefined,
+    undefined,
+    { assignment: "asg_made_up" }
   );
+  const { cardVersion } = await readOpenRequestForOwner(id);
+  let disconnected = false;
+  let closedCount = 0;
+  registerBrowserTurn(id, {
+    cardVersion,
+    checkReady: () =>
+      disconnected ? "1Password was disconnected." : undefined,
+    onCardClosed: () => {
+      closedCount += 1;
+      return Promise.resolve();
+    },
+    run: () => Promise.resolve({ outcome: "waiting", view: VIEW, why: "" }),
+  });
+
+  // Holding the shared lock causes concurrent polls to return waiting instead of racing.
+  await withCardTurnLock(id, "busy", async () => {
+    expect(await handleBrowserTurn({ cardVersion, ref: id })).toEqual({
+      outcome: "waiting",
+      why: "",
+    });
+  });
+
+  // Readiness failure closes the turn and refuses.
+  disconnected = true;
+  await expect(handleBrowserTurn({ cardVersion, ref: id })).rejects.toThrow(
+    "1Password was disconnected."
+  );
+  expect(closedCount).toBe(1);
+  unregisterBrowserTurn(id);
+});
+
+test("POST /browser-turn refuses non-owner apps, invalid/disallowed actions, and oversized bodies", async () => {
+  const phone = routeApp({ phone: true });
+  const macApp = routeApp({ macApp: true });
+  const agent = routeApp({ agent: "planner" });
+  const satellite = routeApp({ satellite: true });
+
+  const post = (app: Hono<Admitted>, body: string) =>
+    app.request("/browser-turn", { body, method: "POST" });
+
+  expect(
+    (await post(agent, JSON.stringify({ cardVersion: "v1", ref: "dec_1" })))
+      .status
+  ).toBe(403);
+  expect(
+    (await post(satellite, JSON.stringify({ cardVersion: "v1", ref: "dec_1" })))
+      .status
+  ).toBe(403);
+  // Mac app is admitted (returns 409 for closed turn, not 403).
+  expect(
+    (await post(macApp, JSON.stringify({ cardVersion: "v1", ref: "dec_1" })))
+      .status
+  ).toBe(409);
+
+  // Rejects disallowed actions (text, key, scroll, select, back, closeTab) and malformed payloads.
+  for (const bad of [
+    {
+      action: { generation: "g", kind: "text", text: "hi" },
+      cardVersion: "v1",
+      ref: "dec_1",
+    },
+    {
+      action: { generation: "g", key: "Enter", kind: "key" },
+      cardVersion: "v1",
+      ref: "dec_1",
+    },
+    {
+      action: { dx: 0, dy: 100, generation: "g", kind: "scroll", x: 10, y: 10 },
+      cardVersion: "v1",
+      ref: "dec_1",
+    },
+    {
+      action: { generation: "g", kind: "back" },
+      cardVersion: "v1",
+      ref: "dec_1",
+    },
+    {
+      action: { generation: "g", kind: "press", x: "10", y: 10 },
+      cardVersion: "v1",
+      ref: "dec_1",
+    },
+    { cardVersion: "v1", extra: true, ref: "dec_1" },
+  ]) {
+    expect((await post(phone, JSON.stringify(bad))).status).toBe(400);
+  }
+  // Rejects oversized (> 8 KiB) bodies.
+  expect((await post(phone, "x".repeat(9000))).status).toBe(413);
 });

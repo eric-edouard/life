@@ -131,53 +131,62 @@ internal struct SignInChoicesTests {
         #expect(submitCount == 1)
     }
 
-    @Test("A CAPTCHA takes every press in order, and goes on, ends or starts over cleanly")
-    internal func aCaptchaIsPressedInOrder() throws {
-        let look: (String, String) throws -> SiteSignIn.Answer = { outcome, generation in
-            let captcha = #""captcha":{"generation":"\#(generation)","width":300,"height":400,"picture":"AAEC"}"#
+    @Test("A browser turn queues presses and drags in order, drops stale actions, and settles cleanly")
+    internal func browserTurnQueuesPressesAndDragsInOrder() throws {
+        let look: (String, String) throws -> BrowserTurn.Answer = { outcome, generation in
+            let view = #""view":{"generation":"\#(generation)","width":300,"height":400,"picture":"AAEC"}"#
             return try JSONDecoder().decode(
-                SiteSignIn.Answer.self, from: Data(#"{"outcome":"\#(outcome)","why":"?",\#(captcha)}"#.utf8))
+                BrowserTurn.Answer.self, from: Data(#"{"outcome":"\#(outcome)","why":"?",\#(view)}"#.utf8))
         }
-        var flow = SiteSignIn.Flow()
-        flow.finish(answer: .init(outcome: .captchaNeeded, why: "the site shows a CAPTCHA"), from: .login)
-        #expect(flow.step == .captcha)
-        #expect(flow.said == nil)
+        var flow = BrowserTurn.Flow()
         flow.press(x: 1, y: 1)
-        #expect(flow.presses.isEmpty, "no picture, no press")
+        flow.drag(fromX: 1, fromY: 1, toX: 20, toY: 1)
+        #expect(flow.actions.isEmpty, "no picture, no action")
 
-        flow.finishLook(answer: try look("captchaNeeded", "a"), after: nil)
-        #expect(flow.captcha?.picture == Data([0, 1, 2]))
+        flow.finishLook(answer: try look("waiting", "a"), after: nil)
+        #expect(flow.view?.picture == Data([0, 1, 2]))
         flow.press(x: 10, y: 20)
-        flow.press(x: 30, y: 40)
-        flow.finishLook(answer: try look("captchaNeeded", "a"), after: flow.presses[0])
-        #expect(flow.presses == [.init(generation: "a", x: 30, y: 40)])
+        flow.drag(fromX: 10, fromY: 30, toX: 120, toY: 30)
+        flow.finishLook(answer: try look("waiting", "a"), after: flow.actions[0])
+        #expect(flow.actions == [.drag(generation: "a", fromX: 10, fromY: 30, toX: 120, toY: 30)])
 
-        // Out of reach, his Mac still holds it: the picture stays, the press is never sent twice.
-        flow.failLook(.unreachable, after: flow.presses[0])
-        #expect(flow.step == .captcha)
-        #expect(flow.captcha != nil)
-        #expect(flow.presses.isEmpty)
+        // Out of reach, his Mac still holds it: the picture stays, the sent action is never sent twice.
+        flow.failLook(.unreachable, after: flow.actions[0])
+        #expect(flow.isActive)
+        #expect(flow.view != nil)
+        #expect(flow.actions.isEmpty)
 
-        // A press on a picture since replaced is dropped with it.
+        // An action on a picture since replaced is dropped with it.
         flow.press(x: 5, y: 5)
-        flow.finishLook(answer: try look("captchaNeeded", "b"), after: nil)
-        #expect(flow.presses.isEmpty)
+        flow.finishLook(answer: try look("waiting", "b"), after: nil)
+        #expect(flow.actions.isEmpty)
 
         var gone = flow
         gone.failLook(.failed("this CAPTCHA is closed: start the sign-in again."), after: nil)
-        #expect(gone.step == .login)
-        #expect(gone.captcha == nil)
-        var over = flow
-        over.startOver()
-        over.finishLook(answer: try look("captchaNeeded", "b"), after: nil)
-        #expect(over.step == .login, "a look that comes back late brings nothing back")
+        #expect(!gone.isActive)
+        #expect(gone.view == nil)
+
+        var stopped = flow
+        stopped.stop()
+        stopped.finishLook(answer: try look("waiting", "b"), after: nil)
+        #expect(!stopped.isActive, "a look that comes back late brings nothing back")
+
         flow.finishLook(answer: .init(outcome: .codeNeeded, why: "a code"), after: nil)
-        #expect(flow.step == .code)
-        #expect(flow.said == nil)
-        #expect(flow.captcha == nil)
-        var page = SiteSignIn.Flow(step: .captcha)
+        #expect(!flow.isActive)
+        #expect(flow.endedOutcome == .codeNeeded)
+        #expect(flow.view == nil)
+
+        var signIn = SiteSignIn.Flow()
+        signIn.finish(answer: .init(outcome: .captchaNeeded, why: "the site shows a CAPTCHA"), from: .login)
+        #expect(signIn.step == .captcha)
+        signIn.finishBrowserTurn(outcome: .codeNeeded, why: "a code")
+        #expect(signIn.step == .code)
+        #expect(signIn.said == nil)
+
+        var page = BrowserTurn.Flow()
         page.finishLook(answer: try look("solved", "a"), after: nil)
         #expect(page.isDone)
-        #expect(page.captcha == nil)
+        #expect(!page.isActive)
+        #expect(page.view == nil)
     }
 }

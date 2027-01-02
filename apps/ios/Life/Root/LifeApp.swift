@@ -403,7 +403,6 @@ final class AppDelegate: NSObject, UIApplicationDelegate {
     /// One "Hey Life" ask from its wake to his words going out: the rules are Kit's `HeyLifeRun`, the wiring is here.
     lazy var heyLifeRun = makeHeyLifeRun()
 
-
     /// The server's silent push (`"voice": "processing"`): words or a summary landed, or blocks are wanted; or Life's
     /// cards that closed, whose notifications go; or a new card's alert, which wakes the app too. A push carries its kind and ids, never words: an alert's fixed
     /// words per kind go through the notification center instead.

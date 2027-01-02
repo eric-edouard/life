@@ -352,8 +352,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func enterSignInCode(_: SiteSignIn.Code, for _: PairingTarget) async throws -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
-    func solveSignInCaptcha(_: SiteSignIn.CaptchaLook, for _: PairingTarget) async throws -> SiteSignIn.Answer {
-        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    func browserTurn(_: BrowserTurn.LookRequest, for _: PairingTarget) async throws -> BrowserTurn.Answer {
+        BrowserTurn.Answer(outcome: .signedIn, why: "signed in")
     }
     func signInMatches(_: SiteSignIn.MatchesRequest, for _: PairingTarget) -> SiteSignIn.MatchesAnswer {
         SiteSignIn.MatchesAnswer(matches: [])

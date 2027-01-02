@@ -10,20 +10,18 @@ import {
 } from "../site-sign-in/kept-sign-ins";
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
-import { solvePageCaptcha } from "../site-sign-in/page-captcha";
 import {
   enterCodeByHisWord,
   listSignInMatchesByHisWord,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
-  solveCaptchaByHisWord,
 } from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
 import { appKindOfAuth } from "./auth";
 
 // His card's sign-in routes (his rulings D1 of 17 Dec 2026 and Vault 3a of 18 Dec 2026): `POST /sign-in`,
-// `POST /sign-in/code`, `POST /sign-in/captcha`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone or Mac app only. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
-// never part of an error.
+// `POST /sign-in/code`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone or Mac app only. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
+// never part of an error. CAPTCHAs use the unified `POST /browser-turn` route (`browser-turn-routes.ts`).
 
 const BODY_BYTES = 8192;
 const BAD_REQUEST = 400;
@@ -44,20 +42,6 @@ const SignInBody = z
 const CodeBody = z
   .object({
     code: z.string().min(1).max(MAX_FIELD),
-    ref: z.string().min(1).max(MAX_FIELD),
-  })
-  .strict();
-const CaptchaBody = z
-  .object({
-    cardVersion: z.string().min(1).max(MAX_FIELD),
-    press: z
-      .object({
-        generation: z.string().min(1).max(MAX_FIELD),
-        x: z.number(),
-        y: z.number(),
-      })
-      .strict()
-      .optional(),
     ref: z.string().min(1).max(MAX_FIELD),
   })
   .strict();
@@ -117,7 +101,7 @@ const signInBodyLimit = () =>
     onError: (): Response => text("too large", TOO_LARGE),
   });
 
-/** `POST /sign-in`, `/sign-in/code`, `/sign-in/captcha`, `/sign-in/matches` and `/sign-in/1password`, his phone or Mac app only. */
+/** `POST /sign-in`, `/sign-in/code`, `/sign-in/matches` and `/sign-in/1password`, his phone or Mac app only. */
 const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
   const limit = signInBodyLimit();
   return new Hono<Admitted>()
@@ -151,24 +135,6 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         });
       } catch (error: unknown) {
         return signInRefusalOf(error, body.data.code);
-      }
-    })
-    .post("/sign-in/captcha", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
-      const body = CaptchaBody.safeParse(await signInJsonOf(c));
-      if (!body.success) {
-        return text("not a look at a CAPTCHA", BAD_REQUEST);
-      }
-      try {
-        return Response.json(
-          (await solvePageCaptcha(body.data)) ??
-            (await solveCaptchaByHisWord(body.data)),
-          { headers: HEADERS }
-        );
-      } catch (error: unknown) {
-        return signInRefusalOf(error);
       }
     })
     .post("/sign-in/matches", limit, async (c: Context<Admitted>) => {

@@ -13,7 +13,7 @@ import {
 // non-space-delimited scripts) used by derived search indexes (`chat-search-index.ts`, `screen-words-store.ts`).
 
 /** Thai Unicode block for routing Thai text to a trigram FTS5 table. */
-export const THAI_SCRIPT = /[\u0E00-\u0E7F]/;
+export const THAI = /[฀-๿]/;
 
 /** Non-space-delimited scripts (Thai, Japanese Kana, CJK Ideographs, Hangul) routed to trigram + short-gram indexes. */
 export const CJK_OR_THAI =

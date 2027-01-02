@@ -474,10 +474,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(code, path: "sign-in/code", for: target)
     }
 
-    public func solveSignInCaptcha(_ look: SiteSignIn.CaptchaLook, for target: PairingTarget) async throws
-        -> SiteSignIn.Answer
+    public func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws
+        -> BrowserTurn.Answer
     {
-        try await client.signIn(look, path: "sign-in/captcha", for: target)
+        try await client.browserTurn(look, for: target)
     }
 
     public func signInMatches(_ request: SiteSignIn.MatchesRequest, for target: PairingTarget) async throws

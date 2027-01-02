@@ -15,7 +15,7 @@ import {
   openVersionedFtsDb,
   optimizeDualFts,
   shiftDualFtsRowid,
-  THAI_SCRIPT,
+  THAI,
 } from "./fts-dual-table";
 
 const tempDbPath = () =>
@@ -147,6 +147,6 @@ test("cjkGramsOf extracts unique 1-char and 2-char CJK/Thai grams and skips Lati
     "ทย",
     "ย",
   ]);
-  expect(THAI_SCRIPT.test("สวัสดี")).toBe(true);
-  expect(THAI_SCRIPT.test("東京")).toBe(false);
+  expect(THAI.test("สวัสดี")).toBe(true);
+  expect(THAI.test("東京")).toBe(false);
 });

@@ -90,13 +90,14 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.browserturn.BrowserTurnSnapshot
+import com.ericedouard.life.browserturn.PageBrowserTurn
+import com.ericedouard.life.browserturn.browserTurnCaption
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
-import com.ericedouard.life.signin.PageCaptcha
 import com.ericedouard.life.signin.SignInPart
 import com.ericedouard.life.signin.SiteSignIns
-import com.ericedouard.life.signin.captchaCaption
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.ChoiceCheckbox
 import com.ericedouard.life.ui.ConfirmPill
@@ -657,7 +658,31 @@ fun RequestCard(
             SignInPart(card, option, need, flows[ask.ref], signIns, isOutOfReach, isPick = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null, refresh)
         }
         val captchaSite = card.captchaSite?.takeIf { ask.isAnswerable }
-        captchaSite?.let { PageCaptcha(card, it, flows[ask.ref], signIns, refresh) }
+        captchaSite?.let { site ->
+            val held = flows[ask.ref]
+            PageBrowserTurn(
+                ref = card.ref,
+                cardVersion = card.cardVersion,
+                site = site,
+                snapshot = held?.let {
+                    BrowserTurnSnapshot(
+                        view = it.view,
+                        actions = it.actions,
+                        isChecking = it.isChecking,
+                        isDone = it.isDone,
+                        isActive = it.step == SiteSignIns.Step.Captcha,
+                        said = it.said,
+                        cardVersion = it.cardVersion,
+                    )
+                },
+                onOpen = { signIns.open(card, SiteSignIns.Step.Captcha) },
+                onLeave = { signIns.left(card.ref) },
+                onFollow = { signIns.followBrowserTurn(card.ref) },
+                onPress = { x, y -> signIns.pressBrowserTurn(card.ref, x, y) },
+                onDrag = { fx, fy, tx, ty -> signIns.dragBrowserTurn(card.ref, fx, fy, tx, ty) },
+                refresh = refresh,
+            )
+        }
         if (admin != null && adminRuns != null) {
             AdminPart(
                 card = card,
@@ -719,7 +744,7 @@ fun RequestCard(
         }
         failureLine?.let { Line(it) }
         }
-        captchaSite?.let { BasicText(captchaCaption(it), style = small(brand.muted)) }
+        captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
         val isAnswering = isAnyBusy || isAnyConfirmed
         RequestCardFooterRow(
             ask = ask, card = card, draft = draft, answers = answers, state = state, given = given,

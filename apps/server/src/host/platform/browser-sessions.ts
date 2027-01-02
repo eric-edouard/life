@@ -12,14 +12,18 @@ import { isScreenOnPhone } from "../../core/settings";
 import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
-import type { CaptchaPage, CaptchaPicture, CaptchaPress } from "./captcha";
+import type {
+  BrowserTurnAction,
+  BrowserView,
+  BrowserViewPage,
+} from "./browser-view";
 import {
   isCaptchaFocused,
   isCaptchaUrl,
-  lookAtCaptcha,
+  lookAtCaptchaView,
   shapeForCaptcha,
   unshapeForCaptcha,
-} from "./captcha";
+} from "./browser-view";
 import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
 import { hostPlatform } from "./host-platform";
@@ -59,8 +63,8 @@ type KeptBrowser = Pick<
 
 type Launch = (options: { hasWindow: boolean }) => Promise<KeptBrowser>;
 
-/** A page held for him to solve its CAPTCHA. */
-interface CaptchaHold extends CaptchaPage {
+/** A page held for the owner to act on (e.g. a CAPTCHA). */
+interface BrowserOwnerHold extends BrowserViewPage {
   isLooking: boolean;
   /** When the hold began. */
   since: number;
@@ -76,12 +80,12 @@ interface PageTree {
 
 interface OpenBrowser {
   browser: KeptBrowser;
-  captcha?: CaptchaHold | undefined;
   idle: ReturnType<typeof setTimeout>;
   isBusy: boolean;
   /** Handed to the owner: never an agent's again. */
   isHis: boolean;
   isShopping: boolean;
+  ownerHold?: BrowserOwnerHold | undefined;
   /** What the agent last saw. */
   shown?: PageTree;
 }
@@ -497,14 +501,14 @@ const withinLimit = async <T>(
   }
 };
 
-/** Ends session `id`'s hold: the page has its own shape back and the browser is its agent's again. */
-export const releaseCaptcha = async (id: string): Promise<void> => {
+/** Ends session `id`'s owner hold: the page has its own shape back and the browser is its agent's again. */
+export const releaseOwnerBrowser = async (id: string): Promise<void> => {
   const session = open.get(id);
-  const hold = session?.captcha;
+  const hold = session?.ownerHold;
   if (session === undefined || hold === undefined) {
     return;
   }
-  session.captcha = undefined;
+  session.ownerHold = undefined;
   clearTimeout(session.idle);
   session.idle = idleTimerOf(id);
   await unshapeForCaptcha(hold);
@@ -512,9 +516,9 @@ export const releaseCaptcha = async (id: string): Promise<void> => {
 };
 
 /** Gives the browser back once he had his time. */
-const captchaTimerOf = (id: string): ReturnType<typeof setTimeout> => {
+const ownerHoldTimerOf = (id: string): ReturnType<typeof setTimeout> => {
   const timer = setTimeout(() => {
-    releaseCaptcha(id).catch((error: unknown) => {
+    releaseOwnerBrowser(id).catch((error: unknown) => {
       log("run.error", { ...errorOf(error), step: "browser-sessions.captcha" });
     });
   }, CAPTCHA_MS);
@@ -536,27 +540,27 @@ const holdForCaptcha = async (
       targetId: page.pageId,
     })
   );
-  session.captcha = {
+  session.ownerHold = {
     isLooking: false,
     send,
     session: sessionId,
     since: clock().getTime(),
     site: host,
   };
-  let picture: CaptchaPicture | undefined;
+  let view: BrowserView | undefined;
   try {
-    await shapeForCaptcha(session.captcha);
-    picture = await lookAtCaptcha(
-      session.captcha,
+    await shapeForCaptcha(session.ownerHold);
+    view = await lookAtCaptchaView(
+      session.ownerHold,
       undefined,
       () => !open.has(id)
     );
   } catch (error) {
-    await releaseCaptcha(id);
+    await releaseOwnerBrowser(id);
     throw error;
   }
-  if (picture === undefined) {
-    await releaseCaptcha(id);
+  if (view === undefined) {
+    await releaseOwnerBrowser(id);
     throw notDone(
       "Life finds no CAPTCHA it can show the owner on this page: look again, or ask the owner to open the site on their own device."
     );
@@ -570,22 +574,22 @@ const holdForCaptcha = async (
   };
 };
 
-/** Session `id`'s hold for a CAPTCHA: when it began and the site it is on; undefined when it has none. */
-export const captchaHoldOf = (
+/** Session `id`'s owner hold: when it began and the site it is on; undefined when it has none. */
+export const ownerHoldOf = (
   id: string
-): { since: number; site: string } | undefined => open.get(id)?.captcha;
+): { since: number; site: string } | undefined => open.get(id)?.ownerHold;
 
 export const isBrowserOpen = (id: string): boolean => open.has(id);
 
 /**
- * His look at the CAPTCHA held in browser `id`, after his press: its picture, `busy` while another look runs, `solved`
- * once the page shows none; the hold stays until `releaseCaptcha`. A browser that fails him is closed.
+ * His look at the page held in browser `id`, after his action: its view, `busy` while another look runs, `solved`
+ * once the page shows no CAPTCHA; the hold stays until `releaseOwnerBrowser`. A browser that fails him is closed.
  */
-export const lookAtHeldCaptcha = async (
+export const lookAtOwnerBrowser = async (
   id: string,
-  press: CaptchaPress | undefined
-): Promise<CaptchaPicture | "busy" | "gone" | "solved"> => {
-  const hold = open.get(id)?.captcha;
+  action: BrowserTurnAction | undefined
+): Promise<BrowserView | "busy" | "gone" | "solved"> => {
+  const hold = open.get(id)?.ownerHold;
   if (hold === undefined) {
     return "gone";
   }
@@ -594,18 +598,18 @@ export const lookAtHeldCaptcha = async (
   }
   hold.isLooking = true;
   // Once the hold ended under this look, the browser is its agent's again: the look fails alone.
-  const isOver = (): boolean => open.get(id)?.captcha !== hold;
+  const isOver = (): boolean => open.get(id)?.ownerHold !== hold;
   const closeHeld = async (): Promise<void> => {
     if (!isOver()) {
       await closeSession(id);
     }
   };
   try {
-    const picture = await withinLimit(
-      lookAtCaptcha(hold, press, isOver),
+    const view = await withinLimit(
+      lookAtCaptchaView(hold, action, isOver),
       closeHeld
     );
-    return picture ?? "solved";
+    return view ?? "solved";
   } catch (error) {
     if (!isOver()) {
       log("run.error", { ...errorOf(error), step: "browser-sessions.captcha" });
@@ -706,7 +710,7 @@ export const runBrowserUse = async (
       "the owner has this browser: his answer on your card says how it ended."
     );
   }
-  if (session.captcha !== undefined) {
+  if (session.ownerHold !== undefined) {
     throw notDone(
       "the owner has this browser to solve its CAPTCHA: your card's answer wakes you. You can only close it."
     );
@@ -732,9 +736,9 @@ export const runBrowserUse = async (
     if (open.has(use.id)) {
       clearTimeout(session.idle);
       session.idle =
-        captchaHoldOf(use.id) === undefined
+        ownerHoldOf(use.id) === undefined
           ? idleTimerOf(use.id, use.kind === "hand" ? HIS_MS : IDLE_MS)
-          : captchaTimerOf(use.id);
+          : ownerHoldTimerOf(use.id);
     }
   }
 };

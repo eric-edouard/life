@@ -356,7 +356,7 @@ struct AskActionsSection: View {
             }
         }
         let captchaSite: String? = ask.isAnswerable ? requestForOwner.captchaSite : nil
-        if let captchaSite { PageCaptcha(requestForOwner: requestForOwner, site: captchaSite, life: life) }
+        if let captchaSite { PageBrowserTurn(requestForOwner: requestForOwner, site: captchaSite, life: life) }
         let hasGuess = look.guess != nil
         let recommendsSignIn: Bool = requestForOwner.options.contains { option in
             option.id == requestForOwner.recommended && option.signsIn == true
@@ -520,7 +520,7 @@ struct AskActionsSection: View {
             }
         )
         if let captchaSite {
-            Text(CaptchaStep.caption(captchaSite)).font(.line).foregroundStyle(Palette.muted)
+            Text(BrowserTurnStep.caption(captchaSite)).font(.line).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
         }
         if !PhoneServices.canUnlockComputer, ask.isAnswerable,

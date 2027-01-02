@@ -203,17 +203,22 @@ const expectSame = (what: string, seen: unknown, want: unknown): void => {
 
 /** Solves the CAPTCHA \`session\` waits on as his phone does: a picture, then a press in its middle; a stale press does nothing. */
 const solve = async (session: SiteSession): Promise<SiteSignInResult> => {
-  const { captcha } = await session.solveCaptcha();
-  if (captcha === undefined) {
+  const { view } = await session.handleCaptcha();
+  if (view === undefined) {
     throw new Error("no picture of the CAPTCHA");
   }
-  const jpeg = Buffer.from(captcha.picture, "base64");
+  const jpeg = Buffer.from(view.picture, "base64");
   expectSame("a JPEG", jpeg.subarray(0, 2).toString("hex"), "ffd8");
-  const at = { x: captcha.width / 2, y: captcha.height / 2 };
-  const stale = await session.solveCaptcha({ generation: "older", ...at });
-  const outside = await session.solveCaptcha({
-    generation: captcha.generation,
-    x: captcha.width + 1,
+  const at = { x: view.width / 2, y: view.height / 2 };
+  const stale = await session.handleCaptcha({
+    generation: "older",
+    kind: "press",
+    ...at,
+  });
+  const outside = await session.handleCaptcha({
+    generation: view.generation,
+    kind: "press",
+    x: view.width + 1,
     y: 1,
   });
   expectSame(
@@ -221,14 +226,15 @@ const solve = async (session: SiteSession): Promise<SiteSignInResult> => {
     [stale.outcome, outside.outcome],
     ["captchaNeeded", "captchaNeeded"]
   );
-  let result = await session.solveCaptcha({
-    generation: captcha.generation,
+  let result = await session.handleCaptcha({
+    generation: view.generation,
+    kind: "press",
     ...at,
   });
   // The company may answer after the press: his phone keeps asking.
   for (let i = 0; i < 10 && result.outcome === "captchaNeeded"; i += 1) {
     await Bun.sleep(300);
-    result = await session.solveCaptcha();
+    result = await session.handleCaptcha();
   }
   return result;
 };

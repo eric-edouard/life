@@ -58,8 +58,8 @@ import XCTest
         captcha.tap()
         appears(app.textFields["Verification code"], "the code step, after the CAPTCHA")
         goBack("the ask")
-        let presses = calls().filter { ($0["fields"] as? [String])?.contains("press") == true }
-        XCTAssertEqual(presses.map { $0["signIn"] as? String }, ["/sign-in/captcha"])
+        let presses = calls().filter { ($0["fields"] as? [String])?.contains("action") == true }
+        XCTAssertEqual(presses.map { $0["signIn"] as? String }, ["/browser-turn"])
         XCTAssertEqual(calls().filter { $0["signIn"] as? String == "/sign-in" }.count, 1, "the password goes once")
         XCTAssertTrue(answers().isEmpty, "no sign-in goes as an ordinary answer")
     }
@@ -83,8 +83,8 @@ import XCTest
         appears(text("CAPTCHA solved"), "the card, settled")
         vanishes(app.buttons["Skip this site"], "nothing left to skip")
         keep("solved")
-        let looks = calls().filter { $0["signIn"] as? String == "/sign-in/captcha" }
-        XCTAssertEqual(looks.filter { ($0["fields"] as? [String])?.contains("press") == true }.count, 1)
+        let looks = calls().filter { $0["signIn"] as? String == "/browser-turn" }
+        XCTAssertEqual(looks.filter { ($0["fields"] as? [String])?.contains("action") == true }.count, 1)
         XCTAssertTrue(answers().isEmpty, "a solved CAPTCHA is no answer of his")
     }
 

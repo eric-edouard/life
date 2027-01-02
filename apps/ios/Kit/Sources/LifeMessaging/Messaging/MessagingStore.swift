@@ -499,7 +499,8 @@ public final class MessagingStore {
         } else if poll == nil {
             poll = Task { [weak self] in await self?.pollWhileInFront() }
         }
-        if polls, visibility == .active { Task { await advancePages() } }  // back in Messaging: read on open where the newest is on screen
+        // Back in Messaging: read on open where the newest is on screen.
+        if polls, visibility == .active { Task { await advancePages() } }
         if !badges {
             badge?.cancel()
             badge = nil

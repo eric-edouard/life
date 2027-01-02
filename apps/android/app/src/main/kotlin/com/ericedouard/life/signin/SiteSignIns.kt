@@ -2,6 +2,10 @@ package com.ericedouard.life.signin
 
 import com.ericedouard.life.answers.Need
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.browserturn.BrowserTurnAction
+import com.ericedouard.life.browserturn.BrowserTurnAnswer
+import com.ericedouard.life.browserturn.BrowserTurnView
+import com.ericedouard.life.browserturn.browserTurn
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.signin.SiteSignInAnswer.Outcome
@@ -43,10 +47,10 @@ class SiteSignIns(
         val said: String? = null,
         /** Signed in, or a public page's CAPTCHA solved. */
         val isDone: Boolean = false,
-        /** The CAPTCHA's last picture; null until the first look comes back. */
-        val captcha: SiteCaptcha? = null,
-        /** His presses not answered yet, the first one on its way: squares tapped fast all count, in order. */
-        val presses: List<CaptchaPress> = emptyList(),
+        /** The browser turn's last picture; null until the first look comes back. */
+        val view: BrowserTurnView? = null,
+        /** His presses and drags not answered yet, the first one on its way, strictly in order. */
+        val actions: List<BrowserTurnAction> = emptyList(),
         /** A look his computer takes longer over: the site is checking what he did. */
         val isChecking: Boolean = false,
     )
@@ -86,42 +90,49 @@ class SiteSignIns(
         take(ref) { enterSignInCode(ref, code) }
     }
 
-    /** His press at `x`, `y` of the CAPTCHA's picture. */
-    fun pressCaptcha(ref: String, x: Double, y: Double) = change(ref) { flow ->
-        flow.captcha?.let { flow.copy(presses = flow.presses + CaptchaPress(it.generation, x, y)) } ?: flow
+    /** His press at `x`, `y` of the browser turn's picture. */
+    fun pressBrowserTurn(ref: String, x: Double, y: Double) = change(ref) { flow ->
+        flow.view?.let { flow.copy(actions = flow.actions + BrowserTurnAction.Press(it.generation, x, y)) } ?: flow
     }
 
-    /** The look at a CAPTCHA on its way: one at a time, finished though he leaves the card. */
+    /** His drag from `(fromX, fromY)` to `(toX, toY)` of the browser turn's picture. */
+    fun dragBrowserTurn(ref: String, fromX: Double, fromY: Double, toX: Double, toY: Double) = change(ref) { flow ->
+        flow.view?.let {
+            flow.copy(actions = flow.actions + BrowserTurnAction.Drag(it.generation, fromX, fromY, toX, toY))
+        } ?: flow
+    }
+
+    /** The look at a browser turn on its way: one at a time, finished though he leaves the card. */
     private var looking: Job? = null
 
-    /** Follows card `ref`'s CAPTCHA while it is on his screen, about once a second and at once after each press, until it goes on. */
-    suspend fun followCaptcha(ref: String) {
+    /** Follows card `ref`'s browser turn while it is on his screen, about once a second and at once after each action, until it goes on. */
+    suspend fun followBrowserTurn(ref: String) {
         looking?.join()
         while (true) {
             val flow = held.value[ref]?.takeIf { it.step == Step.Captcha } ?: return
-            scope.launch { look(ref, flow, flow.presses.firstOrNull()) }.also { looking = it }.join()
-            withTimeoutOrNull(LOOK_EVERY_MS) { held.first { flows -> flows[ref].let { it?.step != Step.Captcha || it.presses.isNotEmpty() } } }
+            scope.launch { look(ref, flow, flow.actions.firstOrNull()) }.also { looking = it }.join()
+            withTimeoutOrNull(LOOK_EVERY_MS) { held.first { flows -> flows[ref].let { it?.step != Step.Captcha || it.actions.isNotEmpty() } } }
         }
     }
 
-    private suspend fun look(ref: String, flow: Flow, press: CaptchaPress?) = coroutineScope {
+    private suspend fun look(ref: String, flow: Flow, action: BrowserTurnAction?) = coroutineScope {
         val slow = launch {
             delay(CHECKS_AFTER_MS)
             change(ref) { it.copy(isChecking = true) }
         }
         val next: (Flow) -> Flow = try {
-            val answer = life(flow.pairingId).solveSignInCaptcha(ref, flow.cardVersion, press);
-            { it.after(answer) }
+            val answer = life(flow.pairingId).browserTurn(ref, flow.cardVersion, action);
+            { it.afterTurn(answer) }
         } catch (e: LifeError) {
-            { if (e.endsCaptcha) it.onStep(Step.Login, e.reason.replaceFirstChar(Char::uppercase)) else it.copy(said = e.reason) }
+            { if (e.endsTurn) it.onStep(Step.Login, e.reason.replaceFirstChar(Char::uppercase)) else it.copy(said = e.reason) }
         }
         slow.cancelAndJoin()
         // He started over, or paired again: what comes back late is not for this form.
         if (held.value[ref]?.let { it.pairingId == flow.pairingId && it.step == Step.Captcha } != true) return@coroutineScope
         change(ref) { now ->
             val ended = next(now)
-            val left = if (press == null) ended.presses else ended.presses.drop(1)
-            ended.copy(presses = left.filter { it.generation == ended.captcha?.generation }, isChecking = false)
+            val left = if (action == null) ended.actions else ended.actions.drop(1)
+            ended.copy(actions = left.filter { it.generation == ended.view?.generation }, isChecking = false)
         }
         held.value[ref]?.let { settle(ref, it) }
     }
@@ -187,20 +198,30 @@ class SiteSignIns(
     private fun Flow.after(answer: SiteSignInAnswer): Flow {
         val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
         return when (answer.outcome) {
-            Outcome.SignedIn, Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
+            Outcome.SignedIn -> onStep(Step.Login, null).copy(isDone = true)
             // The first ask for a code is no failure: the step says it.
             Outcome.CodeNeeded -> onStep(Step.Code, why.takeIf { step == Step.Code })
-            Outcome.CaptchaNeeded -> copy(step = Step.Captcha, said = null, captcha = answer.captcha ?: captcha)
+            Outcome.CaptchaNeeded -> onStep(Step.Captcha, null)
             Outcome.Failed, Outcome.Unknown -> onStep(Step.Login, why)
         }
     }
 
-    /** On another step, with no CAPTCHA any more. */
-    private fun Flow.onStep(step: Step, said: String?) =
-        copy(step = step, said = said, captcha = null, presses = emptyList(), isChecking = false)
+    private fun Flow.afterTurn(answer: BrowserTurnAnswer): Flow {
+        val why = answer.why.replaceFirstChar(Char::uppercase).ifEmpty { "The site didn’t sign you in." }
+        return when (answer.outcome) {
+            BrowserTurnAnswer.Outcome.SignedIn, BrowserTurnAnswer.Outcome.Solved -> onStep(Step.Login, null).copy(isDone = true)
+            BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null)
+            BrowserTurnAnswer.Outcome.Waiting -> copy(step = Step.Captcha, said = null, view = answer.view ?: view)
+            BrowserTurnAnswer.Outcome.Failed, BrowserTurnAnswer.Outcome.Unknown -> onStep(Step.Login, why)
+        }
+    }
 
-    /** His computer no longer holds the CAPTCHA: a connection that dropped says nothing of it. */
-    private val LifeError.endsCaptcha
+    /** On another step, with no browser turn picture any more. */
+    private fun Flow.onStep(step: Step, said: String?) =
+        copy(step = step, said = said, view = null, actions = emptyList(), isChecking = false)
+
+    /** His computer no longer holds the turn: a connection that dropped says nothing of it. */
+    private val LifeError.endsTurn
         get() = !(this is LifeError.Unreachable || this is LifeError.StreamDropped || this is LifeError.TimedOut || this is LifeError.Failed && !hasGone)
 
     private fun Flow.after(error: LifeError): Flow = when {

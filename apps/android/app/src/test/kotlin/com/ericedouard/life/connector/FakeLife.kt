@@ -133,7 +133,7 @@ class FakeLife : AutoCloseable {
             pluginChat?.let { custom -> return@createContext custom(it) }
             it.answer(204)
         }
-        for (path in listOf("/sign-in", "/vault", "/admin", "/unlock")) server.createContext(path) {
+        for (path in listOf("/browser-turn", "/sign-in", "/vault", "/admin", "/unlock")) server.createContext(path) {
             if (it.requestHeaders.getFirst("authorization") != "Bearer $accessToken") return@createContext it.answer(401)
             val (code, text) = signIn(it.requestURI.path, it.requestBody.readBytes().decodeToString())
             it.answer(code, text)

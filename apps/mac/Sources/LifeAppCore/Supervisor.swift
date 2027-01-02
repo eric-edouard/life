@@ -37,7 +37,7 @@ public final class Supervisor {
         public var canDismiss = false
     }
 
-    private struct Command {
+    struct Command {
         var process: Process?
         var retry: Task<Void, Never>?
         var backoff = CommandBackoff()

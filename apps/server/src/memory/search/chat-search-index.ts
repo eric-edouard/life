@@ -18,13 +18,12 @@ import { readUserVersion } from "../store/projection";
 import type { DualFtsSpec } from "./fts-dual-table";
 import {
   deleteDualFtsRow,
-  dualFtsSchemaOf,
   ftsMatchQueryOf,
   insertDualFtsRow,
   openVersionedFtsDb,
   optimizeDualFts,
   shiftDualFtsRowid,
-  THAI_SCRIPT,
+  THAI,
 } from "./fts-dual-table";
 
 // The chat search index (glossary): every chat message's shown text, rebuildable (delete the file), never memory, kept
@@ -42,7 +41,7 @@ export const CHAT_SEARCH = join(LIFE_STATE_DIR, "chat-search.sqlite");
 const CHAT_FTS: DualFtsSpec = {
   columns: ["text"],
   primary: "hits",
-  routePattern: THAI_SCRIPT,
+  routePattern: THAI,
   trigram: "hits_thai",
 };
 
@@ -52,7 +51,8 @@ const SCHEMA = `create table if not exists messages (n integer primary key, sour
   id text not null, at text not null, unique (id, source));
 create index if not exists messages_by_at on messages (at, id);
 create index if not exists messages_by_chat on messages (source, chat);
-${dualFtsSchemaOf(CHAT_FTS)}
+create virtual table if not exists hits using fts5(text, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
+create virtual table if not exists hits_thai using fts5(text, tokenize = 'trigram');
 create table if not exists cursors (source text primary key, cursor text not null);
 create table if not exists in_place (source text not null, chat text not null, fingerprint text not null,
   primary key (source, chat));
@@ -472,7 +472,7 @@ export function searchChatIndex(
   if (!(tokens.length && names.length && existsSync(path))) {
     return { earlier: null, hits: [] };
   }
-  const table = THAI_SCRIPT.test(q) ? CHAT_FTS.trigram : CHAT_FTS.primary;
+  const table = THAI.test(q) ? CHAT_FTS.trigram : CHAT_FTS.primary;
   const isSubstring =
     table === CHAT_FTS.trigram && tokens.some((t) => [...t].length < 3);
   const where = [
