@@ -80,7 +80,7 @@ struct BackupSheet: View {
     @State private var selectedFolderPath: String?
     @State private var isKeepingHostKey = false
     @State private var hostKeyKept = false
-    @State private var pendingConfirm: (keyId: String, generation: Int?)?
+    @State private var pendingConfirm: (keyId: String, paired: PairedLife)?
     @State private var hostFailure: String?
     @State private var keyRowsRefresh = 0
 
@@ -91,15 +91,9 @@ struct BackupSheet: View {
     var body: some View {
         let state = ComputerBackup(
             settings.value, isKeyUnsaved: hostOffer?.isKeyUnsaved == true || pendingConfirm != nil)
-        let reachNotice: String? =
-            if !finishing.isShown, let why = reachability.whyOutOfReach {
-                settings.value != nil ? "Last known, from before the connection was lost. \(why)" : why
-            } else {
-                nil
-            }
         BackupContent(
-            phone: phone, isBackingUp: isBackingUp, failure: failure, keyRowsRefresh: keyRowsRefresh,
-            reachNotice: reachNotice,
+            isJoined: state == .on, phone: phone, isBackingUp: isBackingUp, failure: failure,
+            keyRowsRefresh: keyRowsRefresh,
             backUpPhone: sync.isPaired ? { backUp() } : nil,
             openFull: {
                 close()
@@ -109,10 +103,14 @@ struct BackupSheet: View {
             if finishing.isShown {
                 FinishAtComputer(step: .backup, opensAtOnce: finishing.asks) { finishedAtComputer() }
             } else {
-                BackupHead(state: state, reason: settings.value?.setupStep(at: "backup")?.reason) {
-                    computer(state)
-                    RemindAgain(ids: ["backup"], about: "When backup stops")
-                }
+                Text(state == .on ? state.means : settings.value?.setupStep(at: "backup")?.reason ?? state.means)
+                    .font(.titleLight).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                LastKnownLine()
+                computer(state)
+                // Its buttons wait for the computer: why, beside them.
+                if let why = reachability.whyOutOfReach { SettingsNoteLine(text: why) }
+                RemindAgain(ids: ["backup"], about: "When backup stops")
             }
         }
         .onChange(of: state, initial: true) { _, now in
@@ -132,7 +130,7 @@ struct BackupSheet: View {
         }
         .motion(Motion.standard, value: reachability.isOutOfReach)
         .sheetScroll { SheetHeader(close: close) }
-        // Fixed `.large` detent keeps BackupKeyRows and CTAs steady when out-of-reach notices or long text change height.
+        // A changing computer status must not move the top of the sheet or the saved keys.
         .fittedSheet(expands: true)
         .task(id: reachability.pairedLife) { await refreshBackup() }
         .onChange(of: reachability.isOutOfReach) { _, isAway in
@@ -207,7 +205,7 @@ struct BackupSheet: View {
                     "Your backup key is saved on this \(DestinationCopy.device), but your computer has not confirmed it yet."
             )
             SettingsFailure(text: hostFailure)
-            Button("Retry confirmation") { retryConfirmation(pending.keyId, generation: pending.generation) }
+            Button("Retry confirmation") { retryConfirmation(pending.keyId, paired: pending.paired) }
                 .buttonStyle(.pill(.filled, isBusy: isKeepingHostKey))
                 .disabled(isKeepingHostKey || reachability.isOutOfReach)
             Button("Confirm on my computer") { finishing = (true, true) }
@@ -254,70 +252,50 @@ struct BackupSheet: View {
     }
 
     private func keepOnPhone(in folder: HostBackup.Folder) {
+        guard !isKeepingHostKey, let paired = reachability.pairedLife else { return }
         (isKeepingHostKey, hostFailure) = (true, nil)
-        let generation = life.pairedLife?.generation
         Task {
+            guard reachability.pairedLife == paired else { return }
             let result = await life.keepHostBackup(in: folder)
-            await applyHostBackupResult(result, generation: generation)
+            await applyHostBackupResult(result, paired: paired)
         }
     }
 
-    private func retryConfirmation(_ keyId: String, generation: Int?) {
+    private func retryConfirmation(_ keyId: String, paired: PairedLife) {
+        guard !isKeepingHostKey, reachability.pairedLife == paired else { return }
         (isKeepingHostKey, hostFailure) = (true, nil)
         Task {
-            let result = await life.confirmSavedBackupKey(keyId: keyId, generation: generation)
-            await applyHostBackupResult(result, generation: generation)
+            guard reachability.pairedLife == paired else { return }
+            let result = await life.confirmSavedBackupKey(keyId: keyId, generation: paired.generation)
+            await applyHostBackupResult(result, paired: paired)
         }
     }
 
-    private func applyHostBackupResult(_ result: HostBackupCustodyResult, generation: Int?) async {
-        let isCurrentPairing = generation == life.pairedLife?.generation
+    private func applyHostBackupResult(_ result: HostBackupCustodyResult, paired: PairedLife) async {
+        // Any locally saved key belongs in BackupKeyRows even if the pairing changed mid-flight.
         switch result {
-        case .confirmed:
-            guard isCurrentPairing else {
-                isKeepingHostKey = false
-                keyRowsRefresh += 1
-                return
-            }
+        case .confirmed, .savedLocallyNeedsConfirmation: keyRowsRefresh += 1
+        case .failed: break
+        }
+        guard reachability.pairedLife == paired else { return }
+        if case .confirmed = result {
             await settingsActions.refreshSettings()
-            let refreshed = await life.readHostBackup()
-            guard generation == life.pairedLife?.generation else {
-                isKeepingHostKey = false
-                keyRowsRefresh += 1
-                return
-            }
-            hostOffer = refreshed
-            Motion.animate(Motion.standard) {
+            guard reachability.pairedLife == paired else { return }
+        }
+        let refreshed = await life.readHostBackup()
+        guard reachability.pairedLife == paired else { return }
+        Motion.animate(Motion.standard) {
+            switch result {
+            case .confirmed:
+                hostOffer = refreshed
                 (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (true, nil, nil, false)
-                keyRowsRefresh += 1
-            }
-        case .savedLocallyNeedsConfirmation(let keyId, let reason):
-            if isCurrentPairing {
-                let refreshed = await life.readHostBackup()
-                if generation == life.pairedLife?.generation { hostOffer = refreshed ?? hostOffer }
-            }
-            Motion.animate(Motion.standard) {
-                if generation == life.pairedLife?.generation {
-                    (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (
-                        false, (keyId, generation), reason, false
-                    )
-                } else {
-                    isKeepingHostKey = false
-                }
-                keyRowsRefresh += 1
-            }
-        case .failed(let reason):
-            guard isCurrentPairing else {
-                isKeepingHostKey = false
-                return
-            }
-            let refreshed = await life.readHostBackup()
-            guard generation == life.pairedLife?.generation else {
-                isKeepingHostKey = false
-                return
-            }
-            hostOffer = refreshed ?? hostOffer
-            Motion.animate(Motion.standard) {
+            case .savedLocallyNeedsConfirmation(let keyId, let reason):
+                hostOffer = refreshed ?? hostOffer
+                (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (
+                    false, (keyId, paired), reason, false
+                )
+            case .failed(let reason):
+                hostOffer = refreshed ?? hostOffer
                 (hostKeyKept, pendingConfirm, hostFailure, isKeepingHostKey) = (false, nil, reason, false)
             }
         }
@@ -342,35 +320,27 @@ struct BackupSheet: View {
     }
 }
 
-/// The computer's copy: whether the drive is joined to it, and what that means for his memory.
-private struct BackupHead<Computer: View>: View {
-    let state: ComputerBackup
-    /// What is wrong and what to do there, when Life knows.
-    var reason: String?
-    @ViewBuilder let computer: Computer
+/// The sheet's static illustration and title, kept above saved backup keys so their slot never moves.
+private struct BackupHead: View {
+    let isJoined: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            BrokenLinkPicture(isJoined: state == .on) {
-                LaptopPicture(screen: .memory).frame(width: Metrics.Settings.linkedLaptop)
-            } end: {
-                DrivePicture(isBackingUp: state == .on).frame(height: Metrics.Settings.linkedThing)
-            }
-            Text("Backup").font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
-            Text(state == .on ? state.means : reason ?? state.means).font(.titleLight).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-            computer
+        BrokenLinkPicture(isJoined: isJoined) {
+            LaptopPicture(screen: .memory).frame(width: Metrics.Settings.linkedLaptop)
+        } end: {
+            DrivePicture(isBackingUp: isJoined).frame(height: Metrics.Settings.linkedThing)
         }
+        Text("Backup").font(.settingsFigure).foregroundStyle(Palette.fg).accessibilityAddTraits(.isHeader)
     }
 }
 
-/// Saved backup keys first, then the computer's part, then the phone’s own copy on iPhone, then any reach notice.
+/// Static heading, saved backup keys in one stable slot, variable computer controls, then this phone's copy on iPhone.
 private struct BackupContent<Computer: View>: View {
+    let isJoined: Bool
     let phone: String
     var isBackingUp = false
     var failure: String?
     var keyRowsRefresh = 0
-    var reachNotice: String?
     /// Nil: this phone has nowhere to send its copy.
     var backUpPhone: (() -> Void)?
     let openFull: () -> Void
@@ -378,7 +348,8 @@ private struct BackupContent<Computer: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            // First: what the computer says under them comes, goes and changes height, and they must not move with it.
+            BackupHead(isJoined: isJoined)
+            // Above all variable computer copy and FinishAtComputer so saved keys never jump on load, drop, or return.
             BackupKeyRows(refresh: keyRowsRefresh)
             computer
             // Only the iPhone holds recordings.
@@ -394,9 +365,6 @@ private struct BackupContent<Computer: View>: View {
                 SettingsRowButton(
                     title: "Export and restore", detail: "A full copy of this phone’s recordings", open: openFull)
             }
-            if let reachNotice {
-                SettingsNoteLine(text: reachNotice)
-            }
         }
     }
 }
@@ -407,6 +375,7 @@ private struct BackupContent<Computer: View>: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xxl) {
                 ForEach(ComputerBackup.allCases, id: \.self) { state in
                     BackupContent(
+                        isJoined: state == .on,
                         phone: state == .unknown ? "Unknown" : "Copied 07:15. 12 recording files waiting",
                         failure: state == .broken ? "Connect to Wi-Fi or a charger, then try again." : nil,
                         backUpPhone: { /* made up */  }, openFull: { /* made up */  }
@@ -415,10 +384,10 @@ private struct BackupContent<Computer: View>: View {
                             FinishStageLook(
                                 stage: FinishStage(.backup, state: .open, hasAsked: true), act: { /* made up */  })
                         } else {
-                            BackupHead(state: state) {
-                                SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) {
-                                    _ in /* made up */
-                                }
+                            Text(state.means).font(.titleLight).foregroundStyle(Palette.muted)
+                                .fixedSize(horizontal: false, vertical: true)
+                            SettingsSwitchLine(title: "Computer", detail: state.words, isOn: state == .on) {
+                                _ in /* made up */
                             }
                         }
                     }
