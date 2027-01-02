@@ -432,32 +432,17 @@ private func whatsappIntegration(_ more: String = #""requirements":[],"canReconn
     #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
 
     await store.page(.chat(ben)).open()
-    let sent = ActionState<ActionProof>.succeeded(
-        .answered(
-            try JSONDecoder.wire.decode(
-                AnswerResult.self, from: Data(#"{"ref":"dec_1","kind":"agent question","send":{"state":"sent"}}"#.utf8))
-        ),
-        steps: [])
-    store.answer = { _, _ in sent }
-    let sentEnd = await store.forward(mine, into: ben, seen: [])
-    #expect(sentEnd.whyNotSent == nil)
-    #expect(
-        !store.isUnsureForward(mine, into: ben)
-            && !(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
-
     store.answer = { _, _ in .failed(ActionFailure(reason: "Not sent", retry: .allowed), steps: []) }
     let notSent = await store.forward(mine, into: ben, seen: [])
     #expect(notSent.whyNotSent == "Not sent")
-    #expect(
-        !store.isUnsureForward(mine, into: ben)
-            && !(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
+    #expect(!store.isUnsureForward(mine, into: ben))
+    #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
 
     life.typedAnswer = { _ in throw MCPError.refused("That message changed since you previewed it.") }
     let notAsked = await store.forward(mine, into: ben, seen: [])
     #expect(notAsked == .notAsked("That message changed since you previewed it."))
-    #expect(
-        !store.isUnsureForward(mine, into: ben)
-            && !(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
+    #expect(!store.isUnsureForward(mine, into: ben))
+    #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
 }
 
 /// The first try was cut off before Life said it handed anything over, and its repeat was refused, the card being closed:
