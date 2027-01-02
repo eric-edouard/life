@@ -1,3 +1,5 @@
+import Wire
+
 /// Whether Life reaches where it puts his to-dos or appointments, as the computer just checked it: on a read of that one
 /// setting alone.
 public struct DestinationAccess: Decodable, Hashable, Sendable {
