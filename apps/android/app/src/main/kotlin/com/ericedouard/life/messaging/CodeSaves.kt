@@ -17,7 +17,12 @@ internal class CodeSaves(val vault: String, val records: List<Record>, val delet
     }
 
     @Serializable
-    class Change(val vault: String, val save: Record? = null, val remove: String? = null)
+    class Change(
+        val vault: String,
+        val save: Record? = null,
+        val remove: String? = null,
+        val unlessCommitted: Boolean? = null,
+    )
 }
 
 internal suspend fun LifeAPI.readCodeSaves(): CodeSaves? = exchange("/code-saves", { get() }, cancelCallOnCancel = true) { response ->
