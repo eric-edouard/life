@@ -144,6 +144,8 @@ enum OutsideThread {
 extension OutsideThread: TabbedPage {
     var modalNavigation: ModalNavigation? {
         switch self {
+        // A network's sign-in alone has no stack to open a page of Settings in.
+        case .settings(.some(.reconnectNetwork)): nil
         case .settings(.some): .settings
         case .forward: .forward
         default: nil
@@ -218,6 +220,8 @@ extension OutsideThread: TabbedPage {
     /// How many times he asked for setup's questions from Settings: the thread asks them after his last words
     /// (`ThreadView`). Zero once he said "Later".
     var interviewAsks = 0
+    /// Setup fills the window, over every tab and its pages (`RootView`).
+    var isInSetup = false
     /// How many times he tapped Search while already there: its field then takes the keyboard (`SearchTab`).
     private(set) var searchFocusAsks = 0
     /// His words carried from Search to Messaging's own field; it takes them and leaves nil.
@@ -523,6 +527,15 @@ extension OutsideThread: TabbedPage {
             didDismiss = pages.dismissPages(where: isHidden, popHiddenSettingsPath: { $0 == .privacy(.hidden) })
         }
         return didDismiss
+    }
+
+    /// Updates, for a side proven too old: on the page he is on, or over setup, which covers the tabs' pages.
+    func openUpdates() {
+        if pages.makeWayForUpdates(isInSetup: isInSetup) {
+            openRaw(.settings(.setting("computer/updates")))
+        } else {
+            openSettings(.updates, zoom: .system)
+        }
     }
 
     fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }

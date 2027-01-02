@@ -317,6 +317,7 @@ import Testing
             Issue.record("A refused voice request must stay refused")
         } catch let error as ServerClient.ClientError {
             #expect(error.refusesVoiceSetup == (status == 403 || status == 404))
+            #expect(error.lacksVoiceSetup == (status == 404))
         }
     }
     #expect(!ServerClient.ClientError.notPaired.refusesVoiceSetup)

@@ -386,6 +386,13 @@ class ComputerScreenControlTest {
             val postJson = Json.parseToJsonElement(checkNotNull(lastPostBody)).jsonObject
             assertEquals("view-1", postJson["view"]?.jsonPrimitive?.content)
             assertEquals("pasted", postJson["text"]?.jsonPrimitive?.content)
+
+            // Only a missing route proves the computer older.
+            for ((status, isOlder) in listOf(403 to false, 404 to true, 500 to false)) {
+                life.computerScreen = { it.answer(status) }
+                val error = runCatching { debugApi.readComputerClipboard("v1") }.exceptionOrNull() as LifeError.Failed
+                assertEquals("$status", isOlder, error.needsUpdate)
+            }
         }
     }
 

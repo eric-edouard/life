@@ -5,7 +5,7 @@ import LifeWire
 public struct NetworkSignInStage: Equatable, Sendable {
     /// What the one button does.
     public enum Act: Equatable, Sendable {
-        case close, copyCode, lookAgain, openApp, start, submit
+        case close, copyCode, lookAgain, openApp, openUpdates, start, submit
     }
 
     /// How far the app is from Life: the line drawn between them.
@@ -29,6 +29,9 @@ public struct NetworkSignInStage: Equatable, Sendable {
     public let isBusy: Bool
     /// The network's other way in (`phone` or `qr`), offered beside this one.
     public let otherFlow: String?
+
+    /// Whether the button asks something of the computer, so it waits while the computer is out of reach.
+    public var asksComputer: Bool { act != .close && act != .openUpdates }
 
     private init(
         title: String, lead: String, link: Link, lines: [FinishLine], content: Content? = nil, button: String?,
@@ -89,6 +92,11 @@ public struct NetworkSignInStage: Equatable, Sendable {
                 title: "\(label) didn’t connect", lead: why, link: .apart,
                 lines: hasBegun ? lines(.done, .stopped, .next) : lines(.stopped, .next, .next),
                 button: "Try again", act: .start)
+        case .needsUpdate(let why):
+            self.init(
+                title: "\(label) didn’t connect", lead: why, link: .apart,
+                lines: hasBegun ? lines(.done, .stopped, .next) : lines(.stopped, .next, .next),
+                button: "Open Updates", act: .openUpdates)
         case .done:
             self.init(
                 title: "\(label) is connected", lead: "New messages come in from now on.", link: .joined, lines: [],

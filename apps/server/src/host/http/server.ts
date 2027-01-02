@@ -16,6 +16,7 @@ import {
   HEADERS,
   LOCAL_PORT,
   PUBLIC_PORT,
+  text,
   WEB_PORT,
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
@@ -456,7 +457,7 @@ for (const file of BRAND) {
 
 /**
  * Where `/voice` forwards: the `voice.url` setting, else voice's own address on his own Life alone (a demo Life never
- * fronts his voice); none, no `/voice`.
+ * fronts his voice). Report a missing address as unavailable because phones take a 404 on voice setup to mean an older computer.
  */
 export const voiceAddressOf = ({
   own,
@@ -499,6 +500,8 @@ export function publicPortRoutes(
   const routes = new Hono<Admitted>();
   if (voice) {
     routes.all("/voice/*", forwardToVoice(voice, credential));
+  } else {
+    routes.all("/voice/*", () => text("Voice unavailable", 503));
   }
   // Ask Life's files have no cap and the others here their own, so they come before Life's.
   routes
