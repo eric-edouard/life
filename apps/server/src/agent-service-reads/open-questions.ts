@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { deletionsNow } from "../memory/corrections/corrections";
 import type { QuestionBody } from "../wire/answer-blocks";
 import { blockSplitter, parseBlock, questionOf } from "../wire/answer-blocks";
+import { readAgentServiceStore } from "./agent-service-read";
 import { isGoneOf } from "./thread-reads";
 
 // Life's questions in his thread that still wait (`question` blocks): derived from the entries at each read, never
@@ -19,7 +20,7 @@ const QUESTION_KEY = /^00000000-[0-9a-f]{4}-4000-8000-(?<entry>\d{12})$/;
 export const questionAskKeyOf = (entry: number, reply = 0) =>
   `00000000-${reply.toString(16).padStart(4, "0")}-4000-8000-${String(entry).padStart(12, "0")}`;
 
-const repliedEntryOf = (key: string | null) => {
+export const repliedEntryOf = (key: string | null) => {
   const entry = QUESTION_KEY.exec(key ?? "")?.groups?.entry;
   return entry === undefined ? undefined : Number(entry);
 };
@@ -71,6 +72,41 @@ function questionsIn(answer: string) {
   splitter.push(answer);
   splitter.end();
   return found;
+}
+
+/** The questions block `body` of entry `entry` asks, `asked` the words before it. */
+const askedIn = (
+  asked: string,
+  body: QuestionBody,
+  entry: number
+): OpenQuestion[] =>
+  body.questions?.map((q) => ({
+    answers: q.answers.map((a) => a.answer),
+    asked: q.question ?? asked,
+    entry,
+    ...(q.name === undefined ? {} : { name: q.name }),
+  })) ?? (body.answers ? [{ answers: body.answers, asked, entry }] : []);
+
+/** What entry `entry` asked, answered or not: his retry or changed answer comes after a first reply that closed it. None once he deleted it. */
+export function questionsAskedBy(db: Database, entry: number): OpenQuestion[] {
+  const row = db
+    .query<
+      {
+        answer: string | null;
+        deleted_at: string | null;
+        id: number;
+        refs: string;
+      },
+      [number]
+    >("select id, answer, refs, deleted_at from thread_entry where id = ?")
+    .get(entry);
+  if (!row || row.deleted_at !== null || isGoneOf(deletionsNow().refs, row)) {
+    return [];
+  }
+  const first = questionsIn(row.answer ?? "").find(
+    (q) => q.body.answers ?? q.body.questions
+  );
+  return first ? askedIn(first.asked, first.body, entry) : [];
 }
 
 /**
@@ -126,13 +162,7 @@ export function openQuestionsOf(
     (q.body.settles ?? []).filter((s) => s.entry < q.entry)
   );
   return [...asking.values()].toReversed().flatMap(({ asked, body, entry }) => {
-    const questions: OpenQuestion[] =
-      body.questions?.map((q) => ({
-        answers: q.answers.map((a) => a.answer),
-        asked: q.question ?? asked,
-        entry,
-        ...(q.name === undefined ? {} : { name: q.name }),
-      })) ?? (body.answers ? [{ answers: body.answers, asked, entry }] : []);
+    const questions = askedIn(asked, body, entry);
     const own = {
       replies: replies.filter((r) => r.entry === entry),
       settled: settled.filter((s) => s.entry === entry),
@@ -156,6 +186,27 @@ export function openQuestionsOf(
     return questions.filter((q) => q.name === undefined || !closed.has(q.name));
   });
 }
+
+/** Open question(s) still waiting on thread entry `entryId`, or undefined when none wait there. */
+export function readOpenQuestion(
+  db: Database,
+  entryId: number,
+  gone: ReadonlySet<string> = deletionsNow().refs
+): OpenQuestion[] | undefined {
+  const found = openQuestionsOf(db, gone).filter((q) => q.entry === entryId);
+  return found.length > 0 ? found : undefined;
+}
+
+/** Read-only store wrapper for `readOpenQuestion` (safe when the agent service store is absent or unmigrated). */
+export const readOpenQuestionFromStore = (
+  entryId: number
+): OpenQuestion[] | undefined => {
+  const res = readAgentServiceStore(
+    (db) => readOpenQuestion(db, entryId),
+    undefined
+  );
+  return res.state === "ok" ? res.value : undefined;
+};
 
 /**
  * Whether the question his reply under `key` answers no longer waits for it: an ended reply is outdated once a later one

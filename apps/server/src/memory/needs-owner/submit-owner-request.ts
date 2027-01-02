@@ -52,6 +52,7 @@ import {
   optionProblemsOf,
   outgoingProblemOf,
   pageHintOf,
+  rawContextProblemsOf,
   requestInstructionsOf,
   withDraftPerson,
   requestSubmissionProblemsOf,
@@ -391,6 +392,7 @@ function parseAsk(
       : [
           ...timeAndQuestionProblemsOf(request, now),
           ...optionProblemsOf(request),
+          ...rawContextProblemsOf(request),
         ]),
     !verifiesOwner &&
       hasRawVerifiesOwner(request) &&

@@ -149,6 +149,7 @@
     "fix:broken/source/telegram",
     "fix:signed-out/linkedin",
     "fix:broken/source/linkedin",
+    "fix:broken/computer_screen",
     "fix:broken/google"
   ],
   "mainSession": {

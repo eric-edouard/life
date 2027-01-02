@@ -1,5 +1,6 @@
 @testable import LifeNavigation
 import Foundation
+import LifeWire
 import Testing
 
 @Test func aPairingLinkIsAskedAndASecondOneWaitsForTheFirst() {
@@ -62,4 +63,12 @@ import Testing
     ]
     for (name, screen) in screens { #expect(ScreenLink(name) == screen) }
     #expect(ScreenLink("pendant/other") == nil)
+}
+
+@Test("A widget offers pairing only while he hasn’t said whether he has a pendant")
+func pairingLinkOnlyWhileUndecided() throws {
+    let link = try #require(PendantState.undecided.pairingLink)
+    #expect(LinkAction(url: link, isPairLink: false, isPairing: false) == .screen(.pendantPair))
+    #expect(PendantState.absent.pairingLink == nil)
+    #expect(PendantState.paired.pairingLink == nil)
 }

@@ -10,15 +10,18 @@ import Observation
         case ended(ComputerScreen.Ending)
         /// The computer refused this phone's pairing (`MCPError.unknownPhone`): pairing again is the way back in.
         case unknownPhone
+        /// His computer is proven too old to show it (`MCPError.needsUpdate`): Updates is the way on.
+        case needsUpdate(String)
         /// The way there failed, in words.
         case lost(String)
     }
 
-    /// What a failed call leaves here: only a typed refusal speaks of the pairing.
+    /// What a failed call leaves here: only a typed refusal speaks of the pairing or of a version.
     private static func phase(after error: MCPError) -> Phase {
         switch error {
         case .notPaired: .ended(.revoked)
         case .unknownPhone: .unknownPhone
+        case .needsUpdate(let why): .needsUpdate(why)
         default: .lost(error.reason)
         }
     }
@@ -28,6 +31,8 @@ import Observation
         case empty
         case image
         case tooLarge
+        /// Nothing ran: `updateNeeded` says why.
+        case needsUpdate
         case failed(String)
     }
 
@@ -38,12 +43,16 @@ import Observation
         case copiedOnly
         case empty
         case tooLarge
+        /// Nothing ran: `updateNeeded` says why.
+        case needsUpdate
         case failed(String)
     }
 
     public enum CardFillOutcome: Equatable, Sendable {
         /// The parts the page then holds; none when Life found no field for them.
         case filled(Set<ComputerScreen.CardPart.Kind>)
+        /// Nothing was typed: `updateNeeded` says why.
+        case needsUpdate
         case failed(String)
     }
 
@@ -64,6 +73,8 @@ import Observation
     public private(set) var clipboardPreview: ComputerScreen.ClipboardPreview?
     /// Latest non-fatal status/fallback notice from the computer (shown via Toasts).
     public private(set) var notice: Notice?
+    /// What his last clipboard or card tap needs his computer updated for; the screen itself goes on.
+    public private(set) var updateNeeded: String?
 
     /// Acknowledgements travel alone at most this often.
     private static let ackEvery = Duration.milliseconds(120)
@@ -215,6 +226,7 @@ import Observation
         do {
             let content = try await api.readComputerClipboard(view: view)
             clipboardPreview = content.summary
+            updateNeeded = nil
             switch content.kind {
             case .text:
                 if let text = content.text, !text.isEmpty { return .text(text) }
@@ -225,7 +237,7 @@ import Observation
             case .tooLarge: return .tooLarge
             }
         } catch {
-            return .failed(MCPError.of(error).reason)
+            return needsUpdate(error, in: view) ? .needsUpdate : .failed(MCPError.of(error).reason)
         }
     }
 
@@ -238,6 +250,7 @@ import Observation
         do {
             try await api.writeComputerClipboard(.init(view: view, text: text))
             clipboardPreview = .init(kind: .text, preview: ComputerScreen.clipboardPreview(of: text))
+            updateNeeded = nil
             if screen?.canControl == true {
                 let modifier: ComputerScreen.Modifier = screen?.isWindows == true ? .control : .command
                 act([.key("v", [modifier])])
@@ -245,7 +258,7 @@ import Observation
             }
             return .copiedOnly
         } catch {
-            return .failed(MCPError.of(error).reason)
+            return needsUpdate(error, in: view) ? .needsUpdate : .failed(MCPError.of(error).reason)
         }
     }
 
@@ -253,10 +266,19 @@ import Observation
     public func fillCard(_ parts: [ComputerScreen.CardPart], isTapped: Bool) async -> CardFillOutcome {
         guard phase == .live, let view else { return .failed("Your computer’s screen is no longer open here.") }
         do {
-            return .filled(try await api.fillCard(.init(view: view, parts: parts, isTapped: isTapped ? true : nil)))
+            let filled = try await api.fillCard(.init(view: view, parts: parts, isTapped: isTapped ? true : nil))
+            updateNeeded = nil
+            return .filled(filled)
         } catch {
-            return .failed(MCPError.of(error).reason)
+            return needsUpdate(error, in: view) ? .needsUpdate : .failed(MCPError.of(error).reason)
         }
+    }
+
+    /// Whether his computer is proven too old for what he tapped; shown only while `asked` is still the view here.
+    private func needsUpdate(_ error: any Error, in asked: String) -> Bool {
+        let words: String? = if case .needsUpdate(let why) = MCPError.of(error) { why } else { nil }
+        if asked == view { updateNeeded = words }
+        return words != nil
     }
 
     /// Best-effort refresh of the menu preview line (useful on Windows where the helper doesn't push frame 8).
@@ -277,7 +299,7 @@ import Observation
     private var isOver: Bool {
         switch phase {
         case .connecting, .live: false
-        case .ended, .unknownPhone, .lost: true
+        case .ended, .unknownPhone, .needsUpdate, .lost: true
         }
     }
 
@@ -353,7 +375,7 @@ import Observation
     private func stop() {
         for task in [reading, retrySoon, sending, ackSoon, clipboardRefresh] { task?.cancel() }
         (reading, retrySoon, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil, nil)
-        (screen, canFillCard) = (nil, false)
+        (screen, canFillCard, updateNeeded) = (nil, false, nil)
         (view, batches, waiting, asked, pendingPhoneScreen, drawn, acked, clipboardPreview, notice) = (
             nil, 0, [], (nil, nil, false), nil, nil, nil, nil, nil
         )

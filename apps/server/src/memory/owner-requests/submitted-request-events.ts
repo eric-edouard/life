@@ -194,6 +194,8 @@ export const eventIdsOf = (s: { eventId?: string; moreEventIds?: string[] }) =>
 export const SendFailed = Sent.omit({ kind: true })
   .partial({ eventId: true })
   .extend({
+    /** A Mac app whose Apple events were refused before any part could go. */
+    automationTarget: z.enum(["messages", "mail"]).optional(),
     /** False when the same draft can never go (the file is gone or changed, no chat, the channel is off): his next tap would fail alike. */
     canRetry: z.literal(false).optional(),
     error: z.string().min(1),

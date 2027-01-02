@@ -53,6 +53,22 @@ public struct SpokenAsks: Equatable, Sendable {
         var coverage: SpeechInterval?
         var isTapOrVerified: Bool
         var sendHeld: String?
+
+        var isEnded: Bool {
+            if case .entryEnded = phase { return true }
+            return false
+        }
+
+        func isOfSameWake(as other: TrackedEntry) -> Bool {
+            guard let wakeStart, let start = other.wakeStart else { return false }
+            return SpokenAsks.isSame(wakeStart, start)
+        }
+
+        /// Life ended the recording's ask without running it, as far as the phone can tell: nothing to continue.
+        var isRefusal: Bool {
+            if case .entryEnded(_, _, canContinue: false) = phase { return !isTapOrVerified }
+            return false
+        }
     }
 
     private enum ActiveKind: Equatable, Sendable {
@@ -74,6 +90,8 @@ public struct SpokenAsks: Equatable, Sendable {
         var needsPreviewRehear: Bool
         /// Live verification or its fallback, scoped to this cut.
         var checkWait: HeyLifeWait?
+        /// What the screen says once `checkWait` is `needsSend`.
+        var waitLine: String?
         /// The computer has this speech's audio, or said it is writing it down.
         var isOnComputer = false
     }
@@ -114,6 +132,76 @@ public struct SpokenAsks: Equatable, Sendable {
 
         var maxCoveredEnd: Date? {
             entries.compactMap { $0.coverage?.end }.max()
+        }
+
+        /// Whether his active words are a request his tap can send: a follow-up's never are (`SpokenAskState.canSend`).
+        private var hasSendableWords: Bool { active.map { $0.preview != nil && !$0.isContinuation } ?? false }
+
+        /// When the active speech stops being waited for; nil when nothing is, or when it waits for his tap.
+        var waitsUntil: Date? {
+            guard let active, active.kind == .listening || active.kind == .transcribing, active.checkWait != .needsSend
+            else { return nil }
+            if active.kind == .transcribing, active.checkWait == .recording, hasSendableWords {
+                return (active.activeSpeechEnd ?? active.startedAt).addingTimeInterval(
+                    SpokenAskState.recordingWaitLimit)
+            }
+            return joinsUntil.addingTimeInterval(SpokenAskState.noNewsAfter)
+        }
+
+        /// Nothing came in time: words he can send wait for his tap, anything else ends in `noNews`. The speech end
+        /// stays, so a voice check answering late still sends them.
+        mutating func stopWaiting() {
+            guard hasSendableWords else {
+                active?.kind = .ended(.noNews)
+                active?.level = nil
+                active?.activeSpeechEnd = nil
+                return
+            }
+            // Life ran it, on an entry that says nothing of the audio it covers: that entry's row shows his words.
+            if entries.contains(where: { $0.entryId != nil && isOfActiveWake($0) && !$0.isRefusal }) {
+                active = nil
+            } else {
+                waitForTap(saying: active?.waitLine)
+            }
+        }
+
+        private mutating func waitForTap(saying line: String?) {
+            active?.kind = .transcribing
+            active?.level = nil
+            active?.checkWait = .needsSend
+            active?.waitLine = line
+        }
+
+        private func isOfActiveWake(_ entry: TrackedEntry) -> Bool {
+            guard let wake = active?.wakeStart, let start = entry.wakeStart else { return false }
+            return SpokenAsks.isSame(wake, start)
+        }
+
+        /// Life ended the wake he waits on, so no recording will start it: with no words on screen its entry shows at
+        /// once, and words stay, ready for his tap under Life's own line. False while a later wake may still start, or
+        /// when the request did run (its row shows it).
+        mutating func settleOnEndedEntry() -> Bool {
+            guard let active, active.kind == .transcribing, !active.isContinuation,
+                let ended = entries.last(where: { $0.isEnded && isOfActiveWake($0) }),
+                case .entryEnded(_, let line, _) = ended.phase
+            else { return false }
+            let covered = maxCoveredEnd ?? .distantPast
+            let isWaitingOnAnother = wakes.contains { wake in
+                wake.start > covered.addingTimeInterval(SpokenAsks.matchTolerance)
+                    && !entries.contains { entry in
+                        entry.isEnded && entry.wakeStart.map { SpokenAsks.isSame($0, wake.start) } == true
+                    }
+            }
+            guard !isWaitingOnAnother else { return false }
+            if active.preview == nil {
+                self.active = nil
+            } else if ended.isRefusal {
+                waitForTap(saying: line)
+            } else {
+                return false
+            }
+            windowClosed = true
+            return true
         }
 
         /// Whether Life will still accept un-woken continued speech inside `joinsUntil`.
@@ -160,6 +248,7 @@ public struct SpokenAsks: Equatable, Sendable {
                 state.speechCutoff = cutoff
                 if active.kind == .transcribing {
                     state.waitingOn = active.checkWait ?? (active.isOnComputer ? nil : .sending)
+                    if state.waitingOn == .needsSend { state.waitLine = active.waitLine }
                 }
                 return state
             }
@@ -191,7 +280,11 @@ public struct SpokenAsks: Equatable, Sendable {
                 if case .answering = $0.phase { return true }
                 return false
             }
-            let pool = answering.isEmpty ? entries : answering
+            // What he sent by his tap after Life ended the recording's ask stands over that end.
+            let standing = entries.filter { entry in
+                !entry.isRefusal || !entries.contains { $0.isTapOrVerified && $0.isOfSameWake(as: entry) }
+            }
+            let pool = answering.isEmpty ? standing : answering
             return pool.max { lhs, rhs in
                 let lEnd = lhs.coverage?.end ?? .distantPast
                 let rEnd = rhs.coverage?.end ?? .distantPast
@@ -239,7 +332,9 @@ public struct SpokenAsks: Equatable, Sendable {
                         },
                         isContinuation: state.isContinuation == true, uncoveredAfter: state.previewSince,
                         needsPreviewRehear: state.needsPreviewRehear == true,
-                        checkWait: state.waitingOn == .recording ? .recording : nil,
+                        checkWait: state.waitingOn == .recording || state.waitingOn == .needsSend
+                            ? state.waitingOn : nil,
+                        waitLine: state.waitLine,
                         isOnComputer: state.waitingOn == nil)
                 case .ended(let end):
                     ActiveSpeech(
@@ -417,7 +512,9 @@ public struct SpokenAsks: Equatable, Sendable {
             wakeStart.map { start in tracked.lastIndex { $0.wakes.contains { Self.isSame($0.start, start) } } }
             ?? tracked.indices.last
         guard let index, var active = tracked[index].active,
-            active.kind == .listening || active.kind == .transcribing
+            active.kind == .listening || active.kind == .transcribing,
+            // A delay never takes back words that wait for his tap.
+            active.checkWait != .needsSend || end.isFinal
         else { return }
         active.kind = .ended(end)
         active.level = nil
@@ -499,12 +596,18 @@ public struct SpokenAsks: Equatable, Sendable {
         rebuildProjected()
     }
 
-    /// The voice check of `ask`'s speech began or ended. Told before `speechEnded`, so no other words show between.
-    public mutating func checking(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date) {
+    /// The voice check of `ask`'s speech began or ended; `reason` is the code it gave for leaving it to the recording.
+    /// Told before `speechEnded`, so no other words show between.
+    public mutating func checking(ask: UUID, _ wait: HeyLifeWait?, _ speechEnd: Date, _ reason: String? = nil) {
         guard let index = tracked.firstIndex(where: { $0.id == ask }), let active = tracked[index].active,
-            wait == .confirming || (active.kind == .transcribing && active.activeSpeechEnd == speechEnd)
+            wait == .confirming
+                || (active.kind == .transcribing && active.activeSpeechEnd == speechEnd
+                    && active.checkWait != .needsSend)
         else { return }
         tracked[index].active?.checkWait = wait
+        tracked[index].active?.waitLine = HeyLifePresentation.recordingWaitLine(reason)
+        // Life may have ended the wake while he still spoke: no recording is coming.
+        if wait == .recording { _ = tracked[index].settleOnEndedEntry() }
         rebuildProjected()
     }
 
@@ -713,8 +816,10 @@ public struct SpokenAsks: Equatable, Sendable {
         let uncoveredWake = tracked[index].wakes.first {
             $0.start > coverage.end.addingTimeInterval(Self.matchTolerance)
         }
+        // Words that waited for his tap are all he sends: nothing else of that speech is still on its way.
         let hasLaterSpeech =
-            (active.lastSpeechAt ?? .distantPast) > coverage.end.addingTimeInterval(Self.matchTolerance)
+            (active.checkWait != .needsSend
+                && (active.lastSpeechAt ?? .distantPast) > coverage.end.addingTimeInterval(Self.matchTolerance))
             || uncoveredWake != nil
         if hasLaterSpeech {
             var next = active
@@ -843,6 +948,7 @@ public struct SpokenAsks: Equatable, Sendable {
         guard let last = tracked.indices.last, let wake = tracked[last].wakes.last,
             now.timeIntervalSince(max(since, wake.start)) >= HeyLifeEnd.holds,
             var active = tracked[last].active, active.kind == .listening || active.kind == .transcribing,
+            active.checkWait != .needsSend,
             (sentThrough ?? .distantPast) < tracked[last].joinsUntil
         else { return }
         active.kind = .ended(.uploadFailed)
@@ -867,8 +973,8 @@ public struct SpokenAsks: Equatable, Sendable {
         ended(end)
     }
 
-    /// Time passed: a closed join gap ends "Listening" and stops accepting un-woken continuations, and an active
-    /// uncovered interval with no news `SpokenAskState.noNewsAfter` past `joinsUntil` ends in `noNews`.
+    /// Time passed: a closed join gap ends "Listening" and stops accepting un-woken continuations, and speech waited
+    /// for long enough (`TrackedAsk.waitsUntil`) waits for his tap when it has words to send, else ends in `noNews`.
     public mutating func advance(to now: Date) {
         var changed = false
         for index in tracked.indices {
@@ -879,11 +985,8 @@ public struct SpokenAsks: Equatable, Sendable {
             guard var active = tracked[index].active,
                 active.kind == .listening || active.kind == .transcribing
             else { continue }
-            if now >= tracked[index].joinsUntil.addingTimeInterval(SpokenAskState.noNewsAfter) {
-                active.kind = .ended(.noNews)
-                active.level = nil
-                active.activeSpeechEnd = nil
-                tracked[index].active = active
+            if let until = tracked[index].waitsUntil, now >= until {
+                tracked[index].stopWaiting()
                 changed = true
             } else if now >= tracked[index].joinsUntil, active.kind == .listening {
                 if active.isContinuation && active.preview == nil && !tracked[index].entries.isEmpty {
@@ -904,8 +1007,7 @@ public struct SpokenAsks: Equatable, Sendable {
         tracked.flatMap { ask -> [Date] in
             var dates: [Date] = []
             if let active = ask.active, active.kind == .listening || active.kind == .transcribing {
-                let noNews = ask.joinsUntil.addingTimeInterval(SpokenAskState.noNewsAfter)
-                dates.append(noNews)
+                if let until = ask.waitsUntil { dates.append(until) }
                 if active.kind == .listening || !ask.windowClosed { dates.append(ask.joinsUntil) }
             } else if !ask.windowClosed && ask.acceptsContinuation {
                 dates.append(ask.joinsUntil)
@@ -1016,6 +1118,20 @@ public struct SpokenAsks: Equatable, Sendable {
             return
         }
 
+        if case .entryEnded = nextPhase, ask.settleOnEndedEntry() { return }
+
+        // Life started the request these words wait to be sent for: they go with it, whatever it says it covers.
+        if active.checkWait == .needsSend, !active.isContinuation, Self.rank(nextPhase) > 0,
+            let activeWake = active.wakeStart, entry.wakeStart.map({ Self.isSame($0, activeWake) }) == true,
+            !ask.entries.contains(where: { $0.entryId == entry.id && $0.isRefusal }),
+            !ask.wakes.contains(where: {
+                $0.start > max(activeWake, ask.maxCoveredEnd ?? activeWake).addingTimeInterval(Self.matchTolerance)
+            })
+        {
+            ask.active = nil
+            return
+        }
+
         guard let coverage = incomingCoverage else {
             // Missing coverage cannot clear newer speech, ranged preview snapshots, continuations, or extra wakes.
             let isBareInitialWake =
@@ -1074,6 +1190,10 @@ public struct SpokenAsks: Equatable, Sendable {
         if let speechEnd = active.activeSpeechEnd, speechEnd <= coveredEnd.addingTimeInterval(tolerance) {
             active.activeSpeechEnd = nil
             active.checkWait = nil
+        }
+        // What is left has no words his tap can send: its recording is waited for again.
+        if active.checkWait == .needsSend, active.preview == nil || active.isContinuation {
+            active.checkWait = .recording
         }
         ask.active = active
     }

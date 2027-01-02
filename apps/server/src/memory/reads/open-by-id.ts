@@ -198,6 +198,8 @@ function shownOf(
     }
     case "visual":
       return { kind: "visual", visual: hit.visual };
+    case "question":
+      return { entry: hit.entry, kind: "question", questions: hit.questions };
     case "conversation":
     case "person":
     case "turn":

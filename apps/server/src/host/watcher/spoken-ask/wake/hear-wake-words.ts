@@ -5,6 +5,7 @@ import { AGENT_SERVICE_ID } from "../../../../core/life-names";
 import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
 import {
   LEADING_NAME,
+  LEADING_WAKE_MARKED_PHONETIC_NAME,
   TRAILING_GREETING,
   wakes,
 } from "../../../../core/wake-words";
@@ -54,6 +55,15 @@ const isSplitWake = (t: Turn | undefined, next: Turn | undefined): boolean =>
  */
 const isWakeMarkedLeadingName = (t: Turn): boolean =>
   t.who !== "other" && LEADING_NAME.test(t.text) && overlapsWakeRange(t);
+
+/**
+ * True when an on-device wake mark overlaps this candidate turn and it opens with a phonetic near-miss of "Hey"
+ * before exact "Life" (e.g. "day life ...", "okay life ..."). Wake-root only, never a continuation cut boundary.
+ */
+const isWakeMarkedPhoneticGreeting = (t: Turn): boolean =>
+  t.who !== "other" &&
+  LEADING_WAKE_MARKED_PHONETIC_NAME.test(t.text) &&
+  overlapsWakeRange(t);
 
 /**
  * Another speaker's turn that may address Life: "hey Life", their words opening on the name (marked or not), or a
@@ -161,7 +171,8 @@ export const spansIn = (turns: Turn[], from: string) =>
     const confidence =
       wakeOf(t) ??
       (isSplitWake(t, turns[i + 1]) ||
-      (!splitContinuation && isWakeMarkedLeadingName(t))
+      (!splitContinuation &&
+        (isWakeMarkedLeadingName(t) || isWakeMarkedPhoneticGreeting(t)))
         ? "high"
         : undefined);
     if (t.at < from || !confidence) {
@@ -196,10 +207,11 @@ export const speechIn = (store: Store, conversation: string, from: string) => {
   return isAcceleratedCut(store, last.jobId) ? "accelerated" : "open";
 };
 
-/** True when a span holds only the greeting phrase (or a wake-marked name-only "Life.") with no question after it yet. */
+/** True when a span holds only the greeting phrase (or a wake-marked onset "Life." / phonetic "day life.") with no question after it yet. */
 export const isBareGreeting = (quote: string) =>
   quote
     .replaceAll(new RegExp(wakes().wake, "gi"), "")
+    .replace(LEADING_WAKE_MARKED_PHONETIC_NAME, "")
     .replace(LEADING_NAME, "")
     .replaceAll(/[\s.,!?;:'"()-]+/g, "").length === 0;
 
@@ -491,7 +503,10 @@ export const markOfTurns = (
 
 const isWakeCandidateTurn = (t: Turn, next: Turn | undefined): boolean =>
   wakeWords(t).length > 0 ||
-  (LEADING_NAME.test(t.text) && t.wake !== undefined && t.wake !== null) ||
+  ((LEADING_NAME.test(t.text) ||
+    LEADING_WAKE_MARKED_PHONETIC_NAME.test(t.text)) &&
+    t.wake !== undefined &&
+    t.wake !== null) ||
   (TRAILING_GREETING.test(t.text) &&
     next !== undefined &&
     LEADING_NAME.test(next.text));

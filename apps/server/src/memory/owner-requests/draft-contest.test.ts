@@ -215,6 +215,23 @@ test("a card asked while his Send of the held card runs waits on it; a merged ca
   expect(of(a.id, later(2 * MIN))?.state).toBe("withdrawn");
 });
 
+test("a stale `revises` never names another asker's card, nor what became of it", async () => {
+  await ask(HOLDER);
+  const waiting = await ask(ASKER);
+  const merged = await ask(HOLDER, later(MIN), { merges: waiting.id });
+  const why = (agent: string) =>
+    ask(agent, later(2 * MIN), {
+      changed: ["edit:words"],
+      revises: waiting.id,
+    }).then(() => "", String);
+  // Its own asker hears it is withdrawn, without the other agent's card.
+  expect(await why(ASKER)).toContain(`${waiting.id} is withdrawn`);
+  expect(await why(ASKER)).not.toContain(merged.id);
+  // Another agent hears only that it is not its card.
+  expect(await why("agt_0c0c")).toContain("is no open card of yours");
+  expect(await why("agt_0c0c")).not.toContain(merged.id);
+});
+
 test("three askers in turn: his Send withdraws every other open card into the chat", async () => {
   const a = await ask(HOLDER);
   const b = await ask(ASKER);

@@ -51,7 +51,7 @@ import { DoneSeen } from "../memory/owner-requests/submitted-request-events";
 import type { PersonNow } from "../memory/pages/person-now-pass";
 import type { DetailLine } from "../memory/people/details";
 import type { LatestExchange } from "../memory/reads/person-now";
-import type { RefKind } from "../memory/refs/refs";
+import type { LifeLinkKind } from "../memory/refs/refs";
 import type { FileKind } from "../memory/units/read-files";
 import { asData } from "../memory/units/unit-lines";
 import { ChatNotify } from "../records/chat-mark";
@@ -280,7 +280,7 @@ const ENUMS: Record<string, readonly string[]> = {
   "RequestForOwner.DoneSeenBy": valuesOf<
     NonNullable<RequestForOwner["doneSeenBy"]>
   >({ access: true, payment: true, tap: true }),
-  "RequestForOwner.LifeLink.Kind": valuesOf<RefKind>({
+  "RequestForOwner.LifeLink.Kind": valuesOf<LifeLinkKind>({
     appointment: true,
     ask: true,
     chat: true,

@@ -123,7 +123,7 @@ data class ComplicationReading(
                     batteryPercent = null,
                 )
             }
-            val rec = snapshot.recording?.takeUnless { it.statusHeadline == "No pendant" }
+            val rec = snapshot.pendant
             val waiting = snapshot.visibleWaitingCount(nowMillis)
             if (rec == null) {
                 val waitText = waiting?.takeIf { it > 0 }?.let { "$it waiting" }

@@ -19,10 +19,11 @@ import type { ShownReviewFile } from "../asks/review-files";
 import type { HOW_ASKED, HowAsked } from "../asks/what-waits";
 import type { Party } from "../identity/party";
 import type { AgentHold } from "../matters/held-matters";
-import type { RefKind } from "../refs/refs";
+import type { LifeLinkKind } from "../refs/refs";
 import type { PlanStep } from "./request-submission";
 import type {
   doneSeenShownOf,
+  SendFailed,
   SubmittedRequestForOwner,
 } from "./submitted-request-events";
 
@@ -335,7 +336,7 @@ export interface RequestForOwner {
   isPlan?: boolean;
   kind: RequestForOwnerKind;
   /** The `life:` links of its `context`, each with its kind (`lifeLinksOf`): worked out when read, never stored. */
-  lifeLinks: { kind: RefKind; ref: string }[];
+  lifeLinks: { kind: LifeLinkKind; ref: string }[];
   /** Who it may be, as parties (`partyOf`): a voice's likely people, a Contacts card's candidates, the people who go by a name; none for other kinds. The card is about each of them (`partiesOf`). */
   likelyPeople: Party[];
   /** Where to look, as asked (a registered agent's: the session it asked from first; what "Open in" opens is `session`). */
@@ -346,6 +347,7 @@ export interface RequestForOwner {
   needs?: ReturnType<typeof needsShownOf>;
   /** A request whose draft his last answer did not send (nothing went): when, why, and whether the same tap could work again; null: none. */
   notSent: {
+    automationTarget?: SendFailed["automationTarget"];
     /** The account that refused this draft, for its own sign-in step. */
     googleAddress?: string;
     at: string;

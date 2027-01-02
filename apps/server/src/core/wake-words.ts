@@ -25,6 +25,11 @@ export const LEADING_NAME = new RegExp(
   String.raw`^\W*(?:${LIFE_WAKE.wake.map(phrase).join("|")})\b`,
   "i"
 );
+/** Phonetic near-miss of "Hey" immediately before exact "Life" at a wake-marked turn onset (excludes possessives/determiners like "my", "real", "good", "the"). */
+export const LEADING_WAKE_MARKED_PHONETIC_NAME = new RegExp(
+  String.raw`^\W*(?:a|ay|aye|day|eh|kay|may|ok|okay|pay|play|say|stay|they|way)\W+(?:${LIFE_WAKE.wake.map(phrase).join("|")})\b`,
+  "i"
+);
 /** A wake word as heard, compared: lower case, one space between words. */
 const asHeard = (w: string) => w.toLowerCase().replace(NON_WORD, " ").trim();
 const NAMES: Readonly<Record<string, true>> = Object.fromEntries(
