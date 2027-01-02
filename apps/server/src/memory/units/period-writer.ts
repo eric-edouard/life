@@ -5,6 +5,7 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import { readChangeStamp } from "../../core/file-stamp";
 import { readStoreStamp } from "../../core/sqlite";
 import type { SourceEvent } from "../../records/source";
@@ -22,17 +23,18 @@ import type {
   ChangedPeriods,
   ChatRow,
   PeriodDeps,
+  PeriodRead,
   PeriodSource,
   PreparedPeriods,
 } from "./changed-periods";
 import {
-  coldFloorOf,
   isPeopleEvent,
   livePeriodDeps,
   monthOf,
-  monthRangesOf,
   PERIOD_CURSORS,
+  periodReadsOf,
   readPeriodCursor,
+  wholeReadsOf,
 } from "./changed-periods";
 
 const VERSION = 2;
@@ -88,11 +90,14 @@ function cellDigestsOf(events: SourceEvent[]) {
   );
 }
 
-/** A chat's identity over `list` and what was stored (`was`): the earlier first event wins, senders and calls fold. */
-function chatIdentityOf(list: SourceEvent[], was: ChatRow | null) {
+/** A chat's identity over `list` and what was known before it (`was`): the earlier first event wins, senders and calls fold. */
+function chatIdentityOf(
+  list: SourceEvent[],
+  was: ChatRow | null
+): ChatRow | null {
   const [first] = list.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
   if (!first) {
-    return null;
+    return was;
   }
   const senders = new Set<string>(was ? JSON.parse(was.senders) : []);
   for (const e of list.filter((x) => !x.fromMe)) {
@@ -101,29 +106,74 @@ function chatIdentityOf(list: SourceEvent[], was: ChatRow | null) {
   const isEarlier = !was || Date.parse(first.at) < Date.parse(was.first_at);
   const allCalls =
     (!was || was.all_calls === 1) && list.every((e) => e.phoneCall);
-  return [
-    first.source,
-    first.chat,
-    isEarlier || !was ? first.at : was.first_at,
-    isEarlier || !was ? (first.chatName ?? null) : was.chat_name,
-    Number(allCalls),
-    JSON.stringify([...senders].sort()),
-    Number(was?.he_wrote === 1 || list.some((e) => e.fromMe)),
-  ];
+  return {
+    all_calls: Number(allCalls),
+    chat: first.chat,
+    chat_name: isEarlier ? (first.chatName ?? null) : was.chat_name,
+    first_at: isEarlier ? first.at : was.first_at,
+    he_wrote: Number(was?.he_wrote === 1 || list.some((e) => e.fromMe)),
+    senders: JSON.stringify([...senders].sort()),
+    source: first.source,
+  };
 }
 
-/** Each chat's 1:1 identity as `chatPerson` reads its whole history: its first event's name, whether all are calls, its other senders. */
-function writeChats(db: Database, events: SourceEvent[], whole: boolean) {
-  const get = db.query<ChatRow, [string, string]>(
+/** What a source's moved months hold now, folded from one read at a time so no whole history is ever held. */
+interface MovedFold {
+  /** `cellDigestsOf` every month read. */
+  cells: Map<string, string>;
+  /** Each chat's 1:1 identity as `chatPerson` reads its whole history: its first event's name, whether all are calls, its other senders. */
+  chats: Map<string, ChatRow>;
+}
+
+/** Reads `reads` of source `s` and folds them; `isWhole`, its chats are told from these alone, never from what was stored. */
+function foldMoved(
+  db: Database,
+  s: PeriodSource,
+  deps: PeriodDeps,
+  o: { isWhole: boolean; reads: PeriodRead[] }
+): MovedFold {
+  const stored = db.query<ChatRow, [string, string]>(
     "select * from chats where source = ? and chat = ?"
   );
-  for (const list of chatGroups(events).values()) {
-    const [one] = list;
-    const row =
-      one && chatIdentityOf(list, whole ? null : get.get(one.source, one.chat));
-    if (row) {
-      db.run("insert or replace into chats values (?, ?, ?, ?, ?, ?, ?)", row);
+  const fold: MovedFold = { cells: new Map(), chats: new Map() };
+  for (const { before, holds, since } of o.reads) {
+    const read = deps.read(s.name, since, before).filter(isPeopleEvent);
+    // A message with a time no one can read has no period: its source counts as unread.
+    if (read.some((e) => Number.isNaN(Date.parse(e.at)))) {
+      throw new Error(`${s.name}: a message with no readable time`);
     }
+    const events = read.filter((e) => holds(monthOf(e.at)));
+    for (const [key, digest] of cellDigestsOf(events)) {
+      fold.cells.set(key, digest);
+    }
+    for (const [key, list] of chatGroups(events)) {
+      const [one] = list;
+      const was =
+        fold.chats.get(key) ??
+        (one && !o.isWhole ? stored.get(one.source, one.chat) : null);
+      const row = chatIdentityOf(list, was);
+      if (row) {
+        fold.chats.set(key, row);
+      }
+    }
+  }
+  return fold;
+}
+
+function writeChats(db: Database, rows: Iterable<ChatRow>) {
+  const put = db.query(
+    "insert or replace into chats values (?, ?, ?, ?, ?, ?, ?)"
+  );
+  for (const r of rows) {
+    put.run(
+      r.source,
+      r.chat,
+      r.first_at,
+      r.chat_name,
+      r.all_calls,
+      r.senders,
+      r.he_wrote
+    );
   }
 }
 
@@ -214,29 +264,22 @@ function refreshDirectory(db: Database, deps: PeriodDeps) {
   const work: (() => void)[] = [];
   for (const s of deps.sources()) {
     const was = readPeriodCursor<SourceCursor>(db, DIRECTORY, s.name);
-    let moved: ReturnType<typeof sourceMoves>;
-    let events: SourceEvent[];
     try {
-      moved = sourceMoves(s, was);
-      const whole = moved.whole || isDeleted;
-      if (!whole && moved.months.size === 0) {
+      const moved = sourceMoves(s, was);
+      const isWhole = moved.whole || isDeleted;
+      if (!isWhole && moved.months.size === 0) {
         work.push(() => writeCursor(db, DIRECTORY, s.name, moved.next));
       } else {
-        events = (
-          whole
-            ? deps.read(s.name, coldFloorOf(s))
-            : monthRangesOf(moved.months).flatMap((r) =>
-                deps.read(s.name, r.since, r.before)
-              )
-        ).filter(isPeopleEvent);
-        // A message with a time no one can read has no period: its source counts as unread.
-        if (events.some((e) => Number.isNaN(Date.parse(e.at)))) {
-          throw new Error(`${s.name}: a message with no readable time`);
-        }
-        const months = whole ? null : moved.months;
+        const fold = foldMoved(db, s, deps, {
+          isWhole,
+          reads: isWhole
+            ? wholeReadsOf(s, clock())
+            : periodReadsOf(moved.months),
+        });
+        const months = isWhole ? null : moved.months;
         work.push(() => {
-          writeCells(db, s.name, events, months, seq);
-          writeChats(db, events, whole);
+          writeCells(db, s.name, fold.cells, months, seq);
+          writeChats(db, fold.chats.values());
           writeCursor(db, DIRECTORY, s.name, moved.next);
         });
       }
@@ -253,15 +296,14 @@ function refreshDirectory(db: Database, deps: PeriodDeps) {
   return failed;
 }
 
-/** One source's cells over `months` (null: all of it) set to what `events` hold now: a new or changed digest takes `seq`, a cell gone is emptied with it. */
+/** One source's cells over `months` (null: all of it) set to what `now` holds (`cellDigestsOf`): a new or changed digest takes `seq`, a cell gone is emptied with it. */
 function writeCells(
   db: Database,
   source: string,
-  events: SourceEvent[],
+  now: ReadonlyMap<string, string>,
   months: Set<string> | null,
   seq: number
 ) {
-  const now = cellDigestsOf(events);
   const held = db
     .query<{ chat: string; digest: string; month: string }, [string]>(
       "select chat, month, digest from chat_months where source = ?"
@@ -276,7 +318,7 @@ function writeCells(
   );
   for (const [key, digest] of now) {
     const [, chat = "", month = ""] = key.split("\0");
-    if ((months === null || months.has(month)) && was.get(key) !== digest) {
+    if (was.get(key) !== digest) {
       put.run(source, chat, month, digest, seq);
     }
   }

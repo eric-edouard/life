@@ -25,6 +25,7 @@ const BEFORE_THE_LIST: readonly string[] = [
 
 /** His phone's alone, by each one's own route: no version of the Mac app carries them out. */
 const PHONE_ONLY: readonly string[] = [
+  "open_encryption",
   "runsAdmin",
   "showsComputer",
   "unlocksHost",

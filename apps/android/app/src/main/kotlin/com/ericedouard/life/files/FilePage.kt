@@ -20,6 +20,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -32,6 +34,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -79,7 +82,13 @@ import kotlinx.coroutines.withContext
  * other file, for the app of this phone that opens it. Side chat files (`isPluginChat = true`) stay in a temporary folder
  * deleted when this page closes and never enter `files.sent`. */
 data class FilePage(val file: ThreadFile, val isPluginChat: Boolean = false) : Page {
-    @Composable override fun Content(app: App) = PageFrame(app, file.name) { padding ->
+    @Composable override fun Content(app: App) {
+        var onPhone by remember { mutableStateOf<File?>(null) }
+        val actions: @Composable RowScope.() -> Unit = { PictureActions(app.toasts, file.id, file.name, onPhone) }
+        PageFrame(app, file.name, actions = actions.takeIf { file.isImage }) { padding -> Body(app, padding) { onPhone = it } }
+    }
+
+    @Composable private fun Body(app: App, padding: PaddingValues, onFile: (File?) -> Unit) =
         Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) {
             if (isPluginChat) {
                 ShownDownloadedFile(
@@ -88,13 +97,13 @@ data class FilePage(val file: ThreadFile, val isPluginChat: Boolean = false) : P
                     prefix = "plugin-chat",
                     name = file.name,
                     mime = file.type,
+                    onFile = onFile,
                     download = { api, copy -> api.readPluginChatFile(file.id, copy) },
                 )
             } else {
-                Shown(app, file)
+                Shown(app, file, onFile)
             }
         }
-    }
 }
 
 /** Pure paging state shared by paged chat attachments and media galleries (`AttachmentViewer.swift`, `#5409`). */
@@ -139,10 +148,14 @@ data class ChatFilePage(
         val effectiveItems = remember(token, name, mime, preview, openLabel, openUrl, items) {
             items.ifEmpty { listOf(ChatFileItem(token, name, mime, preview, openLabel, openUrl)) }
         }
+        val onPhone = remember { mutableStateMapOf<String, File>() }
+        fun actionsOf(item: ChatFileItem): (@Composable RowScope.() -> Unit)? =
+            if (item.mime.startsWith("image/")) { { PictureActions(app.toasts, item.token, item.name, onPhone[item.token]) } } else null
+        fun keep(item: ChatFileItem): (File?) -> Unit = { if (it == null) onPhone.remove(item.token) else onPhone[item.token] = it }
         if (effectiveItems.size <= 1) {
             val single = effectiveItems.first()
-            PageFrame(app, single.name) { padding ->
-                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, single) }
+            PageFrame(app, single.name, actions = actionsOf(single)) { padding ->
+                Box(Modifier.fillMaxSize().padding(padding), Alignment.Center) { ShownChatFile(app, single, onFile = keep(single)) }
             }
             return
         }
@@ -150,13 +163,14 @@ data class ChatFilePage(
         val pagerState = rememberPagerState(initialPage = start) { effectiveItems.size }
         val title = AttachmentPager(effectiveItems.size, pagerState.currentPage).positionLabel
             ?: effectiveItems[pagerState.currentPage].name
-        PageFrame(app, title) { padding ->
+        PageFrame(app, title, actions = actionsOf(effectiveItems[pagerState.currentPage])) { padding ->
             HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxSize().padding(padding),
             ) { pageIndex ->
                 Box(Modifier.fillMaxSize(), Alignment.Center) {
-                    ShownChatFile(app, effectiveItems[pageIndex], isActive = pagerState.currentPage == pageIndex)
+                    val item = effectiveItems[pageIndex]
+                    ShownChatFile(app, item, isActive = pagerState.currentPage == pageIndex, onFile = keep(item))
                 }
             }
         }
@@ -171,10 +185,11 @@ private sealed interface Opened {
 }
 
 @Composable
-private fun Shown(app: App, file: ThreadFile) {
+private fun Shown(app: App, file: ThreadFile, onFile: (File?) -> Unit) {
     var opened by remember { mutableStateOf<Opened?>(null) }
     LaunchedEffect(file) {
         val copy = app.tray.onPhone(file)
+        onFile(copy)
         opened = when {
             copy == null -> Opened.Nothing
             // One that moves, or that this phone cannot draw, is another app's to open.
@@ -195,7 +210,7 @@ private fun Shown(app: App, file: ThreadFile) {
 }
 
 @Composable
-private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true) =
+private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true, onFile: (File?) -> Unit) =
     ShownDownloadedFile(
         app = app,
         key = page.token,
@@ -206,10 +221,11 @@ private fun ShownChatFile(app: App, page: ChatFileItem, isActive: Boolean = true
         openLabel = page.openLabel,
         openUrl = page.openUrl,
         isActive = isActive,
+        onFile = onFile,
         download = { api, copy -> api.readChatFile(page.token, ChatFileForm.FULL, copy) },
     )
 
-/** Downloads a chat or side-chat file into a temporary folder deleted on dispose, never touching `files.sent`. */
+/** Downloads a chat or side-chat file into a temporary folder deleted on dispose, never touching `files.sent`. `onFile`: it is here, or gone. */
 @Composable
 private fun ShownDownloadedFile(
     app: App,
@@ -221,13 +237,19 @@ private fun ShownDownloadedFile(
     openLabel: String? = null,
     openUrl: String? = null,
     isActive: Boolean = true,
+    onFile: (File?) -> Unit,
     download: suspend (LifeAPI, File) -> Unit,
 ) {
     val context = LocalContext.current
     val openLink = LocalOpenLink.current
     val openId = remember(key, prefix) { "$prefix-${UUID.randomUUID()}" }
     val folder = remember(openId) { File(context.cacheDir, "$OPENED/$openId") }
-    DisposableEffect(folder) { onDispose { folder.deleteRecursively() } }
+    DisposableEffect(folder) {
+        onDispose {
+            onFile(null)
+            folder.deleteRecursively()
+        }
+    }
     var opened by remember(key, openId) { mutableStateOf<Opened?>(null) }
     LaunchedEffect(key, openId) {
         val api = app.store.api()
@@ -250,6 +272,7 @@ private fun ShownDownloadedFile(
             opened = Opened.Nothing
             return@LaunchedEffect
         }
+        onFile(copy)
         opened = if (mime.startsWith("image/") && mime != "image/gif") {
             whole(copy)?.let(Opened::Photo) ?: Opened.Other(copy)
         } else {

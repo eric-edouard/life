@@ -666,8 +666,8 @@ import SwiftUI
                 let pdf = Self.contents(of: held.fixtures.appending(path: "e2e/files/sample.pdf"))
                 return pdf.map { Reply(headers: ["content-type": "application/pdf"], chunks: [$0]) }
                     ?? Self.json([:], status: 404)
-            case let path where path.hasPrefix("/chat-files/"):
-                // A chat's file, in any form: one made-up picture for all of them.
+            case let path where path.hasPrefix("/chat-files/") || path.hasPrefix("/files/file_"):
+                // A chat's file, in any form, or a kept one: one made-up picture for all of them.
                 log(["chatFile": path])
                 let picture = Self.contents(
                     of: held.fixtures.appending(path: "design/pictures/04f62921efb80bf5e97b0bb91b04e881.jpg"))

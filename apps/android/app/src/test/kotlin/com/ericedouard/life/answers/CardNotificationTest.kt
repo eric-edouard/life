@@ -1,5 +1,6 @@
 package com.ericedouard.life.answers
 
+import com.ericedouard.life.connector.MCPClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -38,6 +39,18 @@ class CardNotificationTest {
             assertEquals("$check $outgoing", listOf("later"), ids(card))
             for (action in listOf("send", "option:send", "option:wait", "reply")) assertNull("$check $action", CardNotification.answer(action, "Yes", card))
         }
+    }
+
+    /** What the app carries out itself is done on the card: a tap here would only send a plain answer, which Life refuses. */
+    @Test fun aNotificationNeverOffersWhatTheAppCarriesOut() {
+        for (act in MCPClient.CARRIES_OUT) {
+            val id = if (act == "open_encryption") act else "go"
+            val mark = if (act == "open_encryption") "" else ""","$act":true"""
+            val card = card("""[{"id":"$id","label":"Go"$mark},{"id":"decline","label":"Not now","icon":"no"}]""", asker = "life")
+            assertNull(act, CardNotification.answer("option:$id", null, card))
+        }
+        val encrypt = card("""[{"id":"open_encryption","label":"Encrypt"},{"id":"decline","label":"Not now","icon":"no"}]""", asker = "life")
+        assertNotNull(CardNotification.answer("option:decline", null, encrypt))
     }
 
     /** Words Android cut are answered on the card, but for his own words and Later. */

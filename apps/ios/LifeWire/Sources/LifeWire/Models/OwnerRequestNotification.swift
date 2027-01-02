@@ -246,8 +246,9 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             && option.runsAdmin != true
             // A Face ID check runs in the app via LocalAuthentication: never a notification one-tap.
             && option.verifiesOwner != true
-            // His computer's screen opens in the app.
-            && option.showsComputer != true
+            // His computer's screen, its unlock and its encryption open in the app.
+            && option.showsComputer != true && option.unlocksHost != true
+            && !(requestForOwner.asker == "life" && option.id == "open_encryption")
             // Proof-bound approvals must inspect attached review files in the app first.
             && !requestForOwner.requiresProofReview(forOption: option.id)
             && (option.looks != true || requestForOwner.doneSeenBy == .access)

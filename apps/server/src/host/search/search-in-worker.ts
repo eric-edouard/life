@@ -21,8 +21,15 @@ type Reply =
 
 /** Concurrent read-only workers, so parallel reads do not queue behind one slow query. */
 const POOL_SIZE = 3;
+/**
+ * A spare worker idle this long ends: each holds its own heap and read caches, 100 to 300 MB, which this process's trim
+ * (`tendHeap`) never reaches. The first stays: a cold one takes seconds to answer.
+ */
+const SPARE_IDLE_MS = 2 * 60_000;
 
 interface Slot {
+  /** Ends this worker once idle for `SPARE_IDLE_MS`, unless it is the one kept. */
+  ending?: NodeJS.Timeout;
   pending: Map<
     number,
     {
@@ -53,6 +60,10 @@ function spawnSlot(): Slot {
   worker.on("message", (data: Reply) => {
     const call = slot.pending.get(data.id);
     slot.pending.delete(data.id);
+    if (slot.pending.size === 0) {
+      clearTimeout(slot.ending);
+      slot.ending = setTimeout(endIfSpare, SPARE_IDLE_MS, slot).unref();
+    }
     if (call) {
       recordSpan(call.op, performance.now() - call.started, {
         counters: {
@@ -88,6 +99,21 @@ function spawnSlot(): Slot {
   worker.on("exit", (code) => failed({ error: `exit ${code}` }));
   pool.push(slot);
   return slot;
+}
+
+/** Ends `slot`'s idle worker while another stays. Out of the pool first, so no read is posted to it and its exit is no failure. */
+function endIfSpare(slot: Slot) {
+  const at = pool.indexOf(slot);
+  // 0 is the one kept; -1 stopped by itself.
+  if (at < 1 || slot.pending.size > 0) {
+    return;
+  }
+  pool.splice(at, 1);
+  slot.worker
+    .terminate()
+    .catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "search.worker" })
+    );
 }
 
 function pickSlot(): Slot {

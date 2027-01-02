@@ -10,7 +10,7 @@ import {
   readChangedPeriods,
   readChatMonths,
   readChatPersons,
-  readPeriodEvents,
+  visitPeriodEvents,
 } from "../units/changed-periods";
 import { prepareChangedPeriods } from "../units/period-writer";
 import { kindOf, listening, safely } from "../units/sources";
@@ -44,9 +44,8 @@ interface CellRow {
   voice: number;
 }
 
-/** Each chat's days in `events` as closeness counts them (per chat: what the night sums by person): messages each way, an answered call. */
-function closenessCellsOf(events: SourceEvent[]) {
-  const cells = new Map<string, CellRow>();
+/** Adds `events` to each chat's days as closeness counts them (per chat: what the night sums by person): messages each way, an answered call. */
+function countCells(cells: Map<string, CellRow>, events: SourceEvent[]) {
   for (const e of events) {
     if (e.phoneCall && !isAnsweredCall(e)) {
       continue;
@@ -70,7 +69,6 @@ function closenessCellsOf(events: SourceEvent[]) {
       c.got += 1;
     }
   }
-  return cells.values();
 }
 
 /**
@@ -94,13 +92,22 @@ export function readClosenessDays(
     ? [...new Set([...readChatMonths(db).values()].flat())]
     : [...periods.months];
   const moved = months.filter((m) => m >= floor);
-  const read =
-    unread.length === 0 && moved.length > 0
-      ? readPeriodEvents(moved, deps)
-      : { events: [], failed: [] };
-  unread.push(...read.failed);
+  const cells = new Map<string, CellRow>();
   if (unread.length === 0) {
     const isMoved = new Set(moved);
+    unread.push(
+      ...visitPeriodEvents(
+        moved,
+        (events) =>
+          countCells(
+            cells,
+            events.filter((e) => isMoved.has(monthOf(e.at)))
+          ),
+        deps
+      )
+    );
+  }
+  if (unread.length === 0) {
     const put = db.query(
       "insert or replace into closeness_days values (?, ?, ?, ?, ?, ?)"
     );
@@ -115,9 +122,7 @@ export function readClosenessDays(
         ]);
       }
       db.run("delete from closeness_days where day < ?", [from]);
-      for (const c of closenessCellsOf(
-        read.events.filter((e) => isMoved.has(monthOf(e.at)))
-      )) {
+      for (const c of cells.values()) {
         put.run(c.source, c.chat, c.day, c.sent, c.got, c.voice);
       }
     }).immediate();

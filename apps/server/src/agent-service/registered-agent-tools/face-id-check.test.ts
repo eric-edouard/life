@@ -347,7 +347,7 @@ describe("pickProblemOf guard across every input class", () => {
     // 1. Direct answerSubmittedRequest (default isOwnerVerified = false) -> refused
     await expect(
       answerSubmittedRequest(id, ["confirm"], undefined, {
-        version: { named: cardVersion, shown: cardVersion },
+        version: { named: cardVersion },
         via: "connector",
       })
     ).rejects.toThrow("Confirm on your phone or Mac.");

@@ -1,12 +1,15 @@
+import type { Database } from "bun:sqlite";
+
 import type { SourceEvent } from "../../records/source";
 import { OWNER } from "../identity/read-truth";
 import type { ChangedPeriods, PeriodDeps } from "../units/changed-periods";
 import {
   directChatsBy,
   monthOf,
+  personChatMonthsOf,
   readChatMonths,
   readChatPersons,
-  readPeriodEvents,
+  readPeriodEventsForChats,
 } from "../units/changed-periods";
 import { kindOf } from "../units/sources";
 import { clip } from "../units/units";
@@ -18,14 +21,14 @@ import {
   newestSampleOf,
   SAMPLE,
   sampleMessagesOf,
-  styleSampleOf,
 } from "./style-samples";
 
 // Each paged person's style sample as the night reads it, through the changed-periods cursor
 // (`memory/units/changed-periods.ts`): kept in `period-cursors.sqlite` (`style_targets`), so a night reads again only
 // the people whose chats moved. A moved person's sample is the stored one with the moved months read again; when that
 // cannot tell the newest `SAMPLE` (a message of the sample deleted, fewer left than the sample holds), or the person is
-// new, or a sent draft of theirs changed, every month of their chats is read again.
+// new, or a sent draft of theirs changed, their chats are read again
+// from the newest month back, until the sample is full.
 
 /** A draft key's chat (`source|chat|text`), by `chatGroups`' key. */
 const chatOfDraftKey = (key: string) => key.split("|").slice(0, 2).join("|");
@@ -131,6 +134,69 @@ export function mergedSampleOf(
   return merged;
 }
 
+/** What tells a person's sample: who each chat is 1:1 with, and the drafts left out. */
+interface SampleRules {
+  canonicalChatOf: (source: string, chat: string) => string;
+  /** Each 1:1 chat's person (`readChatPersons`). */
+  persons: Map<string, string>;
+  sent: ReadonlySet<string>;
+}
+
+/**
+ * The samples of `refs` from their own chats (`db`, the chat directory), read a month at a time from the newest and only
+ * until each holds its newest `SAMPLE`: a whole history is never held.
+ */
+export function readNewestStyleSamples(
+  db: Database,
+  refs: Iterable<string>,
+  { canonicalChatOf, persons, sent }: SampleRules,
+  deps?: PeriodDeps
+) {
+  const samples = new Map(
+    [...refs].map((ref): [string, StyleSample] => [ref, { chat: [], mail: [] }])
+  );
+  const chats = [...readChatMonths(db)].flatMap(([chat, months]) => {
+    const ref = persons.get(chat);
+    return ref !== undefined && samples.has(ref)
+      ? [{ chat, kind: sampleKindOf(chat), months: new Set(months), ref }]
+      : [];
+  });
+  const months = [...new Set(chats.flatMap((c) => [...c.months]))]
+    .sort()
+    .toReversed();
+  for (const month of months) {
+    const wanted = chats.filter(
+      (c) =>
+        c.months.has(month) &&
+        (samples.get(c.ref)?.[c.kind].length ?? 0) < SAMPLE[c.kind]
+    );
+    const read = readPeriodEventsForChats(
+      new Map(wanted.map((c) => [c.chat, [month]])),
+      deps
+    );
+    if (read.failed.length > 0) {
+      return { failed: read.failed, samples };
+    }
+    const events = read.events.filter((e) => monthOf(e.at) === month);
+    for (const [ref, theirs] of directChatsBy(events, persons)) {
+      const held = samples.get(ref);
+      samples.set(
+        ref,
+        newestSampleOf([
+          ...sampleMessagesOf(theirs, sent, canonicalChatOf),
+          ...(held?.chat ?? []),
+          ...(held?.mail ?? []),
+        ])
+      );
+    }
+  }
+  return { failed: [], samples };
+}
+
+/** Which part of a sample a chat (`source|chat`) fills. */
+const sampleKindOf = (chat: string): "chat" | "mail" =>
+  kindOf(chat.slice(0, chat.indexOf("|"))) === "mail" ? "mail" : "chat";
+
 /**
  * Every paged person's sample now (the owner has none: a style is with someone), from the stored samples and the
  * months that moved; stores what changed and drops the people no longer paged. `failed`: a source that could not be
@@ -201,51 +267,35 @@ export function readNightStyleSamples(
   const merging = targets.filter(
     (ref) => !whole.has(ref) && touches(ref, periods.chats)
   );
-  const chatMonths = readChatMonths(db);
-  const monthsOf = (refs: Iterable<string>) =>
-    new Set(
-      [...refs].flatMap((ref) =>
-        (chatsOf.get(ref) ?? []).flatMap((c) => chatMonths.get(c) ?? [])
-      )
-    );
   const samples = new Map<string, StyleSample>();
-  const failed: string[] = [];
-  const readFor = (months: Set<string>) => {
-    const read = readPeriodEvents(months, deps);
-    failed.push(...read.failed);
-    return directChatsBy(read.events, persons);
-  };
-  const readMonths = new Set([
-    ...(merging.length > 0 ? periods.months : []),
-    ...monthsOf(whole),
-  ]);
-  const first = readFor(readMonths);
-  const upgraded: string[] = [];
+  const moved = readPeriodEventsForChats(
+    personChatMonthsOf(persons, new Set(merging), [...periods.months]),
+    deps
+  );
+  const fresh = directChatsBy(moved.events, persons);
   for (const ref of merging) {
-    const fresh = (first.get(ref) ?? []).filter((e) =>
-      periods.months.has(monthOf(e.at))
+    const merged = mergedSampleOf(
+      stored.get(ref) as StyleSample,
+      (fresh.get(ref) ?? []).filter((e) => periods.months.has(monthOf(e.at))),
+      periods.months,
+      o.sent
     );
-    const kept = stored.get(ref) as StyleSample;
-    const merged = mergedSampleOf(kept, fresh, periods.months, o.sent);
     if (merged) {
       samples.set(ref, merged);
     } else {
-      upgraded.push(ref);
+      whole.add(ref);
     }
   }
-  const again = readFor(
-    new Set([...monthsOf(upgraded)].filter((m) => !readMonths.has(m)))
+  const newest = readNewestStyleSamples(
+    db,
+    whole,
+    { canonicalChatOf, persons, sent: o.sent },
+    deps
   );
-  for (const ref of whole) {
-    samples.set(
-      ref,
-      styleSampleOf(first.get(ref) ?? [], o.sent, canonicalChatOf)
-    );
+  for (const [ref, sample] of newest.samples) {
+    samples.set(ref, sample);
   }
-  for (const ref of upgraded) {
-    const events = [...(first.get(ref) ?? []), ...(again.get(ref) ?? [])];
-    samples.set(ref, styleSampleOf(dedupe(events), o.sent, canonicalChatOf));
-  }
+  const failed = [...moved.failed, ...newest.failed];
   if (failed.length > 0) {
     return { failed, samples: stored };
   }
@@ -267,11 +317,6 @@ export function readNightStyleSamples(
   }).immediate();
   return { failed, samples: stored };
 }
-
-/** One event once, by its source, chat and id: two reads around neighbouring months can both hold it. */
-const dedupe = (events: SourceEvent[]) => [
-  ...new Map(events.map((e) => [`${e.source}|${e.chat}|${e.id}`, e])).values(),
-];
 
 /** The sent drafts' keys as the cursor keeps them (`ChangedPeriods.state`), sorted. */
 export const sentKeysOf = (sent: ReadonlySet<string>) => [...sent].sort();

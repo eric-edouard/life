@@ -162,6 +162,9 @@ extension ActionFailure {
         return failure
     }()
 
+    /// Life refused a tap that named an older version of the card, until its read says what changed (`DraftChanged`).
+    public static let draftChanged = "This draft changed. Look at it again."
+
     /// The line a failed answer shows under its card, as is: who wrote since, else Life's reason, then, on an answer
     /// that `sends`, where to look before sending again when it may have gone (the draft's chat, else "the chat"). An
     /// answer that sends nothing never asks him to check a chat.
@@ -177,7 +180,7 @@ extension ActionFailure {
     public init(_ error: MCPError, step: String? = nil) {
         switch error {
         case .refused(let why) where why.contains("this card changed since you saw it"):
-            self.init(step: step, reason: "This draft changed. Look at it again.", retry: .no)
+            self.init(step: step, reason: Self.draftChanged, retry: .no)
         case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .wrongCode:
             self.init(step: step, reason: error.reason, retry: .no)
         case .timedOut:

@@ -16,8 +16,8 @@ extension Setup {
         guard info.phonePaired else { return .pair }
         guard let enabled = info.unlockFromPhone else { return .retry }
         switch unlockDaemonStatus {
-        case .notFound: return .retry
-        case .notRegistered: return .register
+        // macOS says "not found" of a helper it was never given, as on every new Mac.
+        case .notFound, .notRegistered: return .register
         case .requiresApproval: return .loginItems
         case .enabled:
             if unlockAccessibility.isOn { return enabled ? .finish : .enable }

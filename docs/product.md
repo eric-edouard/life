@@ -148,7 +148,7 @@ The owner approves on the phone. Life stops to copy and check the files, then co
 
 ### A card shows only what its app can do
 
-A button the app can't carry out is never on the card. When the app is too old for it, the card opens with "Update Life on this phone first." and Update Life, which opens Updates. On a Mac, what only the phone may do (run as administrator, see or unlock the computer) reads "Do this from Life on your phone." Everything else on the card stays. Once the app is updated, the button is back.
+A button the app can't carry out is never on the card. When the app is too old for it, the card opens with "Update Life on this phone first." and Update Life, which opens Updates. On a Mac, what only the phone may do (run as administrator, encrypt, see or unlock the computer) reads "Do this from Life on your phone." Everything else on the card stays. Once the app is updated, the button is back. A notification never offers such a button: it opens in the app.
 
 ### What Life is doing, outside Life
 
@@ -614,7 +614,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
     or page keeps them for when he writes in that draft again, and a save Life refuses gives them back with why. Only ✕
     and the trash let them go, once its Undo is over.
   While Life writes or changes one the row is Stop; one that didn't go
-  says why and offers Try again. Away from his computer only Send is off ("Your computer is offline"), and a Send never
+  says why and offers Try again. A Send goes when its words, files, recipient and time are as he saw them, whatever else
+  moved on the card. When one of those changed first nothing goes: the new draft loads by itself, the line under the row
+  says what changed ("The message changed. Check it, then send."), and Send sends that one. Away from his computer only Send is off ("Your computer is offline"), and a Send never
   waits in a queue. Later (one tap, with when it comes back) is on the card and matter page, "No reply needed" on the
   card. On the card page its matter is "Part of <matter> ↗" directly under the title; under the draft are only its buttons and what came of
   them, and nothing there moves from Send until the page goes back. His edit anywhere is the draft everywhere, and takes back the

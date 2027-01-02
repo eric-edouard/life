@@ -39,8 +39,6 @@ public enum AttachmentKind: Equatable, Sendable {
                 return .html
             case "mp4", "mov":
                 return .video
-            case "gif":
-                return ext.isEmpty ? .image : .document
             case "jpg", "png", "webp", "heic", "avif":
                 return .image
             default:

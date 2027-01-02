@@ -69,7 +69,8 @@ public enum DraftBarState: Sendable, Equatable {
                 }
                 // Someone wrote first: the card says who (`blockedBy`), with every answer.
                 if isSend, failure.wrote != nil, failure.stopped == nil { return .open(failure: nil) }
-                return isSend ? .notSent(failure.reason) : .open(failure: failure.reason)
+                // The same tap could not work (the draft changed): why, over every answer, as for Life's own record.
+                return isSend && failure.canTryAgain ? .notSent(failure.reason) : .open(failure: failure.reason)
             }
         }
         if let scheduledFor { return .scheduled(at: scheduledFor) }
@@ -101,6 +102,27 @@ public enum DraftBarState: Sendable, Equatable {
         case .scheduled: [.unschedule, .sendNow]
         case .later, .sending, .done: []
         }
+    }
+}
+
+/// What changed in a draft between his tap on Send, which Life refused, and the draft as it reads now: said where the
+/// failure stood, and the next tap sends this one.
+public enum DraftChanged {
+    public static func line(
+        from old: RequestForOwner.Draft?, to new: RequestForOwner.Draft?, isTimeChanged: Bool
+    ) -> String {
+        let parts: [(String, Bool)] = [
+            (
+                "The message",
+                old?.bubbleWords != new?.bubbleWords || old?.reaction != new?.reaction || old?.subject != new?.subject
+            ),
+            ("The files", old?.files != new?.files),
+            ("The recipient", old?.to != new?.to || old?.cc != new?.cc || old?.channel != new?.channel),
+            ("The time", isTimeChanged),
+        ]
+        let changed = parts.filter(\.1).map(\.0)
+        guard let first = changed.first else { return "Check this draft, then send." }
+        return "\(changed.count == 1 ? first : "This draft") changed. Check it, then send."
     }
 }
 

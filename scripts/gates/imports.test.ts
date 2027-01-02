@@ -173,9 +173,9 @@ test("only his answer to a decision sends: answerSubmittedRequest alone calls se
   expect(entryCallers.map(([f]) => f)).toEqual([
     "apps/server/src/memory/needs-owner/answer-owner-request.ts",
   ]);
-  // The version his answer named and the card's as shown, side by side (with the matter's closing steps it read).
+  // The version his answer named (with the matter's closing steps it read); the write turn checks it against the stored card.
   expect(entryCallers[0]?.[1]).toMatch(
-    /version: \{\s*closures: await readVersionClosuresOfCard\(ref\),\s*named: a\.cardVersion,\s*shown: check\.cardVersion,\s*\}/
+    /version: \{\s*closures: await readVersionClosuresOfCard\(ref\),\s*named: a\.cardVersion,\s*\}/
   );
   // Send on his ask (21 Dec 2026) and standing scheduled send (31 Dec 2026): the only other answers of a draft's
   // outgoing option, handed out by agent-tool-caller.ts alone and routed through answerWithResult in send-on-his-ask.ts alone.

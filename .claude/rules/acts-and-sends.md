@@ -225,6 +225,9 @@ His decision: exactly as shown, on his answer to its outgoing option, into the o
   and from his paired phone alone a draft with bubbles in his words (`bubblesByOwner`) or one sent from its own chat
   (`_meta` `life/fromChat`, set at the tap; `sentFrom`). Checked: every other send (Home, a notification,
   the Watch, another client, `sendNow`), counted from the ask or the last message that stopped it.
+- A Send, a Discard, his hand edit and his asked change stand when what he approves is unchanged (`isStaleVersion`: the first half of a
+  draft card's `cardVersion`: words, files, destination, reply, `sendAt`, `blockedBy`, review files, the option's own marks), whatever else
+  moved on the card; every other answer needs the whole. The version is always the stored card's (`agentQuestionVersionOf`), never the card as shown.
 - A stopped card shows who wrote and what (`blockedBy`, part of its `cardVersion`): only a tap on the card that shows it
   sends ("Send anyway"), or Life changes it ("Update draft"). The Watch and notifications offer no Send on one.
 - His own message in the chat withdraws the card (life#731); a reaction or edit, typed or an agent's, withdraws no

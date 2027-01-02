@@ -26,9 +26,6 @@ test("an app that names nothing gets every act but the newer one, and the way to
   expect(idsOf(shaped)).toEqual(["decline"]);
   expect(shaped.recommended).toBeNull();
   expect(shaped.context).toBe(`Update Life on this phone first.\n\n${UPDATE}`);
-  expect(cardForApp(mac)(encrypt).context).toBe(
-    `Update Life on this Mac first.\n\n${UPDATE}`
-  );
   for (const act of APP_ACTS.slice(1)) {
     const old = card({ [act]: true });
     expect(cardForApp(phone)(old)).toBe(old);
@@ -52,14 +49,20 @@ test("an app gets what it names, and never what it doesn't", () => {
 
 test("the Mac app never gets what only the phone may do", () => {
   const call = { ...mac, carriesOut: APP_ACTS };
-  for (const act of ["runsAdmin", "showsComputer", "unlocksHost"]) {
-    const shaped = cardForApp(call)(card({ [act]: true }));
+  const phones = ["runsAdmin", "showsComputer", "unlocksHost"].map((act) =>
+    card({ [act]: true })
+  );
+  for (const c of [encrypt, ...phones]) {
+    const shaped = cardForApp(call)(c);
     expect(idsOf(shaped)).toEqual(["decline"]);
     expect(shaped.context).toBe("Do this from Life on your phone.\n\nWhy.");
   }
   const check = card({ verifiesOwner: true });
   expect(cardForApp(call)(check)).toBe(check);
-  expect(cardForApp(call)(encrypt)).toBe(encrypt);
+  // An update is the way only for what some Mac app can do.
+  expect(cardForApp({ ...mac, carriesOut: [] })(check).context).toBe(
+    `Update Life on this Mac first.\n\n${UPDATE}`
+  );
 });
 
 test("agents, other apps and ordinary cards are left alone", () => {
