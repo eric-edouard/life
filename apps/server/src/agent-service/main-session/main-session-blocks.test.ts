@@ -13,7 +13,9 @@ import * as matters from "../../memory/matters/matters";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import * as openByIdModule from "../../memory/reads/open-by-id";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
+import { CATALOG } from "../../wire/answer-block-constants";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
+import type { MainSessionLine } from "../../wire/main-session-wire";
 import { readMainBrief } from "../assignments/agent-packet";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
@@ -25,7 +27,9 @@ import {
   matterView,
   setup,
 } from "../test-support/test-agent-service";
+import { askLife } from "./main-session";
 import { checkedTextOf } from "./main-session-lines";
+import { messageOf } from "./main-session-prompt";
 
 // Ask Life's answers: Markdown with Life's blocks, each checked before his phone draws it; and an ask through an act
 // already there. Made-up matters, receipts and words.
@@ -608,5 +612,234 @@ describe("contact block", () => {
     } finally {
       refs.mockRestore();
     }
+  });
+});
+
+describe("per-ask answer-block catalog support", () => {
+  const sampleVisual = {
+    fallback: "Coffee 90 THB",
+    html: '<div class="card">Coffee 90 THB</div>',
+  };
+  const samplePlace = {
+    address: "1 Made Up Road, Testville",
+    name: "Made Up Clinic",
+  };
+  const sampleContact = {
+    name: "Made Up Clinic",
+    number: "+33 1 42 68 50 00",
+  };
+
+  test("emits per-ask restriction only for older catalogs, omits it for absent/current/future, and never mutates standing brief", async () => {
+    const briefBefore = readMainBrief();
+
+    // Absent, current, and future catalogs omit per-ask block restriction.
+    for (const catalog of [undefined, CATALOG, CATALOG + 91]) {
+      const prompt = messageOf(t.agentService.db, {
+        ...(catalog === undefined ? {} : { catalog }),
+        words: "Show my breakdown",
+      }).text;
+      expect(prompt).not.toContain("cannot draw");
+    }
+
+    // Older catalogs name only the unsupported life:<kind> blocks.
+    const older4 = messageOf(t.agentService.db, {
+      catalog: 4,
+      words: "Show my breakdown",
+    }).text;
+    expect(older4).toContain(
+      "For this ask, the requesting app cannot draw `life:contact`, `life:files`, `life:links`, `life:visual` blocks; use plain text for those."
+    );
+    const older6 = messageOf(t.agentService.db, {
+      catalog: 6,
+      words: "Show my breakdown",
+    }).text;
+    expect(older6).toContain(
+      "For this ask, the requesting app cannot draw `life:files`, `life:links` blocks; use plain text for those."
+    );
+    const older7 = messageOf(t.agentService.db, {
+      catalog: 7,
+      words: "Show my breakdown",
+    }).text;
+    expect(older7).toContain(
+      "For this ask, the requesting app cannot draw `life:files` blocks; use plain text for those."
+    );
+
+    // Authoritative validation on older catalog (4): drops visual/contact and suppresses visual loading, keeps place.
+    const olderLines: MainSessionLine[] = [];
+    const olderRun = askLife(
+      t.agentService,
+      { catalog: 4, words: "Where is the clinic?" },
+      (l) => {
+        olderLines.push(l);
+      }
+    );
+    await flush();
+    const olderRef = t.fake.said[0]?.ref ?? "";
+    expect(t.fake.said[0]?.message).toContain(
+      "For this ask, the requesting app cannot draw `life:contact`, `life:files`, `life:links`, `life:visual` blocks"
+    );
+    t.fake.hear(olderRef, {
+      kind: "words",
+      text: `Clinic.\n${fenced("visual", sampleVisual)}${fenced("contact", sampleContact)}${fenced("place", samplePlace)}`,
+    });
+    t.fake.exit(olderRef);
+    const olderAnswer = await olderRun;
+    expect(olderLines.filter((l) => l.kind === "block_loading")).toEqual([]);
+    expect(
+      olderLines.filter((l) => l.kind === "block" && l.block !== null)
+    ).toEqual([{ block: samplePlace, kind: "block", type: "place" }]);
+    expect(olderAnswer).toMatchObject({
+      kind: "reply",
+      text: `Clinic.\n${fenced("place", samplePlace)}`.trim(),
+    });
+
+    // Absent, current, and future catalogs allow current blocks while still rejecting unknown kinds.
+    for (const [label, catalog] of [
+      ["absent", undefined],
+      ["current", CATALOG],
+      ["future", CATALOG + 91],
+    ] as const) {
+      const lines: MainSessionLine[] = [];
+      const run = askLife(
+        t.agentService,
+        {
+          ...(catalog === undefined ? {} : { catalog }),
+          words: `Show card (${label})`,
+        },
+        (l) => {
+          lines.push(l);
+        }
+      );
+      await flush();
+      const call = t.fake.said.at(-1);
+      expect(call?.message).not.toContain("cannot draw");
+      t.fake.hear(call?.ref ?? "", {
+        kind: "words",
+        text: `Done.\n${fenced("visual", sampleVisual)}${fenced("future_widget", { ok: true })}`,
+      });
+      t.fake.exit(call?.ref ?? "");
+      const ans = await run;
+      expect(lines.filter((l) => l.kind === "block")).toEqual([
+        { block: sampleVisual, kind: "block", type: "visual" },
+      ]);
+      expect(ans).toMatchObject({
+        kind: "reply",
+        text: `Done.\n${fenced("visual", sampleVisual)}`.trim(),
+      });
+    }
+
+    // Shared standing instructions are never mutated per device.
+    expect(readMainBrief()).toBe(briefBefore);
+  });
+
+  test("cross-device steers carry each ask's own catalog restriction and enforce it on answer_follow_up, deliver_part, and final reply", async () => {
+    const briefBefore = readMainBrief();
+
+    // Case 1: Current device (catalog 8) opens a turn; older device (catalog 4) steers into it.
+    const first = askLife(
+      t.agentService,
+      { catalog: CATALOG, words: "Check my week" },
+      () => undefined
+    );
+    await flush();
+    const ref1 = t.fake.said[0]?.ref ?? "";
+    expect(t.fake.said[0]?.message).not.toContain("cannot draw");
+
+    const steeredOlderLines: MainSessionLine[] = [];
+    const steeredOlder = askLife(
+      t.agentService,
+      { catalog: 4, words: "Quick coffee total" },
+      (l) => {
+        steeredOlderLines.push(l);
+      }
+    );
+    await flush();
+    expect(t.fake.steered[0]?.text).toContain(
+      "For this ask, the requesting app cannot draw `life:contact`, `life:files`, `life:links`, `life:visual` blocks; use plain text for those."
+    );
+
+    // answer_follow_up on the older steered entry enforces catalog 4 (drops visual, keeps prose).
+    const mainId = main()?.id ?? "";
+    const followUpReply = await callRegisteredAgentTool(
+      mainId,
+      "answer_follow_up",
+      {
+        entry: 2,
+        text: `90 THB.\n${fenced("visual", sampleVisual)}`,
+      }
+    );
+    expect(followUpReply).not.toContain("Not done");
+    expect(await steeredOlder).toMatchObject({
+      entry: 2,
+      kind: "reply",
+      text: "90 THB.",
+    });
+
+    // deliver_part on the current opening entry still allows catalog 8 visuals.
+    const partReply = await callRegisteredAgentTool(mainId, "deliver_part", {
+      text: `Week.\n${fenced("visual", sampleVisual)}`,
+    });
+    expect(partReply).not.toContain("Not done");
+    t.fake.hear(ref1, {
+      kind: "words",
+      text: `Summary.\n${fenced("visual", sampleVisual)}`,
+    });
+    t.fake.exit(ref1);
+    expect(await first).toMatchObject({
+      kind: "reply",
+      text: `Summary.\n${fenced("visual", sampleVisual)}`.trim(),
+    });
+
+    // Case 2: Older device (catalog 4) opens a turn; current device (catalog 8) steers into it.
+    const olderFirst = askLife(
+      t.agentService,
+      { catalog: 4, words: "Check clinic" },
+      () => undefined
+    );
+    await flush();
+    const ref2 = t.fake.said[1]?.ref ?? "";
+    expect(t.fake.said[1]?.message).toContain(
+      "For this ask, the requesting app cannot draw `life:contact`, `life:files`, `life:links`, `life:visual` blocks"
+    );
+
+    // deliver_part on the older opening entry enforces catalog 4 (drops visual).
+    const olderPart = await callRegisteredAgentTool(mainId, "deliver_part", {
+      text: `Update.\n${fenced("visual", sampleVisual)}`,
+    });
+    expect(olderPart).not.toContain("Not done");
+    const deliveredRow = t.agentService.db
+      .query<{ answer: string | null }, []>(
+        "select answer from thread_entry where kind = 'delivered_part' order by id desc limit 1"
+      )
+      .get();
+    expect(deliveredRow?.answer).toBe("Update.");
+
+    const steeredCurrentLines: MainSessionLine[] = [];
+    const steeredCurrent = askLife(
+      t.agentService,
+      { catalog: CATALOG, words: "Show chart on newer device" },
+      (l) => {
+        steeredCurrentLines.push(l);
+      }
+    );
+    await flush();
+    expect(t.fake.steered[1]?.text).not.toContain("cannot draw");
+
+    // Final reply lands on the current steered entry and allows catalog 8 visual.
+    t.fake.hear(ref2, {
+      kind: "words",
+      text: `Chart.\n${fenced("visual", sampleVisual)}`,
+    });
+    t.fake.exit(ref2);
+    expect(await steeredCurrent).toMatchObject({
+      kind: "reply",
+      text: `Chart.\n${fenced("visual", sampleVisual)}`.trim(),
+    });
+    expect(steeredCurrentLines.filter((l) => l.kind === "block")).toEqual([
+      { block: sampleVisual, kind: "block", type: "visual" },
+    ]);
+    await olderFirst;
+
+    expect(readMainBrief()).toBe(briefBefore);
   });
 });

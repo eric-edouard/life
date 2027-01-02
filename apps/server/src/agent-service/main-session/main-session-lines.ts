@@ -720,7 +720,10 @@ export function hearAnswer(
 export async function checkedTextOf(
   db: AgentService["db"],
   text: string,
-  { isMainSession = false } = {}
+  {
+    catalog,
+    isMainSession = false,
+  }: { catalog?: number; isMainSession?: boolean } = {}
 ) {
   const reads = readsOnce(undefined, (entryId, index) =>
     readThreadVisual(db, entryId, index)
@@ -735,7 +738,7 @@ export async function checkedTextOf(
         return;
       }
       parts.push(
-        checkedBlockOf(db, f, isOpen, undefined, reads).then((c) => {
+        checkedBlockOf(db, f, isOpen, catalog, reads).then((c) => {
           if ("why" in c) {
             return wordsInsteadOf(f);
           }
