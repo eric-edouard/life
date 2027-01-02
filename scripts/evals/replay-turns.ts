@@ -327,6 +327,7 @@ const ClaudeResultSchema = z.looseObject({
 
 const HookCallSchema = z.object({
   input: z.record(z.string(), z.unknown()),
+  outputPreview: z.string(),
   source: z.enum(["mcp-passthrough", "recorded", "tool-search", "unrecorded"]),
   tool: z.string(),
   ts: z.number(),
@@ -334,6 +335,7 @@ const HookCallSchema = z.object({
 
 const McpCallSchema = z.object({
   input: z.record(z.string(), z.unknown()),
+  outputPreview: z.string(),
   source: z.enum([
     "copy-read",
     "recorded",
@@ -491,13 +493,14 @@ async function executeSingleTurn(opts: {
     "utf8"
   );
 
+  mkdirSync(dirname(opts.stderrOutPath), { recursive: true });
   const startedMs = Date.now();
   let mcp: Awaited<ReturnType<typeof startMcpChild>> | undefined;
   try {
     mcp = await startMcpChild(
       opts.copyDir,
       mcpConfigArgPath,
-      join(opts.runDir, `mcp-${suffix}.stderr.log`)
+      `${opts.stderrOutPath}.mcp`
     );
   } catch (err) {
     return {
@@ -597,7 +600,6 @@ async function executeSingleTurn(opts: {
       timeoutMs: TURN_TIMEOUT_MS,
     });
 
-    mkdirSync(dirname(opts.stderrOutPath), { recursive: true });
     writeFileSync(opts.stderrOutPath, res.stderr, "utf8");
 
     const durationSec = (Date.now() - startedMs) / 1000;
@@ -626,12 +628,14 @@ async function executeSingleTurn(opts: {
     const calls: RecordedCallTrace[] = [
       ...hookCalls.map((h) => ({
         input: h.input,
+        outputPreview: h.outputPreview,
         source: h.source,
         tool: h.tool,
         ts: h.ts,
       })),
       ...mcpCalls.map((m) => ({
         input: m.input,
+        outputPreview: m.outputPreview,
         source: m.source,
         tool: m.tool,
         ts: m.ts,

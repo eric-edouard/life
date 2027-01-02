@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import { afterEach, describe, expect, test } from "bun:test";
 import {
+  existsSync,
   mkdtempSync,
   readFileSync,
   realpathSync,
@@ -13,6 +14,7 @@ import { join } from "node:path";
 import { SCHEMA } from "@life/server/src/agent-service-reads/agent-service-schema";
 import { registeredAgentToolServer } from "@life/server/src/agent-service/registered-agent-tools/agent-tool-mcp";
 import { tool } from "@life/server/src/host/http/mcp-tool";
+import { OWNER_REQUESTS } from "@life/server/src/memory/store/memory-paths";
 import { z } from "zod";
 
 import { UNAVAILABLE } from "./turn-replay-hook";
@@ -182,6 +184,18 @@ describe("turn-replay MCP server", () => {
         (t) => t._meta?.["anthropic/alwaysLoad"] === true
       );
       expect(alwaysLoaded.length).toBeGreaterThan(0);
+
+      // A copy whose stores can't be read is named before any model call.
+      expect(await server.brokenReadOf()).toBeUndefined();
+      const requests = existsSync(OWNER_REQUESTS)
+        ? readFileSync(OWNER_REQUESTS, "utf8")
+        : "";
+      writeFileSync(OWNER_REQUESTS, `${requests}{"kind":"asked"}\n`, "utf8");
+      try {
+        expect(await server.brokenReadOf()).toContain("read_");
+      } finally {
+        writeFileSync(OWNER_REQUESTS, requests, "utf8");
+      }
 
       // 1. Recorded result wins first.
       const r1 = await rpcCall(

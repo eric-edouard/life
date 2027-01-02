@@ -88,6 +88,15 @@ const EXTERNAL_AGENT_SERVICE_READS = new Set([
   "run_read_only_on_second_mac",
 ]);
 
+/** Reads that need no argument and touch the stores most tools read. */
+const BASIC_READS = [
+  "read_matters",
+  "read_registered_agents",
+  "read_pending_owner_requests",
+  "read_action_log",
+  "read_life_conversation",
+];
+
 const prodId = (prefix: string) =>
   `${prefix}_${randomBytes(6).toString("hex")}`;
 
@@ -708,6 +717,37 @@ export async function startReplayMcpServer(
     }
   };
 
+  /** The first basic read that fails on this copy, with why: a broken copy must stop a run before any model call. */
+  const brokenReadOf = async (): Promise<string | undefined> => {
+    for (const name of BASIC_READS.filter((n) => listedReadsTools.has(n))) {
+      const body = JSON.stringify({
+        id: 0,
+        jsonrpc: "2.0",
+        method: "tools/call",
+        params: { arguments: {}, name },
+      });
+      const res = await dispatchToLifeServer(
+        readsServerOf(agentService, config.agentId, grant),
+        new Request("http://127.0.0.1/reads", {
+          body,
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        }),
+        body,
+        `reads:${config.agentId}`,
+        { readsFor: config.agentId }
+      );
+      const parsed = ToolCallResultSchema.safeParse(
+        extractJsonRpcPayload(await res.text())
+      );
+      const result = parsed.success ? parsed.data.result : undefined;
+      if (result === undefined || result.isError === true) {
+        return `${name}: ${(result?.content ?? []).map((c) => c.text ?? "").join(" ")}`;
+      }
+    }
+    return undefined;
+  };
+
   const server = Bun.serve({
     development: false,
     fetch: (req) => {
@@ -727,6 +767,7 @@ export async function startReplayMcpServer(
   });
 
   return {
+    brokenReadOf,
     agentServiceUrl: `http://127.0.0.1:${server.port}/mcp`,
     close: async () => {
       await server.stop(true);
@@ -746,6 +787,10 @@ if (import.meta.main) {
     JSON.parse(readFileSync(configPath, "utf8"))
   );
   const started = await startReplayMcpServer(config);
+  const broken = await started.brokenReadOf();
+  if (broken !== undefined) {
+    throw new Error(`the copy can't be read, ${broken}`);
+  }
   process.stdout.write(
     `${JSON.stringify({
       agentServiceUrl: started.agentServiceUrl,

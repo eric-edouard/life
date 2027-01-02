@@ -59,6 +59,8 @@ export interface TurnReplayCase {
 
 export interface RecordedCallTrace {
   input: Record<string, unknown>;
+  /** The start of what the tool answered: how a refusal reads afterwards. */
+  outputPreview?: string;
   source:
     | "copy-read"
     | "mcp-passthrough"
