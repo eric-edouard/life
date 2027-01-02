@@ -11,7 +11,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,20 +38,20 @@ import kotlinx.coroutines.launch
 /**
  * "Show backup key", for each backup this phone's Keystore holds (`BackupKeyRows.swift`, B238).
  * Asks the device owner first, needs no computer, holds `FLAG_SECURE` while revealed, and hides on background.
+ * `keysKept` changes when this page kept another key: they are listed again.
  */
 @Composable
 internal fun BackupKeyRows(
     backupKeys: BackupKeys,
     checkOwner: suspend (String) -> OwnerCheck.Outcome,
+    keysKept: Int,
 ) {
     val activity = LocalActivity.current
     val scope = rememberCoroutineScope()
     val brand = Brand.current
-    var kept by remember { mutableStateOf<List<BackupKeys.Kept>>(emptyList()) }
+    val kept = remember(keysKept) { backupKeys.list() }
     var shown by remember { mutableStateOf<Pair<String, String>?>(null) }
     var refused by remember { mutableStateOf<Pair<String, String>?>(null) }
-
-    LaunchedEffect(Unit) { kept = backupKeys.list() }
 
     // Away from the app or under app switcher: hide revealed key immediately.
     LifecycleResumeEffect(Unit) {

@@ -54,6 +54,8 @@ class MadeUpLife(
     private val onTool: ((tool: String, body: String) -> Pair<String, Boolean>?)? = null,
     /** The calls it never answers: each is held until this closes. */
     private val holds: (tool: String, body: String) -> Boolean = { _, _ -> false },
+    /** While true, a proxy answers for a computer it cannot reach; false again, and it is back. */
+    private val isAway: () -> Boolean = { false },
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -78,6 +80,7 @@ class MadeUpLife(
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (isAway()) return MockResponse(code = 503)
                 if (request.url.encodedPath == "/sign-in") signIns += request.body?.utf8().orEmpty()
                 val path = request.url.encodedPath
                 if (path == "/plugin-chat" || path.startsWith("/plugin-chat/")) {

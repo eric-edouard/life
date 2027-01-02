@@ -1,6 +1,10 @@
 package com.ericedouard.life.settings.privacy
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.ListedSetupStep
 import com.ericedouard.life.settings.MacStep
@@ -53,10 +57,15 @@ enum class ComputerBackup(
 
 /** Whether copies are made, the way to have them made, and the computer's switch. */
 data object BackupPage : SettingsPlace {
-    @Composable override fun Content(app: App) = SettingsFrame(
-        app, "Backup", ask = SettingsAsk.of(SettingsArea.Computer),
-        withoutView = { BackupKeyRows(app) },
-    ) { view ->
+    @Composable override fun Content(app: App) {
+        var keysKept by remember { mutableIntStateOf(0) }
+        // First: what the computer says under them comes, goes and changes height, and they must not move with it.
+        SettingsFrame(app, "Backup", ask = SettingsAsk.of(SettingsArea.Computer), lead = { BackupKeyRows(app, keysKept) }) { view ->
+            Copies(app, view, onKeyKept = { keysKept++ })
+        }
+    }
+
+    @Composable private fun Copies(app: App, view: SettingsView, onKeyKept: () -> Unit) {
         val state = ComputerBackup.of(view)
         val canFinish = state == ComputerBackup.NotSetUp || state == ComputerBackup.Waiting || state == ComputerBackup.Broken
         Said(if (state == ComputerBackup.On) state.means else view.setupStep(BACKUP)?.reason ?: state.means, isLarge = true)
@@ -72,7 +81,7 @@ data object BackupPage : SettingsPlace {
         if (!canFinish || state == ComputerBackup.Broken) {
             view.setting(BACKUP)?.let { SettingLine(app, view, it) } ?: PlainRow("Computer", state.words)
         }
-        PhoneBackup(app, canStart = state == ComputerBackup.NotSetUp || state == ComputerBackup.Off)
+        PhoneBackup(app, canStart = state == ComputerBackup.NotSetUp || state == ComputerBackup.Off, onKeyKept)
         Said("Recordings stay on this phone only until your computer has them.")
     }
 }

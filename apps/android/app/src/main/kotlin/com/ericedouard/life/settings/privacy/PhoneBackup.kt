@@ -25,15 +25,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun BackupKeyRows(app: App) {
+internal fun BackupKeyRows(app: App, keysKept: Int = 0) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     val pairingId = remember(pairing) { app.store.pairing.load()?.pairingId }
-    key(pairingId) { BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check) }
+    key(pairingId) { BackupKeyRows(app.store.backupKeys, app.store.ownerPrompt::check, keysKept) }
 }
 
 /** Only this explicit Settings visit can opt into phone custody. Never retain the key in UI state. */
 @Composable
-internal fun PhoneBackup(app: App, canStart: Boolean) {
+internal fun PhoneBackup(app: App, canStart: Boolean, onKeyKept: () -> Unit) {
     val store = app.store
     val pairingId = store.pairing.load()?.pairingId ?: return
     val scope = rememberCoroutineScope()
@@ -50,7 +50,6 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
     }
 
     message?.let { Said(it) }
-    key(savedId) { BackupKeyRows(app) }
     val current = offer ?: return
     if (confirmed || (!canStart && !current.isKeyUnsaved)) return
     val target = current.folders.firstOrNull { it.path == selected } ?: current.folders.firstOrNull() ?: return
@@ -86,7 +85,10 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
                             sameComputer() && store.backupKeys.keep(secret, place = target.name)
                         }
                     },
-                    stored = { savedId = it },
+                    stored = {
+                        savedId = it
+                        onKeyKept()
+                    },
                     confirm = { api.saidBackupKeyKept(it) },
                     pending = { api.readHostBackup().isKeyUnsaved },
                 )

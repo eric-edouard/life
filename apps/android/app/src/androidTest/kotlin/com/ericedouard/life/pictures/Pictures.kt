@@ -235,8 +235,8 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
 
     fun seeIcon(name: String) { find(By.desc(name), name) }
 
-    fun waitFor(what: String, isSo: () -> Boolean) {
-        val end = SystemClock.elapsedRealtime() + WAIT_MILLIS
+    fun waitFor(what: String, within: Long = WAIT_MILLIS, isSo: () -> Boolean) {
+        val end = SystemClock.elapsedRealtime() + within
         while (!isSo()) {
             check(SystemClock.elapsedRealtime() < end) { "$what never came" }
             SystemClock.sleep(100)
