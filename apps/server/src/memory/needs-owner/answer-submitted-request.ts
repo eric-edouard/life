@@ -31,6 +31,8 @@ import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
 import {
   draftVersionOf,
+  isDraftAloneAnswer,
+  isStaleVersion,
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
@@ -344,18 +346,14 @@ export async function answerSubmittedRequest(
     scheduledAt?: string;
     /** Where his paired phone answered from (`isChatCheckedOf`). */
     sentFrom?: SentFrom;
-    /** The card's version his answer names (`named`), the version of the card as Life showed it (`shown`) and what its closing options would close as that version read it (`closures`): a moved card is refused before anything is written, and again in the turn that writes. */
+    /** The card's version his answer names (`named`) and what its closing options would close (`closures`): a moved card (`isStaleVersion`) is refused in the turn that writes, before anything is written. */
     version?: {
       closures?: readonly RequestVersionClosure[];
       named?: string;
-      shown: string;
     };
     via?: Answered["via"];
   } = {}
 ) {
-  if (version && version.named !== version.shown) {
-    throw cardMoved(STALE_WORDS);
-  }
   // Cryptographically verify any required proof files for still-open cards before acquiring the lock (never await I/O under the lock).
   const preCheck = readAll().get(id);
   if (
@@ -394,7 +392,11 @@ export async function answerSubmittedRequest(
       // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
       if (
         version &&
-        agentQuestionVersionOf(card, version.closures) !== version.named
+        isStaleVersion(
+          version.named,
+          agentQuestionVersionOf(card, version.closures),
+          isDraftAloneAnswer(card, options, note)
+        )
       ) {
         throw cardMoved(STALE_WORDS);
       }

@@ -152,8 +152,10 @@ def idle_reaper(
     interval: float | None = None,
 ):
     """Periodically unloads idle models so quiet stretches don't keep GBs pinned in RAM (IDLE_UNLOAD_SECONDS 0
-    keeps them), and drops an abandoned dictation's words."""
+    keeps them), hands back what work freed once it has been quiet for a period (the models kept warm stay), and drops
+    an abandoned dictation's words."""
     a = _app()
+    trimmed = 0.0
     if interval is None:
         wait = min(30.0, max(1.0, a.IDLE_UNLOAD_SECONDS / 4.0) if a.IDLE_UNLOAD_SECONDS > 0 else 30.0)
     else:
@@ -165,6 +167,9 @@ def idle_reaper(
         else:
             a.time.sleep(wait)
         models.unload_idle()
+        if trimmed < models.last_used() <= a.time.monotonic() - wait:
+            a._trim_process_memory()
+            trimmed = a.time.monotonic()
         a.drop_settled(a.SETTLED_KEPT_SECONDS)
         a.drop_embedded(a.EMBEDDED_KEPT_SECONDS)
 

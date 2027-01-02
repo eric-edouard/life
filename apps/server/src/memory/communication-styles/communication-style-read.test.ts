@@ -1,5 +1,13 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
-import { chmodSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { clock, DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
@@ -21,6 +29,7 @@ import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import * as agentQuestions from "../owner-requests/submitted-requests";
 import { chatRefOf } from "../refs/refs";
 import { COMMUNICATION_STYLES, CORRECTIONS } from "../store/memory-paths";
+import type { PeriodDeps } from "../units/changed-periods";
 import * as sourcesModule from "../units/sources";
 import {
   communicationStylePath,
@@ -583,6 +592,21 @@ test("a paged person's style made from a want or an event reads their own sample
     event("imessage", "+15550000001", i, i % 2 === 0),
     event("mail", "thread-ana", i, i % 2 === 1),
   ]);
+  const periodDeps = (unread: string[]): PeriodDeps => ({
+    path: join(mkdtempSync(join(tmpdir(), "styles-")), "p.sqlite"),
+    read: (name, since, before) => {
+      if (unread.includes(name)) {
+        throw new Error("made-up failure");
+      }
+      return events.filter(
+        (e) =>
+          e.source === name &&
+          Date.parse(e.at) >= since.getTime() &&
+          (!before || Date.parse(e.at) < before.getTime())
+      );
+    },
+    sources: () => [{ name: "imessage" }, { name: "mail" }],
+  });
   const ask = spyOn(models, "askOnce").mockResolvedValue({
     lines: [
       { kind: "chat", quotes: [], text: "Warm, short.", writer: "owner" },
@@ -595,7 +619,7 @@ test("a paged person's style made from a want or an event reads their own sample
         { ref: ana, sample: chatRefOf("whatsapp", ONE) },
         SENT,
         NOW,
-        () => Promise.resolve({ events, failed: [], since: new Date(0) })
+        periodDeps([])
       )
     ).toBe("made");
     const call = ask.mock.calls[0]?.[0];
@@ -612,7 +636,7 @@ test("a paged person's style made from a want or an event reads their own sample
         { ref: ana, sample: chatRefOf("whatsapp", ONE) },
         SENT,
         NOW,
-        () => Promise.resolve({ events, failed: ["mail"], since: new Date(0) })
+        periodDeps(["mail"])
       )
     ).toBe("made");
     const fallback = ask.mock.calls[1]?.[0] as unknown as {

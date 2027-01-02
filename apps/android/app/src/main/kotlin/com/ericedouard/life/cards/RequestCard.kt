@@ -70,6 +70,7 @@ import com.ericedouard.life.answers.canSend
 import com.ericedouard.life.answers.cardWords
 import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.deadlineLine
+import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.effect
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
@@ -202,8 +203,11 @@ fun RequestCard(
     }
     val isSavingEdit = draftEdits?.isSavingEdit(ask.ref, (card ?: ask.asked)?.cardVersion) == true
     val isEditingDraft = draftEdits?.isEditing(ask.ref) == true
+    /** The card whose Send Life refused because its draft had changed, until he taps again. */
+    var refusedCard by remember(ask.ref) { mutableStateOf<RequestForOwner?>(null) }
     LaunchedEffect(state) {
         if (state is ActionState.Failed) tappedId = null
+        if ((state as? ActionState.Failed)?.failure?.isDraftChanged == true) refusedCard = card else if (state != null) refusedCard = null
     }
     LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption) {
         onLocalActivityChanged?.invoke(
@@ -519,7 +523,9 @@ fun RequestCard(
         val block = card.sendBlock(state, given)?.takeIf { state?.isRunning != true && !card.isUnsure(state, given, unsure) }
         val isSaidByBlock = block != null && (state as? ActionState.Failed)?.failure?.wrote != null
         val stopChainLine = remainderChain?.stopLine(card.draft?.bubbleWords?.size ?: 0)?.let { CardLine(it, isProblem = true) }
-        val failureLine = (openLine(state, given, card, unsure, clock) ?: stopChainLine)?.takeUnless {
+        val changedLine = refusedCard?.takeIf { state == null && it.cardVersion != card.cardVersion }
+            ?.let { CardLine(draftChangedLine(it.draft, card.draft, isTimeChanged = it.sendAt != card.sendAt), isProblem = true) }
+        val failureLine = (changedLine ?: openLine(state, given, card, unsure, clock) ?: stopChainLine)?.takeUnless {
             doneTick != null || isSaidByBlock || isSaidOnButton || isSavingEdit || (changing != null && state?.isRunning == true)
         }
         if (state?.isRunning != true && card.isUnsure(state, given, unsure)) {

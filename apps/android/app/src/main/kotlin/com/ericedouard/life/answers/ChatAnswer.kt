@@ -47,6 +47,9 @@ sealed interface ChatAnswerEnd {
     /** Life took the answer (a quick edit used, never offered again here). */
     val isTaken: Boolean get() = this is Answered && state is ActionState.Succeeded
 
+    /** Life refused it because the draft is no longer the one he saw. */
+    val isDraftChanged: Boolean get() = ((this as? Answered)?.state as? ActionState.Failed)?.failure?.isDraftChanged == true
+
     /** Why a one-tap send didn't go, in plain words; null once it went. */
     val whyNotSent: String?
         get() = when (this) {

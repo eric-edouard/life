@@ -74,7 +74,18 @@ extension LifeStore {
     func fileOnPhone(_ item: FileItem, pageID: UUID) async -> URL? {
         do {
             switch item.source {
-            case .ask(let file): return await fileOnPhone(file)
+            case .ask(let file):
+                guard let kept = await fileOnPhone(file) else { return nil }
+                guard kept.pathExtension.isEmpty else { return kept }
+                // A picture an agent made is kept as "picture": the page's copy takes the type its bytes say, or the
+                // share sheet sees an unknown file and never offers Save Image.
+                return try await PageTempFiles.shared.file(
+                    "ask:\(file.id)", named: item.name, page: pageID,
+                    download: {
+                        let copy = URL.temporaryDirectory.appending(path: UUID().uuidString)
+                        try FileManager.default.copyItem(at: kept, to: copy)
+                        return copy
+                    })
             case .card(let card, let index):
                 guard let life = pairedLife else { return nil }
                 return try await PageTempFiles.shared.file(

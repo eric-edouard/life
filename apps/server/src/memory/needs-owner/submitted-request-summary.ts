@@ -133,7 +133,7 @@ export function doneSeenVersionOf(
   };
 }
 
-/** `cardVersion` of a stored `SubmittedRequestForOwner` (shared by `agentQuestionCheckOf`, `chat-page`, `shared-write`, and `answer-result`). */
+/** `cardVersion` of a stored `SubmittedRequestForOwner`, its one source (the open requests, `agentQuestionCheckOf`, `chat-page`, `shared-write`, and `answer-result`). */
 export const agentQuestionVersionOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   closures?: readonly RequestVersionClosure[]
@@ -169,7 +169,8 @@ export const agentQuestionVersionOf = (
       group: "agent question",
       options: d.options.map((o) => ({ ...o, takes: o.takes ?? null })),
       ref: d.id,
-      ...(d.sendAt === undefined ? {} : { sendAt: d.sendAt }),
+      // As his Send obeys it: a time that passed, or whose send failed, is no longer one. Once he approved it, it stays his.
+      sendAt: d.schedule ? d.sendAt : sendAtAheadOf(d, clock()),
       subject: d.subject ?? null,
     },
     {

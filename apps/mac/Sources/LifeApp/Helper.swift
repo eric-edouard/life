@@ -167,6 +167,10 @@ enum Helper {
         p.standardError = err
         let stdin = Pipe()
         if input != nil { p.standardInput = stdin }
+        // Never `waitUntilExit` after an `await`: it waits on the thread it resumed on, which may not be the one told of
+        // the end, and then never returns.
+        let (ended, end) = AsyncStream.makeStream(of: Never.self)
+        p.terminationHandler = { _ in end.finish() }
         do { try p.run() } catch { HelperRead.log(error); return (-1, "", error.localizedDescription) }
         if let input {
             // Suppress SIGPIPE on this pipe fd only so an early child exit surfaces EPIPE instead of killing the app.
@@ -187,7 +191,8 @@ enum Helper {
         async let o = readToEnd(out.fileHandleForReading)
         async let e = readToEnd(err.fileHandleForReading)
         let (od, ed) = await (o, e)
-        p.waitUntilExit()
+        // In a task of its own: a cancelled caller must still wait, since a running command has no exit code to read.
+        await Task { for await _ in ended {} }.value
         if p.terminationStatus != 0 {
             HelperRead.log(NSError(domain: "LifeHelper", code: Int(p.terminationStatus)))
         }

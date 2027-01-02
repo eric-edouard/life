@@ -1,7 +1,7 @@
 @testable import LifeActions
 @testable import LifeThreadState
 @testable import LifeWire
-import LifeTransport
+@testable import LifeTransport
 import Foundation
 import UserNotifications
 import Testing
@@ -283,6 +283,16 @@ private func signInCard() throws -> RequestForOwner {
     #expect(card.unlocksHost(for: unlockReq))
     #expect(SendTap.delivery(for: unlockReq, on: card) == .sendNow)
     #expect(!card.unlocksHost(for: try #require(card.answer(decline))))
+}
+
+/// What the app carries out itself is done on the card: a notification's tap would only send a plain answer, which Life
+/// refuses. The card's other answers stay.
+@Test(arguments: MCPClient.carriesOut) func aNotificationNeverOffersWhatTheAppCarriesOut(act: String) throws {
+    let option = act == "open_encryption" ? #""id":"\#(act)""# : #""id":"go","\#(act)":true"#
+    let json =
+        #"{"ref":"dec_appact0000001","cardVersion":"0000000000000000","group":"agent question","title":"Encrypt Life's files","question":"Encrypt Life's files?","asker":"life","options":[{\#(option),"label":"Go"},{"id":"decline","label":"Not now","icon":"no"}],"clips":[],"likelyPeople":[],"links":[]}"#
+    let card = try decoded(RequestForOwner.self, json)
+    #expect(card.options.map { OwnerRequestNotification.isOneTap($0, of: card) } == [false, true])
 }
 
 /// "See my computer" on an agent's card (`showsComputer`): it opens a screen in the app, so never a notification's tap,

@@ -168,7 +168,18 @@ function buildEventsCommand(slot: ExitSlot): Command {
         return 2;
       }
       try {
-        console.log(JSON.stringify(await waitForEvents(poll)));
+        // An ended caller (a closed ssh, a stopped script) leaves its child to launchd: a wait nobody reads would stay
+        // for days, at 60 MB each. Windows keeps the parent's id: there it ends with its news, as before.
+        const caller = process.ppid;
+        const news = await waitForEvents(
+          poll,
+          undefined,
+          () => process.ppid === caller
+        );
+        if (!news) {
+          return 1;
+        }
+        console.log(JSON.stringify(news));
         return 0;
       } catch (error) {
         if (error instanceof ProtocolError) {

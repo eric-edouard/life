@@ -558,6 +558,7 @@ class AnswersTest {
         assertEquals("his Undo under way is no send", "May have gone", deliveryOf(sentElsewhere, ActionState.Running(), AnswerRequest.undoing("dec_1"), emptyMap()).spoken(0))
         assertEquals("a running send not handed over yet", "Draft", deliveryOf(sentElsewhere, ActionState.Running(), send, emptyMap()).spoken(0))
         assertEquals(listOf("Send", "Try again", "Send"), listOf(label(null, null), label(notSent), label(mayHaveGone)))
+        assertEquals("the same tap can only fail again", "Send", label(failed(CallError.Refused("Not done: this card changed since you saw it; read it again."))))
         // Another answer's end, or a send of other words, says nothing of this draft.
         for (other in listOf(card.answer(card.option("wait"))!!, send.copy(cardVersion = "another"))) {
             assertEquals(listOf("Draft", "Draft"), drawn(mayHaveGone, other))
@@ -622,7 +623,25 @@ class AnswersTest {
 
     @Test fun aMovedCardSaysTheDraftChanged() {
         val refused = CallError.Refused("not done: this card changed since you saw it; read it again")
-        assertEquals("This draft changed. Look at it again.", ActionFailure.of(refused).reason)
+        val failure = ActionFailure.of(refused)
+        assertEquals(ActionFailure.DRAFT_CHANGED, failure.reason)
+        // Never a Try again that cannot work: every answer stays, with why.
+        val bar = DraftBarState.of(ActionState.Failed(failure), tapped = "send", send = "send", isRedrafting = false)
+        assertEquals(DraftBarState.Open(ActionFailure.DRAFT_CHANGED), bar)
+        assertTrue(DraftBarState.Control.TRY_AGAIN !in bar.controls)
+    }
+
+    /** Once Life's read has the draft that changed, its line says what did. */
+    @Test fun aChangedDraftSaysWhatChanged() {
+        val old = Draft(to = "Lena", channel = "whatsapp", text = "At six")
+        fun line(new: Draft, isTimeChanged: Boolean = false) = draftChangedLine(old, new, isTimeChanged)
+        assertEquals("The message changed. Check it, then send.", line(old.copy(text = "At seven")))
+        assertEquals("The files changed. Check it, then send.", line(old.copy(files = listOf(Draft.File("menu.pdf", 3)))))
+        assertEquals("The recipient changed. Check it, then send.", line(old.copy(to = "Ben")))
+        assertEquals("The time changed. Check it, then send.", line(old, isTimeChanged = true))
+        assertEquals("This draft changed. Check it, then send.", line(old.copy(to = "Ben", text = "At seven")))
+        // Nothing he can see moved: never said to have changed.
+        assertEquals("Check this draft, then send.", line(old))
     }
 
     /** With no card there, only what says nothing of its words. */

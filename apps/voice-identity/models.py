@@ -313,6 +313,10 @@ class Models:
             a._trim_process_memory()
         return unloaded
 
+    def last_used(self) -> float:
+        """When a loaded model last worked, on the monotonic clock; 0 when none is loaded."""
+        return max(list(self._last_used.values()), default=0.0)
+
     def stay_ready(self):
         """Keeps a loaded Parakeet's GPU memory resident while composer dictation is in use and memory isn't short. A
         busy one needs nothing."""
@@ -403,7 +407,7 @@ PARAKEETS = {"onnx": OnnxParakeet, "mlx": MlxParakeet}
 
 
 def _trim_process_memory() -> None:
-    """Ask the OS to reclaim freed heap pages after models unload."""
+    """Hands freed heap pages back to the OS, after models unload or work ends."""
     a = _app()
     if a.sys.platform == "darwin":
         try:
@@ -411,6 +415,12 @@ def _trim_process_memory() -> None:
             libsystem.malloc_zone_pressure_relief.argtypes = [a.ctypes.c_void_p, a.ctypes.c_size_t]
             libsystem.malloc_zone_pressure_relief.restype = a.ctypes.c_size_t
             libsystem.malloc_zone_pressure_relief(None, 0)
+            # macOS 27 answers that with nothing and keeps the last big buffers it freed, up to 1 GB here. That cache
+            # holds a bounded number: untouched blocks (no memory of their own) push the used ones out.
+            libsystem.malloc.argtypes, libsystem.malloc.restype = [a.ctypes.c_size_t], a.ctypes.c_void_p
+            libsystem.free.argtypes, libsystem.free.restype = [a.ctypes.c_void_p], None
+            for block in [libsystem.malloc(4 << 20) for _ in range(64)]:
+                libsystem.free(block)
         except Exception:
             pass
         return

@@ -15,7 +15,7 @@ import io
 import os
 import tempfile
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from concurrent.futures import Future
 import urllib.error
 import urllib.request
@@ -1189,8 +1189,13 @@ class IdleUnload(unittest.TestCase):
                 calls.append((zone, goal))
                 return 0
 
+        blocks, freed = iter(range(1, 1000)), []
+        fake_malloc = Mock(side_effect=lambda size: next(blocks))
+
         class FakeLib:
             malloc_zone_pressure_relief = FakeRelief()
+            malloc = fake_malloc
+            free = Mock(side_effect=freed.append)
 
         with (
             patch.object(app.sys, "platform", "darwin"),
@@ -1199,6 +1204,32 @@ class IdleUnload(unittest.TestCase):
             app._trim_process_memory()
         cdll.assert_called_once_with(None)
         self.assertEqual(calls, [(None, 0)])
+        # Every block that pushed a used one out is freed in its turn.
+        self.assertEqual(freed, list(range(1, 1 + fake_malloc.call_count)))
+        self.assertGreater(len(freed), 0)
+
+    def test_idle_reaper_trims_once_after_work_and_keeps_warm_models(self):
+        models, _loads, _refs, _locks = self._fake_models(runtime="onnx")
+        trims = []
+        stop_event = threading.Event()
+        with (
+            patch.object(app, "IDLE_UNLOAD_SECONDS", 0.0),
+            patch.object(app, "_trim_process_memory", side_effect=lambda: trims.append(1)),
+        ):
+            reaper = threading.Thread(target=app.idle_reaper, args=(models, stop_event, 0.02), daemon=True)
+            reaper.start()
+            try:
+                for expected in (1, 2):
+                    deadline = time.monotonic() + 2.0
+                    while len(trims) < expected and time.monotonic() < deadline:
+                        time.sleep(0.01)
+                    time.sleep(0.15)
+                    self.assertEqual(len(trims), expected)
+                    models.touch("parakeet")
+            finally:
+                stop_event.set()
+                reaper.join(timeout=2.0)
+        self.assertEqual(len(models.loaded_names()), 4)
 
     def test_idle_reaper_thread_unloads_and_stops_cleanly(self):
         models, _loads, _refs, _locks = self._fake_models(runtime="onnx")

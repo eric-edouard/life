@@ -397,9 +397,19 @@ test("outside-agent-wait: waiting holds again from the cursor it reached until a
       { arguments: {}, cursor: null, name: "message.received" },
       50
     );
-    expect(news.events.map((e) => e.eventId)).toEqual(["m1"]);
-    expect(news.cursor).toBe("c3");
+    expect(news?.events.map((e) => e.eventId)).toEqual(["m1"]);
+    expect(news?.cursor).toBe("c3");
     expect(cursors).toEqual([null, "c1", "c2"]);
+    // Nobody left to hear it (2 Jan 2027: waits of closed ssh sessions stayed for days): it ends at its hold's end.
+    let holds = 0;
+    cursors.length = 3;
+    expect(
+      await waitForEvents(
+        { arguments: {}, cursor: "c3", name: "message.received" },
+        5,
+        () => (holds += 1) < 2
+      )
+    ).toBeUndefined();
   } finally {
     read.mockRestore();
   }
@@ -440,13 +450,18 @@ test("outside-agent-card-wait: an answer given before the wait is news, another 
   await answerSubmittedRequest(mine, ["yes"], undefined, { via: "connector" });
   await Bun.sleep(2);
   const news = await waitForEvents(card, 50);
-  expect(news.events.map((e) => [e.name, e.data])).toMatchObject([
+  expect(news?.events.map((e) => [e.name, e.data])).toMatchObject([
     ["requestForOwner.answered", { answer: { options: ["yes"] }, id: mine }],
   ]);
   // Past its cursor the same answer is old.
   expect(
-    (await pollEvents({ ...card, cursor: news.cursor }, undefined, owner))
-      .events
+    (
+      await pollEvents(
+        { ...card, cursor: news?.cursor ?? null },
+        undefined,
+        owner
+      )
+    ).events
   ).toEqual([]);
   // Its asker's own withdrawal ends the wait too: the card is gone.
   const gone = "dec_0000000000e3";
@@ -456,7 +471,7 @@ test("outside-agent-card-wait: an answer given before the wait is news, another 
   ]);
   await Bun.sleep(2);
   expect(
-    (await waitForEvents({ ...card, name: gone }, 50)).events
+    (await waitForEvents({ ...card, name: gone }, 50))?.events
   ).toMatchObject([
     {
       data: { id: gone, why: "no longer needed" },

@@ -233,7 +233,7 @@ test("the held card refuses every answer but his iPhone's verified one", async (
     // An agent or a session writing the answer directly.
     () =>
       answerSubmittedRequest(ref, ["confirm"], undefined, {
-        version: { named: cardVersion, shown: cardVersion },
+        version: { named: cardVersion },
         via: "connector",
       }),
     // His phone without the check.

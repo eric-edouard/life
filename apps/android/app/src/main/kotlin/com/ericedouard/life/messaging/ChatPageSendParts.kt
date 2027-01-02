@@ -175,6 +175,8 @@ internal fun DraftControlRow(
     chat: PageChat?,
     answers: DraftAnswers,
     barState: DraftBarState,
+    /** What changed since his Send was refused: this draft is the one that goes now. */
+    notice: String? = null,
     whyNotSend: String?,
     isBusy: Boolean,
     isSavingEdit: Boolean,
@@ -207,7 +209,7 @@ internal fun DraftControlRow(
     aheadOrNull(draft.scheduledFor)
     val line: Pair<String, Boolean>? = when (barState) {
         is DraftBarState.NotSent -> barState.why to true
-        is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else barState.failure?.let { it to true } ?: whyNotSend?.let { it to false }
+        is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else (barState.failure ?: notice)?.let { it to true } ?: whyNotSend?.let { it to false }
         is DraftBarState.Busy -> if (isSavingEdit) "Saving…" to false else whyNotSend?.let { it to false }
         DraftBarState.MayHaveGone -> "May have gone. Check in $appName." to true
         DraftBarState.Redrafting -> "Rewriting your draft…" to false

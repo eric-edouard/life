@@ -3,7 +3,10 @@ import { appendJsonl } from "../../core/jsonl";
 import { LIFE_ASKER, OWNER_ASKER } from "../../core/life-names";
 import { cardMoved, notDone } from "../../core/refused";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
-import { STALE_WORDS } from "../owner-requests/owner-request-version";
+import {
+  isStaleVersion,
+  STALE_WORDS,
+} from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import {
@@ -42,7 +45,11 @@ export function askRevision(
     const d = requireOpenSubmittedRequest(id, atNow);
     if (
       version?.named !== undefined &&
-      agentQuestionVersionOf(d, version.closures) !== version.named
+      isStaleVersion(
+        version.named,
+        agentQuestionVersionOf(d, version.closures),
+        d.draft !== undefined
+      )
     ) {
       throw cardMoved(STALE_WORDS);
     }

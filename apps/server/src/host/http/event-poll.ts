@@ -285,14 +285,16 @@ async function readHeldPoll(
 /**
  * `bun life events wait`: `events/poll` held as the owner, hold after hold, until there is news, for an agent outside the
  * agent service (his T3 thread's watcher script) to be woken by it. A read only, with the caller's own cursor: no agent service state, no
- * claim, so a registered agent waiting on the same events is woken as before. `wait` is each hold's length.
+ * claim, so a registered agent waiting on the same events is woken as before. `wait` is each hold's length. Undefined
+ * once `hasCaller` says nobody is left to hear it.
  */
 export async function waitForEvents(
   p: Omit<z.infer<typeof PollParams>, "wait">,
-  wait = MAX_POLL_WAIT_MS
-): Promise<Poll> {
+  wait = MAX_POLL_WAIT_MS,
+  hasCaller = () => true
+): Promise<Poll | undefined> {
   let { cursor } = p;
-  while (true) {
+  while (hasCaller()) {
     const r = await pollEventsHeld(
       { ...p, cursor, wait },
       undefined,
@@ -305,4 +307,5 @@ export async function waitForEvents(
       return { ...r, cursor };
     }
   }
+  return undefined;
 }

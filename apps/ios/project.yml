@@ -214,7 +214,7 @@ targetTemplates:
         INFOPLIST_KEY_NSMicrophoneUsageDescription: Life writes down what you say to it, and learns your voice when you teach it.
         # Dictation runs on Apple's on-device SpeechAnalyzer (FieldDictation); App Store Connect refuses the build without it (ITMS-90683).
         INFOPLIST_KEY_NSSpeechRecognitionUsageDescription: Life turns what you say into text, on this iPhone.
-        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life saves a payee's QR code to your photos, so your bank app can read it.
+        INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription: Life adds the pictures you save to your photos.
         INFOPLIST_KEY_NSHealthShareUsageDescription: Life reads your sleep and workouts and sends them to your own computer, where an AI provider can use them to understand your days if you set one up. Life never writes to Apple Health.
         # Required beside the HealthKit entitlement; Life asks to read only (`toShare: []`).
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Life never writes to Health. It only reads your sleep and workouts.

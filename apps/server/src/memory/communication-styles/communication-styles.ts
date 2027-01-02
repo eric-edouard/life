@@ -4,10 +4,8 @@ import { clock } from "../../core/clock";
 import { newestWithin } from "../../core/lists";
 import type { CommunicationStyle } from "../../records/communication-style";
 import { CommunicationStyleLine } from "../../records/communication-style";
-import type { SourceEvent } from "../../records/source";
 import { refuseIfDeletedSince } from "../corrections/corrections";
-import { OWNER } from "../identity/read-truth";
-import { directChats, pagedNow, readWithPeople } from "../people/closeness";
+import { pagedNow } from "../people/closeness";
 import { readPeople } from "../people/read-people";
 import { meContext } from "../runs/model-context";
 import type { Step } from "../runs/run";
@@ -22,32 +20,39 @@ import {
 } from "../runs/run";
 import { localTime } from "../time/zone-store";
 import type { PeriodDeps } from "../units/changed-periods";
-import { readChangedPeriods } from "../units/changed-periods";
-import { prepareChangedPeriods } from "../units/period-writer";
+import { readChangedPeriods, readChatPersons } from "../units/changed-periods";
+import {
+  prepareChangedPeriods,
+  refreshPeriodDirectory,
+} from "../units/period-writer";
 import { foundQuotesAt } from "../units/quote-check";
 import {
   communicationStylePath,
   readStyleOf,
 } from "./communication-style-read";
-import { readNightStyleSamples, sentKeysOf } from "./night-style-samples";
+import {
+  readNewestStyleSamples,
+  readNightStyleSamples,
+  sentKeysOf,
+} from "./night-style-samples";
 import type {
   ReadSentDrafts,
   StyleSample,
   StyleSampleMessage,
 } from "./style-samples";
 import {
+  canonicalChatResolver,
   chatOfRef,
   hasWritingOf,
   messagingOfSource,
   REBUILD_AFTER,
   styleSampleFor,
-  styleSampleOf,
 } from "./style-samples";
 import type { StyleWant } from "./style-wants";
 
 // `bun life memory communication-styles`: how each person with a page writes to him and he to them (docs/architecture.md,
 // "The pipeline"), for an agent drafting a message for him. One call per person reads their newest 1:1 chat messages and
-// mails (the night's `readWithPeople`, never older), both ways, and writes the style whole when those changed and it is a
+// mails, both ways, and writes the style whole when those changed and it is a
 // week old. The one writer of `communication-styles/` (under the lock): the night, and `makeCommunicationStyle` for a
 // style want or event (`host/watcher/style-refresh.ts`): a chat's own style, an address's, or a person's from their own sample.
 // Reading one is `communication-style-read.ts`. Nothing is sent.
@@ -105,20 +110,6 @@ export function styleLines(reply: unknown, sample: StyleSample) {
     return l.success ? [l.data] : [];
   });
 }
-
-/** Each paged person's sample, those with any 1:1 chat or mail only. */
-export const communicationStyleTargetsOf = (
-  paged: Set<string>,
-  direct: Map<string, SourceEvent[]>,
-  sent: ReadonlySet<string> = new Set()
-) =>
-  [...paged].flatMap((ref) => {
-    const sample = styleSampleOf(
-      ref === OWNER ? [] : (direct.get(ref) ?? []),
-      sent
-    );
-    return hasWritingOf(sample) ? [{ ref, sample }] : [];
-  });
 
 /**
  * Today's due rule over every sample with writing (`hasWritingOf`): a style due by `isDue` against its stored file
@@ -265,7 +256,7 @@ export async function makeCommunicationStyle(
   want: Pick<StyleWant, "ref" | "sample">,
   { sentDrafts }: { sentDrafts: ReadSentDrafts },
   now = clock(),
-  readPersonEvents = readWithPeople
+  deps?: PeriodDeps
 ): Promise<StyleMade> {
   const readAt = clock();
   const sent = sentDrafts(now);
@@ -275,7 +266,7 @@ export async function makeCommunicationStyle(
   }
   const people = await readPeople();
   const sample = want.ref.startsWith("person:")
-    ? await readPersonSample(want.ref, people, sent, wanted, readPersonEvents)
+    ? readPersonSample(want.ref, people, sent, wanted, deps)
     : wanted;
   const isChatStyle = want.ref.startsWith("chat:");
   const prompt = isChatStyle ? CHAT_STYLE_PROMPT : COMMUNICATION_STYLE_PROMPT;
@@ -315,30 +306,40 @@ export async function makeCommunicationStyle(
 }
 
 /**
- * A paged person's sample as the night reads it (`communicationStyleTargetsOf`): their 1:1 chats and mail threads, both
- * ways, his drafts left out. With a source that could not be read (they would look as if they stopped writing there), or
- * fewer than `MIN_HIS_MESSAGES` of his there (the chat that passed the gate is older than their newest elsewhere), the
- * gate's own sample (`wanted`), so a reader that found writing is never left waiting on a style.
+ * A paged person's sample as the night reads it (`readNewestStyleSamples`): their 1:1 chats and mail threads, both ways,
+ * his drafts left out. With a source that could not be read (they would look as if they stopped writing there), or
+ * fewer than `MIN_HIS_MESSAGES` of his there, the gate's own sample (`wanted`), so a reader that found writing is never
+ * left waiting on a style.
  */
-async function readPersonSample(
+function readPersonSample(
   ref: string,
   people: Awaited<ReturnType<typeof readPeople>>,
   sent: ReadonlySet<string>,
   wanted: StyleSample,
-  readPersonEvents: typeof readWithPeople
+  deps?: PeriodDeps
 ) {
-  // ponytail: reads every source's last YEARS years per call (at most 20 refreshes an hour, plus wants); read once per
-  // pass if a pass's person styles get slow.
-  const { events, failed } = await readPersonEvents();
-  if (failed.length > 0) {
-    return wanted;
+  const directory = refreshPeriodDirectory(deps);
+  try {
+    if (directory.failed.length > 0) {
+      return wanted;
+    }
+    const { failed, samples } = readNewestStyleSamples(
+      directory.db,
+      [ref],
+      {
+        canonicalChatOf: canonicalChatResolver(),
+        persons: readChatPersons(directory.db, people.resolve),
+        sent,
+      },
+      deps
+    );
+    const sample = samples.get(ref);
+    return failed.length === 0 && sample && hasWritingOf(sample)
+      ? sample
+      : wanted;
+  } finally {
+    directory.db.close();
   }
-  const [target] = communicationStyleTargetsOf(
-    new Set([ref]),
-    directChats(events, people.resolve),
-    sent
-  );
-  return target?.sample ?? wanted;
 }
 
 /** A person's name, or an address as itself. */

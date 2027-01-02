@@ -65,7 +65,7 @@
       "subject": null,
       "title": "Link someone to an organization",
       "lifeLinks": [],
-      "cardVersion": "97dc2ddcb59345c5",
+      "cardVersion": "21548c95604b3c65",
       "matter": null,
       "confirm": [],
       "isWaitingOnOwner": false,
@@ -74,15 +74,15 @@
   ],
   "details": [
     {
-      "from": "contacts",
       "kind": "home",
       "text": "12 rue Neuve, 44000 Nantes, France (Home)",
+      "from": "contacts",
       "city": "Nantes"
     },
     {
-      "from": "contacts",
       "kind": "home",
-      "text": "7 rue Basse, France"
+      "text": "7 rue Basse, France",
+      "from": "contacts"
     }
   ],
   "episodes": [],

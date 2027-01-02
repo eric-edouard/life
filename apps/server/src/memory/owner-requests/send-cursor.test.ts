@@ -315,7 +315,7 @@ test("blocked-card-shows-why: a block puts Mai's message on the card and moves i
   // The tap of a screen that never showed it is refused, with nothing written.
   await expect(
     answerSubmittedRequest(card.id, ["send"], undefined, {
-      version: { named: before.version, shown: before.version },
+      version: { named: before.version },
       via: "connector",
     })
   ).rejects.toThrow(STALE_WORDS);
@@ -353,7 +353,7 @@ test("blocked-card-shows-why: Mai's second message of the same second with the s
   await expect(
     answerSubmittedRequest(card.id, ["send"], undefined, {
       sentFrom: "phone",
-      version: { named: first.version, shown: first.version },
+      version: { named: first.version },
       via: "connector",
     })
   ).rejects.toThrow(STALE_WORDS);
@@ -376,7 +376,7 @@ test("blocked-card-shows-why: a block moves the version of a draft he rewrote to
   const before = now().version;
   const tap = () =>
     answerSubmittedRequest(card.id, ["send"], undefined, {
-      version: { named: before, shown: before },
+      version: { named: before },
       via: "connector",
     });
   write(clock().getTime() - T0 + 2000, "line:mai-1");

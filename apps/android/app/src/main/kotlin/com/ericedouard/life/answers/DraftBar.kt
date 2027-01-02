@@ -78,11 +78,26 @@ sealed interface DraftBarState {
                     isSend && delivery is DraftDelivery.MayHaveGone -> MayHaveGone
                     // Someone wrote first: the card says who (`blockedBy`), with every answer.
                     isSend && action.failure.wrote != null && action.failure.stopped == null -> Open()
-                    else -> if (isSend) NotSent(action.failure.reason) else Open(action.failure.reason)
+                    // The same tap could not work (the draft changed): why, over every answer, as for Life's own record.
+                    isSend && (action.failure.canTryAgain || action.failure.stopped != null) -> NotSent(action.failure.reason)
+                    else -> Open(action.failure.reason)
                 }
             }
         }
     }
+}
+
+/** What changed in a draft between his tap on Send, which Life refused, and the draft as it reads now: said where the
+ * failure stood, and the next tap sends this one. */
+fun draftChangedLine(old: Draft?, new: Draft?, isTimeChanged: Boolean): String {
+    val changed = listOf(
+        "The message" to (old?.bubbleWords != new?.bubbleWords || old?.reaction != new?.reaction || old?.subject != new?.subject),
+        "The files" to (old?.files != new?.files),
+        "The recipient" to (old?.to != new?.to || old?.cc != new?.cc || old?.channel != new?.channel),
+        "The time" to isTimeChanged,
+    ).filter { it.second }.map { it.first }
+    if (changed.isEmpty()) return "Check this draft, then send."
+    return "${changed.singleOrNull() ?: "This draft"} changed. Check it, then send."
 }
 
 /** A draft card's answers, picked by each option's role and marks, never by its words. */

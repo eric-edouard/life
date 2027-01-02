@@ -34,7 +34,6 @@ import type {
 import {
   isHiddenByDeletion,
   isRevisingOf,
-  sendBlockOf,
 } from "../owner-requests/submitted-request-state";
 import {
   isOnMatter,
@@ -75,7 +74,7 @@ import { withQuoteOf } from "./owner-request-quotes";
 import { activeAskAgainKeyOf, ownerRequestsKeyOf } from "./owner-request-views";
 import {
   agentQuestionCheckOf,
-  doneSeenVersionOf,
+  agentQuestionVersionOf,
 } from "./submitted-request-summary";
 import { voiceConfirmationsOf } from "./voice-owner-requests";
 import { ownerStepRequestsOf } from "./your-move";
@@ -104,7 +103,6 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
             !c.matterSteps.has(d.subject))
       )
       .map((d) => {
-        const doneSeen = doneSeenVersionOf(d);
         const computerHandoff = handoffs.get(d.id);
         return {
           check: {
@@ -120,7 +118,7 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           draftNoReplyOptionId: d.options.find((o) => o.closesReply === true)
             ?.id,
           matter: d.matter,
-          versionAct: { blockedBy: sendBlockOf(d), doneSeen },
+          versionOf: (closures) => agentQuestionVersionOf(d, closures),
         };
       });
   },
@@ -181,6 +179,7 @@ export const requestsForOwnerOf = (
         quote,
         matterRank,
         versionAct,
+        versionOf,
       }) => {
         const context = withQuoteOf(
           check.context,
@@ -244,11 +243,13 @@ export const requestsForOwnerOf = (
         };
         const closures = versionClosuresOf(optionClosures);
         return rankedRequestOf(shown, {
-          cardVersion: cardVersionOf(shown, {
-            ...versionAct,
-            ...(askAgainAt === null ? {} : { askAgainAt }),
-            ...(closures === undefined ? {} : { closures }),
-          }),
+          cardVersion:
+            versionOf?.(closures) ??
+            cardVersionOf(shown, {
+              ...versionAct,
+              ...(askAgainAt === null ? {} : { askAgainAt }),
+              ...(closures === undefined ? {} : { closures }),
+            }),
           day,
           matter: resolvedMatter,
           matterRank,

@@ -30,6 +30,7 @@ import Testing
     #expect(AttachmentKind.classify(url: unnamed, headerBytes: bomHTML) == .html)
     let jpeg = Data([0xFF, 0xD8, 0xFF, 0xE0, 0, 0x10]) + Data("JFIF".utf8)
     #expect(AttachmentKind.classify(url: unnamed, headerBytes: jpeg) == .image)
+    #expect(AttachmentKind.classify(url: unnamed, headerBytes: Data("GIF89a".utf8)) == .document)
     let mp4 = Data([0, 0, 0, 0x18]) + Data("ftypisom".utf8)
     #expect(AttachmentKind.classify(url: unnamed, headerBytes: mp4) == .video)
     #expect(AttachmentKind.classify(url: unnamed, headerBytes: Data("%PDF-1.7".utf8)) == .document)
