@@ -62,18 +62,35 @@ recovery key, as today for both the files and the backup, and puts the copies aw
 | --- | --- | --- |
 | Mac: iCloud Keychain, by Life.app | with the volume, before any phone | a new signing right, below |
 | iPhone: iCloud Keychain | by itself at pairing, and at any later connection while the key is unconfirmed | `BackupKeys.swift`, as today |
-| Android: Keystore, and Google's Block Store when `isEndToEndEncryptionAvailable()` is true | the same | `play-services-auth-blockstore` |
+| Android: Keystore, on that phone | the same | nothing new |
 
-iCloud Keychain is end-to-end encrypted by Apple. Block Store is Google's silent equivalent: 16 entries of 4 KB, kept over a
-reinstall and restored on a new phone if the person has Google's backup on. Without a screen lock the key stays on the phone.
+iCloud Keychain is end-to-end encrypted by Apple.
+
+**Later: a copy of Android's key that outlives the phone.** Google's Block Store does it silently and end-to-end encrypted when the phone has a screen lock.
+Google tests cloud restore only for an app on Google Play, where Life isn't yet, and Google would be a new recipient. So it is its own change, with
+the owner's yes, once Life is on Google Play. It must store the key itself, never the Keystore-sealed bytes, which no other phone can open.
 
 **Making and confirming.** The key is made with the volume (Mac) or at the folder's mark (Windows). `startBackup` reuses it instead
-of making another. The unsaved mark counts without a backup. A phone gets a key still unconfirmed through one new
-phone-only, Mac-link-only route, keeps it, reads it back, and confirms it by its id with `POST /backup/key-saved`, as today. Only that
-clears the mark: macOS can't say whether iCloud Keychain is on, so the Mac's own copy never does. Encryption never waits for it.
+of making another. The phone keeps it, reads it back and confirms it by its id with `POST /backup/key-saved`, as today. Only that clears
+the unsaved mark: macOS can't say whether iCloud Keychain is on, so the Mac's own copy never does. Encryption never waits for it.
 
-**Getting it back.** A Mac reads it from iCloud Keychain. Any computer can get it from the paired phone, over the Mac link,
-after Face ID or the fingerprint and a tap on the phone that names the computer. Restoring then pairs the phone first. Typing the key stays as the last way.
+Two questions are one today and must be split, or "Start backup" would answer the key and never start one
+(`startFromPhone` in `backup-routes.ts`):
+
+- *Has a phone kept the key?* The mark alone, with or without a backup.
+- *Must setup show the key page?* Only with a backup on, the mark still there and no phone paired. Every caller of `isBackupKeyUnsaved` is
+  moved to one or the other. `startFromPhone` starts a backup whenever none is set.
+
+**Who can be told the key.** One new route, for the phone's app over the Mac link alone. Pairing a phone gives that pairing one grant: it can
+ask until it confirms, for one day at most, then never again. An older pairing, an unpaired phone and the Mac app get nothing. This is how a new phone gets a key an old one already confirmed.
+It replaces "then never again" in `docs/SECURITY.md`. A paired phone can already read all of Life and control the computer, so the grant adds one thing: the key still
+opens an old backup after that phone is unpaired. The computer's Settings say which phones were given it.
+
+**Getting it back.** A Mac reads it from iCloud Keychain. Typing the key, read from the phone, stays as today.
+
+Next, in its own PR with its own review: the phone hands it to a new computer, so Windows and Android need no typing either. Only to
+the computer it is paired with now, whose link key came from the code scanned on that computer's screen, never by a name the computer gives itself.
+Face ID or the fingerprint and a tap each time.
 
 **A bug found here.** Life.app 1.x already tries to read synced keys when Life moves (`Keychain.readSyncedBackupKeys`). The
 released app is signed with no Keychain group, which Apple requires for synced items (TN3137), and the iPhone writes to its own group. So that
@@ -93,25 +110,21 @@ the packaged app's launch is checked before any release. The iPhone copies a key
 
 | What is lost | What opens the files |
 | --- | --- |
-| The phone | the computer, as every day; the next phone gets the key again |
+| The phone | the computer, as every day; the next phone paired is given the key again |
 | The computer's own key (Keychain reset, Windows password reset by an administrator) | the copy from the phone or iCloud Keychain |
 | The computer | the backup, with that copy. No backup: nothing, encrypted or not |
 | The Apple or Google account | the computer; the phone's local copy |
 | The computer, and every phone and account holding the key | nothing, unless the person kept the key. Settings says so |
 
-A new phone must get a key that is already confirmed. Each pairing therefore asks once for the key, and the computer answers the
-phone app alone. This replaces "then never again" in `docs/SECURITY.md`.
-
 **Why not a passkey.** A passkey can unlock a key (WebAuthn PRF; WhatsApp offers passkeys for its backups). It lives in the same
-iCloud Keychain or Google account as Life's own item, so it survives nothing more. It adds a prompt, a web domain tied to the apps and, on
+iCloud Keychain as Life's own item, so it survives nothing more. It adds a prompt, a web domain tied to the apps and, on
 Windows, a recent update. WhatsApp itself says a lost passkey can't open the backup. **Why not 1Password by default:** few people have it, and no app can write
 to it silently. It stays a good place for the fallback.
 
-**Waiting on the owner:** the automatic copy to Apple, and to Google as a new recipient. Both are in the list of what leaves the
-computer, which changes only with his yes. If Google is a no, Android keeps the key on the phone alone.
+**Waiting on the owner:** the automatic copy to iCloud Keychain and to each newly paired phone. His yes of 23 Dec covers it only when the person
+chooses to start or recover a backup. If it is a no, the phone asks with one tap.
 
-Rules to replace in the same PR: `docs/SECURITY.md` ("No automatic phone handoff on pairing", "then never again", "Android uses local
-Keystore"), `.claude/rules/acts-and-sends.md` (backup from the phone), `docs/glossary.md`, the public docs.
+Rules to replace in the same PR: `docs/SECURITY.md` ("No automatic phone handoff on pairing", "then never again"), `.claude/rules/acts-and-sends.md` (backup from the phone), `docs/glossary.md`, the public docs.
 
 ### Windows: mark the folder before anything is written
 
@@ -139,8 +152,6 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
   wrong password, readable after (hosted Windows, 2 Jan 2027).
 - [ ] Life.app signed with a Developer ID profile and the shared group: it opens on a clean Mac, and writes and reads a synced item.
 - [ ] That item reaches an iPhone on the same test Apple account, and the other way round.
-- [ ] Android: the key is back after an uninstall, and on a second phone. Google tests cloud restore only for an app on Google Play, where
-  Life isn't yet. Until it is shown, the app never claims a new phone will have it.
 
 ## Checks that would expose a wrong result
 
@@ -154,21 +165,25 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 - No phone, a backup on: the key page shows. A phone paired later: the key goes to it and the page never returns.
 - The key route answers the phone app over the Mac link alone: never the web address, the Mac app, a connector tool, an agent or another paired app. A phone
   unpaired meanwhile gets nothing. No log, event or error holds the key.
-- A phone never sends a key to a computer without Face ID or the fingerprint and a tap naming that computer.
-- iCloud Keychain off, Android with no screen lock, no Google Play services: the phone's local copy is kept, and the words say only that.
+- A grant used, a day old, or of another pairing gets nothing.
+- iCloud Keychain off, or Android: the key is on that phone alone, and the words say only that.
+- Start a backup with a key already made: a backup starts, with that key. No backup: setup never opens the key page.
+- The same key in the iPhone's old and shared groups shows once.
 - Move onto a new computer: the restored Life lands on the volume, sealed again with the key it brings.
 - An update and a rollback on an install encrypted from birth.
 - Windows Home and a refused EFS: setup finishes and says it is not encrypted.
 
 ## Milestones
 
-- [ ] Plan review · First round on 2 Jan: reshape. Its five points are folded in, and the recheck waits for the trials.
+- [ ] Plan review · Two rounds on 2 Jan, both reshape: their points are folded in. A recheck decides.
 - [x] The owner's answer on the recovery key · 2 Jan: nobody should handle one
-- [ ] The owner's yes to the automatic copies (Apple, Google)
+- [ ] The owner's yes to the automatic copies
 - [ ] Trials
-- [ ] The key: handed to the phone by itself, kept, and given back
+- [ ] The key: made once, reused by the backup, given to each paired phone by itself
+- [ ] Life.app's own copy in iCloud Keychain, after its trial
 - [ ] Windows
 - [ ] Mac
+- [ ] The phone hands the key to a new computer (own PR)
 - [ ] Setup and Settings words, on iPhone, Mac, Android and Windows
 - [ ] `docs/SECURITY.md`, `PRIVACYANDSECURITY.md`, public docs, `docs/product.md`
 - [ ] Strict review and clean-machine proof
