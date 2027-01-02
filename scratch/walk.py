@@ -147,7 +147,12 @@ for i in range(60):
             old=pid(); say("quit on the key page and open again"); sh("osascript","-e",'tell application id "app.life.mac" to quit'); time.sleep(5); say("quit took",pid()!=old,pid())
             sh("killall","Life"); time.sleep(1); sh("open","/Applications/Life.app"); wait("Keep this key somewhere safe",40); t2=see("key-after-reopen"); m2=KEY.search(t2); say("the same key after reopening",bool(m2) and m2.group(0)==SHOWN); continue
     if "Now your phone" in t:
-        say("PAGE pair"); dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); dialogs(); time.sleep(2); p=OUT+"/qr.png"; sh("screencapture","-x",p); q=sp.run([AX,"qr",p],capture_output=True,text=True); rc,link=q.returncode,q.stdout; say("QR readable on screen",rc==0,link[:12])
+        say("PAGE pair"); dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); dialogs(); time.sleep(2); p=OUT+"/qr.png"; rc=1
+        for n in range(6):
+            sh("screencapture","-x",p); q=sp.run([AX,"qr",p],capture_output=True,text=True); rc,link=q.returncode,q.stdout
+            if rc==0: break
+            dialogs(); time.sleep(4)
+        say("QR readable on screen",rc==0,link[:12],"try",n+1)
         if rc==0:
             r=sp.run(["bun","scratch/pair.ts",link.strip(),hashlib.sha256(SHOWN.encode()).hexdigest() if SHOWN else ""],capture_output=True,text=True,timeout=120); say("phone pairs",r.returncode,r.stdout[-1800:],r.stderr[-800:])
         time.sleep(5); see("after-pair",True)

@@ -1,3 +1,4 @@
+import Vision
 // Throwaway: read and press what is on a clean test Mac's screen.
 import AppKit
 import ApplicationServices
@@ -27,10 +28,22 @@ func walk(_ e: AXUIElement, _ depth: Int = 0, _ visit: (AXUIElement, Int) -> Boo
 }
 let args = CommandLine.arguments
 if args.count == 3, args[1] == "qr" {
-    let d = CIDetector(ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
-    let found = CIImage(contentsOf: URL(fileURLWithPath: args[2])).map { d?.features(in: $0) ?? [] } ?? []
-    for case let q as CIQRCodeFeature in found { print(q.messageString ?? "") }
-    exit(found.isEmpty ? 1 : 0)
+    guard let whole = CIImage(contentsOf: URL(fileURLWithPath: args[2])) else { exit(1) }
+    let e = whole.extent
+    let middle = whole.cropped(
+        to: CGRect(x: e.width * 0.4, y: e.height * 0.5, width: e.width * 0.2, height: e.height * 0.3))
+    for image in [whole, middle.transformed(by: .init(scaleX: 4, y: 4)), middle] {
+        let d = CIDetector(
+            ofType: CIDetectorTypeQRCode, context: nil, options: [CIDetectorAccuracy: CIDetectorAccuracyHigh])
+        let r = VNDetectBarcodesRequest()
+        r.symbologies = [.qr]
+        try? VNImageRequestHandler(ciImage: image).perform([r])
+        let read =
+            (d?.features(in: image) ?? []).compactMap { ($0 as? CIQRCodeFeature)?.messageString }
+            + (r.results ?? []).compactMap(\.payloadStringValue)
+        if let link = read.first(where: { $0.hasPrefix("life://pair?") }) { print(link); exit(0) }
+    }
+    exit(1)
 }
 if args.count == 3, args[1] == "type" || args[1] == "words" {
     for u in args[2].utf16 {
@@ -43,7 +56,9 @@ if args.count == 3, args[1] == "type" || args[1] == "words" {
         }
     }
     if args[1] == "words" { exit(0) }
-    for down in [true, false] { CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.post(tap: .cghidEventTap) }
+    for down in [true, false] {
+        CGEvent(keyboardEventSource: nil, virtualKey: 36, keyDown: down)?.post(tap: .cghidEventTap)
+    }
     exit(0)
 }
 guard args.count > 2 else { print("trusted \(AXIsProcessTrusted())"); exit(0) }
@@ -53,7 +68,8 @@ let apps = NSWorkspace.shared.runningApplications.filter {
 if apps.isEmpty { print("not running: \(args[2])"); exit(3) }
 func click(_ p: CGPoint) {
     for t in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
-        CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(tap: .cghidEventTap)
+        CGEvent(mouseEventSource: nil, mouseType: t, mouseCursorPosition: p, mouseButton: .left)?.post(
+            tap: .cghidEventTap)
         usleep(80_000)
     }
 }
@@ -71,7 +87,9 @@ for app in apps {
                 if !t.isEmpty || role == "AXButton" || role == "AXCheckBox" {
                     let f = frame(e)
                     let on = (attr(e, "AXEnabled") as? Bool) == false ? " off" : ""
-                    print(String(repeating: " ", count: min(d, 20)) + "\(role)\(on) [\(t.prefix(160))] \(Int(f.midX)),\(Int(f.midY))")
+                    print(
+                        String(repeating: " ", count: min(d, 20))
+                            + "\(role)\(on) [\(t.prefix(160))] \(Int(f.midX)),\(Int(f.midY))")
                 }
                 return false
             }
@@ -80,8 +98,10 @@ for app in apps {
     case "background":  // Login Items' own switch for the app, by its identifier
         for w in windows where !found {
             _ = walk(w) { e, _ in
-                guard attr(e, "AXIdentifier") as? String == "background-switch-" + args[3], attr(e, "AXTitle") as? String != "Show in Finder",
-                    attr(e, "AXDescription") as? String != "Show in Finder" else { return false }
+                guard attr(e, "AXIdentifier") as? String == "background-switch-" + args[3],
+                    attr(e, "AXTitle") as? String != "Show in Finder",
+                    attr(e, "AXDescription") as? String != "Show in Finder"
+                else { return false }
                 found = true
                 let on = (attr(e, "AXValue") as? NSNumber)?.intValue == 1
                 print("switch was", on ? "on" : "off")
@@ -103,7 +123,9 @@ for app in apps {
                 if fields(e).contains(where: { $0 == args[3] || $0 == args[3] + ".app" }) { rows.append(frame(e).midY) }
                 return false
             }
-            guard let box = boxes.first(where: { b in rows.contains { abs($0 - frame(b).midY) < 14 } }) else { continue }
+            guard let box = boxes.first(where: { b in rows.contains { abs($0 - frame(b).midY) < 14 } }) else {
+                continue
+            }
             found = true
             if (attr(box, "AXValue") as? NSNumber)?.intValue == 1 { print("already on"); break }
             app.activate()
@@ -115,8 +137,9 @@ for app in apps {
         let role = args.count > 4 ? args[4] : ""
         for w in windows where !found {
             _ = walk(w) { e, _ in
-                guard want.hasPrefix("=")
-                    ? fields(e).contains(String(want.dropFirst())) : text(e).localizedCaseInsensitiveContains(want)
+                guard
+                    want.hasPrefix("=")
+                        ? fields(e).contains(String(want.dropFirst())) : text(e).localizedCaseInsensitiveContains(want)
                 else { return false }
                 if !role.isEmpty, attr(e, "AXRole") as? String != role { return false }
                 if args[1] == "press" {
