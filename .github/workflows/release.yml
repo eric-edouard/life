@@ -122,6 +122,12 @@ jobs:
           fi
           notes_sha256=$(sha256sum dist/approved-notes.md | awk '{print $1}')
           echo "notes_sha256=$notes_sha256" >> "$GITHUB_OUTPUT"
+      - name: Generate release notes from landed commits
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          mkdir -p dist
+          bun scripts/release/release-notes.ts generate > dist/bundled-notes.md
       - name: Select desktop builds since the last published versions
         id: platforms
         env:
@@ -172,6 +178,13 @@ jobs:
         with:
           name: approved-notes
           path: dist/approved-notes.md
+          if-no-files-found: error
+          retention-days: 1
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: bundled-notes
+          path: dist/bundled-notes.md
           if-no-files-found: error
           retention-days: 1
 
@@ -304,6 +317,11 @@ jobs:
         with:
           name: approved-notes
           path: dist
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundled-notes
+          path: dist
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -325,7 +343,7 @@ jobs:
           LIFE_CATALYST_PROFILE_BASE64: ${{ secrets.LIFE_CATALYST_PROFILE_BASE64 }}
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
-          LIFE_RELEASE_NOTES_FILE: dist/approved-notes.md
+          LIFE_RELEASE_NOTES_FILE: ${{ github.event_name == 'push' && 'dist/approved-notes.md' || 'dist/bundled-notes.md' }}
           # No DMG for the owner's own Mac: it takes the zip, and nothing uploads this run's DMG.
           LIFE_MAC_ONLY: ${{ inputs.mac_only }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
@@ -580,13 +598,18 @@ jobs:
         with:
           name: approved-notes
           path: dist
+      - if: github.event_name == 'workflow_dispatch'
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: bundled-notes
+          path: dist
 
       - name: Build the Windows package
         shell: bash
         env:
           POSTHOG_PROJECT_TOKEN: ${{ vars.POSTHOG_PROJECT_TOKEN }}
           LIFE_RELEASES_REPO: ${{ github.repository }}
-          LIFE_RELEASE_NOTES_FILE: dist/approved-notes.md
+          LIFE_RELEASE_NOTES_FILE: ${{ github.event_name == 'push' && 'dist/approved-notes.md' || 'dist/bundled-notes.md' }}
           LIFE_GOOGLE_CLIENT_JSON: ${{ secrets.LIFE_GOOGLE_CLIENT_JSON }}
           LIFE_TELEGRAM_APP_JSON: ${{ secrets.LIFE_TELEGRAM_APP_JSON }}
           LIFE_WINDOWS_LOCAL_SPEECH: "1"
