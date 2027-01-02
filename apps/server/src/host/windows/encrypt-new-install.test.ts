@@ -141,6 +141,8 @@ describe.skipIf(!WINDOWS)("on a real Windows disk", () => {
     );
 
   test("a file written after is encrypted, and only the recovery key opens the plain copy outside", () => {
+    // Straight first: its refusal says why, where a start only logs it.
+    exportEncryptionCertificate(join(root, "first.pfx"), "made-up");
     encryptNewInstall({ hasOwner: () => false, machineDir });
     const key = readFileSync(SECRETS.backupKey, "utf8");
     const copy = certificateFileOf(key, machineDir);
