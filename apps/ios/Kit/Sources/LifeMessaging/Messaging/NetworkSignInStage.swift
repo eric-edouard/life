@@ -180,6 +180,8 @@ public struct NetworkSignInStage: Equatable, Sendable {
             self =
                 if integration.storeAbsent == true { .notSetUp } else if integration.needsFullDiskAccess {
                     .needsAccess
+                } else if integration.isFullDiskAccessUnread {
+                    .unknown(integration.why)
                 } else {
                     switch integration.state {
                     case .working: .found

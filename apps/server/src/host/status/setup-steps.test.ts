@@ -14,6 +14,7 @@ import type { SetupStepFacts } from "./setup-steps";
 import {
   aiStepOf,
   computerScreenStepOf,
+  fullDiskAccessStepOf,
   googleStepOf,
   howFarBackStepOf,
   messagingStepOf,
@@ -115,6 +116,49 @@ test("setup-steps-ai: set is not tested; offline or an unread balance is unknown
       state: "waiting_on_user",
     }).state
   ).toBe("unknown");
+});
+
+test("setup-steps-ai: prior success distinguishes lost access from first setup", () => {
+  const signIn = { done: false, kind: "sign_in", with: "codex" } as const;
+  const waiting = {
+    requirements: [signIn],
+    state: "waiting_on_user" as const,
+    why: "Sign in.",
+  };
+  expect(aiStepOf(waiting).state).toBe("needed");
+  expect(aiStepOf(waiting, false, true)).toEqual({
+    reason: waiting.why,
+    state: "broken",
+  });
+  const after = (ai: Parameters<typeof aiStepOf>[0]) =>
+    aiStepOf(ai, false, true).state;
+  const key = {
+    done: false,
+    kind: "key",
+    name: "key",
+    opens: "https://example.com",
+  } as const;
+  expect(after({ ...waiting, requirements: [key] })).toBe("broken");
+  expect(after({ requirements: [], state: "working" })).toBe("done");
+  expect(aiStepOf(waiting, true, true).state).toBe("needed");
+  expect(after(undefined)).toBe("unknown");
+  expect(after({ ...waiting, isUnread: true })).toBe("unknown");
+  expect(after({ state: "broken", requirements: [] })).toBe("unknown");
+  expect(
+    after({ ...waiting, requirements: [{ ...signIn, isUnread: true }] })
+  ).toBe("unknown");
+  expect(
+    after({
+      ...waiting,
+      requirements: [{ done: false, kind: "install", what: "codex" }, signIn],
+    })
+  ).toBe("needed");
+  expect(
+    after({
+      ...waiting,
+      requirements: [{ done: false, kind: "credits", with: "openrouter" }],
+    })
+  ).toBe("needed");
 });
 
 test("setup-steps-messaging: one app that works is enough; a first sign-in is not a stop", () => {
@@ -326,6 +370,67 @@ test("setup-steps-google-mixed: a missing permission beside an account that coul
       false
     ).state
   ).toBe("needed");
+});
+
+test("setup-steps-disk: lost access overrides a skip only for a local store that needs it", () => {
+  const current = Settings.parse({ sources: ["imessage"] });
+  const reads = {
+    fullDiskAccess: "missing" as const,
+    storeAbsent: new Map([["imessage", false]]),
+  };
+  const skipped = ["full_disk_access"];
+  const stateOf = (step: SetupStepFact) =>
+    only({ full_disk_access: step }, { skipped })?.state;
+  expect(stateOf(fullDiskAccessStepOf(current, reads, false))).toBe("skipped");
+  expect(stateOf(fullDiskAccessStepOf(current, reads, true))).toBe("broken");
+  expect(
+    stateOf(
+      fullDiskAccessStepOf(current, { ...reads, fullDiskAccess: "done" }, true)
+    )
+  ).toBe("done");
+  expect(fullDiskAccessStepOf(current, undefined, true).state).toBe("unknown");
+  const unread = { ...reads, fullDiskAccess: undefined };
+  expect(fullDiskAccessStepOf(current, unread, true).state).toBe("unknown");
+  expect(stateOf(fullDiskAccessStepOf(current, unread, true))).toBe("skipped");
+  const off = Settings.parse({ sources: [] });
+  expect(fullDiskAccessStepOf(off, reads, true).state).toBe("done");
+  reads.storeAbsent.set("imessage", true);
+  expect(fullDiskAccessStepOf(current, reads, true).state).toBe("done");
+  const local = Settings.parse({ sources: ["imessage", "photos"] });
+  expect(fullDiskAccessStepOf(local, reads, true).state).toBe("broken");
+});
+
+test("setup-steps-screen: missing Screen Recording overrides an old skip only after success", () => {
+  const local = {
+    asksFullDiskAccess: true,
+    hasWorked: true,
+    screen: { remembersWords: true },
+    screenRecording: "missing" as const,
+  };
+  const stateOf = (facts: Parameters<typeof computerScreenStepOf>[0]) =>
+    only(
+      { computer_screen: computerScreenStepOf(facts) },
+      { skipped: ["computer_screen"] }
+    )?.state;
+  expect(stateOf({ ...local, hasWorked: false })).toBe("skipped");
+  expect(stateOf(local)).toBe("broken");
+  expect(stateOf({ ...local, screenRecording: "done" })).toBe("done");
+  const pc = { ...local, asksFullDiskAccess: false };
+  expect(stateOf({ ...pc, ocrStatus: { ok: false } })).toBe("broken");
+  expect(stateOf({ ...pc, ocrStatus: { ok: true } })).toBe("done");
+  expect(computerScreenStepOf(pc).state).toBe("unknown");
+  expect(stateOf({ ...local, screen: { remembersWords: false } })).toBe(
+    "skipped"
+  );
+  expect(
+    stateOf({ ...local, screen: { remembersWords: true, source: "satellite" } })
+  ).toBe("skipped");
+  for (const screenRecording of ["refused", "restricted"] as const) {
+    expect(stateOf({ ...local, screenRecording })).toBe("skipped");
+  }
+  expect(
+    computerScreenStepOf({ ...local, screenRecording: undefined }).state
+  ).toBe("unknown");
 });
 
 test("setup-steps-computer-screen: counts either screen use, Mac Screen Recording, and Windows OCR", () => {

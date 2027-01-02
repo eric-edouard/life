@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, expect, test } from "bun:test";
+import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -8,6 +8,7 @@ import { z } from "zod";
 
 import type { Admitted } from "../http/auth";
 import { satelliteRoutes } from "../http/satellite-routes";
+import * as macAccess from "../platform/mac-access";
 import { lookAfterLifeApp } from "./satellite-follow";
 import {
   detectSatelliteMissingPermissions,
@@ -681,6 +682,22 @@ test("helper-follows-host-version: the host strips fields a newer helper adds, s
   expect(await named()).toEqual({ ok: true, updates: false, version: "1.7.1" });
   expect((await post("collect", { later: 1 })).status).toBe(200);
   expect((await post("collect", { paused: "yes" })).status).toBe(400);
+});
+
+test("a satellite reports only a confirmed disk permission failure", async () => {
+  const missing = () =>
+    detectSatelliteMissingPermissions({
+      files: true,
+      photos: false,
+      screenWords: false,
+    });
+  using access = spyOn(macAccess, "readFullDiskAccess");
+  access.mockReturnValue(undefined);
+  expect(await missing()).toEqual([]);
+  access.mockReturnValue("missing");
+  expect(await missing()).toEqual(
+    process.platform === "win32" ? [] : ["full_disk_access"]
+  );
 });
 
 // 29 Dec 2026: the probe left out `status`, the helper refused it, and words stopped for days with no reason shown.

@@ -167,6 +167,16 @@ class MessagingNetworksTest {
         assertFalse("access comes first", canSignIn(offered.copy(requirements = listOf(blocked))))
     }
 
+    @Test fun iMessageNeedsAccessOnlyOnceARefusalIsRead() {
+        val refused = Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)
+        fun connection(state: Integration.State, requirement: Integration.Requirement) = MessagingNetwork(
+            "imessage", "iMessage",
+            integration = Integration("source:imessage", "iMessage", "sources", state = state, requirements = listOf(requirement), holds = "12 messages"),
+        ).connection
+        assertEquals("Needs access", connection(Integration.State.WaitingOnUser, refused))
+        assertEquals("Connecting", connection(Integration.State.Connecting, refused.copy(isUnread = true)))
+    }
+
     @Test fun theComputersStepShowsOnlyWhereThisPhoneCant() {
         val step = MacStep("network:line", "LINE setup", section = "messaging", status = MacStep.Status.Needed, canOpen = false)
         val view = SettingsView(sections = emptyList(), settings = emptyList(), macSteps = listOf(step))
