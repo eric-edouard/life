@@ -289,8 +289,9 @@ public protocol LifeAPI: Sendable {
     func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent
     /// Writes UTF-8 text (up to 64 KB) to the computer's clipboard (`POST /computer-screen/clipboard`).
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws
-    /// Types his card into the shop's page there (`POST /computer-screen/card`): the parts the page then holds.
-    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind>
+    /// Types his card into the card's open checkout browser (`POST /browser-turn/card`, phone over Mac link only).
+    func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for target: PairingTarget) async throws
+        -> Set<BrowserTurn.CardPart.Kind>
 }
 
 extension LifeAPI {

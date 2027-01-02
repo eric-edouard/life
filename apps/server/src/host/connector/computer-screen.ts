@@ -19,8 +19,6 @@ import { LIFE_STATE_DIR } from "../../core/paths";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isScreenOnPhone } from "../../core/settings";
 import { recordOwnerChange } from "../health/owner-changes";
-import { fillCard, isBrowserHis } from "../platform/browser-sessions";
-import { CardPart } from "../platform/card-field";
 import { hostPlatform } from "../platform/host-platform";
 import type { ComputerClipboardRead } from "../platform/screen-clipboard";
 import { CLIPBOARD_MAX_BYTES } from "../platform/screen-clipboard";
@@ -156,22 +154,6 @@ export const ScreenClipboardWrite = z
   })
   .strict();
 export type ScreenClipboardWrite = z.infer<typeof ScreenClipboardWrite>;
-/** `POST /computer-screen/card`: his card for the page on the view he has open, or one part of it for the field he tapped. */
-export const ScreenCard = z
-  .object({
-    isTapped: z.literal(true).optional(),
-    parts: z.array(CardPart).min(1).max(4),
-    view: z.string().max(64),
-  })
-  .strict()
-  .refine(
-    ({ isTapped, parts }) =>
-      new Set(parts.map((p) => p.part)).size === parts.length &&
-      (isTapped !== true || parts.length === 1)
-  );
-export type ScreenCard = z.infer<typeof ScreenCard>;
-/** The parts the page then holds, or why the view is no longer his. */
-export type CardOutcome = CardPart["part"][] | "no-view" | ViewEnd;
 export type ClipboardWriteOutcome =
   | "empty"
   | "no-view"
@@ -232,10 +214,8 @@ export interface ComputerScreenDeps {
   command: () => string[] | undefined;
   /** Runs `check` every `ms` until the returned stop. */
   every: (ms: number, check: () => void) => () => void;
-  fillCard: typeof fillCard;
   /** The host ends a view that shows pictures after this long without a word from the phone. */
   hearEveryMs: number;
-  isBrowserHis: () => boolean;
   isLocked: () => Promise<boolean | null>;
   /** His switch in Settings (`host.screenOnPhone`): off until he turns it on. */
   isOn: () => boolean;
@@ -272,9 +252,7 @@ const DEPS: ComputerScreenDeps = {
     const timer = setInterval(check, ms);
     return () => clearInterval(timer);
   },
-  fillCard,
   hearEveryMs: 10_000,
-  isBrowserHis,
   isLocked: hostPlatform.readIsLocked,
   isOn: isScreenOnPhone,
   isPaired: isPairedClient,
@@ -374,8 +352,6 @@ const VIEW_CHECK_MS = 1000;
 const START_MS = 15_000;
 /** How long it has to let go and leave once its input ends, then once asked, before it is killed. */
 const LEAVE_MS = 1500;
-/** His phone waits 8 s for his card to be typed; the last call may take 2 s more than this. */
-const CARD_MS = 5500;
 
 type Helper = Bun.Subprocess<"pipe", "pipe", "inherit">;
 
@@ -623,7 +599,6 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
   const deps = { ...DEPS, ...change };
   let current: ReturnType<typeof startView> | undefined;
   let stilling: ReturnType<typeof takeStill> | undefined;
-  let isFillingCard = false;
   const hasActiveView = (clientId: string, viewId: string) =>
     current?.id === viewId &&
     current.clientId === clientId &&
@@ -674,44 +649,6 @@ export function createComputerScreen(change: Partial<ComputerScreenDeps> = {}) {
         return activeViewGuardOf(viewer, viewId) ?? result;
       } catch {
         return "failed";
-      }
-    },
-    /** Whether he has a browser of Life's to pay in, so his phone shows Fill card. */
-    canFillCard: () => deps.isBrowserHis(),
-    /** Types his card into that browser, while his phone shows him the screen; never logs it. */
-    fillCard: async (
-      viewer: Viewer,
-      { isTapped, parts, view }: ScreenCard
-    ): Promise<CardOutcome> => {
-      // Two at once would type into each other's fields.
-      if (isFillingCard) {
-        return "failed";
-      }
-      isFillingCard = true;
-      const until = deps.now() + CARD_MS;
-      try {
-        const command = await readShowable(deps);
-        if (typeof command === "string") {
-          return command;
-        }
-        return (
-          activeViewGuardOf(viewer, view) ??
-          (await deps.fillCard(
-            parts,
-            isTapped === true,
-            () =>
-              deps.now() < until &&
-              activeViewGuardOf(viewer, view) === undefined
-          ))
-        );
-      } catch (error) {
-        log("run.error", {
-          ...errorOf(error),
-          step: "computer-screen.card",
-        });
-        return "failed";
-      } finally {
-        isFillingCard = false;
       }
     },
     /** A small picture for Settings > Computer; one is taken at a time, and an open view never hears of it. */

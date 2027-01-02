@@ -190,17 +190,9 @@ final class ComputerScreenScroll: UIScrollView, UIScrollViewDelegate {
 }
 
 /// The picture itself, which the iPhone's keyboard types into: each key goes to the computer, nothing is kept here.
-private final class TypedView: UIView, UIKeyInput {
+private final class TypedView: RemoteKeysView {
     private let picture: ComputerScreenPicture
     private let hands: ComputerScreenHands
-
-    // The computer's own fields correct and capitalise.
-    var autocorrectionType = UITextAutocorrectionType.no
-    var autocapitalizationType = UITextAutocapitalizationType.none
-    var spellCheckingType = UITextSpellCheckingType.no
-    var smartQuotesType = UITextSmartQuotesType.no
-    var smartDashesType = UITextSmartDashesType.no
-    var smartInsertDeleteType = UITextSmartInsertDeleteType.no
 
     init(picture: ComputerScreenPicture, hands: ComputerScreenHands) {
         (self.picture, self.hands) = (picture, hands)
@@ -222,11 +214,8 @@ private final class TypedView: UIView, UIKeyInput {
         CATransaction.commit()
     }
 
-    override var canBecomeFirstResponder: Bool { true }
-    /// Something is always there to delete: the computer knows.
-    var hasText: Bool { true }
-    func insertText(_ text: String) { hands.type(text) }
-    func deleteBackward() { hands.press("delete") }
+    override func insertText(_ text: String) { hands.type(text) }
+    override func deleteBackward() { hands.press("delete") }
 
     override func resignFirstResponder() -> Bool {
         hands.isTyping = false

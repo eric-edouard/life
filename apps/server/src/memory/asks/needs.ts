@@ -103,14 +103,16 @@ const Call = z
     source: oneLine(80),
   })
   .strict();
-/** The longest a CAPTCHA's card may wait: its page does no longer. */
-export const CAPTCHA_MINUTES = 30;
-/** A CAPTCHA a page shows in a browser of Life's, for him to solve on the card (`life browser captcha` prints it). */
-const CaptchaNeed = z
+/** The longest a browser-turn card may wait: its page waits no longer. */
+export const BROWSER_TURN_MINUTES = 30;
+/** A page in Life's isolated browser that the owner acts on directly (`life browser captcha` or `life browser hand`). */
+const BrowserNeed = z
   .object({
     browser: z.string().regex(/^web_[0-9a-f]{16}$/u),
-    kind: z.literal("captcha"),
-    /** The page's host, where his taps go. */
+    kind: z.literal("browser"),
+    /** `captcha`: reversible inline CAPTCHA; `page`: one-way full-screen hand-over (checkout, 3DS, etc.). */
+    mode: z.enum(["captcha", "page"]),
+    /** The page's initial host, where his taps go. */
     site: z.string().regex(/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/u),
   })
   .strict();
@@ -183,8 +185,8 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Admin,
   Amount,
   App,
+  BrowserNeed,
   Call,
-  CaptchaNeed,
   Event,
   Link,
   Place,
@@ -267,18 +269,19 @@ const KINDS: {
     line: (n) => `In ${n.name}`,
     page: '`{kind: "app", name, url?}`: a step he does in another app (a bank app, a booking app). `name` as the app is called; `url` an `https` link into it (a universal link or its store page), opened by his own tap (his phone shows its host), never a custom scheme. Never guess a link. Example: `{"kind":"app","name":"Grab","url":"https://grab.example.com/open"}`.',
   },
+  browser: {
+    about: "a browser page",
+    line: (n: Of<"browser">): string =>
+      n.mode === "captcha" ? `CAPTCHA on ${n.site}` : `Page on ${n.site}`,
+    page: briefText("ask-browser-page.v1", [], {
+      minutes: String(BROWSER_TURN_MINUTES),
+      owner: "{{owner}}",
+    }),
+  },
   call: {
     about: "call (name, number)",
     line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
     page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
-  },
-  captcha: {
-    about: "a CAPTCHA",
-    line: (n: Of<"captcha">): string => `CAPTCHA on ${n.site}`,
-    page: briefText("ask-captcha-page.v1", [], {
-      minutes: String(CAPTCHA_MINUTES),
-      owner: "{{owner}}",
-    }),
   },
   event: {
     about: "event (title, times)",
@@ -520,11 +523,11 @@ export const signInNeedOf = (
 ): Of<"signin"> | undefined =>
   needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
 
-/** The card's one `captcha` need, if it has one. */
-export const captchaNeedOf = (
+/** The card's one `browser` need, if it has one. */
+export const browserNeedOf = (
   needs: readonly RequestNeed[] = []
-): Of<"captcha"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"captcha"> => n.kind === "captcha");
+): Of<"browser"> | undefined =>
+  needs.find((n: RequestNeed): n is Of<"browser"> => n.kind === "browser");
 
 /** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>

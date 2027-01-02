@@ -1051,6 +1051,7 @@ describe("composer", () => {
       "Life/DesignSystem/NavigationChrome.swift",
       "Life/Blocks/QuestionsBlock.swift",
       "Life/Items/VoiceClipPager.swift",
+      "Life/ComputerScreen/BrowserTurnPage.swift",
     ]);
 
     const violations: string[] = [];

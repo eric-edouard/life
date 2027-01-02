@@ -40,16 +40,16 @@ This is Life's editable default skill for web tasks. It is only a default: if th
 
 ### B. Buying Something
 
-Shop signed out, so no saved card is in reach, and let the owner pay with their own hands (Macs only for now).
+Shop signed out, so no saved card is in reach, and let the owner pay with their own hands (works on Mac and Windows, even while the computer is locked).
 
-1. `life browser start --shop "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout. Its window stays hidden.
+1. `life browser start "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout.
 2. Stop before the step that pays or places the order. Read the exact item, seller and total, fees and delivery included.
-3. `life browser hand web_…` brings the page forward for the owner and prints its `computerFocus`. It is one way: you can never read or use that browser again, only close it. Never ask for card details, and never look at that window another way (a screenshot of the screen, desktop control).
-4. Ask at once, with a deadline in 30 minutes, when the browser closes: `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and three options: "Open checkout" with `showsComputer: true` and the printed `computerFocus` if there is one, "I paid", and "Didn't pay" with `icon: "no"`, so that "I paid" also stands under the page on the phone. `onSilence: null`. The owner can fill a card from their Vault there in one tap (iPhone and Android); you never see it.
-5. "I paid" is the owner's word: say so, and look for the confirmation mail as proof. No answer means it may have been paid: never start the same purchase again until the owner says it was not. Close the browser after the answer.
-6. If `hand` or the card is refused, the message says whether the browser is still yours. If it isn't, the owner may already see the page: ask whether they paid before you start again.
+3. `life browser hand web_…` hands the page to the owner and prints the exact `browser` (`mode: "page"`) need. It is one way: you can never read or use that browser again, only close it. Never ask for card details, and never look at that page another way.
+4. Ask at once (`fetch("ask/browser")`), with that `browser` need, a deadline in 30 minutes, `onSilence: null`, `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and two options: "I paid" and "Didn't pay" with `icon: "no"`. The owner opens checkout full screen from the card, can fill a saved card from their Vault in one tap on the phone (and complete 3-D Secure bank checks), and taps "I paid" when done — you never see the card.
+5. "I paid" is the owner's word: say so, and look for the confirmation mail as proof. No answer means it may have been paid: never start the same purchase again until the owner says it was not. Answering closes the browser and wipes its profile automatically.
+6. If a strict merchant blocks headless Chrome, let the owner finish via a `link` (on their own device) or visible-window checkout through `showsComputer` ("See my computer") when the computer is unlocked.
 
-The same hand-over serves a CAPTCHA, a sign-in the shop insists on, or a page you can't use on the way to checkout. The owner then finishes the purchase alone: say what is in the cart and which total you don't know yet, never a guess.
+The same hand-over serves a typed/complex challenge, a sign-in the shop insists on, or a page you can't use on the way to checkout. The owner then finishes the purchase alone: say what is in the cart and which total you don't know yet, never a guess.
 
 ### C. Authenticated Sites & Life Vault
 
@@ -68,7 +68,7 @@ The same hand-over serves a CAPTCHA, a sign-in the shop insists on, or a page yo
 3. **CAPTCHAs & human checks:**
    - Never attempt to solve or bypass a CAPTCHA yourself.
    - On a `signin` card's page the owner solves it in that same card: ask nothing more.
-   - On a public page in Life's browser (full turns only), run `life browser captcha web_…`. It holds the browser for 30 minutes and prints the exact `captcha` need. Ask at once with that need alone: a `title` naming the site, a `question` saying what solving it gets ("Solve it so Life can read the opening hours?"), a `deadline` within those 30 minutes, and one option, "Skip this site", also `recommended`. The owner solves it on the card. Life closes the card and wakes you: `look` at the page again. Skipped or timed out: leave that site and use another source.
+   - On a public page in Life's browser (full turns only), run `life browser captcha web_…`. It holds the browser for 30 minutes and prints the exact `browser` (`mode: "captcha"`) need (`fetch("ask/browser")`). Ask at once with that need alone: a `title` naming the site, a `question` saying what solving it gets ("Solve it so Life can read the opening hours?"), a `deadline` within those 30 minutes, and one option, "Skip this site", also `recommended`. The owner solves it on the card. Life closes the card and wakes you: `look` at the page again. Skipped or timed out: leave that site and use another source.
    - Anywhere else, ask the owner to complete the check via a card, and withdraw it once the challenge clears.
 
 ## 2. Declines, Cloud & Life Safety Boundaries

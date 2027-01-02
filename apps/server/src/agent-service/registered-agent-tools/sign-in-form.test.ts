@@ -328,7 +328,7 @@ describe("his sign-in form's CAPTCHA step", () => {
       CONFLICT,
       FORBIDDEN,
       BAD_REQUEST,
-      BAD_REQUEST,
+      CONFLICT,
       CONFLICT,
       CONFLICT,
       OK,

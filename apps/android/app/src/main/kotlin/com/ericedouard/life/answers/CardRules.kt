@@ -187,9 +187,9 @@ fun RequestForOwner.answer(words: String, option: String? = null): AnswerRequest
 
 val RequestForOwner.takesOwnWords: Boolean get() = group == AGENT_QUESTION && !isSignIn && !isAdmin && captchaSite == null
 
-/** Whether it can wait for Later: never a card about who someone is (it waits until he says), nor a CAPTCHA, whose page
- * waits only minutes. */
-val RequestForOwner.takesLater: Boolean get() = !isAboutWho && captchaSite == null
+/** Whether it can wait for Later: never a card about who someone is (it waits until he says), nor an active browser
+ * turn whose page waits only minutes. */
+val RequestForOwner.takesLater: Boolean get() = !isAboutWho && captchaSite == null && browserPageSite == null
 
 /** Whether the card offers "Something else" as its last quiet answer: only on an agent's question with no draft,
  * never on Life's own, sign-in, administrator, CAPTCHA, or Face ID / unlock cards. */
@@ -199,8 +199,24 @@ val RequestForOwner.takesSomethingElse: Boolean
 
 val RequestForOwner.isSignIn: Boolean get() = needs.any { it.kind == Need.Kind.SIGNIN } || options.any { it.signsIn }
 
-/** The site of the public page whose CAPTCHA the card asks him to solve (its `captcha` need). */
+/** The site of the public page whose CAPTCHA the card asks him to solve (`browser`, `mode: "captcha"`). */
 val RequestForOwner.captchaSite: String? get() = needs.firstNotNullOfOrNull { it.captchaSite }
+
+/** The site handed over full-screen (`browser`, `mode: "page"`), such as checkout or a bank check. */
+val RequestForOwner.browserPageSite: String? get() = needs.firstNotNullOfOrNull { it.browserPageSite }
+
+/** The single plain completion answer on a `mode: "page"` card (e.g. `I paid`), ignoring decline and fallback options. */
+val RequestForOwner.browserPageDone: Option?
+    get() {
+        if (draft != null || multiSelect) return null
+        val plain = options.filter { o ->
+            !o.showsComputer && !o.outgoing && !o.adds && !o.looks && !o.signsIn && !o.runsAdmin &&
+                !o.verifiesOwner && !o.unlocksHost && !o.plainNo && !o.discards &&
+                o.role == null && o.takes == null && o.ends == null && o.closes == null &&
+                o.icon != AnswerIcon.DROP && o.icon != AnswerIcon.NO
+        }
+        return plain.singleOrNull()
+    }
 
 /** An admin command card (an `admin` need, or its `runsAdmin` option). */
 val RequestForOwner.isAdmin: Boolean get() = needs.any { it.kind == Need.Kind.ADMIN } || options.any { it.runsAdmin }

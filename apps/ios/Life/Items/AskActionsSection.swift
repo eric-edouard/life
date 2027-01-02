@@ -394,6 +394,19 @@ struct AskActionsSection: View {
         }
         let captchaSite: String? = ask.isAnswerable ? requestForOwner.captchaSite : nil
         if let captchaSite { PageBrowserTurn(requestForOwner: requestForOwner, site: captchaSite, life: life) }
+        let browserPageSite: String? = ask.isAnswerable ? requestForOwner.browserPageSite : nil
+        if let browserPageSite {
+            Button {
+                door?.open(
+                    .browserTurn(BrowserTurnPresentation(card: requestForOwner, site: browserPageSite)),
+                    zoom: .system)
+            } label: {
+                Text("Open checkout").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.pill(.filled, size: .large))
+            .disabled(life.isOutOfReach)
+            .accessibilityIdentifier(AID.browserTurnOpen(requestForOwner.ref))
+        }
         let hasGuess = look.guess != nil
         let recommendsSignIn: Bool = requestForOwner.options.contains { option in
             option.id == requestForOwner.recommended && option.signsIn == true
@@ -482,7 +495,7 @@ struct AskActionsSection: View {
             active: activeComposerOption,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
-            hasLater: !isPluginCard && captchaSite == nil && !requestForOwner.isAboutWho
+            hasLater: !isPluginCard && requestForOwner.takesLater
                 && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
             isOneRow: !isPluginCard && look.isYesNo,

@@ -40,7 +40,8 @@ extension RequestForOwner {
         return plain.count == 1 ? plain[0] : nil
     }
 
-    private func isPlainAnswer(_ option: Option) -> Bool {
+    /// A plain yes, with nothing its page must show or ask first: never a decline, a send or an answer that opens something.
+    func isPlainAnswer(_ option: Option) -> Bool {
         let marks = [
             option.showsComputer, option.outgoing, option.adds, option.looks, option.signsIn, option.runsAdmin,
             option.verifiesOwner, option.unlocksHost, option.plainNo, option.discards,

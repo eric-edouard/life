@@ -49,14 +49,6 @@ import Observation
         case failed(String)
     }
 
-    public enum CardFillOutcome: Equatable, Sendable {
-        /// The parts the page then holds; none when Life found no field for them.
-        case filled(Set<ComputerScreen.CardPart.Kind>)
-        /// Nothing was typed: `updateNeeded` says why.
-        case needsUpdate
-        case failed(String)
-    }
-
     public struct Notice: Equatable, Sendable {
         public let id: Int
         public let message: String
@@ -68,8 +60,6 @@ import Observation
     public private(set) var screen: ComputerScreen.Screen?
     /// Windows takes his taps and words for what is in front only at the computer.
     public private(set) var isOutOfReach = false
-    /// Whether there is a page there to type his card into.
-    public private(set) var canFillCard = false
     /// Lightweight summary of what is on the computer's clipboard (updated over the stream or on read/write).
     public private(set) var clipboardPreview: ComputerScreen.ClipboardPreview?
     /// Latest non-fatal status/fallback notice from the computer (shown via Toasts).
@@ -265,19 +255,7 @@ import Observation
         }
     }
 
-    /// Types parts of his card into the page he sees; `isTapped`: the one part, into the field he tapped.
-    public func fillCard(_ parts: [ComputerScreen.CardPart], isTapped: Bool) async -> CardFillOutcome {
-        guard phase == .live, let view else { return .failed("Your computer’s screen is no longer open here.") }
-        do {
-            let filled = try await api.fillCard(.init(view: view, parts: parts, isTapped: isTapped ? true : nil))
-            updateNeeded = nil
-            return .filled(filled)
-        } catch {
-            return needsUpdate(error, in: view) ? .needsUpdate : .failed(MCPError.of(error).reason)
-        }
-    }
-
-    /// What his clipboard or card tap came to: words stand in place of the last ones, nil leaves none.
+    /// What his clipboard tap came to: words stand in place of the last ones, nil leaves none.
     public func say(_ words: String?) {
         guard let words, phase == .live else {
             problem = nil
@@ -286,14 +264,6 @@ import Observation
         noticeCount += 1
         (problem, updateNeeded) = (Notice(id: noticeCount, message: words), nil)
     }
-
-    /// The cards `saved` holds now; nil, and said here, when they couldn't be read, which is not none.
-    public func read(_ saved: SavedCards) -> [SavedCard]? {
-        let cards = saved.available()
-        say(cards == nil ? "Couldn’t read your saved cards. Try again." : nil)
-        return cards
-    }
-
     /// Whether his computer is proven too old for what he tapped; shown only while `asked` is still the view here.
     private func needsUpdate(_ error: any Error, in asked: String) -> Bool {
         let words: String? = if case .needsUpdate(let why) = MCPError.of(error) { why } else { nil }
@@ -303,7 +273,6 @@ import Observation
         }
         return words != nil
     }
-
     /// Best-effort refresh of the menu preview line (useful on Windows where the helper doesn't push frame 8).
     private func refreshClipboardPreview() {
         guard clipboardRefresh == nil, let view else { return }
@@ -330,7 +299,6 @@ import Observation
         guard !isOver else { return }
         switch heard {
         case .opened(let id): view = id
-        case .fillsCard: canFillCard = true
         case .screen(let shown):
             // What his hands did on the display before is dropped, but never a button let go: the computer may hold it.
             waiting.removeAll { $0.kind != .button || $0.isDown == true }
@@ -398,7 +366,7 @@ import Observation
     private func stop() {
         for task in [reading, retrySoon, sending, ackSoon, clipboardRefresh] { task?.cancel() }
         (reading, retrySoon, sending, ackSoon, clipboardRefresh) = (nil, nil, nil, nil, nil)
-        (screen, canFillCard, updateNeeded, problem) = (nil, false, nil, nil)
+        (screen, updateNeeded, problem) = (nil, nil, nil)
         (view, batches, waiting, asked, pendingPhoneScreen, drawn, acked, clipboardPreview, notice) = (
             nil, 0, [], (nil, nil, false), nil, nil, nil, nil, nil
         )

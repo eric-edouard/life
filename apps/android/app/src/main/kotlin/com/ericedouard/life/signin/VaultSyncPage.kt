@@ -472,7 +472,7 @@ internal fun VaultSyncPage(app: App) = PageFrame(app, "Vault sync") { padding ->
 
 @Composable
 private fun SyncButton(words: String, onClick: () -> Unit) =
-    Pill(words, true, Modifier.inset.padding(vertical = 4.dp), onClick)
+    Pill(words, true, Modifier.inset.padding(vertical = 4.dp), onClick = onClick)
 
 @Composable
 internal fun VaultSyncRow(row: VaultRow, position: Int, act: (Action) -> Unit) {
