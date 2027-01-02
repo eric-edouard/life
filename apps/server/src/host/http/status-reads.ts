@@ -1,33 +1,17 @@
+import { ProtocolError } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
 import { z } from "zod";
 
-import { readAgentServiceStore } from "../../agent-service-reads/agent-service-read";
-import {
-  isGoneOf,
-  threadEntriesShownOf,
-} from "../../agent-service-reads/thread-reads";
-import { sha256Hex } from "../../core/hash";
 import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
-import { same } from "../../core/secret";
-import { deletionsNow } from "../../memory/corrections/corrections";
+import { MAX_POLL_WAIT_MS, PollParams } from "../../events/events";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
-import { activityAnswerLineOf } from "../../phone-push/voice-server-push";
 import { isoDate } from "../../records/fields";
-import {
-  readVoiceSecrets,
-  secretOf,
-} from "../../voice-server/voice-server-call";
 import { MatterListQuery } from "../../wire/matter-list-query";
 import { NetworkSignIn, signInToNetwork } from "../bridges/network-sign-in";
-import {
-  ActivityAttempt,
-  recordActivityAttempt,
-  recordActivityDeletion,
-} from "../connector/activity-binding";
 import {
   connector,
   HEADERS,
@@ -41,11 +25,6 @@ import {
   RELAY,
 } from "../connector/mac-link";
 import { mintMacAppLink } from "../connector/oauth";
-import {
-  isPairedPhoneClient,
-  withOAuthState,
-  isPairedToken,
-} from "../connector/oauth-store";
 import { dialPeerPair, PeerFrame, sendPeerFrame } from "../connector/peer-link";
 import { PEER_ENDPOINT_ID } from "../connector/peer-store";
 import { askSecondMac, SecondMacAsk } from "../connector/second-mac";
@@ -71,7 +50,7 @@ import {
 } from "../search/search-in-worker";
 import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
-import { readKeptSite } from "../site-sign-in/kept-sign-ins";
+import { checkKeptSite, readKeptSite } from "../site-sign-in/kept-sign-ins";
 import { runPublicBrowserUse } from "../site-sign-in/owner-browser-turns";
 import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
 import { SiteUse } from "../site-sign-in/signed-in-site-call";
@@ -90,9 +69,26 @@ import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
+import { pollEventsHeld, waitForEvents } from "./event-poll";
 import { createOverviewStatusRoutes } from "./mac-overview-routes";
+import {
+  createPairedPhoneRoutes,
+  setupLines,
+  signInLines,
+} from "./status-reads-paired";
 import { liveFold } from "./tools/messaging-tools";
-import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
+import { SetupAsk, webAddressStatus } from "./web-address";
+
+export { setupLines } from "./status-reads-paired";
+
+const LocalEventWaitBody = z
+  .object({
+    arguments: z.record(z.string(), z.unknown()).optional(),
+    cursor: z.string().nullable().optional(),
+    name: z.string().min(1),
+    wait: z.literal(0).optional(),
+  })
+  .strict();
 
 const PeerPairLocalBody = z
   .object({
@@ -115,27 +111,8 @@ const HandoffAckBody = z
 const HandoffIdBody = z.object({ id: z.string().min(1).max(200) }).strict();
 const EmbedderToggleBody = z.object({ enabled: z.boolean() }).strict();
 
-// The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink):
-// - `GET /status/integrations`: the integrations (`host/integrations/integrations.ts`), as JSON for Life.app's setup window and menu.
-// - `GET /status/activity` (one day by the hour), `/status/activity/events` (every line), `/status/activity/content` (the
-//   words behind one): everything this host does (`host/status/host-activity.ts`), for the app on this computer alone.
-// - `GET /status/overview` (Life's window: every node with its words, state and button), `/status/overview/activity` (the
-//   log in plain words), `/status/overview/words` (one saved conversation, for reading): `wire/overview.ts`, same readers.
-// - `GET /status/embedder`, `POST /status/embedder`: disk-derived on-demand semantic search model download status and tap-initiated Pause/Resume via `settings-gate.ts`.
-// - `GET /status/settings`, `POST /status/settings`: every setting with its sections, values and info (`setup/settings-view.ts`), and tap-initiated changes via `settings-gate.ts`.
-// - `POST /network/sign-in`: one local bridge sign-in step (`host/bridges/network-sign-in.ts`), never on `/mcp`.
-// - `GET /web-address`, `POST /web-address`: the web address's status and setup's asks (`web-address.ts`): only the
-//   gateway holds the Mac link the relay is asked through.
-// - `POST /sign-in/use`: the agent tool server's use of a card's signed-in browser (`readSignedInSite`), which lives here;
-//   the card is checked again before each use.
-// - `POST /browser/use`: `life browser`'s use of an isolated browser kept open between its commands (`runPublicBrowserUse`).
-// - `POST /second-mac`: the agent tool server's read-only commands on his second Mac (`askSecondMac`), whose queue lives
-//   here; the tool checks the turn's power at each call.
-// - `GET /running-matters`: the agent service's read of the running matters (`callRunningMatters`), in a worker
-//   (`runningMattersInWorker`): read cold on this thread they freeze every request of his phone for seconds.
-// - `GET /owner-situation`: its read of his situation (`callOwnerSituation`), as his own page shows it now.
-// - `POST /latest-messages`: its read of the newest chat messages and phone calls (`callLatestMessages`), on the shared warm `liveFold`.
-// Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key. Sign-in answers are never echoed in errors or logged.
+// The Mac app's local port (`LOCAL_PORT`, loopback only, never exposed to any tunnel or MacLink).
+// Every route is admitted by `localAdmission` first: the loopback `Host`, no browser `Origin`, and the local key.
 
 const ActivityContentQuery = z
   .object({
@@ -143,8 +120,6 @@ const ActivityContentQuery = z
     id: z.string().min(1).max(200),
   })
   .strict();
-
-const BEARER = /^Bearer /;
 
 /** Life's own row in the menu while it is half started. */
 const HALF_STARTED_ROW: Integration = {
@@ -159,19 +134,6 @@ const HALF_STARTED_ROW: Integration = {
   value: { answer: "", ask: "" },
   why: HALF_STARTED,
 };
-
-/** Constant-time bearer check against voice's dedicated `pairedPhoneCheckToken` (never `localKey`). */
-function defaultPairedPhoneCheckRefusal(
-  req: Request
-): Promise<Response | null> {
-  const expected = secretOf(readVoiceSecrets(), "pairedPhoneCheckToken");
-  const given = req.headers.get("authorization")?.replace(BEARER, "") ?? "";
-  return Promise.resolve(
-    expected !== undefined && expected !== "" && same(given, expected)
-      ? null
-      : text("local only", 401)
-  );
-}
 
 const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::(\d+))?$/;
 
@@ -264,81 +226,15 @@ export function createStatusReads(
     onMutate: undefined,
     run: hostPlatform.runHelper,
   });
-  const pairedAdmit = localAdmission(
+  const pairedPhones = createPairedPhoneRoutes({
+    isBeforeBoundary,
+    pairedPhoneCheck,
     port,
-    pairedPhoneCheck.refusal ?? defaultPairedPhoneCheckRefusal
-  );
-  const isPairedPhone = pairedPhoneCheck.isPaired ?? isPairedPhoneClient;
+  });
   const readHandoffs = handoffOps.read ?? readComputerHandoffsReply;
   const ackHandoffs = handoffOps.ack ?? acknowledgeComputerHandoffs;
   const openHandoff = handoffOps.open ?? openComputerHandoffAction;
   const clearHandoff = handoffOps.clear ?? clearComputerHandoff;
-  const pairedPhones = new Hono()
-    .use(
-      "*",
-      async (c, next) => (await pairedAdmit(c.req.raw)) ?? (await next())
-    )
-    .post("/dismiss/:askId", (c) => {
-      if (isBeforeBoundary()) return text("update in progress", 503);
-      const id = z.uuid().safeParse(c.req.param("askId"));
-      if (!id.success) return text("invalid activity", 400);
-      try {
-        withOAuthState(() => ({ result: recordActivityDeletion(id.data) }));
-        return new Response(null, { status: 204, headers: HEADERS });
-      } catch {
-        return text("activity delivery unavailable", 503);
-      }
-    })
-    .post("/:clientId", async (c) => {
-      if (isBeforeBoundary()) return text("update in progress", 503);
-      const clientId = c.req.param("clientId");
-      const parsed = ActivityAttempt.safeParse(
-        await c.req.json<unknown>().catch(() => null)
-      );
-      if (!parsed.success) return text("not an activity destination", 400);
-      try {
-        return withOAuthState((s) => {
-          const pairingId = s.grants?.[clientId]?.id;
-          const paired = isPairedToken(clientId, { phone: true, pairingId }, s);
-          const { entry, askId, dismiss, answerDigest } = parsed.data;
-          if (paired && entry !== undefined && !dismiss) {
-            // A late token can arrive after the host has closed its delivery cursor.
-            const visible = readAgentServiceStore(
-              (db) => {
-                const shown = threadEntriesShownOf(db, [entry])[0];
-                const gone = deletionsNow().refs;
-                if (!shown || isGoneOf(gone, shown.entry)) return false;
-                if (answerDigest === undefined) return true;
-                const { reply } = shown;
-                if (!reply || isGoneOf(gone, reply)) return false;
-                const line = activityAnswerLineOf(reply.answer ?? "");
-                return line !== undefined && sha256Hex(line) === answerDigest;
-              },
-              null,
-              true
-            );
-            if (visible.state !== "ok" || visible.value === null)
-              return { result: text("activity entry unavailable", 503) };
-            if (!visible.value) recordActivityDeletion(askId);
-          }
-          const binding = paired
-            ? recordActivityAttempt(clientId, pairingId, parsed.data)
-            : undefined;
-          return {
-            result: Response.json({ paired, ...binding }, { headers: HEADERS }),
-          };
-        });
-      } catch {
-        return text("activity delivery unavailable", 503);
-      }
-    })
-    // Older voice workers treat the former GET as permission to send readable activity content.
-    .get("/status/:clientId", (c) =>
-      Response.json(
-        { paired: isPairedPhone(c.req.param("clientId")) },
-        { headers: HEADERS }
-      )
-    );
   const localRoutes = new Hono()
     .use(
       "*",
@@ -360,6 +256,67 @@ export function createStatusReads(
         { headers: HEADERS }
       )
     )
+    // Read-only owner event wait (`life-wake` / local scripts): shares the gateway's process instead of spawning a Bun
+    // binary per watcher. `wait: 0` returns immediately with an initial cursor; otherwise holds until news or disconnect.
+    .post("/events/wait", async (c) => {
+      const parsed = LocalEventWaitBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: "invalid event wait request" },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      let poll: Parameters<typeof waitForEvents>[0];
+      try {
+        poll = PollParams.parse({
+          arguments: parsed.data.arguments ?? {},
+          cursor: parsed.data.cursor ?? null,
+          name: parsed.data.name,
+        });
+      } catch (e: unknown) {
+        return Response.json(
+          { error: e instanceof Error ? e.message : String(e) },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const { signal } = c.req.raw;
+      try {
+        const news =
+          parsed.data.wait === 0
+            ? await pollEventsHeld(
+                { ...poll, wait: undefined },
+                undefined,
+                { kind: "owner" },
+                signal
+              )
+            : await waitForEvents(
+                poll,
+                MAX_POLL_WAIT_MS,
+                () => !signal.aborted,
+                signal
+              );
+        if (!news) {
+          return new Response(null, { headers: HEADERS, status: 204 });
+        }
+        return Response.json(news, { headers: HEADERS });
+      } catch (e) {
+        if (e instanceof ProtocolError) {
+          return Response.json(
+            { error: e.message },
+            { headers: HEADERS, status: 400 }
+          );
+        }
+        if (e instanceof Refused) {
+          return Response.json(
+            { error: e.message },
+            { headers: HEADERS, status: 503 }
+          );
+        }
+        throw e;
+      }
+    })
     .get("/status/integrations", async () => {
       const rows = await readIntegrations();
       return Response.json(
@@ -549,7 +506,9 @@ export function createStatusReads(
           {
             page: await ("ref" in use.data
               ? readSite(use.data)
-              : readKept(use.data)),
+              : "checkKept" in use.data
+                ? checkKeptSite(use.data)
+                : readKept(use.data)),
           },
           { headers: HEADERS }
         );
@@ -757,89 +716,4 @@ export function createStatusReads(
     .route("/", sharedOverview)
     .route("/paired-phones", pairedPhones)
     .route("/", localRoutes);
-}
-
-/**
- * Streams a local messaging sign-in step as NDJSON (`{"stage":…}` lines followed by the final reply or `{"error":…}`).
- * Aborts the underlying bridge operation immediately when the client disconnects or cancels the response stream.
- */
-function signInLines(
-  input: z.infer<typeof NetworkSignIn>,
-  signIn: typeof signInToNetwork,
-  requestSignal: AbortSignal
-): Response {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  if (requestSignal.aborted) {
-    controller.abort();
-  } else {
-    requestSignal.addEventListener("abort", abort, { once: true });
-  }
-  const stream = new ReadableStream<Uint8Array>({
-    cancel() {
-      controller.abort();
-    },
-    start(streamController) {
-      const encoder = new TextEncoder();
-      const send = (value: unknown) => {
-        if (controller.signal.aborted) {
-          return;
-        }
-        try {
-          streamController.enqueue(
-            encoder.encode(`${JSON.stringify(value)}\n`)
-          );
-        } catch {
-          controller.abort();
-        }
-      };
-      const run = async () => {
-        try {
-          const reply = await signIn(input, undefined, undefined, {
-            onStage: (stage) => send({ stage }),
-            signal: controller.signal,
-          });
-          send(reply);
-        } catch (e: unknown) {
-          if (!isAbortError(e)) {
-            const message =
-              e instanceof Refused
-                ? e.message
-                : notDone("Life couldn't sign in right now.").message;
-            send({ error: message });
-          }
-        } finally {
-          requestSignal.removeEventListener("abort", abort);
-          try {
-            streamController.close();
-          } catch {
-            // Client already closed or cancelled the stream.
-          }
-        }
-      };
-      void run();
-    },
-  });
-  return new Response(stream, {
-    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
-  });
-}
-
-/**
- * A setup ask's answer as JSON lines: one per stage as it passes, then the answer's (or `{"error":…}`). A caller that
- * hangs up only stops the lines: the ask runs on, and no write to the closed stream throws.
- */
-export function setupLines(ask: SetupAsk) {
-  const lines = new TransformStream<string, string>();
-  const writer = lines.writable.getWriter();
-  const line = (value: unknown) =>
-    writer.write(`${JSON.stringify(value)}\n`).catch(() => undefined);
-  answerSetupAsk(ask, (stage) => line({ stage }))
-    .then(line, (e: unknown) =>
-      line({ error: e instanceof Error ? e.message : String(e) })
-    )
-    .finally(() => writer.close().catch(() => undefined));
-  return new Response(lines.readable.pipeThrough(new TextEncoderStream()), {
-    headers: { ...HEADERS, "content-type": "application/x-ndjson" },
-  });
 }

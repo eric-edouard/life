@@ -18,9 +18,12 @@ const requestForOwnerSwift = readFileSync(
   "utf8"
 );
 const ios = "apps/ios";
-const cardBody = readFileSync(`${ios}/LifeUI/RequestCard.swift`, "utf8");
-const callBox = readFileSync(`${ios}/LifeUI/CallBox.swift`, "utf8");
-const cardBlocks = readFileSync(`${ios}/LifeUI/PlanSentence.swift`, "utf8");
+const cardBody = readFileSync(`${ios}/LifeUI/Cards/RequestCard.swift`, "utf8");
+const callBox = readFileSync(`${ios}/LifeUI/Cards/CallBox.swift`, "utf8");
+const cardBlocks = readFileSync(
+  `${ios}/LifeUI/Cards/PlanSentence.swift`,
+  "utf8"
+);
 const cardWords = readFileSync(
   `${ios}/LifeWire/Sources/LifeWire/Models/CardWords.swift`,
   "utf8"

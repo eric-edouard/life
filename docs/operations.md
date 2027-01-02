@@ -397,7 +397,10 @@ late with harm), or spoken asks above about one a day for a month.
 ## Sending through Messages
 
 An iMessage send (`sources/imessage/imessage-app.ts`) needs one macOS grant: Automation, Life → Messages (System Settings →
-Privacy & Security → Automation). macOS asks at the first send; a refusal reads `not sent … (-1743)` with those words.
+Privacy & Security → Automation). macOS asks at the first send. Before sending, the script counts accounts without
+reading messages. Only an Automation refusal (`-1743`) during preparation marks the draft as needing access. Mail uses
+the same rule during its own preparation. Allow opens the Automation pane. Sending still needs a new tap. An error
+after the handoff may mean the message went, so Life offers no retry or permission step for it.
 chat.db must stay readable (Full Disk Access, as for reading). A file is written to a fresh folder under
 `~/Pictures/Life sends` for the send and removed after it.
 
@@ -425,6 +428,11 @@ category alone (`linking_code_stalled`, `link_client_outdated`), beside the rele
 Every Monday `bridge-pins-weekly.yml` compares each pin with its bridge's newest release and fails, naming the bridges
 behind (`scripts/packaging/check-bridge-pins.ts`). It raises nothing: read the release's changes and database migrations
 before raising a pin. It can't see a network's change that no release answers yet.
+
+The same check fails for the PDF reader, the picture tool and the libraries inside them (`PICTURE_PDF_SOURCES`), which
+open files from strangers, once two newer versions are out. Raise them together: version, address and sha256, and
+`IMAGEMAGICK_WINDOWS` with ImageMagick. `poppler.patch` must still apply; packaging tests the result on each system.
+A security fix for one can't wait for the second version.
 
 ## Backups and exports
 

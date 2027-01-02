@@ -343,12 +343,8 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
     };
     const restarted = otaPushOf(
       {
-        eventsPath: join(dir, "events.jsonl"),
-        ipaPrefix: "Life",
-        port: 0,
         publicDir: dir,
         pushDir: dir,
-        title: "Life",
       },
       sendAfterRestart
     );
@@ -370,12 +366,8 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
     // Another server restart after the announcement never re-sends it.
     const restartedAgain = otaPushOf(
       {
-        eventsPath: join(dir, "events.jsonl"),
-        ipaPrefix: "Life",
-        port: 0,
         publicDir: dir,
         pushDir: dir,
-        title: "Life",
       },
       sendAfterRestart
     );
@@ -395,12 +387,8 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
 
     const restarted = otaPushOf(
       {
-        eventsPath: join(dir, "events.jsonl"),
-        ipaPrefix: "Life",
-        port: 0,
         publicDir: dir,
         pushDir: dir,
-        title: "Life",
       },
       (endpoint, init) => {
         sent.push({ body: init.body, endpoint });

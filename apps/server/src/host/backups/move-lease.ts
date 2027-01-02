@@ -18,7 +18,6 @@ import { hostPlatform } from "../platform/host-platform";
 
 // Re-export shared non-PII ownership lease and local parked marker helpers from `core/host-lease`
 // alongside transient move-in-progress gates (`move-preparing.json`, `move-restoring.json`).
-export type { HostTakeoverCheck } from "../../core/host-lease";
 export {
   ActiveHostLease,
   checkHostTakeover,

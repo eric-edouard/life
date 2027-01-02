@@ -104,7 +104,7 @@ dependencies {
     implementation(libs.health.connect)
     // Dead proxy for sealed WebViews (`sealedpage/SealedProxy`).
     implementation(libs.webkit)
-    // Phone -> Wear OS Data Layer sync (`watch/WatchRelay`).
+    // Phone -> Wear OS Data Layer sync (`watchrelay/WatchRelay`).
     implementation(libs.play.services.wearable)
     // Draws a QR code, on the phone alone.
     implementation(libs.zxing.core)
@@ -145,7 +145,7 @@ tasks.withType<Test>().configureEach {
         rootDir.resolve("../server/src/wire/settings/setting-rows.json"),
         rootDir.resolve("../server/src/wire/settings/settings-links.json"),
         rootDir.resolve("../ios/Life/Pendant/Phone/OmiFirmware/omi-cv1-3.0.26.bin"),
-        rootDir.resolve("../ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift"),
+        rootDir.resolve("../ios/Kit/Sources/LifeWebPreview/RichVisualWebKit.swift"),
         rootDir.resolve("../voice-server/assets/lk_ship_std.onnx"),
         file("src/main/AndroidManifest.xml"),
     ).withPathSensitivity(PathSensitivity.RELATIVE)

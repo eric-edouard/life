@@ -17,6 +17,7 @@ import com.ericedouard.life.Store
 import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.spokenask.HeyLifeEnd
+import com.ericedouard.life.spokenask.HeyLifeWait
 import com.ericedouard.life.spokenask.SpokenAskState
 import com.ericedouard.life.settings.agents.AgentWork
 import com.ericedouard.life.shell.ScreenLink
@@ -102,7 +103,9 @@ data class LiveNotificationSnapshot(
             nowMs: Long,
             stopAskKey: String? = null,
         ): LiveNotificationSnapshot {
-            val isActive = ask.isBeforeEntry || ask.phase is SpokenAskState.Phase.Answering
+            // Waiting for his tap, nothing is under way, so it can be swiped off; `isStale` keeps it from counting as final.
+            val needsSend = ask.waitingOn == HeyLifeWait.NeedsSend
+            val isActive = (ask.isBeforeEntry && !needsSend) || ask.phase is SpokenAskState.Phase.Answering
             val isStale = isActive && (nowMs - lastUpdatedMs) >= STALE_AFTER_MS
             val entryId = when (val phase = ask.phase) {
                 is SpokenAskState.Phase.Answering -> phase.entry
@@ -143,15 +146,15 @@ data class LiveNotificationSnapshot(
                 SpokenAskState.Phase.Transcribing -> LiveNotificationSnapshot(
                     pairingId = pairingId,
                     id = ask.id,
-                    title = ask.waitingOn?.title ?: "Writing it down",
+                    title = ask.waitLine ?: ask.waitingOn?.title ?: "Writing it down",
                     body = ask.sent ?: ask.words?.takeIf { it.isNotBlank() } ?: "One moment.",
                     shortChip = ask.waitingOn?.compact ?: "Hearing",
                     progress = 40,
-                    isOngoing = true,
-                    isStale = false,
+                    isOngoing = !needsSend,
+                    isStale = needsSend,
                     timeoutAfterMs = STALE_AFTER_MS + STALE_GRACE_MS,
                     deepLink = deepLink,
-                    stopAskKey = stopAskKey,
+                    stopAskKey = stopAskKey.takeIf { !needsSend },
                 )
                 is SpokenAskState.Phase.Answering -> LiveNotificationSnapshot(
                     pairingId = pairingId,

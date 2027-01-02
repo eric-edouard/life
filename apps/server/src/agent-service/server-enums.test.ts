@@ -33,6 +33,7 @@ import {
   AI_OVERVIEW_SOURCES,
   AI_OVERVIEW_SWITCH_STATUSES,
 } from "../host/settings/ai-accounts-overview";
+import type { DestinationAccessState } from "../host/setup/destination-access";
 import type { RequestNeed } from "../memory/asks/needs";
 import { NEED_KINDS } from "../memory/asks/needs";
 import { Party } from "../memory/identity/party";
@@ -51,7 +52,7 @@ import { DoneSeen } from "../memory/owner-requests/submitted-request-events";
 import type { PersonNow } from "../memory/pages/person-now-pass";
 import type { DetailLine } from "../memory/people/details";
 import type { LatestExchange } from "../memory/reads/person-now";
-import type { RefKind } from "../memory/refs/refs";
+import type { LifeLinkKind } from "../memory/refs/refs";
 import type { FileKind } from "../memory/units/read-files";
 import { asData } from "../memory/units/unit-lines";
 import { ChatNotify } from "../records/chat-mark";
@@ -166,6 +167,21 @@ const ENUMS: Record<string, readonly string[]> = {
   "ChatMessage.Kind": ChatMessageKind.options,
   ChatNotify: ChatNotify.options,
   ClosenessLevel: ClosenessLevel.options,
+  "DestinationAccess.State": valuesOf<DestinationAccessState>({
+    calendar_editor: true,
+    calendar_read_only: true,
+    full_disk_access: true,
+    google_scope: true,
+    google_sign_in: true,
+    no_list: true,
+    off: true,
+    readable: true,
+    reminders_denied: true,
+    reminders_missing: true,
+    reminders_restricted: true,
+    unknown: true,
+    unsupported: true,
+  }),
   FileKind: valuesOf<FileKind>({
     audio: true,
     document: true,
@@ -280,7 +296,7 @@ const ENUMS: Record<string, readonly string[]> = {
   "RequestForOwner.DoneSeenBy": valuesOf<
     NonNullable<RequestForOwner["doneSeenBy"]>
   >({ access: true, payment: true, tap: true }),
-  "RequestForOwner.LifeLink.Kind": valuesOf<RefKind>({
+  "RequestForOwner.LifeLink.Kind": valuesOf<LifeLinkKind>({
     appointment: true,
     ask: true,
     chat: true,

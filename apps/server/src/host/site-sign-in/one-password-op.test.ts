@@ -6,10 +6,13 @@ import type { OpItemDetail, OpListItem, OpRunner } from "./one-password-op";
 import {
   classifyOpFailure,
   extractOnePasswordCredentials,
+  extractOnePasswordOtp,
   findOpBinary,
+  hasUniqueOnePasswordOtp,
   isOpId,
   isSupportedOpVersion,
   matchesForOrigin,
+  onePasswordOtpCount,
   opEnvOf,
   parseOpVersion,
   runOp,
@@ -401,6 +404,40 @@ describe("extractOnePasswordCredentials", () => {
     expect(() => extractOnePasswordCredentials(noUserItem, expected)).toThrow(
       "no username, and the card names no account"
     );
+  });
+
+  test("reports unique OTP availability only when exactly one OTP field exists", () => {
+    const none = detailOf({
+      fields: [{ purpose: "PASSWORD", value: "synthetic-op-pass-77a1" }],
+    });
+    const one = detailOf({
+      fields: [
+        { purpose: "PASSWORD", value: "synthetic-op-pass-77a1" },
+        { id: "otp1", label: "one-time password", type: "OTP" },
+      ],
+    });
+    const two = detailOf({
+      fields: [
+        { purpose: "PASSWORD", value: "synthetic-op-pass-77a1" },
+        { id: "otp1", type: "OTP" },
+        { id: "otp2", type: "OTP" },
+      ],
+    });
+    expect([
+      onePasswordOtpCount(none),
+      onePasswordOtpCount(one),
+      onePasswordOtpCount(two),
+    ]).toStrictEqual([0, 1, 2]);
+    expect([
+      hasUniqueOnePasswordOtp(none),
+      hasUniqueOnePasswordOtp(one),
+      hasUniqueOnePasswordOtp(two),
+    ]).toStrictEqual([false, true, false]);
+    expect(extractOnePasswordOtp(" 482 910 \n")).toBe("482910");
+    expect(() => extractOnePasswordOtp("not-a-code")).toThrow(
+      "no valid one-time code"
+    );
+    expect(() => extractOnePasswordOtp("12")).toThrow("no valid one-time code");
   });
 
   test("rejects mismatched id, vault, category, version, origin, or missing password", () => {

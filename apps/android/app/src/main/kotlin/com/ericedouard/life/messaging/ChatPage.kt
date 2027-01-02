@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.ui.NetworkMark
+
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -52,6 +54,10 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
         var hasOpened by rememberSaveable { mutableStateOf(false) }
         InFront(app, model) {
             if (!hasOpened || !model.isOpen) model.open(around)
+            // Who a draft goes to is answered on a page over this one, and no chat change tells of it.
+            else if (model.drafts.any { it.isRecipientGuessed }) model.refresh()
+            // Whether it is still asked is on its card.
+            if (model.drafts.any { it.isRecipientGuessed }) app.refresh()
             hasOpened = true
             // Not left to the poll, which may be held for most of a minute.
             while (model.problem != null) {

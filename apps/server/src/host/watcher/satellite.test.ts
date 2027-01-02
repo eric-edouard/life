@@ -45,9 +45,11 @@ import {
 import { createIssuer, pair } from "../connector/oauth";
 import {
   exportMoveOAuthHandoff,
+  mergeMoveOAuthHandoff,
+} from "../connector/oauth-handoff";
+import {
   isSatelliteClient,
   isPairedToken,
-  mergeMoveOAuthHandoff,
   readOAuthState,
   revokePairedApp,
   updateOAuthState,

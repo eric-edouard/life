@@ -141,7 +141,7 @@ export const GOOGLE_UNCHECKED_WHY =
 const nonEmpty = (s: string | undefined): string | undefined =>
   s !== undefined && s !== "" ? s : undefined;
 
-const unchecked = (why: string): IntegrationHealth => ({
+const unchecked = (why?: string): IntegrationHealth => ({
   isUnread: true,
   state: "connecting",
   tone: "idle",
@@ -162,6 +162,7 @@ const unmetRequirementHealthOf = (
     return undefined;
   }
   if (unmet.isUnread) {
+    if (unmet.kind === "permission") return unchecked();
     if (unmet.kind === "credits") {
       // Some keys never have access to the balance.
       return unchecked("Life couldn’t check your OpenRouter credits.");

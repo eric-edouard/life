@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.ComputerStepSheet
+import com.ericedouard.life.settings.NightlyReport
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement

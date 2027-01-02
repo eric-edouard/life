@@ -1,38 +1,26 @@
-import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { sliceWellFormedOf } from "../../core/clip-words";
-import { clock, DAY, daysBefore, iso } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isOn } from "../../core/outputs";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { isModelProviderReachable } from "../../models/llm";
 import { rethrowModelPause } from "../../models/runtime-auth";
 import type { MatterEvent } from "../../records/matter-event";
-import { ARRIVAL_APPOINTMENT_READ } from "../../records/model-analysis-result";
 import { eventKey } from "../../records/source";
 import type { VoiceTurn } from "../../voice-server/voice-turns";
-import { checkedAppointmentReply } from "../appointments/arrival-appointments";
-import {
-  isAhead,
-  plannedOf,
-  readAppointmentEvents,
-  readArrivalAppointments,
-  readStoredAppointments,
-} from "../appointments/calendar-events";
 import { deletionsNow } from "../corrections/corrections";
 import { sourceRefOf } from "../corrections/deletions";
 import type { Truth } from "../identity/read-truth";
-import { OWNER } from "../identity/read-truth";
 import {
   arrivalsDue,
   isGroupChat,
   skippedForMeaningOf,
 } from "../intake/arrival-gate";
 import type { RecentVoice } from "../intake/arrival-intake";
-import { ownerNamesOf, readableVoiceOf } from "../intake/arrival-intake";
+import { ownerNamesOf } from "../intake/arrival-intake";
 import { standingInstructionsFor } from "../matters/instructions";
 import type { MatterBatchItem } from "../matters/matter-candidates";
 import {
@@ -47,31 +35,40 @@ import {
 } from "../matters/matter-index-reads";
 import { relevantMattersOf } from "../matters/matter-subject";
 import { appendMatterEvents } from "../matters/matter-writer";
-import type { Asked } from "../people/store-reply";
-import { makeReplies } from "../people/store-reply";
-import { begin, readsOf } from "../runs/run";
 import { MATTER_LOG, READ_REPLIES } from "../store/memory-paths";
-import { dayNow, localDate, time, zoneNow } from "../time/zone-store";
+import { dayNow, time } from "../time/zone-store";
 import type { Evidence } from "../units/gather";
 import { dueFileEvents } from "../units/message-files";
 import type { SourceLine } from "../units/quote-check";
 import { readFiles } from "../units/read-files";
 import { messageLine } from "../units/unit-lines";
 import { chatLines, turnLines } from "../units/unit-words";
-import type { Built, Resolve } from "../units/units";
+import type { Resolve } from "../units/units";
+import type {
+  AppointmentCandidate,
+  AppointmentReads,
+  SeenMap,
+} from "./matter-arrival-parts";
+import {
+  chatItemOf,
+  collectVoiceItems,
+  meaningSeenKeyOf,
+  readSeen,
+  runAppointmentReads,
+} from "./matter-arrival-parts";
 import type { ObserverAsk } from "./matter-observer";
 import { observeMatter } from "./matter-observer";
 import type { ObserverReaders } from "./matter-observer-readers";
 import type { FilterMatchFn, MeaningAsk, MeaningWait } from "./meaning-waits";
 import { appendMeaningHits, observeMeaningOnly } from "./meaning-waits";
 
+export { chatItemOf } from "./matter-arrival-parts";
+
 // Real-time arrival entry point for `host/watcher/watch.ts`, and `host/night/nightly.ts`:
 // collects quiet-window-ready chat/mail & voice arrivals, runs `runAppointmentReads`, and screens
 // Screens pending arrival evidence chunks directly through the tool-free Attention observer (`observeMatter`) onto `MatterNow`.
 
-const SEEN_RETENTION_MS = 32 * DAY;
 const DEFAULT_SEEN_PATH = join(LIFE_STATE_DIR, "watch", "matter-seen.json");
-const meaningSeenKeyOf = (ref: string) => `meaning:${ref}`;
 export const MAX_CHUNK_ITEMS = 40;
 export const MAX_CHUNK_CHARS = 48_000;
 /** Chunks one arrival tick screens; the rest stays unseen for the next tick (no model-call burst after a backlog). */
@@ -79,7 +76,6 @@ export const MAX_CHUNKS_PER_TICK = 4;
 const MIN_CHUNK_CHARS = 8000;
 export const MAX_FAILED_TRIES = 3;
 
-type SeenMap = Record<string, string>;
 const failedTries = new Map<string, number>();
 const meaningFailedTries = new Map<string, number>();
 const writtenBeforeStale = new Map<string, Set<string>>();
@@ -93,66 +89,6 @@ export function forgetWrittenBeforeStale(
   for (const item of chunk) {
     writtenBeforeStale.delete(staleKeyOf(file, item));
   }
-}
-
-/** The items read, each once: a change to his instructions reads none again (his yes of 23 Dec 2026). */
-function readSeen(path: string, now: Date): SeenMap {
-  const seen: SeenMap = {};
-  if (!existsSync(path)) {
-    return seen;
-  }
-  try {
-    const raw = JSON.parse(readFileSync(path, "utf8")) as unknown;
-    if (typeof raw !== "object" || raw === null || Array.isArray(raw)) {
-      return seen;
-    }
-    const cutoff = iso(now.getTime() - SEEN_RETENTION_MS);
-    for (const [k, v] of Object.entries(raw)) {
-      if (typeof v === "string" && v >= cutoff) {
-        seen[k] = v;
-      }
-    }
-  } catch {
-    // Unreadable file: nothing seen.
-  }
-  return seen;
-}
-
-interface AppointmentCandidate {
-  at: string;
-  firstAt: string;
-  itemRefs: string[];
-  keys: string[];
-  lines: string[];
-  source: Built["unit"]["source"];
-  unitId: string;
-}
-
-/** One line of a unit as the stages read it. */
-export function chatItemOf(
-  b: Built,
-  l: { at: string; ref: string; speaker: string; text: string },
-  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
-  ref = sourceRefOf(b.unit.source, l.ref) ||
-    eventKey({ id: l.ref, source: b.unit.source })
-): MatterBatchItem {
-  const speaker = people.refOf(l.speaker);
-  return {
-    at: l.at,
-    channel: b.unit.source,
-    chat: b.unit.key,
-    people: [
-      ...new Set(
-        [l.speaker, ...b.unit.people]
-          .map((p) => people.refOf(p))
-          .filter((p) => p !== OWNER)
-      ),
-    ],
-    ref,
-    ...(speaker === OWNER ? {} : { sender: speaker }),
-    text: messageLine(time(l.at), people.nameOf(l.speaker), l.text),
-    unitId: b.unit.id,
-  };
 }
 
 // A previous tick may have screened the question and its addressee.
@@ -281,155 +217,6 @@ function collectChatItems(
     }
   }
   return { candidates, items, skipped };
-}
-
-async function collectVoiceItems(
-  voice: RecentVoice | undefined,
-  people: { nameOf: (ref: string) => string; refOf: (ref: string) => string },
-  seen: SeenMap,
-  day: string,
-  spokenFn: (
-    turns: Map<string, VoiceTurn[]>,
-    conversations: string[]
-  ) => Promise<ReadonlyMap<string, SourceLine[]>>,
-  earliestMeaningMs?: number
-): Promise<{ items: MatterBatchItem[]; skipped: MatterBatchItem[] }> {
-  if (!voice) {
-    return { items: [], skipped: [] };
-  }
-  const readable = readableVoiceOf(voice, day);
-  const readableSet = new Set(readable.map((b) => b.unit.id));
-  const extraVoice =
-    earliestMeaningMs === undefined
-      ? []
-      : voice.built.filter(
-          (b) =>
-            !readableSet.has(b.unit.id) &&
-            b.unit.drop === undefined &&
-            voice.closed.has(b.unit.key) &&
-            b.unit.date >= daysBefore(day, 1)
-        );
-  const all = [...readable, ...extraVoice];
-  if (all.length === 0) {
-    return { items: [], skipped: [] };
-  }
-  const turns = new Map(
-    all.map((b) => [b.unit.id, voice.turns.get(b.unit.id) ?? []])
-  );
-  const spoken = await spokenFn(turns, [
-    ...new Set(all.map((b) => b.unit.key)),
-  ]);
-  const items: MatterBatchItem[] = [];
-  const skipped: MatterBatchItem[] = [];
-  for (const b of readable) {
-    for (const l of spoken.get(b.unit.id) ?? []) {
-      if (!(l.ref in seen)) {
-        items.push(chatItemOf(b, l, people, l.ref));
-      }
-    }
-  }
-  if (earliestMeaningMs !== undefined) {
-    for (const b of extraVoice) {
-      for (const l of spoken.get(b.unit.id) ?? []) {
-        if (
-          Date.parse(l.at) >= earliestMeaningMs &&
-          !(l.ref in seen || meaningSeenKeyOf(l.ref) in seen)
-        ) {
-          skipped.push(chatItemOf(b, l, people, l.ref));
-        }
-      }
-    }
-  }
-  return { items, skipped };
-}
-
-export interface AppointmentReads {
-  failed: readonly AppointmentCandidate[];
-  stored: number;
-}
-
-async function runAppointmentReads(
-  candidates: readonly AppointmentCandidate[],
-  readAt: Date,
-  where: string
-): Promise<AppointmentReads> {
-  if (candidates.length === 0 || !isOn("appointmentsCalendar")) {
-    return { failed: [], stored: 0 };
-  }
-  const events = readAppointmentEvents();
-  const night = readStoredAppointments()?.appointments ?? [];
-  const arrivals = readArrivalAppointments(
-    readAt,
-    where,
-    undefined,
-    undefined,
-    events.restored
-  );
-  const held = plannedOf(
-    night,
-    arrivals,
-    new Map(),
-    (id) => events.byAppointment.has(id),
-    readAt
-  )
-    .filter((a) => {
-      const op = events.byAppointment.get(a.id)?.op;
-      return op !== "refused" && op !== "removed" && isAhead(a, readAt);
-    })
-    .map((a) => ({
-      allDay: a.allDay,
-      end: a.end,
-      id: a.id,
-      place: a.place,
-      start: a.start,
-      title: a.title,
-      zone: a.zone,
-    }));
-  const heldIds = new Set(held.map((h) => h.id));
-  const asked: Asked[] = candidates.map((c) => {
-    const firstDay = localDate(c.firstAt);
-    return {
-      at: c.at,
-      call: {
-        checked: (answer) =>
-          checkedAppointmentReply(answer, {
-            firstDay,
-            heldIds,
-            lines: c.lines,
-          }),
-        firstAt: c.firstAt,
-        input: {
-          firstDay,
-          ...(held.length > 0 ? { held } : {}),
-          here: zoneNow() ?? null,
-          lastDay: localDate(c.at),
-          lines: c.lines,
-        },
-        keys: c.keys,
-        readAt,
-        reads: readsOf([{ source: c.source, unit: c.unitId }]),
-        starts: [0],
-        unit: c.unitId,
-      },
-      read: ARRIVAL_APPOINTMENT_READ,
-    };
-  });
-  const step = await begin("arrival-appointments", "fast", {
-    reads: asked.length,
-    units: [...new Set(candidates.map((c) => c.unitId))],
-  });
-  try {
-    const written = await makeReplies(asked, step, where);
-    step.end({ reads: written.stored });
-    const failed = new Set(written.failed);
-    return {
-      failed: candidates.filter((_, i) => failed.has(asked[i] as Asked)),
-      stored: written.stored,
-    };
-  } catch (e) {
-    step.end({ error: (e as Error).message });
-    throw e;
-  }
 }
 
 /** Characters a chunk's words may take (`MAX_CHUNK_CHARS` less openIndex + his standing instructions, at least `MIN_CHUNK_CHARS`). */

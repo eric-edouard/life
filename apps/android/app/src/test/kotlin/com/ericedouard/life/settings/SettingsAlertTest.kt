@@ -1,7 +1,7 @@
 package com.ericedouard.life.settings
 
+
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.settings.phone.SettingsReminders
 import java.io.File
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
@@ -162,6 +162,16 @@ class SettingsAlertTest {
         assertEquals(listOf("newer step"), odd.setup()!!.left.map { it.id })
         val unread = listOf(Integration.Requirement("credits", done = false, isUnread = true))
         assertEquals(emptyList<String>(), facts(view(mapOf("ai" to "broken")), from("ai", Integration.State.WaitingOnUser, unread)).ids())
+    }
+
+    // A failed disk probe beside data Life holds is no refusal.
+    @Test fun anAccessLifeCouldNotCheckIsNoAlert() {
+        val unread = noAccess.map { it.copy(isUnread = true) }
+        val unsure = from("source:imessage", Integration.State.Connecting, unread, "12 messages")
+        assertEquals(emptyList<String>(), facts(view(mapOf("permission:full_disk_access" to "unknown")), unsure).ids())
+        // A confirmed refusal still says so, even beside one that couldn't be checked.
+        val lost = from("source:notes", Integration.State.WaitingOnUser, noAccess, "3 notes")
+        assertEquals(listOf("access"), facts(view(mapOf("permission:full_disk_access" to "broken")), unsure, lost).ids())
     }
 
     @Test fun openingAStepOnTheComputerDoesNotSettleIt() {

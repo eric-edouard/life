@@ -1,9 +1,8 @@
 // A public release can ship one side alone: the host (Mac and Windows) or mobile (iPhone and Android). The signed-off tag
 // says so in one header line, absent when both ship. No dependency: the publish job reads this without `bun install`.
-export type ReleaseSide = "host" | "mobile";
+export { SHIPS_LINE } from "../shared/release-markers";
 
-/** The optional header line, for a pattern that already matches the lines around it. */
-export const SHIPS_LINE = String.raw`(?:Ships: (?:host|mobile)\n)?`;
+export type ReleaseSide = "host" | "mobile";
 
 const HEADER_WITH_SHIPS =
   /^Life v\d+\.\d+\.\d+\nCommit: [0-9a-f]{40}\nSince: [^\n]+\nVoice server contract: (?:changed|unchanged)\nShips: (?<side>host|mobile)(?:\n|$)/u;

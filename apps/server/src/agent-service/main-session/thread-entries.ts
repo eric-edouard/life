@@ -4,7 +4,10 @@ import {
   OWNER_DAY_CURSOR,
   ownerDayAt,
 } from "../../agent-service-reads/owner-day";
-import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
+import {
+  requestCloseOf,
+  SPOKEN_KEY,
+} from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
 import { WAKE_MARK_MS, WAKE_TOLERANCE_MS } from "../../core/quiet";
 import { REPLY_REACTED } from "../../events/events";
@@ -36,7 +39,6 @@ import {
   readLiveEntryAskKey,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
-  requestCloseOf,
   tappedWakeEntriesSinceOf,
   threadEntriesAskedBetweenOf,
   updateThreadEntryReactions,
@@ -298,6 +300,9 @@ export function wakeEntryOf(
     return (
       a !== undefined &&
       !a.isPress &&
+      a.markedWakeEnd === undefined &&
+      a.refusedTurn === undefined &&
+      !a.isVoiceUnverified &&
       ((followUpStart === undefined &&
         a.wakeStart !== undefined &&
         isSameWake(Date.parse(a.wakeStart), start)) ||

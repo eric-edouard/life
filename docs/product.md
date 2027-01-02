@@ -249,7 +249,8 @@ that only delays the ask (the pendant dropped, offline, the computer not answeri
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 11).
+(before an entry after 3 minutes, while answering after 11). Words still waiting for the recording 30 seconds past his
+last word, or refused by it, stay with the plain reason in place of the spinner, and his tap on Send asks.
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
@@ -317,7 +318,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   keeps its way to the computer. Nothing is sent by itself.
 - An ask made before any AI was set up offers **Set up AI on your computer**. One made while Automatic work is off opens
   Automation and changes nothing there. One with no account chosen opens AI usage. The newest ask offers **Try again**
-  once the computer confirms Ask Life can run. An empty chat says which of these it is. A computer that can't say, or
+  once the computer confirms Ask Life can run, and says so in place of why it stopped. If Automatic work was turned off
+  since, it says that and opens Automation instead. An empty chat says which of these it is. A computer that can't say, or
   didn't answer, is never taken for a missing setup.
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
   stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show
@@ -410,6 +412,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
   confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
+  An event card with no calendar set offers "Choose calendar", which opens that setting over the card and adds nothing
+  (Life's `missingCalendar`). Back on the card Life reads it again, his typed words kept, and only a new tap on Add adds
+  the event. Android also requires the current card version and a live connection. It never queues an Add.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
   A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
@@ -524,7 +529,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   sign-in page in the system's sheet on the phone wherever Settings or an answer asked for the computer to
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
-  type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  type). From a mail Google refused, that page keeps **Back to the draft** and the computer's button in the same places
+  throughout. A draft or a message he typed that macOS won't let Life send has the same page from **Allow** beside its reason: it names Messages or Mail and opens
+  Automation on the computer. Life never tests it or sends again by itself. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
 - **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
@@ -707,7 +714,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   An optional network never marks the whole Messaging section as needing a computer.
 - An agent's chat-draft card notifies as "Draft for Mai is ready" with its network's name ("WhatsApp"), every bubble whole in its body and its expanded view,
   never a chat strip, with its recipient's picture only when Life knows exactly who it goes to and the phone already
-  holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. Send reads the draft again
+  holds it (never a guess or a group). None shows while that chat is in front of him. Its actions are Send, Edit… (opens the chat) and Later; no Send on a card that asks who it goes to or whose draft is being redone. On Android such a draft's Send waits in the app too: Check who opens that question, and his answer sends nothing. A guess nobody asks about (on no open matter, or one he doesn’t care about) is named on Send in its chat instead: "Send to ~ Kit". Send reads the draft again
   first and sends nothing if it changed ("That draft changed. Open the chat"); "Mai wrote since" stops it, and the card then offers Send anyway in the app alone. A tap opens on Messaging at once, under the chat's name with Life's spinner while the draft is read (never the last screen, no keyboard), then the chat page takes its place; a
   card with no chat draft opens the card. A draft already answered says "That draft was already handled" atop its chat
   page, or Messaging's list when the read names no chat. Out of reach, it shows the out-of-reach notice in the spinner's place and
@@ -897,6 +904,8 @@ On either desktop, first setup offers screen access after the AI, and Settings l
 "Remember the screen" is a switch of Settings → Computer on the phone and of this computer's panel in Life's window on it. Its line says how many windows Life read today, or what it still needs ("Needs Screen Recording", with Allow). A tap on it opens one level down, the same on each: his day as a line with a mark for each window; "Forget recent screen", where picking a time shrinks the marks that would go and lists their titles before one Forget button, with "You can't undo this."; and the apps Life reads, where a tap excludes one or reads it again. Under them is what is always skipped, and that Safari's private windows can slip through.
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
+
+When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; on Android Back opens the screen again. What he tapped is never repeated by itself.
 
 While a shop's page is in his hands there (a shopping browser), "Fill card" stands beside the keyboard's button, cream: his check, then his card is in the page and the key says "Filled". Several cards: he picks one. None: "Add a card" opens. The card's own answer ("I paid") stays quiet until then. When Life can't tell a field, one line asks him to tap an empty field on the page, with Number, Expiry, Code and Name under it (only what the card has); each goes into the field he tapped. A card kept without its code says "Type the security code yourself". He presses Pay himself. Not in the Mac app, which keeps no cards.
 

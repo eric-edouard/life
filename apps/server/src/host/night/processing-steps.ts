@@ -1,4 +1,4 @@
-import { clock, SECOND } from "../../core/clock";
+import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -47,15 +47,12 @@ import {
   readVoiceNamingWork,
   voiceNaming,
 } from "../../memory/people/voice-naming";
-import { withCallsAlone } from "../../memory/runs/run";
 import { reindex } from "../../memory/search/index-writer";
 import { unlockedFor } from "../../memory/store/memory-lock";
 import { dayNow, lastDays } from "../../memory/time/zone-store";
 import { isDay } from "../../memory/time/zone-time";
-import type { Evidence } from "../../memory/units/gather";
 import {
   DAYS,
-  gather,
   hearChatVoiceNotes,
   rebuildPassages,
   writeRecordedDays,
@@ -84,78 +81,17 @@ import {
   peopleIn,
   summaryWorkIn,
 } from "./processing-step-context";
+import type {
+  NightOutcomes,
+  NightStepTracker,
+  ProcessingStep,
+  ProcessingStepName,
+} from "./processing-step-runner";
+import { runDayProcessingWith, runNightStep } from "./processing-step-runner";
 
 // One declarative inventory of Life's processing steps (`docs/glossary.md`, "processing step"), ordered in night
 // order and read by the nightly (`host/night/nightly.ts`), the memory CLI (`host/commands/memory-command.ts`), and the backfill
 // (`host/night/backfill.ts`). Nightly matter phases use the same inventory and keep their existing labels.
-
-/** Each step add-on's result, by its step's name (`ADD_ON_STEPS`). */
-type AddOnStepResults = {
-  [S in (typeof ADD_ON_STEPS)[number] as S["name"]]: Awaited<
-    ReturnType<S["run"]>
-  >;
-};
-
-interface ProcessingStepResults extends AddOnStepResults {
-  appointments: Awaited<ReturnType<typeof appointments>>;
-  closeness: Awaited<ReturnType<typeof closeness>>;
-  "communication-styles": Awaited<ReturnType<typeof communicationStyles>>;
-  "contact-people": Awaited<ReturnType<typeof writeContactPeople>>;
-  "conversation-summaries":
-    | Awaited<ReturnType<typeof conversationSummaries>>
-    | { calls: number; conversations: number; failed: number; parts: number };
-  "day-records": Awaited<ReturnType<typeof dayRecords>> | { failed: number };
-  episodes: Awaited<ReturnType<typeof episodes>>;
-  "exchange-counts": ReturnType<typeof writeExchangeCounts>;
-  "exchange-reads":
-    | Awaited<ReturnType<typeof exchangeReads>>
-    | { calls: number; exchanges: number; failed: number }
-    | { failed: number };
-  extract: Awaited<ReturnType<typeof extract>>;
-  "first-message": Awaited<ReturnType<typeof prepareFirstMessage>>;
-  gather: Evidence;
-  "hear-voice-notes": Awaited<ReturnType<typeof hearChatVoiceNotes>>;
-  "historical-units": Awaited<ReturnType<typeof collectHistorical>>;
-  icons: { failed: number };
-  index: { failed: number };
-  "learned-skills": Awaited<ReturnType<typeof learnSkills>>;
-  "matter-episodes": { failed: number };
-  "matter-records": { failed: number };
-  matters: { failed: number };
-  mentions: ReturnType<typeof writeMentions>;
-  pages: Awaited<ReturnType<typeof pages>>;
-  passages: Awaited<ReturnType<typeof rebuildPassages>>;
-  "project-situations": Awaited<ReturnType<typeof projectSituations>>;
-  "recorded-days": Awaited<ReturnType<typeof writeRecordedDays>>;
-  "report-facts": Awaited<ReturnType<typeof whatIsNew>>;
-  situations: Awaited<ReturnType<typeof situations>>;
-  units: { failed: number };
-  "voice-naming":
-    | Awaited<ReturnType<typeof voiceNaming>>
-    | { conversations?: number; failed: number; parts?: number };
-  "year-work": { failed: number };
-}
-
-type ProcessingStepName = keyof ProcessingStepResults;
-
-interface ProcessingStep<K extends ProcessingStepName = ProcessingStepName> {
-  inNight?: boolean;
-  enrichment?: boolean;
-  /** When set, a failure is caught and logged under this step name instead of stopping the run. */
-  logStep?: string;
-  metered?: boolean;
-  name: K;
-  nightName?: string;
-  nightWhen?: (ctx: NightProcessingContext) => boolean;
-  /** What the step reads on one night at ten years of data, in one sentence (`scripts/gates/night-cursors.test.ts`). */
-  perNight?: string;
-  prepare?: (ctx: NightProcessingContext) => Promise<void>;
-  run: (
-    ctx: NightProcessingContext,
-    opts?: ProcessingStepOptions
-  ) => Promise<ProcessingStepResults[K]>;
-  trackNight?: boolean;
-}
 
 /** Prepares exchange counts, mentions, each step add-on's own work (`prepare`) and the exchange reads once per night. */
 async function prepareYearWork(ctx: NightProcessingContext, from: string) {
@@ -668,47 +604,6 @@ function processingStepOf<K extends ProcessingStepName>(
   return step as ProcessingStep<K>;
 }
 
-interface NightStepTracker {
-  at: string;
-  step: <T extends { failed: number }>(
-    name: string,
-    work: () => Promise<T>
-  ) => Promise<T>;
-}
-type NightOutcome<T> =
-  | { state: "ok"; result: T }
-  | { state: "failed"; error: string };
-type NightOutcomes = {
-  [K in ProcessingStepName]?: NightOutcome<ProcessingStepResults[K]>;
-};
-
-async function runNightStep(
-  step: ProcessingStep,
-  tracker: NightStepTracker,
-  ctx: NightProcessingContext
-): Promise<NightOutcome<ProcessingStepResults[ProcessingStepName]>> {
-  const label = step.nightName ?? step.name;
-  if (step.trackNight !== false) {
-    tracker.at = label;
-  }
-  try {
-    const result = await (step.metered
-      ? tracker.step(label, () => step.run(ctx) as Promise<{ failed: number }>)
-      : step.run(ctx));
-    return {
-      result,
-      state: "ok",
-    };
-  } catch (error) {
-    rethrowModelPause(error);
-    if (!step.logStep) {
-      throw error;
-    }
-    log("run.error", { ...errorOf(error), step: step.logStep });
-    return { error: (error as Error).message, state: "failed" };
-  }
-}
-
 /** Whether `appointments` runs during the night (its output switch). */
 const isAppointmentsNightOn = () => isOn("appointmentsCalendar");
 
@@ -737,65 +632,16 @@ async function runNightProcessing(
   return results;
 }
 
-/** What the day pass runs, in order: from what arrived to the index, then the situations, which readers check against it, and Life's first message. */
-const DAY_STEPS = [
-  "units",
-  "episodes",
-  "extract",
-  // Before the situations: a reader shows a part once the episodes it cites are in the index.
-  "index",
-  "project-situations",
-  "situations",
-  // After the pages: its calls are slow, and none waits for them.
-  "matter-episodes",
-  // Last: it is shown his situation and the matters as this pass left them, those just made true included.
-  "first-message",
-] as const satisfies readonly ProcessingStepName[];
-
-/**
- * The steps of the day pass, over one gathering of its window. No file is described here (the watcher describes today's
- * on arrival), so its units are gathered and published under one hold of the lock. One failing is logged and the rest
- * run: a day that can't be read never freezes the pages. Memory's lock is let go for each model call, one at a time,
- * waiting as long as it takes to have it back.
- */
-async function runDayProcessing(
+const runDayProcessing = (
   steps: Pick<NightStepTracker, "step">,
   ctx: NightProcessingContext & Required<Pick<NightProcessingContext, "window">>
-) {
-  return await withCallsAlone(
-    (call) =>
-      unlockedFor(call, {
-        everyMs: SECOND,
-        waitMs: Number.POSITIVE_INFINITY,
-      }),
-    async () => {
-      ctx.evidence = await gather(ctx.window, await peopleIn(ctx), {
-        files: false,
-      });
-      let failed = 0;
-      for (const name of DAY_STEPS) {
-        try {
-          await steps.step(
-            name,
-            () => processingStepOf(name).run(ctx) as Promise<{ failed: number }>
-          );
-        } catch (error) {
-          rethrowModelPause(error);
-          failed += 1;
-          log("run.error", { ...errorOf(error), step: `memory.day.${name}` });
-        }
-      }
-      return { failed };
-    }
-  );
-}
+) => runDayProcessingWith(processingStepOf, steps, ctx);
 
 export type {
   NightOutcome,
   ProcessingStep,
   ProcessingStepName,
-  ProcessingStepResults,
-};
+} from "./processing-step-runner";
 
 export type { ProcessingStepOptions } from "./processing-step-context";
 export { stepContext } from "./processing-step-context";

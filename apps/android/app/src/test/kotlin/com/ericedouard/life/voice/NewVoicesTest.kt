@@ -1,6 +1,6 @@
 package com.ericedouard.life.voice
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.signedVoice
 import com.sun.net.httpserver.HttpServer

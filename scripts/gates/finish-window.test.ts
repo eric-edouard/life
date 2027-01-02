@@ -9,8 +9,7 @@ import { swiftCodeOf } from "./gate-source.test";
 // "Finish at your computer" tells him to look for the Life window it draws: its words must be the ones the Mac app, or
 // Windows' setup page, shows, so a change there changes the drawing too.
 
-const WINDOW =
-  "apps/ios/Kit/Sources/LifeNavigation/Navigation/FinishWindow.swift";
+const WINDOW = "apps/ios/Kit/Sources/LifeSettingsMeta/Setup/FinishWindow.swift";
 const [onMac = "", onWindows = ""] = swiftCodeOf(
   readFileSync(join(LIFE_CODE_DIR, WINDOW), "utf8")
 ).split("private static func onWindows");
@@ -60,6 +59,10 @@ test("the page the phone draws for Windows has its setup page's own words", () =
     join(LIFE_CODE_DIR, setup, "setup-steps.js"),
     "utf8"
   ).replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+  const helpers = readFileSync(
+    join(LIFE_CODE_DIR, setup, "setup-steps-helpers.js"),
+    "utf8"
+  ).replaceAll(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
   const index = readFileSync(join(LIFE_CODE_DIR, setup, "index.html"), "utf8");
   const windows = [
     ...onWindows.matchAll(/title: "([^"]+)", button: "([^"]+)"/g),
@@ -68,7 +71,8 @@ test("the page the phone draws for Windows has its setup page's own words", () =
   expect(windows).toHaveLength(3);
   const backups = windows.filter((window) => window[2] !== ADD_LANGUAGE);
   expect(backups).toHaveLength(2);
-  const answers = /const backupAnswerOf = [\s\S]*?\n\};/.exec(steps)?.[0] ?? "";
+  const answers =
+    /const backupAnswerOf = [\s\S]*?\n\};/.exec(helpers)?.[0] ?? "";
   for (const [, title, button] of backups) {
     expect(steps).toContain(`<h2 class="q">${title}</h2>`);
     expect(answers).toContain(`return "${button}";`);

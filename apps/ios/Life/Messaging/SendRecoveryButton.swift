@@ -1,15 +1,17 @@
 import LifeMessaging
+import LifeNavigation
 import LifeThreadState
 import LifeUI
 import SwiftUI
 
-/// The way out of what holds a Send (`MessagingStore.sendRecovery`), beside the line that says why. It only opens a
+/// The way out of what holds or refused a Send (`SendRecovery`), beside the line that says why. It only opens a
 /// page: what waits stays as it is, and goes on his next tap on Send.
 struct SendRecoveryButton: View {
     let recovery: SendRecovery
     /// Over Forward…, as a sheet of its own: a page would open under it.
     var isOverSheet = false
     @Environment(OutsideThreadDoor.self) private var door
+    @Environment(LifeReachability.self) private var reachability
     @State private var zoomScope = UUID()
 
     var body: some View {
@@ -21,12 +23,28 @@ struct SendRecoveryButton: View {
             case .pair: door.openSettings(.phone(.pair), zoom: .from(source))
             case .reconnect(let place): door.open(.settings(place), zoom: .from(source))
             case .showPIN(let ref): door.openAsk(.ref(ref), zoom: .from(source))
+            case .signInToGoogle(let address):
+                door.open(
+                    .setupStep(.init(id: "google", googleAddress: address, isForDraft: true)), zoom: .from(source))
+            case .allowAutomation(let target):
+                door.open(
+                    .setupStep(.init(id: ComputerStepStage.automation, automationTarget: target, isForDraft: true)),
+                    zoom: .from(source))
             }
         }
-        .buttonStyle(.pill(.filled, size: .compact))
+        .buttonStyle(.pill(isBesideTryAgain ? .quiet : .filled, size: .compact))
         .fixedSize()
+        .disabled(isBesideTryAgain && reachability.isOutOfReach)
         .pageZoomSource(source)
         .accessibilityIdentifier(AID.sendRecovery)
+    }
+
+    /// Quiet beside Try again, which stays the one primary, and off while no computer can take it.
+    private var isBesideTryAgain: Bool {
+        switch recovery {
+        case .signInToGoogle, .allowAutomation: true
+        case .pair, .reconnect, .showPIN: false
+        }
     }
 
     private var title: String {
@@ -34,6 +52,8 @@ struct SendRecoveryButton: View {
         case .pair: GlanceCopy.pairAgain
         case .reconnect: PhoneCopy.reconnect
         case .showPIN: PhoneCopy.showSignInPIN
+        case .signInToGoogle: "Sign in"
+        case .allowAutomation: "Allow"
         }
     }
 }
@@ -52,7 +72,7 @@ struct SendRecoverySheet: View {
         switch recovery {
         case .pair: SettingsPageView(page: .phone(.pair))
         case .showPIN(let ref): PINCard(ref: ref)
-        case .reconnect: EmptyView()  // Its sign-in is a sheet already.
+        case .reconnect, .signInToGoogle, .allowAutomation: EmptyView()  // Each opens in a sheet of its own already.
         }
     }
 

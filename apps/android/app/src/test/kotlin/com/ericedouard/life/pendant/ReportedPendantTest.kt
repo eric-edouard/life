@@ -228,12 +228,12 @@ class ReportedPendantTest {
     @Test fun settingsHidesPairAPendantWhenElsewhere() {
         // B: "Pair a pendant" is hidden when another phone holds one, even if state is None.
         assertFalse(
-            com.ericedouard.life.settings.showsAddPendantRow(
+            com.ericedouard.life.settings.hub.showsAddPendantRow(
                 state = PendantState.None, isElsewhere = true, hasBle = true,
             ),
         )
         assertTrue(
-            com.ericedouard.life.settings.showsAddPendantRow(
+            com.ericedouard.life.settings.hub.showsAddPendantRow(
                 state = PendantState.None, isElsewhere = false, hasBle = true,
             ),
         )
@@ -242,22 +242,22 @@ class ReportedPendantTest {
     @Test fun latestTurnsWithoutProgressDropsWritingWhileKeepingPassages() {
         // E: Out of reach drops live writing/queued progress and in-flight voice listening,
         // while keeping already-heard passages.
-        val turns = com.ericedouard.life.settings.phone.LatestTurns(
+        val turns = com.ericedouard.life.pendant.LatestTurns(
             passages = listOf(
-                com.ericedouard.life.settings.phone.LatestTurns.Passage(
+                com.ericedouard.life.pendant.LatestTurns.Passage(
                     jobId = "j1",
                     startAt = "2026-12-28T10:00:00Z",
-                    voices = com.ericedouard.life.settings.phone.LatestTurns.Listening.Identifying,
+                    voices = com.ericedouard.life.pendant.LatestTurns.Listening.Identifying,
                     turns = listOf(
-                        com.ericedouard.life.settings.phone.LatestTurns.Turn(
+                        com.ericedouard.life.pendant.LatestTurns.Turn(
                             turnIndex = 0,
                             text = "Hello",
-                            speaker = com.ericedouard.life.settings.phone.LatestTurns.Speaker(isOwner = true),
+                            speaker = com.ericedouard.life.pendant.LatestTurns.Speaker(isOwner = true),
                         ),
                     ),
                 ),
             ),
-            wordless = com.ericedouard.life.settings.phone.LatestTurns.Wordless(
+            wordless = com.ericedouard.life.pendant.LatestTurns.Wordless(
                 writingSeconds = 42.0,
                 queuedSeconds = 15.0,
             ),
@@ -266,7 +266,7 @@ class ReportedPendantTest {
         assertEquals(0.0, stripped.wordless.writingSeconds, 0.0)
         assertEquals(0.0, stripped.wordless.queuedSeconds, 0.0)
         assertEquals(
-            com.ericedouard.life.settings.phone.LatestTurns.Listening.Unknown,
+            com.ericedouard.life.pendant.LatestTurns.Listening.Unknown,
             stripped.passages.first().voices,
         )
         assertEquals("Hello", stripped.passages.first().turns.first().text)

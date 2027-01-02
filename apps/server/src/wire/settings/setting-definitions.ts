@@ -369,9 +369,13 @@ export function settingsWithOf(
   value: unknown
 ) {
   let stored: unknown =
-    value === null || (def.key === "agentAccess" && value === "full")
-      ? undefined
-      : value;
+    value === null
+      ? def.key === "phone.siri"
+        ? false
+        : undefined
+      : def.key === "agentAccess" && value === "full"
+        ? undefined
+        : value;
   if (def.kept) {
     const on = value === null ? def.default === true : value === true;
     stored = def.kept.of(on, storedAt(settings, def.key), value === null);

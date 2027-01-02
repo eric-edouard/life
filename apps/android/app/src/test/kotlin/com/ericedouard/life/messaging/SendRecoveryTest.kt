@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftBarState
@@ -97,6 +98,42 @@ class SendRecoveryTest {
         assertEquals("signed in again sends nothing", 1, taps.size)
         rule.onNodeWithText("Send", useUnmergedTree = true).performClick()
         assertEquals("send", taps.last())
+    }
+
+    /** A refused Send's Sign in stands on its own line and only opens its page. */
+    @Test fun signInBesideARefusedSendOnlyOpensItsPage() {
+        var opened = 0
+        rule.setContent { WayOutLine("Not sent: Google refused access", isTrouble = true, label = "Sign in") { opened++ } }
+        rule.onNodeWithText("Not sent: Google refused access", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText("Sign in", useUnmergedTree = true).performClick()
+        assertEquals(1, opened)
+    }
+
+    /** A refused draft's Allow opens its page alone, and the row keeps its height while the next Send goes. */
+    @Test fun allowBesideARefusedDraftNeverSendsAndKeepsItsRoom() {
+        var bar by mutableStateOf<DraftBarState>(DraftBarState.NotSent("Not sent: Life isn’t allowed to use Messages", AnswerResult.AutomationTarget.MESSAGES))
+        val taps = mutableListOf<Any>()
+        rule.setContent {
+            Column(Modifier.testTag("row")) {
+                DraftControlRow(
+                    ChatPageDraft("dec_a", "v1", draft = Draft(to = "Ana", channel = "imessage", text = "See you at 8"), isRevisable = true), chat = null,
+                    answers = DraftAnswers(listOf(RequestForOwner.Option("send", "Send", outgoing = true))),
+                    barState = bar, whyNotSend = null, onAllow = { taps += it },
+                    isBusy = false, isSavingEdit = false, isEditing = false, isLifeOutOfReach = false,
+                    canEdit = true, isHeld = bar == DraftBarState.Sending, heardAt = null, appName = "Messages", openUrl = null,
+                    onStop = {}, onDiscard = {}, onEdit = {}, onToggleChange = {}, onUnschedule = {}, onSend = { _, _ -> taps += "send" },
+                )
+            }
+        }
+        rule.onNodeWithText("Allow", useUnmergedTree = true).performClick()
+        assertEquals(listOf<Any>(AnswerResult.AutomationTarget.MESSAGES), taps)
+        val before = rule.onNodeWithTag("row").getUnclippedBoundsInRoot()
+        bar = DraftBarState.Sending
+        rule.waitForIdle()
+        assertEquals(before, rule.onNodeWithTag("row").getUnclippedBoundsInRoot())
+        bar = DraftBarState.NotSent("Not sent: Messages is down")
+        rule.waitForIdle()
+        rule.onNodeWithText("Allow", useUnmergedTree = true).assertDoesNotExist()
     }
 
     /** Back from signing in, the forward is the message and the chat he picked, or nothing once it can't go as he saw it. */

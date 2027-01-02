@@ -127,6 +127,9 @@ test("bloated RSS triggers a trim even after incremental GC dropped heapUsed, wi
   expect(isTrimDue(60, 60, 500, 500)).toBe(false);
   expect(isTrimDue(60, 60, 599, 500)).toBe(false);
   expect(isTrimDue(60, 60, 600, 500)).toBe(true);
+  // Worker threads pass rssMb=0 so process-wide RSS never triggers worker GC storms; worker heapMb still trims.
+  expect(isTrimDue(40, 40, 0, 0)).toBe(false);
+  expect(isTrimDue(150, 40, 0, 0)).toBe(true);
 });
 
 test("log lines carry pid and optional safe process attribution without leaking free-text arguments", () => {

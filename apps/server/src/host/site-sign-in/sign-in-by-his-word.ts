@@ -32,6 +32,7 @@ import {
   connectOnePassword,
   disconnectOnePassword,
   fetchOnePasswordLogin,
+  fetchOnePasswordOtp,
   listOnePasswordMatchesForOrigin,
   onePasswordGeneration,
 } from "./one-password-vault";
@@ -54,7 +55,12 @@ import {
   openOnSite,
   readShown,
 } from "./signed-in-page";
-import type { SiteSession, SiteSignInResult } from "./site-sign-in";
+import type {
+  SiteSession,
+  SiteSignInApproval,
+  SiteSignInOtp,
+  SiteSignInResult,
+} from "./site-sign-in";
 import { signInOnSite } from "./site-sign-in";
 
 // His sign-in from his card's own form (his ruling D1 of 17 Dec 2026): his password comes over the Mac link to
@@ -83,6 +89,24 @@ interface CodeByHisWord {
   ref: string;
 }
 
+/** His explicit confirmation to read one bound 1Password OTP for an active code challenge. */
+interface OnePasswordCodeByHisWord {
+  cardVersion: string;
+  challengeOrigin: string;
+  itemId: string;
+  itemVersion: string;
+  ref: string;
+  vaultId: string;
+}
+
+/** His explicit one-attempt approval for a post-submit redirect or uncertain account handoff. */
+interface ApproveSignInByHisWord {
+  approvalKind: SiteSignInApproval["kind"];
+  cardVersion: string;
+  ref: string;
+  targetOrigin: string;
+}
+
 /** His tap on a saved 1Password login for card `ref`. */
 interface OnePasswordSignInByHisWord {
   cardVersion: string;
@@ -95,14 +119,18 @@ interface OnePasswordSignInByHisWord {
 }
 
 /** What a held sign-in waits on him for, before the site shows him signed in. */
-type Waiting = "captchaNeeded" | "codeNeeded";
+type Waiting = "approvalNeeded" | "captchaNeeded" | "codeNeeded";
 const isWaitingOutcome = (
   outcome: SiteSignInResult["outcome"]
 ): outcome is Waiting =>
-  outcome === "captchaNeeded" || outcome === "codeNeeded";
+  outcome === "approvalNeeded" ||
+  outcome === "captchaNeeded" ||
+  outcome === "codeNeeded";
 
 /** A signed-in browser, or one waiting on him, with the card's version. */
 interface HeldSession {
+  /** One-attempt pending approval bound to this held session; cleared the moment it is acted on. */
+  approval?: SiteSignInApproval | undefined;
   cardVersion: string;
   /** The 1Password connection it began under; none from his form. */
   connectionGeneration: number | undefined;
@@ -110,6 +138,8 @@ interface HeldSession {
   isInteractive: boolean;
   /** The profile he keeps it in, when he chose to stay signed in. */
   keptIn: string | undefined;
+  /** Non-secret 1Password binding for an owner-confirmed OTP on the active challenge only. */
+  onePasswordBinding?: SiteSignInOtp | undefined;
   session: SiteSession;
   state: Waiting | "signedIn";
 }
@@ -155,6 +185,16 @@ const closeOnePasswordSessions = async (): Promise<void> => {
 /** Whether 1Password was disconnected or connected anew since a sign-in under `generation` began; never for his form's. */
 const isDisconnectedSince = (generation: number | undefined): boolean =>
   generation !== undefined && generation !== onePasswordGeneration();
+
+const requireCurrentSession = (ref: string, held: HeldSession): void => {
+  if (sessions.get(ref) !== held) {
+    throw notDone(
+      isDisconnectedSince(held.connectionGeneration)
+        ? DISCONNECTED
+        : "This sign-in has closed. Start again."
+    );
+  }
+};
 const DISCONNECTED = "1Password was disconnected during sign-in.";
 
 /** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
@@ -278,6 +318,12 @@ const scrubbedErrorOf = (error: unknown, secrets: readonly string[]): Error => {
 interface CardLogin {
   account: string | undefined;
   generation?: number;
+  onePassword?: {
+    hasOtp: boolean;
+    itemId: string;
+    itemVersion: string;
+    vaultId: string;
+  };
   password: string;
   staySignedIn: boolean | undefined;
 }
@@ -297,16 +343,17 @@ const leaseNewProfile = async (
   return await keptProfiles.acquireLease(id);
 };
 
-/** Watches card `ref` while waiting on a code step, or registers its CAPTCHA in the shared browser-turn registry. */
+/** Watches card `ref` while waiting on a code or approval step, or registers its CAPTCHA in the shared browser-turn registry. */
 const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
-  if (held.state === "codeNeeded") {
+  if (held.state === "codeNeeded" || held.state === "approvalNeeded") {
+    const waitingState = held.state;
     unregisterBrowserTurn(ref);
     watchCardWhile(
       ref,
       held.cardVersion,
       () => {
         const now = sessions.get(ref);
-        return now?.session === held.session && now.state === "codeNeeded";
+        return now?.session === held.session && now.state === waitingState;
       },
       async () => {
         await closeSignInSession(ref, { signOut: true });
@@ -335,7 +382,9 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
       ) {
         throw notDone("this CAPTCHA is closed: start the sign-in again.");
       }
-      const { outcome, view, why } = await held.session.handleCaptcha(action);
+      const { approval, outcome, view, why } =
+        await held.session.handleCaptcha(action);
+      requireCurrentSession(ref, current);
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(ref, { signOut: true });
         throw notDone(DISCONNECTED);
@@ -349,13 +398,25 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
         await finishSignIn(ref, signedIn);
         return { outcome: "signedIn", why };
       }
-      if (outcome === "codeNeeded") {
-        const next: HeldSession = { ...current, state: "codeNeeded" };
+      if (outcome === "codeNeeded" || outcome === "approvalNeeded") {
+        const otpBinding =
+          outcome === "codeNeeded" ? current.onePasswordBinding : undefined;
+        const next: HeldSession = {
+          ...current,
+          approval: outcome === "approvalNeeded" ? approval : undefined,
+          onePasswordBinding: otpBinding,
+          state: outcome,
+        };
         if (sessions.get(ref) === current) {
           sessions.set(ref, next);
           trackWaitingSignIn(ref, next);
         }
-        return { outcome: "codeNeeded", why };
+        return {
+          outcome,
+          why,
+          ...(approval ? { approval } : {}),
+          ...(otpBinding ? { onePasswordOtp: otpBinding } : {}),
+        };
       }
       await closeSignInSession(ref, { signOut: true });
       return { outcome, why };
@@ -367,7 +428,7 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
 const signInOnCard = async (
   ref: string,
   { card, need, origin }: Awaited<ReturnType<typeof readWorkerSignInCard>>,
-  { account, generation, password, staySignedIn }: CardLogin
+  { account, generation, onePassword, password, staySignedIn }: CardLogin
 ): Promise<SiteSignInResult> => {
   // Checked before the browser starts and again as soon as it returns, before it is kept for a code or answers the card.
   if (isDisconnectedSince(generation)) {
@@ -431,11 +492,23 @@ const signInOnCard = async (
       await signOutOfCard(ref);
       return result;
     }
+    const onePasswordBinding: SiteSignInOtp | undefined =
+      generation !== undefined && onePassword?.hasOtp === true
+        ? {
+            challengeOrigin: origin,
+            itemId: onePassword.itemId,
+            itemVersion: onePassword.itemVersion,
+            vaultId: onePassword.vaultId,
+          }
+        : undefined;
     const held: HeldSession = {
+      approval:
+        result.outcome === "approvalNeeded" ? result.approval : undefined,
       cardVersion: card.cardVersion,
       connectionGeneration: generation,
       isInteractive: need.interactive === true,
       keptIn: lease?.profile.id,
+      onePasswordBinding,
       session,
       state: result.outcome,
     };
@@ -446,7 +519,9 @@ const signInOnCard = async (
     } else {
       trackWaitingSignIn(ref, held);
     }
-    return result;
+    return result.outcome === "codeNeeded" && onePasswordBinding !== undefined
+      ? { ...result, onePasswordOtp: onePasswordBinding }
+      : result;
   } catch (error: unknown) {
     await session?.close();
     await release();
@@ -513,13 +588,22 @@ const signInWithOnePasswordByHisWord = (
       vaultId,
     });
     try {
-      const { outcome, why } = await signInOnCard(ref, ctx, {
+      const result = await signInOnCard(ref, ctx, {
         account: fetched.account,
         generation: fetched.generation,
+        onePassword: {
+          hasOtp: fetched.hasOtp,
+          itemId,
+          itemVersion,
+          vaultId,
+        },
         password: fetched.password,
         staySignedIn,
       });
-      return { outcome, why: scrubOpText(why, fetched.secrets) };
+      return {
+        ...result,
+        why: scrubOpText(result.why, fetched.secrets),
+      };
     } catch (error: unknown) {
       throw scrubbedErrorOf(error, fetched.secrets);
     }
@@ -582,7 +666,9 @@ const enterCodeByHisWord = ({
           "the card changed since his form showed it: open it again."
         );
       }
+      requireCurrentSession(ref, held);
       const result = await held.session.enterCode(code);
+      requireCurrentSession(ref, held);
       // Checked again after the step, before the card is answered or kept.
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(ref, { signOut: true });
@@ -594,12 +680,250 @@ const enterCodeByHisWord = ({
         await finishSignIn(ref, signedIn);
       } else if (isWaitingOutcome(result.outcome)) {
         if (sessions.get(ref) === held) {
-          const next: HeldSession = { ...held, state: result.outcome };
+          const next: HeldSession = {
+            ...held,
+            approval:
+              result.outcome === "approvalNeeded" ? result.approval : undefined,
+            onePasswordBinding:
+              result.outcome === "codeNeeded"
+                ? held.onePasswordBinding
+                : undefined,
+            state: result.outcome,
+          };
           sessions.set(ref, next);
           trackWaitingSignIn(ref, next);
         }
       } else {
         await closeSignInSession(ref, { signOut: true });
+      }
+      return result.outcome === "codeNeeded" &&
+        held.onePasswordBinding !== undefined
+        ? { ...result, onePasswordOtp: held.onePasswordBinding }
+        : result;
+    }
+  );
+};
+
+/**
+ * Owner-confirmed 1Password OTP on the active bound code challenge only.
+ * Verifies ref, cardVersion, vaultId, itemId, itemVersion, connectionGeneration, and live challenge origin
+ * before and after running `op`. Never returns the OTP code; missing/ambiguous/stale refuses for manual entry.
+ */
+const enterOnePasswordCodeByHisWord = (
+  input: OnePasswordCodeByHisWord,
+  runner: OpRunner = defaultOpRunner
+): Promise<SiteSignInResult> => {
+  const held = sessions.get(input.ref);
+  if (held?.state !== "codeNeeded") {
+    throw notDone("no sign-in on this card is waiting for a code.");
+  }
+  return withCardTurnLock(
+    input.ref,
+    "a sign-in for this card is already running.",
+    async () => {
+      const current = sessions.get(input.ref);
+      if (current !== held || current.state !== "codeNeeded") {
+        throw notDone("no sign-in on this card is waiting for a code.");
+      }
+      if (isDisconnectedSince(held.connectionGeneration)) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      const card = await readOpenRequestForOwner(input.ref).catch(
+        async (error: unknown): Promise<never> => {
+          await closeSignInSession(input.ref, { signOut: true });
+          throw error;
+        }
+      );
+      if (
+        card.cardVersion !== held.cardVersion ||
+        input.cardVersion !== held.cardVersion
+      ) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(
+          "the card changed since his form showed it: open it again."
+        );
+      }
+      const binding = held.onePasswordBinding;
+      if (binding === undefined) {
+        throw notDone(
+          "this sign-in has no bound 1Password one-time code: enter it manually."
+        );
+      }
+      if (
+        binding.vaultId !== input.vaultId ||
+        binding.itemId !== input.itemId ||
+        binding.itemVersion !== input.itemVersion ||
+        binding.challengeOrigin !== input.challengeOrigin ||
+        held.session.origin !== input.challengeOrigin
+      ) {
+        throw notDone(
+          "that 1Password code does not match the active sign-in challenge: enter it manually."
+        );
+      }
+      const liveOrigin = await held.session.currentOrigin().catch((): never => {
+        throw notDone("Could not verify the sign-in page. Start again.");
+      });
+      if (liveOrigin !== binding.challengeOrigin) {
+        throw notDone(
+          "the sign-in page left the card's site: enter the code manually or start over."
+        );
+      }
+      const otp = await fetchOnePasswordOtp({
+        itemId: binding.itemId,
+        itemVersion: binding.itemVersion,
+        origin: binding.challengeOrigin,
+        runner,
+        vaultId: binding.vaultId,
+      });
+      if (
+        isDisconnectedSince(held.connectionGeneration) ||
+        otp.generation !== held.connectionGeneration
+      ) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      try {
+        requireCurrentSession(input.ref, held);
+        const result = await held.session.enterCode(otp.code);
+        requireCurrentSession(input.ref, held);
+        if (isDisconnectedSince(held.connectionGeneration)) {
+          await closeSignInSession(input.ref, { signOut: true });
+          throw notDone(DISCONNECTED);
+        }
+        if (result.outcome === "signedIn") {
+          const signedIn: HeldSession = {
+            ...held,
+            onePasswordBinding: undefined,
+            state: "signedIn",
+          };
+          sessions.set(input.ref, signedIn);
+          await finishSignIn(input.ref, signedIn);
+        } else if (isWaitingOutcome(result.outcome)) {
+          if (sessions.get(input.ref) === held) {
+            const next: HeldSession = {
+              ...held,
+              approval:
+                result.outcome === "approvalNeeded"
+                  ? result.approval
+                  : undefined,
+              onePasswordBinding:
+                result.outcome === "codeNeeded" ? binding : undefined,
+              state: result.outcome,
+            };
+            sessions.set(input.ref, next);
+            trackWaitingSignIn(input.ref, next);
+          }
+        } else {
+          await closeSignInSession(input.ref, { signOut: true });
+        }
+        return {
+          ...result,
+          why: scrubOpText(result.why, otp.secrets),
+        };
+      } catch (error: unknown) {
+        throw scrubbedErrorOf(error, otp.secrets);
+      }
+    }
+  );
+};
+
+/**
+ * One-attempt explicit owner approval for a post-submit HTTPS GET redirect or uncertain account handoff.
+ * Never changes saved matches or allows credentials to another origin.
+ */
+const approveSignInByHisWord = (
+  input: ApproveSignInByHisWord
+): Promise<SiteSignInResult> => {
+  const held = sessions.get(input.ref);
+  if (held?.state !== "approvalNeeded" || held.approval === undefined) {
+    throw notDone("no sign-in on this card is waiting for approval.");
+  }
+  return withCardTurnLock(
+    input.ref,
+    "a sign-in for this card is already running.",
+    async () => {
+      const current = sessions.get(input.ref);
+      const pending = current?.approval;
+      if (
+        current !== held ||
+        current.state !== "approvalNeeded" ||
+        pending === undefined
+      ) {
+        throw notDone("no sign-in on this card is waiting for approval.");
+      }
+      if (
+        pending.kind !== input.approvalKind ||
+        pending.targetOrigin !== input.targetOrigin
+      ) {
+        throw notDone(
+          "that approval does not match the active sign-in request."
+        );
+      }
+      // Consume immediately: strictly one attempt.
+      current.approval = undefined;
+      if (isDisconnectedSince(held.connectionGeneration)) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      const card = await readOpenRequestForOwner(input.ref).catch(
+        async (error: unknown): Promise<never> => {
+          await closeSignInSession(input.ref, { signOut: true });
+          throw error;
+        }
+      );
+      if (
+        card.cardVersion !== held.cardVersion ||
+        input.cardVersion !== held.cardVersion
+      ) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(
+          "the card changed since his form showed it: open it again."
+        );
+      }
+      if (pending.kind === "uncertainAccount") {
+        const confirmed = await held.session
+          .confirmAccount()
+          .catch(() => false);
+        if (
+          !confirmed ||
+          sessions.get(input.ref) !== held ||
+          isDisconnectedSince(held.connectionGeneration)
+        ) {
+          await closeSignInSession(input.ref, { signOut: true });
+          throw notDone(
+            "The session changed. Check the site before starting again."
+          );
+        }
+        const signedIn: HeldSession = {
+          ...held,
+          approval: undefined,
+          state: "signedIn",
+        };
+        sessions.set(input.ref, signedIn);
+        await finishSignIn(input.ref, signedIn);
+        return {
+          outcome: "signedIn",
+          why: "you confirmed this session",
+        };
+      }
+      requireCurrentSession(input.ref, held);
+      const result = await held.session.approveRedirect(pending.targetOrigin);
+      requireCurrentSession(input.ref, held);
+      if (isDisconnectedSince(held.connectionGeneration)) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(DISCONNECTED);
+      }
+      if (result.outcome === "signedIn") {
+        const signedIn: HeldSession = {
+          ...held,
+          approval: undefined,
+          state: "signedIn",
+        };
+        sessions.set(input.ref, signedIn);
+        await finishSignIn(input.ref, signedIn);
+      } else {
+        await closeSignInSession(input.ref, { signOut: true });
       }
       return result;
     }
@@ -761,13 +1085,20 @@ const readSignedInSite = async ({
   }
 };
 
-export type { OnePasswordSignInByHisWord, SiteRead };
+export type {
+  ApproveSignInByHisWord,
+  OnePasswordCodeByHisWord,
+  OnePasswordSignInByHisWord,
+  SiteRead,
+};
 export {
+  approveSignInByHisWord,
   closeOnePasswordSessions,
   closeSignInSession,
   connectOnePasswordByHisWord,
   disconnectOnePasswordByHisWord,
   enterCodeByHisWord,
+  enterOnePasswordCodeByHisWord,
   listSignInMatchesByHisWord,
   readSignedInSite,
   signInByHisWord,

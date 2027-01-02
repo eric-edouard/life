@@ -1,6 +1,6 @@
 package com.ericedouard.life.health
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers

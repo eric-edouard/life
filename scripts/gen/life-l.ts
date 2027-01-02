@@ -250,7 +250,7 @@ const markFilesOf = (): Record<string, string> => ({
 </svg>
 `,
   [PHONE_SYMBOL]: symbolSvgOf(),
-  "apps/ios/LifeUI/LifeLMark.swift": `// ${GENERATED}
+  "apps/ios/LifeUI/Design/LifeLMark.swift": `// ${GENERATED}
 
 /// Life's L on \`Glyph\`'s 24 grid, the right way up, at the size every place draws it (\`MARK_SCALE\`).
 internal enum LifeLMark {

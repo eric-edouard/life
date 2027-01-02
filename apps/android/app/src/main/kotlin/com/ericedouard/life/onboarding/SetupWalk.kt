@@ -2,7 +2,7 @@ package com.ericedouard.life.onboarding
 
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.ListedSetupStep
-import com.ericedouard.life.settings.phone.MyConversationsNeeds
+import com.ericedouard.life.settings.MyConversationsNeeds
 
 /**
  * Which pages the phone's setup shows, from what is true on the computer and on this phone now (`SetupWalk.swift`).
@@ -78,7 +78,7 @@ data class SetupWalk(
 
     /** The sources the computer may read now and doesn't: what the past page offers, ticked. */
     val offeredSources: List<Integration>
-        get() = sources.filter { it.state == Integration.State.Off && !it.needsFullDiskAccess }
+        get() = sources.filter { it.state == Integration.State.Off && !it.needsFullDiskAccess && !it.isFullDiskAccessUnread }
 
     /** The first pass at the computer turns no source on. */
     val isReadingNothing: Boolean

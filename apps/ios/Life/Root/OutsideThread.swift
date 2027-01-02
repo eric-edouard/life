@@ -1,5 +1,6 @@
 import LifeMessaging
 import LifeNavigation
+import LifeSettingsMeta
 import LifeTransport
 import LifeWire
 import LifeThreadState
@@ -128,6 +129,10 @@ enum OutsideThread {
         var didNotHold = false
         /// From Google accounts: the account to sign in to again, empty for one more.
         var googleAddress: String?
+        /// From a draft macOS refused to send: the app Life must be allowed to use.
+        var automationTarget: AnswerResult.AutomationTarget?
+        /// From a draft that didn't go, for `googleAddress` or `automationTarget`, and back to it.
+        var isForDraft = false
     }
 
     struct Confirmation {
@@ -144,52 +149,7 @@ enum OutsideThread {
 }
 
 /// How the door's bookkeeping sees each case: the one place `OutsideThread` meets `TabbedPages`.
-extension OutsideThread: TabbedPage {
-    var modalNavigation: ModalNavigation? {
-        switch self {
-        // A network's sign-in alone has no stack to open a page of Settings in.
-        case .settings(.some(.reconnectNetwork)): nil
-        case .settings(.some): .settings
-        case .forward: .forward
-        default: nil
-        }
-    }
-    /// Messaging's own pages open on it; every other page on the tab it is opened from.
-    var tab: AppTab? {
-        switch self {
-        case .archivedChats, .chatPage: .messaging
-        case .draftLanding(let landing): landing.isOnMessaging ? .messaging : nil
-        default: nil
-        }
-    }
-
-    var coversRoot: Bool {
-        switch self {
-        case .settings(nil), .pendant, .pluginChat: true
-        default: false
-        }
-    }
-
-    /// Pages pushed on a tab's `NavigationStack`, beneath the persistent `AskField`.
-    var isPushed: Bool {
-        switch self {
-        case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .pendant, .settings(nil), .settingsPage, .project:
-            true
-        case .settings(.some),
-            .ownerVoiceClips, .voiceNamePicker, .settingInfo, .settingDetail, .voiceLanguages,
-            .computerSleepNow, .computerBackup, .computerEncryption, .computerUnlock, .computerSpeechModels,
-            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .aiSheet,
-            .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
-            .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
-            .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .messageVersions,
-            .pluginAnnotation, .leavePluginChat, .forward, .sendRecovery, .pairOtherOptions, .gallery:
-            false
-        }
-    }
-
-    /// Every page but a chat (its composer is its own), chat info, file, artifact, Pendant, or Settings screen, which
-    /// keeps the field's words, attachments and draft edit untouched below it.
+extension OutsideThread {
     var isFieldPage: Bool {
         switch self {
         case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
@@ -201,21 +161,8 @@ extension OutsideThread: TabbedPage {
         default: true
         }
     }
-
-    /// An Ask page's id: `ThreadRequests` reads the top one's ask from them (`openRef(onTop:)`).
-    var askID: UUID? { if case .ask(let page) = self { page.id } else { nil } }
-
-    /// Only the tabs' roots and `ChatPage` show bottom `CompactTabs` (all share a bottom
-    /// composer + `BottomTabBlurOverlay`). Every other pushed detail page hides bottom tabs cleanly (owner, 26 Dec 2026).
-    var hidesTabs: Bool {
-        if case .chatPage = self { return false }
-        return isPushed
-    }
-
-    var isLanding: Bool { if case .draftLanding = self { true } else { false } }
 }
 
-/// What is open over each tab, kept by `TabbedPages` (Kit, where it is tested); the door adds only SwiftUI's animation.
 @Observable final class OutsideThreadDoor {
     typealias Shown = TabbedPages<OutsideThread>.Shown
 
@@ -539,9 +486,11 @@ extension OutsideThread: TabbedPage {
         return didDismiss
     }
 
-    /// Updates, for a side proven too old: on the page he is on, or over setup, which covers the tabs' pages.
+    /// Updates, for a side proven too old: on the page he is on, or over setup or his computer's screen, which cover
+    /// the tabs' pages and wait under it.
     func openUpdates() {
-        if pages.makeWayForUpdates(isInSetup: isInSetup) {
+        let isOverScreen = if case .computerScreen = modals.last?.what { true } else { false }
+        if pages.makeWayForUpdates(isOverCover: isInSetup || isOverScreen) {
             openRaw(.settings(.setting("computer/updates")))
         } else {
             openSettings(.updates, zoom: .system)
@@ -571,43 +520,6 @@ extension OutsideThread: TabbedPage {
 /// Where a screen transition originates: either a tapped UI element (`pageZoomSource`) or a non-tapped system event
 /// (push notification, deep link, confirmation, picker, programmatic redirect). Required on `door.open*` so no new
 /// user-tapped screen transition can accidentally omit native zoom.
-enum ZoomOrigin: Hashable, Sendable {
-    case from(String)
-    case system
-
-    var sourceID: String? {
-        switch self {
-        case .from(let id): id
-        case .system: nil
-        }
-    }
-
-    static func of(_ id: String?) -> ZoomOrigin { id.map(ZoomOrigin.from) ?? .system }
-}
-
-extension View {
-    /// Attaches root-level modal presentation (Settings, Pendant, confirmations, pickers) and shares the door.
-    func outsideThreadDoor(_ door: OutsideThreadDoor) -> some View {
-        modifier(ModalLevel(level: 0))
-            .environment(door)
-    }
-}
-
-struct PageTransition: ViewModifier {
-    let source: String?
-    @Environment(\.pageZoom) private var zoom
-
-    func body(content: Content) -> some View {
-        if let source, let zoom {
-            content.navigationTransition(.zoom(sourceID: source, in: zoom))
-        } else {
-            content
-        }
-    }
-}
-
-/// One page pushed over the thread: an Ask, Matter or Profile, on the thread's ground. It keeps what it shows while
-/// the system slides it away, after the door has let it go.
 struct OverlayPage: View {
     let door: OutsideThreadDoor
     let page: OutsideThreadDoor.Shown
@@ -643,7 +555,7 @@ extension View {
     }
 }
 
-private struct ModalLevel: ViewModifier {
+struct ModalLevel: ViewModifier {
     let level: Int
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageZoom) private var zoom
@@ -840,141 +752,14 @@ private struct ModalLevel: ViewModifier {
         case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
             .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
             EmptyView()
-        case .gallery: CatalogView { door.closeModal(from: level) }
+        case .gallery:
+            #if DEBUG
+                CatalogView { door.closeModal(from: level) }
+            #else
+                EmptyView()
+            #endif
         }
     }
 }
 
 /// The detail sheet for a plugin annotation tapped on any surface.
-private struct PluginAnnotationSheet: View {
-    let annotation: PluginAnnotation
-    let isOutOfReach: Bool
-    let proposeAction: () async throws -> PluginActionProposalResponse
-    @Environment(\.dismiss) private var dismiss
-    @State private var isSubmitting = false
-    @State private var isProposed = false
-    @State private var failure: String?
-
-    init(
-        annotation: PluginAnnotation,
-        isOutOfReach: Bool,
-        propose: @escaping () async throws -> PluginActionProposalResponse
-    ) {
-        (self.annotation, self.isOutOfReach, self.proposeAction) = (annotation, isOutOfReach, propose)
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Caps("Plugin")
-                    Text(annotation.pluginId).font(.meta).foregroundStyle(Palette.muted)
-                }
-                if let detail = annotation.detail, !detail.isEmpty {
-                    MarkdownView(text: detail, isAnswer: true)
-                        .textSelection(.enabled)
-                }
-                if let action = annotation.action {
-                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                        if isProposed {
-                            Text("Card ready")
-                                .font(.body15)
-                                .foregroundStyle(Palette.ok)
-                        } else {
-                            Button(action.label) { propose() }
-                                .buttonStyle(.pill(.filled, isBusy: isSubmitting))
-                                .disabled(isOutOfReach || isSubmitting)
-                        }
-                        if let failure {
-                            Text(failure)
-                                .font(.meta)
-                                .foregroundStyle(Palette.flag)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, Metrics.gutter)
-            .padding(.vertical, Metrics.Spacing.m)
-        }
-        .navigationTitle(annotation.label)
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar { CloseItem { dismiss() } }
-        .sheetStack()
-    }
-
-    private func propose() {
-        guard !isSubmitting else { return }
-        isSubmitting = true
-        failure = nil
-        Task {
-            do {
-                _ = try await proposeAction()
-                isProposed = true
-            } catch {
-                failure = error.localizedDescription
-            }
-            isSubmitting = false
-        }
-    }
-}
-
-/// The system camera, taking one photo.
-private struct CameraPicker: UIViewControllerRepresentable {
-    let taken: (UIImage?) -> Void
-
-    func makeUIViewController(context: Context) -> UIImagePickerController {
-        let picker = UIImagePickerController()
-        picker.sourceType = .camera
-        picker.delegate = context.coordinator
-        return picker
-    }
-
-    func updateUIViewController(_: UIImagePickerController, context _: Context) {}
-
-    func makeCoordinator() -> Coordinator { Coordinator(taken: taken) }
-
-    final class Coordinator: NSObject, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
-        let taken: (UIImage?) -> Void
-        init(taken: @escaping (UIImage?) -> Void) { self.taken = taken }
-
-        func imagePickerController(
-            _: UIImagePickerController,
-            didFinishPickingMediaWithInfo info: [UIImagePickerController.InfoKey: Any]
-        ) {
-            taken(info[.originalImage] as? UIImage)
-        }
-
-        func imagePickerControllerDidCancel(_: UIImagePickerController) { taken(nil) }
-    }
-}
-
-extension View {
-    /// When to be reminded of what a card's ✕ puts off: the system's own menu, out of that ✕. Presented from here,
-    /// the one file that draws over anything.
-    func putAwayMenu(
-        _ title: String, isOpen: Binding<Bool>, choose: @escaping (SettingsReminders.Choice) -> Void
-    ) -> some View {
-        confirmationDialog(title, isPresented: isOpen, titleVisibility: .visible) {
-            ForEach(SettingsReminders.Choice.allCases, id: \.self) { choice in
-                Button(choice.words) { choose(choice) }.accessibilityIdentifier(AID.settingsPutAway("\(choice)"))
-            }
-            // Without a role: a menu out of a button leaves a cancel role out, and Cancel is drawn.
-            Button(PhoneCopy.cancel) { /* the system closes it */  }
-        }
-    }
-
-    /// Which maps app opens an address tapped in a chat: the system's own menu.
-    func mapsMenu(_ address: Binding<String?>, opens: [MapsApp], open: @escaping (MapsApp, String) -> Void) -> some View
-    {
-        confirmationDialog(
-            address.wrappedValue ?? "",
-            isPresented: Binding(get: { address.wrappedValue != nil }, set: { if !$0 { address.wrappedValue = nil } }),
-            titleVisibility: .visible, presenting: address.wrappedValue
-        ) { address in
-            ForEach(opens, id: \.self) { app in Button("Open in \(app.name)") { open(app, address) } }
-            Button(PhoneCopy.cancel, role: .cancel) { /* the system closes it */  }
-        }
-    }
-}

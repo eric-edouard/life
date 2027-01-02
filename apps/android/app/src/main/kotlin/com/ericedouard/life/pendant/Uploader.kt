@@ -4,7 +4,7 @@ import com.ericedouard.life.press.markWake
 import com.ericedouard.life.press.Presses
 import com.ericedouard.life.press.Press
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.api.apis.DefaultApi
 import com.ericedouard.life.api.infrastructure.ClientError
 import com.ericedouard.life.api.infrastructure.Success

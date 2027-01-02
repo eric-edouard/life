@@ -60,11 +60,15 @@ data class ComputerStepStage(
     val title: String,
     val lead: String,
     val lines: List<FinishLine>,
+    /** The way back to what sent him here, in every state so nothing takes its place (`DraftSignIn`). */
+    val back: String? = null,
 ) {
     /** Null: there is nothing to tap. */
     fun button(isOpening: Boolean): String? = when (state) {
         FinishStage.State.Unknown -> null
-        FinishStage.State.Done, FinishStage.State.LeftOff -> "Done"
+        // The way back closes the page, so this control stays what it was.
+        FinishStage.State.Done, FinishStage.State.LeftOff ->
+            if (back == null) "Done" else if (isOpening) "Opening it there" else "Open it again"
         FinishStage.State.NoAnswer -> if (isOpening) "Trying" else "Try again"
         FinishStage.State.Open, FinishStage.State.Locked -> if (isOpening) "Opening it there" else "Open it again"
         FinishStage.State.Ask -> if (isOpening) "Opening it there" else "Open it on my computer"
@@ -76,12 +80,14 @@ data class ComputerStepStage(
             id: String, view: SettingsView?, isRepair: Boolean = false,
             didNotHold: Boolean = false, isOutOfReach: Boolean,
             outOfReachReason: OutOfReachReason? = null,
+            /** It may read done, and he asks to do it again (Google, for one account). */
+            asksAgain: Boolean = false,
         ): ComputerStepStage {
             val step = view?.macStep(id)
             val isNetwork = id.startsWith("network:")
             val isLocked = view?.hostUnlock?.let { it.isLocked != false } == true
             val state = when {
-                step?.status == MacStep.Status.Done && view.isStopped(id).not() -> FinishStage.State.Done
+                step?.status == MacStep.Status.Done && view.isStopped(id).not() && !asksAgain -> FinishStage.State.Done
                 isOutOfReach -> FinishStage.State.NoAnswer
                 step?.status == MacStep.Status.Waiting -> if (isLocked) FinishStage.State.Locked else FinishStage.State.Open
                 step?.status in setOf(MacStep.Status.Needed, MacStep.Status.Broken, MacStep.Status.Done) -> FinishStage.State.Ask

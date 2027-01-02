@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.MyConversationsNeeds
+
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
@@ -102,24 +104,6 @@ enum class KeptAudio(val wire: String, val label: String, val rowLabel: String) 
     companion object {
         fun of(value: JsonElement?): KeptAudio? = of(value?.text)
         fun of(wire: String?): KeptAudio? = entries.firstOrNull { it.wire == wire }
-    }
-}
-
-/** What the computer lacks to keep only the owner's conversations (`read_settings.myConversationsNeeds`). */
-enum class MyConversationsNeeds(val wire: String) {
-    Nothing("nothing"),
-    LocalSpeech("local_speech"),
-    OwnerVoice("owner_voice");
-
-    val note: String?
-        get() = when (this) {
-            Nothing -> null
-            LocalSpeech -> "Your computer can’t tell voices apart, so Life can’t know which conversations are yours."
-            OwnerVoice -> "Life needs to know your voice first."
-        }
-
-    companion object {
-        fun of(wire: String?): MyConversationsNeeds? = entries.firstOrNull { it.wire == wire }
     }
 }
 

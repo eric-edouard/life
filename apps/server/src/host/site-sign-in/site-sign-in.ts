@@ -28,23 +28,47 @@ import { launchSiteBrowser } from "./site-browser";
 
 /** What a sign-in came to: what the page showed after it, never Life's guess of success. */
 type SiteSignInOutcome =
+  | "approvalNeeded"
   | "captchaNeeded"
   | "codeNeeded"
   | "failed"
   | "signedIn"
   | "unknown";
 
+/** Explicit one-attempt owner approval required before continuing. */
+interface SiteSignInApproval {
+  kind: "redirect" | "uncertainAccount";
+  targetHost: string;
+  targetOrigin: string;
+}
+
+/** Non-secret binding metadata enabling an owner-confirmed 1Password OTP on the active challenge. */
+interface SiteSignInOtp {
+  challengeOrigin: string;
+  itemId: string;
+  itemVersion: string;
+  vaultId: string;
+}
+
 interface SiteSignInResult {
+  approval?: SiteSignInApproval;
+  onePasswordOtp?: SiteSignInOtp;
   outcome: SiteSignInOutcome;
   /** Why, in words with no secret: what the page showed. */
   why: string;
 }
 
-/** A live sign-in: its browser, held for a CAPTCHA, a code step and the task's work, closed by its owner or its deadline. */
+/** A live sign-in: its browser, held for a CAPTCHA, a code step, an explicit approval and the task's work, closed by its owner or its deadline. */
 interface SiteSession {
+  /** One-attempt top-level GET navigation to an owner-approved HTTPS origin; never sends credentials there. */
+  confirmAccount: () => Promise<boolean>;
+  approveRedirect: (targetOrigin: string) => Promise<SiteSignInResult>;
   close: () => Promise<void>;
+  /** The live top-frame origin of the active page (never mutated from the card's credential origin). */
+  currentOrigin: () => Promise<string>;
   /** Types a one-use code into the page's code field and reads the outcome again. */
   enterCode: (code: string) => Promise<SiteSignInResult>;
+  /** The card's exact credential HTTPS origin (never changed by an approved redirect). */
   readonly origin: string;
   /** The page, for the task's reads once signed in (`signed-in-page.ts`). */
   readonly page: SignedInPage;
@@ -96,10 +120,16 @@ const isCodeFieldNameOf = (name: string): boolean =>
 
 /** Where the page stands, read by a script that returns booleans and a url only: never a field's value. */
 const READ_PAGE = `(() => {
-  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
-  const inputs = [...document.querySelectorAll("input")].filter(shown);
+  const collectInputs = (root, out = []) => {
+    for (const el of root.querySelectorAll("input")) out.push(el);
+    for (const el of root.querySelectorAll("*")) if (el.shadowRoot) collectInputs(el.shadowRoot, out);
+    return out;
+  };
+  const shown = (e) => { if (e.closest?.('[aria-hidden="true"]')) return false; const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
+  const inputs = collectInputs(document).filter(shown);
+  for (const e of inputs) e.removeAttribute("data-life-fill");
   for (const e of document.querySelectorAll("[data-life-fill]")) e.removeAttribute("data-life-fill");
-  const password = inputs.find((e) => e.type === "password");
+  const password = inputs.find((e) => e.type === "password" || e.autocomplete === "current-password");
   const code = inputs.find((e) => e.autocomplete === "one-time-code" || [e.name, e.id].some((n) => ${CODE_FIELD}.test(${SNAKE_CASED_NAME})) && e.type !== "password" && e.type !== "hidden");
   const user = inputs.find((e) => ["username", "email"].includes(e.autocomplete) || e.type === "email") ?? inputs.find((e) => (e.type === "text" || e.type === "tel") && e !== code && (!password || e.compareDocumentPosition(password) & Node.DOCUMENT_POSITION_FOLLOWING));
   if (password) password.setAttribute("data-life-fill", "password");
@@ -230,6 +260,8 @@ const typeInto = async (
 const markBefore = async (b: SiteBrowser): Promise<void> => {
   b.guard.status = undefined;
   b.guard.blockedHost = undefined;
+  b.guard.pendingRedirectOrigin = undefined;
+  b.guard.approvedGetOrigin = undefined;
   b.guard.scriptBlockedHost = undefined;
   b.guard.hasOwnSubmit = false;
   await b.send("Runtime.evaluate", { expression: MARK_BEFORE }, b.session);
@@ -275,6 +307,24 @@ const isCaptchaWaiting = async (
   }
 };
 
+/** Exact account token check after trimming outer punctuation only (never substring matching). */
+export const isAccountTokenInText = (
+  text: string,
+  account: string
+): boolean => {
+  const name = account.trim().toLowerCase();
+  if (name === "") {
+    return true;
+  }
+  return text
+    .toLowerCase()
+    .split(/\s+/u)
+    .some(
+      (token): boolean =>
+        token === name || token.replaceAll(/^[("“]+|[)"”!,.;]+$/gu, "") === name
+    );
+};
+
 // A form disappearing is also how sites show lockouts. Require a visible session control
 // and, when supplied, the exact account. Never use a URL change, cookie or page title alone.
 export function confirmedSession(
@@ -284,11 +334,8 @@ export function confirmedSession(
   >,
   account: string | undefined
 ): SiteSignInResult {
-  const name = account?.trim().toLowerCase();
   const matches =
-    name === undefined ||
-    name === "" ||
-    page.text.toLowerCase().split(/\s+/u).includes(name);
+    account === undefined || isAccountTokenInText(page.text, account);
   const control =
     page.links.some(({ href }) =>
       /\/(?:log|sign)[_-]?out\/?$/iu.test(new URL(href).pathname)
@@ -309,6 +356,49 @@ export function confirmedSession(
         why: "The form was submitted, but Life couldn’t confirm the account. Check the site before trying again.",
       };
 }
+
+// A menu button can submit a form or run arbitrary site code. Never click it
+// to prove a sign-in. Ask only when the page itself shows the expected account.
+const confirmSessionOnOrigin = async (
+  b: SiteBrowser,
+  origin: string,
+  account: string | undefined,
+  expectedUrl: string
+): Promise<SiteSignInResult> => {
+  const shown = await readNow({ ...b, origin }, true);
+  if (shown.url !== expectedUrl) {
+    return {
+      outcome: "unknown",
+      why: "the page changed while checking the account",
+    };
+  }
+  const direct = confirmedSession(shown, account);
+  if (
+    direct.outcome === "signedIn" ||
+    !shown.ready ||
+    account === undefined ||
+    account.trim() === "" ||
+    !isAccountTokenInText(shown.text, account) ||
+    shown.elements?.some(
+      (e) =>
+        e.disabled !== true &&
+        (e.tag === "button" || e.role === "button") &&
+        /^(?:my account|account|account menu|profile|profile menu|mon compte|profil)$/iu.test(
+          e.label.trim()
+        )
+    ) !== true
+  )
+    return direct;
+  return {
+    approval: {
+      kind: "uncertainAccount",
+      targetHost: new URL(origin).host,
+      targetOrigin: origin,
+    },
+    outcome: "approvalNeeded",
+    why: "The page shows the account and its menu. Confirm before sharing this session.",
+  };
+};
 
 /** What the page shows once it settles after a submit. */
 const settleOutcome = async (
@@ -331,6 +421,24 @@ const settleOutcome = async (
   ) {
     return CAPTCHA_NEEDED;
   }
+  const pendingRedirect = b.guard.pendingRedirectOrigin;
+  if (
+    pendingRedirect !== undefined &&
+    pendingRedirect.startsWith("https://") &&
+    pendingRedirect !== origin &&
+    b.guard.blockedHost === new URL(pendingRedirect).host
+  ) {
+    const targetHost = new URL(pendingRedirect).host;
+    return {
+      approval: {
+        kind: "redirect",
+        targetHost,
+        targetOrigin: pendingRedirect,
+      },
+      outcome: "approvalNeeded",
+      why: `The site tried to open ${targetHost}. Allow once to check whether you're signed in without sending your password there.`,
+    };
+  }
   const refusedHost =
     b.guard.blockedHost ??
     (b.guard.hasOwnSubmit ? undefined : b.guard.scriptBlockedHost);
@@ -350,6 +458,19 @@ const settleOutcome = async (
     return { outcome: "unknown", why: "the site did not finish loading" };
   }
   if (originOf(state.url) !== origin) {
+    const targetOrigin = originOf(state.url);
+    if (targetOrigin.startsWith("https://")) {
+      const targetHost = new URL(state.url).host;
+      return {
+        approval: {
+          kind: "redirect",
+          targetHost,
+          targetOrigin,
+        },
+        outcome: "approvalNeeded",
+        why: `The site moved to ${targetHost}. Allow once to check whether you're signed in without sending your password there.`,
+      };
+    }
     return {
       outcome: "unknown",
       why: `the page moved to ${new URL(state.url).host}`,
@@ -364,13 +485,7 @@ const settleOutcome = async (
       why: "the site shows its password form again",
     };
   }
-  const shown = await readNow({ ...b, origin }, true);
-  if (shown.url !== state.url)
-    return {
-      outcome: "unknown",
-      why: "the page changed while checking the account",
-    };
-  return confirmedSession(shown, account);
+  return await confirmSessionOnOrigin(b, origin, account, state.url);
 };
 
 /** Opens `url` and waits for its page to load. */
@@ -544,7 +659,10 @@ const signInOnSite = async ({
       if (result.outcome === "captchaNeeded") {
         await shapeForCaptcha(b);
         await markBefore(b);
-      } else if (result.outcome === "signedIn") {
+      } else if (
+        result.outcome === "signedIn" ||
+        result.outcome === "approvalNeeded"
+      ) {
         b.guard.allowsCaptcha = false;
       }
       return result;
@@ -592,16 +710,106 @@ const signInOnSite = async ({
         return { outcome: "unknown", why: wordsOf(error, code) };
       }
     };
+    let activeOrigin = origin;
     const page: SignedInPage = {
       isClosed: b.isClosed,
-      origin,
+      get origin(): string {
+        return activeOrigin;
+      },
       send: b.send,
       session: b.session,
       watchRedirect: b.watchRedirect,
     };
+    const currentOrigin = async (): Promise<string> => {
+      if (b.isClosed()) {
+        throw new Error("the sign-in browser closed");
+      }
+      return originOf((await readPage(b)).url);
+    };
+    const approveRedirect = async (
+      targetOrigin: string
+    ): Promise<SiteSignInResult> => {
+      if (b.isClosed()) {
+        return { outcome: "unknown", why: "the sign-in browser closed" };
+      }
+      if (
+        !URL.canParse(targetOrigin) ||
+        new URL(targetOrigin).protocol !== HTTPS ||
+        originOf(targetOrigin) !== targetOrigin
+      ) {
+        await b.close();
+        return {
+          outcome: "unknown",
+          why: "the approved origin is not a valid https origin",
+        };
+      }
+      b.guard.approvedGetOrigin = targetOrigin;
+      b.guard.pendingRedirectOrigin = undefined;
+      b.guard.blockedHost = undefined;
+      try {
+        await open(b, targetOrigin);
+        const landed = await readPage(b);
+        if (originOf(landed.url) !== targetOrigin) {
+          await b.close();
+          return {
+            outcome: "unknown",
+            why: "the site left the approved origin",
+          };
+        }
+        const checked = await confirmSessionOnOrigin(
+          b,
+          targetOrigin,
+          account,
+          landed.url
+        );
+        if (checked.outcome === "signedIn") {
+          activeOrigin = targetOrigin;
+          b.guard.allowsCaptcha = false;
+          return checked;
+        }
+        await b.close();
+        return {
+          outcome: "unknown",
+          why: "The approved site did not confirm the account.",
+        };
+      } catch (error: unknown) {
+        await b.close();
+        return { outcome: "unknown", why: wordsOf(error, "") };
+      } finally {
+        b.guard.approvedGetOrigin = undefined;
+      }
+    };
     return {
       ...result,
-      session: { close: b.close, enterCode, handleCaptcha, origin, page },
+      session: {
+        approveRedirect,
+        confirmAccount: async () => {
+          const state = await readPage(b);
+          if (
+            !state.ready ||
+            state.password ||
+            state.code ||
+            originOf(state.url) !== origin
+          )
+            return false;
+          const checked = await confirmSessionOnOrigin(
+            b,
+            origin,
+            account,
+            state.url
+          );
+          return (
+            checked.outcome === "signedIn" ||
+            checked.approval?.kind === "uncertainAccount"
+          );
+        },
+        close: b.close,
+        currentOrigin,
+        enterCode,
+        handleCaptcha,
+        origin,
+        page,
+      },
     };
   } catch (error: unknown) {
     await b.close();
@@ -609,5 +817,10 @@ const signInOnSite = async ({
   }
 };
 
-export type { SiteSession, SiteSignInResult };
+export type {
+  SiteSession,
+  SiteSignInApproval,
+  SiteSignInOtp,
+  SiteSignInResult,
+};
 export { isCodeFieldNameOf, signInOnSite };

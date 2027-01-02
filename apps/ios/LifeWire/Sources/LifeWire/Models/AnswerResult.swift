@@ -19,7 +19,29 @@ public struct AnswerResult: Decodable, Sendable, Equatable {
         public let canRetry: Bool?
         /// A `not sent` because someone wrote in the chat since the card was asked: the message that refused it (`submitted-requests.ts`'s `notSentOf`).
         public let wrote: ActionFailure.Wrote?
+        /// A `not sent` because Google refused this account, the draft's own sender: the one to sign in to again.
+        public let googleAddress: String?
+        /// A `not sent` because macOS won't let Life use this app: the one to allow.
+        public let automationTarget: AutomationTarget?
         public let channel: String?, to: String?
+    }
+
+    /// The Mac app a refused send goes through, which Life must be allowed to use (Privacy & Security, Automation).
+    public enum AutomationTarget: String, UnknownTolerant, Sendable {
+        case messages, mail
+        case unknown
+
+        /// Nil for an app this version has no words for: it offers nothing.
+        public var known: Self? { self == .unknown ? nil : self }
+
+        /// As macOS lists it under Life.
+        public var appName: String {
+            switch self {
+            case .messages: "Messages"
+            case .mail: "Mail"
+            case .unknown: "the app"
+            }
+        }
     }
 
     public struct Asker: Decodable, Sendable, Equatable {

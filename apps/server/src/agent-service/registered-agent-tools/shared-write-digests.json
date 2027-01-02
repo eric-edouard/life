@@ -1,8 +1,8 @@
 {
   "apply_owner_instruction": {
-    "agentTool": "80c85755db3e8328",
-    "connector": "ed7922b9512c37b1",
-    "worker": "f93776d2bbb6187a"
+    "agentTool": "500e2388fe7a283f",
+    "connector": "dcb3862eeb5ea5c7",
+    "worker": "10d28676a3f2d489"
   },
   "ask_owner_to_unlock_host": {
     "agentTool": "dfc4c779e5785c48",
@@ -15,14 +15,14 @@
     "worker": "4f95778c2233a4f2"
   },
   "change_directory_entry": {
-    "agentTool": "3b5a73812c215087",
-    "connector": "10a0d336a5985bd4",
-    "worker": "2bbbb6d2dfbce349"
+    "agentTool": "e0f34621d9175dea",
+    "connector": "47e20fddb3b8ee60",
+    "worker": "822ff3fe293670b5"
   },
   "change_local_chat_state": {
-    "agentTool": "364d9bd69dceb737",
-    "connector": "1a23877bd327c524",
-    "worker": "ad92c4983e1fa760"
+    "agentTool": "d84ae8bcf9d9c677",
+    "connector": "72e9f38c74de0be1",
+    "worker": "fc1a402de381ec62"
   },
   "change_registered_agent": {
     "agentTool": "afb7942f9a9f044e",
@@ -74,8 +74,8 @@
     "worker": "a0c0c8c417ac31ce"
   },
   "submit_request_for_owner": {
-    "agentTool": "3d6827a22bcbd976",
-    "connector": "828e898f5f9132dc",
-    "worker": "e989426a02cc696c"
+    "agentTool": "224c3027bea5e312",
+    "connector": "bd3491226ba65e04",
+    "worker": "749bb22ae9fb98f2"
   }
 }

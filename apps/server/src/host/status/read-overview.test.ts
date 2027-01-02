@@ -39,7 +39,7 @@ import {
   connectionsOf,
   paymentsHelperOf,
   satelliteOverviewOf,
-  unreadyAgentOf,
+  unreadyAgentsOf,
   coveredMsOf,
   createOverview,
   OVERVIEW_READS,
@@ -854,7 +854,7 @@ test("forgetBridgeChecks immediately invalidates overview bridge and integration
   expect(igAfter?.line).not.toBe("Signed out");
 });
 
-test("unreadyAgentOf attributes only the unready provider and distinguishes missing CLI from unsigned-in/unready", () => {
+test("unreadyAgentsOf names each unready account for its own role and distinguishes a missing CLI from one only not ready", () => {
   const baseAccounts = (): AIAccountsOverview => ({
     agents: {
       configured: "Chosen by you",
@@ -871,33 +871,53 @@ test("unreadyAgentOf attributes only the unready provider and distinguishes miss
     memory: { engine: "claude", provider: "Claude" },
   });
 
-  // Both ready -> undefined.
-  expect(unreadyAgentOf(baseAccounts(), () => true)).toBeUndefined();
+  // Both ready -> none.
+  expect(unreadyAgentsOf(baseAccounts(), () => true)).toEqual([]);
 
-  // Only askLife unready (installed CLI, not signed in) -> attributes Codex for ask_life, never Claude Code.
+  // Only askLife unready (installed CLI) -> attributes Codex for ask_life, never Claude Code.
   const askLifeOnly = baseAccounts();
   askLifeOnly.askLife.isUnready = true;
-  expect(unreadyAgentOf(askLifeOnly, () => true)).toEqual({
-    kind: "not_ready",
-    provider: "Codex",
-    scope: "ask_life",
-  });
+  expect(unreadyAgentsOf(askLifeOnly, () => true)).toEqual([
+    {
+      kind: "not_ready",
+      provider: "Codex",
+      scope: "ask_life",
+    },
+  ]);
 
   // Only askLife unready with missing CLI binary -> missing_cli for Codex.
-  expect(unreadyAgentOf(askLifeOnly, (id) => id !== "codex")).toEqual({
-    kind: "missing_cli",
-    provider: "Codex",
-    scope: "ask_life",
-  });
+  expect(unreadyAgentsOf(askLifeOnly, (id) => id !== "codex")).toEqual([
+    {
+      kind: "missing_cli",
+      provider: "Codex",
+      scope: "ask_life",
+    },
+  ]);
 
   // Only agents unready with missing CLI binary -> missing_cli for Claude Code.
   const agentsOnly = baseAccounts();
   agentsOnly.agents.isUnready = true;
-  expect(unreadyAgentOf(agentsOnly, (id) => id !== "claudeAgent")).toEqual({
-    kind: "missing_cli",
-    provider: "Claude Code",
-    scope: "agents",
-  });
+  expect(unreadyAgentsOf(agentsOnly, (id) => id !== "claudeAgent")).toEqual([
+    {
+      kind: "missing_cli",
+      provider: "Claude Code",
+      scope: "agents",
+    },
+  ]);
+
+  // Both unready on two accounts -> each its own cause, never one provider for both.
+  const both = baseAccounts();
+  both.agents.isUnready = true;
+  both.askLife.isUnready = true;
+  expect(unreadyAgentsOf(both, (id) => id !== "codex")).toEqual([
+    { kind: "missing_cli", provider: "Codex", scope: "ask_life" },
+    { kind: "not_ready", provider: "Claude Code", scope: "agents" },
+  ]);
+  // Both on the same account -> said once.
+  both.askLife.instanceId = "claudeAgent";
+  expect(unreadyAgentsOf(both, () => true)).toEqual([
+    { kind: "not_ready", provider: "Claude Code", scope: "both" },
+  ]);
 });
 
 test("paymentsHelperOf keeps provider and bank errors", () => {

@@ -33,7 +33,7 @@ import com.ericedouard.life.onboarding.SetupRecord
 import com.ericedouard.life.onboarding.SetupStep
 import com.ericedouard.life.onboarding.WornPendantPicture
 import com.ericedouard.life.pendant.PendantPairing.Reason
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Panel
 import com.ericedouard.life.ui.Pill

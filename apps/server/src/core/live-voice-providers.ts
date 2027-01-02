@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { readFileSync, rmSync } from "node:fs";
 
 import { z } from "zod";
 
 import { SECRETS, writePrivate } from "./secret";
-import { settings } from "./settings";
+import { isObject, settings } from "./settings";
 import type {
   LiveVoiceChoices as StoredChoices,
   Settings,
@@ -58,13 +58,13 @@ export type LiveVoiceKeys = z.infer<typeof LiveVoiceKeys>;
 export const readLiveVoiceKeys = (
   path = SECRETS.liveVoiceKeys
 ): LiveVoiceKeys => {
-  if (!existsSync(path)) return {};
   let stored: unknown;
   try {
     stored = JSON.parse(readFileSync(path, "utf8"));
-  } catch {
-    // The parser's own message quotes the text, which is a key.
-    throw new Error("The live voice keys can't be read.");
+  } catch (error) {
+    if (isObject(error) && error.code === "ENOENT") return {};
+    // Let validation report unreadable input without attaching a parser error that quotes the key.
+    stored = undefined;
   }
   const keys = LiveVoiceKeys.safeParse(stored);
   if (!keys.success) throw new Error("The live voice keys can't be read.");
@@ -121,15 +121,30 @@ export interface LiveVoiceNow {
   provider: LiveVoiceProvider;
 }
 
-/** The voice that would answer now; none without a key, or switched off. */
+/** An unreadable choice or key file proves neither that the voice is off nor that a key is missing. */
+export function readLiveVoiceState():
+  | LiveVoiceNow
+  | { setup: "off" }
+  | { provider?: LiveVoiceProvider; setup: "missing_key" }
+  | undefined {
+  try {
+    const current = settings();
+    const chosen = current.liveVoice?.provider;
+    if (chosen === "off") return { setup: "off" };
+    const keys = readLiveVoiceKeys();
+    const provider = chosenProviderOf(current, keys);
+    const apiKey = provider === undefined ? undefined : keys[provider];
+    return provider === undefined || apiKey === undefined
+      ? { provider: chosen, setup: "missing_key" }
+      : { apiKey, choices: liveVoiceChoicesOf(provider, current), provider };
+  } catch {
+    return undefined;
+  }
+}
+
 export const readLiveVoiceNow = (): LiveVoiceNow | undefined => {
-  const keys = readKeysIfReadable();
-  const current = settings();
-  const provider = chosenProviderOf(current, keys);
-  const apiKey = provider === undefined ? undefined : keys[provider];
-  return provider === undefined || apiKey === undefined
-    ? undefined
-    : { apiKey, choices: liveVoiceChoicesOf(provider, current), provider };
+  const state = readLiveVoiceState();
+  return state !== undefined && "apiKey" in state ? state : undefined;
 };
 
 /** Whether any provider has a key here, on or off. */

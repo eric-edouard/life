@@ -15,10 +15,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import com.ericedouard.life.R
-import com.ericedouard.life.settings.privacy.DataRecipient
-import com.ericedouard.life.settings.phone.PhoneSettings
-import com.ericedouard.life.settings.agents.AgentWork
-import com.ericedouard.life.settings.agents.RegisteredAgents
 
 /** Optional visual metadata for an integration, sent over the wire so clients can render built-in or plugin sources. */
 @Serializable data class IntegrationAppearance(
@@ -183,7 +179,12 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     val isNotSetUp: Boolean get() = setup == Setup.Finish || setup == Setup.NeedsKeys || setup == Setup.Offered
     /** It was signed in and is no longer. */
     val hasStopped: Boolean get() = needsSignIn == true && !isOff && !isNotSetUp
-    val needsFullDiskAccess: Boolean get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false }
+    /** Confirmed missing: a check that couldn't be read proves no refusal. */
+    val needsFullDiskAccess: Boolean
+        get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false && it.isUnread != true }
+    /** Life couldn't check it, so neither a refusal nor a grant may be claimed. */
+    val isFullDiskAccessUnread: Boolean
+        get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.isUnread == true }
     /** Full Disk Access is what stops it. A library that isn't there can't be read with any permission. */
     val isStoppedByAccess: Boolean get() = needsFullDiskAccess && storeAbsent != true
     /** The messaging network it is; null for anything else. */
@@ -218,24 +219,6 @@ fun SettingsView.homeLine(area: SettingsArea, shown: (Setting) -> JsonElement?):
             held(SettingsMap.SPENDING_LIMIT)?.let { if (it.amount == null) "no spending limit" else "${now(SettingsMap.SPENDING_LIMIT)} a month at most" },
         ).joinToString(", ").replaceFirstChar(Char::uppercase).ifEmpty { null }
     }
-}
-
-/** Automation tile line on Settings home: prefers the real active task title from [AgentWork], else the automation mode (`#5504`). */
-fun automationHomeLine(automationTitle: String?, work: AgentWork?): String? {
-    val running = work?.running.orEmpty()
-    val first = running.firstOrNull { it.title.isNotBlank() }
-    if (first != null) {
-        return if (running.size > 1) "${first.title} · +${running.size - 1}" else first.title
-    }
-    return automationTitle
-}
-
-/** Everyone on Privacy's map counted; a count Life can't be sure of is not given (the iPhone's `sharing`). */
-fun SettingsView.privacySummary(agents: RegisteredAgents?, isPushed: Boolean, shown: (Setting) -> JsonElement?): String? {
-    if (agents == null) return null
-    val shared = DataRecipient.all(this, agents, isPushed, shown)
-    if (shared.unknown.isNotEmpty()) return "Partly unknown"
-    return if (shared.recipients.size == 1) "1 service gets data" else "${shared.recipients.size} services get data"
 }
 
 /** A row's line for a setting, or for several read as one: what is set of them, never each with its name. Each comes with

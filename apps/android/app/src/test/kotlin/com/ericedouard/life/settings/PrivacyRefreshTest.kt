@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.hub.rememberPrivacyFreshness
+
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue

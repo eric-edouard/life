@@ -58,7 +58,6 @@ import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.ComputerState
 import com.ericedouard.life.settings.phone.LaptopPicture
 import com.ericedouard.life.settings.phone.computerState

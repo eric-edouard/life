@@ -1,7 +1,7 @@
 package com.ericedouard.life.push
 
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.pairing.FlipSeal
 import com.ericedouard.life.pairing.Half

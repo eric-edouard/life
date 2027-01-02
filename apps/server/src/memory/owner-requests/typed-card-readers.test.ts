@@ -11,7 +11,7 @@ const SRC = join(import.meta.dir, "../..");
 
 /** The keepers, each with what it reads typed cards for. */
 const KEEPERS: Record<string, string> = {
-  "host/owner-requests/answer-result.ts":
+  "host/owner-requests/answer-result-helpers.ts":
     "his answer's proof, and an open typed card's check",
   "host/owner-requests/answer-undo.ts": "his Undo of a sent typed card",
   "host/owner-requests/draft-files.ts": "the sweep keeps a typed card's files",

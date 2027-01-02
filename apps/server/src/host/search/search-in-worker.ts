@@ -154,13 +154,14 @@ export const searchInWorker = (
   words: string,
   range: DayRange,
   {
+    limit,
     seesScreen = false,
     traceId,
-  }: { seesScreen?: boolean; traceId?: string } = {}
+  }: { limit?: number; seesScreen?: boolean; traceId?: string } = {}
 ) =>
   readInWorker(
     "search.worker.roundtrip",
-    { range, seesScreen, words },
+    { limit, range, seesScreen, words },
     traceId
   );
 

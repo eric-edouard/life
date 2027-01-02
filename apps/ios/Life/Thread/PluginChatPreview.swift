@@ -29,7 +29,7 @@
         }
 
         private static let previewTarget = PairingTarget(
-            origin: URL(string: "https://example.invalid")!, clientID: "preview")
+            origin: URL(string: "https://example.invalid") ?? URL(fileURLWithPath: "/"), clientID: "preview")
 
         var body: some View {
             Group {

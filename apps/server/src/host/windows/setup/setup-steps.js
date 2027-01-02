@@ -1,329 +1,78 @@
 // Pure HTML renderers and phone validation for the Windows setup page (`setup.js`).
 
 import pageNow from "../page-clock.js";
-import { addressAnswerOf, addressHtml } from "./setup-address.js";
+import { addressHtml } from "./setup-address.js";
 import {
   AGENTS,
   agentsPage,
-  aiReadinessOf,
   aiReadinessTileOf,
-  CANCELLED,
   codexControls,
   esc,
   mark,
   whyLine,
 } from "./setup-agents.js";
-import { formatSavedAt, movePageHtml, welcomeMoveHtml } from "./setup-move.js";
+import { movePageHtml, welcomeMoveHtml } from "./setup-move.js";
+import { isBackupSet, isKeyUnread } from "./setup-state.js";
+import {
+  doneStepHtml,
+  identityStepHtml,
+  sourcesStepHtml,
+} from "./setup-steps-done.js";
+import {
+  activityScanPage,
+  aiCard,
+  aiCardsHtml,
+  aiCardStatusOf,
+  cloudFolderIconUrlOf,
+  cloudOnlyLanguagesOf,
+  elapsedClock,
+  flowLines,
+  listOf,
+  mixedSpeechHtml,
+  nonSourcesStepAnswerOf,
+  optionCard,
+  PAIR_LATE_MS,
+  progressBlock,
+  savingLook,
+  sourcesAnswerOf,
+  speechScopeOf,
+  speechStatusOf,
+} from "./setup-steps-helpers.js";
 
-/**
- * @typedef {{clientId: string, lastUsedAt?: string}} ActivityPhone
- * @typedef {{phase: "choose" | "loading" | "ready" | "expired" | "failed" | "done", clientId?:string, choices?:ActivityPhone[]}} ActivityScan
- * @param {ActivityScan} scan
- * @param {ActivityPhone[]} phones
- */
-function activityScanPage(scan, phones) {
-  const back =
-    '<button type="button" class="chip" data-activity-scan="back">Back to pairing</button>';
-  if (scan.phase === "choose" && scan.choices) {
-    const rows = scan.choices
-      .map((phone, index) => {
-        const connected = formatSavedAt(phone.lastUsedAt);
-        return `<button type="button" class="opt" data-activity-scan="${index}"><span><b>iPhone</b><small>${connected === "" ? "Last connection unknown" : `Last connected ${esc(connected)}`}</small></span></button>`;
-      })
-      .join("");
-    return `${mark()}<h2 class="q">Which iPhone?</h2><div class="opts">${rows}</div><div class="chips">${back}</div>`;
-  }
-  const other = phones.some((phone) => phone.clientId !== scan.clientId)
-    ? '<button type="button" class="chip" data-activity-scan="other">Other iPhone</button>'
-    : "";
-  let body = '<p class="lead" role="status">No code needed</p>';
-  if (scan.phase === "loading") {
-    body =
-      '<div class="num" role="status"><span class="spin"></span>Preparing code…</div>';
-  } else if (scan.phase === "ready") {
-    body =
-      '<p class="lead">On your iPhone, open Life. Go to Settings, Computer, Connection, Lock Screen updates, then scan this code.</p><div class="qrw"><div class="qr" id="activity-qr" role="img" aria-label="Lock Screen updates code"></div><div class="say">Works once, for 5 minutes. Your iPhone stays paired.</div></div>';
-  } else if (scan.phase === "expired" || scan.phase === "failed") {
-    const expired = scan.phase === "expired";
-    body = `<div class="tile"><div class="say" role="status">${expired ? "Code expired." : "Couldn’t load the code."}</div><button type="button" class="chip" data-activity-scan="retry">${expired ? "Show new code" : "Try again"}</button></div>`;
-  }
-  return `${mark()}<h2 class="q">Lock Screen updates</h2>${body}<div class="chips">${other}${back}</div>`;
-}
+export {
+  cleanPhone,
+  E164,
+  invalidPhone,
+  isBackupSet,
+  isKeyUnread,
+} from "./setup-state.js";
+export {
+  aiCardStatusOf,
+  createClaudeLines,
+  elapsedClock,
+  elapsedOf,
+  flowLines,
+  optionCard,
+  PAIR_LATE_MS,
+  progressBlock,
+  progressOf,
+  runFlowSteps,
+  sourcesAnswerOf,
+  speechScopeOf,
+  speechStatusOf,
+  srcState,
+} from "./setup-steps-helpers.js";
 
-export const E164 = /^\+\d{6,15}$/;
-export const cleanPhone = (raw) =>
-  String(raw ?? "")
-    .trim()
-    .replaceAll(/[\s().-]+/g, "");
-export const invalidPhone = (raw) =>
-  String(raw ?? "").trim() !== "" && !E164.test(cleanPhone(raw));
-
-/** Each Claude attempt owns its command, and the helper alone says when it waited too long. Retry starts on the failed
- * line with a fresh signal. */
-export const createClaudeLines = ({ command, draw }) => {
-  const install = {
-    fix: "Try again",
-    run: () => run(install, ["sign-in", "claude", "install"]),
-    t: "Claude Code on this PC",
-    wait: "Checking…",
-    why: "Life couldn’t install Claude Code.",
-  };
-  const login = {
-    fix: "Try again",
-    help: "Finish signing in with Claude Pro or Max in your browser. If no tab opens, use the link below when it appears.",
-    run: () => run(login, ["sign-in", "claude"]),
-    t: "Sign in to Claude",
-    wait: "Waiting for Claude…",
-    why: "Claude didn’t confirm your sign-in.",
-  };
-  const run = async (line, args) => {
-    const controller = new AbortController();
-    line.controller = controller;
-    draw();
-    try {
-      const out = await command(
-        args,
-        undefined,
-        (text) => {
-          if (text === "installing") {
-            install.wait = "Installing…";
-            draw();
-          } else if (text === "reused" && line === login) {
-            login.t = "Using your signed-in Claude account";
-            login.wait = "Verified";
-            draw();
-          }
-        },
-        controller.signal
-      );
-      if (controller.signal.aborted || out.aborted) {
-        return { ok: false, why: CANCELLED };
-      }
-      const { error } = /** @type {{ error?: string }} */ (out);
-      return out.code === 0
-        ? { ok: true }
-        : {
-            ok: false,
-            why: error === undefined || error === "" ? line.why : error,
-          };
-    } finally {
-      if (line.controller === controller) {
-        line.controller = undefined;
-      }
-    }
-  };
-  return [install, login];
-};
-
-/** Runs a setup flow's lines in order; sets `flow.done = true` once every line passes so Continue / key fields unlock.
- * @param {{ at: number, cancelled?: boolean, done: boolean, lines: { run: () => Promise<unknown>, since?: number, why?: string }[], runId?: number, running: boolean, why: string } | undefined} flow
- * @param {{ before?: (() => Promise<string | undefined>) | undefined, draw: () => void, onStartLine?: ((line: unknown) => void) | undefined }} ctx */
-export async function runFlowSteps(flow, { before, draw, onStartLine }) {
-  if (!flow || flow.running) {
-    return false;
+/** Maps a source integration id to its local brand mark URL.
+ * @param {string} sourceId */
+const sourceIconUrlOf = (sourceId) => {
+  if (sourceId === "google") {
+    return "/marks/networks/google.svg";
   }
-  const runId = (flow.runId ?? 0) + 1;
-  flow.runId = runId;
-  const isCurrent = () => flow.runId === runId;
-  const isCancelled = () => flow.cancelled === true;
-  flow.running = true;
-  flow.done = false;
-  flow.cancelled = false;
-  flow.why = "";
-  draw();
-  if (before) {
-    // A cancel can't stop `init` once it runs: it takes effect when the command ended, and no sign-in follows.
-    const failed = await before();
-    if (!isCurrent()) {
-      return false;
-    }
-    const why = (failed ?? "") === "" && isCancelled() ? CANCELLED : failed;
-    if (why) {
-      flow.why = why;
-      flow.running = false;
-      draw();
-      return false;
-    }
+  if (sourceId === "whatsapp") {
+    return "/marks/networks/whatsapp.png";
   }
-  while (flow.at < flow.lines.length) {
-    const line = flow.lines[flow.at];
-    line.since = pageNow();
-    onStartLine?.();
-    const outcome = await line.run();
-    if (!isCurrent()) {
-      return false;
-    }
-    const isOk =
-      typeof outcome === "object" && outcome !== null
-        ? outcome.ok === true
-        : Boolean(outcome);
-    if (!isOk) {
-      const why =
-        typeof outcome === "object" && outcome !== null && "why" in outcome
-          ? outcome.why
-          : "";
-      flow.why = typeof why === "string" && why !== "" ? why : (line.why ?? "");
-      flow.running = false;
-      draw();
-      return false;
-    }
-    flow.at += 1;
-    draw();
-  }
-  flow.done = true;
-  flow.running = false;
-  draw();
-  return true;
-}
-
-/** What connecting would do on Step 5, and what is left to finish once nothing more can be done here.
- * @param {{ id: string, state: string }[]} list
- * @param {Record<string, boolean | undefined>} picked */
-export function sourcesAnswerOf(list, picked) {
-  const on = list.filter((x) => picked[x.id] && x.state === "off");
-  const ticked = list.filter((x) => picked[x.id] || x.state !== "off");
-  if (ticked.length === 0) {
-    return "Skip for now";
-  }
-  if (on.length === 1 && on[0]?.id === "google") {
-    return "Connect Google";
-  }
-  if (on.length > 0) {
-    return `Connect ${on.length}`;
-  }
-  const pending = ticked.filter((x) => x.state !== "working").length;
-  return pending > 0 ? `Continue, finish ${pending} later` : "Continue";
-}
-
-/** @param {{ FAR: string[], aiIntegration: typeof import("./setup-state.js").aiIntegration,
- * hasEnabledSources: () => boolean, picked: typeof import("./setup-state.js").picked }} ctx */
-const farAnswerOf = ({ FAR, aiIntegration, hasEnabledSources, picked }) => {
-  if (!hasEnabledSources()) {
-    return "Continue";
-  }
-  const choices = aiIntegration()?.howFarBack?.choices ?? [];
-  const at = choices.findIndex((c) => c.from === picked()?.from);
-  return at !== -1 ? FAR[at] : null;
-};
-
-/** The choices while the picked one is being saved: seen, never pressed.
- * @param {unknown} S */
-const savingLook = (S) =>
-  (/** @type {{ busy?: unknown }} */ (S).busy ?? null) === null ? "" : " inert";
-
-/** @param {string[]} words */
-const listOf = (words) =>
-  new Intl.ListFormat("en", { type: "conjunction" }).format(words);
-
-/** A recovery key waits for him, and the page doesn't have it: nothing is done yet, and nothing may be started. */
-export const isKeyUnread = (S) => {
-  const { app, backupKey, busy } =
-    /** @type {{ app?: { backupKeyUnsaved?: boolean } | null, backupKey: string | null, busy: unknown }} */ (
-      S
-    );
-  return (
-    app?.backupKeyUnsaved === true && (backupKey ?? "") === "" && busy === null
-  );
-};
-
-/** A backup is set already (never while one is being made): there is nothing to start, and starting one would fail.
- * @param {unknown} S */
-export const isBackupSet = (S) => {
-  const { backupKey, busy, settings } =
-    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: { repository?: string } } | null }} */ (
-      S
-    );
-  return (
-    settings?.backup?.repository !== undefined &&
-    (backupKey ?? "") === "" &&
-    busy === null &&
-    !isKeyUnread(S)
-  );
-};
-
-/** @param {unknown} raw */
-const backupAnswerOf = (raw) => {
-  const S = /** @type {{ backupKey?: string | null, folders?: unknown[] }} */ (
-    raw
-  );
-  if ((S.backupKey ?? "") !== "") {
-    return "I saved it";
-  }
-  if (isKeyUnread(S)) {
-    return null;
-  }
-  if (isBackupSet(S)) {
-    return "Continue";
-  }
-  if ((S.folders?.length ?? 0) === 0) {
-    return null;
-  }
-  return "Back up here";
-};
-
-/** The ticked languages this PC's own speech doesn't cover.
- * @param {unknown} rawState */
-const cloudOnlyLanguagesOf = (rawState) => {
-  const { computer, langs } =
-    /** @type {{ computer?: { localLanguages?: string[] } | false | null, langs: Record<string, boolean | undefined> }} */ (
-      rawState
-    );
-  const local = (computer || undefined)?.localLanguages ?? [];
-  return Object.keys(langs).filter(
-    (name) => langs[name] === true && !local.includes(name)
-  );
-};
-
-/** Where recordings are transcribed on the choice shown. The mixed one is his own tap, and only while a language he
- * ticked needs it: this PC alone never becomes the cloud.
- * @param {unknown} rawState
- * @returns {"local" | "hybrid" | "mai"} */
-export const speechScopeOf = (rawState) => {
-  const { computer, isCloudForOthers, speechChoice } =
-    /** @type {{ computer?: { speech?: unknown } | false | null, isCloudForOthers?: boolean, speechChoice: string }} */ (
-      rawState
-    );
-  if (!(computer || undefined)?.speech || speechChoice === "mai") {
-    return "mai";
-  }
-  return isCloudForOthers === true && cloudOnlyLanguagesOf(rawState).length > 0
-    ? "hybrid"
-    : "local";
-};
-
-/** The mixed choice's words: which languages leave this PC, and which stay.
- * @param {unknown} rawState */
-const mixedSpeechHtml = (rawState) => {
-  const { computer } =
-    /** @type {{ computer: { localLanguages: string[] } }} */ (rawState);
-  const list = new Intl.ListFormat("en");
-  const named = cloudOnlyLanguagesOf(rawState).filter((l) => l !== "Other");
-  const cloud =
-    named.length === 0
-      ? "Unsupported languages"
-      : `${list.format(named)} and other unsupported languages`;
-  return `<div class="say"><b>${esc(cloud)}</b> use cloud transcription, even if not selected. <b>${esc(list.format(computer.localLanguages))}</b> stay on this PC.</div><div class="priv">Sent to Microsoft Azure via OpenRouter, charged by use. Audio isn’t normally stored after processing. Vocabulary hints may include names.</div>`;
-};
-
-const langsAnswerOf = (S) => {
-  if (speechScopeOf(S) === "hybrid") {
-    if (!S.voiceKeySet) {
-      return null;
-    }
-    return S.saveWhy ? "Try again" : "Use local and cloud transcription";
-  }
-  if (S.computer?.speech && S.speechChoice !== "mai") {
-    if (S.saveWhy) {
-      return "Try again";
-    }
-    if (S.speechChoice === S.computer.speech.recheck) {
-      return "Check this model";
-    }
-    return S.speechChoice === S.computer.speech.model
-      ? "Use this model"
-      : "Install on this PC";
-  }
-  return S.voiceKeySet ? "Use cloud transcription" : null;
+  return "";
 };
 
 const sourcesStepAnswerOf = (S, sources) => {
@@ -339,310 +88,38 @@ const sourcesStepAnswerOf = (S, sources) => {
     : label;
 };
 
-const aiStepAnswerOf = ({ S, aiIntegration }) => {
-  if (S.confirmingDeepSeek === true) {
-    return "Continue with OpenRouter";
-  }
-  if (S.flows.ai?.done === true) {
-    return "Continue";
-  }
-  if (
-    S.app?.started === true &&
-    S.flows.ai?.running !== true &&
-    (S.needsAI !== true || S.keepsAI === true || !S.flows.ai?.why) &&
-    aiIntegration?.()?.state === "working"
-  ) {
-    return "Continue";
-  }
-  return null;
-};
-
-/** @param {unknown} rawState */
-const computerAnswerOf = (rawState) => {
-  const { app, moveSources } =
-    /** @type {{ app?: { started?: boolean } | null, moveSources?: unknown[] }} */ (
-      rawState
-    );
-  return app?.started !== true && (moveSources?.length ?? 0) > 0
-    ? null
-    : "Start";
-};
-
-const STEP_ANSWERS = {
-  address: ({ S }) =>
-    addressAnswerOf(/** @type {Parameters<typeof addressAnswerOf>[0]} */ (S)),
-  agents: () => (AGENTS.signIn ? null : "Done"),
-  ai: aiStepAnswerOf,
-  backup: ({ S }) => backupAnswerOf(S),
-  computer: ({ S }) => computerAnswerOf(S),
-  done: ({ S }) => (S.app?.phonePaired === true ? "Done" : "Show Life"),
-  far: farAnswerOf,
-  langs: ({ S }) => langsAnswerOf(S),
-  sources: ({ S, sources }) => sourcesStepAnswerOf(S, sources),
-  identity: () => "That’s me",
-};
-
 /** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
 export function stepAnswerOf(id, ctx) {
-  if ((id === "pair" || id === "agents") && ctx.S.app?.started === false) {
-    return "Set up Life…";
+  if (id === "sources") {
+    return sourcesStepAnswerOf(ctx.S, ctx.sources);
   }
-  if (id === "agents" && ctx.S.flows?.ai?.running === true) {
-    return null;
-  }
-  return STEP_ANSWERS[id]?.(ctx) ?? null;
+  return nonSourcesStepAnswerOf(id, ctx);
 }
-
-/** How long the pairing step waits before it says what to check. */
-export const PAIR_LATE_MS = 180_000;
-
-/** A progress line as the page shows it: a line ending in `(NN%)` is that share done, its text before it the label;
- * any other line is a label alone (an indeterminate bar). */
-export function progressOf(line) {
-  const text = String(line ?? "").trim();
-  const match = /^(.*?)\s*\((\d{1,3}(?:\.\d+)?)%\)$/.exec(text);
-  if (!match) {
-    return { label: text, pct: null };
-  }
-  return {
-    label: match[1].trim(),
-    pct: Math.max(0, Math.min(100, Number(match[2]))),
-  };
-}
-
-/** How long something has run, as `m:ss` (or `h:mm:ss`). */
-export function elapsedOf(ms) {
-  const total = Math.max(0, Math.floor(ms / 1000));
-  const s = String(total % 60).padStart(2, "0");
-  const m = Math.floor(total / 60) % 60;
-  const h = Math.floor(total / 3600);
-  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
-}
-
-/** A clock the page ticks every second (`setup.js`), counting from `since`. */
-export const elapsedClock = (since) =>
-  since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
-
-/** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
- * line in place, so a new line never redraws the block or restarts its bar. */
-export const progressBlock = (since) =>
-  `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${elapsedClock(since)}</div></div>`;
 
 /**
- * @param {{ state?: string, line?: string, since?: number } | null | undefined} job
+ * @typedef {import("./setup-state.js").ActivityPhone} ActivityPhone
+ * @typedef {import("./setup-state.js").ActivityScan} ActivityScan
+ * @typedef {import("./setup-steps-helpers.js").Flow} Flow
  */
-export function speechStatusOf(job) {
-  if (job === null || job === undefined) {
-    return "";
-  }
-  if (job.state === "running") {
-    return `${progressBlock(job.since)}<div class="chips"><button class="chip" type="button" data-cancel="speech">Cancel speech setup</button></div>`;
-  }
-  return `<div class="say">${esc(job.line ?? "")}</div>${job.state === "installed" ? "" : '<button type="button" class="chip" data-cancel="retry-speech">Retry speech setup</button>'}`;
-}
 
-/** A source's state as the row shows it. */
-export function srcState(x) {
-  const dots = { broken: "!", connecting: "spin", working: "✓" };
-  const dot = dots[x.state];
-  if (dot === "✓") {
-    return '<span class="ok">✓</span>';
-  }
-  if (dot === "!") {
-    return '<span class="flag">!</span>';
-  }
-  if (dot === "spin") {
-    return '<span class="spin"></span>';
-  }
-  return x.state === "waiting_on_user" ? '<span class="ai">Waiting</span>' : "";
-}
-
-/** @typedef {{ controller?: AbortController, fix?: string, help?: string, since?: number, t: string, wait?: string }} FlowLine
- * @typedef {{ at: number, cancellable?: boolean, cancelled?: boolean, done: boolean, lines: FlowLine[], running: boolean, why: string }} Flow */
-/** @param {Flow} flow
- * @param {string} id
- * @param {FlowLine} line
- * @param {number} i */
-const flowLineHtml = (flow, id, line, i) => {
-  const now = i === flow.at && !flow.done;
-  const cls =
-    i < flow.at || flow.done ? "done" : now ? (flow.why ? "bad" : "now") : "";
-  const cancel =
-    now &&
-    !flow.why &&
-    flow.cancelled !== true &&
-    (line.controller || flow.cancellable)
-      ? `<button type="button" class="chip sm" data-cancel="${id}">Cancel</button>`
-      : "";
-  const right =
-    now && !flow.why
-      ? `<small><span class="spin"></span>${esc(line.wait)}${elapsedClock(line.since)}${cancel}</small>`
-      : "";
-  const why =
-    now && flow.why
-      ? `<span class="why">${esc(flow.why)}${line.fix ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
-      : "";
-  const help =
-    now && line.controller && line.help
-      ? `<span class="priv">${esc(line.help)}</span>`
-      : "";
-  return `<li class="${cls}">${esc(line.t)}${right}${help}${why}</li>`;
-};
-
-/** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix.
- * @param {string} id */
-export function flowLines(S, id) {
-  const { flows } = /** @type {{ flows: Record<string, Flow | undefined> }} */ (
-    /** @type {unknown} */ (S)
-  );
-  const flow = flows[id];
-  if (!flow) {
-    return "";
-  }
-  const lines = flow.lines.map((line, i) => flowLineHtml(flow, id, line, i));
-  const openedText =
-    S.popupBlocked === true
-      ? "Your browser blocked the sign-in tab."
-      : "Opened in your browser.";
-  const opened =
-    flow.running && S.openedUrl
-      ? `<div class="opened">${openedText} <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
-      : "";
-  return `<ol class="steps">${lines.join("")}</ol>${opened}`;
-}
-
-/** @type {Record<string, { name: string, tone: string }[] | undefined>} */
-const PROVIDER_MARKS = {
-  both: [
-    { name: "claude", tone: "flag" },
-    { name: "openrouter", tone: "ai" },
-  ],
-  claude: [{ name: "claude", tone: "flag" }],
-  codex: [{ name: "openai", tone: "fg" }],
-  openrouter: [{ name: "openrouter", tone: "ai" }],
-};
-
-/** @param {string} providerId */
-const providerMarksHtml = (providerId) => {
-  const list = PROVIDER_MARKS[providerId];
-  if (list === undefined) {
-    return "";
-  }
-  const spans = list
-    .map(
-      (m) =>
-        `<span class="opt-mark tone-${m.tone}" style="--mark-url:url('/marks/providers/${m.name}.svg')"></span>`
-    )
-    .join("");
-  return `<span class="opt-marks" aria-hidden="true">${spans}</span>`;
-};
-
-/** Maps a discovered cloud backup folder's display name to its local brand mark URL.
- * @param {string} folderName */
-const cloudFolderIconUrlOf = (folderName) => {
-  const lower = folderName.toLowerCase();
-  if (lower.includes("onedrive")) {
-    return "/marks/networks/onedrive.svg";
-  }
-  if (lower.includes("google")) {
-    return "/marks/networks/google-drive.svg";
-  }
-  if (lower.includes("icloud")) {
-    return "/marks/networks/icloud.svg";
-  }
-  return "";
-};
-
-/** Maps a source integration id to its local brand mark URL.
- * @param {string} sourceId */
-const sourceIconUrlOf = (sourceId) => {
-  if (sourceId === "google") {
-    return "/marks/networks/google.svg";
-  }
-  if (sourceId === "whatsapp") {
-    return "/marks/networks/whatsapp.png";
-  }
-  return "";
-};
-
-/** Where an AI card stands: what a tap does, or whether Life uses it. A setup that failed or was cancelled leaves `ai`
- * set, so only a finished flow or a saved engine that works reads "In use".
- * @param {unknown} rawState
- * @param {string | undefined} aiState the memory AI's own state in `/integrations`
- * @param {string} id
- * @returns {"In use" | "Set up" | "Setting up"} */
-export function aiCardStatusOf(rawState, aiState, id) {
-  const { ai, app, flows, needsAI, settings } =
-    /** @type {{ ai: string | null, app: { started?: boolean } | null, flows: { ai?: { done?: boolean, running?: boolean } }, needsAI?: boolean, settings?: { engine?: string } | null }} */ (
-      rawState
-    );
-  if (ai === id) {
-    if (flows.ai?.running === true) {
-      return "Setting up";
-    }
-    return flows.ai?.done === true && aiState !== "broken"
-      ? "In use"
-      : "Set up";
-  }
-  // Until the new pick's own command worked, the saved engine is still the one Life uses.
-  const isSaved =
-    app?.started === true &&
-    settings?.engine === id &&
-    (ai === null || needsAI === true);
-  return isSaved && aiState === "working" ? "In use" : "Set up";
-}
-
-const STATUS_TONES = { "In use": "ok", "Set up": "ai", "Setting up": "" };
-
-/** An AI account's card: the same card with no radio, since a tap starts a setup. The one card left after a failure
- * says nothing of itself: the line below it says how to go on.
- * @param {{ id: string, fig?: string, figSmall?: string, line: string, name: string }} pick
- * @param {"In use" | "Set up" | "Setting up"} status
- * @param {boolean} isCollapsed */
-const aiCard = (pick, status, isCollapsed) => {
-  const words =
-    isCollapsed && status === "Set up"
-      ? ""
-      : ` <span class="state ${STATUS_TONES[status]}">${status}</span>`;
-  return optionCard({
-    data: `data-ai="${pick.id}"${isCollapsed ? " disabled" : ""}`,
-    fig: pick.fig,
-    figSmall: pick.figSmall,
-    isInUse: status !== "Set up",
-    providerId: pick.id,
-    text: pick.line,
-    title: pick.name,
-    words,
-  });
-};
-
-/** The first three AI cards, and the rest under More options, as on the Mac.
- * @param {string[]} cards */
-const aiCardsHtml = (cards) =>
-  `<div class="opts">${cards.slice(0, 3).join("")}</div>${cards.length > 3 ? `<details class="more-opts"><summary>More options</summary><div class="opts">${cards.slice(3).join("")}</div></details>` : ""}`;
-
-/** An option card: a radio (but on an AI card), optional provider/storage mark, its name, one line of facts and what it costs.
- * @param {{ chosen?: string, data: string, fig?: string, figSmall?: string, iconUrl?: string, isInUse?: boolean, pick?: boolean, providerId?: string, text: string, title: string, words?: string }} o */
-export function optionCard(o) {
-  const fig = o.fig
-    ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
-    : "";
-  const pick = o.pick ? " <em>Life's pick</em>" : "";
-  const { iconUrl, providerId } = o;
-  const marks =
-    typeof providerId === "string" && providerId !== ""
-      ? providerMarksHtml(providerId)
-      : typeof iconUrl === "string" && iconUrl !== ""
-        ? `<img class="net-mark" src="${esc(iconUrl)}" alt="" aria-hidden="true">`
-        : "";
-  const isChoice = o.words === undefined;
-  const kind = isChoice
-    ? `class="opt" role="radio" ${o.data} aria-checked="${o.chosen ?? "false"}"><i></i>`
-    : `class="opt${o.isInUse === true ? " on" : ""}" ${o.data}>`;
-  return `<button type="button" ${kind}${marks}<span><b>${esc(o.title)}${pick}${o.words ?? ""}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
-}
-
-/** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
+/** Builds each setup step's HTML renderer from shared state `S` and host helpers.
+ * @param {{
+ *   AI_PICKS?: unknown,
+ *   LANGS: string[],
+ *   S?: import("./setup-state.js").SetupPageState,
+ *   aiIntegration?: () => { howFarBack?: unknown, name?: string, problem?: string, state?: string } | undefined,
+ *   aiPicks?: () => unknown,
+ *   computerScreenPage: () => string,
+ *   hasEnabledSources: () => boolean,
+ *   integrationWithId?: (id: string) => { holds?: string, state?: string } | undefined,
+ *   messagingPage: () => string,
+ *   phoneOriginProblem: () => string,
+ *   picked: () => { from?: string } | undefined,
+ *   provider: () => string,
+ *   sources: () => unknown[],
+ *   state?: import("./setup-state.js").SetupPageState,
+ *   voicePage: () => string
+ * }} ctx */
 export function createStepsUI(ctx) {
   const {
     AI_PICKS,
@@ -835,7 +312,7 @@ export function createStepsUI(ctx) {
           ? "Checking your backup folder."
           : isUnreachable
             ? "Backup is configured, but Life can’t verify it right now."
-            : backupInt?.state === "working" && backupInt?.holds
+            : backupInt?.state === "working" && backupInt.holds
               ? `Encrypted backup is verified (${backupInt.holds}). Copies run while this PC is awake.`
               : "Encrypted backup is verified and ready. Copies run while this PC is awake.";
         return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">${esc(statusLead)}</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;
@@ -940,7 +417,7 @@ export function createStepsUI(ctx) {
     far() {
       const history =
         /** @type {{ farSince?: number, farTimedOut: boolean, checkingFar?: boolean,
-         * ints: import("../../integrations/integrations").Integration[], settings?: { engine?: string }, saveWhy: string }} */ (
+         * ints: import("../../integrations/integration-types").Integration[], settings?: { engine?: string }, saveWhy: string }} */ (
           /** @type {unknown} */ (S)
         );
       if (!hasEnabledSources()) {
@@ -1164,280 +641,9 @@ export function createStepsUI(ctx) {
         '<details class="more-opts"><summary>Need the phone app?</summary><div class="say">Choose iPhone or Android for installation instructions.</div><details><summary>iPhone</summary><div class="say">Install Life from TestFlight using your invite. Then open Life and scan the code above.</div></details><details><summary>Android</summary><div class="say">Install Life using your download link or invite. Then open Life and scan the code above.</div></details></details>';
       return `${mark()}<h2 class="q">Now your phone</h2><p class="lead">Scan this code with Life on your phone.</p>${scan}${originWhy ? "" : waiting}${installHelp}`;
     },
-    done() {
-      const state =
-        /** @type {{
-         *   app?: { phonePaired?: boolean, transcriptionStatus?: string } | null,
-         *   backupWhy?: string,
-         *   hasBackup?: boolean,
-         *   ints?: { state?: string }[],
-         *   settings?: { aiDeferred?: boolean, sources?: string[], voice?: { transcriber?: string } } | null,
-         *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
-         *   webState?: string
-         * }} */ (/** @type {unknown} */ (S));
-      const readAiIntegration =
-        /** @type {(() => { problem?: string, state?: string } | undefined) | undefined} */ (
-          /** @type {unknown} */ (aiIntegration)
-        );
-      const readHasEnabledSources = /** @type {() => boolean} */ (
-        /** @type {unknown} */ (hasEnabledSources)
-      );
-      const isPaired = state.app?.phonePaired === true;
-      const aiInt = readAiIntegration?.();
-      const deferred = state.settings?.aiDeferred === true;
-      const readiness = deferred ? null : aiReadinessOf(S, aiInt, true);
-      const voice = (state.settings?.sources ?? []).includes("voice");
-      const transcriber = state.settings?.voice?.transcriber;
-      const voiceWhere =
-        transcriber === "local"
-          ? "Voice notes are transcribed here on this PC."
-          : transcriber === "mai"
-            ? "Voice notes are transcribed in the cloud, as you chose."
-            : transcriber === "hybrid"
-              ? "Voice notes are transcribed here on this PC, and other languages in the cloud, as you chose."
-              : "Voice notes are transcribed as you chose in setup.";
-      const webReadyAddress =
-        typeof state.web?.address === "string" &&
-        state.web.address !== "" &&
-        typeof state.web.expires === "string" &&
-        state.web.expires !== ""
-          ? state.web.address
-          : null;
-      const webPending =
-        (typeof state.web?.pendingName === "string" &&
-          state.web.pendingName !== "") ||
-        (typeof state.web?.address === "string" &&
-          state.web.address !== "" &&
-          webReadyAddress === null);
-      let webRow;
-      if (webReadyAddress !== null) {
-        webRow = `<div class="kv"><span>Web address</span><span class="web-val"><b class="addr-inline">${esc(webReadyAddress)}</b><button type="button" class="chip sm" data-copy-text="${esc(webReadyAddress)}">Copy</button></span></div>`;
-      } else if (webPending) {
-        webRow =
-          '<div class="kv"><span>Web address</span><span class="web-val">Setting up…</span></div>';
-      } else if (state.webState === "failed") {
-        webRow =
-          '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Couldn’t check</span><button type="button" class="chip sm" data-retry-web>Retry</button></span></div>';
-      } else if (state.webState === "loaded") {
-        webRow =
-          '<div class="kv"><span>Web address</span><span class="web-val"><span>Not set up</span><button type="button" class="chip sm" data-web="open">Set up</button></span></div>';
-      } else {
-        webRow =
-          '<div class="kv"><span>Web address</span><span class="web-val">Checking…</span></div>';
-      }
-      const memoryStatus =
-        readiness?.memory.kind === "ready"
-          ? `<span class="ok">${esc(readiness.memory.label)}</span>`
-          : esc(
-              readiness?.memory.detail ??
-                readiness?.memory.label ??
-                (deferred ? "Not set up" : "Checking…")
-            );
-      const agentStatus =
-        readiness?.agents.kind === "ready"
-          ? `<span class="ok">${esc(readiness.agents.label)}</span>`
-          : esc(
-              readiness?.agents.detail ??
-                readiness?.agents.label ??
-                (deferred ? "Not set up" : "Checking…")
-            );
-      const agentUnready =
-        deferred ||
-        readiness?.agents.kind === "memory_only" ||
-        readiness?.agents.kind === "not_ready";
-      const transcriptionNeeded =
-        state.app?.transcriptionStatus !== undefined
-          ? state.app.transcriptionStatus !== "done"
-          : !voice;
-      const nextAction = !isPaired
-        ? null
-        : agentUnready
-          ? {
-              actionLabel: "Open AI accounts",
-              detail:
-                "Connect an agent account so Ask Life can answer from your phone.",
-              step: "agents",
-              title: "Set up Ask Life",
-            }
-          : !readHasEnabledSources()
-            ? {
-                actionLabel: "Connect sources",
-                detail:
-                  "Choose which mail and accounts Life should read on this PC.",
-                step: "sources",
-                title: "Connect your sources",
-              }
-            : state.hasBackup !== true
-              ? {
-                  actionLabel: "Set up backup",
-                  detail:
-                    "Keep an encrypted nightly copy in OneDrive or Google Drive.",
-                  step: "backup",
-                  title: "Turn on encrypted backup",
-                }
-              : state.web?.canChange === true &&
-                  (state.web.pendingName ?? "") === ""
-                ? {
-                    actionLabel: "Web address",
-                    detail: "Keep your random address, or rename it once.",
-                    step: "address",
-                    title: "Choose a custom web address",
-                  }
-                : null;
-      const needsAttention =
-        deferred ||
-        (readiness !== null && readiness.memory.kind !== "ready") ||
-        readiness?.agents.kind === "not_ready" ||
-        (Array.isArray(state.ints) &&
-          state.ints.some((i) => i.state === "broken")) ||
-        (typeof state.backupWhy === "string" && state.backupWhy !== "");
-      const heading = !isPaired
-        ? "Life is running"
-        : needsAttention
-          ? "Connected — a few things still need you"
-          : "You’re connected";
-      const lead = !isPaired
-        ? "You can pair your phone anytime."
-        : needsAttention
-          ? "Life is running on this PC, but a few things still need your attention."
-          : "Life is running on this PC. Go on with your phone.";
-      const voiceNote =
-        voice && !transcriptionNeeded
-          ? `<div class="say">${voiceWhere}</div>`
-          : "";
-      const readyTile =
-        isPaired || readiness !== null
-          ? `<div class="tile"><h3 class="grp">What’s ready</h3><div class="kv"><span>Memory</span><b>${memoryStatus}</b></div><div class="kv"><span>Ask Life &amp; agents</span><b>${agentStatus}</b></div>${isPaired ? webRow : ""}${voiceNote}</div>`
-          : "";
-      const aiNeedsSetup =
-        readiness === null ||
-        readiness.memory.kind !== "ready" ||
-        readiness.agents.kind !== "ready";
-      const backupSummary =
-        state.app?.backupKeyUnsaved === true
-          ? "Recovery key needs saving."
-          : state.hasBackup === true
-            ? "Encrypted backup is verified."
-            : "No backup yet.";
-      const deferredActions = isPaired
-        ? ""
-        : `<div class="tile done-actions"><div class="move-row"><span data-glyph="agents"></span><div><b>AI account</b><small>${aiNeedsSetup ? "Memory and Ask Life need an account." : "Connected and ready."}</small></div><button type="button" class="chip sm" ${deferred ? 'data-open-step="ai"' : "data-accounts"}>${aiNeedsSetup ? "Set up" : "Manage"}</button></div><div class="move-row"><span data-glyph="memory"></span><div><b>Connect apps</b><small>${readHasEnabledSources() ? "Sources connected." : "Choose what Life can read."}</small></div><button type="button" class="chip sm" data-open-step="sources">Choose</button></div><div class="move-row"><span data-glyph="drive"></span><div><b>Backup</b><small>${backupSummary}</small></div><button type="button" class="chip sm" data-open-step="backup">${state.hasBackup === true && state.app?.backupKeyUnsaved !== true ? "Manage" : "Set up"}</button></div><div class="move-row"><span data-glyph="iphone"></span><div><b>Phone</b><small>Pair when you’re ready.</small></div><button type="button" class="chip sm" data-open-step="pair">Pair</button></div></div>`;
-      const nextTile =
-        nextAction !== null
-          ? `<div class="tile"><div class="kv"><b>${esc(nextAction.title)}</b><button type="button" class="chip sm" data-open-step="${esc(nextAction.step)}">${esc(nextAction.actionLabel)}</button></div><div class="say">${esc(nextAction.detail)}</div></div>`
-          : "";
-      const finishMoveAction =
-        state.app?.moveUnfinished === true
-          ? '<button type="button" class="chip" data-move-list>Finish setup</button>'
-          : "";
-      const featuredStep = nextAction?.step;
-      const sourcesChip =
-        !isPaired || featuredStep === "sources"
-          ? ""
-          : '<button type="button" class="chip sm quiet" data-open-step="sources">Sources</button>';
-      const langsChip =
-        featuredStep === "langs"
-          ? ""
-          : '<button type="button" class="chip sm quiet" data-open-step="langs">Voice &amp; languages</button>';
-      const backupChip =
-        !isPaired || featuredStep === "backup"
-          ? ""
-          : '<button type="button" class="chip sm quiet" data-open-step="backup">Backup</button>';
-      const accountsChip =
-        !isPaired || featuredStep === "agents"
-          ? ""
-          : '<button type="button" class="chip sm quiet" data-accounts>AI accounts</button>';
-      const addressChip =
-        featuredStep === "address"
-          ? ""
-          : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
-      const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
-    },
-    sources() {
-      const sourceRows =
-        /** @type {{ id: string, name?: string, privacy?: string, state: string, value?: { answer?: string, ask?: string } | null, why?: string }[]} */ (
-          /** @type {unknown} */ (sources())
-        );
-      const {
-        busy,
-        email,
-        extraGoogle,
-        picked: pickedSources,
-        rowWhy,
-      } = /** @type {{ busy?: unknown, email?: string, extraGoogle?: string, picked: Record<string, boolean | undefined>, rowWhy?: Record<string, string | null | undefined> }} */ (
-        /** @type {unknown} */ (S)
-      );
-      const google = integrationWithId("google")?.state;
-      // "connecting": signed in, and Google couldn't be checked just now.
-      const googleConnected = google === "working" || google === "connecting";
-      const retryGoogle = google === "broken" || google === "waiting_on_user";
-      const googleDisclosure =
-        '<div class="priv">Life reads Gmail and requests permission to send mail, plus Google Calendar, Tasks and Contacts. It uses Google Calendar and Tasks if you haven’t chosen others. You approve each send. Connecting sends nothing. Sign-in stays on this PC. What Life reads goes to your chosen AI. If you use Google Workspace, your admin may need to allow Life.</div>';
-      const retryGoogleEmail =
-        (extraGoogle ?? "").trim() !== "" ? extraGoogle : email;
-      const googleControls = googleConnected
-        ? `<details class="more-opts"><summary>Add another Google account</summary><div class="tile"><div class="field"><label for="extra-google">Google email</label><input id="extra-google" placeholder="work@example.com" value="${esc(extraGoogle)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Connect account</button></div></div></details>`
-        : retryGoogle
-          ? `<div class="tile"><div class="say">Sign-in didn’t finish. Try again with this account or choose another.</div><div class="field"><label for="extra-google">Google email</label><input id="extra-google" placeholder="work@example.com" value="${esc(retryGoogleEmail)}" autocomplete="off"></div>${googleDisclosure}<div class="chips chips-start"><button type="button" class="chip" data-add-google>Try again</button></div></div>`
-          : pickedSources.google === true
-            ? `<div class="tile"><div class="field"><label for="email">Google email</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${googleDisclosure}</div>`
-            : "";
-      const rows = sourceRows
-        .map((x) => {
-          const ticked = pickedSources[x.id] === true || x.state !== "off";
-          const value =
-            x.value !== undefined && x.value !== null
-              ? `<span class="vl"><q>${esc(x.value.ask)}</q> <span>${esc(x.value.answer)}</span></span>`
-              : "";
-          const rowError =
-            rowWhy?.[x.id] ??
-            (x.state === "broken" || x.state === "waiting_on_user"
-              ? (x.why ??
-                (x.id === "google" && x.state === "waiting_on_user"
-                  ? "Sign-in didn’t finish. Try again with this account or choose another."
-                  : undefined))
-              : undefined);
-          const why =
-            typeof rowError === "string" && rowError !== ""
-              ? `<span class="why">${esc(rowError)}</span>`
-              : `<span class="priv">${esc(x.privacy)}</span>`;
-          const state = ticked ? srcState(x) : "";
-          const iconUrl = sourceIconUrlOf(x.id);
-          const icon =
-            iconUrl !== ""
-              ? `<img class="net-mark" src="${iconUrl}" alt="" aria-hidden="true">`
-              : "";
-          const rowHtml = `<button type="button" class="irow" role="checkbox" data-src="${esc(x.id)}" aria-checked="${ticked}"><span class="tk"></span>${icon}<span class="tx"><b>${esc(x.name)}</b>${value}${why}</span><span class="st">${state}</span></button>`;
-          return x.id === "google" ? `${rowHtml}${googleControls}` : rowHtml;
-        })
-        .join("");
-      const skip = `<div class="chips"><button type="button" class="chip quiet" data-skip-sources${busy !== null && busy !== undefined ? " disabled" : ""}>Set up later</button></div>`;
-      return `${mark()}<h2 class="q">What should Life read?</h2><p class="lead">The more it reads, the more it can answer. Tick what you want; add the rest any time.</p><div class="rows">${rows}</div>${whyLine(S.saveWhy)}${skip}`;
-    },
-    identity() {
-      const { computer, email, name, phone, youReviewNotice } =
-        /** @type {{ computer?: { suggestedName?: string } | false | null, email?: string, name?: string, phone?: string, youReviewNotice?: string }} */ (
-          /** @type {unknown} */ (S)
-        );
-      const suggestedName =
-        typeof computer === "object" && computer !== null
-          ? computer.suggestedName
-          : undefined;
-      const hasSuggested =
-        typeof suggestedName === "string" && suggestedName.trim() !== "";
-      const lead = hasSuggested
-        ? "We found this name on your PC. Life calls you by your first name."
-        : "Life calls you by your first name.";
-      const badPhone = invalidPhone(phone);
-      const phoneHint = `<div class="why-row" id="phone-why"${badPhone ? "" : " hidden"}><span class="why">Use international format, like +33612345678, or leave blank.</span><button type="button" class="chip sm quiet" data-clear-phone>Clear phone</button></div>`;
-      const phoneOpen = (phone ?? "") !== "" || badPhone;
-      const phoneDetails = `<details class="more-opts"${phoneOpen ? " open" : ""}><summary>Add phone number (optional)</summary><div class="more-fields"><div class="field"><label for="phone">Phone (optional)</label><input id="phone" type="tel" placeholder="+33612345678" value="${esc(phone)}" autocomplete="off" aria-invalid="${badPhone ? "true" : "false"}" aria-describedby="phone-why"></div>${phoneHint}</div></details>`;
-      const reviewNote =
-        typeof youReviewNotice === "string" && youReviewNotice !== ""
-          ? `<div class="why" role="status">${esc(youReviewNotice)}</div>`
-          : "";
-      return `${mark()}<h2 class="q">Is this you?</h2><p class="lead">${lead}</p>${reviewNote}<div class="field"><label for="name">Name</label><input id="name" value="${esc(name)}" autocomplete="off"></div><div class="field"><label for="email">Email (optional)</label><input id="email" type="email" value="${esc(email)}" autocomplete="email"></div>${phoneDetails}<div class="priv">Life uses your name, email and phone to know which messages and mail are yours.</div>`;
-    },
+    done: () => doneStepHtml({ S, aiIntegration, hasEnabledSources }),
+    sources: () =>
+      sourcesStepHtml({ S, integrationWithId, sourceIconUrlOf, sources }),
+    identity: () => identityStepHtml(S),
   };
 }

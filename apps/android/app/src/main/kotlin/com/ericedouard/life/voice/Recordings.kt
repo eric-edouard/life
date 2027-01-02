@@ -1,6 +1,6 @@
 package com.ericedouard.life.voice
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.connector.LifeAPI

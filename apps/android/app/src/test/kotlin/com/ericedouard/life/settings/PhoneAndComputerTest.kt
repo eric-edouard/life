@@ -6,7 +6,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.screen.ComputerScreen
-import com.ericedouard.life.settings.phone.ComputerSleep.Choice
+import ComputerSleep.Choice
 import com.ericedouard.life.settings.phone.STILL_POLL_MILLIS
 import com.ericedouard.life.settings.phone.STILL_RETRY_MILLIS
 import com.ericedouard.life.settings.phone.watchComputerStills
@@ -25,14 +25,11 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.phone.ComputerState
 import com.ericedouard.life.settings.phone.LookChanges
-import com.ericedouard.life.settings.phone.PhoneSettings
 import com.ericedouard.life.settings.phone.SleptComputer
 import com.ericedouard.life.settings.phone.TextPart
 import com.ericedouard.life.settings.phone.WordingKind
-import com.ericedouard.life.settings.privacy.listed
 
 /** What the phone's and the computer's pages say, by the iPhone's cases, on Life's own answer. */
 class PhoneAndComputerTest {

@@ -54,6 +54,8 @@ interface ChatNotices {
         isActive: Boolean,
         unmuteTap: ChatNoticeTap? = null,
     )
+    /** A button whose pairing is gone. Names no chat and no pairing, so a tap opens Life alone: that chat may be another's here. */
+    fun postRefused(pushId: String, title: String, body: String)
     /** Removes active chat notifications ONLY — never wipes `chat-result/<pushId>` action error notices. */
     fun remove(pushIds: Set<String>)
     fun removeResult(pushId: String)
@@ -131,22 +133,21 @@ class ChatNoticeActions(
     private val busy = mutableSetOf<String>()
 
     suspend fun handle(tap: ChatNoticeTap, typedReply: String? = null) {
-        if (pairing() != tap.pairingId) return
+        if (pairing() != tap.pairingId) return sayRefused(tap, typedReply)
         val flight = "${tap.kind.wire}:${tap.pushId}"
         if (!busy.add(flight)) return
         try {
-            if (!isUnlockedSoon(isLocked, pause)) {
-                if (pairing() == tap.pairingId) {
-                    val words = typedReply?.trim()?.takeIf { it.isNotEmpty() }
-                    val detail = buildString {
-                        append("Unlock your phone, then open Life to finish that.")
-                        if (words != null) append("\nYou wrote: “$words”")
-                    }
-                    notices.postResult(tap.pushId, tap.chatRef, "Unlock required", detail, isActive = true)
+            val isUnlocked = isUnlockedSoon(isLocked, pause)
+            if (pairing() != tap.pairingId) return sayRefused(tap, typedReply)
+            if (!isUnlocked) {
+                val words = typedReply?.trim()?.takeIf { it.isNotEmpty() }
+                val detail = buildString {
+                    append("Unlock your phone, then open Life to finish that.")
+                    if (words != null) append("\nYou wrote: “$words”")
                 }
+                notices.postResult(tap.pushId, tap.chatRef, "Unlock required", detail, isActive = true)
                 return
             }
-            if (pairing() != tap.pairingId) return
             when (tap.kind) {
                 ChatNoticeTap.Kind.REPLY -> handleReply(tap, typedReply)
                 ChatNoticeTap.Kind.MARK_READ -> handleMarkRead(tap)
@@ -157,6 +158,29 @@ class ChatNoticeActions(
             busy -= flight
         }
     }
+
+    private fun sayRefused(tap: ChatNoticeTap, typedReply: String?) {
+        val (title, body) = refused(tap.kind, typedReply, isPaired = pairing() != null) ?: return
+        notices.postRefused(tap.pushId, title, body)
+    }
+
+    /** The pairing changed while his reply was on its way: "Not sent" only when nothing can have gone. */
+    private fun sayEndedElsewhere(tap: ChatNoticeTap, outcome: ChatAnswerEnd, text: String) {
+        val state = (outcome as? ChatAnswerEnd.Answered)?.state ?: return sayRefused(tap, text)
+        when {
+            DraftDelivery.of(state) == DraftDelivery.Sent -> Unit
+            mayHaveGone(state) -> notices.postRefused(
+                tap.pushId,
+                title = "May have gone",
+                body = "Life’s pairing changed before this was confirmed. Check the chat before sending again.\nYou wrote: “$text”",
+            )
+            else -> sayRefused(tap, text)
+        }
+    }
+
+    /** Only a failure proves an unconfirmed send stayed here: a pairing that changed during it ends it as `Idle`. */
+    private fun mayHaveGone(state: ActionState): Boolean =
+        state !is ActionState.Failed || state.failure.mayHaveHappened || DraftDelivery.of(state) is DraftDelivery.MayHaveGone
 
     private suspend fun handleReply(tap: ChatNoticeTap, typedReply: String?) {
         val text = typedReply?.trim().orEmpty()
@@ -171,14 +195,13 @@ class ChatNoticeActions(
             seenUpTo = seenUpTo,
         )
         val outcome = sendReply(card)
-        if (pairing() != tap.pairingId) return
+        if (pairing() != tap.pairingId) return sayEndedElsewhere(tap, outcome, text)
         when (outcome) {
             is ChatAnswerEnd.Answered -> {
                 val state = outcome.state
-                val delivery = DraftDelivery.of(state)
                 when {
-                    delivery == DraftDelivery.Sent -> notices.appendSentReply(tap.pushId, text)
-                    delivery is DraftDelivery.MayHaveGone || (state as? ActionState.Failed)?.failure?.mayHaveHappened == true -> {
+                    DraftDelivery.of(state) == DraftDelivery.Sent -> notices.appendSentReply(tap.pushId, text)
+                    mayHaveGone(state) -> {
                         val appLabel = tap.networkLabel?.takeIf { it.isNotBlank() } ?: "The app"
                         notices.remove(setOf(tap.pushId))
                         notices.postResult(
@@ -189,18 +212,8 @@ class ChatNoticeActions(
                             isActive = true,
                         )
                     }
-                    state is ActionState.Failed -> {
-                        notices.remove(setOf(tap.pushId))
-                        notices.postResult(
-                            tap.pushId,
-                            tap.chatRef,
-                            title = "Not sent",
-                            body = "${state.failure.reason}\nYou wrote: “$text”",
-                            isActive = true,
-                        )
-                    }
                     else -> {
-                        val reason = state.result?.send?.reason?.takeIf { it.isNotBlank() } ?: "Open Life to check your reply."
+                        val reason = (state as? ActionState.Failed)?.failure?.reason ?: "Open Life to check your reply."
                         notices.remove(setOf(tap.pushId))
                         notices.postResult(
                             tap.pushId,
@@ -255,7 +268,10 @@ class ChatNoticeActions(
     private suspend fun handleMute(tap: ChatNoticeTap) {
         val until = now().plusSeconds(MUTE_HOUR_SECONDS)
         val ok = setMutedUntil(tap.chatRef, until.toString())
-        if (pairing() != tap.pairingId) return
+        if (pairing() != tap.pairingId) {
+            if (!ok) sayRefused(tap, null)
+            return
+        }
         if (ok) {
             notices.remove(setOf(tap.pushId))
             val time = clock().time(until)
@@ -280,7 +296,10 @@ class ChatNoticeActions(
 
     private suspend fun handleUnmute(tap: ChatNoticeTap) {
         val ok = setMutedUntil(tap.chatRef, null)
-        if (pairing() != tap.pairingId) return
+        if (pairing() != tap.pairingId) {
+            if (!ok) sayRefused(tap, null)
+            return
+        }
         if (ok) {
             notices.removeResult(tap.pushId)
         } else {
@@ -294,8 +313,23 @@ class ChatNoticeActions(
         }
     }
 
-    private companion object {
-        const val MUTE_HOUR_SECONDS = 3_600L
+    companion object {
+        private const val MUTE_HOUR_SECONDS = 3_600L
+
+        /** What a button says when its pairing is gone; null when nothing of his is lost. The iPhone's words (`ChatMessageNotification.refused`). */
+        fun refused(kind: ChatNoticeTap.Kind, typed: String?, isPaired: Boolean): Pair<String, String>? {
+            val why = if (isPaired) {
+                "Life was paired again since this message came. Open its chat in Life to try again."
+            } else {
+                "Life couldn’t find its pairing with your computer. Open Life to check it."
+            }
+            return when (kind) {
+                ChatNoticeTap.Kind.REPLY -> typed?.trim()?.takeIf { it.isNotEmpty() }?.let { "Not sent" to "$why\nYou wrote: “$it”" }
+                ChatNoticeTap.Kind.MUTE_1H -> "Couldn’t mute" to why
+                ChatNoticeTap.Kind.UNMUTE -> "Couldn’t unmute" to why
+                ChatNoticeTap.Kind.MARK_READ -> null
+            }
+        }
     }
 }
 
@@ -534,11 +568,25 @@ class SystemChatNotices(
         unmuteTap: ChatNoticeTap?,
     ) {
         val credentials = pairing() ?: return
+        showResult(pushId, title, body, isActive, chatIntent(chatRef, credentials), unmuteTap)
+    }
+
+    override fun postRefused(pushId: String, title: String, body: String) =
+        showResult(pushId, title, body, isActive = true, open = Intent(context, MainActivity::class.java))
+
+    private fun showResult(
+        pushId: String,
+        title: String,
+        body: String,
+        isActive: Boolean,
+        open: Intent,
+        unmuteTap: ChatNoticeTap? = null,
+    ) {
         val channelId = chatChannel(manager, isQuiet = !isActive)
         val openPending = PendingIntent.getActivity(
             context,
             "$RESULT_TAG$pushId".hashCode(),
-            chatIntent(chatRef, credentials),
+            open,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
         val builder = NotificationCompat.Builder(context, channelId)

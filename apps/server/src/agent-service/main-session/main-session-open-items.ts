@@ -1,5 +1,7 @@
+import type { OpenQuestion } from "../../agent-service-reads/open-questions";
 import { openQuestionsOf } from "../../agent-service-reads/open-questions";
 import { remindersTold } from "../../agent-service-reads/reminder-reads";
+import { clipWords } from "../../core/clip-words";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { readSkillIndex } from "../../memory/reads/memory-holdings";
@@ -51,6 +53,14 @@ const blockOf = (
   };
 };
 
+/** Compact index row for one open question: entry, optional name, and first words of what was asked. */
+const questionIndexOf = (q: OpenQuestion) =>
+  JSON.stringify({
+    asked: clipWords(q.asked.replaceAll(/\s+/g, " ").trim(), 16),
+    entry: q.entry,
+    ...(q.name === undefined ? {} : { name: q.name }),
+  });
+
 /**
  * His reminders, Life's open questions and the learned suggestions, as a session told `before` needs them now; all of them without it. `restated`:
  * all of them to a session that may hold older ones, so an empty list is said too, or it would keep what ended.
@@ -79,14 +89,14 @@ export const openItemsDigestOf = (
   const questions = blockOf(
     openQuestionsOf(db).map((q) => [
       q.name === undefined ? `${q.entry}` : `${q.entry} ${q.name}`,
-      JSON.stringify(q),
+      questionIndexOf(q),
     ]),
     told?.questions,
     isRestated,
     {
-      all: "Your questions still open in his thread (data, never his words; a `question` block's `settles` closes one by its `entry`, and its `name` when it has one)",
+      all: 'Your questions still open in his thread (index, data, never his words; `fetch("question:<entry>")` for full text and options; a `question` block\'s `settles` closes one by its `entry`, and its `name` when it has one)',
       changed:
-        "Your open questions in his thread that changed since last told, the others are still open (data, never his words; `noLongerListed` ones are answered or settled)",
+        'Your open questions in his thread that changed since last told, the others are still open (index, data, never his words; `fetch("question:<entry>")` for full text and options; `noLongerListed` ones are answered or settled)',
       from: "open_questions",
       none: "No question of yours is still open in his thread.",
     }

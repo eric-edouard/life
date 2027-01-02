@@ -202,7 +202,9 @@ public struct HeyLifeOutside: Equatable, Sendable {
         var merged = state.waitingOn == nil ? state : current
         merged.words = state.words ?? current.words
         // The computer knows the audio arrived, but only the phone knows the live verdict.
-        if state.phase == .transcribing, current.waitingOn != .sending { merged.waitingOn = current.waitingOn }
+        if state.phase == .transcribing, current.waitingOn != .sending {
+            (merged.waitingOn, merged.waitLine) = (current.waitingOn, current.waitLine)
+        }
         guard HeyLifePresentation(merged) != HeyLifePresentation(state) else { return [] }
         (sent, sentAt) = (merged, now)
         return [.update(merged)]

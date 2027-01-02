@@ -44,6 +44,7 @@ import {
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import { copyGoogleClient } from "./google-client";
 import { buildHelper, writeEntitlements } from "./helper";
+import { bundlePicturePdfTools } from "./picture-pdf-tools";
 import { smokeProjectTools, stageProjectTools } from "./project-tools";
 import { writeRollbackShape } from "./rollback-shape";
 import { copyTelegramApp } from "./telegram-app";
@@ -344,7 +345,18 @@ const copyResources = async (): Promise<void> => {
       join(resources, "embedder", "NOTICE"),
       "The model (EmbeddingGemma-300M) is Gemma, provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n"
     ),
-    ...["app.py", "pyproject.toml", "uv.lock"].map((f) =>
+    ...[
+      "app.py",
+      "audio.py",
+      "check.py",
+      "dictation.py",
+      "models.py",
+      "scheduler.py",
+      "server.py",
+      "state.py",
+      "pyproject.toml",
+      "uv.lock",
+    ].map((f) =>
       cp(
         join(ROOT, "apps", "voice-identity", f),
         join(resources, "identity", f)
@@ -506,6 +518,13 @@ await timedStep("browser loads a page", () =>
 
 await timedStep("ffmpeg", () =>
   bundleFfmpeg(tools, join(resources, "ffmpeg-LICENSE"), BUILD_CACHE, sign)
+);
+
+await timedStep("picture and PDF tools", () =>
+  bundlePicturePdfTools(tools, resources, BUILD_CACHE, {
+    sign,
+    uv: join(helpers, "uv"),
+  })
 );
 
 await smokeProjectTools(join(resources, "t3"), join(helpers, "bun"));

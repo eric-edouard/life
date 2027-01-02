@@ -153,6 +153,9 @@ class ChatRowLinesTest {
         val absent = noAccess.copy(storeAbsent = true)
         assertNull("no Messages library there: no permission reads it", stepOf(imessage, absent, view(access to MacStep.Status.Needed)))
         assertEquals("iMessage is signed out", imessage.noticeFor(listOf(absent))?.first)
+        val unread = noAccess.copy(requirements = noAccess.requirements.map { it.copy(isUnread = true) })
+        assertNull("a check that couldn't be read is no refusal", stepOf(imessage, unread, view(access to MacStep.Status.Needed)))
+        assertEquals("iMessage is signed out", imessage.noticeFor(listOf(unread))?.first)
 
         // A network the phone can't sign in to has its own step there; a PIN and Reconnect keep their place.
         val line = ListedNetwork("line", "LINE", state = "signed_out")

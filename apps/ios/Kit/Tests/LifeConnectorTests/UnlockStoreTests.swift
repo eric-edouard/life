@@ -185,6 +185,20 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(store.phase == .idle)
 }
 
+/// Regression: See my computer kept offering Unlock to a computer that was open already, because its answer read as a
+/// failure. Nothing is typed, and a card still never takes it as proof that it is him.
+@MainActor @Test func aComputerOpenAlreadyIsNoFailureAndNoUnlock() async {
+    let (store, _) = phone(Keychain())
+    _ = await store.save("made-up") { nil }
+    let life = FakeLife()
+    life.unlockStart = UnlockStartAnswer(status: "refused", why: "not-locked")
+    let ready = UnlockState.ready(isUntried: false, isOpen: false)
+    #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .alreadyOpen)
+    #expect(life.sealedUnlocks.isEmpty && store.phase == .idle)
+    life.unlockStart = UnlockStartAnswer(status: "refused", why: "no-field")
+    #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .failed(UnlockTrouble.noField.title))
+}
+
 /// Regression: a settings read started before a Touch ID/Face ID save must never undo the save when it lands late,
 /// and enabled state persists before first unlock while an actual post-save off still forgets the password.
 @MainActor @Test func staleSettingsReadAfterSaveDoesNotUndoEnablementWhileFreshOffDoes() async throws {
