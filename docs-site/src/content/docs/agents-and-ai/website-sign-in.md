@@ -26,8 +26,9 @@ When an agent needs a signed-in website, it first uses access it already has on 
 1. An agent requests sign-in for one HTTPS site.
 2. In your phone or Mac app, fill the form, pick a login saved in **Your Vault**, or pick a matching 1Password item. With no login for that site, tap **Bring it from your password app**.
 3. Life opens the browser in a fresh temporary profile, verifies the site's HTTPS address, and fills your credentials directly.
-4. If the site asks for a two-factor code or shows a CAPTCHA, Life asks you on the same card. For a CAPTCHA, your phone or Mac app shows a picture of the puzzle and sends each press back to the browser; no agent or AI model sees it.
-5. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo, unless you chose to stay signed in.
+4. If the site asks for a two-factor code or shows a CAPTCHA, Life asks you on the same card. When the login came from 1Password and has exactly one one-time code, the card offers **Use 1Password code** for you to confirm (missing or ambiguous codes stay manual). For a CAPTCHA, your phone or Mac app shows a picture of the puzzle and sends each press back to the browser; no agent or AI model sees it.
+5. If submitting redirects to another HTTPS site without sending credentials there, or Life cannot confirm the signed-in account (even after checking an account menu), Life pauses and asks you to approve once on the card. Approved redirects never receive your password or code and never change saved matches.
+6. Once signed in, the agent can read pages on that site, or click and type if you approved an interactive card. The session closes after up to 30 minutes, or sooner if you tap Undo, unless you chose to stay signed in.
 
 If an agent reading a public website hits a CAPTCHA, it asks you on a CAPTCHA card (valid up to 30 minutes) and cannot use that browser until you solve or skip it.
 

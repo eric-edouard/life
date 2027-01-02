@@ -11,6 +11,7 @@ import {
 } from "./site-browser";
 import {
   confirmedSession,
+  isAccountTokenInText,
   isCodeFieldNameOf,
   signInOnSite,
 } from "./site-sign-in";
@@ -256,13 +257,97 @@ test("a submitted form needs positive session and account evidence", () => {
     links: [{ text: "Exit", href: "https://site.test/logout" }],
   };
   expect(confirmedSession(active, account).outcome).toBe("signedIn");
+  expect(
+    confirmedSession(
+      { ...active, text: `Signed in as (${account}), ok` },
+      account
+    ).outcome
+  ).toBe("signedIn");
+  expect(
+    confirmedSession(
+      {
+        ...page,
+        text: `Signed in as ${account}.`,
+        elements: [
+          {
+            label: "Sign out",
+            ref: "e1",
+            role: "menuitem",
+            tag: "div",
+          },
+        ],
+      },
+      account
+    ).outcome
+  ).toBe("signedIn");
+  expect(
+    confirmedSession(
+      {
+        ...page,
+        text: `Signed in as ${account}`,
+        elements: [
+          {
+            disabled: true,
+            label: "Sign out",
+            ref: "e1",
+            role: "menuitem",
+            tag: "button",
+          },
+        ],
+      },
+      account
+    ).outcome
+  ).toBe("unknown");
   expect(confirmedSession(active, "other@example.test").outcome).toBe(
     "unknown"
   );
   expect(
     confirmedSession({ ...active, text: "ba@example.test" }, account).outcome
   ).toBe("unknown");
+  expect(
+    confirmedSession({ ...active, text: `${account}.evil` }, account).outcome
+  ).toBe("unknown");
+  expect(isAccountTokenInText("Welcome, a@example.test!", account)).toBe(true);
+  expect(isAccountTokenInText("Welcome, ba@example.test!", account)).toBe(
+    false
+  );
   expect(confirmedSession({ ...active, ready: false }, account).outcome).toBe(
     "unknown"
   );
+});
+
+describe("one-attempt owner-approved redirect guard", () => {
+  const ORIGIN = "https://login.example.com";
+  const APPROVED = "https://app.example.com";
+  const guard = {
+    allowsCaptcha: false,
+    approvedGetOrigin: APPROVED,
+    topFrames: new Set(["top"]),
+  };
+  const req = (
+    url: string,
+    over: { frameId?: string; method?: string; resourceType?: string } = {}
+  ) => ({
+    frameId: "top",
+    request: { method: over.method ?? "GET", url },
+    requestId: "r1",
+    resourceType: "Document",
+    ...over,
+  });
+
+  test("allows only a top-level HTTPS GET Document to the exact approved origin", () => {
+    expect(isAllowedOf(req(`${APPROVED}/dashboard`), ORIGIN, guard)).toBe(true);
+    expect(
+      isAllowedOf(req(`${APPROVED}/submit`, { method: "POST" }), ORIGIN, guard)
+    ).toBe(false);
+    expect(
+      isAllowedOf(req(`${APPROVED}/frame`, { frameId: "sub" }), ORIGIN, guard)
+    ).toBe(false);
+    expect(
+      isAllowedOf(req("http://app.example.com/dashboard"), ORIGIN, guard)
+    ).toBe(false);
+    expect(
+      isAllowedOf(req("https://other.example.com/dashboard"), ORIGIN, guard)
+    ).toBe(false);
+  });
 });

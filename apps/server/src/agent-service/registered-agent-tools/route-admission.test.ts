@@ -139,6 +139,8 @@ const HIS_DATA = [
   "/browser-turn",
   "/sign-in",
   "/sign-in/code",
+  "/sign-in/code/1password",
+  "/sign-in/approve",
   "/sign-in/matches",
   "/sign-in/1password",
   "/admin/run",

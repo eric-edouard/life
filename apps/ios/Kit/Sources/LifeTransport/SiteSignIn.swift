@@ -33,9 +33,73 @@ public enum SiteSignIn {
         public init(ref: String, code: String) { (self.ref, self.code) = (ref, code) }
     }
 
-    /// What the site showed after a sign-in or code step: signed in, a code or a CAPTCHA asked, refused, or unknown.
+    /// Explicit owner-confirmed request for a bound 1Password OTP on the active challenge (`POST /sign-in/code/1password`).
+    public struct OnePasswordCodeRequest: Encodable, Sendable {
+        public let ref: String
+        public let cardVersion: String
+        public let vaultId: String
+        public let itemId: String
+        public let itemVersion: String
+        public let challengeOrigin: String
+
+        public init(
+            ref: String, cardVersion: String, vaultId: String, itemId: String, itemVersion: String,
+            challengeOrigin: String
+        ) {
+            (self.ref, self.cardVersion, self.vaultId, self.itemId, self.itemVersion, self.challengeOrigin) = (
+                ref, cardVersion, vaultId, itemId, itemVersion, challengeOrigin
+            )
+        }
+    }
+
+    /// What explicit one-attempt approval the sign-in pauses for.
+    public enum ApprovalKind: String, UnknownTolerant, Sendable {
+        case redirect, uncertainAccount
+        case unknown
+    }
+
+    /// Pending one-attempt approval metadata returned with `.approvalNeeded`.
+    public struct Approval: Decodable, Sendable, Equatable {
+        public let kind: ApprovalKind
+        public let targetOrigin: String
+        public let targetHost: String
+
+        public init(kind: ApprovalKind, targetOrigin: String, targetHost: String) {
+            (self.kind, self.targetOrigin, self.targetHost) = (kind, targetOrigin, targetHost)
+        }
+    }
+
+    /// Non-secret 1Password binding metadata enabling an owner-confirmed OTP button on the active code challenge.
+    public struct OnePasswordOtp: Decodable, Sendable, Equatable {
+        public let vaultId: String
+        public let itemId: String
+        public let itemVersion: String
+        public let challengeOrigin: String
+
+        public init(vaultId: String, itemId: String, itemVersion: String, challengeOrigin: String) {
+            (self.vaultId, self.itemId, self.itemVersion, self.challengeOrigin) = (
+                vaultId, itemId, itemVersion, challengeOrigin
+            )
+        }
+    }
+
+    /// Explicit one-attempt approval payload (`POST /sign-in/approve`).
+    public struct ApproveRequest: Encodable, Sendable {
+        public let ref: String
+        public let cardVersion: String
+        public let approvalKind: ApprovalKind
+        public let targetOrigin: String
+
+        public init(ref: String, cardVersion: String, approvalKind: ApprovalKind, targetOrigin: String) {
+            (self.ref, self.cardVersion, self.approvalKind, self.targetOrigin) = (
+                ref, cardVersion, approvalKind, targetOrigin
+            )
+        }
+    }
+
+    /// What the site showed after a sign-in or code step: signed in, an approval, a code or a CAPTCHA asked, refused, or unknown.
     public enum Outcome: String, UnknownTolerant, Sendable {
-        case signedIn, captchaNeeded, codeNeeded, failed
+        case signedIn, approvalNeeded, captchaNeeded, codeNeeded, failed
         case unknown
     }
 
@@ -43,9 +107,13 @@ public enum SiteSignIn {
     public struct Answer: Decodable, Sendable, Equatable {
         public let outcome: Outcome
         public let why: String
+        public let approval: Approval?
+        public let onePasswordOtp: OnePasswordOtp?
 
-        public init(outcome: Outcome, why: String) {
-            (self.outcome, self.why) = (outcome, why)
+        public init(
+            outcome: Outcome, why: String, approval: Approval? = nil, onePasswordOtp: OnePasswordOtp? = nil
+        ) {
+            (self.outcome, self.why, self.approval, self.onePasswordOtp) = (outcome, why, approval, onePasswordOtp)
         }
     }
 
@@ -176,6 +244,7 @@ public enum SiteSignIn {
 
     /// Which step of the sign-in form is active.
     public enum FlowStep: Equatable, Sendable {
+        case approval
         case captcha
         case code
         case login
@@ -191,6 +260,8 @@ public enum SiteSignIn {
         public var didRunInitialMatch: Bool = false
         public var isManualEntry: Bool = false
         public var said: String?
+        public var approval: Approval?
+        public var onePasswordOtp: OnePasswordOtp?
         /// Signed in on the card's site.
         public var isDone: Bool = false
 
@@ -273,17 +344,43 @@ public enum SiteSignIn {
             busyMatchID = nil
             switch answer.outcome {
             case .signedIn:
+                approval = nil
+                onePasswordOtp = nil
                 isDone = true
+            case .approvalNeeded:
+                step = .approval
+                approval = answer.approval
+                onePasswordOtp = nil
+                said = answer.why
             case .codeNeeded:
                 step = .code
+                approval = nil
+                onePasswordOtp = answer.onePasswordOtp
                 if from == .code { said = answer.why }
             case .captchaNeeded:
                 step = .captcha
+                approval = nil
                 said = nil
             case .failed, .unknown:
                 step = .login
+                approval = nil
+                onePasswordOtp = nil
                 said = answer.why
             }
+        }
+
+        /// Starts an owner-confirmed one-attempt approval. Returns `false` if another attempt is running.
+        public mutating func startApproval() -> Bool {
+            guard !isBusy, approval != nil else { return false }
+            isBusy = true
+            busyMatchID = nil
+            said = nil
+            return true
+        }
+
+        /// Clears the bound 1Password OTP option so manual entry remains unobstructed.
+        public mutating func clearOnePasswordOtp() {
+            onePasswordOtp = nil
         }
 
         /// Applies the terminal outcome of the shared `BrowserTurn` step once the sign-in's CAPTCHA finishes.
@@ -293,6 +390,8 @@ public enum SiteSignIn {
             busyMatchID = nil
             switch outcome {
             case .signedIn, .solved:
+                approval = nil
+                onePasswordOtp = nil
                 isDone = true
                 said = nil
             case .codeNeeded:
@@ -302,6 +401,8 @@ public enum SiteSignIn {
                 break
             case .failed, .unknown:
                 step = .login
+                approval = nil
+                onePasswordOtp = nil
                 said = why
             }
         }
@@ -312,16 +413,20 @@ public enum SiteSignIn {
         ) -> Bool {
             isBusy = false
             busyMatchID = nil
-            if from == .code, isFailed {
+            if from == .code || from == .approval, isFailed {
                 step = .login
+                approval = nil
+                onePasswordOtp = nil
             }
             said = errorReason
             return refreshesMatches
         }
 
-        /// Returns from the code or CAPTCHA step back to login.
+        /// Returns from the code, approval or CAPTCHA step back to login.
         public mutating func startOver() {
             step = .login
+            approval = nil
+            onePasswordOtp = nil
             said = nil
         }
     }

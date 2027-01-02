@@ -99,11 +99,17 @@ void mock.module("../../host/site-sign-in/site-sign-in", () => ({
     }
     let isClosed = false;
     const session = {
+      approveRedirect: async (_targetOrigin: string): Promise<unknown> => ({
+        outcome: "signedIn",
+        why: "the site shows an active session",
+      }),
       close: (): Promise<void> => {
         isClosed = true;
         vaultClosed.push(url);
         return Promise.resolve();
       },
+      currentOrigin: (): Promise<string> =>
+        Promise.resolve(new URL(url).origin),
       enterCode: async (code: string): Promise<unknown> => {
         if (enterCodeHook !== undefined) {
           return await enterCodeHook(code);

@@ -11,7 +11,9 @@ import {
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
 import {
+  approveSignInByHisWord,
   enterCodeByHisWord,
+  enterOnePasswordCodeByHisWord,
   listSignInMatchesByHisWord,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
@@ -42,6 +44,24 @@ const CodeBody = z
   .object({
     code: z.string().min(1).max(MAX_FIELD),
     ref: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
+const OnePasswordCodeBody = z
+  .object({
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    challengeOrigin: z.string().min(1).max(MAX_FIELD),
+    itemId: z.string().min(1).max(MAX_FIELD),
+    itemVersion: z.string().min(1).max(MAX_FIELD),
+    ref: z.string().min(1).max(MAX_FIELD),
+    vaultId: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
+const ApproveBody = z
+  .object({
+    approvalKind: z.enum(["redirect", "uncertainAccount"]),
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    ref: z.string().min(1).max(MAX_FIELD),
+    targetOrigin: z.string().min(1).max(MAX_FIELD),
   })
   .strict();
 const MatchesBody = z
@@ -129,6 +149,38 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         });
       } catch (error: unknown) {
         return signInRefusalOf(error, body.data.code);
+      }
+    })
+    .post(
+      "/sign-in/code/1password",
+      owner,
+      limit,
+      async (c: Context<Admitted>) => {
+        const body = OnePasswordCodeBody.safeParse(await signInJsonOf(c));
+        if (!body.success) {
+          return text("not a 1Password code request", BAD_REQUEST);
+        }
+        try {
+          return Response.json(
+            await enterOnePasswordCodeByHisWord(body.data, op),
+            { headers: HEADERS }
+          );
+        } catch (error: unknown) {
+          return signInRefusalOf(error);
+        }
+      }
+    )
+    .post("/sign-in/approve", owner, limit, async (c: Context<Admitted>) => {
+      const body = ApproveBody.safeParse(await signInJsonOf(c));
+      if (!body.success) {
+        return text("not a sign-in approval", BAD_REQUEST);
+      }
+      try {
+        return Response.json(await approveSignInByHisWord(body.data), {
+          headers: HEADERS,
+        });
+      } catch (error: unknown) {
+        return signInRefusalOf(error);
       }
     })
     .post("/sign-in/matches", owner, limit, async (c: Context<Admitted>) => {

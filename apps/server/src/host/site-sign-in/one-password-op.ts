@@ -449,6 +449,24 @@ const fieldSecretsOf = (item: OpItemDetail): string[] =>
     .map((f): string => f.value ?? "")
     .filter((v): boolean => v !== "");
 
+/** Counts OTP fields on a 1Password item (`type === "OTP"`). */
+const onePasswordOtpCount = (item: OpItemDetail): number =>
+  (item.fields ?? []).filter((f): boolean => f.type?.toUpperCase() === "OTP")
+    .length;
+
+/** Whether a 1Password item has exactly one OTP field (missing or ambiguous means manual only). */
+const hasUniqueOnePasswordOtp = (item: OpItemDetail): boolean =>
+  onePasswordOtpCount(item) === 1;
+
+/** Validates a one-time code returned by `op item get --otp` without ever echoing it on failure. */
+const extractOnePasswordOtp = (stdout: string): string => {
+  const code = stdout.replace(/\s+/g, "");
+  if (!/^\d{4,10}$/.test(code)) {
+    throw notDone("1Password returned no valid one-time code: enter it below.");
+  }
+  return code;
+};
+
 /**
  * Validates a revealed `op item get` answer against the requested id, vault, version, Login category, and exact card
  * origin, then reads password and username by `purpose` (falling back to `cardAccount` for username; refusing when
@@ -465,6 +483,7 @@ const extractOnePasswordCredentials = (
   cardAccount?: string
 ): {
   account: string;
+  hasOtp: boolean;
   password: string;
   secrets: string[];
 } => {
@@ -513,7 +532,12 @@ const extractOnePasswordCredentials = (
       "that 1Password login has no username, and the card names no account: enter it below."
     );
   }
-  return { account, password, secrets: fieldSecretsOf(item) };
+  return {
+    account,
+    hasOtp: hasUniqueOnePasswordOtp(item),
+    password,
+    secrets: fieldSecretsOf(item),
+  };
 };
 
 export type {
@@ -529,11 +553,14 @@ export {
   classifyOpFailure,
   defaultOpRunner,
   extractOnePasswordCredentials,
+  extractOnePasswordOtp,
   findOpBinary,
   hasOriginUrl,
+  hasUniqueOnePasswordOtp,
   isOpId,
   isSupportedOpVersion,
   matchesForOrigin,
+  onePasswordOtpCount,
   OP_TIMEOUT_MS,
   OpError,
   OpItemDetailSchema,

@@ -79,6 +79,7 @@ struct SignInForm: View {
             } else {
                 switch flow.step {
                 case .login: login
+                case .approval: approvalStep
                 case .captcha: captchaStep
                 case .code: codeStep
                 }
@@ -178,6 +179,15 @@ struct SignInForm: View {
 
     @ViewBuilder private var codeStep: some View {
         Text("Enter the code \(site) sent you").font(.bodyStrong).foregroundStyle(Palette.fg)
+        if let otp = flow.onePasswordOtp {
+            Button {
+                verifyWithOnePassword(otp)
+            } label: {
+                if flow.isBusy { Spinner(size: .small) } else { Text("Use 1Password code") }
+            }
+            .buttonStyle(.pill(.quiet, size: .compact))
+            .disabled(flow.isBusy || life.isOutOfReach || paired == nil)
+        }
         SignInField(prompt: "Verification code", text: $code, content: .oneTimeCode)
             .focused($focus, equals: .code)
             .onSubmit(verify)
@@ -189,6 +199,40 @@ struct SignInForm: View {
             .disabled(!canVerify)
             .accessibilityIdentifier(AID.signInVerify(requestForOwner.ref))
             startOver.disabled(flow.isBusy)
+        }
+    }
+
+    @ViewBuilder private var approvalStep: some View {
+        if let approval = flow.approval {
+            Text(
+                approval.kind == .redirect
+                    ? "Allow opening \(approval.targetHost)?"
+                    : "Confirm you're signed in?"
+            )
+            .font(.bodyStrong).foregroundStyle(Palette.fg)
+            Text(
+                approval.kind == .redirect
+                    ? "Life won't send your password to \(approval.targetHost). This allows one check there."
+                    : "Life submitted the form on \(approval.targetHost), but couldn't confirm your account."
+            )
+            .font(.line).foregroundStyle(Palette.muted)
+            .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: Metrics.Spacing.s) {
+                Button {
+                    approve(approval)
+                } label: {
+                    if flow.isBusy {
+                        Spinner(size: .small)
+                    } else {
+                        Text(approval.kind == .redirect ? "Allow once" : "Use session")
+                    }
+                }
+                .buttonStyle(.pill(.filled, size: .compact))
+                .disabled(flow.isBusy || life.isOutOfReach || paired == nil)
+                startOver.disabled(flow.isBusy)
+            }
+        } else {
+            startOver
         }
     }
 
@@ -293,6 +337,24 @@ struct SignInForm: View {
         let sent = SiteSignIn.Code(ref: requestForOwner.ref, code: trimmedCode)
         code = ""
         run(from: .code) { try await life.enterSignInCode(sent, for: paired) }
+    }
+
+    private func verifyWithOnePassword(_ otp: SiteSignIn.OnePasswordOtp) {
+        guard !flow.isBusy, !life.isOutOfReach, let paired, flow.startVerifyCode() else { return }
+        let request = SiteSignIn.OnePasswordCodeRequest(
+            ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
+            vaultId: otp.vaultId, itemId: otp.itemId, itemVersion: otp.itemVersion,
+            challengeOrigin: otp.challengeOrigin)
+        flow.clearOnePasswordOtp()
+        run(from: .code) { try await life.enterOnePasswordCode(request, for: paired) }
+    }
+
+    private func approve(_ approval: SiteSignIn.Approval) {
+        guard !life.isOutOfReach, let paired, flow.startApproval() else { return }
+        let request = SiteSignIn.ApproveRequest(
+            ref: requestForOwner.ref, cardVersion: requestForOwner.cardVersion,
+            approvalKind: approval.kind, targetOrigin: approval.targetOrigin)
+        run(from: .approval) { try await life.approveSignIn(request, for: paired) }
     }
 
     /// Refused on the same step, its field is still there and takes focus at once; a new step's waits for `body`'s task.

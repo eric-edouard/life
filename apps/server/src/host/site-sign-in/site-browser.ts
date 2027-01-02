@@ -30,10 +30,14 @@ interface Guard {
   allowsCaptcha: boolean;
   /** The next page load is answered blank by Life (`answerNextPageBlank`). */
   answersBlank?: boolean;
+  /** One-attempt owner-approved HTTPS origin for a top-level GET navigation only (never non-GET/credentials). */
+  approvedGetOrigin?: string;
   /** Since the last submit, the first host a form, a page or a redirect was refused on (a form's `action`, a navigation, a popup, a redirect); never a third-party frame. */
   blockedHost?: string;
   /** Since the last submit, the site sent a request of its own that isn't a GET. */
   hasOwnSubmit: boolean;
+  /** Since the last submit, a top-level HTTPS GET redirect to another origin was refused (candidate for explicit one-attempt approval). */
+  pendingRedirectOrigin?: string;
   /** A file of the site being fetched: the requests its redirects made, and where one left the site. */
   saving?: { elsewhere?: string; requests: Set<string>; url: string };
   /** Since the last submit, the first host a script's request that isn't a GET was refused on: the sign-in's own only when the site sent nothing of its own (`hasOwnSubmit`). */
@@ -117,11 +121,11 @@ const isCaptchaOf = (
       request.frameId !== undefined &&
       !topFrames.has(request.frameId)));
 
-/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere an https GET that loads no page, or a CAPTCHA's own when the guard allows one. */
+/** Whether the browser may send `request` from the card's `origin`: anything there; elsewhere an https GET that loads no page, a one-attempt owner-approved top-level https GET, or a CAPTCHA's own when the guard allows one. */
 export const isAllowedOf = (
   request: z.infer<typeof Paused>,
   origin: string,
-  guard: Pick<Guard, "allowsCaptcha" | "topFrames">
+  guard: Pick<Guard, "allowsCaptcha" | "approvedGetOrigin" | "topFrames">
 ): boolean => {
   if (
     request.request.url.startsWith("data:") ||
@@ -133,7 +137,16 @@ export const isAllowedOf = (
   if (at === origin) {
     return true;
   }
+  const isApprovedTopGet =
+    guard.approvedGetOrigin !== undefined &&
+    at === guard.approvedGetOrigin &&
+    at.startsWith("https://") &&
+    isGetOf(request) &&
+    request.resourceType === "Document" &&
+    request.frameId !== undefined &&
+    guard.topFrames.has(request.frameId);
   return (
+    isApprovedTopGet ||
     (at?.startsWith("https://") === true &&
       isGetOf(request) &&
       request.resourceType !== "Document") ||
@@ -177,9 +190,20 @@ const noteRequest = (
     return;
   }
   const host = hostWordsOf(request.request.url);
+  const targetOrigin = originOrNoneOf(request.request.url);
   const isPageOrForm =
     request.resourceType === "Document" && (!isGet || isTopPage);
   if (isPageOrForm || (request.redirectedRequestId !== undefined && !isGet)) {
+    if (
+      isGet &&
+      isTopPage &&
+      targetOrigin?.startsWith("https://") === true &&
+      guard.blockedHost === undefined
+    ) {
+      guard.pendingRedirectOrigin ??= targetOrigin;
+    } else if (!isGet) {
+      guard.pendingRedirectOrigin = undefined;
+    }
     guard.blockedHost ??= host;
   } else if (!isGet || request.resourceType === "Document") {
     guard.scriptBlockedHost ??= host;

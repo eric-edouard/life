@@ -220,6 +220,8 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/browser-turn",
     "/sign-in",
     "/sign-in/code",
+    "/sign-in/code/1password",
+    "/sign-in/approve",
     "/sign-in/matches",
     "/sign-in/1password",
     "/sign-in/sessions",
