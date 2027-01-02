@@ -163,15 +163,29 @@ test("every presentation modifier used in OutsideThread is matched by PRESENTS",
   ).toEqual(["newModal", "quickLookPreview"]);
 });
 
-const enumCasesOf = (body: string): string[] =>
-  [
-    ...body.matchAll(/^\s*case\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)/gm),
-  ].flatMap((m) =>
-    (m[1] ?? "")
-      .split(",")
-      .map((part) => part.trim())
-      .filter(Boolean)
-  );
+const enumCasesOf = (body: string): string[] => {
+  const cases: string[] = [];
+  for (const m of body.matchAll(/^\s*(?:indirect\s+)?case\s+(.+)$/gm)) {
+    const rest = m[1] ?? "";
+    let depth = 0;
+    let start = 0;
+    for (let i = 0; i <= rest.length; i += 1) {
+      const ch = rest[i];
+      if (ch === "(") {
+        depth += 1;
+      } else if (ch === ")" && depth > 0) {
+        depth -= 1;
+      } else if (i === rest.length || (ch === "," && depth === 0)) {
+        const name = /^\s*([A-Za-z_]\w*)/.exec(rest.slice(start, i))?.[1];
+        if (name !== undefined) {
+          cases.push(name);
+        }
+        start = i + 1;
+      }
+    }
+  }
+  return cases;
+};
 
 const missingRouteCallersOf = (
   doorSource: string,
@@ -202,7 +216,7 @@ const missingRouteCallersOf = (
   );
   const routeEnums = namedBlocksOf(
     routesSource,
-    /\benum\s+([A-Za-z_]\w*)\s*\{/g
+    /\benum\s+([A-Za-z_]\w*)(?:\s*:[^{]*)?\s*\{/g
   );
   const definedRoutes = new Set(routeEnums.map((r) => r.name));
   for (const routeName of wrapperByRoute.keys()) {
