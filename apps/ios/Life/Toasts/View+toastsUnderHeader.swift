@@ -11,16 +11,12 @@ extension View {
     func dictationBarOverFoot() -> some View { modifier(DictationBarOverFoot()) }
 }
 
-/// The room kept at the bottom of the page in front; nil: none has said yet.
-enum BottomRoomKey: PreferenceKey {
-    static let defaultValue: CGFloat? = nil
-    static func reduce(value: inout CGFloat?, nextValue: () -> CGFloat?) {
-        value = [value, nextValue()].compactMap(\.self).max()
-    }
-}
-
+/// Each tells the bar itself, as toasts are told: a preference from a page on a stack was lost when its pane was built
+/// again, and the bar stood on that page's composer.
 private struct DictationBarOverFoot: ViewModifier {
+    @Environment(LifeDictations.self) private var dictations: LifeDictations?
     @Environment(\.isTopLayer) private var isTopLayer
+    @State private var id = UUID()
     @State private var room: CGFloat?
 
     func body(content: Content) -> some View {
@@ -30,9 +26,9 @@ private struct DictationBarOverFoot: ViewModifier {
             } action: {
                 room = $0
             }
-            .transformPreference(BottomRoomKey.self) { [room, isTopLayer] in
-                if isTopLayer, let room { $0 = max($0 ?? 0, room) }
-            }
+            .onChange(of: isTopLayer ? room : nil, initial: true) { _, room in dictations?.keep(room, for: id) }
+            .onAppear { dictations?.keep(isTopLayer ? room : nil, for: id) }
+            .onDisappear { dictations?.keep(nil, for: id) }
     }
 }
 
