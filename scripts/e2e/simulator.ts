@@ -84,7 +84,9 @@ export async function createSimulator(
   const type =
     newest?.supportedDeviceTypes.find((d) => d.identifier === deviceType) ??
     (allowAnyIphone || deviceType === undefined || deviceType === ""
-      ? newest?.supportedDeviceTypes.findLast((d) => d.productFamily === "iPhone")
+      ? newest?.supportedDeviceTypes.findLast(
+          (d) => d.productFamily === "iPhone"
+        )
       : undefined);
   if (!(newest && type)) {
     throw new Error(`no iOS runtime with ${deviceType ?? "an iPhone"}`);

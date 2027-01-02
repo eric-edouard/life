@@ -87,80 +87,83 @@ describe("phone test simulator isolation", () => {
   it.each(["absent", "on a different runtime"])(
     "uses a supported iPhone only on CI when the stock iPhone 18 Pro is %s",
     async (stock) => {
-    const prevCi = process.env.CI;
-    const commands: string[][] = [];
-    const run = (cmd: string[]): Promise<string> => {
-      commands.push(cmd.slice(2));
-      if (cmd[2] === "create") {
-        return Promise.resolve("ci-runner\n");
-      }
-      return Promise.resolve(
-        JSON.stringify({
-          devices: {
-            "ios-25": stock === "absent" ? [] : [interactive],
-            "ios-26": [
+      const prevCi = process.env.CI;
+      const commands: string[][] = [];
+      const run = (cmd: string[]): Promise<string> => {
+        commands.push(cmd.slice(2));
+        if (cmd[2] === "create") {
+          return Promise.resolve("ci-runner\n");
+        }
+        return Promise.resolve(
+          JSON.stringify({
+            devices: {
+              "ios-25": stock === "absent" ? [] : [interactive],
+              "ios-26": [
+                {
+                  deviceTypeIdentifier: "iphone-17-type",
+                  isAvailable: true,
+                  name: "iPhone 17",
+                  state: "Shutdown",
+                  udid: "stock-17",
+                },
+              ],
+            },
+            runtimes: [
               {
-                deviceTypeIdentifier: "iphone-17-type",
-                isAvailable: true,
-                name: "iPhone 17",
-                state: "Shutdown",
-                udid: "stock-17",
+                identifier: "ios-25",
+                platform: "iOS",
+                supportedDeviceTypes: [
+                  { identifier: "iphone-16-type", productFamily: "iPhone" },
+                  { identifier: "test-phone-type", productFamily: "iPhone" },
+                ],
+              },
+              {
+                identifier: "ios-26",
+                platform: "iOS",
+                supportedDeviceTypes: [
+                  { identifier: "iphone-se-type", productFamily: "iPhone" },
+                  { identifier: "iphone-17-pro-type", productFamily: "iPhone" },
+                  { identifier: "ipad-type", productFamily: "iPad" },
+                ],
+              },
+              {
+                identifier: "ios-27",
+                isAvailable: false,
+                platform: "iOS",
+                supportedDeviceTypes: [
+                  { identifier: "test-phone-type", productFamily: "iPhone" },
+                ],
               },
             ],
-          },
-          runtimes: [
-            {
-              identifier: "ios-25",
-              platform: "iOS",
-              supportedDeviceTypes: [
-                { identifier: "iphone-16-type", productFamily: "iPhone" },
-                { identifier: "test-phone-type", productFamily: "iPhone" },
-              ],
-            },
-            {
-              identifier: "ios-26",
-              platform: "iOS",
-              supportedDeviceTypes: [
-                { identifier: "iphone-se-type", productFamily: "iPhone" },
-                { identifier: "iphone-17-pro-type", productFamily: "iPhone" },
-                { identifier: "ipad-type", productFamily: "iPad" },
-              ],
-            },
-            {
-              identifier: "ios-27",
-              isAvailable: false,
-              platform: "iOS",
-              supportedDeviceTypes: [
-                { identifier: "test-phone-type", productFamily: "iPhone" },
-              ],
-            },
-          ],
-        })
-      );
-    };
-    try {
-      process.env.CI = "false";
-      await expect(phoneTestSimulator(run)).rejects.toThrow(
-        stock === "absent" ? "iPhone 18 Pro" : "no iOS runtime with test-phone-type"
-      );
-      expect(commands.every(([action]) => action === "list")).toBe(true);
-      commands.length = 0;
+          })
+        );
+      };
+      try {
+        process.env.CI = "false";
+        await expect(phoneTestSimulator(run)).rejects.toThrow(
+          stock === "absent"
+            ? "iPhone 18 Pro"
+            : "no iOS runtime with test-phone-type"
+        );
+        expect(commands.every(([action]) => action === "list")).toBe(true);
+        commands.length = 0;
 
-      process.env.CI = "true";
-      expect(await phoneTestSimulator(run)).toBe("ci-runner");
-      expect(commands).toStrictEqual([
-        ["list", "devices", "-j"],
-        ["list", "runtimes", "-j"],
-        ["create", "e2e-1", "iphone-17-pro-type", "ios-26"],
-      ]);
-    } finally {
-      if (prevCi === undefined) {
-        delete process.env.CI;
-      } else {
-        process.env.CI = prevCi;
+        process.env.CI = "true";
+        expect(await phoneTestSimulator(run)).toBe("ci-runner");
+        expect(commands).toStrictEqual([
+          ["list", "devices", "-j"],
+          ["list", "runtimes", "-j"],
+          ["create", "e2e-1", "iphone-17-pro-type", "ios-26"],
+        ]);
+      } finally {
+        if (prevCi === undefined) {
+          delete process.env.CI;
+        } else {
+          process.env.CI = prevCi;
+        }
       }
     }
-  });
+  );
 });
 
 describe("simulator pressure", () => {
