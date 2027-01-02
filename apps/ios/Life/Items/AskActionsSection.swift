@@ -184,11 +184,7 @@ struct AskActionsSection: View {
             }
         }
         .task(id: life.runs.heardAt(.answer(ref: ask.ref))) { await watchStillWorking() }
-        .onChange(of: calendarRecheck) { last, now in
-            if now.isDue(after: last), ask.isAnswerable, let requestForOwner, requestForOwner.isMissingCalendar {
-                Task { await recheck(requestForOwner) }
-            }
-        }
+        .onChange(of: calendarRecheck) { last, now in recheckCalendar(after: last, now: now) }
         .onAppear { beganWithoutPassword = offersUnlock && lacksPassword }
     }
 
@@ -197,10 +193,14 @@ struct AskActionsSection: View {
     }
 
     /// Back from choosing the calendar: Life's own read says whether the event can be added now, and he taps Add himself.
-    private func recheck(_ requestForOwner: RequestForOwner) async {
-        await life.refreshItems()
-        if cards.ask(requestForOwner.ref) == nil, let matter = requestForOwner.matter?.id {
-            await life.refreshMatter(matter)
+    private func recheckCalendar(after last: CalendarRecheck, now: CalendarRecheck) {
+        guard now.isDue(after: last), ask.isAnswerable, let requestForOwner, requestForOwner.isMissingCalendar
+        else { return }
+        Task {
+            await life.refreshItems()
+            if cards.ask(requestForOwner.ref) == nil, let matter = requestForOwner.matter?.id {
+                await life.refreshMatter(matter)
+            }
         }
     }
 

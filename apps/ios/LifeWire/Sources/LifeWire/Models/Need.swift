@@ -84,6 +84,8 @@ extension RequestForOwner {
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            /// A flag this build can't read is none, never a failed card.
+            func flag(_ key: CodingKeys) -> Bool? { try? c.decodeIfPresent(Bool.self, forKey: key) }
             kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .unknown
             line = try c.decode(String.self, forKey: .line)
             bank = try? c.decodeIfPresent(String.self, forKey: .bank)
@@ -99,16 +101,16 @@ extension RequestForOwner {
             role = try? c.decodeIfPresent(String.self, forKey: .role)
             place = try? c.decodeIfPresent(String.self, forKey: .place)
             reminders = try? c.decodeIfPresent([Int].self, forKey: .reminders)
-            missingCalendar = try? c.decodeIfPresent(Bool.self, forKey: .missingCalendar)
+            missingCalendar = flag(.missingCalendar)
             vendor = try? c.decodeIfPresent(String.self, forKey: .vendor)
-            copy = try? c.decodeIfPresent(Bool.self, forKey: .copy)
+            copy = flag(.copy)
             payload = try? c.decodeIfPresent(String.self, forKey: .payload)
             source = try? c.decodeIfPresent(String.self, forKey: .source)
             account = try? c.decodeIfPresent(String.self, forKey: .account)
             site = try c.decodeIfPresent(String.self, forKey: .site)
-            interactive = try? c.decodeIfPresent(Bool.self, forKey: .interactive)
+            interactive = flag(.interactive)
             asks = try? c.decodeIfPresent(String.self, forKey: .asks)
-            asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
+            asksOther = flag(.asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
             steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
             commandLine = try c.decodeIfPresent(String.self, forKey: .commandLine)
