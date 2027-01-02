@@ -368,8 +368,8 @@ export const AGENT_TOOLS = [
         {
           ...ask,
           key: call.answerKey,
-          // His Mac's permissions aren't his phone's: left out of the prompt, never a reason to refuse his words.
-          ...(call.isMacApp === true ? { phoneChanges: undefined } : {}),
+          // Only his phone reports phone permission changes: strip for Mac app and connected assistants.
+          ...(call.isHisPhone !== true ? { phoneChanges: undefined } : {}),
         },
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,

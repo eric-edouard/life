@@ -275,12 +275,10 @@ const AGENT_SAFE_CLI_COMMANDS = [
   "computer-screen today",
   "design list",
   "design show",
-  "encrypt-storage",
   "events wait",
   "export",
   "gateway",
   "imessage-automation status",
-  "import",
   "install-speech",
   "instructions list",
   "memory appointments",
@@ -323,7 +321,6 @@ const AGENT_SAFE_CLI_COMMANDS = [
   "memory topics",
   "memory voice-naming",
   "move discover",
-  "move finish",
   "move status",
   "move summary",
   "plugin list",
@@ -335,15 +332,12 @@ const AGENT_SAFE_CLI_COMMANDS = [
   "supervise",
   "validate",
   "visual",
-  "voice export",
-  "voice import",
   "voice owner-clip",
   "voice owner-state",
   "voice owner-turns",
   "voice run",
   "voice start",
   "voice status",
-  "voice stop",
   "watch run",
   "watch status",
   "web-address check",
@@ -374,6 +368,8 @@ test("cli-owner-writes-exhaustive: every registered CLI command is explicitly in
     }
   };
   walk(program);
+  // `satellite` short-circuits in `main()` before `buildProgram()` and enforces `isPreParseOwnerWrite(rawArgs)`.
+  leaves.push(["satellite"]);
 
   const unguarded = leaves
     .filter((chain) => !isOwnerWriteOf(chain[0] ?? "", chain[1]))

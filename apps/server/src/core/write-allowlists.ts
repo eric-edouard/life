@@ -33,20 +33,24 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   "computer-screen": ["ask", "forget", "install-ocr"],
   "connect-google": true,
   design: ["set", "reset-all", "undo"],
+  "encrypt-storage": true,
   "gog-keyring": true,
   "imessage-automation": ["off", "check"],
+  import: true,
   init: true,
   instructions: ["add", "replace", "end", "delete", "convert-v2"],
   // A finished night may mail him its report.
   memory: ["answer-request-for-owner", "correct", "delete", "nightly"],
-  // Moving, parking, resuming or restoring a Life instance belongs to the owner alone.
-  move: ["prepare", "resume", "restore"],
+  // Moving, parking, resuming, finishing or restoring a Life instance belongs to the owner alone.
+  move: ["prepare", "resume", "restore", "finish"],
   // Pairing, including listing grants, belongs to the owner; registered agents use their existing door.
   pair: true,
   // Peer pairing, trust widening, pause/resume and unpairing belong to the owner alone.
   peer: true,
   // Installing, toggling, managing secrets or removing local plugins belongs to the owner alone.
   plugin: ["install", "enable", "disable", "remove", "secret"],
+  // Parked-Mac satellite pairing and lifecycle belong to the owner alone.
+  satellite: true,
   settings: [
     "choose",
     "set",
@@ -59,8 +63,8 @@ export const OWNER_WRITES: Record<string, true | readonly string[]> = {
   ],
   "setup-languages": true,
   "sign-in": true,
-  // Whose voice Life obeys and his backup password are his alone.
-  voice: ["owner-confirm", "backup-password"],
+  // Whose voice Life obeys, his backup password, voice archives and stopping voice belong to him alone.
+  voice: ["owner-confirm", "backup-password", "import", "export", "stop"],
   "web-address": ["pick", "change", "own-domain"],
 };
 
