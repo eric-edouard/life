@@ -430,13 +430,13 @@ test("modal navigation uses the model path, never a local path with a familiar n
   expect(MODEL_PATH.test("NavigationStack(path: $settingsPath)")).toBe(false);
 });
 
-test("OutsideThread.isReconnect matches the grouped settings reachComputer route", () => {
+test("the sheet opened to reconnect preserves the pending Settings link", () => {
+  const route = ".settings(.reachComputer)";
+  const computer = code("Settings/Areas/ComputerPage.swift").join("\n");
+  expect(computer).toContain(`door.open(${route}`);
   const transition = code("Root/OutsideThreadTransition.swift").join("\n");
-  expect(transition).toContain(
-    "var isReconnect: Bool { if case .settings(.reachComputer) = self { true } else { false } }"
+  const match = /var isReconnect\b[^}]*?\bcase\s+(\S+)\s*=\s*self/.exec(
+    transition
   );
-  const routes = code("Root/OutsideThreadRoutes.swift").join("\n");
-  expect(routes).toMatch(/enum SettingsRoute \{[\s\S]*?\bcase reachComputer\b/);
-  const sheets = code("Root/OutsideThreadSheets.swift").join("\n");
-  expect(sheets).toContain("case .reachComputer: ReachSheet");
+  expect(match?.[1]).toBe(route);
 });
