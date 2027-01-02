@@ -75,9 +75,14 @@ struct VaultSyncSection: View {
         } else {
             SettingsNoteLine(text: "Enter your Vault sync key to open the encrypted copies on your computer.")
             if sync.hasRememberedKey {
-                Button("Unlock remembered key") { run(useRemembered: true) }
+                Button("Unlock remembered key") { run(keySource: .remembered) }
                     .buttonStyle(.pill(.filled))
                     .accessibilityIdentifier("vault.sync.unlockRemembered")
+            }
+            if sync.hasCloudKey {
+                Button("Unlock key from iCloud Keychain") { run(keySource: .cloud) }
+                    .buttonStyle(.pill(sync.hasRememberedKey ? .quiet : .filled))
+                    .accessibilityIdentifier("vault.sync.unlockCloud")
             }
         }
         if sync.canRememberKey {
@@ -89,8 +94,9 @@ struct VaultSyncSection: View {
             )
             .font(.line)
         }
+        if sync.recovery != nil { cloudKeyToggle }
         SecureField("Recovery key", text: $entry).autocorrectionDisabled().textInputAutocapitalization(.never)
-        Button("Review items") { run(entry: entry) }.buttonStyle(.pill(.filled)).disabled(entry.isEmpty)
+        Button("Review items") { run(keySource: .manual(entry)) }.buttonStyle(.pill(.filled)).disabled(entry.isEmpty)
         resetButton
     }
 
@@ -125,6 +131,7 @@ struct VaultSyncSection: View {
             )
             .font(.line)
         }
+        cloudKeyToggle
         Button("Check again") { run() }
         if sync.canRotate {
             Button("Rotate key") {
@@ -135,6 +142,19 @@ struct VaultSyncSection: View {
             .accessibilityIdentifier("vault.sync.rotate")
         }
         resetButton
+    }
+
+    @ViewBuilder private var cloudKeyToggle: some View {
+        Toggle(
+            "Sync key in iCloud Keychain",
+            isOn: Binding(get: { sync.syncKeyInCloud }, set: { sync.setSyncKeyInCloud($0) })
+        )
+        .font(.line)
+        .accessibilityIdentifier("vault.sync.cloudKey")
+        SettingsNoteLine(
+            text:
+                "End-to-end encrypted by Apple so another Apple device can unlock your Vault after Face ID, Touch ID or your passcode. Turning it off removes the key from iCloud Keychain."
+        )
     }
 
     @ViewBuilder private var resetButton: some View {
@@ -285,7 +305,7 @@ struct VaultSyncSection: View {
         sync.close()
     }
 
-    private func run(_ action: VaultSync.Action? = nil, entry: String? = nil, useRemembered: Bool = false) {
+    private func run(_ action: VaultSync.Action? = nil, keySource: VaultSync.KeySource? = nil) {
         self.entry = ""
         confirming = nil
         let paired = life.pairedLife
@@ -294,7 +314,7 @@ struct VaultSyncSection: View {
             await sync.run(
                 api: life.api, logins: vault.savedLogins,
                 cards: PhoneServices.keepsPaymentCards ? vault.savedCards : nil,
-                current: { life.pairedLife }, entry: entry, action: action, useRemembered: useRemembered)
+                current: { life.pairedLife }, keySource: keySource, action: action)
             if action != nil { refresh() }
         }
     }
