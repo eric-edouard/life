@@ -975,23 +975,24 @@ async function main() {
               })}\n`
             );
           }
+          // After each case: a later one that stops the run loses nothing.
+          writeFileSync(
+            join(opts.outDir, "runs.json"),
+            `${JSON.stringify(results, null, 2)}\n`,
+            "utf8"
+          );
+          writeFileSync(
+            join(opts.outDir, "scores.json"),
+            `${JSON.stringify(
+              results.map((r) => r.score),
+              null,
+              2
+            )}\n`,
+            "utf8"
+          );
         }
       }
 
-      writeFileSync(
-        join(opts.outDir, "runs.json"),
-        `${JSON.stringify(results, null, 2)}\n`,
-        "utf8"
-      );
-      writeFileSync(
-        join(opts.outDir, "scores.json"),
-        `${JSON.stringify(
-          results.map((r) => r.score),
-          null,
-          2
-        )}\n`,
-        "utf8"
-      );
       process.stdout.write(
         `Saved ${results.length} turn result(s) (total $${totalCostUsd.toFixed(4)}) to ${opts.outDir}\n`
       );

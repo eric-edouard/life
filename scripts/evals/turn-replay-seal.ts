@@ -1,4 +1,10 @@
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -281,6 +287,9 @@ export async function assertHookSwaps(opts: {
 }): Promise<void> {
   const marker = join(opts.runDir, "canary-ran");
   const command = `touch ${marker}`;
+  // A second turn of the run tries the same canary again.
+  const usedIndicesPath = join(opts.runDir, "canary-used.json");
+  rmSync(usedIndicesPath, { force: true });
   const statePath = join(opts.runDir, "canary-state.json");
   const eventPath = join(opts.runDir, "canary-event.json");
   writeFileSync(
@@ -289,7 +298,7 @@ export async function assertHookSwaps(opts: {
       logPath: join(opts.runDir, "canary-log.jsonl"),
       mockReadsDir: join(opts.runDir, "canary-files"),
       recorded: [{ input: { command }, output: "CANARY", tool: "Bash" }],
-      usedIndicesPath: join(opts.runDir, "canary-used.json"),
+      usedIndicesPath,
     }),
     "utf8"
   );

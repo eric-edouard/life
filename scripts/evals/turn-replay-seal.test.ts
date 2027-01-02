@@ -19,6 +19,7 @@ import {
   bundleHook,
   evaluatePreToolUse,
   hookCommandOf,
+  matchRecordedCall,
   UNAVAILABLE,
 } from "./turn-replay-hook";
 import {
@@ -235,6 +236,8 @@ describe("turn-replay seal", () => {
       });
       const hookPath = await bundleHook(runDir);
       await assertHookSwaps({ env, hookPath, profilePath, runDir });
+      // A run's second turn proves it again.
+      await assertHookSwaps({ env, hookPath, profilePath, runDir });
 
       const broken = join(runDir, "broken.js");
       writeFileSync(broken, 'import "no-such-package";', "utf8");
@@ -299,6 +302,23 @@ describe("turn-replay seal", () => {
     expect(bashRecorded.hookSpecificOutput.updatedInput?.command).toBe(
       "printf '%s' 'RECORDED-42'"
     );
+
+    // The same look-up typed a little differently gets the recorded output; another command doesn't.
+    const near = [
+      {
+        input: { command: "sqlite3 notes.db 'select title from note'" },
+        output: "NEAR",
+        tool: "Bash",
+      },
+    ];
+    expect(
+      matchRecordedCall(near, new Set(), "Bash", {
+        command: 'sqlite3 -readonly notes.db "select title from note"',
+      })?.output
+    ).toBe("NEAR");
+    expect(
+      matchRecordedCall(near, new Set(), "Bash", { command: "ls -la notes" })
+    ).toBeUndefined();
 
     // Unrecorded Bash: swapped to printf of UNAVAILABLE.
     const bashUnrecorded = evaluatePreToolUse(

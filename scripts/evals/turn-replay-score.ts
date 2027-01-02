@@ -132,8 +132,8 @@ export interface TurnScore {
 export const shortToolNameOf = (tool: string) =>
   tool.replace(/^mcp__[^_]+(?:_[^_]+)*__/u, "");
 
-/** Maximum model calls before flagging a loop / cap hit. */
-export const MAX_MODEL_CALLS = 20;
+/** Model calls after which a run is stopped and counted as a loop: well past a long real dig, which takes over 20. */
+export const MAX_MODEL_CALLS = 60;
 
 /** Tools that perform an outward or owner-visible act (absence of all of these = `direct_reply`). */
 export const OUTWARD_OR_OWNER_VISIBLE_TOOLS = new Set([

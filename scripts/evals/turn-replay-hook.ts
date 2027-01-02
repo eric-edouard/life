@@ -99,7 +99,37 @@ export function matchRecordedCall(
       return { index: i, output: rec.output };
     }
   }
-  return undefined;
+  return tool === "Bash" && typeof input.command === "string"
+    ? nearestShellCallOf(recorded, used, input.command)
+    : undefined;
+}
+
+const wordsOf = (command: string) =>
+  new Set(command.toLowerCase().match(/[a-z0-9_]{2,}/gu));
+
+/** The unused recorded command that shares at least half its words with `command`: the same look-up is rarely typed twice alike. */
+function nearestShellCallOf(
+  recorded: readonly RecordedToolCall[],
+  used: Set<number>,
+  command: string
+): { index: number; output: string } | undefined {
+  const words = wordsOf(command);
+  let best: { index: number; output: string; shared: number } | undefined;
+  for (const [index, rec] of recorded.entries()) {
+    if (
+      rec.tool !== "Bash" ||
+      used.has(index) ||
+      typeof rec.input.command !== "string"
+    ) {
+      continue;
+    }
+    const theirs = wordsOf(rec.input.command);
+    const shared = words.intersection(theirs).size / words.union(theirs).size;
+    if (shared >= 0.5 && shared > (best?.shared ?? 0)) {
+      best = { index, output: rec.output, shared };
+    }
+  }
+  return best;
 }
 
 export interface HookDecision {
