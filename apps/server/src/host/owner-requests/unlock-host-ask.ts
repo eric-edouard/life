@@ -3,7 +3,7 @@ import { notDone } from "../../core/refused";
 import { isUnlockOn } from "../../core/settings";
 import { withdrawRequestsByLife } from "../../memory/needs-owner/submit-owner-request";
 import {
-  agentQuestionsNow,
+  readOpenSubmittedRequestsWithClosure,
   readSubmittedRequestById,
 } from "../../memory/owner-requests/submitted-requests";
 import { hostPlatform } from "../platform/host-platform";
@@ -78,8 +78,8 @@ export interface UnlockHost {
 }
 
 const openUnlockAskIds = (now: Date): string[] =>
-  agentQuestionsNow(now)
-    .filter(
+  readOpenSubmittedRequestsWithClosure(now)
+    .all.filter(
       (d) => (d.state === "open" || d.state === "held") && UNLOCK_ASK.isOf(d)
     )
     .map((d) => d.id);
