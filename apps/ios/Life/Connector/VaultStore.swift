@@ -36,7 +36,7 @@ final class VaultStore {
         @concurrent nonisolated static func read(
             logins: SavedLogins, cards: SavedCards, computer: String?
         ) async -> Status {
-            return Status(
+            Status(
                 logins: logins.available()?.count, cards: cards.available()?.count,
                 biometry: .current, computer: computer)
         }
