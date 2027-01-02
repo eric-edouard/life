@@ -77,12 +77,16 @@ the unsaved mark: macOS can't say whether iCloud Keychain is on, so the Mac's ow
 Two questions are one today and must be split, or "Start backup" would answer the key and never start one
 (`startFromPhone` in `backup-routes.ts`):
 
-- *Has a phone kept the key?* The mark alone, with or without a backup.
-- *Must setup show the key page?* Only with a backup on, the mark still there and no phone paired. Every caller of `isBackupKeyUnsaved` is
-  moved to one or the other. `startFromPhone` starts a backup whenever none is set.
+- *Has a phone kept the key?* The mark alone, with or without a backup: `readUnsavedKey`, `GET /backup`, `storage-encryption-gate.ts`.
+- *Must setup show the key page?* Only with a backup on, the mark still there and no phone paired: `app-answer.ts` (the Mac's and Windows'
+  setup), `shared-setup-facts.ts`, `overview-page.ts`.
+
+`startFromPhone` starts a backup whenever none is set. `foldersToOffer` keeps asking first whether one is set.
 
 **Who can be told the key.** One new route, for the phone's app over the Mac link alone. Pairing a phone gives that pairing one grant: it can
-ask until it confirms, then never again. A phone away for a week still gets it, so the grant has no end date, but it dies with the pairing. An older pairing, an unpaired phone and the Mac app get nothing. This is how a new phone gets a key an old one already confirmed.
+ask until it confirms, then never again. A phone away for a week still gets it, so the grant has no end date, but it dies with the pairing.
+The grant is kept by the pairing's client id. `POST /backup/key-saved` checks and ends the caller's own grant, not only the computer's one mark, and clears that mark
+too. Otherwise a second phone could never confirm, and could ask forever. An older pairing, an unpaired phone and the Mac app get nothing. This is how a new phone gets a key an old one already confirmed.
 It replaces "then never again" in `docs/SECURITY.md`. A paired phone can already read all of Life and control the computer, so the grant adds one thing: the key still
 opens an old backup after that phone is unpaired. The computer's Settings say which phones were given it.
 
@@ -133,6 +137,9 @@ inherit it. The existing pass at start sweeps the rest. The backup gate stays fo
 
 An administrator resetting a local password loses the EFS key. The EFS certificate is exported, protected by the recovery key,
 outside the encrypted folder. Life writes and reads that file by itself. The trial below shows it opens the files again.
+If the export fails, the mark is undone and setup says the files aren't encrypted, as for a refused EFS.
+
+This ships only with or after the phone's handoff: until then a password reset would lose files that only that key can open.
 
 Windows shows its own "back up your key" notice at the first EFS use (seen on a hosted Windows, 2 Jan 2027). Installs encrypted
 since #6876 get it too. Setup must not let it come as a surprise.
@@ -175,7 +182,7 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 
 ## Milestones
 
-- [ ] Plan review · Two rounds on 2 Jan, both reshape: their points are folded in. A recheck decides.
+- [x] Plan review · Third round on 2 Jan: pass with two changes, both folded in.
 - [x] The owner's answer on the recovery key · 2 Jan: nobody should handle one
 - [ ] The owner's yes to the automatic copies
 - [ ] Trials
