@@ -152,7 +152,7 @@ export const createPageTurnState = (): PageTurnState => ({
   isPopup: false,
 });
 
-const clampViewport = (
+export const clampViewport = (
   viewport: BrowserViewport | undefined
 ): BrowserViewport => ({
   height: Math.round(
@@ -359,7 +359,7 @@ const selectOptionScript = (index: number): string => `(() => {
 })()`;
 
 /** Resolves the front page and all open pages in `browser`; undefined when no pages remain. */
-const resolveActivePages = async (
+export const resolveActivePages = async (
   browser: PageTurnBrowser
 ): Promise<{ active: PageLike; pages: PageLike[] } | undefined> => {
   const pages = await browser.browser.context.pages();
@@ -520,7 +520,7 @@ const applyPageAction = async (
 };
 
 /** Builds a cached view carrying a pending JS dialog without blocking on screenshot/eval. */
-const dialogSnapshotOf = (
+export const dialogSnapshotOf = (
   state: PageTurnState,
   pageId: string,
   viewport: BrowserViewport,
@@ -546,7 +546,7 @@ const dialogSnapshotOf = (
 };
 
 /** Keeps one persistent attached CDP session on the active page so viewport override and focus survive across polls. */
-const ensurePageSession = async (
+export const ensurePageSession = async (
   browser: PageTurnBrowser,
   state: PageTurnState,
   page: PageLike,
@@ -614,6 +614,68 @@ const ensurePageSession = async (
       });
     throw error;
   }
+};
+
+/** Non-pixel metadata sent in `STATE` stream frames and shared with `lookAtPageView`. */
+export type BrowserTurnStreamState = Omit<BrowserView, "picture"> & {
+  canFillCard: boolean;
+  canGoBack: boolean;
+  host: string;
+  isPopup: boolean;
+  isSecure: boolean;
+  url: string;
+};
+
+/** Captures one crisp full-res JPEG of the active viewport (`Q=75`). */
+export const captureCrispPageJpeg = async (
+  send: Send,
+  sessionId: string
+): Promise<Buffer> => {
+  const { data } = Shot.parse(
+    await send(
+      "Page.captureScreenshot",
+      { captureBeyondViewport: false, format: "jpeg", quality: JPEG_QUALITY },
+      sessionId
+    )
+  );
+  return Buffer.from(data, "base64");
+};
+
+export const readSessionMetadata = async (
+  browser: PageTurnBrowser,
+  sessionId: string,
+  pageId: string,
+  viewport: BrowserViewport,
+  isPopup: boolean,
+  canFillCard: boolean
+): Promise<BrowserTurnStreamState> => {
+  const [historyRaw, inspectedRaw] = await Promise.all([
+    browser.send("Page.getNavigationHistory", {}, sessionId),
+    evaluateAcrossTargets(browser.send, sessionId, INSPECT_FOCUSED_SCRIPT),
+  ]);
+  const history = NavHistory.parse(historyRaw);
+  const url = history.entries[history.currentIndex]?.url ?? "";
+  const { host, isSecure } = hostAndSecureOf(url);
+  const inspected = InspectPayload.safeParse(inspectedRaw);
+  const focusedField: BrowserTurnFocusedField | undefined = inspected.success
+    ? inspected.data.focusedField
+    : undefined;
+  const select: BrowserTurnSelect | undefined = inspected.success
+    ? inspected.data.select
+    : undefined;
+  return {
+    canFillCard,
+    canGoBack: history.currentIndex > 0,
+    ...(focusedField === undefined ? {} : { focusedField }),
+    generation: `${pageId}:${viewport.width}x${viewport.height}`,
+    height: viewport.height,
+    host,
+    isPopup,
+    isSecure,
+    ...(select === undefined ? {} : { select }),
+    url,
+    width: viewport.width,
+  };
 };
 
 /**
@@ -699,43 +761,20 @@ export const lookAtPageView = async (
     current.active,
     viewport
   );
-  const [historyRaw, shotRaw, inspectedRaw] = await Promise.all([
-    browser.send("Page.getNavigationHistory", {}, session),
-    browser.send(
-      "Page.captureScreenshot",
-      {
-        captureBeyondViewport: false,
-        format: "jpeg",
-        quality: JPEG_QUALITY,
-      },
-      session
+  const [meta, jpeg] = await Promise.all([
+    readSessionMetadata(
+      browser,
+      session,
+      current.active.pageId,
+      viewport,
+      state.isPopup,
+      canFillCard
     ),
-    evaluateAcrossTargets(browser.send, session, INSPECT_FOCUSED_SCRIPT),
+    captureCrispPageJpeg(browser.send, session),
   ]);
-  const history = NavHistory.parse(historyRaw);
-  const { data } = Shot.parse(shotRaw);
-  const url = history.entries[history.currentIndex]?.url ?? "";
-  const { host, isSecure } = hostAndSecureOf(url);
-  const inspected = InspectPayload.safeParse(inspectedRaw);
-  const focusedField: BrowserTurnFocusedField | undefined = inspected.success
-    ? inspected.data.focusedField
-    : undefined;
-  const select: BrowserTurnSelect | undefined = inspected.success
-    ? inspected.data.select
-    : undefined;
   const view: BrowserView = {
-    canFillCard,
-    canGoBack: history.currentIndex > 0,
-    ...(focusedField === undefined ? {} : { focusedField }),
-    generation: `${current.active.pageId}:${viewport.width}x${viewport.height}`,
-    height: viewport.height,
-    host,
-    isPopup: state.isPopup,
-    isSecure,
-    picture: data,
-    ...(select === undefined ? {} : { select }),
-    url,
-    width: viewport.width,
+    ...meta,
+    picture: jpeg.toString("base64"),
   };
   state.lastView = view;
   return view;

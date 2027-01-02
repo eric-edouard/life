@@ -22,6 +22,7 @@ const makeStubBrowser = (
       },
     },
     close: overrides.close ?? (() => Promise.resolve()),
+    listen: () => () => undefined,
     pendingDialog: () => undefined,
     send: overrides.send ?? never,
     takeDialogs: () => [],

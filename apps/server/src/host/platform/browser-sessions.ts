@@ -12,6 +12,8 @@ import type { IsolatedBrowserSession } from "./browser-broker";
 import { launchIsolatedBrowser } from "./browser-broker";
 import type { PageTurnState } from "./browser-page-view";
 import { createPageTurnState, lookAtPageView } from "./browser-page-view";
+import type { BrowserTurnStream } from "./browser-turn-stream";
+import { startBrowserTurnStream } from "./browser-turn-stream";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
 import type {
   BrowserTurnAction,
@@ -60,6 +62,7 @@ type KeptBrowser = Pick<
   IsolatedBrowserSession,
   | "answerDialog"
   | "close"
+  | "listen"
   | "pendingDialog"
   | "send"
   | "takeDialogs"
@@ -81,8 +84,11 @@ type BrowserOwnerHold =
       site: string;
     })
   | {
+      /** Active binary screencast stream for this handed-over page, if any (one at a time). */
+      activeStream?: BrowserTurnStream | undefined;
       /** Immutable host at hand-over time (so redirects to Stripe/3DS never break card ownership checks). */
       initialSite: string;
+      isFillingCard: boolean;
       isLooking: boolean;
       mode: "page";
       pageState: PageTurnState;
@@ -127,8 +133,17 @@ const closeSession = async (
   reason?: "closed" | "timedOut"
 ): Promise<void> => {
   const session = open.get(id);
-  if (reason !== undefined && session?.ownerHold?.mode === "page") {
-    rememberEnded(id, reason);
+  if (session?.ownerHold?.mode === "page") {
+    if (reason !== undefined) {
+      rememberEnded(id, reason);
+    }
+    const stream = session.ownerHold.activeStream;
+    session.ownerHold.activeStream = undefined;
+    const outcome = reason === "timedOut" ? "timedOut" : "closed";
+    stream?.close(
+      outcome,
+      `Checkout ${outcome === "timedOut" ? "timed out" : "closed"}. If you pressed Pay, check your bank before trying again.`
+    );
   }
   open.delete(id);
   clearTimeout(session?.idle);
@@ -364,6 +379,7 @@ const handToOwner = async (
   session.browser.takeOverDialogs();
   session.ownerHold = {
     initialSite: host,
+    isFillingCard: false,
     isLooking: false,
     mode: "page",
     pageState: createPageTurnState(),
@@ -401,16 +417,26 @@ export const fillOwnerBrowserCard = async (
   ) {
     throw notDone("this checkout browser is no longer open.");
   }
-  const type = isTapped ? typeTapped : typeCard;
-  return await type(session.browser.send, parts, () => {
-    const current = open.get(id);
-    return (
-      mayGoOn() &&
-      current === session &&
-      current.isHis &&
-      current.ownerHold?.mode === "page"
-    );
-  });
+  const hold = session.ownerHold;
+  hold.isFillingCard = true;
+  try {
+    const type = isTapped ? typeTapped : typeCard;
+    const filled = await type(session.browser.send, parts, () => {
+      const current = open.get(id);
+      return (
+        mayGoOn() &&
+        current === session &&
+        current.isHis &&
+        current.ownerHold?.mode === "page"
+      );
+    });
+    if (filled.length > 0) {
+      hold.activeStream?.notifyAction();
+    }
+    return filled;
+  } finally {
+    hold.isFillingCard = false;
+  }
 };
 
 /** Whether the handed-over page `id` currently has a popup/new window open in front (refuses premature card answers). */
@@ -533,6 +559,43 @@ export const ownerHoldOf = (
 export const isBrowserOpen = (id: string): boolean => open.has(id);
 
 /**
+ * Opens an adaptive binary CDP screencast stream for an open `mode: "page"` handed-over browser.
+ * Replaces any prior viewer cleanly with `{ outcome: "closed", why: "Opened on another device." }`.
+ */
+export const openOwnerBrowserStream = (
+  id: string,
+  options: {
+    canFillCard: boolean;
+    settleMs?: number | undefined;
+    signal?: AbortSignal | undefined;
+    slowDrainMs?: number | undefined;
+    viewport?: BrowserViewport | undefined;
+  }
+): BrowserTurnStream | "gone" | "timedOut" => {
+  const session = open.get(id);
+  const hold = session?.ownerHold;
+  if (session === undefined || hold?.mode !== "page") {
+    return endedReasons.get(id) === "timedOut" ? "timedOut" : "gone";
+  }
+  const previous = hold.activeStream;
+  previous?.close("closed", "Opened on another device.");
+  const stream = startBrowserTurnStream({
+    ...options,
+    browser: session.browser,
+    isActionRunning: () => hold.isLooking || hold.isFillingCard,
+    onClose: () => {
+      if (hold.activeStream === stream) {
+        hold.activeStream = undefined;
+      }
+    },
+    previousStopped: previous?.stopped,
+    state: hold.pageState,
+  });
+  hold.activeStream = stream;
+  return stream;
+};
+
+/**
  * His look at the page held in browser `id`, after his action: its view, `busy` while another look runs, `solved`
  * once a CAPTCHA clears, `timedOut` if a page turn timed out, or `gone` if closed/broken.
  */
@@ -584,6 +647,9 @@ export const lookAtOwnerBrowser = async (
     if (view === undefined) {
       await closeHeld();
       return "gone";
+    }
+    if (action !== undefined) {
+      hold.activeStream?.notifyAction(view);
     }
     return view;
   } catch (error) {
