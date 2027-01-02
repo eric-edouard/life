@@ -30,6 +30,7 @@ export {
   downloadUpdate,
   FEED_FILE,
   HANDOFF_GRACE_MS,
+  isFreeCost,
   isNewerVersion,
   isSafeVersion,
   newestUpdateOf,
