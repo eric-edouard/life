@@ -139,6 +139,8 @@ export type LiveVoiceExchange = z.infer<typeof LiveVoiceExchange>;
 
 /** `POST /live-voice/end` body (returns 204). */
 export const LiveVoiceEndRequest = z.strictObject({
+  /** The phone's or Mac's own sound ended it (a call came in, the headset left), not his End. For the log. */
+  by: z.literal("device").optional(),
   conversation: z.string().min(1).max(64),
 });
 export type LiveVoiceEndRequest = z.infer<typeof LiveVoiceEndRequest>;

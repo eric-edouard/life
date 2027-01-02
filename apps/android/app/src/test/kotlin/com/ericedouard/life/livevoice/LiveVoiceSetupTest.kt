@@ -59,7 +59,7 @@ class LiveVoiceSetupTest {
         }
         override suspend fun sendInput(conversation: String, n: Int, pcm: ByteArray?, text: String?) = true
         override suspend fun sendScreen(conversation: String, screen: AskedFrom) = LiveVoiceScreenResult.Accepted
-        override suspend fun endConversation(conversation: String) = Unit
+        override suspend fun endConversation(conversation: String, byDevice: Boolean) = Unit
     }
 
     private class Ended(rest: String = "", failure: Throwable? = null, events: Channel<String>? = null) {

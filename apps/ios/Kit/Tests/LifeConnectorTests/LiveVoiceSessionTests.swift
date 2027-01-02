@@ -14,6 +14,7 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
     var sentInputs: [LiveVoiceInputRequest] = []
     var sentScreens: [LiveVoiceScreenRequest] = []
     var endedConversations: [String] = []
+    var endedByDevice: [String] = []
     var failFirstInputForSequence: Set<Int> = []
     var failAllInputsForSequence: Set<Int> = []
     var returnEndedOnSequence: Int?
@@ -68,8 +69,9 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
         return .sent
     }
 
-    func end(conversation: String) async {
+    func end(conversation: String, byDevice: Bool) async {
         endedConversations.append(conversation)
+        if byDevice { endedByDevice.append(conversation) }
     }
 }
 
@@ -289,6 +291,7 @@ struct LiveVoiceSessionTests {
         #expect(audio.stopped)
         #expect(playbackEvents == [true, false])
         #expect(network.endedConversations == ["lv_1"])
+        #expect(network.endedByDevice.isEmpty)
         #expect(session.problem == nil)
 
         let playedBeforeLate = audio.playedChunks.count
@@ -563,6 +566,8 @@ struct LiveVoiceSessionTests {
         aud3.triggerSystemEnd()
         await waitUntil { s3.phase == .idle }
         #expect(s3.problem == nil)
+        await waitUntil { net3.endedByDevice == ["lv_call"] }
+        #expect(net3.endedByDevice == ["lv_call"])
         net3.finishStream()
     }
 

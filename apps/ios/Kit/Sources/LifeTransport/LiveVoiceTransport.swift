@@ -29,7 +29,8 @@ public protocol LiveVoiceNetwork: Sendable {
     ) async throws
     func sendInput(_ input: LiveVoiceInputRequest) async throws -> LiveVoiceInputStatus
     func sendScreen(_ screen: LiveVoiceScreenRequest) async throws -> LiveVoiceScreenStatus
-    func end(conversation: String) async
+    /// `byDevice`: the device's own sound ended it, not his End.
+    func end(conversation: String, byDevice: Bool) async
 }
 
 /// Live network implementation backed by `MCPLifeAPI` over the paired Mac link.
@@ -58,9 +59,9 @@ public struct MCPLiveVoiceNetwork: LiveVoiceNetwork {
         try await api.sendLiveVoiceScreen(screen, for: target)
     }
 
-    public func end(conversation: String) async {
+    public func end(conversation: String, byDevice: Bool) async {
         do {
-            try await api.endLiveVoice(conversation: conversation, for: target)
+            try await api.endLiveVoice(conversation: conversation, byDevice: byDevice, for: target)
         } catch {
             // Best-effort end signal on teardown.
         }
@@ -310,9 +311,11 @@ extension MCPLifeAPI {
     }
 
     /// `POST /live-voice/end`: 204.
-    public func endLiveVoice(conversation: String, for target: PairingTarget) async throws {
+    public func endLiveVoice(conversation: String, byDevice: Bool, for target: PairingTarget) async throws {
         let pairing = try await liveVoicePairing(for: target)
-        let body = try JSONEncoder().encode(["conversation": conversation])
+        var ending = ["conversation": conversation]
+        if byDevice { ending["by"] = "device" }
+        let body = try JSONEncoder().encode(ending)
         let _: Data = try await client.files(
             method: "POST", path: "live-voice/end", type: "application/json", timeout: 10, of: pairing,
             words: { String(bytes: $0, encoding: .utf8) ?? "" }
