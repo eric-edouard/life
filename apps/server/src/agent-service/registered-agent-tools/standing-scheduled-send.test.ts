@@ -322,12 +322,13 @@ describe("standing scheduled send (2a–2f)", () => {
     expect(sends).toHaveBeenCalledTimes(1);
     expect(sends.mock.calls[0]?.[2]).toMatchObject({ isChatChecked: true });
     const stored = readAll().get(asked.id);
-    expect(stored?.answer).toMatchObject({
+    if (!stored?.answer) throw new Error("Missing standing answer");
+    expect(stored.answer).toMatchObject({
       grant: grant.id,
       options: ["send"],
       via: "standing",
     });
-    expect(stored?.delivered?.verdict).toBe("hold");
+    expect(stored.delivered?.verdict).toBe("hold");
     const poll = pollOwnerRequests(
       OWNER_REQUEST_ANSWERED,
       ownerRequestCursorOf(BASE_TIME),
@@ -337,7 +338,7 @@ describe("standing scheduled send (2a–2f)", () => {
     );
     const event = poll.events.find((e) => e.data.id === asked.id);
     expect(event?.data.answer).toEqual({
-      at: stored?.answer?.at,
+      at: stored.answer.at,
       options: ["send"],
       via: "standing",
     });
