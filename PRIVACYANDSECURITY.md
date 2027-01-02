@@ -52,6 +52,6 @@ Life leaves selected content out of future answers and scrubs some text in place
 so it can hide summaries that used that content. Originals can remain in source apps, archives and
 local history. Restoring an older backup can bring a memory back.
 
-[Who receives what and how to switch it off](docs/SECURITY.md#what-leaves-the-mac) ·
-[Verify downloads and relays](docs/SECURITY.md#verify-a-download-or-inspect-a-relay) ·
+[Who receives what and how to switch it off](docs/security/what-leaves.md#what-leaves-the-mac) ·
+[Verify downloads and relays](docs/security/overview-and-verification.md#verify-a-download-or-inspect-a-relay) ·
 [Report a vulnerability](SECURITY.md#reporting-a-vulnerability)

@@ -6,6 +6,7 @@ import {
   findUntickedCheckboxes,
   focusedReviewSectionOf,
   parseMarkdown,
+  parseRepositoryFromRemote,
   reviewSectionOf,
   unfencedLines,
 } from "./door-helpers";
@@ -100,4 +101,21 @@ test("door-fetch-ref-race: a fetch that lost the ref to another worktree runs ag
     exitCode: 1,
     stderr: refused,
   });
+});
+
+test("parseRepositoryFromRemote parses GitHub HTTPS, SSH and SCP remotes and ignores local paths", () => {
+  for (const url of [
+    "https://github.com/acme/life.git",
+    "https://github.com/acme/life",
+    "https://github.com/acme/life/",
+    "https://x-access-token:tok@github.com/acme/life.git",
+    "ssh://git@github.com/acme/life.git",
+    "ssh://git@github.com:22/acme/life.git",
+    "git@github.com:acme/life.git",
+    "git@github.com:acme/life",
+  ]) {
+    expect(parseRepositoryFromRemote(url)).toBe("acme/life");
+  }
+  expect(parseRepositoryFromRemote("/tmp/repo/.git/remote")).toBeUndefined();
+  expect(parseRepositoryFromRemote("file:///tmp/repo")).toBeUndefined();
 });

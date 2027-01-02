@@ -77,7 +77,9 @@ test("send recovery opens only the Automation pane on a Mac, with no global gran
     }
   );
   const outcome = await result.catch((e: unknown) => {
-    if (e instanceof Error && e.message.includes("no Mac step")) return null;
+    if (e instanceof Error && e.message.includes('open "Set up Life…"')) {
+      return null;
+    }
     throw e;
   });
   expect(outcome).toEqual(isMac ? { id, status: "unknown" } : null);

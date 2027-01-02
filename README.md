@@ -137,7 +137,7 @@ Connecting AI lets your provider process connected sources in the background. Ag
 **Full Access**. Switch off **Draft my replies** before choosing AI if you don’t want automatic drafts.
 
 [Read the two-minute privacy guide](PRIVACYANDSECURITY.md) or
-[check each recipient and how to switch it off](docs/SECURITY.md#what-leaves-the-mac).
+[check each recipient and how to switch it off](docs/security/what-leaves.md#what-leaves-the-mac).
 
 To check the code yourself, give your coding agent this prompt in a clone of the repository.
 
@@ -231,7 +231,7 @@ For expected behavior, read [every journey in OpenSpec](openspec/README.md) or [
 - [See your computer from your iPhone](docs/use/computer-screen.md): its screen, your taps and your keyboard.
 - [Unlock your Mac from your iPhone](docs/use/unlock.md): one tap behind Face ID.
 - [Set up voice](docs/use/voice.md): a pendant, your conversations, and "hey Life".
-- [What leaves your computer](docs/SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
+- [What leaves your computer](docs/security/what-leaves.md#what-leaves-the-mac), and how to report a vulnerability.
 - [What comes next](docs/roadmap.md).
 - [All of the docs](docs/README.md), from settings to how the memory is built.
 

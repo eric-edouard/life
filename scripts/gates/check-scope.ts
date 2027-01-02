@@ -60,7 +60,8 @@ export const readRenames = (
 // App-level contributor instructions are not build inputs.
 const APP_GUIDE =
   /^apps\/(?:ios|voice-(?:server|identity))\/(?:AGENTS|CLAUDE)\.md$/u;
-const PRIVACY_DOC = /^(?:docs\/|PRIVACYAND)?SECURITY\.md$/u;
+const PRIVACY_DOC =
+  /^(?:(?:docs\/|PRIVACYAND)?SECURITY\.md|docs\/security\/[^/]+\.md)$/u;
 const INSTRUCTIONS =
   /^(?:AGENTS\.md|CONTRIBUTING\.md|docs\/(?:operations|builders|architecture)\.md)$/u;
 const UTILITY =

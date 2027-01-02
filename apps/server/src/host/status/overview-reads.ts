@@ -15,7 +15,7 @@ import {
 import { holder } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { isOn } from "../../core/outputs";
+import { isAgentServicePaused, isOn } from "../../core/outputs";
 import { AGENT_SERVICE_PARKED } from "../../core/paths";
 import { settings } from "../../core/settings";
 import {
@@ -343,7 +343,7 @@ async function readAgentWork(): Promise<AgentsRead["work"]> {
   );
   if (read.state === "off") {
     return {
-      isPaused: settings().agentService?.off === true,
+      isPaused: isAgentServicePaused(),
       state: "off",
     };
   }
