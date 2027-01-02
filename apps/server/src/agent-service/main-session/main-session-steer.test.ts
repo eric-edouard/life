@@ -1,4 +1,7 @@
 import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { readFileSync, rmSync } from "node:fs";
+
+import { z } from "zod";
 
 import {
   agentInRole,
@@ -6,6 +9,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import { AGENT_SERVICE_MAIN_TOLD } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import * as corrections from "../../memory/corrections/corrections";
 import type { MainSessionLine } from "../../wire/main-session-wire";
@@ -114,9 +118,7 @@ test("a steer says when no question is open any more, and one open again after i
     () => undefined
   );
   await flush();
-  expect(t.fake.steered[0]?.text).toContain(
-    "No question of yours is still open in his thread."
-  );
+  expect(t.fake.steered[0]?.text).toContain('{"noLongerListed":["1"]}');
   t.fake.hear(ref, { kind: "words", text: "Booked." });
   t.fake.exit(ref);
   await Promise.all([first, second]);
@@ -1010,4 +1012,165 @@ test("a delayed Stop from another phone cannot end a newer tap on the same quest
   expect(askEntryOf(t.agentService.db, key)?.answered_at).toBeNull();
   await stopMainSession(t.agentService, key, "2026-12-29T10:02:00.000Z");
   expect(await answer).toMatchObject({ what: STOPPED });
+});
+
+test("clean mid-turn steers emit open-items deltas only without forcing full restate on the next turn; failed/unsure steers restate", async () => {
+  const { db } = t.agentService;
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:00:00.000Z', 'Plan Saturday', 'Train or car?\n\n\`\`\`life:question\n{"answers":["Train","Car"]}\n\`\`\`\n')`
+  );
+  const first = askLife(
+    t.agentService,
+    { words: "Check plans" },
+    () => undefined
+  );
+  await flush();
+  const ref = t.fake.said[0]?.ref ?? "";
+  expect(t.fake.said[0]?.message).toContain("Train or car?");
+  // Clean mid-turn steer while open items are unchanged: omits unchanged open questions completely.
+  const second = askLife(
+    t.agentService,
+    { words: "Also check weather" },
+    () => undefined
+  );
+  await flush();
+  const cleanSteerMsg = t.fake.steered.at(-1)?.text ?? "";
+  expect(cleanSteerMsg).toContain("Also check weather");
+  expect(cleanSteerMsg).not.toContain("Train or car?");
+  expect(cleanSteerMsg).not.toContain("No reminder of his");
+  t.fake.hear(ref, { kind: "words", text: "Done." });
+  t.fake.exit(ref);
+  await first;
+  await second;
+  // Next turn after a clean steer does NOT restate the unchanged open question.
+  const third = askLife(t.agentService, { words: "Thanks" }, () => undefined);
+  await flush();
+  expect(t.fake.said.at(-1)?.message).not.toContain("Train or car?");
+  // Unsure steer (runtime.steer throws) triggers restateOpenItems so the following turn restates open items whole.
+  const origSteer = t.fake.runtime.steer.bind(t.fake.runtime);
+  t.fake.runtime.steer = () => Promise.reject(new Error("transport drop"));
+  const fourth = askLife(
+    t.agentService,
+    { words: "Wait one more" },
+    () => undefined
+  );
+  await flush();
+  t.fake.runtime.steer = origSteer;
+  t.fake.hear(ref, { kind: "words", text: "Got it." });
+  t.fake.exit(ref);
+  await third;
+  await fourth;
+  const fifth = askLife(t.agentService, { words: "Status?" }, () => undefined);
+  await flush();
+  expect(t.fake.said.at(-1)?.message).toContain("Train or car?");
+  t.fake.hear(ref, { kind: "words", text: "All good." });
+  t.fake.exit(ref);
+  await fifth;
+});
+
+test("in-flight steer clears open items on disk pre-await, and overlapping steers fall back to full restate without overwriting with stale deltas", async () => {
+  rmSync(AGENT_SERVICE_MAIN_TOLD, { force: true, recursive: true });
+  const { db } = t.agentService;
+  const readToldJson = () =>
+    z
+      .object({ open: z.unknown().optional() })
+      .parse(JSON.parse(readFileSync(AGENT_SERVICE_MAIN_TOLD, "utf8")));
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:00:00.000Z', 'Plan Saturday', 'Train or car?\n\n\`\`\`life:question\n{"answers":["Train","Car"]}\n\`\`\`\n')`
+  );
+
+  // (a) Pre-await hold: while Steer A is in flight, `open` is cleared on disk so a new turn started before it resolves restates open items whole.
+  const turn1 = askLife(
+    t.agentService,
+    { words: "Check plans" },
+    () => undefined
+  );
+  await flush();
+  const ref = t.fake.said[0]?.ref ?? "";
+  expect(readToldJson().open).toBeDefined();
+
+  const gateA = Promise.withResolvers<void>();
+  t.fake.duringSteer = () => gateA.promise;
+  const steerA = askLife(
+    t.agentService,
+    { words: "Also check weather" },
+    () => undefined
+  );
+  await flush();
+  expect(readToldJson().open).toBeUndefined();
+
+  // Turn 1 settles and Turn 2 starts while Steer A is still in flight: Turn 2 must restate open items whole.
+  t.fake.duringSteer = undefined;
+  t.fake.hear(ref, { kind: "words", text: "Checked." });
+  t.fake.exit(ref);
+  await turn1;
+
+  const turn2 = askLife(
+    t.agentService,
+    { words: "Next step?" },
+    () => undefined
+  );
+  await flush();
+  expect(t.fake.said.at(-1)?.message).toContain("Train or car?");
+  expect(readToldJson().open).toBeDefined();
+
+  // Late Steer A now finishes after settlement; Turn 2 still holds its open items until a steer hits Turn 2.
+  gateA.resolve();
+  await steerA;
+
+  // (b) Overlapping concurrent steers on Turn 2: Steer B holds in flight while Steer C arrives, forcing full restate
+  // and preventing either steer's clean completion (even out-of-order stale B) from restoring `open` on disk.
+  const gateB = Promise.withResolvers<void>();
+  const gateC = Promise.withResolvers<void>();
+  let overlapCalls = 0;
+  t.fake.duringSteer = () => {
+    overlapCalls += 1;
+    return overlapCalls === 1 ? gateB.promise : gateC.promise;
+  };
+  const steerB = askLife(
+    t.agentService,
+    { words: "Check flights" },
+    () => undefined
+  );
+  await flush();
+  expect(readToldJson().open).toBeUndefined();
+
+  // New question arrives while Steer B is still in flight; Steer C must fall back to full restate (both questions).
+  seeding(db).run(
+    `insert into thread_entry (asked_at, words, answer) values ('2026-12-24T08:05:00.000Z', 'Seat choice', 'Window or aisle?\n\n\`\`\`life:question\n{"answers":["Window","Aisle"]}\n\`\`\`\n')`
+  );
+  const steerC = askLife(
+    t.agentService,
+    { words: "And seat choice" },
+    () => undefined
+  );
+  await flush();
+
+  // Both overlapping steers resolve cleanly (C first while B is still in flight, then stale B):
+  // Steer C must have fallen back to full restate (both questions), and disk `open` stays cleared.
+  t.fake.duringSteer = undefined;
+  gateC.resolve();
+  await flush();
+  const steerCText =
+    t.fake.steered.find((s) => s.text.includes("And seat choice"))?.text ?? "";
+  expect(steerCText).toContain("Train or car?");
+  expect(steerCText).toContain("Window or aisle?");
+  expect(readToldJson().open).toBeUndefined();
+  gateB.resolve();
+  await flush();
+  expect(readToldJson().open).toBeUndefined();
+
+  t.fake.hear(ref, { kind: "words", text: "Handled both." });
+  t.fake.exit(ref);
+  await Promise.all([turn2, steerB, steerC]);
+
+  // Turn 3 must restate both open questions whole because Turn 2 had overlapping steers.
+  const turn3 = askLife(t.agentService, { words: "Summary?" }, () => undefined);
+  await flush();
+  const turn3Msg = t.fake.said.at(-1)?.message ?? "";
+  expect(turn3Msg).toContain("Train or car?");
+  expect(turn3Msg).toContain("Window or aisle?");
+  t.fake.hear(ref, { kind: "words", text: "All clear." });
+  t.fake.exit(ref);
+  await turn3;
 });

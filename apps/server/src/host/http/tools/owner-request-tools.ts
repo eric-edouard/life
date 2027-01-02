@@ -69,7 +69,19 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   },
   // His phone's typed card is the connector's alone (`submitRequestAtConnector`); the agent tool server's `submitRequestForOwner` refuses one forced in.
   agentTool: { omit: ["typed"] },
-  omitForRole: { reader: ["withdraw"] },
+  omitForRole: {
+    main: ["answersAsk", "acknowledgeRecentMail", "keep", "merges"],
+    worker: ["said"],
+    reader: [
+      "withdraw",
+      "said",
+      "sendNow",
+      "reviewFiles",
+      "keep",
+      "merges",
+      "pluginActionProposalId",
+    ],
+  },
   allowedAgentRoles: ["main", "reader", "worker"],
   isLoadedAtStart: ["main", "reader", "worker"],
   input: OwnerRequestSubmission.extend({

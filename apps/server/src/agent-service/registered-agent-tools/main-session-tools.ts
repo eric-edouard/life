@@ -278,6 +278,7 @@ export function mainSessionToolsOf(
       access: "write",
       allowedAgentRoles: ["main"],
       input: ReminderChange,
+      isLoadedAtStart: ["main"],
       name: "change_reminder",
       run: async (change, _, turn, caller) => {
         const said = caller.hisWords(change.said, "quote");

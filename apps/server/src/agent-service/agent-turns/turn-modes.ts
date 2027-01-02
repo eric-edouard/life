@@ -33,3 +33,34 @@ export const turnRuleOf = (cause: string): TurnRule =>
 export const CUT_ALWAYS_CAUSES: string[] = Object.entries(RULES)
   .filter(([, rule]) => rule.endsAs !== undefined)
   .map(([cause]) => cause);
+
+const REMINDER =
+  "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment`.";
+
+const SETTLE_REMINDER =
+  "Before you stop, call `settle_reminder`: `tell`, `quiet` or `wait`.";
+
+/** State-aware nudge sent when an agent turn ends without waiting or finishing. */
+export function nudgeTextOf(
+  role: string | null,
+  {
+    hasMatter,
+    hasUnreadQuestion,
+    isReads,
+  }: { hasMatter: boolean; hasUnreadQuestion: boolean; isReads: boolean }
+): string {
+  if (role === "reminders") {
+    return SETTLE_REMINDER;
+  }
+  if (role === "peers") {
+    return "Call `reply_to_peer` once to answer this peer ask (or pass `askOwner: true` to ask the owner).";
+  }
+  const stop = hasMatter
+    ? isReads
+      ? "Before you stop, call `set_assignment_wake_conditions` (what you wait for, until when) or `finish_assignment` — stopping without one closes this assignment."
+      : "Before you stop, call `end_matter_steps` (if the goal is met with proof), `set_assignment_wake_conditions` (what you wait for, until when), or `finish_assignment` — stopping without one closes this assignment."
+    : REMINDER;
+  return hasUnreadQuestion
+    ? `The owner asked a question about your work: call \`read_assignment_question\` and \`answer_assignment_question\` first. ${stop}`
+    : stop;
+}

@@ -507,15 +507,12 @@ export async function runMainAsk(
         handle.phase = "running";
         handle.moved ??= Promise.withResolvers<void>();
         handle.cancelRun = cancelRun;
-        handle.steer = steerOf(
-          db,
-          runtime,
-          run.ref,
-          state,
-          turn,
-          accessMode,
-          () => digest.restateOpenItems(run.ref)
-        );
+        handle.steer = steerOf(db, runtime, run.ref, state, turn, accessMode, {
+          beginSteer: () => digest.beginSteer(run.ref),
+          openItems: digest.openItems,
+          recordOpenItems: (holds) => digest.recordOpenItems(run.ref, holds),
+          restateOpenItems: () => digest.restateOpenItems(run.ref),
+        });
         handle.launched?.resolve();
         if (isAborted()) {
           await cancelRun();

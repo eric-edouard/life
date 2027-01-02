@@ -199,6 +199,7 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
   allowedAgentRoles: ["main", "worker"],
   input: RegisteredAgentChange,
   isHisOnly: true,
+  isLoadedAtStart: ["main"],
   name: "change_registered_agent",
   run: async ({ said, ...change }, caller) => {
     if (caller.agent !== undefined && change.agent === caller.agent) {
@@ -258,6 +259,7 @@ export const AGENT_TOOLS = [
   connectorTool({
     access: "read",
     input: z.object({}),
+    isLoadedAtStart: ["main"],
     name: "read_registered_agents",
     paged: "agents",
     run: async () => withAgentSpending(await readRegisteredAgents()),
