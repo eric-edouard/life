@@ -7,6 +7,7 @@ import { dayStart, wall } from "../../memory/time/zone-store";
 import type { Newest } from "../../sources/shared/contract";
 import type { Requirement } from "../../wire/integration";
 import type { Tone } from "../health/card";
+import type { BrokenRetry } from "./integration-types";
 
 /** Received within this, a source reads as live. */
 const LIVE_MS = HOUR;
@@ -69,6 +70,8 @@ export const isWorkingOrConnecting = (state: IntegrationState) =>
 
 /** An integration's state, decided once (`integrationHealthOf`): `why` in plain words for waiting_on_user and broken; `tone` and `word` are the status card's reading of it. */
 export interface IntegrationHealth {
+  /** When `state === "broken"`, overrides the default archive/bridge retry (`"voice"` or `"none"`). */
+  brokenRetry?: BrokenRetry;
   /** The setup that would resolve this particular cause. Missing means no known setup action. */
   remedy?:
     | "ai"
@@ -99,6 +102,7 @@ export type IntegrationFacts = {
       retired?: boolean;
       read: { ok: true; at: string | null } | { ok: false; error: string };
       isWhatsappLinked?: boolean;
+      missingRetry?: BrokenRetry;
       storeAbsent?: boolean;
       storeFailing?: string;
       bridgeDown?: string;
@@ -281,7 +285,15 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     }
     return f.kind === "source" && f.imported === true
       ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
-      : { state: "broken", tone: "bad", why, word: "can't read" };
+      : {
+          ...(f.kind === "source" && f.missingRetry !== undefined
+            ? { brokenRetry: f.missingRetry }
+            : {}),
+          state: "broken",
+          tone: "bad",
+          why,
+          word: "can't read",
+        };
   }
   return kindHealthOf(f);
 }

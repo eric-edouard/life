@@ -1,23 +1,31 @@
 import { expect, spyOn, test } from "bun:test";
 import {
   chmodSync,
+  existsSync,
+  mkdirSync,
   mkdtempSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
+import * as platform from "../core/platform";
+import { SECRETS } from "../core/secret";
+import { setSettings, settings } from "../core/settings";
 import { voiceServer } from "../test-data/store-fixtures";
 import {
   call,
   readOwnerOnly,
   readVoiceServerConfig,
   VOICE_SERVER_NOT_READY,
+  VOICE_SERVER_SECRETS_UNREADABLE,
+  VOICE_SERVER_URL_BLANK,
   VOICE_SERVER_WRITES,
   VoiceServerConfigError,
   voiceServerMissing,
+  voiceServerMissingRetry,
   writeVoiceServer,
 } from "./voice-server-call";
 
@@ -88,6 +96,7 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
   delete process.env.VOICE_TOKEN;
   try {
     expect(voiceServerMissing()).toBe(VOICE_SERVER_NOT_READY);
+    expect(voiceServerMissingRetry()).toBe("voice");
     expect(voiceServerMissing()).not.toContain("lifeToken");
     expect(voiceServerMissing()).not.toContain("VOICE_TOKEN");
     let caught: unknown;
@@ -116,5 +125,87 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
   } finally {
     failed.mockRestore();
     server.close();
+  }
+});
+
+test("blank voice.url and unreadable secrets file stay distinct from auto-mintable missing token and never leak internals", () => {
+  const prevVoice = settings().voice;
+  const prevToken = process.env.VOICE_TOKEN;
+  const prevSecrets = existsSync(SECRETS.voiceSecrets)
+    ? readFileSync(SECRETS.voiceSecrets)
+    : undefined;
+  try {
+    setSettings({ voice: { ...prevVoice, url: "   " } });
+    expect(voiceServerMissing()).toBe(VOICE_SERVER_URL_BLANK);
+    expect(voiceServerMissing()).not.toBe(VOICE_SERVER_NOT_READY);
+    expect(voiceServerMissing()).not.toContain("voice.url");
+    expect(voiceServerMissingRetry()).toBe("none");
+    let urlErr: unknown;
+    try {
+      readVoiceServerConfig();
+    } catch (error) {
+      urlErr = error;
+    }
+    expect(urlErr).toBeInstanceOf(VoiceServerConfigError);
+    expect((urlErr as VoiceServerConfigError).missing).toBe("url");
+    expect((urlErr as Error).message).toBe(VOICE_SERVER_URL_BLANK);
+    expect(((urlErr as Error).cause as Error).message).toContain("voice.url");
+
+    setSettings({ voice: prevVoice ?? null });
+    delete process.env.VOICE_TOKEN;
+    mkdirSync(dirname(SECRETS.voiceSecrets), { recursive: true });
+    writeFileSync(SECRETS.voiceSecrets, "{invalid-json", { mode: 0o600 });
+    const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+    try {
+      let parseErr: unknown;
+      try {
+        readVoiceServerConfig();
+      } catch (error) {
+        parseErr = error;
+      }
+      expect(parseErr).not.toBeInstanceOf(VoiceServerConfigError);
+      expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+      expect(voiceServerMissingRetry()).toBe("none");
+      expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
+      expect(voiceServerMissing()).not.toContain("JSON");
+
+      if (!platform.WINDOWS) {
+        writeFileSync(
+          SECRETS.voiceSecrets,
+          JSON.stringify({ lifeToken: "life" }),
+          { mode: 0o600 }
+        );
+        chmodSync(SECRETS.voiceSecrets, 0o640);
+        let permsErr: unknown;
+        try {
+          readVoiceServerConfig();
+        } catch (error) {
+          permsErr = error;
+        }
+        expect(permsErr).not.toBeInstanceOf(VoiceServerConfigError);
+        expect((permsErr as Error).message).toContain("readable by others");
+        expect(voiceServerMissing()).toBe(VOICE_SERVER_SECRETS_UNREADABLE);
+        expect(voiceServerMissingRetry()).toBe("none");
+        expect(voiceServerMissing()).not.toContain(SECRETS.voiceSecrets);
+        expect(voiceServerMissing()).not.toContain("chmod");
+      }
+    } finally {
+      own.mockRestore();
+    }
+  } finally {
+    setSettings({ voice: prevVoice ?? null });
+    if (prevToken === undefined) {
+      delete process.env.VOICE_TOKEN;
+    } else {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+    if (prevSecrets === undefined) {
+      rmSync(SECRETS.voiceSecrets, { force: true });
+    } else {
+      writeFileSync(SECRETS.voiceSecrets, prevSecrets, { mode: 0o600 });
+      if (!platform.WINDOWS) {
+        chmodSync(SECRETS.voiceSecrets, 0o600);
+      }
+    }
   }
 });

@@ -249,6 +249,7 @@ export function portraitTermsOf(
 
 type IntegrationInput = Omit<
   Integration,
+  | "brokenRetry"
   | "canReconnectFromPhone"
   | "fixAt"
   | "openStep"
@@ -323,6 +324,7 @@ export function integrationOf(
       ? { backfill: o.backfill }
       : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
+    ...(h.brokenRetry !== undefined ? { brokenRetry: h.brokenRetry } : {}),
     ...(o.canAddFromPhone ? { canAddFromPhone: true } : {}),
     ...(o.canRemove ? { canRemove: true } : {}),
     ...(o.facts.kind === "source" && o.facts.canReconnectFromPhone

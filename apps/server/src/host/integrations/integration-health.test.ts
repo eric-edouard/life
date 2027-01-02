@@ -2,7 +2,10 @@ import { expect, spyOn, test } from "bun:test";
 
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { isModelProviderReachable } from "../../models/llm";
-import { VOICE_SERVER_NOT_READY } from "../../voice-server/voice-server-call";
+import {
+  VOICE_SERVER_NOT_READY,
+  VOICE_SERVER_URL_BLANK,
+} from "../../voice-server/voice-server-call";
 import {
   integrationHealthOf,
   toneOf,
@@ -365,6 +368,7 @@ test("an enabled source whose voice server is not ready is broken, not waiting o
     integrationHealthOf({
       kind: "source",
       missing: VOICE_SERVER_NOT_READY,
+      missingRetry: "voice",
       now,
       on: true,
       read: { at: null, ok: true },
@@ -372,6 +376,7 @@ test("an enabled source whose voice server is not ready is broken, not waiting o
       silentAfter: 48 * HOUR,
     })
   ).toEqual({
+    brokenRetry: "voice",
     state: "broken",
     tone: "bad",
     why: VOICE_SERVER_NOT_READY,
@@ -380,7 +385,26 @@ test("an enabled source whose voice server is not ready is broken, not waiting o
   expect(
     integrationHealthOf({
       kind: "source",
+      missing: VOICE_SERVER_URL_BLANK,
+      missingRetry: "none",
+      now,
+      on: true,
+      read: { at: null, ok: true },
+      requirements: [],
+      silentAfter: 48 * HOUR,
+    })
+  ).toEqual({
+    brokenRetry: "none",
+    state: "broken",
+    tone: "bad",
+    why: VOICE_SERVER_URL_BLANK,
+    word: "can't read",
+  });
+  expect(
+    integrationHealthOf({
+      kind: "source",
       missing: VOICE_SERVER_NOT_READY,
+      missingRetry: "voice",
       now,
       on: false,
       read: { at: null, ok: true },

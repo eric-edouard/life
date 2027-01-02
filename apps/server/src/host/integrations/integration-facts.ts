@@ -30,6 +30,7 @@ import {
   quietestAt,
   wokeAt,
 } from "./integration-health";
+import type { BrokenRetry } from "./integration-types";
 import { pendantChoiceOf } from "./integration-types";
 
 /** Whether anything of Life's reads Google: the Gmail source, his appointments calendar, a Google past calendar or a Google to-do list. */
@@ -86,6 +87,12 @@ export async function readNetworkIntegrationReads(
         bridgeFiles,
         fullDiskAccess,
         missing: new Map(SOURCES.map((d) => [d.name, missingOf(d)])),
+        missingRetry: new Map(
+          SOURCES.flatMap((d) => {
+            const retry = d.missingRetry?.();
+            return retry === undefined ? [] : ([[d.name, retry]] as const);
+          })
+        ),
         on,
         storeAbsent: new Map(
           SOURCES.map((d) => [
@@ -156,9 +163,10 @@ export async function readIntegrationReads(
 
 export type IntegrationReads = Omit<
   Awaited<ReturnType<typeof readIntegrationReads>>,
-  "bridgeFiles"
+  "bridgeFiles" | "missingRetry"
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
+  missingRetry?: Map<string, BrokenRetry>;
 };
 
 /**
@@ -167,9 +175,10 @@ export type IntegrationReads = Omit<
  */
 export type FactReads = Omit<
   Awaited<ReturnType<typeof readNetworkIntegrationReads>>,
-  "bridgeFiles" | "storeAbsent"
+  "bridgeFiles" | "missingRetry" | "storeAbsent"
 > & {
   bridgeFiles?: ReadonlySet<Network["name"]>;
+  missingRetry?: Map<string, BrokenRetry>;
   storeAbsent?: Map<string, boolean>;
 } & Partial<
     Pick<IntegrationReads, "google" | "googleUnread" | "life" | "turn">
@@ -307,8 +316,10 @@ const sourceFactsOf = (
   const failing = r.failingStores.get(d.name);
   const hasOwnArchive = d.bridge?.hasOwnArchive === true;
   const archiveError = archiveWhyOf(d.label);
+  const missingRetry = r.missingRetry?.get(d.name);
   return {
     ...base,
+    ...(missingRetry !== undefined ? { missingRetry } : {}),
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys
         ? bridge.text

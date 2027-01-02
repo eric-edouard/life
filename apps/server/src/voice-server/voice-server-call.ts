@@ -39,27 +39,41 @@ export const secretOf = (secrets: Record<string, unknown>, key: string) => {
 };
 
 /** The voice server (REST API): its address from settings, else voice's; its token Life's own scoped token (his own Life only), else `VOICE_TOKEN`. */
-const voiceServerUrl = () => settings().voice?.url ?? VOICE_URL;
+const voiceServerUrl = () => {
+  const configured = settings().voice?.url;
+  return configured === undefined ? VOICE_URL : configured.trim();
+};
 const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
   envSecret("VOICE_TOKEN");
 
-/** Plain user-facing error when Life's voice-server config is missing (reopening Life on the computer mints `lifeToken`). */
+/** Plain user-facing error when Life's voice-server token is missing (reopening Life or refreshing voice mints `lifeToken`). */
 export const VOICE_SERVER_NOT_READY =
   "Voice server isn't ready. Reopen Life on your computer.";
+
+/** Plain user-facing error when `voice.url` is intentionally blank (restarting voice cannot restore it). */
+export const VOICE_SERVER_URL_BLANK =
+  "Voice server address is empty. Set or clear it in Settings.";
+
+/** Plain user-facing error when the voice-server secrets file cannot be read or parsed (restarting voice cannot repair it). */
+export const VOICE_SERVER_SECRETS_UNREADABLE =
+  "Life can't read the voice server's protected file on this computer.";
 
 /** Missing voice-server configuration: plain user-facing message, with operator detail in `cause`. */
 export class VoiceServerConfigError extends Error {
   readonly missing: "token" | "url";
 
   constructor(missing: "token" | "url") {
-    super(VOICE_SERVER_NOT_READY, {
-      cause: new Error(
-        missing === "url"
-          ? "voice server URL is blank (settings: voice.url)"
-          : "voice server token is missing (voice's lifeToken or env VOICE_TOKEN)"
-      ),
-    });
+    super(
+      missing === "url" ? VOICE_SERVER_URL_BLANK : VOICE_SERVER_NOT_READY,
+      {
+        cause: new Error(
+          missing === "url"
+            ? "voice server URL is blank (settings: voice.url)"
+            : "voice server token is missing (voice's lifeToken or env VOICE_TOKEN)"
+        ),
+      }
+    );
     this.name = "VoiceServerConfigError";
     this.missing = missing;
   }
@@ -78,14 +92,40 @@ export function readVoiceServerConfig() {
   return { token, url };
 }
 
-/** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
-export function voiceServerMissing() {
+/** What keeps the voice server from being read, typed so callers know whether refreshing voice can fix it. */
+type VoiceServerMissing =
+  | { kind: "secrets"; why: string }
+  | { kind: "token"; why: string }
+  | { kind: "url"; why: string };
+
+/** Why the voice server can't be read right now, with its typed kind; undefined when configured and readable. */
+function readVoiceServerMissing(): VoiceServerMissing | undefined {
   try {
     readVoiceServerConfig();
     return undefined;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    if (error instanceof VoiceServerConfigError) {
+      return { kind: error.missing, why: error.message };
+    }
+    return {
+      kind: "secrets",
+      why: VOICE_SERVER_SECRETS_UNREADABLE,
+    };
   }
+}
+
+/** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
+export function voiceServerMissing() {
+  return readVoiceServerMissing()?.why;
+}
+
+/** Whether refreshing/starting the voice server can fix the current missing voice-server config (`"voice"` for missing auto-minted token, `"none"` for blank URL or unreadable protected file). */
+export function voiceServerMissingRetry(): "none" | "voice" | undefined {
+  const problem = readVoiceServerMissing();
+  if (problem === undefined) {
+    return undefined;
+  }
+  return problem.kind === "token" ? "voice" : "none";
 }
 
 /** Every read Life makes, with the least token scope that opens it in voice's published contract. */
