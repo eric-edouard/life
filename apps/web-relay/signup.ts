@@ -170,7 +170,10 @@ export function signupDesk(deps: SignupDeps) {
   let writes: Promise<unknown> = Promise.resolve();
   const oneAtATime = (run: () => Promise<RelayAnswer>) => {
     const next = writes.then(run, run);
-    writes = next.catch(() => undefined);
+    writes = next.then(
+      () => undefined,
+      () => undefined
+    );
     return next;
   };
 
@@ -241,7 +244,7 @@ export function signupDesk(deps: SignupDeps) {
       }
       return null;
     } catch (error) {
-      return `attestation refused: ${(error as Error).message}`;
+      return `attestation refused: ${error instanceof Error ? error.message : String(error)}`;
     }
   };
 
@@ -522,8 +525,12 @@ export function signupDesk(deps: SignupDeps) {
             oneAtATime(() => Promise.resolve(transferCancel(macId)))
           );
         }
-        default: {
+        case "own-domain": {
           return await bounded(macId, () => ownDomain(request.domain, macId));
+        }
+        default: {
+          const unexpected: never = request;
+          throw new Error(`Unexpected request: ${JSON.stringify(unexpected)}`);
         }
       }
     },

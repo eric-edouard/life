@@ -170,7 +170,7 @@ const newNameAlertOf = (
     say(
       "new-name alerts off: set RELAY_ALERT_RESEND_KEY, RELAY_ALERT_EMAIL_FROM, RELAY_ALERT_EMAIL_TO, RELAY_ADMIN_SECRET and RELAY_PUBLIC_ORIGIN"
     );
-    return async (): Promise<void> => undefined;
+    return (): Promise<void> => Promise.resolve();
   }
   return async (added: NewName): Promise<void> => {
     const link = `${origin}${KILL_PATH}?token=${tokenOf(secret, "kill", added.name, added.at)}`;

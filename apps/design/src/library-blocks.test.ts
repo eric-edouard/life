@@ -1,14 +1,34 @@
 import { expect, test } from "bun:test";
 import { join } from "node:path";
 
-const {
-  AskCard,
-  CardNotification,
-  DraftView,
-  ItemRow,
-  ItemsBlock,
-  SettingsAnswerBlock,
-} = await import(join(import.meta.dir, "../../../docs/design/system/index.js"));
+type Renderer = (input: unknown) => string;
+
+const isRenderer = (value: unknown): value is Renderer =>
+  typeof value === "function";
+
+const systemLibrary: unknown = await import(
+  join(import.meta.dir, "../../../docs/design/system/index.js")
+);
+const rendererOf = (name: string): Renderer => {
+  if (
+    typeof systemLibrary !== "object" ||
+    systemLibrary === null ||
+    !(name in systemLibrary)
+  ) {
+    throw new Error(`Missing design system export: ${name}`);
+  }
+  const value: unknown = Reflect.get(systemLibrary, name);
+  if (!isRenderer(value)) {
+    throw new Error(`Design system export ${name} is not a function`);
+  }
+  return value;
+};
+const AskCard = rendererOf("AskCard");
+const CardNotification = rendererOf("CardNotification");
+const DraftView = rendererOf("DraftView");
+const ItemRow = rendererOf("ItemRow");
+const ItemsBlock = rendererOf("ItemsBlock");
+const SettingsAnswerBlock = rendererOf("SettingsAnswerBlock");
 
 test("the settings preview draws only recognized keys and explicitly composed rows", () => {
   const html = SettingsAnswerBlock({
@@ -58,9 +78,7 @@ test("closed and busy items cannot preview an available answer", () => {
   ]) {
     const html = ItemRow({ card, isOpen: true, state });
     expect(html).not.toContain("Use blue");
-    if (state !== "under_way") {
-      expect(html).not.toContain("aria-expanded");
-    }
+    expect(state === "under_way" || !html.includes("aria-expanded")).toBe(true);
   }
   expect(ItemRow({ card, state: "needs_you" })).not.toContain("Use blue");
 });

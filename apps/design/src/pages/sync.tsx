@@ -8,7 +8,7 @@ import { Header, kindHrefOf, StatusChip, statusOf } from "./parts";
 export function Sync({ status }: { status?: string }) {
   const rows = pages
     .map((p) => ({ p, status: statusOf(p) }))
-    .filter((r) => !status || r.status === status)
+    .filter((r) => status === undefined || status === "" || r.status === status)
     .toSorted(
       (a, b) =>
         SYNC_STATUSES.indexOf(a.status) - SYNC_STATUSES.indexOf(b.status)

@@ -1,8 +1,56 @@
 // The voice server's tables, by group: drizzle-kit reads them through this index (drizzle.config.ts).
 export { appleHealth } from "./apple-health";
 export { buttonPresses } from "./button-presses";
-export * from "./conversations-and-runs";
-export * from "./device-reports";
+export {
+  chapters,
+  conversationJobs,
+  conversationKinds,
+  conversations,
+  type ConversationState,
+  conversationStates,
+  type Coverage,
+  editSources,
+  holdsTurn,
+  holdsTurnOfJob,
+  intelligenceCalls,
+  type IntelligenceProvider,
+  intelligenceProviders,
+  intelligenceRuns,
+  intelligenceStates,
+  isSettled,
+  live,
+  ownerEditKinds,
+  ownerEdits,
+  type RawCall,
+  searchClusters,
+  searchIndex,
+  searchPassagePeople,
+  searchPassages,
+  settled,
+  touchesJob,
+  type TurnRef,
+  waitingReasons,
+} from "./conversations-and-runs";
+export {
+  alertPushToken,
+  changeLog,
+  diagnosticKinds,
+  diagnostics,
+  type Dictation,
+  events,
+  eventSources,
+  heartbeatReasons,
+  heartbeats,
+  heyLifeActivityToken,
+  heyLifeAsk,
+  heyLifeWake,
+  liveActivityStartToken,
+  locationHistory,
+  locationSources,
+  macWatch,
+  quietRanges,
+  subscriptionUsage,
+} from "./device-reports";
 export {
   heyLifeCheckChoices,
   heyLifeTranscriberChoices,
@@ -12,7 +60,61 @@ export {
   transcriberChoices,
   transcribers,
 } from "./processing-switches";
-export * from "./recording-privacy";
-export * from "./sources-and-pages";
-export * from "./speakers-and-people";
-export * from "./transcription-jobs";
+export {
+  heldPages,
+  keptAudioChoices,
+  keptVoicesChoices,
+  recordingChoices,
+  voiceClips,
+} from "./recording-privacy";
+export {
+  backupFiles,
+  hasRawPages,
+  isOwnRecorder,
+  isOwnRecorderSql,
+  isPendant,
+  ownRecorderOfSql,
+  pagePieces,
+  PROCESSED_CODECS,
+  rawPages,
+  sources,
+  type TimelineFacts,
+  timelineSpans,
+} from "./sources-and-pages";
+export {
+  assignmentSources,
+  type Candidates,
+  ownerVoice,
+  people,
+  samePersonDismissed,
+  speakerAssignments,
+  speakerStatuses,
+  type Suggestion,
+  suggestionKinds,
+  voiceProfiles,
+  voiceSamples,
+} from "./speakers-and-people";
+export {
+  holdsPages,
+  type JobMap,
+  type JobState,
+  jobStates,
+  pageBounds,
+  type PageRanges,
+  pageRanges,
+  type ParsedTranscript,
+  quickTranscriptions,
+  speechFragments,
+  transcriptionJobs,
+  type TranscriptionSettings,
+  transcripts,
+  type Turn,
+  turns,
+  type TurnWord,
+  unfinishedJobStates,
+  UNTIL_CREDITS,
+  vocabulary,
+  waitsForCredits,
+  type Word,
+  joinTouching,
+} from "./transcription-jobs";

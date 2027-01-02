@@ -20,10 +20,30 @@ const journalProblems = (
     .filter((e, i) => i > 0 && e.when <= (entries[i - 1]?.when ?? 0))
     .map((e) => e.tag),
 });
+const isJournalEntry = (
+  value: unknown
+): value is { tag: string; when: number } =>
+  typeof value === "object" &&
+  value !== null &&
+  "tag" in value &&
+  typeof value.tag === "string" &&
+  "when" in value &&
+  typeof value.when === "number";
+
 test("the real journal validator rejects missing files and unordered timestamps", async () => {
-  const { entries } = await Bun.file(
+  const raw: unknown = await Bun.file(
     join(MIGRATIONS, "meta/_journal.json")
   ).json();
+  if (
+    typeof raw !== "object" ||
+    raw === null ||
+    !("entries" in raw) ||
+    !Array.isArray(raw.entries) ||
+    !raw.entries.every(isJournalEntry)
+  ) {
+    throw new Error("Invalid drizzle journal");
+  }
+  const { entries } = raw;
   const files = [...new Bun.Glob("*.sql").scanSync(MIGRATIONS)];
   expect(journalProblems(entries, files)).toEqual({
     absent: [],

@@ -1,9 +1,18 @@
 import { describe, expect, test as it, test } from "bun:test";
 import { once } from "node:events";
-import type { AddressInfo, Socket } from "node:net";
+import type { Socket } from "node:net";
 import { connect as tcp } from "node:net";
 
+import { z } from "zod";
+
 import { ADMIN_PORT } from "./admin";
+import type {
+  RelayBiStream,
+  SignupConnection,
+  SignupEndpoint,
+  SignupIncoming,
+  SignupStream,
+} from "./relay";
 import {
   ACME_ALPN,
   acmeHandler,
@@ -23,9 +32,14 @@ const other = "b".repeat(64);
 
 /** A socket's close, its error included (`once` would reject on the error). */
 const closed = (socket: { once: (e: "close", f: () => void) => unknown }) =>
-  new Promise<void>((resolve) => socket.once("close", resolve));
+  new Promise<void>((resolve) => {
+    socket.once("close", resolve);
+  });
 
-const never = <T>() => new Promise<T>(() => undefined);
+const never = <T>() =>
+  new Promise<T>(() => {
+    // Never settles.
+  });
 
 /** A Mac's stream as the relay sees it: what the relay sends is kept; the Mac answers `reply` once it has read `enoughBytes`. */
 function fakeStream(reply: string, enoughBytes = 1) {
@@ -36,47 +50,48 @@ function fakeStream(reply: string, enoughBytes = 1) {
   const enough = new Promise<void>((resolve) => {
     ready = resolve;
   });
+  const stream: RelayBiStream = {
+    recv: {
+      read: async () => {
+        await enough;
+        if (answered) {
+          return [];
+        }
+        answered = true;
+        return [...Buffer.from(reply)];
+      },
+      readToEnd: (limit: number) => {
+        limits.push(limit);
+        return Promise.resolve([...Buffer.from(reply)]);
+      },
+      stop: () => Promise.resolve(),
+    },
+    send: {
+      finish: () => Promise.resolve(),
+      reset: () => Promise.resolve(),
+      writeAll: (bytes: number[]) => {
+        sent.push(Buffer.from(bytes));
+        if (Buffer.concat(sent).length >= enoughBytes) {
+          ready();
+        }
+        return Promise.resolve();
+      },
+    },
+  };
   return {
     limits,
     sent,
-    stream: {
-      recv: {
-        read: async () => {
-          await enough;
-          if (answered) {
-            return [];
-          }
-          answered = true;
-          return [...Buffer.from(reply)];
-        },
-        readToEnd: (limit: number) => {
-          limits.push(limit);
-          return Promise.resolve([...Buffer.from(reply)]);
-        },
-        stop: async () => undefined,
-      },
-      send: {
-        finish: async () => undefined,
-        reset: async () => undefined,
-        writeAll: (bytes: number[]) => {
-          sent.push(Buffer.from(bytes));
-          if (Buffer.concat(sent).length >= enoughBytes) {
-            ready();
-          }
-          return Promise.resolve();
-        },
-      },
-    },
+    stream,
   };
 }
 
 /** A Mac's stream that never answers. */
-const silentStream = () => ({
-  recv: { read: never, readToEnd: never, stop: async () => undefined },
+const silentStream = (): RelayBiStream => ({
+  recv: { read: never, readToEnd: never, stop: () => Promise.resolve() },
   send: {
-    finish: async () => undefined,
-    reset: async () => undefined,
-    writeAll: async () => undefined,
+    finish: () => Promise.resolve(),
+    reset: () => Promise.resolve(),
+    writeAll: () => Promise.resolve(),
   },
 });
 
@@ -101,7 +116,11 @@ const proxyLine = (source = "203.0.113.7") =>
 async function listening(server: ReturnType<typeof serveTls>) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
-  const { port } = server.address() as AddressInfo;
+  const address = server.address();
+  if (address === null || typeof address === "string") {
+    throw new Error("Expected TCP server address");
+  }
+  const { port } = address;
   return (first?: Buffer) => {
     const socket = tcp({ host: "127.0.0.1", port });
     socket.on("error", () => undefined);
@@ -129,16 +148,19 @@ const piped = () => {
   return {
     dialed,
     dialer: {
-      stream: (macId: string) => {
+      stream: (macId: string): Promise<RelayBiStream> => {
         dialed.push(macId);
-        return Promise.resolve(silentStream() as never);
+        return Promise.resolve(silentStream());
       },
     },
   };
 };
 
 /** One turn of the event loop: pending I/O and callbacks run, no time passes on purpose. */
-const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+const turn = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 
 /** Waits until `check` holds, a loop turn at a time. */
 async function until(check: () => boolean) {
@@ -154,17 +176,19 @@ it("relay-tls-routes-by-name: a known name's TLS bytes go to its Mac unopened, C
   const dialed: string[] = [];
   const server = serveTls(storeWith("sam"), {
     stream: (macId, alpn) => {
-      dialed.push(`${macId} ${Buffer.from(alpn)}`);
-      return Promise.resolve(fake.stream as never);
+      dialed.push(`${macId} ${Buffer.from(alpn).toString("utf8")}`);
+      return Promise.resolve(fake.stream);
     },
   });
   const visit = await listening(server);
   const visitor = visit(Buffer.concat([proxyLine(), hello]));
   visitor.write("after");
-  const [back] = await once(visitor, "data");
+  const back = await new Promise<Buffer>((resolve) => {
+    visitor.once("data", resolve);
+  });
   visitor.destroy();
   server.close();
-  expect(dialed).toEqual([`${mac} ${Buffer.from(WEB_ALPN)}`]);
+  expect(dialed).toEqual([`${mac} ${Buffer.from(WEB_ALPN).toString("utf8")}`]);
   expect(Buffer.concat(fake.sent)).toEqual(
     Buffer.concat([hello, Buffer.from("after")])
   );
@@ -207,6 +231,7 @@ test("relay-hello-length-before-concat: a header claiming more than one record i
   await closed(visit(Buffer.concat([proxyLine(), Buffer.alloc(20_000, 22)])));
   server.close();
   await until(() => slots.size === 0);
+  expect(slots.size).toBe(0);
 });
 
 test("relay-hello-wait: a visitor who sends no hello in time is closed, its slot freed", async () => {
@@ -222,13 +247,16 @@ test("relay-hello-wait: a visitor who sends no hello in time is closed, its slot
   await closed(visit());
   server.close();
   await until(() => slots.size === 0);
+  expect(slots.size).toBe(0);
 });
 
 test("relay-tls-idle: a routed connection with nothing moving is closed", async () => {
   const server = serveTls(storeWith("sam"), piped().dialer, { idleMs: 30 });
   const visit = await listening(server);
-  await closed(await routed(visit, "sam"));
+  const socket = await routed(visit, "sam");
+  await closed(socket);
   server.close();
+  expect(socket.destroyed).toBe(true);
 });
 
 test("relay-tls-hello-per-source: one source past its count of unrouted connections is closed; another is not", async () => {
@@ -247,6 +275,7 @@ test("relay-tls-hello-per-source: one source past its count of unrouted connecti
   await closed(visit(proxyLine("2001:DB8:0:1:ffff::9")));
   const elsewhere = await routed(visit, "sam", "198.51.100.20");
   await until(() => dialed.length === 1);
+  expect(dialed.length).toBe(1);
   for (const s of [waiting, v6, elsewhere]) {
     s.destroy();
   }
@@ -293,6 +322,7 @@ test("relay-tls-total-evicts-idlest: at the total, the connection idle longest i
   const third = await routed(visit, "sam", "203.0.113.3");
   await closed(first);
   await until(() => dialed.length === 3);
+  expect(dialed.length).toBe(3);
   second.destroy();
   third.destroy();
   server.close();
@@ -308,7 +338,7 @@ test("relay-acme-token-shape: an HTTP-01 challenge for a known name is asked of 
   const handle = acmeHandler(storeWith("sam"), {
     stream: (_macId, alpn) => {
       asked.push(Buffer.from(alpn).toString());
-      return Promise.resolve(fake.stream as never);
+      return Promise.resolve(fake.stream);
     },
   });
   const answer = await handle(challenge("sam.hostedbyme.app"));
@@ -341,7 +371,7 @@ test("relay-acme-unknown-host: an unknown host is 404, nothing dialed", async ()
 test("relay-acme-answer-1024: the Mac's answer is read up to 1024 bytes", async () => {
   const fake = fakeStream("token.thumbprint");
   await acmeHandler(storeWith("sam"), {
-    stream: () => Promise.resolve(fake.stream as never),
+    stream: () => Promise.resolve(fake.stream),
   })(challenge("sam.hostedbyme.app"));
   expect(fake.limits).toEqual([1024]);
 });
@@ -358,7 +388,7 @@ test("relay-acme-timeout: a Mac that doesn't answer in time is 504 and its slot 
   const asks = slotsOf(1, 1);
   const answer = await acmeHandler(
     storeWith("sam"),
-    { stream: () => Promise.resolve(silentStream() as never) },
+    { stream: () => Promise.resolve(silentStream()) },
     { acmeWaitMs: 20 },
     asks
   )(challenge("sam.hostedbyme.app"));
@@ -373,15 +403,13 @@ test("relay-acme-per-host: a name past its asks in flight is 503, and another na
     {
       stream: (macId) =>
         Promise.resolve(
-          (macId === mac
-            ? silentStream()
-            : fakeStream("kim.thumbprint").stream) as never
+          macId === mac ? silentStream() : fakeStream("kim.thumbprint").stream
         ),
     },
     { acmeWaitMs: 60_000 },
     slotsOf(1, 10)
   );
-  handle(challenge("sam.hostedbyme.app"));
+  void handle(challenge("sam.hostedbyme.app"));
   expect((await handle(challenge("sam.hostedbyme.app"))).status).toBe(503);
   expect(await (await handle(challenge("kim.hostedbyme.app"))).text()).toBe(
     "kim.thumbprint"
@@ -394,16 +422,14 @@ test("relay-acme-flood-cannot-shut-out: with every ask held by one name, another
     {
       stream: (macId) =>
         Promise.resolve(
-          (macId === mac
-            ? silentStream()
-            : fakeStream("kim.thumbprint").stream) as never
+          macId === mac ? silentStream() : fakeStream("kim.thumbprint").stream
         ),
     },
     { acmeWaitMs: 60_000 },
     slotsOf(2, 2)
   );
   const flood = handle(challenge("sam.hostedbyme.app"));
-  handle(challenge("sam.hostedbyme.app"));
+  void handle(challenge("sam.hostedbyme.app"));
   expect(await (await handle(challenge("kim.hostedbyme.app"))).text()).toBe(
     "kim.thumbprint"
   );
@@ -420,7 +446,7 @@ test("relay-acme-in-flight-cap: past the asks in flight in all, one is cut short
     asks
   );
   const first = handle(challenge("sam.hostedbyme.app"));
-  handle(challenge("kim.hostedbyme.app"));
+  void handle(challenge("kim.hostedbyme.app"));
   expect((await first).status).toBe(504);
   expect(asks.size).toBe(1);
   await until(() => dialed.length === 2);
@@ -429,21 +455,23 @@ test("relay-acme-in-flight-cap: past the asks in flight in all, one is cut short
 
 /** A Mac's sign-up connection as the relay sees it: streams the test hands it, and how it was closed. */
 function fakeConnection(macId: string) {
-  const streams: unknown[] = [];
-  const waiting: ((s: unknown) => void)[] = [];
+  const streams: SignupStream[] = [];
+  const waiting: ((s: SignupStream) => void)[] = [];
   let shut: (code: bigint) => void = () => undefined;
   const isClosed = new Promise<bigint>((resolve) => {
     shut = resolve;
   });
   let accepts = 0;
-  const connection = {
+  const connection: SignupConnection = {
     acceptBi: () => {
       accepts += 1;
       const next = streams.shift();
-      return next
+      return next !== undefined
         ? Promise.resolve(next)
         : Promise.race([
-            new Promise((resolve) => waiting.push(resolve)),
+            new Promise<SignupStream>((resolve) => {
+              waiting.push(resolve);
+            }),
             isClosed.then(() => {
               throw new Error("closed");
             }),
@@ -457,7 +485,7 @@ function fakeConnection(macId: string) {
     accepts: () => accepts,
     connection,
     isClosed,
-    offer(stream: unknown) {
+    offer(stream: SignupStream) {
       const take = waiting.shift();
       if (take) {
         take(stream);
@@ -474,26 +502,27 @@ function signupsOn(
   slots = slotsOf(4, 500),
   lifetimeMs = 60_000
 ) {
-  const arrivals: ((incoming: unknown) => void)[] = [];
-  const queue: unknown[] = [];
+  const arrivals: ((incoming: SignupIncoming) => void)[] = [];
+  const queue: SignupIncoming[] = [];
   let refused = 0;
-  const endpoint = {
-    acceptNext: () =>
-      queue.length > 0
-        ? Promise.resolve(queue.shift())
-        : new Promise((resolve) => arrivals.push(resolve)),
+  const endpoint: SignupEndpoint = {
+    acceptNext: () => {
+      const next = queue.shift();
+      return next !== undefined
+        ? Promise.resolve(next)
+        : new Promise<SignupIncoming>((resolve) => {
+            arrivals.push(resolve);
+          });
+    },
   };
-  serveSignups(
-    endpoint as never,
-    { answer: answer as never },
-    { lifetimeMs },
-    slots
-  );
+  void serveSignups(endpoint, { answer }, { lifetimeMs }, slots);
   return {
-    arrive(connection: ReturnType<typeof fakeConnection>) {
-      const incoming = {
+    arrive: (connection: ReturnType<typeof fakeConnection>) => {
+      const incoming: SignupIncoming = {
         accept: () =>
-          Promise.resolve({ connect: async () => connection.connection }),
+          Promise.resolve({
+            connect: () => Promise.resolve(connection.connection),
+          }),
         refuse: () => {
           refused += 1;
           return Promise.resolve();
@@ -514,26 +543,27 @@ function signupsOn(
 function requestStream(body: string) {
   const written: string[] = [];
   const limits: number[] = [];
-  return {
-    limits,
-    stream: {
-      recv: {
-        readToEnd: (limit: number) => {
-          limits.push(limit);
-          return Buffer.byteLength(body) > limit
-            ? Promise.reject(new Error("too long"))
-            : Promise.resolve([...Buffer.from(body)]);
-        },
-      },
-      send: {
-        finish: async () => undefined,
-        reset: async () => undefined,
-        writeAll: (bytes: number[]) => {
-          written.push(Buffer.from(bytes).toString());
-          return Promise.resolve();
-        },
+  const stream: SignupStream = {
+    recv: {
+      readToEnd: (limit: number) => {
+        limits.push(limit);
+        return Buffer.byteLength(body) > limit
+          ? Promise.reject(new Error("too long"))
+          : Promise.resolve([...Buffer.from(body)]);
       },
     },
+    send: {
+      finish: () => Promise.resolve(),
+      reset: () => Promise.resolve(),
+      writeAll: (bytes: number[]) => {
+        written.push(Buffer.from(bytes).toString());
+        return Promise.resolve();
+      },
+    },
+  };
+  return {
+    limits,
+    stream,
     written,
   };
 }
@@ -554,7 +584,7 @@ test("relay-signup-not-json: a request that isn't JSON, or one the signup servic
 });
 
 test("relay-signup-request-16kb: a request is read up to 16 KB; a longer one is refused", async () => {
-  const { arrive } = signupsOn(async () => ({ challenge: "c" }));
+  const { arrive } = signupsOn(() => Promise.resolve({ challenge: "c" }));
   const mac1 = fakeConnection(mac);
   arrive(mac1);
   const long = requestStream(`"${"x".repeat(17_000)}"`);
@@ -565,7 +595,7 @@ test("relay-signup-request-16kb: a request is read up to 16 KB; a longer one is 
 });
 
 test("relay-signup-per-mac-4: a Mac key past its connections is closed with 429", async () => {
-  const { arrive } = signupsOn(async () => ({}), slotsOf(1, 10));
+  const { arrive } = signupsOn(() => Promise.resolve({}), slotsOf(1, 10));
   const first = fakeConnection(mac);
   const second = fakeConnection(mac);
   arrive(first);
@@ -575,7 +605,7 @@ test("relay-signup-per-mac-4: a Mac key past its connections is closed with 429"
 
 test("relay-signup-total-evicts-idlest: with every slot held by idle Macs, a new Mac still gets its answer", async () => {
   const { arrive, refused } = signupsOn(
-    async () => ({ challenge: "c" }),
+    () => Promise.resolve({ challenge: "c" }),
     slotsOf(4, 2)
   );
   const [squatter, second] = [
@@ -599,7 +629,7 @@ test("relay-signup-total-evicts-idlest: with every slot held by idle Macs, a new
 
 test("relay-signup-idle-streams-closable: a Mac holding streams it never sends on is still closed for a new Mac", async () => {
   const { arrive, refused } = signupsOn(
-    async () => ({ challenge: "c" }),
+    () => Promise.resolve({ challenge: "c" }),
     slotsOf(4, 1)
   );
   const squatter = fakeConnection("1".repeat(64));
@@ -616,7 +646,7 @@ test("relay-signup-idle-streams-closable: a Mac holding streams it never sends o
 });
 
 test("relay-signup-lifetime: a sign-up connection is closed once its time is up", async () => {
-  const { arrive } = signupsOn(async () => ({}), slotsOf(4, 10), 20);
+  const { arrive } = signupsOn(() => Promise.resolve({}), slotsOf(4, 10), 20);
   const idle = fakeConnection(mac);
   arrive(idle);
   expect(await idle.isClosed).toBe(0n);
@@ -648,26 +678,39 @@ test("relay-signup-streams-capped: a connection's fifth stream waits until one o
   await until(() => asks.every((ask) => ask.written.length === 1));
 });
 
+const FlyConfig = z.object({
+  services: z.array(
+    z.object({
+      concurrency: z
+        .object({ hard_limit: z.number(), type: z.string() })
+        .optional(),
+      internal_port: z.number(),
+      ports: z.array(
+        z.object({
+          handlers: z.array(z.string()).optional(),
+          port: z.number(),
+        })
+      ),
+    })
+  ),
+});
+
 test("relay-fly-config-matches-code: 443 carries Fly's PROXY line, 80 stays raw, the kill switch sits behind Fly's TLS, and Fly lets the relay see past its total", async () => {
   const configProblemsOf = (toml: string) => {
-    const config = Bun.TOML.parse(toml) as {
-      services: {
-        concurrency?: { hard_limit: number; type: string };
-        internal_port: number;
-        ports: { handlers?: string[]; port: number }[];
-      }[];
-    };
+    const config = FlyConfig.parse(Bun.TOML.parse(toml));
     const tls = config.services.find((s) => s.internal_port === 443);
     const web = config.services.find((s) => s.internal_port === 80);
     const admin = config.services.find((s) => s.internal_port === ADMIN_PORT);
     return [
-      ...(admin?.ports.every((p) => p.handlers?.join(",") === "tls,http")
+      ...(admin?.ports.every((p) => p.handlers?.join(",") === "tls,http") ===
+      true
         ? []
         : ["the kill switch needs Fly's TLS"]),
-      ...(tls?.ports.every((p) => p.handlers?.join(",") === "proxy_proto")
+      ...(tls?.ports.every((p) => p.handlers?.join(",") === "proxy_proto") ===
+      true
         ? []
         : ["443 needs the proxy_proto handler"]),
-      ...(web?.ports.every((p) => !p.handlers?.length)
+      ...(web?.ports.every((p) => (p.handlers?.length ?? 0) === 0) === true
         ? []
         : ["80 must stay raw TCP"]),
       ...(tls?.concurrency?.type === "connections" &&
@@ -687,7 +730,8 @@ test("relay-wire-examples-parse: every JSON example in WIRE.md parses under wire
   const text = await Bun.file(`${import.meta.dir}/WIRE.md`).text();
   const examples = [...text.matchAll(/`(\{[^`]*\})`/g)].flatMap(([, span]) => {
     try {
-      return [JSON.parse(span ?? "") as object];
+      const parsed: unknown = JSON.parse(span ?? "");
+      return typeof parsed === "object" && parsed !== null ? [parsed] : [];
     } catch {
       return [];
     }
@@ -720,7 +764,11 @@ test("relay-tls-one-source-cannot-evict-others: at the total, the address holdin
   ];
   await until(() => dialed.length === 3);
   const next = await routed(visit, "kim", "203.0.113.66");
-  await closed(abuser[0] as Socket);
+  const firstAbuser = abuser[0];
+  if (!firstAbuser) {
+    throw new Error("expected abuser socket");
+  }
+  await closed(firstAbuser);
   await until(() => dialed.length === 4);
   expect(honest.destroyed).toBe(false);
   for (const s of [honest, abuser[1], next]) {
