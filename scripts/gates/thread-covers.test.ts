@@ -12,6 +12,7 @@ import { Glob } from "bun";
 
 const APP = join(import.meta.dir, "../../apps/ios/Life");
 const DOOR = "Root/OutsideThread.swift";
+const ROUTES = "Root/OutsideThreadRoutes.swift";
 const PRESENTS =
   /\.(sheet|fullScreenCover|popover|popoverTip|alert|confirmationDialog|inspector|fileImporter|fileExporter|photosPicker|quickLookPreview)\s*\(/;
 const LAYERS =
@@ -61,8 +62,7 @@ test("a sheet, alert or overlay is recognised wherever it is written", () => {
   expect(PRESENTS.test("let sheetHeight = 3")).toBe(false);
 });
 
-/** The blocks `opener` starts, each whole: from its opening brace to the one that closes it. */
-const blocksOf = (source: string, opener: RegExp) =>
+const namedBlocksOf = (source: string, opener: RegExp) =>
   [...source.matchAll(opener)].map((found) => {
     const start = found.index + found[0].length;
     let depth = 1;
@@ -71,8 +71,12 @@ const blocksOf = (source: string, opener: RegExp) =>
       if (source[end] === "{") depth++;
       else if (source[end] === "}") depth--;
     }
-    return source.slice(start, end);
+    return { body: source.slice(start, end), name: found[1] ?? "" };
   });
+
+/** The blocks `opener` starts, each whole: from its opening brace to the one that closes it. */
+const blocksOf = (source: string, opener: RegExp) =>
+  namedBlocksOf(source, opener).map((block) => block.body);
 
 // The system finds no zoom source in either: the page grew from the middle of the screen, not out of the button
 // (Life's top icons and the Pendant's gear, 23 Dec 2026). On the toolbar item itself it is found, and kept hidden while
@@ -159,28 +163,101 @@ test("every presentation modifier used in OutsideThread is matched by PRESENTS",
   ).toEqual(["newModal", "quickLookPreview"]);
 });
 
-test("every OutsideThread case has a live caller", () => {
-  const doorSource = code(DOOR).join("\n");
-  const enumBody =
-    doorSource
-      .split("enum OutsideThread {")[1]
-      ?.split("struct Confirmation")[0] ?? "";
-  const cases = [
-    ...enumBody.matchAll(/^\s*case\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)/gm),
+const enumCasesOf = (body: string): string[] =>
+  [
+    ...body.matchAll(/^\s*case\s+([A-Za-z_]\w*(?:\s*,\s*[A-Za-z_]\w*)*)/gm),
   ].flatMap((m) =>
     (m[1] ?? "")
       .split(",")
       .map((part) => part.trim())
       .filter(Boolean)
   );
-  expect(cases.length).toBeGreaterThan(0);
-  const allCode = files.map((f) => code(f).join("\n")).join("\n");
-  for (const name of cases) {
-    expect(
-      allCode,
-      `OutsideThread.${name} must have a .open(.${name} or .replace(with: .${name} caller`
-    ).toMatch(new RegExp(`\\.(?:open\\(|replace\\(with:)\\s*\\.${name}\\b`));
+
+const missingRouteCallersOf = (
+  doorSource: string,
+  routesSource: string,
+  allCode: string
+): { checkedNested: number; checkedTopLevel: number; missing: string[] } => {
+  const enumBody =
+    doorSource
+      .split("enum OutsideThread {")[1]
+      ?.split("struct Confirmation")[0] ?? "";
+  const topLevel = enumCasesOf(enumBody);
+  const missing: string[] = [];
+  for (const name of topLevel) {
+    if (
+      !new RegExp(`\\.(?:open\\(|replace\\(with:)\\s*\\.${name}\\b`).test(
+        allCode
+      )
+    ) {
+      missing.push(`OutsideThread.${name}`);
+    }
   }
+  const wrapperByRoute = new Map(
+    [
+      ...enumBody.matchAll(
+        /^\s*case\s+([A-Za-z_]\w*)\(\s*([A-Za-z_]\w*Route)\s*\)/gm
+      ),
+    ].map((m) => [m[2] ?? "", m[1] ?? ""] as const)
+  );
+  const routeEnums = namedBlocksOf(
+    routesSource,
+    /\benum\s+([A-Za-z_]\w*)\s*\{/g
+  );
+  const definedRoutes = new Set(routeEnums.map((r) => r.name));
+  for (const routeName of wrapperByRoute.keys()) {
+    if (!definedRoutes.has(routeName)) {
+      missing.push(`${routeName} (missing from ${ROUTES})`);
+    }
+  }
+  let checkedNested = 0;
+  for (const { body, name: routeName } of routeEnums) {
+    const wrapper = wrapperByRoute.get(routeName);
+    if (wrapper === undefined) {
+      missing.push(`${routeName} (unmapped in OutsideThread)`);
+      continue;
+    }
+    const nestedCases = enumCasesOf(body);
+    if (nestedCases.length === 0) {
+      missing.push(`${routeName} (no cases)`);
+      continue;
+    }
+    for (const subcase of nestedCases) {
+      checkedNested += 1;
+      if (
+        !new RegExp(
+          `\\.(?:open\\(|replace\\(with:)\\s*\\.${wrapper}\\(\\s*\\.${subcase}\\b`
+        ).test(allCode)
+      ) {
+        missing.push(`OutsideThread.${wrapper}(.${subcase})`);
+      }
+    }
+  }
+  return { checkedNested, checkedTopLevel: topLevel.length, missing };
+};
+
+test("every OutsideThread case and grouped route case has a live caller", () => {
+  const allCode = files.map((f) => code(f).join("\n")).join("\n");
+  const result = missingRouteCallersOf(
+    code(DOOR).join("\n"),
+    code(ROUTES).join("\n"),
+    allCode
+  );
+  expect(result.checkedTopLevel).toBeGreaterThan(0);
+  expect(result.checkedNested).toBeGreaterThan(0);
+  expect(result.missing).toEqual([]);
+  // Self-check: catches a dead top-level case, a dead nested route case, and an unmapped route enum.
+  expect(
+    missingRouteCallersOf(
+      "enum OutsideThread {\n  case settings(SettingsRoute)\n  case orphan\n  struct Confirmation {}\n}",
+      "enum SettingsRoute {\n  case live\n  case dead\n}\nenum GhostRoute {\n  case unused\n}",
+      "door.open(.settings(.live), zoom: .system)"
+    ).missing
+  ).toEqual([
+    "OutsideThread.orphan",
+    "OutsideThread.settings(.dead)",
+    "GhostRoute (unmapped in OutsideThread)",
+  ]);
 });
 
 test("the views holding the thread layer only its fixed frame", () => {

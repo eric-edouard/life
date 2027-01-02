@@ -252,6 +252,8 @@ const EXTRACTED_TARGET_LIMITS = {
   LifeSettingsMeta: 2500,
   LifeWebPreview: 1000,
 };
+// Target extracted from LifeWire in #7197 has its own lower-only budget.
+const NOTIFICATION_TARGET_LIMITS = { LifeNotifications: 301 };
 const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
   BackgroundWork: [],
@@ -275,6 +277,7 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
     "LifeWire",
   ],
   LifeNavigation: ["LifeWire", "Wire"],
+  LifeNotifications: ["LifeWire"],
   LifeOnboarding: ["LifeWire"],
   LifeReadState: ["LifeSettingsCore", "LifeTransport", "LifeWire"],
   LifeSettingsMeta: ["LifeNavigation", "LifeWire", "Wire"],
@@ -337,6 +340,7 @@ listedTest("split Kit targets stay within their line ceilings", () => {
       ...APPLE_TARGET_LIMITS,
       ...CACHE_TARGET_LIMITS,
       ...EXTRACTED_TARGET_LIMITS,
+      ...NOTIFICATION_TARGET_LIMITS,
     })
   ).toEqual([]);
 });
