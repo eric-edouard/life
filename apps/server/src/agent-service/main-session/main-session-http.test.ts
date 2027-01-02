@@ -117,29 +117,34 @@ describe("main session HTTP", (): void => {
     expect(await crossed.text()).toContain("You stopped this.");
     expect(t.fake.said).toHaveLength(1);
   });
-  // The owner's ruling of 19 Dec 2026: what Siri hands over is his ask of the main session, off with `phone.siri`.
-  it("a Siri ask runs the main session's turn on his words, told it came through Siri; refused, asking nothing, while his Siri setting is off", async (): Promise<void> => {
+  // The owner's ruling of 19 Dec 2026: what Siri hands over is his ask of the main session, off by default unless `phone.siri` is true.
+  it("a Siri ask runs the main session's turn on his words, told it came through Siri; refused, asking nothing, while his Siri setting is absent or off", async (): Promise<void> => {
     const t = setup();
     t.agentService.runtimes = { pi: t.fake.runtime };
-    setSettings({
-      agentService: {
-        defaultSelection: { instanceId: "pi", model: "default" },
-      },
-      phone: { siri: false },
-    });
     const post = postToSession(agentToolPortHandler(t.agentService));
-    const off = (
-      await (await post({ key: "k-off", siri: true, words: "Hi" })).text()
-    )
-      .trim()
-      .split("\n")
-      .map((l) => JSON.parse(l));
-    expect(off).toEqual([
-      {
-        answer: { kind: "error", what: "Siri is off in Life's settings." },
-        kind: "answer",
-      },
-    ]);
+    for (const [key, phone] of [
+      ["k-absent", null],
+      ["k-off", { siri: false }],
+    ] as const) {
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "pi", model: "default" },
+        },
+        phone,
+      });
+      const refused = (
+        await (await post({ key, siri: true, words: "Hi" })).text()
+      )
+        .trim()
+        .split("\n")
+        .map((l) => JSON.parse(l));
+      expect(refused).toEqual([
+        {
+          answer: { kind: "error", what: "Siri is off in Life's settings." },
+          kind: "answer",
+        },
+      ]);
+    }
     expect(t.fake.said).toHaveLength(0);
     setSettings({
       agentService: {

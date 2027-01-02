@@ -3,6 +3,7 @@
     import AVFoundation
     import ImageIO
     import Incidents
+    import LifeMessaging
     import LifeNavigation
     import LifeUI
     import SwiftUI
@@ -257,6 +258,10 @@
                     NotSentBubble(
                         text: "See this one", outcome: .notSent(line: "Not sent: that message was deleted"),
                         look: whatsapp, isFinal: true)
+                    NotSentBubble(
+                        text: "Almost there",
+                        outcome: .notSent(line: "Not sent: Life isn’t allowed to use Messages on your computer"),
+                        look: .of("imessage"), recovery: .allowAutomation(.messages))
                     NotSentBubble(text: "Save me a seat", outcome: .restOfRun, look: whatsapp)
                     NotSentBubble(
                         text: "Booked for Sunday", outcome: .mayHaveGone(app: "Telegram", open: Self.telegram.url),

@@ -4,6 +4,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.answers.AnswerResult.AutomationTarget
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
 import com.ericedouard.life.settings.phone.ComputerStepStage
 import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.DraftSignIn
@@ -82,6 +84,40 @@ class ComputerStepStageTest {
         assertEquals("Done", resolved(null).buttonLabel)
         assertEquals(FinishStage.State.Done, resolved(null).state)
         assertNull(resolved(null).back)
+    }
+
+    /** From a draft macOS refused to send: the app and where to allow it, the way back in every state, and never done. */
+    @Test fun aDraftsAutomationNamesItsAppAndNeverSaysDone() {
+        fun stage(
+            target: AutomationTarget = AutomationTarget.MESSAGES, isLocked: Boolean = false, hasOpened: Boolean = true, isOutOfReach: Boolean = false,
+            read: SettingsView? = view("google", MacStep.Status.Done, isLocked = isLocked),
+        ) = resolveStepSheetStage(
+            AUTOMATION_STEP, read, isOutOfReach, hasOpened, isRepair = false, didNotHold = false,
+            system = ComputerSystem.Mac, isOpening = false, automationTarget = target,
+        )
+        val asked = stage(hasOpened = false)
+        assertEquals(FinishStage.State.Ask, asked.state)
+        assertEquals("Allow Life to use Messages", asked.title)
+        assertEquals("Open it on my computer", asked.buttonLabel)
+        val open = stage()
+        assertEquals(FinishStage.State.Open, open.state)
+        assertEquals(
+            listOf("This phone asked your computer", "In Automation, turn on Messages under Life", "Tap Try again on your message"),
+            open.lines.map { it.words },
+        )
+        assertEquals("Life can’t tell from here when it’s done", open.lines[1].note)
+        val mail = stage(AutomationTarget.MAIL, hasOpened = false)
+        assertEquals("Allow Life to use Mail", mail.title)
+        assertEquals("In Automation, turn on Mail under Life", mail.lines[1].words)
+        val locked = stage(isLocked = true)
+        val gone = stage(isOutOfReach = true)
+        assertEquals(FinishStage.State.Locked, locked.state)
+        assertEquals(FinishStage.State.NoAnswer, gone.state)
+        // Settings never read: still a way to open it, never a dead end.
+        for (each in listOf(asked, open, mail, locked, gone, stage(hasOpened = false, read = null))) {
+            assertEquals("Back to your message", each.back)
+            assertTrue(each.buttonLabel != null && each.lines.size == 3)
+        }
     }
 
     @Test fun genericStepStatesAndRepairCopy() {

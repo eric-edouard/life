@@ -70,8 +70,10 @@ import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.ComputerScreenPage
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
@@ -349,6 +351,7 @@ class CardPage(
                             // His chat's composer stands on this page, with its own Pair again.
                             heldSendLine = app.heldSendLineOf(shown.card, hidePair = chatBridge.editsInComposer),
                             googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                            allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = chatBridge.partyPicture,
                             matterLine = matterLine,

@@ -129,8 +129,8 @@ struct SharedWithPage: View {
             items: [
                 "That Life has something for you",
                 "A “Hey Life” question and the first line of its answer",
-                siri?.value.isOn == false
-                    ? nil : "What you ask through Siri, its answer, and names of people close to you",
+                siri?.value.isOn == true
+                    ? "What you ask through Siri, its answer, and names of people close to you" : nil,
                 "Places, to find their address, if Life may use your location",
             ].compactMap(\.self))
         NotShared(what: "Pendant recordings")

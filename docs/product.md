@@ -529,7 +529,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). From a mail Google refused, that page keeps **Back to the draft** and the computer's button in the same places
-  throughout. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  throughout. A draft or a message he typed that macOS won't let Life send has the same page from **Allow** beside its reason: it names Messages or Mail and opens
+  Automation on the computer. Life never tests it or sends again by itself. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
 - **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page

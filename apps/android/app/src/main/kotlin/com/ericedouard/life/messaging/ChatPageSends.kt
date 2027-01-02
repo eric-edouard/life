@@ -50,6 +50,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftAnswers
@@ -77,6 +78,8 @@ import com.ericedouard.life.cards.RequestMediaLoadState
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.RequestReviewFilesView
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.ComputerStepSheet
+import com.ericedouard.life.settings.phone.AUTOMATION_STEP
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -119,6 +122,9 @@ internal fun ChatPageSends(
     val haptics = LocalHapticFeedback.current
     val slots = draftFootSlots(openDrafts, sends, writing)
     val brand = Brand.current
+    // The app that refused a send, while the computer's Automation settings are asked for over the page.
+    var allowing by remember(activeTarget) { mutableStateOf<AnswerResult.AutomationTarget?>(null) }
+    allowing?.let { target -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target) { allowing = null } }
     val clock = hisClock()
     val list = app.chats.list.newest
     val isLifeOutOfReach = app.thread.outOfReachSince != null
@@ -188,7 +194,9 @@ internal fun ChatPageSends(
                         appName = appName,
                         canSendOnChannel = canSendOnChannel,
                     )
-                    BasicText(end.text, Modifier.padding(vertical = 3.dp), style = small(brand.flag))
+                    val target = end.automationTarget
+                    if (target == null) BasicText(end.text, Modifier.padding(vertical = 3.dp), style = small(brand.flag))
+                    else WayOutLine(end.text, isTrouble = true, TextAlign.End, label = "Allow") { allowing = target }
                     if (!end.isMayHaveGone) {
                         androidx.compose.runtime.LaunchedEffect(one.id) {
                             app.store.reportUiFailure("chat_send", "shown")
@@ -422,6 +430,7 @@ internal fun ChatPageSends(
                                     whyNotSend = whyNotSend,
                                     held = held,
                                     onRecover = app::openRecovery,
+                                    onAllow = { allowing = it },
                                     isBusy = isBusy,
                                     isSavingEdit = isSavingEdit,
                                     isEditing = activeEdit != null || app.draftEdits.changingRef == ref,

@@ -963,7 +963,7 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   zero retention requested, collection denied, billed per use), whatever his transcriber. Nothing before the greeting and
   no other recording goes. Authorized only by the host's `LIFE_WAKE_CLIP_GRANTED` with the OpenRouter key, both passed
   only for that choice (`host/processes/voice.ts`). Set it to On your Mac to stop.
-- To Siri, only while `phone.siri` is on (Settings → Phone → Text and messaging → Siri, on by default; his yes and his word of 17 Dec 2026): what he asks, Life's
+- To Siri, only while `phone.siri` is on (Settings → Phone → Text and messaging → Siri, off by default on new installs as of 2 Jan 2027; existing installs keep their setting; his yes and his word of 17 Dec 2026): what he asks, Life's
   spoken answer, the words he tells Life, the names of up to 100 people marked Close or Regular each time Siri looks for someone, and, for the one person he asks to see, how close they are, their last exchange and their picture. Apple's software handles them on the phone or on
   Apple's servers: Siri AI's tools through its Private Cloud Compute (`Life/Siri/SiriIntents.swift`), the ordinary "Ask Life" shortcut, which carries only the question and the answer, through Siri itself (`AskLifeShortcut.swift`). Nothing is added to Spotlight. Turn it off there and the Mac refuses Siri's
   asks at once.

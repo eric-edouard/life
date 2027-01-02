@@ -1,3 +1,4 @@
+import LifeMessaging
 import LifeUI
 import SwiftUI
 
@@ -23,6 +24,8 @@ struct NotSentBubble: View {
     var canRetry = true
     /// The same words can't go again: only Delete is left.
     var isFinal = false
+    /// What lifts the refusal, beside the line that says why.
+    var recovery: SendRecovery?
     var delete: () -> Void = {}
     var retry: () -> Void = {}
 
@@ -52,8 +55,11 @@ struct NotSentBubble: View {
         switch outcome {
         case .notSent(let line):
             VStack(alignment: .trailing, spacing: Metrics.Spacing.xs) {
-                Text(line).font(.meta).foregroundStyle(Palette.flag).multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(line).font(.meta).foregroundStyle(Palette.flag).multilineTextAlignment(.trailing)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if let recovery { SendRecoveryButton(recovery: recovery) }
+                }
                 if isRetrying {
                     Spinner(size: .small)
                 } else {

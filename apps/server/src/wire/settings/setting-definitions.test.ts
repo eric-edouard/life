@@ -7,6 +7,8 @@ import { SOURCE_NAMES } from "../../core/source-name";
 import {
   controlOf,
   SETTING_DEFINITIONS,
+  settingsWithOf,
+  settingValueOf,
   storedAt,
 } from "./setting-definitions";
 import ROWS from "./setting-rows.json";
@@ -122,6 +124,14 @@ test("autoAdd and phone.siri setting descriptions match live behavior", () => {
   expect(autoAdd?.info.what).toContain("connected assistant");
   expect(autoAdd?.info.effect).toContain("Life itself does not add them");
   const siri = SETTING_DEFINITIONS.find((d) => d.key === "phone.siri");
+  expect(siri).toBeDefined();
+  expect(siri?.default).toBe(false);
+  expect(siri?.info.default).toContain("Off.");
   expect(siri?.info.effect).not.toContain("still waits for your Send");
   expect(siri?.info.effect).toContain("Always ask before sending");
+  if (!siri) throw new Error("missing phone.siri");
+  expect(settingValueOf(siri, {})).toBe(false);
+  expect(settingsWithOf({ phone: { siri: true } }, siri, null)).toEqual({
+    phone: { siri: false },
+  });
 });

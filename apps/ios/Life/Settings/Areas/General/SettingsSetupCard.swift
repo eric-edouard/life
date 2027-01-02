@@ -264,6 +264,7 @@ struct SetupStepSheet: View {
                 ComputerStepView(
                     id: opening.id, isRepair: opening.isRepair, asksAgain: opening.asksAgain,
                     didNotHold: opening.didNotHold, googleAddress: opening.googleAddress,
+                    automationTarget: opening.automationTarget,
                     isForDraft: opening.isForDraft, onDone: close)
             }
             if opening.didNotHold, !isDone {
@@ -273,7 +274,7 @@ struct SetupStepSheet: View {
                 }
                 .buttonStyle(.pill(.quiet))
             }
-            if !opening.isRepair, opening.googleAddress == nil {
+            if !opening.isRepair, opening.googleAddress == nil, opening.automationTarget == nil {
                 SkipSetupStep(place: .computerStep(opening.id), onSkip: close)
             }
         }
@@ -293,6 +294,8 @@ struct ComputerStepView: View {
     var didNotHold = false
     /// From Google accounts: the account to sign in to again, empty for one more.
     var googleAddress: String?
+    /// From a draft macOS refused to send: the app Life must be allowed to use (`ComputerStepStage.allowing`).
+    var automationTarget: AnswerResult.AutomationTarget?
     /// From a refused mail's draft, which goes from `googleAddress` (`DraftSignIn`).
     var isForDraft = false
     let onDone: () -> Void
@@ -308,6 +311,8 @@ struct ComputerStepView: View {
     @State private var isSigningIn = false
     /// The draft's sign-in once its window opened there.
     @State private var opened: DraftSignIn?
+    /// This page opened the window there.
+    @State private var hasOpened = false
 
     private var draftSignIn: DraftSignIn? {
         opened ?? (isForDraft ? googleAddress.map { DraftSignIn(address: $0) } : nil)
@@ -315,7 +320,11 @@ struct ComputerStepView: View {
 
     var body: some View {
         let now =
-            draftSignIn?.stage(settings.value, isOutOfReach: reachability.isOutOfReach)
+            automationTarget.map {
+                ComputerStepStage.allowing(
+                    $0, view: settings.value, hasOpened: hasOpened, isOutOfReach: reachability.isOutOfReach)
+            }
+            ?? draftSignIn?.stage(settings.value, isOutOfReach: reachability.isOutOfReach)
             ?? ComputerStepStage(
                 id, view: settings.value, isRepair: isRepair, asksAgain: asksAgain, didNotHold: didNotHold,
                 isOutOfReach: reachability.isOutOfReach)
@@ -349,7 +358,12 @@ struct ComputerStepView: View {
             if now == .done { Haptics.play(.success) }
         }
         .task { if opensAtOnce, stage.state == .ask, !ComputerSignInOffer.steps.contains(id) { open() } }
-        .task(id: stage.state.isWaiting) { if stage.state.isWaiting { await follow() } }
+        .task(id: isFollowed(stage)) { if isFollowed(stage) { await follow() } }
+    }
+
+    /// An open Automation page says nothing more to any read: only its lock, or a computer out of reach, can change.
+    private func isFollowed(_ stage: ComputerStepStage) -> Bool {
+        stage.state.isWaiting && (automationTarget == nil || stage.state != .open)
     }
 
     /// Reads the step again until it no longer waits, which ends the task: close together while he is likely at the
@@ -370,6 +384,7 @@ struct ComputerStepView: View {
             if reachability.isOutOfReach || draftSignIn != nil { isFresh = await settingsActions.rereadSettings() }
             let before = isFresh ? settings.value : nil
             failure = await settingsActions.openMacSetupStep(id)
+            if failure == nil { hasOpened = true }
             if failure == nil, var signIn = draftSignIn {
                 signIn.opened(after: before)
                 opened = signIn

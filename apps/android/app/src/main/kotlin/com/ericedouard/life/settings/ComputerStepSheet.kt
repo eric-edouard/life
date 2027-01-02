@@ -50,6 +50,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -80,6 +81,8 @@ internal fun ComputerStepSheet(
     didNotHold: Boolean = false,
     /** From a refused mail's draft: the account it goes from (`DraftSignIn`). */
     draftAddress: String? = null,
+    /** From a draft macOS refused to send: the app Life must be allowed to use (`DraftAutomation.kt`). */
+    automationTarget: AnswerResult.AutomationTarget? = null,
     close: () -> Unit,
 ) {
     val model = app.store.settingsModel
@@ -104,6 +107,7 @@ internal fun ComputerStepSheet(
         isRepair = isRepair,
         didNotHold = didNotHold,
         draftSignIn = draftSignIn,
+        automationTarget = automationTarget,
         system = system,
         isOpening = isOpening,
         outOfReachReason = app.thread.outOfReachReason,
@@ -113,7 +117,9 @@ internal fun ComputerStepSheet(
     val stageLead = resolved.lead
     val stageLines = resolved.lines
     val finishStage = resolved.finishStage
-    val isWatching = state.isWaiting || (hasOpened && state == FinishStage.State.Ask)
+    // An open Automation page says nothing more to any read: only its lock, or a computer out of reach, can change.
+    val isWatching = (state.isWaiting && (automationTarget == null || state != FinishStage.State.Open)) ||
+        (hasOpened && state == FinishStage.State.Ask)
 
     fun openOnComputer() {
         val api = app.store.api() ?: return
@@ -128,6 +134,8 @@ internal fun ComputerStepSheet(
                     model.refresh()
                     draftSignIn = it.opened(before)
                 }
+                // Whether the computer is locked, as the page that opened there says it.
+                if (automationTarget != null) model.refresh()
                 hasOpened = true
                 wasThere = false
                 opened++
@@ -193,7 +201,7 @@ internal fun ComputerStepSheet(
                 if (resolved.back == null && (state == FinishStage.State.Done || state == FinishStage.State.LeftOff)) close()
                 else openOnComputer()
             }
-            if (!isRepair && draftAddress == null) {
+            if (!isRepair && draftAddress == null && automationTarget == null) {
                 SkipSetupStep(app, Landing.ComputerStep(stepId), onSkip = close)
             }
         }
@@ -231,6 +239,7 @@ internal fun resolveStepSheetStage(
     isOpening: Boolean,
     outOfReachReason: OutOfReachReason? = null,
     draftSignIn: DraftSignIn? = null,
+    automationTarget: AnswerResult.AutomationTarget? = null,
 ): StepSheetStage {
     val finishStep = FinishStep.of(stepId)
     return if (finishStep != null) {
@@ -245,7 +254,8 @@ internal fun resolveStepSheetStage(
             finishStage = stage,
         )
     } else {
-        val stage = draftSignIn?.stage(view, isOutOfReach, outOfReachReason)
+        val stage = automationTarget?.stage(view, hasOpened, isOutOfReach, outOfReachReason)
+            ?: draftSignIn?.stage(view, isOutOfReach, outOfReachReason)
             ?: ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach, outOfReachReason)
         StepSheetStage(
             state = stage.state,

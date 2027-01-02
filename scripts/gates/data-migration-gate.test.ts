@@ -481,6 +481,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       Settings.parse({
         ...frozen,
         agentService: { defaultSelection: { instanceId: "codex" } },
+        phone: { siri: true },
       })
     );
   });
@@ -505,6 +506,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       expect(readSettings(path)).toEqual(
         Settings.parse({
           connector: { off: true },
+          phone: { siri: true },
           voice: { speakers: true },
         })
       );
@@ -550,11 +552,19 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       expect(readFileSync(join(dir.path, copies[0] ?? ""), "utf8")).toBe(
         before
       );
-      // With no other phone setting the file is a fresh install's, and one without the choice is left alone.
+      // With no other phone setting an existing file keeps Siri on; one with `siri: false` matches a fresh install.
       writeFileSync(path, JSON.stringify({ phone: { dictation: stored } }));
       expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+      expect(readSettings(path).phone).toEqual({ siri: true });
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+
+      writeFileSync(
+        path,
+        JSON.stringify({ phone: { dictation: stored, siri: false } })
+      );
+      expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
       const fresh = join(dir.path, "fresh.json");
-      writeSettings(fresh, {});
+      writeSettings(fresh, { phone: { siri: false } });
       expect(readFileSync(path, "utf8")).toBe(readFileSync(fresh, "utf8"));
       expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
     }
@@ -871,7 +881,7 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
       expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
       const once = readFileSync(path, "utf8");
       expect(readSettings(path)).toEqual(
-        Settings.parse({ voice: { speakers: true } })
+        Settings.parse({ phone: { siri: true }, voice: { speakers: true } })
       );
       expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
       expect(readFileSync(path, "utf8")).toBe(once);
@@ -883,18 +893,45 @@ describe("unified data-migration gate (strict + unhobbled)", () => {
         before
       );
 
-      // When `listensToCalls` was the only voice key, converted output matches a fresh install byte-for-byte.
+      // When `listensToCalls` was the only voice key, converted output matches a fresh install byte-for-byte when `phone.siri` is false.
       writeFileSync(
         path,
-        JSON.stringify({ voice: { listensToCalls: enabled } })
+        JSON.stringify({
+          phone: { siri: false },
+          voice: { listensToCalls: enabled },
+        })
       );
       expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
       const fresh = join(dir.path, "fresh.json");
-      writeSettings(fresh, {});
+      writeSettings(fresh, { phone: { siri: false } });
       expect(readFileSync(path, "utf8")).toBe(readFileSync(fresh, "utf8"));
       expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
     }
   );
+
+  test("existing settings without phone.siri migrate to on once with a dated backup, while explicit false stays", () => {
+    using dir = testWorkspace();
+    const path = join(dir.path, "settings.json");
+    const legacy = JSON.stringify({ engine: "claude" });
+    writeFileSync(path, legacy);
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(true);
+    const once = readFileSync(path, "utf8");
+    expect(readSettings(path).phone).toEqual({ siri: true });
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+    expect(readFileSync(path, "utf8")).toBe(once);
+    const copies = readdirSync(dir.path).filter((f) =>
+      /^settings\.json\.before-conversion-\d{4}-\d{2}-\d{2}-/u.test(f)
+    );
+    expect(copies).toHaveLength(1);
+    expect(readFileSync(join(dir.path, copies[0] ?? ""), "utf8")).toBe(legacy);
+
+    writeFileSync(
+      path,
+      JSON.stringify({ engine: "claude", phone: { siri: false } })
+    );
+    expect(migrateSettingsFile(path, dir.path).changed).toBe(false);
+    expect(readSettings(path).phone).toEqual({ siri: false });
+  });
 
   test("stored answers naming a retired or renamed setting in life:settings convert behind one copy", async () => {
     using dir = testWorkspace();

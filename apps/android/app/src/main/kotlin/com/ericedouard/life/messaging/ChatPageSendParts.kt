@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.MacSilence
@@ -139,6 +140,8 @@ internal fun DraftControlRow(
     /** What holds Send that he can lift from here. */
     held: HeldSend? = null,
     onRecover: (SendRecovery) -> Unit = {},
+    /** Opens the way to allow the app that refused his Send; Send still waits for his tap. */
+    onAllow: (AnswerResult.AutomationTarget) -> Unit = {},
     isBusy: Boolean,
     isSavingEdit: Boolean,
     isEditing: Boolean,
@@ -190,7 +193,10 @@ internal fun DraftControlRow(
     val keepsStood = isHeld && !isTicking
     val holdsSend = barState is DraftBarState.Open || barState is DraftBarState.Busy || barState is DraftBarState.NotSent
     (if (keepsStood) stood?.second else line)?.let { (words, isTrouble) ->
-        if (held != null && holdsSend && !isHeld && !isFaded) HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
+        val target = ((if (keepsStood) stood?.first else barState) as? DraftBarState.NotSent)?.automationTarget
+        if (target != null) Box(Modifier.keepsRoomOnly(isFaded || keepsStood)) {
+            WayOutLine(words, isTrouble, TextAlign.End, label = "Allow") { onAllow(target) }
+        } else if (held != null && holdsSend && !isHeld && !isFaded) HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
         else BasicText(
             words,
             Modifier.fillMaxWidth().keepsRoomOnly(isFaded || keepsStood),
