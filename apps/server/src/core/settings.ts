@@ -25,17 +25,12 @@ import {
 } from "./settings-schema";
 
 export {
-  AgentAccess,
   Currency,
   isObject,
-  isServiceOn,
-  MessagingSignals,
   OPENROUTER_MODEL_PATTERN,
   OpenRouterSpeed,
   PayerRef,
   PayWith,
-  ScopeKey,
-  SERVICE_DEFAULTS,
   Settings,
   usesLocalSpeech,
   RecordingChoice,

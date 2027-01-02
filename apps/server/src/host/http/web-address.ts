@@ -394,11 +394,10 @@ const DEFINITIVE_TRANSFER_ERRORS = new Set([
 
 /**
  * Claims a pending signed relay transfer voucher restored from an encrypted move snapshot.
- * Falls back gracefully if talking to an older relay that replies `malformed request`.
  */
 export async function claimPendingTransfer(
   ask: (request: MacRequest) => Promise<ParsedRelayAnswer> = askRelay
-): Promise<{ address?: string; fallback?: boolean; refused?: string }> {
+): Promise<{ address?: string; refused?: string }> {
   const state = readWebAddressState();
   const voucher = state.pendingTransfer;
   if (voucher === undefined) {
@@ -457,14 +456,6 @@ export async function claimPendingTransfer(
     "error" in answer ? answer.error : undefined,
     "refused"
   );
-  if (error === "malformed request") {
-    // Older relay unaware of `transfer`: drop voucher quietly so normal phone-proof signup proceeds.
-    writeWebAddressState({
-      ...readWebAddressState(),
-      pendingTransfer: undefined,
-    });
-    return { fallback: true };
-  }
   if (DEFINITIVE_TRANSFER_ERRORS.has(error)) {
     writeWebAddressState({
       ...readWebAddressState(),

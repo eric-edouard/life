@@ -257,14 +257,6 @@ export function startMacLinkOnceKeyed() {
   }
 }
 
-/** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed` or `ensureMacLinkStarted`). */
-export function macLinkEndpoint(): Promise<IrohEndpoint> {
-  if (!bound) {
-    throw new Error("the Mac link is not started: pair a phone or peer first");
-  }
-  return bound;
-}
-
 /** Ensures the Mac link is keyed and bound immediately (e.g. for peer pairing before a phone is paired). */
 export function ensureMacLinkStarted(): Promise<IrohEndpoint> {
   if (!existsSync(SECRETS.macLinkKey)) {

@@ -42,7 +42,6 @@ import {
 } from "../watcher/satellite-store";
 
 const RegisterResponse = z.object({ client_id: z.string().min(1) });
-export { parseSatellitePairKey as parseSatellitePairLink } from "../connector/satellite-pair-key";
 const TokenResponse = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().positive(),

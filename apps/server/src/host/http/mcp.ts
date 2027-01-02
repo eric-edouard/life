@@ -16,9 +16,9 @@ import {
 import { mintPluginActionProposal } from "../../plugins/plugin-actions";
 import { connector, connectorOrigin } from "../connector/connector-http";
 import type { Admitted } from "./auth";
-import { SCOPES } from "./auth";
+import { appKindOfAuth, SCOPES } from "./auth";
 import type { LifeServer } from "./mcp-tool";
-import { appKindOf, lifeServerOf, tool } from "./mcp-tool";
+import { lifeServerOf, tool } from "./mcp-tool";
 import { AGENT_TOOLS } from "./tools/agent-tools";
 import { AI_ACCOUNT_TOOLS } from "./tools/ai-account-tools";
 import { APPOINTMENT_TOOLS } from "./tools/appointment-tools";
@@ -496,7 +496,7 @@ export function createMcp(issuer: string) {
       const auth = c.get("auth");
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
       (c.env as Bun.Server<undefined> | undefined)?.timeout(req, 255);
-      const handler = handlers[appKindOf(auth)];
+      const handler = handlers[appKindOfAuth(auth)];
       return await maybeGzipMcpResponse(
         req,
         await handler.fetch(req, { authInfo: auth })

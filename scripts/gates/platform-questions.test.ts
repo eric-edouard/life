@@ -57,7 +57,7 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/voice-server/voice-server-call.ts",
 ];
 
-const ANSWERS = new Set(["WINDOWS", "isMac", "isWindowsHost"]);
+const ANSWERS = new Set(["WINDOWS", "isMac"]);
 const OS = /^(?:node:)?os$/u;
 /** `core/platform.ts`, held whole (`import * as p`). */
 const PLATFORM = /\/platform(?:\.ts)?$/u;

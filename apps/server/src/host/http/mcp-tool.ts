@@ -23,6 +23,7 @@ import type { Reader } from "../../memory/corrections/corrections";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Caller } from "../connector/tool-call";
+import { appKindOfAuth } from "./auth";
 import type {
   ConnectorTool,
   LifeServer,
@@ -33,7 +34,6 @@ import type {
 import {
   agentIn,
   answerPageOf,
-  appKindOf,
   argNamesOf,
   boundedByClockOf,
   callerOf,
@@ -55,7 +55,6 @@ import {
 
 export {
   answerPageOf,
-  appKindOf,
   boundedByClockOf,
   capabilitiesAtConnector,
   compiledToolOf,
@@ -356,7 +355,9 @@ export function tool<S extends z.ZodObject>(
       const can = capabilitiesAtConnector(server, agent);
       const isDataCall = isData ?? (access === "read" && !can.isHisRead);
       const appKind =
-        server.mode === "connector" ? appKindOf(ctx.http?.authInfo) : "other";
+        server.mode === "connector"
+          ? appKindOfAuth(ctx.http?.authInfo)
+          : "other";
       const caller: Caller<LifeServer> = {
         agent,
         can,

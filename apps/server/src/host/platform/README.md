@@ -6,7 +6,7 @@ OS abstraction for macOS and Windows: host platform contract, process/job manage
 
 | Area | Key files |
 | --- | --- |
-| Platform contract & role | `host-platform.ts` (selected OS adapter), `host-platform-contract.ts`, `host-platform-os.ts`, `host-platform-mac.ts`, `host-platform-windows.ts`, `host-role.ts` (host vs helper vs parked Mac). |
+| Platform contract & role | `host-platform.ts` (selected OS adapter), `host-platform-contract.ts`, `host-platform-mac.ts`, `host-platform-windows.ts`, `host-role.ts` (host vs helper vs parked Mac). |
 | Processes & lifecycle | `children.ts`, `launchd-mac.ts`, `job-object.ts`, `pipe-broker.ts`, `process-footprint.ts`, `resource-windows.ts`, `bridge-restart.ts`, `isolated-runtime-assets.ts`, `project-tools.ts`. |
 | Computer & screen control | `computer.ts`, `computer-mac.ts`, `computer-windows.ts`, `computer-facts.ts`, `computer-handoffs.ts`, `screen-clipboard.ts`, `screen-windows.ts`, `card-field.ts`, `captcha.ts`, `unlock-mac.ts`, `mac-access.ts`, `phone-link.ts`. |
 | Browser automation | `browser-use.ts`, `browser-platform.ts`, `browser-binary.ts`, `browser-broker.ts`, `browser-pipe.ts`, `browser-probe.ts`, `browser-profiles.ts`, `browser-sessions.ts`, `throwaway-profile.ts`. |
