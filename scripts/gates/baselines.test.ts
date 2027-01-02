@@ -378,10 +378,11 @@ test("baselines: existing past-due and closed-issue rows are listed; new past-du
   });
 });
 
-test("baselines: tableOf reads Sets, Maps, templates and nested tables", () => {
-  const text = `const A = \`\${APP}/x\`;\nconst KNOWN = new Set(["b", \`\${A}/y\`]);\nconst N: Record<string, number> = { "k": 1 };`;
+test("baselines: tableOf reads Sets, Maps, RegExps, templates and nested tables", () => {
+  const text = `const A = \`\${APP}/x\`;\nconst KNOWN = new Set(["b", \`\${A}/y\`]);\nconst N: Record<string, number> = { "k": 1 };\nconst RE = [/foo/, { p: /bar/u }];`;
   expect(tableOf(text, "KNOWN")).toEqual(["A/y", "b"]);
   expect(tableOf(text, "N")).toEqual({ k: 1 });
+  expect(tableOf(text, "RE")).toEqual(["foo", { p: "bar" }]);
   expect(tableOf(text, "MISSING")).toBeUndefined();
 });
 

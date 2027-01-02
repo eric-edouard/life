@@ -1,4 +1,5 @@
 // Pure ratchet inventory definitions, literal-table parsing, rise comparison, and Fallow zone-split helpers.
+import { types } from "node:util";
 import { runInNewContext } from "node:vm";
 
 /**
@@ -162,17 +163,17 @@ function literalEndOf(text: string, start: number) {
 }
 
 const plain = (value: unknown): unknown => {
-  if (value instanceof Set) {
+  if (types.isSet(value)) {
     return [...value]
       .map(plain)
       .sort((a, b) => String(a).localeCompare(String(b)));
   }
-  if (value instanceof Map) {
+  if (types.isMap(value)) {
     return Object.fromEntries(
       [...value].map(([k, v]) => [String(k), plain(v)])
     );
   }
-  if (value instanceof RegExp) {
+  if (types.isRegExp(value)) {
     return value.source;
   }
   if (Array.isArray(value)) {
