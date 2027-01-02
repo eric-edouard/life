@@ -1151,9 +1151,11 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   on this computer. With the `gmail` source on, requests for each signed-in mailbox's messages (copied into
   `archive/gmail.sqlite`, `sources/mail/gmail-archive.ts`), a message's raw copy when Life reads one of its files
   (`readGmailFileBytes`), and for his Google Contacts' names and handles
-  (`sources/contacts/google-contacts.ts`). While any of these is set, and at each `connectGoogle`, one cheap read per service
-  (Gmail labels, calendars, task lists, one contact) per signed-in account every 5 minutes, proving Google granted what
-  was asked; the answers are dropped (his issue life#1667). Nothing goes to Life's developer.
+  (`sources/contacts/google-contacts.ts`). At sign-in Life checks Google’s grants with one read per service
+  (Gmail labels, calendars, task lists, one contact) and drops the answers. While a Google source or destination is set,
+  status reads reuse the account check for five minutes and the grant checks for six hours per account set and consent
+  revision. An explicit agent call to `read_integrations` repeats these checks for the signed-in accounts without
+  saving the results. Nothing goes to Life's developer.
 - Optional owner voice setup sends a confirmed pendant or iPhone clip to the paired Mac or Windows PC
   (`POST /owner-voice`, phone grant). Only the local speech service on loopback receives it for analysis.
   The separate setup clip has no cloud transcription, audio logs or retained copy. Ordinary pendant processing and backup still apply. The biometric reference, model revision, duration
