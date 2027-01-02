@@ -1,4 +1,7 @@
 import { describe, expect, test } from "bun:test";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   RUNTIME_APPROVAL_CONTINUED,
@@ -14,6 +17,7 @@ import {
 import { readAll } from "../memory/owner-requests/submitted-request-state";
 import { runtimeApprovalContinueFetch } from "./runtime-approval-continue";
 import type { AgentService } from "./store/agent-service-writes";
+import { openAgentServiceStore } from "./store/agent-service-writes";
 
 describe("runtime approval lifecycle & continuation", () => {
   test("RUNTIME_APPROVAL_CONTINUED is registered as an immediate owner wake", () => {
@@ -95,7 +99,15 @@ describe("runtime approval lifecycle & continuation", () => {
         method: "POST",
       }
     );
-    const stubService = {} as unknown as AgentService;
+    const stubService: AgentService = {
+      db: openAgentServiceStore(
+        join(
+          mkdtempSync(join(tmpdir(), "life-runtime-approval-")),
+          "agent-service.sqlite"
+        )
+      ),
+      runtimes: {},
+    };
     const res = await runtimeApprovalContinueFetch(stubService, req);
     expect(res.status).toBe(400);
   });

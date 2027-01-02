@@ -4,6 +4,11 @@ import type { SubmittedRequestForOwner } from "../../../memory/owner-requests/su
 import { createT3ApprovalBridge } from "./t3-approval-bridge";
 import type { T3RuntimeRequestDecision } from "./t3-wire";
 
+type TestApprovalCard = Pick<
+  Omit<SubmittedRequestForOwner, "state">,
+  "answer" | "withdrawn"
+>;
+
 const makeTurnItem = (
   requestId: string,
   overrides: Record<string, unknown> = {}
@@ -63,7 +68,7 @@ describe("createT3ApprovalBridge", () => {
       threadId: string;
     }[] = [];
     const submitted: Record<string, unknown>[] = [];
-    let card: SubmittedRequestForOwner | undefined;
+    let card: TestApprovalCard | undefined;
 
     const bridge = createT3ApprovalBridge({
       client: {
@@ -75,14 +80,10 @@ describe("createT3ApprovalBridge", () => {
       deps: {
         pollMs: 10,
         readCard: () => card,
-        submitCard: ((_asker: string, req: Record<string, unknown>) => {
+        submitCard: (_asker, req) => {
           submitted.push(req);
           return Promise.resolve({ id: "dec_allow_1" });
-        }) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        },
       },
       source: "ask_life",
       turnId: 7,
@@ -107,8 +108,7 @@ describe("createT3ApprovalBridge", () => {
         schemaVersion: 3,
         via: "connector",
       },
-      state: "answered",
-    } as unknown as SubmittedRequestForOwner;
+    };
 
     await waitFor(() => responses.length === 1);
     expect(responses).toEqual([
@@ -124,7 +124,7 @@ describe("createT3ApprovalBridge", () => {
       requestId: string;
       threadId: string;
     }[] = [];
-    const cards = new Map<string, SubmittedRequestForOwner>();
+    const cards = new Map<string, TestApprovalCard>();
     let n = 0;
 
     const bridge = createT3ApprovalBridge({
@@ -137,7 +137,7 @@ describe("createT3ApprovalBridge", () => {
       deps: {
         pollMs: 10,
         readCard: (id) => cards.get(id),
-        submitCard: (() => {
+        submitCard: () => {
           const id = `dec_task_${++n}`;
           cards.set(id, {
             answer: {
@@ -148,14 +148,9 @@ describe("createT3ApprovalBridge", () => {
               schemaVersion: 3,
               via: "connector",
             },
-            state: "answered",
-          } as unknown as SubmittedRequestForOwner);
+          });
           return Promise.resolve({ id });
-        }) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        },
       },
       source: "worker",
       turnId: 9,
@@ -198,12 +193,7 @@ describe("createT3ApprovalBridge", () => {
       },
       deps: {
         pollMs: 10,
-        submitCard: (() =>
-          Promise.reject(new Error("disk full"))) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        submitCard: () => Promise.reject(new Error("disk full")),
       },
       source: "ask_life",
     });
@@ -236,17 +226,13 @@ describe("createT3ApprovalBridge", () => {
         now: () => new Date(nowMs),
         pollMs: 10,
         readCard: () => undefined,
-        submitCard: ((_asker: string, req: Record<string, unknown>) => {
+        submitCard: (_asker, req) => {
           if ("withdraw" in req) {
             withdrawals.push(req);
             return Promise.resolve({ id: String(req.withdraw) });
           }
           return Promise.resolve({ id: "dec_exp_1" });
-        }) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        },
         timeoutMs: 50,
       },
       source: "worker",
@@ -285,14 +271,10 @@ describe("createT3ApprovalBridge", () => {
         respondRuntimeRequest: () => Promise.resolve(),
       },
       deps: {
-        submitCard: (() => {
+        submitCard: () => {
           submittedCount++;
           return Promise.resolve({ id: "dec_never" });
-        }) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        },
       },
       native: true,
       source: "worker",
@@ -321,14 +303,10 @@ describe("createT3ApprovalBridge", () => {
       deps: {
         pollMs: 10,
         readCard: () => undefined,
-        submitCard: ((_asker: string, req: Record<string, unknown>) => {
+        submitCard: (_asker, req) => {
           if (!("withdraw" in req)) submitted.push(req);
           return Promise.resolve({ id: "dec_ooo_1" });
-        }) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        },
       },
       source: "ask_life",
     });
@@ -364,7 +342,7 @@ describe("createT3ApprovalBridge", () => {
       deps: {
         pollMs: 10,
         readCard: () => undefined,
-        submitCard: (async (_asker: string, req: Record<string, unknown>) => {
+        submitCard: async (_asker, req) => {
           if ("withdraw" in req) {
             withdrawals.push(String(req.withdraw));
             return { id: String(req.withdraw) };
@@ -372,11 +350,7 @@ describe("createT3ApprovalBridge", () => {
           releaseSubmit();
           await submitGate;
           return { id: "dec_race_1" };
-        }) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        },
       },
       source: "worker",
     });
@@ -396,12 +370,7 @@ describe("createT3ApprovalBridge", () => {
     const bridge = createT3ApprovalBridge({
       client: { respondRuntimeRequest: () => Promise.resolve() },
       deps: {
-        submitCard: (() =>
-          Promise.resolve({ id: "dec_unused" })) as unknown as Parameters<
-          typeof createT3ApprovalBridge
-        >[0]["deps"] extends { submitCard?: infer S }
-          ? S
-          : never,
+        submitCard: () => Promise.resolve({ id: "dec_unused" }),
       },
       source: "ask_life",
     });

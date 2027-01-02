@@ -56,11 +56,7 @@ export async function runtimeApprovalContinueFetch(
       agentService.db,
       runtimeApproval.assignmentId
     );
-    if (
-      existing !== null &&
-      existing !== undefined &&
-      (existing.closed_at === null || existing.closed_at === "")
-    ) {
+    if (existing !== null && existing.closed_at === null) {
       queue(agentService.db, RUNTIME_APPROVAL_CONTINUED, [
         {
           assignment: runtimeApproval.assignmentId,

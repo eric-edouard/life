@@ -8,8 +8,6 @@ import type {
   SubmittedRequestForOwner,
 } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
-
-type StoredApprovalCard = Omit<SubmittedRequestForOwner, "state">;
 import type { T3Client } from "./t3-client";
 import type {
   T3RuntimeRequest,
@@ -22,6 +20,11 @@ import {
   T3TurnItem as TurnItemRow,
   t3RowsOf,
 } from "./t3-wire";
+
+type StoredApprovalCard = Pick<
+  Omit<SubmittedRequestForOwner, "state">,
+  "answer" | "withdrawn"
+>;
 
 // Bridges T3 `approval_request` events (`agentAccess: "ask"`) to Life owner request cards and back to
 // `runtime-request.respond`. Never string-matches `prompt` to auto-accept: Life's own host-armed MCP servers are
@@ -43,7 +46,13 @@ export interface T3ApprovalBridgeDeps {
   now?: () => Date;
   pollMs?: number;
   readCard?: (id: string) => StoredApprovalCard | undefined;
-  submitCard?: typeof submitOwnerRequest;
+  submitCard?: (
+    asker: string,
+    request: Record<string, unknown>,
+    now?: Date,
+    scope?: undefined,
+    held?: { assignment?: string; runtimeApproval?: RuntimeApproval }
+  ) => Promise<{ id: string }>;
   timeoutMs?: number;
 }
 
@@ -78,7 +87,7 @@ const titleForKind = (kind?: RuntimeApproval["requestKind"]): string => {
     case "mcp-elicitation":
     case "permission":
       return "Allow app action?";
-    default:
+    case undefined:
       return "Allow action?";
   }
 };
@@ -102,7 +111,7 @@ const contextOf = (detail: ApprovalDetail): string => {
 const decisionFromAnswer = (
   card: StoredApprovalCard
 ): T3RuntimeRequestDecision | undefined => {
-  const picked = card.answer?.options?.[0];
+  const picked = card.answer?.options[0];
   if (picked === "allow") return "accept";
   if (picked === "allow_task") return "acceptForSession";
   if (picked === "deny") return "decline";
@@ -116,7 +125,10 @@ export function createT3ApprovalBridge(
   const pollMs = opts.deps?.pollMs ?? DEFAULT_POLL_MS;
   const timeoutMs = opts.deps?.timeoutMs ?? APPROVAL_TIMEOUT_MS;
   const readCard = opts.deps?.readCard ?? ((id) => readAll().get(id));
-  const submitCard = opts.deps?.submitCard ?? submitOwnerRequest;
+  const submitCard: NonNullable<T3ApprovalBridgeDeps["submitCard"]> =
+    opts.deps?.submitCard ??
+    ((asker, request, at, scope, held) =>
+      submitOwnerRequest(asker, request, at, scope, held));
 
   const detailsByRequestId = new Map<string, ApprovalDetail>();
   const detailWaiters = new Map<string, () => void>();
@@ -126,7 +138,7 @@ export function createT3ApprovalBridge(
     {
       abort: AbortController;
       cardId?: string;
-      done: Promise<void>;
+      done: () => Promise<void>;
       requestId: string;
       settled: boolean;
       threadId: string;
@@ -242,19 +254,19 @@ export function createT3ApprovalBridge(
     const entry: {
       abort: AbortController;
       cardId?: string;
-      done: Promise<void>;
+      done: () => Promise<void>;
       requestId: string;
       settled: boolean;
       threadId: string;
     } = {
       abort,
-      done: Promise.resolve(),
+      done: () => donePromise,
       requestId: req.id,
       settled: false,
       threadId,
     };
 
-    entry.done = (async () => {
+    const runWait = async () => {
       try {
         await waitForDetail(req.id, abort.signal);
         if (entry.settled || abort.signal.aborted) {
@@ -367,9 +379,10 @@ export function createT3ApprovalBridge(
           await respondSafe(threadId, req.id, "decline");
         }
       }
-    })();
+    };
 
     activeWaits.set(key, entry);
+    const donePromise = runWait();
   };
 
   return {
@@ -396,7 +409,7 @@ export function createT3ApprovalBridge(
               });
             });
           }
-          await entry.done;
+          await entry.done();
         })
       );
       activeWaits.clear();

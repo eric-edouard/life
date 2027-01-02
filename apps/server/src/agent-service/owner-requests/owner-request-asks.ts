@@ -4,6 +4,7 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
+  isOpenTurnById,
   MAIN_ASK,
   openTurn,
   siblingOn,
@@ -310,16 +311,10 @@ export const withdrawOrphanedRequests = async (
   const owners = requestAssignmentsOf(db, pending);
   const deletions = pending.length > 0 ? deletionsNow() : undefined;
   const matterNow = deletions ? readMergedInto(deletions) : undefined;
-  const isOpenTurn = (turnId: number | undefined): boolean =>
-    turnId !== undefined &&
-    db
-      .query<{ id: number }, [number]>(
-        "select id from turn where id = ? and ended_at is null"
-      )
-      .get(turnId) !== null;
   const orphans = pending.flatMap((d) => {
     if (d.runtimeApproval !== undefined) {
-      return isOpenTurn(d.runtimeApproval.turnId)
+      const turnId = d.runtimeApproval.turnId;
+      return turnId !== undefined && isOpenTurnById(db, turnId)
         ? []
         : [
             {
