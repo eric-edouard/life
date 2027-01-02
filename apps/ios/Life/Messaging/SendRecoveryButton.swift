@@ -61,7 +61,7 @@ struct SendRecoverySheet: View {
         switch recovery {
         case .pair: SettingsPageView(page: .phone(.pair))
         case .showPIN(let ref): PINCard(ref: ref)
-        case .reconnect: EmptyView()  // Its sign-in is a sheet already.
+        case .reconnect, .signInToGoogle: EmptyView()  // Each opens in a sheet of its own already.
         }
     }
 
