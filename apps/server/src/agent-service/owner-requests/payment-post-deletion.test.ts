@@ -470,7 +470,7 @@ describe("payment-post-deletion: obs/unit provenance", () => {
       const obsId = "obs_0000000000aa";
       const unitId = "unit_0000000000aa";
       await seedIndexedIbanObs(obsId, unitId);
-      const need = [{ kind: "account", number: LIVE_ACCOUNT }];
+      const need = [{ kind: "account" as const, number: LIVE_ACCOUNT }];
       expect(
         readPaymentEvidenceProblem({
           context: `[f](life:${obsId})`,

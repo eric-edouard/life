@@ -9,7 +9,12 @@ import {
 import { optionRoleOf } from "../../wire/answer-icon";
 import type { StoredDraft } from "../asks/draft";
 import { bubblesOf, isSendable, quotedWordsOf } from "../asks/draft";
-import { needsShownOf } from "../asks/needs";
+import {
+  accountNeedOf,
+  amountOf,
+  drawnQrOf,
+  needsShownOf,
+} from "../asks/needs";
 import type { StoredReviewFile } from "../asks/review-files";
 import { sourceByName } from "../units/sources";
 import type { HisMail } from "./draft-ask";
@@ -75,7 +80,7 @@ const bankAppLineOf = (ask: z.infer<typeof Ask>): string | undefined => {
   ) {
     return undefined;
   }
-  const scheme = ask.needs?.find((n) => n.kind === "account")?.scheme;
+  const scheme = accountNeedOf(ask.needs)?.scheme;
   if (scheme === "th_account" || scheme === "promptpay") {
     return "Bank app: K PLUS (Pay here, then come back)";
   }
@@ -221,16 +226,14 @@ const planSentenceOf = (plan: NonNullable<z.infer<typeof Ask>["plan"]>) =>
  */
 function needLinesOf(ask: z.infer<typeof Ask>) {
   const needs = needsShownOf(ask.needs);
-  const qr = needs.find(
-    (n) => n.kind === "qr" && typeof n.payload === "string" && n.payload !== ""
-  );
-  if (qr?.kind === "qr") {
-    const account = needs.find((n) => n.kind === "account");
-    const amount = needs.find((n) => n.kind === "amount");
-    const asks = "asks" in qr ? qr.asks : amount?.line;
+  const qr = drawnQrOf(needs);
+  if (qr) {
+    const account = accountNeedOf(needs);
+    const amount = amountOf(needs);
+    const asks = qr.asks ?? amount?.line;
     const invoice =
-      "asksOther" in qr && amount ? `; its invoice says ${amount.line}` : "";
-    const payee = account?.kind === "account" ? account.holder : undefined;
+      qr.asksOther && amount ? `; its invoice says ${amount.line}` : "";
+    const payee = account?.holder;
     return [
       `QR code from ${qr.source}${typeof asks === "string" && asks !== "" ? `, asking ${asks}` : ""}${typeof payee === "string" && payee !== "" ? `, to ${payee}` : ""}${invoice}`,
       ...needs

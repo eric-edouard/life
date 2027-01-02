@@ -31,6 +31,7 @@ import { chatFoldReader } from "./chat-fold";
 import { CHAT_MARKS, CHAT_READ_THROUGH } from "./chat-marks";
 import type { CallSource } from "./chat-page";
 import { chatLanguagesOf, chatPageReader } from "./chat-page";
+import { pageDraftsOf } from "./chat-page-drafts";
 
 // Chat pages (host/messaging/chat-page.ts): made-up chats, calls and people.
 
@@ -712,9 +713,27 @@ test("a draft card that asks him to pay says so on the page, as on its card", as
       )({ chat: `chat:whatsapp|${WA}` })
     ).drafts;
   expect(await drafts(card)).toMatchObject([{ isPayment: true }]);
+  expect(
+    await drafts({ ...card, doneSeenBy: "payment", needs: undefined })
+  ).toMatchObject([{ isPayment: false }]);
   expect(await drafts({ ...card, needs: undefined })).toMatchObject([
     { isPayment: false },
   ]);
+  // QR-only cards stay `isPayment: false`, matching iOS/Android `RequestForOwner.isPayment` (`amount` or `account`).
+  const fold = await chatFoldReader({ ...deps, cards: () => [] })();
+  const qrDrafts = await pageDraftsOf(
+    {
+      ...fold,
+      cards: new Map([
+        [
+          `chat:whatsapp|${WA}`,
+          [{ ...card, needs: [{ kind: "qr", source: "Invoice QR" }] }],
+        ],
+      ]),
+    },
+    [{ ref: `chat:whatsapp|${WA}` }]
+  );
+  expect(qrDrafts).toMatchObject([{ isPayment: false }]);
 });
 
 describe("draft approval on merged conversations", () => {

@@ -111,10 +111,44 @@ export const COLUMNS = `o.id, o.date, o.type, o.text, o.quote, o.channel, o.conf
   (select group_concat(replace(replace(person, 'person:', ''), 'unknown:', ''), ', ') from unit_people where unit = o.unit) as people`;
 export const CURRENT = "o.superseded_by is null";
 
+/** Shared observation columns + join needed by `isIndexedObsDeleted` across index search and page-deletion reads. */
+export interface IndexedObs {
+  channel: string;
+  id: string;
+  ref: string;
+  unit: string;
+  unitHash: string | null;
+}
+export const OBS_DELETION_COLUMNS =
+  "o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash";
+export const OBS_DELETION_JOIN = "left join observation_lines l on l.id = o.id";
+
+/** Whether an indexed observation row (`OBS_DELETION_COLUMNS` + `OBS_DELETION_JOIN`) was deleted by id, ref, unit or old unit hash. */
+export const isIndexedObsDeleted = (o: IndexedObs, d: Deletions) =>
+  isDeleted({ ...o, unitHash: o.unitHash ?? undefined }, d);
+
 /** An observation's and a unit's text, as both rankings read them (`unit_search` holds a unit's). */
 export const OBSERVATION_TEXT = "o.text || char(10) || o.quote";
 export const UNIT_TEXT =
   "coalesce(s.title, '') || char(10) || coalesce(s.summary, '') || char(10) || coalesce(s.topics, '')";
+
+/** Current, non-deleted, visible-source observations matching `clause` (importance >= `KEEP_AT`), ordered by `orderBy`. */
+export function readVisibleObservations(
+  db: Database,
+  clause: string,
+  value: string,
+  orderBy = "o.date desc, o.at desc",
+  deleted = deletionsNow()
+): IndexRow[] {
+  const visible = visibleSourceSqlOf("o.channel");
+  return db
+    .query<IndexRow, [string, string]>(
+      `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
+       and ${visible.sql} order by ${orderBy}`
+    )
+    .all(value, ...visible.args)
+    .filter((r) => !isDeleted(r, deleted));
+}
 
 /** The observations `clause` finds worth a page line, newest first: `limit` of them (-1: all). */
 export function latest(
@@ -123,15 +157,7 @@ export function latest(
   value: string,
   limit = LIMIT
 ) {
-  const deleted = deletionsNow();
-  const visible = visibleSourceSqlOf("o.channel");
-  const rows = db
-    .query<IndexRow, [string, string]>(
-      `select ${COLUMNS} from observations o ${clause} and o.importance >= ${KEEP_AT} and ${CURRENT}
-       and ${visible.sql} order by o.date desc, o.at desc`
-    )
-    .all(value, ...visible.args)
-    .filter((r) => !isDeleted(r, deleted));
+  const rows = readVisibleObservations(db, clause, value);
   return limit < 0 ? rows : rows.slice(0, limit);
 }
 
@@ -172,32 +198,21 @@ export function withSpans(text: string, dateOf: (id: string) => string[]) {
   return body;
 }
 
-/** The ids among `ids` whose observation he deleted: the id itself, or its words (`isDeleted` on its index row and the unit version it was read from). */
+/** The ids among `ids` whose observation he deleted: the id itself, or its words (`isIndexedObsDeleted` on its index row and the unit version it was read from). */
 export function deletedObservationsOf(
   db: Database,
   ids: readonly string[],
   d: Deletions
 ) {
   const rows = db
-    .query<
-      {
-        channel: string;
-        id: string;
-        ref: string;
-        unit: string;
-        unitHash: string | null;
-      },
-      [string]
-    >(
-      `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash from observations o
-        left join observation_lines l on l.id = o.id where o.id in (select value from json_each(?))`
+    .query<IndexedObs, [string]>(
+      `select ${OBS_DELETION_COLUMNS} from observations o ${OBS_DELETION_JOIN}
+        where o.id in (select value from json_each(?))`
     )
     .all(JSON.stringify([...new Set(ids)]));
   return new Set([
     ...ids.filter((id) => isGone(id, d)),
-    ...rows
-      .filter((r) => isDeleted({ ...r, unitHash: r.unitHash ?? undefined }, d))
-      .map((r) => r.id),
+    ...rows.filter((r) => isIndexedObsDeleted(r, d)).map((r) => r.id),
   ]);
 }
 

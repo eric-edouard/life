@@ -14,13 +14,14 @@ import {
   hiddenRecordWordsOf,
   isSourceHidden,
 } from "../corrections/hidden-sources";
-import type { ScreenWordsSpan } from "../refs/refs";
 import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
 import { dayNow, dayRanges, dayStart, localTime } from "../time/zone-store";
 import type { DayRange } from "../time/zone-time";
 import { asData } from "../units/unit-lines";
 import {
   CJK_OR_THAI,
+  isRowInScreenSpan,
+  screenDeletionSpansOf,
   searchScreenWordsIndex,
   searchScreenWordsSemantic,
 } from "./screen-words-index";
@@ -39,11 +40,6 @@ const STINT_GAP_MS = 10 * MIN;
 /** What one `fetch` of a span shows; the rest is its `next`. */
 const SPAN_MAX = 20_000;
 
-const isIn = (row: ScreenWordRow, span: ScreenWordsSpan) =>
-  Date.parse(row.at) >= Date.parse(span.from) &&
-  Date.parse(row.at) < Date.parse(span.to) &&
-  (span.app === undefined || span.app.toLowerCase() === row.app.toLowerCase());
-
 /** The title, then the words: what a cut is made in. */
 const textOf = (row: ScreenWordRow) => `${row.title}\n${row.words}`;
 
@@ -51,10 +47,10 @@ const textOf = (row: ScreenWordRow) => `${row.title}\n${row.words}`;
 function shownRowOf(
   row: ScreenWordRow,
   d: Deletions,
-  spans: readonly ScreenWordsSpan[]
+  spans: ReturnType<typeof screenDeletionSpansOf>
 ): ScreenWordRow | undefined {
   const ref = screenWordsRefOf(row.id);
-  if (isGone(ref, d) || spans.some((span) => isIn(row, span))) {
+  if (isGone(ref, d) || spans.some((span) => isRowInScreenSpan(row, span))) {
     return undefined;
   }
   const redactedText = `${redact(row.title)}\n${redact(row.words)}`;
@@ -67,19 +63,13 @@ function shownRowOf(
   };
 }
 
-const goneSpansOf = (d: Deletions) =>
-  [...d.refs].flatMap((ref) => {
-    const named = parseScreenWordsRef(ref);
-    return named && "span" in named ? [named.span] : [];
-  });
-
 /** The rows asked for as he left them, newest first: a deleted one is not there, a cut one has its words blanked. */
 function readRowsLeft(
   asked: Parameters<typeof readScreenWordRows>[0],
   visit: (row: ScreenWordRow) => "stop" | undefined,
   d: Deletions = deletionsNow()
 ) {
-  const spans = goneSpansOf(d);
+  const spans = screenDeletionSpansOf(d);
   readScreenWordRows(asked, (row) => {
     const shown = shownRowOf(row, d, spans);
     return shown ? visit(shown) : undefined;
@@ -177,7 +167,7 @@ export function openScreenWords(ref: string) {
   let size = 0;
   let next: string | undefined;
   readRowsLeft("id" in named ? named : named.span, (row) => {
-    if ("span" in named && !isIn(row, named.span)) {
+    if ("span" in named && !isRowInScreenSpan(row, named.span)) {
       return undefined;
     }
     if (size > SPAN_MAX && "span" in named) {
@@ -285,7 +275,7 @@ function readLexicalScreenStints(
   }
 ): ScreenStint[] {
   const holds = matcherOf(words);
-  const spans = goneSpansOf(deletions);
+  const spans = screenDeletionSpansOf(deletions);
   const stints: ScreenStint[] = [];
   const push = (row: ScreenWordRow) => pushStintRow(stints, row, limit, holds);
   const ids = searchScreenWordsIndex(words, {
@@ -336,7 +326,7 @@ export async function searchScreenWordsForPhone(
     return [];
   }
   if (semantic) {
-    const spans = goneSpansOf(deletions);
+    const spans = screenDeletionSpansOf(deletions);
     const shownRows: ScreenWordRow[] = [];
     const ids = await searchScreenWordsSemantic(words, {
       deletions,
@@ -381,7 +371,7 @@ export async function screenWordsFoundWithMeaning(
     return "";
   }
   const d = deletionsNow();
-  const spans = goneSpansOf(d);
+  const spans = screenDeletionSpansOf(d);
   const seenRefs = new Set(
     [...lexical.matchAll(/^- (screen-words:\S+) /gm)].map((m) => m[1] ?? "")
   );
@@ -516,7 +506,7 @@ export function readScreenWordsToDelete(ref: string, now = clock()) {
   }
   const rows: ScreenWordRow[] = [];
   readRowsLeft("id" in named ? named : named.span, (row) => {
-    if (!("span" in named) || isIn(row, named.span)) {
+    if (!("span" in named) || isRowInScreenSpan(row, named.span)) {
       rows.push(row);
     }
     return undefined;
