@@ -131,10 +131,13 @@ test("a draft is refused when asked: two chats for one person, or a source that 
   await expect(ask("sendnet", [two])).rejects.toThrow(
     "Test Ana has 2 chats on sendnet"
   );
-  const mail = { ...two, kind: "mail", name: "mail", send: undefined };
-  await expect(ask("mail", [mail as Descriptor, two])).rejects.toThrow(
-    "one of sendnet"
-  );
+  const mail: Descriptor = {
+    ...two,
+    kind: "mail",
+    name: "mail",
+    send: undefined,
+  };
+  await expect(ask("mail", [mail, two])).rejects.toThrow("one of sendnet");
   await expect(
     resolveDraft({ channel: "sendnet", to: "Test Ana" }, NOW, [two])
   ).rejects.toThrow("needs `text`");

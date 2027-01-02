@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync, rmSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { z } from "zod";
+
 import { writeWhole } from "../core/files";
 import { SubmittedRequestEvent as OwnerRequestLine } from "../memory/owner-requests/submitted-request-events";
 import { newestToldLife, TOLD_LIFE } from "../memory/units/told-life";
@@ -32,7 +34,9 @@ test("every correction, matter-event and request-line discriminant retains its l
     });
     expect(fixtures.map((f) => f.kind).sort()).toEqual(kinds.sort());
     for (const fixture of fixtures) {
-      const value = JSON.parse(fixture.line);
+      const value = z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(fixture.line));
       expect([
         fixture.schema,
         fixture.kind,
@@ -81,7 +85,7 @@ test("retired reads, ledger acts and pre-version labels retain their historical 
   const schemas = { LedgerEntry, MemoryLabel, ModelAnalysisResult };
   for (const row of HISTORICAL_RETIRED_LINES) {
     const schema = schemas[row.name];
-    const value = JSON.parse(row.line);
+    const value = z.record(z.string(), z.unknown()).parse(JSON.parse(row.line));
     expect([row.id, schema.safeParse(value).success]).toEqual([row.id, true]);
     expect(schema.safeParse({ ...value, unexpected: true }).success).toBe(
       false

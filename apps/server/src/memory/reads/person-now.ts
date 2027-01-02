@@ -149,10 +149,12 @@ export function reachPageOf(all: Reach[], skip: number, subject: string) {
             }
           : x.account,
     }));
-    const reach = [...Map.groupBy(taken, (x) => x.app)].map(([app, list]) => ({
-      ...(all[app] as Reach),
-      accounts: list.map((x) => x.account),
-    }));
+    const reach = [...Map.groupBy(taken, (x) => x.app)].flatMap(
+      ([app, list]) => {
+        const base = all[app];
+        return base ? [{ ...base, accounts: list.map((x) => x.account) }] : [];
+      }
+    );
     return skip + count < flat.length
       ? {
           next: readPartRefOf({
@@ -295,20 +297,42 @@ export function personNowOf(i: NowInputs, chars = PART_CHARS) {
       situation: [],
       more: Object.fromEntries(lists.map((k) => [k, 99_999])),
     });
-  const kept: Record<string, unknown[]> = {};
   const more: Record<string, number> = {};
-  for (const k of lists) {
-    const list = full[k as keyof typeof full] as unknown[];
+  const take = <T>(key: string, list: T[]): T[] => {
     const fit = within(list, room, sizeOf);
     room -= fit.reduce((n: number, x) => n + sizeOf(x), 0);
-    kept[k] = fit;
     if (fit.length < list.length) {
-      more[k] = list.length - fit.length;
+      more[key] = list.length - fit.length;
     }
-  }
+    return fit;
+  };
+  const keptDetails = take("details", full.details);
+  const requestsForOwner = take("requestsForOwner", full.requestsForOwner);
+  const knows = take("knows", full.knows);
+  const open = take("open", full.open);
+  const communicationStyle = take(
+    "communicationStyle",
+    full.communicationStyle
+  );
+  const people =
+    "people" in full && Array.isArray(full.people)
+      ? take("people", full.people)
+      : undefined;
+  const domains =
+    "domains" in full && Array.isArray(full.domains)
+      ? take("domains", full.domains)
+      : undefined;
+  const episodes = take("episodes", full.episodes);
   return {
     ...full,
-    ...(kept as Partial<typeof full>),
+    communicationStyle,
+    details: keptDetails,
+    ...(domains !== undefined ? { domains } : {}),
+    episodes,
+    knows,
+    open,
+    ...(people !== undefined ? { people } : {}),
+    requestsForOwner,
     ...(Object.keys(more).length > 0 ? { more } : {}),
   };
 }
@@ -413,17 +437,25 @@ function readLatestPersonExchanges(
     sourceOf(u.source).handleOf?.(u.key),
     senders[0],
   ]);
-  return exchangesOf(messages).map((exchange) => ({
-    at: (exchange[0] as { at: string }).at,
-    channel: u.source,
-    lines: exchange.map((m) => ({
-      by: m.fromMe ? ("him" as const) : ("them" as const),
-      text: redact(m.text).slice(0, LATEST_LINE),
-    })),
-    ...(typeof url === "string" && url !== ""
-      ? { open: { lands: "chat" as const, url } }
-      : {}),
-  }));
+  return exchangesOf(messages).flatMap((exchange) => {
+    const first = exchange[0];
+    if (!first) {
+      return [];
+    }
+    return [
+      {
+        at: first.at,
+        channel: u.source,
+        lines: exchange.map((m) => ({
+          by: m.fromMe ? ("him" as const) : ("them" as const),
+          text: redact(m.text).slice(0, LATEST_LINE),
+        })),
+        ...(typeof url === "string" && url !== ""
+          ? { open: { lands: "chat" as const, url } }
+          : {}),
+      },
+    ];
+  });
 }
 
 /**

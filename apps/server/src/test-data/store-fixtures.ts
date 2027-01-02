@@ -111,7 +111,7 @@ export function whatsappFixture() {
     agoS = 60,
     media?: string
   ) => {
-    if (media) {
+    if (media !== undefined && media !== "") {
       mkdirSync(join(source, "Message", dirname(media)), { recursive: true });
       writeFileSync(join(source, "Message", media), "bytes");
       wa.run("insert into ZWAMEDIAITEM (Z_PK, ZMEDIALOCALPATH) values (?, ?)", [
@@ -121,7 +121,14 @@ export function whatsappFixture() {
     }
     wa.run(
       "insert into ZWAMESSAGE values (?, ?, ?, 0, ?, ?, ?, 1, 1, '120@g.us', null)",
-      [pk, id, type, toAppleS(now) - agoS, text, media ? pk : null]
+      [
+        pk,
+        id,
+        type,
+        toAppleS(now) - agoS,
+        text,
+        media !== undefined && media !== "" ? pk : null,
+      ]
     );
   };
   return { add, dir, now, source, wa };
@@ -154,7 +161,9 @@ export const runFixture = (
     ...(done === undefined
       ? []
       : ([[2, proto([1, 103], [5, proto([1, "uuid"], [2, done])])]] as const)),
-    ...(attachment ? ([[12, proto([1, attachment])]] as const) : [])
+    ...(attachment !== undefined && attachment !== ""
+      ? ([[12, proto([1, attachment])]] as const)
+      : [])
   );
 
 /** A note body as Notes stores it: gzip (zlib before 2019) of document (2) → note (3) → text (2) and runs (5). */
@@ -291,7 +300,7 @@ export function voiceServer(
   const server = Bun.serve({
     async fetch(req) {
       const { pathname: path, searchParams } = new URL(req.url);
-      const body = req.body ? await req.json() : undefined;
+      const body: unknown = req.body ? await req.json() : undefined;
       seen.push({ auth: req.headers.get("authorization"), body, path });
       // A route that gives nothing is the voice server's 404.
       const out = await routes[path]?.(body, searchParams);
@@ -306,7 +315,7 @@ export function voiceServer(
   process.env.VOICE_TOKEN = "test-token";
   return {
     close() {
-      server.stop(true);
+      void server.stop(true);
       setSettings({ voice: voice ?? null });
       if (token === undefined) {
         delete process.env.VOICE_TOKEN;

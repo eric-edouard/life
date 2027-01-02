@@ -12,12 +12,10 @@ import {
 } from "../../test-data/store-fixtures";
 import { apply } from "../../voice-server/voice-server-feed";
 import { readConversations } from "../../voice-server/voice-turns";
-import type { Truth } from "../identity/read-truth";
 import { OWNER } from "../identity/read-truth";
 import { readFetch } from "../lookups/words";
 import { time } from "../time/zone-store";
 import { spokenLines, transcripts, voiceLines, voiceText } from "./unit-words";
-import type { Built } from "./units";
 import { conversationLabel, MARKED } from "./units";
 import { voiceUnitsOf } from "./voice-units";
 
@@ -137,18 +135,21 @@ test("a conversation label: the local time, with who spoke when anybody but him 
 
 test("a conversation-day read for its episodes: its title, then who said what and when, an ask marked; a chapter unit keeps its text", async () => {
   const [day] = voiceUnitsOf(readConversations(open(), new Date(0)), new Set());
+  if (!day) {
+    throw new Error("expected voice unit");
+  }
   const store = open();
   const [b, chapter] = await voiceText(
     [
-      day && { ...day, unit: { ...day.unit, marked: ["job-1:0@x"] } },
+      { ...day, unit: { ...day.unit, marked: ["job-1:0@x"] } },
       {
-        ...(day as Built),
+        ...day,
         text: "Shop\nA summary",
         unit: unit({ summary: "A summary" }),
       },
-    ] as Built[],
+    ],
     () => null,
-    { people: [] } as unknown as Truth,
+    { people: [] },
     () => store
   );
   expect(b?.text.split("\n")).toEqual([
@@ -174,7 +175,7 @@ test("a chapter unit's words while lifelog holds its turns, the ones in its span
       },
     ],
     () => null,
-    { people: [] } as unknown as Truth,
+    { people: [] },
     () => store
   );
   expect([...spoken.values()].map((l) => l.map((x) => x.text))).toEqual([
@@ -382,7 +383,7 @@ test("voice-off-extraction-no-store: stored voice units do not open a disabled s
     const lines = await spokenLines(
       [unit({ source: "voice" })],
       () => null,
-      { people: [] } as unknown as Truth,
+      { people: [] },
       () => {
         opens += 1;
         throw new Error("voice off");

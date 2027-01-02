@@ -5,14 +5,32 @@ import type { Correction } from "../../records/correction";
 import { readPeople } from "../people/read-people";
 import { latestInUseOf, organizationTestOf } from "./ref-kinds";
 
-const service = (person: string) =>
-  [person, { person, service: true } as Closeness] as const;
+const service = (person: string): readonly [string, Closeness] => [
+  person,
+  {
+    at: "2026-10-01T00:00:00.000Z",
+    counts: "0",
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+    person,
+    personal: "acquaintance",
+    schemaVersion: 1,
+    service: true,
+    why: "service",
+    work: "acquaintance",
+  },
+];
 
 test("an organization is his directory's, else its latest inferred record's flag, else a service in closeness unless his closeness word covers it", () => {
   let reads = 0;
-  const corrections = [
-    { kind: "closeness", person: "person:inf_cafe", personal: "regular" },
-  ] as Correction[];
+  const corrections: Correction[] = [
+    {
+      at: "2026-10-01T00:00:00.000Z",
+      kind: "closeness",
+      person: "person:inf_cafe",
+      personal: "regular",
+      schemaVersion: 1,
+    },
+  ];
   const isOrganization = organizationTestOf(
     [{ id: "test-bakery" }],
     latestInUseOf([

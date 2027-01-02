@@ -88,16 +88,32 @@ const todoNotesOf = (
   );
 };
 
+const isMatterStepKind = (k: string): k is MatterStepKind =>
+  k === "episode" ||
+  k === "news" ||
+  k === "promise" ||
+  k === "to_do" ||
+  k === "todo_item" ||
+  k === "waiting_on_someone";
+
 const openStepsOf = (book: readonly MatterView[]) =>
   new Map(
     book.map((v) => [
       v.id,
-      v.openSteps.map((s): ShownStep => ({
-        kind: s.kind as MatterStepKind,
-        ref: s.ref,
-        text: s.text,
-        ...(typeof s.when === "string" && s.when !== "" ? { due: s.when } : {}),
-      })),
+      v.openSteps.flatMap((s): ShownStep[] =>
+        isMatterStepKind(s.kind)
+          ? [
+              {
+                kind: s.kind,
+                ref: s.ref,
+                text: s.text,
+                ...(typeof s.when === "string" && s.when !== ""
+                  ? { due: s.when }
+                  : {}),
+              },
+            ]
+          : []
+      ),
     ])
   );
 

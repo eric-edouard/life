@@ -32,38 +32,59 @@ const NAMES: Record<string, string> = {
 };
 const nameOf = (r: string) => NAMES[r] ?? r;
 
-const obs = (n: number, day: string, over: Partial<Observation>) =>
-  ({
-    area: null,
-    at: `${day}T10:00:00.000Z`,
-    date: day,
-    id: `obs_${pad(n)}`,
-    importance: 3,
-    quote: "q",
-    speaker: OWNER,
-    subjects: [OWNER],
-    text: "t",
-    type: "to_do",
-    unit: `unit_${pad(n)}`,
-    when: null,
-    ...over,
-  }) as Observation;
+const obs = (
+  n: number,
+  day: string,
+  over: Partial<Observation>
+): Observation => ({
+  area: null,
+  at: `${day}T10:00:00.000Z`,
+  confidence: 0.9,
+  date: day,
+  id: `obs_${pad(n)}`,
+  importance: 3,
+  madeBy: {
+    engine: "claude",
+    model: "m",
+    prompt: "p",
+    run: "r",
+    unitHash: "h",
+  },
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: "r" },
+  speaker: OWNER,
+  subjects: [OWNER],
+  text: "t",
+  type: "to_do",
+  tz: "UTC",
+  unit: `unit_${pad(n)}`,
+  validFrom: null,
+  validTo: null,
+  when: null,
+  ...over,
+});
 const episode = (
   n: number,
   day: string,
   title: string,
   people: [string, "with" | "told"][]
-) =>
-  ({
-    copies: [],
-    day,
-    id: `ep_${pad(n)}`,
-    people: people.map(([ref, role]) => ({ ref, role })),
-    start: day,
-    title,
-    units: [`unit_${pad(n)}`],
-    what: `${title}.`,
-  }) as unknown as Episode;
+): Episode => ({
+  copies: [],
+  day,
+  end: null,
+  id: `ep_${pad(n)}`,
+  importance: 2,
+  madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+  people: people.map(([ref, role]) => ({ ref, role })),
+  place: null,
+  schemaVersion: 1,
+  start: day,
+  title,
+  units: [`unit_${pad(n)}`],
+  what: `${title}.`,
+  within: null,
+});
 
 const episodes = [
   episode(1, "2026-10-02", "Gran's watch", [[GRAN, "with"]]),
@@ -225,7 +246,9 @@ test("a matter's people are its open steps' people: never a sitting's cast, neve
       },
     ],
     records({
-      episodeOf: new Map([[dinner.units[0] as string, dinner]]),
+      episodeOf: new Map(
+        dinner.units[0] !== undefined ? [[dinner.units[0], dinner]] : []
+      ),
       observations: steps,
       retired: gone(obs(73, "", {}).id),
     }),
@@ -294,7 +317,7 @@ test("an open observation he owes or a to-do item no matter holds is an owner st
     [],
     records({
       observations: lone,
-      retired: gone(lone[3]?.id as string),
+      retired: gone(lone[3]?.id ?? ""),
       todoItems: [
         todo(1, { urgent: true }, lone[0]?.id),
         todo(2, {}),
@@ -385,22 +408,15 @@ test("an episode and an observation of one day order by instant, in his zone", (
 // its day (#99).
 
 test("audit-1-apple-open-loop: day lists the open to-dos and promises of the day or up to a week late, and waiting items on their day", () => {
-  const loop = (n: number, over: Partial<Observation>) =>
-    ({
-      area: null,
+  const loop = (n: number, over: Partial<Observation>): Observation =>
+    obs(n, "2026-10-18", {
       at: "2026-10-18T17:12:59.670Z",
-      date: "2026-10-18",
-      id: `obs_${String(n).padStart(12, "0")}`,
-      importance: 3,
       quote: "tomorrow I'm going to call them",
-      speaker: OWNER,
-      subjects: [OWNER],
       text: "Call the shop to ask for a morning pickup before booking the train.",
-      type: "to_do",
       unit: "unit_000000000001",
       when: "2026-10-19",
       ...over,
-    }) as unknown as Observation;
+    });
   const JEAN = "person:jean";
   const loops = [
     loop(1, {}),
@@ -783,18 +799,43 @@ test("read_day lists what got done that day after what is due", () => {
 
 // #2141 (his pick of 4 Dec 2026): a matter an agent's open request waits on leads "what's open", before one he marked.
 test("stack-4-old-dates-over-fresh: a matter whose next step is an open request ranks first, then his marked one", () => {
-  const view = (id: string, over: object = {}) =>
-    ({
-      id,
-      lifecycle: "closed",
-      steps: [{ at: "2026-12-01T10:00:00.000Z", ref: `obs_${id}` }],
-      ...over,
-    }) as unknown as MatterView;
+  const view = (id: string, over: Partial<MatterView> = {}): MatterView => ({
+    areas: [],
+    hasOwnOpenStep: false,
+    id,
+    important: false,
+    lifecycle: "closed",
+    name: id,
+    openSteps: [],
+    owedTo: [],
+    projects: [],
+    status: "done",
+    steps: [
+      {
+        at: "2026-12-01T10:00:00.000Z",
+        day: "2026-12-01",
+        kind: "to_do",
+        quote: "",
+        ref: `obs_${id}`,
+        text: "",
+      },
+    ],
+    waitingOn: [],
+    with: [],
+    ...over,
+  });
   const ranked = rankedMattersOf(
     [
       view("plain"),
       view("marked", { important: true }),
-      view("asked", { nextStep: { kind: "do", text: "-" } }),
+      view("asked", {
+        nextStep: {
+          at: "2026-12-01T10:00:00.000Z",
+          by: "life",
+          kind: "do",
+          text: "-",
+        },
+      }),
     ],
     (r) => r,
     "2026-12-04",

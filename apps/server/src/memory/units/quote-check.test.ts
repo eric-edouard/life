@@ -22,6 +22,41 @@ import type { Source } from "./quote-check";
 import { holdsWholeWords, locate, parseObservations } from "./quote-check";
 import { areaLookup } from "./tags";
 
+const fact = (
+  over: Partial<Observation> & Pick<Observation, "id">
+): Observation => ({
+  area: null,
+  at: "2026-10-09T10:00:00.000Z",
+  confidence: 0.9,
+  date: "2026-10-09",
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "0123456789abcdef" },
+  quote: "",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: "m" },
+  speaker: "person:me",
+  subjects: [],
+  text: "",
+  type: "news",
+  tz: "UTC",
+  unit: "unit_000000000001",
+  validFrom: null,
+  validTo: null,
+  when: null,
+  ...over,
+});
+
+const unresolvedRow = (
+  over: Partial<Unresolved> & Pick<Unresolved, "nameAsWritten">
+): Unresolved => ({
+  at: "2026-10-09T10:00:00.000Z",
+  date: "2026-10-09",
+  schemaVersion: 1,
+  unit: "unit_000000000001",
+  via: "model",
+  ...over,
+});
+
 const source: Source = {
   lines: [
     {
@@ -109,30 +144,30 @@ test("an observation is about its subjects, folded, plus the names that resolve 
     kind: "same-person",
     to: "person:gaston",
   });
-  const obs = [
-    {
+  const obs: Observation[] = [
+    fact({
       id: "obs_1",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
       subjects: ["person:inf_plumber", "project:shop"],
-    },
-    {
+    }),
+    fact({
       id: "obs_2",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
       subjects: [],
-    },
-    {
+    }),
+    fact({
       id: "obs_3",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "unknown:Plombier",
       subjects: [],
-    },
-  ] as unknown as Observation[];
-  const rows = [
-    { nameAsWritten: "Plombier", observation: "obs_2" },
-    { nameAsWritten: "Plombier" },
-  ] as unknown as Unresolved[];
+    }),
+  ];
+  const rows: Unresolved[] = [
+    unresolvedRow({ nameAsWritten: "Plombier", observation: "obs_2" }),
+    unresolvedRow({ nameAsWritten: "Plombier" }),
+  ];
   expect(
     aboutNow(
       obs,
@@ -148,9 +183,9 @@ test("an observation is about its subjects, folded, plus the names that resolve 
     ["person:gaston"],
   ]);
   // A name that still maps to nobody marks its observation `unmapped`: it is not about Jean alone.
-  const ghost = [
-    { nameAsWritten: "Ghost", observation: "obs_2" },
-  ] as Unresolved[];
+  const ghost: Unresolved[] = [
+    unresolvedRow({ nameAsWritten: "Ghost", observation: "obs_2" }),
+  ];
   expect(
     aboutNow(obs, ghost, people, [], [], foldsOf(people, [], [], [])).map(
       (o) => o.unmapped
@@ -159,9 +194,9 @@ test("an observation is about its subjects, folded, plus the names that resolve 
 });
 
 test("who wrote a fact is who their handle is today: refiled, and an older sentence renamed, with no new reading", () => {
-  const facts = [
+  const facts: Observation[] = [
     // Recorded with its handle: the handle is Pops's now, not Gaston's.
-    {
+    fact({
       id: "obs_1",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
@@ -169,26 +204,26 @@ test("who wrote a fact is who their handle is today: refiled, and an older sente
       subjects: ["person:gaston"],
       text: "Gas asked Jean for the keys.",
       unit: "unit_000000000001",
-    },
+    }),
     // From before `speakerFrom`: a 1:1 chat's handle says who.
-    {
+    fact({
       id: "obs_2",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
       subjects: [],
       text: "Gaston will call back.",
       unit: "unit_000000000002",
-    },
+    }),
     // His own fact in that chat follows the move (its author stays him); one whose author did not change stays as is.
-    {
+    fact({
       id: "obs_3",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
       subjects: ["person:gaston"],
       text: "Jean paid Gaston.",
       unit: "unit_000000000002",
-    },
-    {
+    }),
+    fact({
       id: "obs_4",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
@@ -196,8 +231,8 @@ test("who wrote a fact is who their handle is today: refiled, and an older sente
       subjects: [],
       text: "Gaston is late.",
       unit: "unit_000000000003",
-    },
-  ] as unknown as Observation[];
+    }),
+  ];
   const chats = new Map([["unit_000000000002", "+66600000001"]]);
   const now = aboutNow(
     facts,
@@ -240,9 +275,9 @@ test("an extracted.jsonl line written with `people` (21 Oct only) still reads", 
 });
 
 test("a move stays out of a unit where that person still writes as themself, and never moves the owner", () => {
-  const facts = [
+  const facts: Observation[] = [
     // A family group: one handle is Pops's now, but Gaston also writes there from his own.
-    {
+    fact({
       id: "obs_1",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
@@ -250,8 +285,8 @@ test("a move stays out of a unit where that person still writes as themself, and
       subjects: [],
       text: "Gaston booked the table.",
       unit: "unit_000000000009",
-    },
-    {
+    }),
+    fact({
       id: "obs_2",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
@@ -259,9 +294,9 @@ test("a move stays out of a unit where that person still writes as themself, and
       subjects: ["person:gaston"],
       text: "Gaston is bringing wine.",
       unit: "unit_000000000009",
-    },
+    }),
     // His own address resolving elsewhere moves no one: he stays him everywhere.
-    {
+    fact({
       id: "obs_3",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
@@ -269,8 +304,8 @@ test("a move stays out of a unit where that person still writes as themself, and
       subjects: ["person:me"],
       text: "Jean will drive.",
       unit: "unit_000000000008",
-    },
-  ] as unknown as Observation[];
+    }),
+  ];
   const now = aboutNow(facts, [], people, [], [], foldsOf(people, [], [], []));
   expect(now.map((o) => o.speaker)).toEqual([
     "person:dad",
@@ -284,8 +319,8 @@ test("a move stays out of a unit where that person still writes as themself, and
 });
 
 test("two authors filed as one person who now resolve to two different people: neither moves the others", () => {
-  const facts = [
-    {
+  const facts: Observation[] = [
+    fact({
       id: "obs_1",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
@@ -293,8 +328,8 @@ test("two authors filed as one person who now resolve to two different people: n
       subjects: [],
       text: "Gaston said yes.",
       unit: "unit_000000000006",
-    },
-    {
+    }),
+    fact({
       id: "obs_2",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:gaston",
@@ -302,16 +337,16 @@ test("two authors filed as one person who now resolve to two different people: n
       subjects: ["person:gaston"],
       text: "Gaston said no.",
       unit: "unit_000000000006",
-    },
-    {
+    }),
+    fact({
       id: "obs_3",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
       subjects: ["person:gaston"],
       text: "Jean asked Gaston.",
       unit: "unit_000000000006",
-    },
-  ] as unknown as Observation[];
+    }),
+  ];
   const now = aboutNow(facts, [], people, [], [], foldsOf(people, [], [], []));
   // Each author is who they are now, but Gaston as named in the unit stays Gaston: two people claim the name.
   expect(now.map((o) => o.speaker)).toEqual([
@@ -324,8 +359,8 @@ test("two authors filed as one person who now resolve to two different people: n
 });
 
 test("a voice kept by lifelog's id resolves by the name lifelog gave it when the directory does not know the id", () => {
-  const facts = [
-    {
+  const facts: Observation[] = [
+    fact({
       id: "obs_1",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "unknown:Pops",
@@ -334,30 +369,30 @@ test("a voice kept by lifelog's id resolves by the name lifelog gave it when the
       subjects: [],
       text: "Pops called.",
       unit: "unit_000000000007",
-    },
-  ] as unknown as Observation[];
+    }),
+  ];
   const [o] = aboutNow(facts, [], people, [], [], foldsOf(people, [], [], []));
   expect(o?.speaker).toBe("person:dad");
   expect(o?.speakerName).toBeUndefined();
 });
 
 test("a fact whose subjects changed since it was written is marked refiled", () => {
-  const facts = [
-    {
+  const facts: Observation[] = [
+    fact({
       id: "obs_1",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
       subjects: ["person:inf_plumber"],
       text: "A fact.",
-    },
-    {
+    }),
+    fact({
       id: "obs_2",
       source: { channel: "whatsapp", ref: "m" },
       speaker: "person:me",
       subjects: ["person:gaston"],
       text: "A fact.",
-    },
-  ] as unknown as Observation[];
+    }),
+  ];
   const fold = said({
     from: "person:inf_plumber",
     kind: "same-person",
@@ -384,7 +419,7 @@ const ctx = {
     "person:gaston",
     "project:bakery",
   ]),
-  madeBy,
+  madeBy: { ...madeBy, unitHash: "0123456789abcdef" },
   resolve: foldsOf(people, [], [], []).resolve,
   sources: new Map([[source.unit.id, source]]),
 };
@@ -480,16 +515,17 @@ test("a continued unit keeps a quote running into its new lines and rejects one 
   ]);
   expect(parse({}).rejects.map((r) => r.reason)).toEqual(["already-read"]);
   // The same words wholly in the last read line and again running into the new one: the latter, hint or not.
+  const boundaryTexts = [
+    "x y z",
+    "collect the package. Later, collect the",
+    "package please",
+  ];
   const boundary = {
     ...source,
     from: 2,
-    lines: [0, 1, 2].map((n) => ({
-      ...(source.lines[n] as Source["lines"][number]),
-      text: [
-        "x y z",
-        "collect the package. Later, collect the",
-        "package please",
-      ][n] as string,
+    lines: source.lines.map((line, n) => ({
+      ...line,
+      text: boundaryTexts[n] ?? line.text,
     })),
   };
   for (const line of [1, undefined]) {
@@ -513,8 +549,8 @@ test("a continued unit keeps a quote running into its new lines and rejects one 
   const twice = {
     ...source,
     from: 2,
-    lines: [0, 1, 2].map((n) => ({
-      ...(source.lines[n] as Source["lines"][number]),
+    lines: source.lines.map((line, n) => ({
+      ...line,
       text: n === 1 ? "autre chose" : "on se voit demain soir",
     })),
   };
@@ -583,8 +619,7 @@ test("a fact citing a unit the call never had is kept under the one unit holding
 });
 
 test("about and modality are kept when valid; a replacement stands only for a prior fact said earlier", () => {
-  const prior = (id: string, at: string) =>
-    [id, { at, id } as Observation] as const;
+  const prior = (id: string, at: string) => [id, fact({ at, id })] as const;
   const { observations, replaced } = parseObservations(
     {
       observations: [
@@ -638,10 +673,10 @@ test("case agent-report-closes-only: an agent's line is kept only as news closin
   };
   const [todo, liked] = ["obs_000000000000", "obs_000000000001"];
   const at = "2026-10-08T10:00:00.000Z";
-  const prior = new Map([
-    [todo, { at, id: todo, type: "to_do" }],
-    [liked, { at, id: liked, type: "preference" }],
-  ] as [string, Observation][]);
+  const prior = new Map<string, Observation>([
+    [todo, fact({ at, id: todo, type: "to_do" })],
+    [liked, fact({ at, id: liked, type: "preference" })],
+  ]);
   const { observations, rejects } = parseObservations(
     {
       observations: [

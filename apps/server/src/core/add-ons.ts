@@ -24,10 +24,14 @@ export const ADD_ON_SECTIONS = {
 export type SwitchedSection =
   (typeof ADD_ON_SECTIONS)[keyof typeof ADD_ON_SECTIONS][number];
 
+const isAddOnSectionKey = (key: string): key is keyof typeof ADD_ON_SECTIONS =>
+  Object.hasOwn(ADD_ON_SECTIONS, key);
+
 /** Whether a switched page section is on now: while its add-on is. */
 export const isSectionOn = (section: SwitchedSection) =>
-  Object.entries(ADD_ON_SECTIONS).some(
-    ([addOn, sections]) =>
-      (sections as readonly string[]).includes(section) &&
-      hasAddOn(addOn as AddOn)
+  Object.keys(ADD_ON_SECTIONS).some(
+    (addOn) =>
+      isAddOnSectionKey(addOn) &&
+      ADD_ON_SECTIONS[addOn].some((s) => s === section) &&
+      hasAddOn(addOn)
   );

@@ -75,7 +75,11 @@ export class BoundedCache<K, V> {
     this.entries.set(key, entry);
     this.retained += entry.weight;
     while (this.entries.size > this.max || this.retained > this.maxWeight) {
-      this.delete(this.entries.keys().next().value as K);
+      const first = this.entries.keys().next();
+      if (first.done === true) {
+        break;
+      }
+      this.delete(first.value);
     }
   }
 

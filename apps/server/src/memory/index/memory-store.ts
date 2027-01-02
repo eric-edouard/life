@@ -282,7 +282,7 @@ function rebuildTouchedEpisodeRefs(db: Database, touched: ReadonlySet<string>) {
   const byId = new Map<string, Episode[]>();
   for (const r of rows) {
     const list = byId.get(r.id) ?? [];
-    list.push(JSON.parse(r.raw_json) as Episode);
+    list.push(Episode.parse(JSON.parse(r.raw_json)));
     byId.set(r.id, list);
   }
   for (const [id, list] of byId) {

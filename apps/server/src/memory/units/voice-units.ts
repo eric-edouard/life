@@ -84,73 +84,78 @@ export function voiceUnitsOf(
   return conversations
     .filter((c) => !frozenKeys.has(c.id))
     .flatMap((c) =>
-      [...turnsByDayOf(c)].map(([date, turns]): Built => {
-        const first = turns[0] as (typeof turns)[number];
+      [...turnsByDayOf(c)].flatMap(([date, turns]): Built[] => {
+        const [first] = turns;
+        if (!first) {
+          return [];
+        }
         const endOfDay = windowRanges({ from: date, to: date }, readZones()).at(
           -1
         )?.to;
         const marked = turns.flatMap((t) => t.marks);
         const refs = turns.map((t) => turnRef(t.jobId, t.turnIndex, t.at));
-        return {
-          messages: [],
-          text: "",
-          unit: {
-            date,
-            end:
-              typeof endOfDay === "string" &&
-              endOfDay !== "" &&
-              c.endedAt > endOfDay
-                ? endOfDay
-                : c.endedAt,
-            hash: contentHash(
-              [
-                ...turns.map(turnKey),
-                ...turns.flatMap((t) => deletionKeysOf(t, deletions)),
-                ...marked,
-              ].join("\n")
-            ),
-            id: voiceUnitId(c.id, date),
-            key: c.id,
-            ...(marked.length > 0 ? { marked } : {}),
-            people: [
-              ...new Set(
-                turns.flatMap((t) => {
-                  if (t.owner) {
-                    return [OWNER];
-                  }
-                  return typeof t.name === "string" && t.name !== ""
-                    ? [`${UNKNOWN}${t.name}`]
-                    : [];
-                })
+        return [
+          {
+            messages: [],
+            text: "",
+            unit: {
+              date,
+              end:
+                typeof endOfDay === "string" &&
+                endOfDay !== "" &&
+                c.endedAt > endOfDay
+                  ? endOfDay
+                  : c.endedAt,
+              hash: contentHash(
+                [
+                  ...turns.map(turnKey),
+                  ...turns.flatMap((t) => deletionKeysOf(t, deletions)),
+                  ...marked,
+                ].join("\n")
               ),
-            ].sort(),
-            refs: [...new Set([refs[0], refs.at(-1)])].filter(
-              (r): r is string => typeof r === "string" && r !== ""
-            ),
-            schemaVersion: 1,
-            source: "voice",
-            start: first.at,
-            stats: {
-              chars: 0,
-              fromMe: turns.filter((t) => t.owner).length,
-              items: turns.length,
+              id: voiceUnitId(c.id, date),
+              key: c.id,
+              ...(marked.length > 0 ? { marked } : {}),
+              people: [
+                ...new Set(
+                  turns.flatMap((t) => {
+                    if (t.owner) {
+                      return [OWNER];
+                    }
+                    return typeof t.name === "string" && t.name !== ""
+                      ? [`${UNKNOWN}${t.name}`]
+                      : [];
+                  })
+                ),
+              ].sort(),
+              refs: [...new Set([refs[0], refs.at(-1)])].filter(
+                (r): r is string => typeof r === "string" && r !== ""
+              ),
+              schemaVersion: 1,
+              source: "voice",
+              start: first.at,
+              stats: {
+                chars: 0,
+                fromMe: turns.filter((t) => t.owner).length,
+                items: turns.length,
+              },
+              title: conversationLabel(
+                first.at,
+                turns.flatMap((t) =>
+                  t.owner || typeof t.name !== "string" || t.name === ""
+                    ? []
+                    : [t.name]
+                )
+              ),
             },
-            title: conversationLabel(
-              first.at,
-              turns.flatMap((t) =>
-                t.owner || typeof t.name !== "string" || t.name === ""
-                  ? []
-                  : [t.name]
-              )
-            ),
           },
-        };
+        ];
       })
     );
 }
 
 /** The voice server's person id -> the name in the directory, for the people `truth/people.yaml` holds a `voice` handle for. */
-export const voiceNames = (truth: Truth) =>
+export const voiceNames = (truth: Pick<Truth, "people">) =>
   new Map(
     truth.people.flatMap((p) => {
       const id = p.handles.voice;

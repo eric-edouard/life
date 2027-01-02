@@ -220,13 +220,16 @@ test("a forward with files into a chat that takes none is refused with words; a 
 
 test("a forward or an edit into a chat whose bridge is off is refused, never stored for him to copy unchecked", async () => {
   const off = chatSource("line", () => [room]);
-  const blocked = {
+  if (!off.send) {
+    throw new Error("expected send path on chatSource");
+  }
+  const blocked: Descriptor = {
     ...off,
     send: {
       ...off.send,
       block: () => Promise.resolve("line's bridge isn't on this Mac"),
     },
-  } as Descriptor;
+  };
   source = message({ files: undefined, text: "Boat leaves at 8" });
   await expect(
     resolveDraft(forward(forwardDigestOf("Boat leaves at 7", [])), NOW, [

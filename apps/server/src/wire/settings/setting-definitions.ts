@@ -284,6 +284,11 @@ const keptOf = (kept: z.infer<typeof Row>["kept"]): Kept | undefined => {
  * A row made whole: its validator from the stored shape (a switch's: a boolean), its default from what absent reads (a
  * preference's: `PREFERENCE_DEFAULTS`; else the schema's own default, `core/settings.ts`).
  */
+const isPreferenceKey = (
+  key: string
+): key is keyof typeof PREFERENCE_DEFAULTS =>
+  Object.hasOwn(PREFERENCE_DEFAULTS, key);
+
 function definitionOf(raw: unknown): SettingDefinition {
   const { kept: keptRow, ...row } = Row.parse(raw);
   const kept = keptOf(keptRow);
@@ -294,10 +299,8 @@ function definitionOf(raw: unknown): SettingDefinition {
   }
   const [parent, child] = row.key.split(".");
   const preference =
-    parent === "preferences" &&
-    child !== undefined &&
-    child in PREFERENCE_DEFAULTS
-      ? PREFERENCE_DEFAULTS[child as keyof typeof PREFERENCE_DEFAULTS]
+    parent === "preferences" && child !== undefined && isPreferenceKey(child)
+      ? PREFERENCE_DEFAULTS[child]
       : undefined;
   return {
     ...row,

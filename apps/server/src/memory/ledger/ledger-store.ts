@@ -92,7 +92,7 @@ export function readLedgerIncremental(
       )
       .all(ledgerFoldCache.lastSeq);
     for (const r of rows) {
-      const e = JSON.parse(r.raw_json) as LedgerEntry;
+      const e = LedgerEntry.parse(JSON.parse(r.raw_json));
       if (e.kind === "ask") {
         ledgerFoldCache.asks.set(e.id, ledgerFoldCache.entries.length);
       }
@@ -119,7 +119,7 @@ export function readLedgerNearDay(
       )
       .all(from, to)
       .toSorted((a, b) => a.seq - b.seq)
-      .map((r) => JSON.parse(r.raw_json) as LedgerEntry);
+      .map((r) => LedgerEntry.parse(JSON.parse(r.raw_json)));
   }, indexPath);
 }
 
@@ -137,7 +137,7 @@ export function readLedgerForTodoPrefix(
       )
       .all(prefix, `${prefix}\uFFFF`)
       .toSorted((a, b) => a.seq - b.seq)
-      .map((r) => JSON.parse(r.raw_json) as LedgerEntry);
+      .map((r) => LedgerEntry.parse(JSON.parse(r.raw_json)));
   }, indexPath);
 }
 
@@ -166,7 +166,7 @@ export function readLedgerAskById(
         "select raw_json from ledger_lines where id = ? and kind = 'ask' order by seq desc limit 1"
       )
       .get(id);
-    return row ? (JSON.parse(row.raw_json) as LedgerEntry) : undefined;
+    return row ? LedgerEntry.parse(JSON.parse(row.raw_json)) : undefined;
   }, indexPath);
 }
 

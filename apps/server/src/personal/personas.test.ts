@@ -3,6 +3,8 @@ import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { dirname } from "node:path";
 
+import { z } from "zod";
+
 import { clock, DAY } from "../core/clock";
 import { setSettings, settings } from "../core/settings";
 import type { Truth } from "../memory/identity/read-truth";
@@ -372,7 +374,17 @@ test("an old chapter is read by its words while lifelog holds its turns, by its 
         new Set(["unknown:Plumber"])
       ),
       new Set(["unknown:Plumber"]),
-      { resolve: () => null, truth: { people: [] } as unknown as Truth },
+      {
+        resolve: () => null,
+        truth: {
+          areas: [],
+          chats: [],
+          me: { text: "" },
+          organizations: [],
+          people: [],
+          projects: [],
+        } satisfies Truth,
+      },
       () => "the plumber",
       10_000,
       () => store
@@ -515,7 +527,12 @@ test("personas-due-same-with-cursor: each night the people asked through the cur
   const textCalls: { askOnce: (opts: AskOnceOptions) => Promise<unknown> } =
     models;
   const askSpy = spyOn(textCalls, "askOnce").mockImplementation((opts) => {
-    const input = opts.input as { days: { lines: string[] }[]; person: string };
+    const input = z
+      .object({
+        days: z.array(z.object({ lines: z.array(z.string()) })),
+        person: z.string(),
+      })
+      .parse(opts.input);
     asked.push(input.person);
     const text = input.days[0]?.lines[0]?.split(": ").slice(1).join(": ") ?? "";
     return Promise.resolve(

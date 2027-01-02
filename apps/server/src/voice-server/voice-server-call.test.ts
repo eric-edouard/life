@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { voiceServer } from "../test-data/store-fixtures";
 import {
   call,
@@ -32,12 +34,18 @@ test("a file others can read is refused on the Mac and read on Windows, whose mo
 
 // Voice 3 (architecture audit, 9 Dec 2026): a write passed as a read skipped the log and the measured copy's refusal.
 test("every write to the voice server is one of its contract's routes, and a write outside the list or passed as a read is refused before it is sent (case voice-writes-one-door)", async () => {
-  const contract = JSON.parse(
-    readFileSync(
-      join(import.meta.dir, "../../../voice-server/openapi.json"),
-      "utf8"
-    )
-  ) as { paths: Record<string, Record<string, unknown>> };
+  const contract = z
+    .object({
+      paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          join(import.meta.dir, "../../../voice-server/openapi.json"),
+          "utf8"
+        )
+      )
+    );
   for (const write of VOICE_SERVER_WRITES) {
     const [method = "", path = ""] = write.split(" ");
     expect(contract.paths[path]?.[method.toLowerCase()], write).toBeDefined();

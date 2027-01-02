@@ -146,12 +146,22 @@ test("a pure wait on someone, a closed matter, a parked project or an open reque
     moves({
       requestsForOwner: [
         {
+          asker: "agent_service",
           at: "2026-10-22T09:00:00.000Z",
+          context: "",
+          deadline: "2026-10-25T09:00:00.000Z",
           id: "dec_000000000081",
+          kind: "asked",
           links: [],
+          onSilence: null,
           options: [],
+          question: "Check?",
+          recommended: "ok",
+          schemaVersion: 3,
+          state: "open",
           subject: OWN.ref,
-        } as unknown as RequestInputs["requestsForOwner"][number],
+          title: "Check",
+        },
       ],
     }),
   ]) {
@@ -384,6 +394,13 @@ const hiddenByMatter = {
   matterGateOf: (id: string) => (id === MATTER.id ? "hidden" : undefined),
 } as const;
 
+const mustCard = (c: RequestForOwner | undefined): RequestForOwner => {
+  if (!c) {
+    throw new Error("missing card");
+  }
+  return c;
+};
+
 test("card sort: a matter-hidden matter is on its matter's page only, with no Start", () => {
   const solo = { matters: [{ ...MATTER, openSteps: [REFACTOR, WAIT] }] };
   const [card] = moves({ ...solo, ...hiddenByMatter });
@@ -391,7 +408,7 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
   expect(card?.[HOW_ASKED]?.isMoveHidden).toBe(true);
   // Never on the wire.
   expect(JSON.stringify(card)).not.toContain("isMoveHidden");
-  const request = card as RequestForOwner;
+  const request = mustCard(card);
   expect(isListedRequest(request)).toBe(false);
   expect(requestsOnMatterOf([request], MATTER.id)).toHaveLength(1);
   expect(idsOf(card)).toEqual(["done", "not-yet", "drop"]);
@@ -401,19 +418,20 @@ test("card sort: a matter-hidden matter is on its matter's page only, with no St
 
 // Regression case private-matter-stays-listed: a private matter's move was on its page only, so he could never clean it up.
 test("private-matter-stays-listed: a quiet matter's card is in the open requests, after the rest, with no Start", () => {
+  const soloMatter = { ...MATTER, openSteps: [{ ...OWN, when: "2026-11-29" }] };
   const solo = {
-    matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-29" }] }],
+    matters: [soloMatter],
     today: "2026-11-28",
   };
-  const [quiet] = moves({ ...solo, matterGateOf: () => "quiet" });
-  const [loud] = moves(solo);
-  expect(isListedRequest(quiet as RequestForOwner)).toBe(true);
+  const quiet = mustCard(moves({ ...solo, matterGateOf: () => "quiet" })[0]);
+  const loud = mustCard(moves(solo)[0]);
+  expect(isListedRequest(quiet)).toBe(true);
   expect(idsOf(quiet)).toEqual(["done", "not-yet", "drop"]);
   // After every other card, however long it waited.
   const order = requestOrderOf(
     [
-      { ...(quiet as RequestForOwner), day: "2026-01-01", ref: "quiet" },
-      { ...(loud as RequestForOwner), day: "2026-11-01", ref: "loud" },
+      { ...quiet, day: "2026-01-01", ref: "quiet" },
+      { ...loud, day: "2026-11-01", ref: "loud" },
     ],
     new Date("2026-11-01")
   );
@@ -433,26 +451,24 @@ test("private-matter-stays-listed: a quiet matter's card is in the open requests
   const [bare] = moves({
     ...solo,
     matterGateOf: () => "quiet",
-    matters: [{ ...solo.matters[0], steps: [OWN, { ...WAIT, ref: msg }] }],
-  } as never);
+    matters: [{ ...soloMatter, steps: [OWN, { ...WAIT, ref: msg }] }],
+  });
   expect(bare?.context).toContain(`Last mentioned [21 Oct](life:${msg}).`);
   // Never assigned automatically, even with no step of his.
   const hidden = isMoveHiddenOf({ matterGateOf: () => "quiet" });
-  expect(hidden(solo.matters[0] as never)).toBe(true);
+  expect(hidden(soloMatter)).toBe(true);
   expect(hidden({ ...MATTER, openSteps: [WAIT] })).toBe(true);
 });
 
 test("a card due today counts in deadlinesToday on its day", () => {
   setSystemTime(new Date("2026-11-18T05:00:00.000Z"));
   try {
-    const [card] = moves({
-      matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
-    });
-    const counts = requestCountsOf(
-      [card as RequestForOwner],
-      clock(),
-      zoneNow()
+    const card = mustCard(
+      moves({
+        matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-18" }] }],
+      })[0]
     );
+    const counts = requestCountsOf([card], clock(), zoneNow());
     expect(counts.deadlinesToday).toBe(1);
   } finally {
     setSystemTime();
@@ -467,12 +483,14 @@ test("a card's due day and the open requests count use the new zone before the h
       { from: "2026-11-29T00:00:00.000Z", tz: "Asia/Bangkok" },
       { from: "2026-12-01T17:00:00.000Z", tz: "America/Los_Angeles" },
     ]);
-    const [card] = moves({
-      matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-30" }] }],
-      today: "2026-11-30",
-    });
-    expect(card?.deadline).toBe("2026-12-01T07:59:59.999Z");
-    const counts = requestCountsOf([card as RequestForOwner], now, zoneNow());
+    const card = mustCard(
+      moves({
+        matters: [{ ...MATTER, openSteps: [{ ...OWN, when: "2026-11-30" }] }],
+        today: "2026-11-30",
+      })[0]
+    );
+    expect(card.deadline).toBe("2026-12-01T07:59:59.999Z");
+    const counts = requestCountsOf([card], now, zoneNow());
     expect(counts.deadlinesToday).toBe(1);
   } finally {
     writeWhole(ZONES, saved);

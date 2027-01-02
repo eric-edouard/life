@@ -15,28 +15,46 @@ const draft = {
   to: "Mai",
 } as StoredDraft;
 
+const stubSendPath = (over: Partial<SendPath>): SendPath => ({
+  block: () => Promise.resolve(undefined),
+  holds: (chats) => chats,
+  limitMs: () => 30_000,
+  refusal: () => Promise.resolve(undefined),
+  send: () => Promise.resolve(["$new"]),
+  takes: () => ({
+    ...NO_MESSAGE_ACTS,
+    file: false,
+    mentions: false,
+    reaction: false,
+    reply: false,
+  }),
+  ...over,
+});
+
 const pathWith = (edit: boolean) => {
   const calls: unknown[][] = [];
-  const path = {
-    send: (...a: unknown[]) => {
+  const path = stubSendPath({
+    send: (...a) => {
       calls.push(["send", ...a]);
       return Promise.resolve(["$new"]);
     },
     takes: () => ({
       ...NO_MESSAGE_ACTS,
-      edit: edit && { maxAgeS: 900 },
+      edit: edit ? { maxAgeS: 900 } : false,
       file: false,
       mentions: false,
       reaction: false,
       reply: false,
     }),
-    ...(edit && {
-      edit: (...a: unknown[]) => {
-        calls.push(["edit", ...a]);
-        return Promise.resolve();
-      },
-    }),
-  } as unknown as SendPath;
+    ...(edit
+      ? {
+          edit: (...a) => {
+            calls.push(["edit", ...a]);
+            return Promise.resolve();
+          },
+        }
+      : {}),
+  });
   return { calls, path };
 };
 
@@ -108,16 +126,12 @@ test("every id is told once, when the last bubble's last message is taken", asyn
 
 test("draft-shown-twice: a bubble's id goes with its handed step, before the path's wait for the confirm", async () => {
   const steps: [string, unknown][] = [];
-  const path = {
-    send: (
-      _d: unknown,
-      _txn: string,
-      onHanded?: (ids?: readonly string[]) => void
-    ) => {
+  const path = stubSendPath({
+    send: (_d, _txn, onHanded) => {
       onHanded?.(["line:!mai/8"]);
       return Promise.resolve(["line:!mai/8"]);
     },
-  } as unknown as SendPath;
+  });
   await sendBubbles(
     {
       channel: "line",

@@ -11,13 +11,13 @@ import { READ_REPLIES, readReplyPath } from "../store/memory-paths";
 import { promptDigestOf, READS } from "./read-replies";
 
 /** One call: what the model is shown (`input`), the key of each message its lines are, the instant of the first, and where each item starts in them. */
-interface Call {
+interface Call<I extends object = object> {
   /** What a reply must pass before it is stored (the voice naming's `checkedVoices`); it may throw, so nothing is stored. */
   checked?: (reply: unknown) => unknown;
   /** The local day its lines are of, for the reads that store it (the day record's). */
   day?: string;
   firstAt: string;
-  input: object;
+  input: I;
   /** The digest of what it was shown, for the reads that store it (the day record's): its evidence's refs. */
   inputs?: string;
   keys: string[];
@@ -43,9 +43,9 @@ export const storeReply = (
 ) => appendJsonl(readReplyPath(firstAt, where), ModelAnalysisResult, [line]);
 
 /** A call to make, with the instant of its newest exchange (the night asks the newest first). */
-export interface Asked {
+export interface Asked<I extends object = object> {
   at: string;
-  call: Call;
+  call: Call<I>;
   read: AskedRead;
 }
 
@@ -92,11 +92,11 @@ export async function makeReplies(
         refuseIfDeletedSince(call.readAt);
         const at = clock().toISOString();
         storeReply(
-          {
+          ModelAnalysisResult.parse({
             at,
             madeBy: step.madeBy(prompt),
             messages: call.keys,
-            promptDigest: wordings[read] as string,
+            promptDigest: wordings[read] ?? "",
             read,
             reply,
             schemaVersion: 1,
@@ -108,7 +108,7 @@ export async function makeReplies(
               call.day !== "" && { day: call.day }),
             ...(typeof call.inputs === "string" &&
               call.inputs !== "" && { inputs: call.inputs }),
-          } as ModelAnalysisResult,
+          }),
           call.firstAt,
           where
         );

@@ -9,6 +9,8 @@ import {
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { iso } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import type { LocalPhotoCall } from "../../models/providers/local-photo";
@@ -62,7 +64,7 @@ const extractedUnits = () =>
   readFileSync(EXTRACTED, "utf8")
     .trim()
     .split("\n")
-    .map((l) => JSON.parse(l).unit as string);
+    .map((l) => z.object({ unit: z.string() }).parse(JSON.parse(l)).unit);
 
 test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it ends, so a run killed in another lane re-reads only that lane's units", async () => {
   const { sources } = readSettings();
@@ -86,10 +88,22 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
       return out;
     }
   );
-  const ask = spyOn(llm, "askOnce").mockImplementation((async (o: {
-    input: { episodes: { units: { id: string }[] }[] };
-  }) => {
-    const ids = o.input.episodes.flatMap((e) => e.units.map((u) => u.id));
+  const ExtractInput = z.object({
+    episodes: z.array(
+      z.object({ units: z.array(z.object({ id: z.string() })) })
+    ),
+  });
+  function answer(o: LocalPhotoCall): Promise<string>;
+  function answer(
+    o: Parameters<typeof llm.askOnce>[0],
+    retried?: boolean
+  ): Promise<unknown>;
+  async function answer(
+    o: Parameters<typeof llm.askOnce>[0] | LocalPhotoCall
+  ): Promise<unknown> {
+    const ids = ExtractInput.parse(o.input).episodes.flatMap((e) =>
+      e.units.map((u) => u.id)
+    );
     if (ids.includes(b.unit.id)) {
       // B's call waits until A's lane has ended, then the run is "killed" in it.
       await aLane;
@@ -97,7 +111,8 @@ test("extract-killed-lane-resumes-without-calls: a lane's reading is down as it 
       throw new Error("killed");
     }
     return { observations: [] };
-  }) as never);
+  }
+  const ask = spyOn(llm, "askOnce").mockImplementation(answer);
   try {
     setSettings({ sources: [] });
     appendVerdicts([verdict(a.unit), verdict(b.unit)]);
@@ -365,7 +380,7 @@ const cleanupReplayFiles = async (): Promise<void> => {
 
 const executeReplay = async (
   all: Built[],
-  ask: ReturnType<typeof spyOn>
+  ask: { mock: { calls: unknown[][] }; mockClear: () => void }
 ): Promise<{
   confirmed: ReturnType<typeof readConfirmedArrivals>;
   first: Awaited<ReturnType<typeof extract>>;

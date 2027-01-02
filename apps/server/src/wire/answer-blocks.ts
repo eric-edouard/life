@@ -434,13 +434,19 @@ export interface AnswerBlock {
   kind: BlockKind;
 }
 
+const isBlockKind = (kind: string): kind is BlockKind =>
+  Object.hasOwn(BLOCKS, kind);
+
 /** The block a fence holds, or why it is not one: an unknown kind, a kind newer than `catalog`, bad JSON or shape. */
 export function parseBlock(
   f: FencedBlock,
   catalog = CATALOG
 ): AnswerBlock | { error: string } {
-  const spec = (BLOCKS as Record<string, (typeof BLOCKS)[BlockKind]>)[f.kind];
-  if (!spec || spec.since > catalog) {
+  if (!isBlockKind(f.kind)) {
+    return { error: "kind" };
+  }
+  const spec = BLOCKS[f.kind];
+  if (spec.since > catalog) {
     return { error: "kind" };
   }
   let json: unknown;
@@ -450,9 +456,7 @@ export function parseBlock(
     return { error: "json" };
   }
   const body = spec.body.safeParse(json);
-  return body.success
-    ? { body: body.data, kind: f.kind as BlockKind }
-    : { error: "shape" };
+  return body.success ? { body: body.data, kind: f.kind } : { error: "shape" };
 }
 
 /** A contact block's body as checked. */
@@ -549,7 +553,9 @@ export const unsizedRefOf = (ref: string) => ref.replace(PICTURE_SIZE, "");
 /** The refs a block names (`life:` dropped): what must open for it to be drawn. */
 export function blockRefsOf(b: AnswerBlock): string[] {
   if (b.kind === "items" || b.kind === "pictures") {
-    const refs = (b.body as string[]).map((r) => r.slice(LIFE.length));
+    const refs = (z.array(z.string()).safeParse(b.body).data ?? []).map((r) =>
+      r.slice(LIFE.length)
+    );
     return b.kind === "pictures" ? refs.map(unsizedRefOf) : refs;
   }
   if (b.kind === "visual") {

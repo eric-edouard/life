@@ -2,6 +2,8 @@ import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { appendFileSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { DAY, MIN } from "../../core/clock";
 import { TEST_SHARES_COPY } from "../../core/paths";
 import { refusalKindOf } from "../../core/refused";
@@ -70,14 +72,12 @@ const versionOf = (id: string) => {
   }
   return agentQuestionVersionOf(d);
 };
+const LineSummary = z.object({ id: z.string(), kind: z.string() });
 const linesOf = (id: string) =>
   readFileSync(OWNER_REQUESTS, "utf8")
     .split("\n")
     .filter(Boolean)
-    .map((l) => {
-      const line: { id: string; kind: string } = JSON.parse(l);
-      return line;
-    })
+    .map((l) => LineSummary.parse(JSON.parse(l)))
     .filter((l) => l.id === id);
 
 const SECOND = join(
@@ -112,8 +112,9 @@ function secondProcess(action: string, id: string, holdMs = 0) {
       const lines = buffered.split("\n");
       buffered = lines.pop() ?? "";
       for (const line of lines) {
-        const { detail, step }: { detail: unknown; step: string } =
-          JSON.parse(line);
+        const { detail, step } = z
+          .object({ detail: z.unknown(), step: z.string() })
+          .parse(JSON.parse(line));
         stepOf(step).resolve(detail);
       }
     }
@@ -142,7 +143,7 @@ const refusalOf = (p: Promise<unknown>) =>
     })
   );
 
-let sources: ReturnType<typeof spyOn>;
+let sources: { mockRestore: () => void };
 beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(OWNER_REQUESTS_LOCK, { force: true });
@@ -196,9 +197,15 @@ test("owner-requests-lock-edit-vs-answer: an edit from another process after his
     via: "connector",
   });
   const other = secondProcess("edit", id);
-  expect(await other.step("edited")).toMatchObject({
-    refused: expect.stringContaining(`${id} is answered`),
-  });
+  const edited = await other.step("edited");
+  expect(
+    typeof edited === "object" &&
+      edited !== null &&
+      "refused" in edited &&
+      typeof edited.refused === "string"
+      ? edited.refused
+      : ""
+  ).toContain(`${id} is answered`);
   expect(sent).toEqual(["See you at seven"]);
   expect(linesOf(id).map((l) => l.kind)).toEqual([
     "asked",

@@ -22,7 +22,13 @@ const readPromptSource = (prompt: string) =>
 
 /** The parts a text holds, sorted. */
 export const partsIn = (text: string) =>
-  [...new Set([...text.matchAll(PART)].map((m) => m[1] as string))].sort();
+  [
+    ...new Set(
+      [...text.matchAll(PART)].flatMap((m) =>
+        m[1] !== undefined ? [m[1]] : []
+      )
+    ),
+  ].sort();
 
 /** `text` with its off parts cut out and the markers of the rest removed. */
 export const renderedOf = (text: string, keeps: (part: string) => boolean) =>
@@ -39,8 +45,16 @@ export const MEANING_WAITS = "meaningWaits";
 /** The call parts: parts no add-on switches, on only when the call says so (`on`). */
 const CALL_PARTS = new Set([IN_PERSON, MAY_KEEP, MEANING_WAITS]);
 
+const ADD_ONS: Record<AddOn, true> = {
+  aboutMe: true,
+  histories: true,
+  personas: true,
+  relationships: true,
+};
+const isAddOn = (part: string): part is AddOn => Object.hasOwn(ADD_ONS, part);
+
 const isOn = (part: string, on: readonly string[]) =>
-  CALL_PARTS.has(part) ? on.includes(part) : hasAddOn(part as AddOn);
+  CALL_PARTS.has(part) ? on.includes(part) : isAddOn(part) && hasAddOn(part);
 
 const keptOwnerName = keptReader((file) =>
   ownerNameOf(parseOwnerEntry(readFileSync(file, "utf8")))

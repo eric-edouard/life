@@ -94,11 +94,25 @@ const base = {
   ],
 };
 type Part = PartInputs["part"];
+const PARTS: Record<Part, true> = {
+  conversation: true,
+  evidence: true,
+  latest: true,
+  month: true,
+  now: true,
+  page: true,
+  persona: true,
+  reach: true,
+  story: true,
+  year: true,
+};
+const isPart = (value: string): value is Part => Object.hasOwn(PARTS, value);
+
 // What the person's history is, for the read: the whole one, or none read yet.
 let shown = history;
 const rendered: Partial<Record<Part, (o: PartInputs) => string[]>> = {
   month: (o) => monthLines(shown, o),
-  persona: (o) => personaPartLines(fixed.persona as string[], o),
+  persona: (o) => personaPartLines(fixed.persona ?? [], o),
   story: (o) => storyLines(shown, exchange, o),
   year: (o) => yearLines(shown, o),
 };
@@ -106,19 +120,27 @@ const read = (
   _name: string,
   o: { before?: string; part?: string; span?: string }
 ) => {
-  const part = (o.part ?? "now") as Part;
+  const partName = o.part ?? "now";
+  if (!isPart(partName)) {
+    throw new Error(`unexpected part ${partName}`);
+  }
   return Promise.resolve(
     partLines({
       ...base,
       ...o,
-      fixed: fixed[part] ?? [],
-      part,
-      personal: rendered[part],
+      fixed: fixed[partName] ?? [],
+      part: partName,
+      personal: rendered[partName],
     }).join("\n")
   );
 };
-const open = async (id: string) =>
-  (await openById(id, undefined, undefined, read)) as string;
+const open = async (id: string) => {
+  const text = await openById(id, undefined, undefined, read);
+  if (typeof text !== "string") {
+    throw new TypeError(`expected text for ${id}`);
+  }
+  return text;
+};
 /** What `now` offers to read (its `knows`): where every walk starts. */
 const fromNow = nowReads({ ...base, fixed: [], part: "now" }).map((r) =>
   readPartRefOf(r.ref)
@@ -144,11 +166,17 @@ async function reachable(
   const next = texts.flatMap((text, i) => {
     expect(text).not.toContain("is not a read part");
     expect(text).not.toContain("no part ");
-    seen.set(fresh[i] as string, text);
+    const id = fresh[i];
+    if (id === undefined) {
+      throw new Error("missing fresh id");
+    }
+    seen.set(id, text);
     const reads = text.split("Next reads (`fetch <ref>`):\n")[1] ?? "";
     // Only the oldest evidence has nothing deeper or older to name.
     expect(reads || text.split("\n").at(-1)).toBe(reads || "(nothing older)");
-    return [...reads.matchAll(NEXT)].map((m) => m[1] as string);
+    return [...reads.matchAll(NEXT)].flatMap((m) =>
+      m[1] !== undefined ? [m[1]] : []
+    );
   });
   return await reachable(next, seen);
 }

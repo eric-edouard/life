@@ -8,7 +8,11 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { OWNER_DATA_DIR } from "../../core/paths";
+import type { AskOnceOptions } from "../../models/contract/model-call";
+import type { LocalPhotoCall } from "../../models/providers/local-photo";
 import type { Observation } from "../../records/observation";
 import { madeBy, unit } from "../../test-data/record-fixtures";
 import { recordCorrections } from "../corrections/record-corrections";
@@ -82,17 +86,19 @@ test("pages-written-per-batch: a page is on disk as its batch ends, so a run kil
     }
   });
   const llm = await import("../../models/llm");
-  const ask = spyOn(llm, "askOnce").mockImplementation((async (o: {
-    input: { page: { ref: string } };
-  }) => {
-    if (o.input.page.ref === "area:shed") {
+  const PageInput = z.object({ page: z.object({ ref: z.string() }) });
+  function answer(o: LocalPhotoCall): Promise<string>;
+  function answer(o: AskOnceOptions, retried?: boolean): Promise<unknown>;
+  async function answer(o: AskOnceOptions | LocalPhotoCall): Promise<unknown> {
+    if (PageInput.parse(o.input).page.ref === "area:shed") {
       // The shed's call ends after the garden's batch: the run is "killed" here.
       await gardenDown;
       gardenOnDisk = existsSync(garden);
       throw new Error("killed");
     }
     return {};
-  }) as never);
+  }
+  const ask = spyOn(llm, "askOnce").mockImplementation(answer);
   try {
     expect(await pages({ recordCorrections })).toMatchObject({
       failed: 1,

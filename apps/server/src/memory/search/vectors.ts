@@ -19,6 +19,7 @@ import {
 import { redact } from "../../core/redact";
 import { settings } from "../../core/settings";
 import { openReadOnly, openWritable } from "../../core/sqlite";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { VECTORS } from "../store/memory-paths";
 import { readUserVersion } from "../store/projection";
 
@@ -43,11 +44,12 @@ export async function embedQuery(
     const [vector] = await embedder.embed([redact(words)], "query");
     return { vector };
   } catch (error) {
+    const err = thrownErrorOf(error);
     return {
       note:
-        (error as Error).name === "TimeoutError"
+        err.name === "TimeoutError"
           ? "(by words only: the embedder did not answer in time)"
-          : `(by words only: the embedder is down: ${(error as Error).message})`,
+          : `(by words only: the embedder is down: ${err.message})`,
     };
   }
 }

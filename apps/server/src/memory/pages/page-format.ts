@@ -114,11 +114,13 @@ export interface Parsed {
   raw: Record<Key, string[]>;
 }
 
-export const perSection = <T>() =>
-  Object.fromEntries(SECTIONS.map((s) => [s.key, [] as T[]])) as Record<
-    Key,
-    T[]
-  >;
+export const perSection = <T>(): Record<Key, T[]> => ({
+  between_us: [],
+  earlier: [],
+  health: [],
+  now: [],
+  views: [],
+});
 
 export const lineHash = (line: string) => digest("sha1", line.trim(), 10);
 

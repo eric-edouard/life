@@ -230,9 +230,9 @@ export function storyInputOf(history: History, name: string, today: string) {
     (a, m) => (m.month > a ? m.month : a),
     ""
   );
-  const through = [newest.slice(0, 4), String(Number(today.slice(0, 4)) - 1)]
-    .toSorted()
-    .at(0) as string;
+  const lastYear = String(Number(today.slice(0, 4)) - 1);
+  const newestYear = newest.slice(0, 4);
+  const through = newestYear < lastYear ? newestYear : lastYear;
   return {
     months: history.months
       .filter((m) => m.month.slice(0, 4) <= through)
@@ -290,11 +290,7 @@ async function tellStory(
       }))
     ),
   });
-  const text = z
-    .string()
-    .trim()
-    .min(1)
-    .parse((reply as { story?: unknown } | null)?.story);
+  const text = z.object({ story: z.string().trim().min(1) }).parse(reply).story;
   // The months it read hold no checked quote: words in quotation marks would be made up.
   if (QUOTE_MARKS.test(text)) {
     throw new Error("quotation marks in a story");

@@ -15,7 +15,6 @@ import {
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { CORRECTIONS } from "../store/memory-paths";
 import { readConversationSummaryWork } from "./conversation-summaries";
-import type { NamingInput } from "./naming-evidence";
 import { readReplies } from "./read-replies";
 import { hideAnswered, voiceNaming } from "./voice-naming";
 
@@ -97,7 +96,7 @@ test("a person matched by sound is not a possible speaker, and their voice is a 
   // Matched by the voice server's sound yesterday only (never answered by him): not offered, so today's match is shown as a V.
   const bySound = (await day("recognized")).work;
   expect(bySound.counts.parts).toBe(1);
-  const input0 = bySound.asked[0]?.call.input as NamingInput | undefined;
+  const input0 = bySound.asked[0]?.call.input;
   const shown = (input0?.lines ?? []).join("\n");
   expect(shown).toContain(" V1: ");
   expect(shown).not.toContain("Dana");
@@ -166,7 +165,7 @@ test("a turn of someone inside a phone call with them is not heard in person, ev
     ],
   });
   const briefInput = (await workOf(briefScene, [disputedEarly])).asked[0]?.call
-    .input as NamingInput | undefined;
+    .input;
   expect(JSON.stringify(briefInput?.people ?? [])).not.toContain("by call");
 });
 
@@ -231,7 +230,10 @@ test("the hidden run shows a voice he answered as an unnamed V with no likeness,
   const one = await worksOf(answered);
   // Not hidden, his answer names the voice and nothing is asked; hidden, it is V1 with no name.
   expect(one.shown.counts.parts).toBe(0);
-  const input0 = one.hidden.asked[0]?.call.input as NamingInput;
+  const input0 = one.hidden.asked[0]?.call.input;
+  if (!input0) {
+    throw new Error("expected hidden naming input");
+  }
   expect(input0.lines.join("\n")).toContain(" V1: ");
   expect(input0.lines.join("\n")).not.toContain("Dana");
   expect(input0.voices).toEqual([{ likeness: [], voice: "V1" }]);
@@ -334,7 +336,10 @@ test("a voice he answered as a lifelog id the directory knows only by name still
     ],
   });
   const { work } = await run(s, () => ({ voices: [] }));
-  const asked0 = work.asked[0]?.call.input as NamingInput;
+  const asked0 = work.asked[0]?.call.input;
+  if (!asked0) {
+    throw new Error("expected naming input");
+  }
   expect(asked0.voices[0]?.likeness).toEqual([
     { person: "person:dana", score: 0.8 },
   ]);
@@ -437,7 +442,10 @@ test("a short conversation is read only near a call or a plan; the people he wro
   };
   const work = await workOf(s, [plan]);
   expect(work.counts.calls).toBe(1);
-  const shown = work.asked[0]?.call.input as NamingInput;
+  const shown = work.asked[0]?.call.input;
+  if (!shown) {
+    throw new Error("expected naming input");
+  }
   expect(shown.people).toMatchObject([
     { chats: ["Dana / Dee"], name: "dana", ref: "person:dana" },
   ]);
@@ -482,7 +490,10 @@ test("queued short conversations are always worth naming, carry recurring eviden
   const work = await workOf(s);
   expect(work.counts.calls).toBe(1);
   expect(work.asked[0]?.queued).toBe(true);
-  const shown = work.asked[0]?.call.input as NamingInput;
+  const shown = work.asked[0]?.call.input;
+  if (!shown) {
+    throw new Error("expected naming input");
+  }
   expect(shown.people.map((p) => p.ref)).toContain("person:dana");
   expect(shown.voices).toEqual([
     {
@@ -539,7 +550,10 @@ test("queued short conversations are always worth naming, carry recurring eviden
   });
   const recWork = await workOf(rec);
   expect(recWork.counts.calls).toBe(1);
-  const recInput = recWork.asked[0]?.call.input as NamingInput;
+  const recInput = recWork.asked[0]?.call.input;
+  if (!recInput) {
+    throw new Error("expected naming input");
+  }
   expect(recInput.people.map((p) => p.ref)).toContain("person:dana");
   expect(recInput.voices).toEqual([
     { likeness: [{ person: "person:dana", score: 0.85 }], voice: "V1" },

@@ -1,7 +1,11 @@
 import { expect, test } from "bun:test";
 
+import { VOICE_NAMING_READ } from "../../records/model-analysis-result";
 import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
+import { readPeople } from "../people/read-people";
 import type { SpokenPart } from "../people/spoken-conversations";
+import { readsOf } from "../runs/run";
+import type { Built } from "../units/units";
 import { unnamedTurnKey } from "../units/voice-units";
 import type { Outside } from "./voice-naming-on-arrival";
 import {
@@ -40,14 +44,42 @@ const partOf = (job: string, lines: [string, string][]): SpokenPart => ({
   })),
 });
 
-const itemOf = (voices: [string, string][]) =>
-  ({
-    voices: voices.map(([jobId, speakerLabel]) => ({
-      conversationId: "c1",
-      jobId,
-      speakerLabel,
-    })),
-  }) as NamingQueueItem;
+const itemOf = (voices: [string, string][]): NamingQueueItem => ({
+  clips: [],
+  conversations: 1,
+  evidence: [],
+  id: "q1",
+  isLikely: false,
+  kind: "new_person",
+  likely: [],
+  name: null,
+  personId: null,
+  voices: voices.map(([jobId, speakerLabel]) => ({
+    conversationId: "c1",
+    jobId,
+    speakerLabel,
+  })),
+  words: 0,
+});
+
+const builtUnitOf = (id: string, key: string): Built => ({
+  messages: [],
+  text: "",
+  unit: {
+    date: "2026-11-21",
+    end: "2026-11-21T01:00:00.000Z",
+    hash: "0000000000000001",
+    id,
+    key,
+    people: [],
+    refs: [],
+    schemaVersion: 1,
+    source: "voice",
+    start: "2026-11-21T01:00:00.000Z",
+    stats: { chars: 0, fromMe: 0, items: 0 },
+    title: "Talk",
+  },
+});
 
 test("a group is due once it said LIVE_GROUP_WORDS in this conversation, across its recordings, until a naming line holds one of its voices", () => {
   const parts = [
@@ -81,12 +113,12 @@ test("the watcher's voice read is cut as the night cuts it, closed only when lif
     seen: at,
     turnIndex: 0,
   });
-  const unit = (id: string, key: string) =>
-    ({ unit: { id, key } }) as Parameters<
-      typeof recentConversationsOf
-    >[0]["built"][number];
   const talks = recentConversationsOf({
-    built: [unit("u1", "c1"), unit("u2", "c2"), unit("u3", "c3")],
+    built: [
+      builtUnitOf("u1", "c1"),
+      builtUnitOf("u2", "c2"),
+      builtUnitOf("u3", "c3"),
+    ],
     closed: new Set(["c1", "c3"]),
     turns: new Map([
       ["u1", [turn("job-1", "2026-11-21T01:00:00.000Z")]],
@@ -108,6 +140,7 @@ test("the watcher's voice read is cut as the night cuts it, closed only when lif
 const AT = "2026-11-21T01:00:00.000Z";
 const turn = {
   at: AT,
+  basis: null,
   end: AT,
   jobId: "job-1",
   name: null,
@@ -116,12 +149,44 @@ const turn = {
   seen: AT,
   turnIndex: 0,
 };
-const voiceRead = (isClosed: boolean) =>
-  ({
-    built: [{ unit: { id: "u1", key: "c1" } }],
-    closed: new Set(isClosed ? ["c1"] : []),
-    turns: new Map([["u1", [turn]]]),
-  }) as unknown as Parameters<typeof nameVoicesOnArrival>[0];
+const voiceRead = (
+  isClosed: boolean
+): Parameters<typeof nameVoicesOnArrival>[0] => ({
+  built: [builtUnitOf("u1", "c1")],
+  closed: new Set(isClosed ? ["c1"] : []),
+  turns: new Map([["u1", [turn]]]),
+});
+
+const stubVoiceNamingEnd = (calls: number, stored: number) => ({
+  calls,
+  failed: 0,
+  model: "stub",
+  ms: 0,
+  run: "stub",
+  stored,
+});
+
+const stubAsked: Awaited<ReturnType<Outside["work"]>>["asked"][number] = {
+  at: AT,
+  call: {
+    checked: () => ({ invalid: 0, value: { speakers: [] } }),
+    firstAt: AT,
+    input: {
+      calls: [],
+      day: "2026-11-21",
+      lines: [],
+      messages: [],
+      people: [],
+      voices: [],
+    },
+    keys: [],
+    readAt: new Date(AT),
+    reads: readsOf([]),
+    starts: [0],
+  },
+  queued: true,
+  read: VOICE_NAMING_READ,
+};
 
 /** The pass with a group of `count` words, the day's calls so far `today`; `made` counts the model's calls. */
 function pass(
@@ -145,17 +210,17 @@ function pass(
       Promise.resolve([partOf("job-1", [["speaker_1", words(count)]])]),
     voiceNaming: () => {
       made.calls += 1;
-      return Promise.resolve({ calls: 1, stored: 1 }) as never;
+      return Promise.resolve(stubVoiceNamingEnd(1, 1));
     },
-    work: () => Promise.resolve({ asked: [{}], counts: {} }) as never,
+    work: () =>
+      Promise.resolve({ asked: [stubAsked], counts: { calls: 1, parts: 1 } }),
   };
-  const people = { resolve: () => null } as never;
   return {
     made,
-    run: () =>
+    run: async () =>
       nameVoicesOnArrival(
         voice,
-        people,
+        await readPeople(),
         examined,
         { shownClipsOf: (item) => item },
         "unused",
@@ -205,7 +270,7 @@ test("an open conversation whose work returns no calls (already read) is marked 
       Promise.resolve([
         partOf("job-1", [["speaker_1", words(LIVE_GROUP_WORDS)]]),
       ]),
-    voiceNaming: () => Promise.resolve({ calls: 0, stored: 0 }) as never,
+    voiceNaming: () => Promise.resolve(stubVoiceNamingEnd(0, 0)),
     work: () => {
       workCalls += 1;
       return Promise.resolve({
@@ -214,7 +279,7 @@ test("an open conversation whose work returns no calls (already read) is marked 
       });
     },
   };
-  const people = { resolve: () => null } as never;
+  const people = await readPeople();
   expect(
     await nameVoicesOnArrival(
       voice,

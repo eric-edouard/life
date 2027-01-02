@@ -180,8 +180,8 @@ export function parseRef(id: string): Ref | { error: string } {
     return parseSourcedRef(id);
   }
   const thread = THREAD.exec(id);
-  if (thread) {
-    return parseThreadRef(id, thread[1] as string, thread[2]);
+  if (thread?.[1] !== undefined) {
+    return parseThreadRef(id, thread[1], thread[2]);
   }
   if (id.startsWith(FILE)) {
     return id.length > FILE.length

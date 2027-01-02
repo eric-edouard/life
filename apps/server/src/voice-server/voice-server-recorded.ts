@@ -30,7 +30,12 @@ export async function readRecorded(
   const end = Date.parse(to);
   const from = iso(end - PAGE);
   const page = Recorded.parse(await ask(from, iso(end)));
-  if (!page.since || page.since >= from || (o.from && o.from >= from)) {
+  if (
+    page.since === null ||
+    page.since === "" ||
+    page.since >= from ||
+    (o.from !== undefined && o.from !== "" && o.from >= from)
+  ) {
     return page;
   }
   const earlier = await readRecorded(from, o, ask);

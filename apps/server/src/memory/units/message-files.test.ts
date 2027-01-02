@@ -4,11 +4,15 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { HOUR, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import * as logs from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
+import type { AskOnceOptions } from "../../models/contract/model-call";
 import * as models from "../../models/llm";
+import type { LocalPhotoCall } from "../../models/providers/local-photo";
 import { Correction } from "../../records/correction";
 import type { FileEntry } from "../../records/file-entry";
 import type { SourceEvent, SourceFile } from "../../records/source";
@@ -422,18 +426,22 @@ test.skipIf((Bun.which("sips") ?? "") === "")(
     const events = [event(...files)];
     let calls = 0;
     let during: (() => void) | undefined;
-    const ask = spyOn(models, "askOnce").mockImplementation(((o: {
-      input: { files: { id: string }[] };
-    }) => {
+    function answer(o: LocalPhotoCall): Promise<string>;
+    function answer(o: AskOnceOptions, retried?: boolean): Promise<unknown>;
+    function answer(o: AskOnceOptions | LocalPhotoCall): Promise<unknown> {
+      const { files: inputFiles } = z
+        .object({ files: z.array(z.object({ id: z.string() })) })
+        .parse(o.input);
       calls += 1;
       during?.();
       return Promise.resolve({
-        files: o.input.files.map((f) => ({
+        files: inputFiles.map((f) => ({
           description: `d${f.id}`,
           id: f.id,
         })),
       });
-    }) as never);
+    }
+    const ask = spyOn(models, "askOnce").mockImplementation(answer);
     const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
       false
     );
@@ -568,24 +576,27 @@ test("voice-note-duration-before-play: a voice note is heard by lifelog, offline
   const token = process.env.VOICE_TOKEN;
   setSettings({ voice: { url: "https://voice.example" } });
   process.env.VOICE_TOKEN = "made-up-token";
-  const fetch = spyOn(globalThis, "fetch").mockImplementation(((
-    input: string | URL | Request
-  ) => {
-    const url = new URL(
-      typeof input === "string"
-        ? input
-        : input instanceof URL
-          ? input.href
-          : input.url
-    );
-    expect(url.pathname).toBe("/voice-notes/transcript");
-    expect(url.searchParams.get("at")).toBe("2026-10-17T04:01:00.000Z");
-    const key = url.searchParams.get("key") ?? "";
-    asked.push(key);
-    return Promise.resolve(
-      answers.get(key)?.clone() ?? new Response("", { status: 503 })
-    );
-  }) as typeof globalThis.fetch);
+  const fetch = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (input: string | URL | Request) => {
+        const url = new URL(
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url
+        );
+        expect(url.pathname).toBe("/voice-notes/transcript");
+        expect(url.searchParams.get("at")).toBe("2026-10-17T04:01:00.000Z");
+        const key = url.searchParams.get("key") ?? "";
+        asked.push(key);
+        return Promise.resolve(
+          answers.get(key)?.clone() ?? new Response("", { status: 503 })
+        );
+      },
+      { preconnect: globalThis.fetch.preconnect }
+    )
+  );
   const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
     false
   );
@@ -683,14 +694,18 @@ test.skipIf(
   Bun.spawnSync(["pdfunite", ...pages, scan]);
   const seen: { images: string[]; input: { files: { pages: number }[] } }[] =
     [];
-  const ask = spyOn(models, "askOnce").mockImplementation(((
-    o: (typeof seen)[0]
-  ) => {
-    seen.push(o);
+  function answer(o: LocalPhotoCall): Promise<string>;
+  function answer(o: AskOnceOptions, retried?: boolean): Promise<unknown>;
+  function answer(o: AskOnceOptions | LocalPhotoCall): Promise<unknown> {
+    const input = z
+      .object({ files: z.array(z.object({ pages: z.number() })) })
+      .parse(o.input);
+    seen.push({ images: "images" in o ? (o.images ?? []) : [], input });
     return Promise.resolve({
       files: [{ description: "A valuation.", id: "1" }],
     });
-  }) as never);
+  }
+  const ask = spyOn(models, "askOnce").mockImplementation(answer);
   const online = spyOn(models, "isModelProviderReachable").mockResolvedValue(
     true
   );

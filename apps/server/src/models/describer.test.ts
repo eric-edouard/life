@@ -1,5 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { describeAt, stopDescriberProcess } from "./describer";
 
 let server: ReturnType<typeof Bun.serve>;
@@ -27,10 +29,21 @@ test("an image goes to the server as a data URI with the prompt, thinking off, a
     "Describe it."
   );
   expect(text).toBe("Two people on a beach.");
-  const body = last as {
-    chat_template_kwargs: unknown;
-    messages: { content: { image_url?: { url: string }; text?: string }[] }[];
-  };
+  const body = z
+    .object({
+      chat_template_kwargs: z.unknown(),
+      messages: z.array(
+        z.object({
+          content: z.array(
+            z.object({
+              image_url: z.object({ url: z.string() }).optional(),
+              text: z.string().optional(),
+            })
+          ),
+        })
+      ),
+    })
+    .parse(last);
   expect(body.chat_template_kwargs).toEqual({ enable_thinking: false });
   expect(body.messages[0]?.content[0]?.image_url?.url).toBe(
     "data:image/jpeg;base64,AQID"

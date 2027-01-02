@@ -3,6 +3,7 @@ import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 
 import { parse } from "yaml";
+import { z } from "zod";
 
 import { BoundedCache } from "../../core/cached";
 import { keptReader } from "../../core/file-read-cache";
@@ -451,10 +452,27 @@ export interface Entry {
   projects?: string[];
 }
 
+const EntrySchema = z
+  .object({
+    aliases: z.array(z.string()).optional(),
+    domains: z.array(z.string()).optional(),
+    handles: z.record(z.string(), z.unknown()).optional(),
+    id: z.string(),
+    name: z.string().optional(),
+    people: z.array(z.object({ id: z.string() }).loose()).optional(),
+    projects: z.array(z.string()).optional(),
+  })
+  .loose();
+
 /** A directory file's entries as written (no defaults); none when the text holds none. */
-export const entriesOf = (text: string, key: string) =>
-  (((text ? parse(text) : null) as Record<string, unknown[]> | null)?.[key] ??
-    []) as Entry[];
+export const entriesOf = (text: string, key: string): Entry[] => {
+  if (text === "") {
+    return [];
+  }
+  const parsed = z.record(z.string(), z.unknown()).safeParse(parse(text));
+  const raw = parsed.success ? parsed.data[key] : undefined;
+  return z.array(EntrySchema).safeParse(raw).data ?? [];
+};
 
 /**
  * What of his directory was added or changed since `since`: each person's and organization's id, and each

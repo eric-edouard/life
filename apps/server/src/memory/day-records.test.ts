@@ -113,19 +113,22 @@ const partsOf = (name: string, episode: Partial<Episode> = {}): DayParts => {
     episodes: [
       {
         episode: {
+          copies: [],
           day: DAY,
           end: null,
           id,
           importance: 2,
+          madeBy: { engine: "codex", model: "test", prompt: "p", run: "r1" },
           people: [{ ref: `unknown:${name}`, role: "with" }],
           place: null,
+          schemaVersion: 1,
           start: null,
           title: "Dinner visit",
           units: ["imessage:2026-10-14:chat-1"],
           what: "Planned to meet at 8.",
           within: null,
           ...episode,
-        } as unknown as Episode,
+        },
         facts: [],
         talkedAbout: [name],
       },
@@ -181,23 +184,34 @@ test("a day record's digest ignores person display-name renames, and detects rev
 
 test("a matter whose ending on the day is judged later changes the digest, so the day is asked again", () => {
   const truth = { projects: [] };
-  const matter = (ending?: { at: string; by: "todo_item" }) =>
-    ({
-      id: "mat_000000000001",
-      name: "Book the dinner",
-      open: !ending,
-      steps: [
-        {
-          at: `${DAY}T09:00:00.000Z`,
-          day: "2026-10-10",
-          ending,
-          kind: "todo_item",
-          quote: "book the dinner",
-          ref: "todo_1",
-          text: "Book the dinner",
-        },
-      ],
-    }) as never;
+  const matter = (ending?: {
+    at: string;
+    by: "todo_item";
+  }): Parameters<typeof dayRecordInputOf>[2][number] => ({
+    areas: [],
+    hasOwnOpenStep: !ending,
+    id: "mat_000000000001",
+    important: false,
+    lifecycle: ending ? "closed" : "open",
+    name: "Book the dinner",
+    openSteps: [],
+    owedTo: [],
+    projects: [],
+    status: "moving",
+    steps: [
+      {
+        at: `${DAY}T09:00:00.000Z`,
+        day: "2026-10-10",
+        ending,
+        kind: "todo_item",
+        quote: "book the dinner",
+        ref: "todo_1",
+        text: "Book the dinner",
+      },
+    ],
+    waitingOn: [],
+    with: [],
+  });
   const before = dayRecordInputOf(DAY, partsOf("Alma"), [matter()], truth);
   const ended = dayRecordInputOf(
     DAY,
@@ -208,19 +222,41 @@ test("a matter whose ending on the day is judged later changes the digest, so th
   expect(ended.digest).not.toBe(before.digest);
 });
 
+const stubStep = (over: Partial<Step> = {}): Step => ({
+  ask: () => Promise.resolve({}),
+  attempt: async (work) => {
+    try {
+      return await work();
+    } catch {
+      return undefined;
+    }
+  },
+  dir: join(dir, "run"),
+  end: <C extends Record<string, unknown>>(counts: C) => ({
+    calls: 0,
+    failed: 0,
+    model: "test",
+    ms: 0,
+    run: "r1",
+    ...counts,
+  }),
+  error: () => undefined,
+  keeps: () => false,
+  llm: { engine: "codex", model: "test" },
+  madeBy: (prompt: string) =>
+    stamp({ engine: "codex", model: "test" }, prompt, "r1"),
+  now: new Date("2026-10-15T00:00:00.000Z"),
+  run: "r1",
+  stats: { calls: 0, failed: 0 },
+  today: "2026-10-15",
+  ...over,
+});
+
 test("a reply without its summary is refused and nothing is stored", async () => {
   const where = join(dir, "trial");
-  const step = {
+  const step = stubStep({
     ask: () => Promise.resolve({ headline: "Only a headline" }),
-    attempt: (work: () => Promise<unknown>) => work().catch(() => undefined),
-    dir: join(dir, "run"),
-    end: (counts: unknown) => counts,
-    keeps: () => false,
-    llm: { engine: "codex", model: "test" },
-    madeBy: (prompt: string) =>
-      stamp({ engine: "codex", model: "test" }, prompt, "r1"),
-    run: "r1",
-  } as unknown as Step;
+  });
   const made = await makeReplies(
     [
       {
@@ -247,7 +283,7 @@ test("a reply without its summary is refused and nothing is stored", async () =>
 });
 
 test("a night with no closed day asks nothing and does not throw", async () => {
-  const step = { end: (counts: unknown) => counts } as unknown as Step;
+  const step = stubStep();
   const { calls, stored } = await dayRecords(
     [],
     undefined,
@@ -308,12 +344,7 @@ test("day-records-read-once: a night's days share one read of the matter book an
       retired: new Map(),
       standing: new Map(),
     });
-    await dayRecords(
-      days,
-      undefined,
-      { end: () => undefined } as unknown as Step,
-      join(dir, "shared")
-    );
+    await dayRecords(days, undefined, stubStep(), join(dir, "shared"));
     expect(replies).toHaveBeenCalledTimes(3);
     expect(book).not.toHaveBeenCalled();
     expect(held).toHaveBeenCalledTimes(1);
@@ -352,7 +383,7 @@ test("day-records-given-records: the night's records serve while nothing they re
     failed: [],
     stored: 1,
   });
-  const step = { end: () => undefined } as unknown as Step;
+  const step = stubStep();
   try {
     mkdirSync(dirname(INDEX), { recursive: true });
     appendJsonl(path, Episode, [episode]);

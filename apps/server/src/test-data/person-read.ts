@@ -45,8 +45,8 @@ export const personTimelineOf = (months: string[]) =>
 export const heldLinesOf =
   (months: string[]) =>
   ({ sourcesOnly, span }: { sourcesOnly?: boolean; span?: string } = {}) => [
-    ...(span ? [] : ["HELD sources"]),
-    ...(sourcesOnly
+    ...(span !== undefined && span !== "" ? [] : ["HELD sources"]),
+    ...(sourcesOnly === true
       ? []
       : months.filter((m) => m.startsWith(span ?? "")).map((m) => `HELD ${m}`)),
   ];

@@ -140,35 +140,32 @@ describe("payment-deleted-whatsapp-account-blocked: label leaks and invoice-as-t
           title: "Pay Coral deposit",
         })
       ).rejects.toThrow("bank or account details go in an `account` need");
-      expect({
-        invAsRef: readPaymentEvidenceProblem({
-          context: `Pay invoice ${OLD_ACCOUNT} ([inv](life:${invRef})).`,
-          doneSeenBy: "payment",
-        }),
-        invAsTransfer: readPaymentEvidenceProblem({
-          context: `Transfer to account ${OLD_ACCOUNT} ([inv](life:${invRef})).`,
-          doneSeenBy: "payment",
-        }),
-        labelProvenance: readPaymentEvidenceProblem({
-          context: `[bank](life:${bankRef})`,
-          doneSeenBy: "payment",
-          needs: [
-            {
-              kind: "text",
-              label: `Kasikorn ${OLD_ACCOUNT}`,
-              text: "Coral Test Co.",
-            },
-          ],
-        }),
-      }).toStrictEqual({
-        invAsRef: undefined,
-        invAsTransfer: expect.stringContaining(
-          "was not found in the live non-deleted text"
-        ),
-        labelProvenance: expect.stringContaining(
-          "was not found in the live non-deleted text"
-        ),
+      const invAsRef = readPaymentEvidenceProblem({
+        context: `Pay invoice ${OLD_ACCOUNT} ([inv](life:${invRef})).`,
+        doneSeenBy: "payment",
       });
+      const invAsTransfer = readPaymentEvidenceProblem({
+        context: `Transfer to account ${OLD_ACCOUNT} ([inv](life:${invRef})).`,
+        doneSeenBy: "payment",
+      });
+      const labelProvenance = readPaymentEvidenceProblem({
+        context: `[bank](life:${bankRef})`,
+        doneSeenBy: "payment",
+        needs: [
+          {
+            kind: "text",
+            label: `Kasikorn ${OLD_ACCOUNT}`,
+            text: "Coral Test Co.",
+          },
+        ],
+      });
+      expect(invAsRef).toBeUndefined();
+      expect(invAsTransfer).toContain(
+        "was not found in the live non-deleted text"
+      );
+      expect(labelProvenance).toContain(
+        "was not found in the live non-deleted text"
+      );
     });
   });
 });
@@ -239,7 +236,6 @@ describe("payment-deleted-whatsapp-account-blocked: compound phone labels, backw
         backwardOldRepudiated: isAccountRepudiatedInText(backward, OLD_ACCOUNT),
         headingAccount: hasAffirmativeAccountInText(heading, NEW_ACCOUNT, true),
         headingPhone: hasAffirmativeAccountInText(heading, OLD_ACCOUNT, true),
-        promptPayPhoneProblem: readPaymentEvidenceProblem(card),
         promptPayPhoneRedacted: withoutUnsafePaymentDetails(card).context,
       }).toStrictEqual({
         backwardNew: true,
@@ -247,11 +243,11 @@ describe("payment-deleted-whatsapp-account-blocked: compound phone labels, backw
         backwardOldRepudiated: true,
         headingAccount: true,
         headingPhone: false,
-        promptPayPhoneProblem: expect.stringContaining(
-          "was not found in the live non-deleted text"
-        ),
         promptPayPhoneRedacted: `Transfer to PromptPay phone: [payment details removed] ([inv](life:${invRef})).`,
       });
+      expect(readPaymentEvidenceProblem(card)).toContain(
+        "was not found in the live non-deleted text"
+      );
     });
   });
 });
@@ -336,17 +332,16 @@ describe("payment-deleted-whatsapp-account-blocked: + and parenthetical phone la
       expect({
         closedContext: closedCard.context,
         closedNeeds: closedCard.needs,
-        mobilePhoneRejected: readPaymentEvidenceProblem({
-          context: `[bank](life:${plusPhoneRef})`,
-          needs: [{ kind: "account", number: "333-4-55555-6" }],
-        }),
       }).toStrictEqual({
         closedContext: `Transfer to [payment details removed] ([bank](life:${plusPhoneRef})).`,
         closedNeeds: [{ kind: "account", number: NEW_ACCOUNT }],
-        mobilePhoneRejected: expect.stringContaining(
-          "was not found in the live non-deleted text"
-        ),
       });
+      expect(
+        readPaymentEvidenceProblem({
+          context: `[bank](life:${plusPhoneRef})`,
+          needs: [{ kind: "account", number: "333-4-55555-6" }],
+        })
+      ).toContain("was not found in the live non-deleted text");
     });
   });
 });
@@ -471,7 +466,6 @@ describe("payment-deleted-whatsapp-account-blocked: cross-citation invoice repud
       });
       expect({
         checks,
-        conflictProblem,
         lowerLiveProblem,
         unverifiedLowerContext: unverifiedLower.context,
         upperLiveProblem,
@@ -480,13 +474,11 @@ describe("payment-deleted-whatsapp-account-blocked: cross-citation invoice repud
           [{ number: iban, requiresAccountCue: true }],
           [{ number: iban, requiresAccountCue: true }],
         ],
-        conflictProblem: expect.stringContaining(
-          "is repudiated by a cited source"
-        ),
         lowerLiveProblem: undefined,
         unverifiedLowerContext: "pay [payment details removed] today",
         upperLiveProblem: undefined,
       });
+      expect(conflictProblem).toContain("is repudiated by a cited source");
     });
   });
 });
@@ -511,7 +503,6 @@ describe("payment-deleted-whatsapp-account-blocked: IBAN followed by domestic ac
           true
         ),
         ibanThenDomesticChecks: proseAccountChecksOf(ibanThenDomestic, true),
-        problem,
         redactedContext: redacted.context,
       }).toStrictEqual({
         afterAlphaPrefix: [{ number: OLD_ACCOUNT, requiresAccountCue: true }],
@@ -519,10 +510,10 @@ describe("payment-deleted-whatsapp-account-blocked: IBAN followed by domestic ac
           { number: iban, requiresAccountCue: true },
           { number: OLD_ACCOUNT, requiresAccountCue: true },
         ],
-        problem: expect.stringContaining(OLD_ACCOUNT),
         redactedContext:
           "Pay [payment details removed] then [payment details removed]",
       });
+      expect(problem).toContain(OLD_ACCOUNT);
     });
   });
 });
@@ -564,13 +555,12 @@ describe("payment-deleted-whatsapp-account-blocked: plan, gathered, edits and ex
         hasRedacted: serialized.includes("[payment details removed]"),
         leakedAccount: serialized.includes(OLD_ACCOUNT),
         needsRemaining: sanitized.needs.length,
-        problem: readPaymentEvidenceProblem(card),
       }).toStrictEqual({
         hasRedacted: true,
         leakedAccount: false,
         needsRemaining: 0,
-        problem: expect.stringContaining(OLD_ACCOUNT),
       });
+      expect(readPaymentEvidenceProblem(card)).toContain(OLD_ACCOUNT);
     });
   });
 });
@@ -590,14 +580,13 @@ describe("payment-deleted-whatsapp-account-blocked: account bic", () => {
         needs: [{ bic: "KASITHBK", kind: "account", number: NEW_ACCOUNT }],
       };
       expect({
-        bicProblem: readPaymentEvidenceProblem(bicCard),
         bicSanitizedNeeds: withoutUnsafePaymentDetails(bicCard).needs.length,
         validBicProblem: readPaymentEvidenceProblem(validBicCard),
       }).toStrictEqual({
-        bicProblem: expect.stringContaining("9876543210"),
         bicSanitizedNeeds: 0,
         validBicProblem: undefined,
       });
+      expect(readPaymentEvidenceProblem(bicCard)).toContain("9876543210");
     });
   });
 });

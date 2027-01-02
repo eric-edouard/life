@@ -77,7 +77,7 @@ test("parseResticSummary reads trailing JSON summary and ignores trailing non-JS
     message_type: "summary",
     snapshot_id: "abc12345",
     total_bytes_processed: 42,
-  } as never);
+  });
   expect(
     parseResticSummary(
       '{"message_type":"summary","snapshot_id":"trail999","total_bytes_processed":9}\nWarning: trailing diagnostic line\n'

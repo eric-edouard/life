@@ -178,31 +178,17 @@ test("preferences-reread-requests: the owner request key moves when he changes a
 test("poll key completeness: every data/state path read by ownerRequestsAndKeyNow is covered by declared slice inputs or explicit exemptions", async () => {
   const queue = spyOn(voices, "readNamingQueue").mockResolvedValue([]);
   const readPaths = new Set<string>();
-  const origReadFile = fs.readFileSync;
-  const origReaddir = fs.readdirSync;
-  const record = (p: unknown) => {
-    if (typeof p === "string") {
-      readPaths.add(p);
-    }
-  };
-  const readSpy = spyOn(fs, "readFileSync").mockImplementation(((
-    p: Parameters<typeof fs.readFileSync>[0],
-    ...rest: unknown[]
-  ) => {
-    record(p);
-    return (origReadFile as (...a: unknown[]) => unknown)(p, ...rest);
-  }) as typeof fs.readFileSync);
-  const dirSpy = spyOn(fs, "readdirSync").mockImplementation(((
-    p: Parameters<typeof fs.readdirSync>[0],
-    ...rest: unknown[]
-  ) => {
-    record(p);
-    return (origReaddir as (...a: unknown[]) => unknown)(p, ...rest);
-  }) as typeof fs.readdirSync);
+  const readSpy = spyOn(fs, "readFileSync");
+  const dirSpy = spyOn(fs, "readdirSync");
   try {
     // Force a cold read by toggling a harmless preference so base + requests both execute.
     setSettings({ preferences: { calendarReminderMinutes: 9 } });
     await ownerRequestsAndKeyNow(held);
+    for (const [p] of [...readSpy.mock.calls, ...dirSpy.mock.calls]) {
+      if (typeof p === "string") {
+        readPaths.add(p);
+      }
+    }
   } finally {
     setSettings({ preferences: null });
     readSpy.mockRestore();

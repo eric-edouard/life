@@ -115,7 +115,9 @@ test("model-cli-steps-check-spend: every model step rejects before its heavy pre
     }
     expect(guard).toHaveBeenCalledTimes(modelSteps.length);
     expect(
-      PROCESSING_STEPS.filter((s) => PROCESSING_COMMANDS[s.name]?.spendsOnCli)
+      PROCESSING_STEPS.filter(
+        (s) => PROCESSING_COMMANDS[s.name]?.spendsOnCli === true
+      )
         .map((s) => s.name)
         .sort()
     ).toStrictEqual(modelSteps.sort());

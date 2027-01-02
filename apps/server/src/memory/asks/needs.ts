@@ -485,8 +485,40 @@ const KINDS: {
 };
 
 /** Life's plain words of a need: what a phone that doesn't know its kind draws. */
-export const needLineOf = (n: RequestNeed) =>
-  (KINDS[n.kind].line as (x: RequestNeed) => string)(n);
+export const needLineOf = (n: RequestNeed): string => {
+  switch (n.kind) {
+    case "access":
+      return KINDS.access.line(n);
+    case "account":
+      return KINDS.account.line(n);
+    case "admin":
+      return KINDS.admin.line(n);
+    case "amount":
+      return KINDS.amount.line(n);
+    case "app":
+      return KINDS.app.line(n);
+    case "browser":
+      return KINDS.browser.line(n);
+    case "call":
+      return KINDS.call.line(n);
+    case "event":
+      return KINDS.event.line(n);
+    case "link":
+      return KINDS.link.line(n);
+    case "place":
+      return KINDS.place.line(n);
+    case "qr":
+      return KINDS.qr.line(n);
+    case "signin":
+      return KINDS.signin.line(n);
+    case "text":
+      return KINDS.text.line(n);
+    default: {
+      const unreachable: never = n;
+      return unreachable;
+    }
+  }
+};
 
 /** The app he pays a card's `amount` with (`payWith`): the entry of its currency for its payer, else the one for no payer; none when the card names an app. */
 const payWithNeedOf = (needs: readonly RequestNeed[], payWith: PayWith) => {
@@ -583,8 +615,10 @@ export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
 
+const isNeedKind = (name: string): name is Kind => Object.hasOwn(KINDS, name);
+
 /** Every kind's name. */
-export const NEED_KINDS = Object.keys(KINDS) as Kind[];
+export const NEED_KINDS: Kind[] = Object.keys(KINDS).filter(isNeedKind);
 
 /** The kinds in the card's rules, one line each. */
 export const NEED_KINDS_LINE = NEED_KINDS.map(
@@ -593,7 +627,7 @@ export const NEED_KINDS_LINE = NEED_KINDS.map(
 
 /** A kind's page (`fetch("ask/<kind>")`), or undefined for a name that is no kind. */
 export const needPageOf = (name: string) =>
-  Object.hasOwn(KINDS, name) ? KINDS[name as Kind].page : undefined;
+  isNeedKind(name) ? KINDS[name].page : undefined;
 
 /** Titles before a name: they say nothing of who it is. Thai ones as `nameKey` leaves them ("น.ส." is `น ส`). */
 const TITLES = new Set([

@@ -35,4 +35,9 @@ test("structured-settings-editors derive required fields, enum maps and backend 
     items: { kind: "object" },
     kind: "list",
   });
+  expect(editorOf(z.literal(42))).toEqual({ choices: ["42"], kind: "choice" });
+  expect(editorOf(z.literal(true))).toEqual({
+    choices: ["true"],
+    kind: "choice",
+  });
 });

@@ -1,4 +1,5 @@
 import { MIN } from "../../core/clock";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { PaymentSlipCandidate } from "../../sources/shared/contract";
 import { amountOf } from "../asks/needs";
 import { enabledSources } from "../units/sources";
@@ -57,6 +58,9 @@ export function readPaymentSlip(
           why: "none in Photos yet: the phone's photos may not have reached this Mac; fetch again in a while",
         };
   } catch (e) {
-    return { slips: [], why: `Photos can't be read: ${(e as Error).message}` };
+    return {
+      slips: [],
+      why: `Photos can't be read: ${thrownErrorOf(e).message}`,
+    };
   }
 }

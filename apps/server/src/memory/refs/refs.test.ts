@@ -196,9 +196,8 @@ test("chat-ref-parses-as-chat: a chat ref is a chat, never a conversation, and a
     chat: "!a|b:life.local",
     kind: "chat",
   });
-  expect(parseRef("chat:NOWHERE|x")).toMatchObject({
-    error: expect.stringContaining("not a chat ref"),
-  });
+  const badChat = parseRef("chat:NOWHERE|x");
+  expect("error" in badChat ? badChat.error : "").toContain("not a chat ref");
   expect(lifeLinksOf("[Ben](life:chat:whatsapp|x)")).toEqual([
     { kind: "chat", ref: "chat:whatsapp|x" },
   ]);

@@ -280,8 +280,12 @@ export const isPastCursor = (e: { at: string; id: string }, c: Cursor) => {
 export function latestCursorOf(cursors: readonly Cursor[]): Cursor {
   const last = Math.max(...cursors.map((c) => secondOf(c.at)));
   const inIt = cursors.filter((c) => secondOf(c.at) === last);
+  const [first] = inIt;
+  if (first === undefined) {
+    throw new Error("latestCursorOf requires at least one cursor");
+  }
   if (inIt.length === 1) {
-    return inIt[0] as Cursor;
+    return first;
   }
   const seen = new Set(
     inIt.flatMap((c) => [
@@ -289,7 +293,7 @@ export function latestCursorOf(cursors: readonly Cursor[]): Cursor {
       ...c.sameSecond,
     ])
   );
-  return { at: (inIt[0] as Cursor).at, id: null, sameSecond: [...seen] };
+  return { at: first.at, id: null, sameSecond: [...seen] };
 }
 
 /** The digest a forward names (`forwards.digest`):of the message's words and its files' sha256, in order, as his preview showed them. */

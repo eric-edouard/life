@@ -47,7 +47,11 @@ import {
 
 /** A chat-day, thread-day, note-day, repo-day, device-day, measurement-day or photo-day, cut by its source's kind. */
 function cut(list: SourceEvent[], resolve: Resolve) {
-  const kind = kindOf((list[0] as SourceEvent).source);
+  const [first] = list;
+  if (!first) {
+    throw new Error("cut requires a non-empty event list");
+  }
+  const kind = kindOf(first.source);
   if (kind === "screen") {
     return activityDay(list, deviceDayText(list));
   }
@@ -86,8 +90,11 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
       text: textOf(e, true, resolve),
     }))
     .sort((a, b) => a.at.localeCompare(b.at));
-  const first = sorted[0] as SourceEvent;
-  const last = sorted.at(-1) as SourceEvent;
+  const [first] = sorted;
+  const last = sorted.at(-1);
+  if (!(first && last)) {
+    throw new Error("chatDay requires a non-empty event list");
+  }
   const kind = kindOf(first.source);
   const written = isWithPeople(kind);
   const lines = sorted.map((e) =>
@@ -176,20 +183,24 @@ function activityDay(
     lines.length > 0 ? lines : list,
     () => null
   );
+  const [first] = list;
+  if (!first) {
+    throw new Error("activityDay requires a non-empty event list");
+  }
+  const end = list
+    .map((e) => e.until ?? e.at)
+    .reduce((a, b) => (a > b ? a : b), first.until ?? first.at);
   const title = `${unit.title}: ${headline}`;
   return {
     messages,
     text: `${title}\n${body}`,
     unit: {
       ...unit,
-      end: list
-        .map((e) => e.until ?? e.at)
-        .sort()
-        .at(-1) as string,
+      end,
       hash: contentHash(body),
-      start: (list.at(0) as SourceEvent).at,
+      start: first.at,
       stats: { ...unit.stats, chars: body.length },
-      summary: clip(body.split("\n")[0] as string),
+      summary: clip(body.split("\n")[0] ?? ""),
       title,
     },
   };

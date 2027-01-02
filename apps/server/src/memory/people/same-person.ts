@@ -1,3 +1,4 @@
+import type { Truth } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { latestInUseOf } from "../refs/ref-kinds";
 import type { People } from "./people-types";
@@ -46,8 +47,7 @@ export function samePersonPairsOf(
     | "readingNow"
     | "relationOf"
     | "resolve"
-    | "truth"
-  >
+  > & { truth: Pick<Truth, "people"> }
 ) {
   const { canon } = people;
   const guesses = new Map(

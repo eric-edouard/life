@@ -46,7 +46,7 @@ const pairsOf = (
     isOrganization: () => false,
     readingNow: folds.readingNow,
     relationOf: () => null,
-    truth: { people: directory } as never,
+    truth: { people: directory },
   }).map(({ guess, other }) => `${guess} ~ ${other}`);
 };
 
@@ -168,17 +168,23 @@ test("a guess whose one name another of Life's readings links to someone he know
       isKnownToHim: knownTestOf([]),
       isOrganization: () => false,
       relationOf: () => null,
-      truth: { people: directory } as never,
+      truth: { people: directory },
     });
   const [pair] = pairs([sun]);
+  if (!pair) {
+    throw new Error("expected pair");
+  }
   expect(pair).toMatchObject({
     called: "Sunny",
     guess: "person:inf_sunny",
     other: "person:sun",
   });
   const [asked] = samePersonAsksOf(
-    { nameOf: (r) => r.slice(7), partyOf: () => ({}) as never },
-    [pair as NonNullable<typeof pair>]
+    {
+      nameOf: (r) => r.slice(7),
+      partyOf: (ref) => ({ kind: "person", name: ref.slice(7), ref }),
+    },
+    [pair]
   );
   expect(asked?.context).toBe(
     "Life knows sun by the name “Sunny” too; no handle joins them."
@@ -199,7 +205,7 @@ test("a guess whose one name another of Life's readings links to someone he know
       isKnownToHim: knownTestOf([]),
       isOrganization: () => false,
       relationOf: () => null,
-      truth: { people: [sun] } as never,
+      truth: { people: [sun] },
     })
   ).toEqual([]);
   // Two unconfirmed confident guesses sharing a single-word name are NOT paired via `called`.
@@ -260,17 +266,17 @@ test("two unfolded Contacts cards sharing a full name and different handles are 
   const c1 = {
     card: "c1",
     handles: ["+33600000011"],
-    id: "con_kit_1",
+    id: "con_kit-1",
     name: "Kit Lee",
   };
   const c2 = {
     card: "c2",
     handles: ["kit@example.com"],
-    id: "con_kit_2",
+    id: "con_kit-2",
     name: "Kit Lee",
   };
   expect(pairsOf({ contacts: [c1, c2], directory: [], guesses: [] })).toEqual([
-    "person:con_kit_1 ~ person:con_kit_2",
+    "person:con_kit-1 ~ person:con_kit-2",
   ]);
   // After "Different" (`not-this-person` on c1's handle): never asked again.
   expect(
@@ -280,7 +286,7 @@ test("two unfolded Contacts cards sharing a full name and different handles are 
         said({
           kind: "not-this-person",
           nameOrHandle: "+33600000011",
-          person: "person:con_kit_2",
+          person: "person:con_kit-2",
         }),
       ],
       directory: [],
@@ -293,9 +299,9 @@ test("two unfolded Contacts cards sharing a full name and different handles are 
       contacts: [c1, c2],
       corrections: [
         said({
-          from: "person:con_kit_1",
+          from: "person:con_kit-1",
           kind: "same-person",
-          to: "person:con_kit_2",
+          to: "person:con_kit-2",
         }),
       ],
       directory: [],

@@ -28,7 +28,7 @@ export interface SettingEditor {
 /** JSON Schema is Zod's public schema projection; refinements remain enforced by change_setting. */
 export function editorOf(value: z.ZodType): SettingEditor {
   const editor = fromSchema(
-    z.toJSONSchema(value, { unrepresentable: "any" }) as Schema
+    Schema.parse(z.toJSONSchema(value, { unrepresentable: "any" }))
   );
   if (
     editor.kind === "map" &&
@@ -40,18 +40,36 @@ export function editorOf(value: z.ZodType): SettingEditor {
   }
   return editor;
 }
-interface Schema {
-  additionalProperties?: Schema | boolean;
-  anyOf?: Schema[];
-  const?: string;
-  enum?: string[];
-  items?: Schema;
-  oneOf?: Schema[];
-  properties?: Record<string, Schema>;
+type SchemaLiteral = string | number | boolean;
+interface SchemaShape {
+  additionalProperties?: SchemaShape | boolean;
+  anyOf?: SchemaShape[];
+  const?: SchemaLiteral;
+  enum?: SchemaLiteral[];
+  items?: SchemaShape;
+  oneOf?: SchemaShape[];
+  properties?: Record<string, SchemaShape>;
   propertyNames?: { enum?: string[] };
   required?: string[];
   type?: string;
 }
+const SchemaLiteralSchema = z.union([z.string(), z.number(), z.boolean()]);
+const Schema: z.ZodType<SchemaShape> = z.lazy(() =>
+  z.object({
+    additionalProperties: z.union([Schema, z.boolean()]).optional(),
+    anyOf: z.array(Schema).optional(),
+    const: SchemaLiteralSchema.optional(),
+    enum: z.array(SchemaLiteralSchema).optional(),
+    items: Schema.optional(),
+    oneOf: z.array(Schema).optional(),
+    properties: z.record(z.string(), Schema).optional(),
+    propertyNames: z
+      .object({ enum: z.array(z.string()).optional() })
+      .optional(),
+    required: z.array(z.string()).optional(),
+    type: z.string().optional(),
+  })
+);
 const CAMEL_WORD = /([a-z])([A-Z])/g;
 const FIRST_LETTER = /^./;
 const FIELD_LABELS: Record<string, string> = {
@@ -64,13 +82,16 @@ const labelOf = (key: string) =>
   key
     .replace(CAMEL_WORD, "$1 $2")
     .replace(FIRST_LETTER, (s) => s.toUpperCase());
-function fromSchema(s: Schema): SettingEditor {
+function fromSchema(s: SchemaShape): SettingEditor {
   const variants = s.oneOf ?? s.anyOf;
   if (variants) {
     return { kind: "union", variants: variants.map(fromSchema) };
   }
-  if (s.enum || s.const !== undefined) {
-    return { choices: s.enum ?? [s.const as string], kind: "choice" };
+  if (s.enum) {
+    return { choices: s.enum.map(String), kind: "choice" };
+  }
+  if (s.const !== undefined) {
+    return { choices: [String(s.const)], kind: "choice" };
   }
   if (s.type === "object") {
     if (s.properties) {

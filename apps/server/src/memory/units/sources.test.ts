@@ -28,11 +28,14 @@ test("every stored source name has one descriptor, in the cut order", () => {
 });
 
 test("a new source is one descriptor: every table picks it up", () => {
-  const radio = {
+  const radio: Descriptor = {
     kind: "chat",
+    label: "Radio",
     name: "radio",
+    onMap: false,
     read: () => [],
-  } as unknown as Descriptor;
+    silentAfter: 1,
+  };
   const t = tablesOf([...SOURCES, radio]);
   expect(Object.keys(t.CHATS)).toEqual([
     "imessage",
@@ -164,14 +167,17 @@ test("a test run reads nothing of this computer: every store path is under its o
 test("table readers forward the exclusive storage end", () => {
   const before = new Date("2023-01-02T00:00:00Z");
   let received: Date | undefined;
-  const source = {
+  const source: Descriptor = {
     kind: "chat",
+    label: "iMessage",
     name: "imessage",
+    onMap: false,
     read: (_since: Date, end?: Date) => {
       received = end;
       return [];
     },
-  } as unknown as Descriptor;
+    silentAfter: 1,
+  };
   tablesOf([source]).CHATS.imessage?.(new Date(0), before);
   expect(received).toBe(before);
 });

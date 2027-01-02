@@ -211,24 +211,27 @@ test("read from the index, the unit files and one span of the source: a card's h
   });
   const asked: [Date, Date | undefined][] = [];
   const real = sources.sourceOf;
-  const spy = spyOn(sources, "sourceOf").mockImplementation(
-    (name) =>
-      ({
-        ...real(name),
-        read: (since: Date, before?: Date) => {
-          asked.push([since, before]);
-          return [
-            message({
-              at: "2026-11-03T17:30:00.000Z",
-              chat,
-              chatName: "Lou B",
-              sender: handle,
-              text: "Sunday works",
-            }),
-          ];
-        },
-      }) as never
-  );
+  const spy = spyOn(sources, "sourceOf").mockImplementation((name) => {
+    const base = real(name);
+    if (base.kind === "voice") {
+      return base;
+    }
+    return {
+      ...base,
+      read: (since: Date, before?: Date) => {
+        asked.push([since, before]);
+        return [
+          message({
+            at: "2026-11-03T17:30:00.000Z",
+            chat,
+            chatName: "Lou B",
+            sender: handle,
+            text: "Sunday works",
+          }),
+        ];
+      },
+    };
+  });
   mkdirSync(UNITS, { recursive: true });
   mkdirSync(dirname(INDEX), { recursive: true });
   try {
@@ -257,11 +260,7 @@ test("read from the index, the unit files and one span of the source: a card's h
       partyOf: (ref: string) => ({ kind: "person", name: "Lou", ref }),
       refOf: (r: string) => r,
       resolve: () => null,
-      truth: {
-        people: [{ handles: {}, id: "me", name: "Dana" }],
-        projects: [],
-      },
-    } as never);
+    });
     expect(found.get("person:con_lou")).toEqual({
       chat,
       handle,
@@ -322,32 +321,36 @@ test("with no 1:1 chat, a card's handle finds its newest message across its grou
       [`unknown:${handle}`, "person:inf_sam", "person:me"]
     ),
   ];
-  const spy = spyOn(sources, "sourceOf").mockImplementation(
-    (name) =>
-      ({
-        ...sources.SOURCES.find((s) => s.name === name),
-        read: () => [
-          message({
-            at: "2026-11-05T09:00:00.000Z",
-            chat: morning,
-            sender: handle,
-            text: "Morning rope",
-          }),
-          message({
-            at: "2026-11-05T09:10:00.000Z",
-            chat: morning,
-            sender: "+33600000007",
-            text: "Sam here",
-          }),
-          message({
-            at: "2026-11-05T17:10:00.000Z",
-            chat: evening,
-            sender: handle,
-            text: "Evening rope",
-          }),
-        ],
-      }) as never
-  );
+  const real = sources.sourceOf;
+  const spy = spyOn(sources, "sourceOf").mockImplementation((name) => {
+    const base = real(name);
+    if (base.kind === "voice") {
+      return base;
+    }
+    return {
+      ...base,
+      read: () => [
+        message({
+          at: "2026-11-05T09:00:00.000Z",
+          chat: morning,
+          sender: handle,
+          text: "Morning rope",
+        }),
+        message({
+          at: "2026-11-05T09:10:00.000Z",
+          chat: morning,
+          sender: "+33600000007",
+          text: "Sam here",
+        }),
+        message({
+          at: "2026-11-05T17:10:00.000Z",
+          chat: evening,
+          sender: handle,
+          text: "Evening rope",
+        }),
+      ],
+    };
+  });
   mkdirSync(UNITS, { recursive: true });
   mkdirSync(dirname(INDEX), { recursive: true });
   try {
@@ -377,11 +380,7 @@ test("with no 1:1 chat, a card's handle finds its newest message across its grou
       partyOf: (ref: string) => ({ kind: "person", name: "Ari", ref }),
       refOf: (r: string) => r,
       resolve: () => null,
-      truth: {
-        people: [{ handles: {}, id: "me", name: "Dana" }],
-        projects: [],
-      },
-    } as never);
+    });
     expect(found.get("person:con_ari")).toMatchObject({
       chat: evening,
       handle,

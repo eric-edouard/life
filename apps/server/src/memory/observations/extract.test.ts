@@ -77,8 +77,11 @@ const episode = (over: Partial<Episode> = {}): Episode => ({
 });
 
 test("extraction reads each unit once and no copy ever; pending units in no episode go last", () => {
-  const all = [U1, U2, U3, U4].map((id) => built(id));
-  const [b1, b2, b3, b4] = all as [Built, Built, Built, Built];
+  const b1 = built(U1);
+  const b2 = built(U2);
+  const b3 = built(U3);
+  const b4 = built(U4);
+  const all = [b1, b2, b3, b4];
   const verdicts = ledger([
     verdict(b1.unit),
     verdict(b2.unit, { importance: 1 }),
@@ -221,23 +224,40 @@ test("an episode holds only its units not read yet: the 17 Oct reply (production
     ])
   ).toEqual([[pickup, "Pickup", [reply.unit.id]]]);
   // A new day of a long trip does not read the trip again: only its new unit goes in.
-  expect(read([trip[4] as Built]).map((g) => ids(g.units))).toEqual([
-    ids([trip[4] as Built]),
-  ]);
+  const fifth = trip[4];
+  if (!fifth) {
+    throw new Error("missing fifth trip unit");
+  }
+  expect(read([fifth]).map((g) => ids(g.units))).toEqual([ids([fifth])]);
   // An episode with two units read and one not: the group holds that one only.
   expect(read([drive]).map((g) => ids(g.units))).toEqual([ids([drive])]);
 });
 
+const fullObs = (id: string, over: Partial<Observation> = {}): Observation => ({
+  area: null,
+  at: `${over.date ?? "2026-10-14"}T10:00:00.000Z`,
+  confidence: 0.9,
+  date: "2026-10-14",
+  id,
+  importance: 2,
+  madeBy: { ...madeBy, unitHash: "h" },
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "voice", ref: "j:0@x" },
+  speaker: "person:me",
+  subjects: ["person:bastien"],
+  text: "t",
+  type: "choice",
+  tz: "UTC",
+  unit: U4,
+  validFrom: null,
+  validTo: null,
+  when: null,
+  ...over,
+});
+
 test("earlier facts for an episode: its people's from two weeks before, Jean's own from its day and the day before, a fact retired from its own units again", () => {
-  const o = (id: string, over: Partial<Observation>) =>
-    ({
-      at: `${over.date}T10:00:00.000Z`,
-      id,
-      madeBy: { ...madeBy, unitHash: "h" },
-      subjects: ["person:bastien"],
-      unit: U4,
-      ...over,
-    }) as Observation;
+  const o = (id: string, over: Partial<Observation>) => fullObs(id, over);
   const group = {
     episode: episode(),
     units: [built(U1, { date: "2026-10-14" }), built(U2)],
@@ -349,15 +369,7 @@ test("a fact retired by a unit this group re-reads whole is offered again even p
 
 test("earlier facts also hold the episode's own units at any age, in their own slot; another episode's older facts stay out", () => {
   const o = (id: string, over: Partial<Observation>) =>
-    ({
-      at: `${over.date}T10:00:00.000Z`,
-      id,
-      madeBy: { ...madeBy, unitHash: "h" },
-      subjects: ["person:bastien"],
-      type: "choice",
-      unit: U3,
-      ...over,
-    }) as Observation;
+    fullObs(id, { type: "choice", unit: U3, ...over });
   const group = {
     episode: episode({ units: [U1, U4] }),
     units: [built(U1, { date: "2026-10-15" })],
@@ -395,14 +407,12 @@ test("earlier facts also hold the episode's own units at any age, in their own s
 
 test("an episode read with a person folded since (`episodeNow`) offers that person's earlier facts", () => {
   const fact = {
-    o: {
+    o: fullObs("ann-fact", {
       at: "2026-10-14T10:00:00.000Z",
       date: "2026-10-14",
-      id: "ann-fact",
-      madeBy: { ...madeBy, unitHash: "h" },
       subjects: ["person:ann"],
       unit: U4,
-    } as Observation,
+    }),
   };
   const stored = episode({ people: [{ ref: "person:inf_ann", role: "with" }] });
   const fold = (ref: string) => (ref === "person:inf_ann" ? "person:ann" : ref);
@@ -539,15 +549,13 @@ test("a unit whose earlier line changed is read whole and its unchanged sibling 
 
 test("a continued unit's facts are all shown as earlier facts, never cut by the episode's slot", () => {
   const shown = Array.from({ length: 25 }, (_, k) => ({
-    o: {
+    o: fullObs(`fact-${k}`, {
       at: `2026-09-01T10:${String(k).padStart(2, "0")}:00.000Z`,
       date: "2026-09-01",
-      id: `fact-${k}`,
-      madeBy: { ...madeBy, unitHash: "h" },
       subjects: ["person:bastien"],
       type: "choice",
       unit: U4,
-    } as Observation,
+    }),
   }));
   const group = {
     episode: episode({ units: [U1, U4] }),
@@ -562,15 +570,13 @@ test("a continued unit's facts are all shown as earlier facts, never cut by the 
 
 test("a call shows the facts of its own continued units only, not those of another group's", () => {
   const shown = Array.from({ length: 25 }, (_, k) => ({
-    o: {
+    o: fullObs(`fact-${k}`, {
       at: `2026-09-01T10:${String(k).padStart(2, "0")}:00.000Z`,
       date: "2026-09-01",
-      id: `fact-${k}`,
-      madeBy: { ...madeBy, unitHash: "h" },
       subjects: ["person:bastien"],
       type: "choice",
       unit: U4,
-    } as Observation,
+    }),
   }));
   const continued = new Map([[U4, 3]]);
   const holding = { episode: episode({ units: [U4] }), units: [built(U4)] };
@@ -590,7 +596,8 @@ test("a call shows the facts of its own continued units only, not those of anoth
 });
 
 test("a demoted unit gets one outcome: read when a call holds it, else unkept, an empty transcript too", () => {
-  const [b1, b2] = [U1, U2].map((id) => built(id)) as [Built, Built];
+  const b1 = built(U1);
+  const b2 = built(U2);
   const call = (...bs: Built[]) => [
     [{ sources: bs.map((b) => ({ lines: [], unit: b.unit })) }],
   ];
@@ -640,8 +647,13 @@ test("a chat unit's hash is the hash of its first messages as they were: what a 
     source: "line",
     text: `Message ${n}`,
   });
-  const of = (n: number) =>
-    messageUnits([0, 1, 2].slice(0, n).map(msg), () => null)[0] as Built;
+  const of = (n: number): Built => {
+    const first = messageUnits([0, 1, 2].slice(0, n).map(msg), () => null)[0];
+    if (!first) {
+      throw new Error("missing message unit");
+    }
+    return first;
+  };
   expect(of(3).unit.hash).not.toBe(of(2).unit.hash);
   expect(linesHashOf(of(3), 2)).toBe(of(2).unit.hash);
   expect(linesHashOf(of(3), 3)).toBe(of(3).unit.hash);
@@ -802,18 +814,16 @@ test("a unit read before and no longer kept is unkept once (its facts replaced b
   // Kept again on the same content: read again, its unkept line being no reading.
   expect(run(3, [firstRead, emptied], reread).pending).toHaveLength(1);
   // A fact of the earlier reading is no longer current once the unkept line is the latest.
-  const fact = {
-    madeBy: { run: firstRead.run, unitHash: lou.hash },
+  const fact = fullObs("obs_000000000001", {
+    madeBy: { ...madeBy, run: firstRead.run, unitHash: lou.hash },
     unit: lou.id,
-  };
+  });
   const statusInputs = (lines: ReturnType<typeof line>[]) => ({
     live: new Set([lou.id]),
     standing: standingReadings(lines),
   });
-  expect(isCurrent(statusInputs([firstRead]), fact as Observation)).toBe(true);
-  expect(
-    isCurrent(statusInputs([firstRead, emptied]), fact as Observation)
-  ).toBe(false);
+  expect(isCurrent(statusInputs([firstRead]), fact)).toBe(true);
+  expect(isCurrent(statusInputs([firstRead, emptied]), fact)).toBe(false);
 });
 
 test("a chat whose content changed back to what an earlier reading read is read again: the cache is the reading its facts stand on", () => {

@@ -67,7 +67,8 @@ export function monthsOf(window: Window) {
     const year = Number(from.slice(0, 4));
     const month = Number(from.slice(5, 7));
     const next = `${year + Math.floor(month / 12)}-${String((month % 12) + 1).padStart(2, "0")}-01`;
-    const to = [daysBefore(next, 1), window.to].sort()[0] as string;
+    const monthEnd = daysBefore(next, 1);
+    const to = monthEnd < window.to ? monthEnd : window.to;
     months.push({ from, to });
     from = daysBefore(to, -1);
   }

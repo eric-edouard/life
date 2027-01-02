@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import { requestedWorkSince } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
@@ -169,7 +171,12 @@ export const expandWatchTriggersOf = (
 function payloadSubjectOf(payload: string) {
   let p: Record<string, unknown> = {};
   try {
-    p = JSON.parse(payload) ?? {};
+    const parsed = z
+      .record(z.string(), z.unknown())
+      .safeParse(JSON.parse(payload));
+    if (parsed.success) {
+      p = parsed.data;
+    }
   } catch {
     // Not JSON: about nothing.
   }

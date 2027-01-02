@@ -3,6 +3,8 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   readStageSystem,
   STAGES,
@@ -25,7 +27,34 @@ let expectedInput: unknown;
 let calls = 0;
 const replayed = new Set<string>();
 
-// The replay owns the fake executable. Keep the provider adapter, catalog and call flags in the path.
+const ClaudeStdinSchema = z.object({
+  message: z.object({
+    content: z.array(z.object({ text: z.string() })),
+  }),
+});
+const LocalPhotoBodySchema = z.object({
+  chat_template_kwargs: z.object({ enable_thinking: z.literal(false) }),
+  messages: z.array(
+    z.object({
+      content: z.array(z.object({ text: z.string().optional() })),
+    })
+  ),
+});
+const OpenRouterBodySchema = z
+  .object({
+    messages: z.tuple([
+      z.object({ content: z.string() }),
+      z.object({
+        content: z.array(z.object({ text: z.string() })),
+      }),
+    ]),
+    provider: z.object({ only: z.array(z.string()) }),
+  })
+  .passthrough();
+
+const fakeFetch = (
+  fn: (input: string | URL | Request, init?: RequestInit) => Promise<Response>
+): typeof fetch => Object.assign(fn, { preconnect: fetch.preconnect });
 const replayCodex = spyOn(PROVIDERS.codex, "ask").mockImplementation((call) =>
   askCodexWith(call, { binary: join(root, "codex") })
 );
@@ -63,10 +92,13 @@ const spawned = spyOn(Bun, "spawn").mockImplementation(((
     expect(argv[argv.indexOf("--system-prompt") + 1]).toBe(expectedSystem);
   }
   const exited = options.stdin.text().then((text) => {
-    const input = JSON.parse(text);
-    expect(codex ? input : JSON.parse(input.message.content[0].text)).toEqual(
-      expectedInput
-    );
+    const input: unknown = JSON.parse(text);
+    const parsedInput: unknown = codex
+      ? input
+      : JSON.parse(
+          ClaudeStdinSchema.parse(input).message.content[0]?.text ?? ""
+        );
+    expect(parsedInput).toEqual(expectedInput);
     return 0;
   });
   const result = codex
@@ -86,60 +118,85 @@ const spawned = spyOn(Bun, "spawn").mockImplementation(((
   };
 }) as unknown as typeof Bun.spawn);
 const actualFile = Bun.file;
-const files = spyOn(Bun, "file").mockImplementation(((path: string) =>
-  actualFile(
-    path.endsWith("auth.json") ? import.meta.path : path
-  )) as typeof Bun.file);
-const fetched = spyOn(globalThis, "fetch").mockImplementation(((
-  url: string,
-  init: RequestInit
-) => {
-  // OpenRouter's public catalog, read before the call: unavailable here, so Flash keeps its fixed hosts.
-  if (
-    String(url).startsWith("https://openrouter.ai/api/v1/") &&
-    typeof init.body !== "string"
-  ) {
-    return Promise.resolve(new Response("", { status: 503 }));
+const files = spyOn(Bun, "file").mockImplementation(
+  (
+    path: string | URL | ArrayBufferLike | Uint8Array | number,
+    options?: BlobPropertyBag
+  ) => {
+    if (typeof path === "string") {
+      return actualFile(
+        path.endsWith("auth.json") ? import.meta.path : path,
+        options
+      );
+    }
+    if (typeof path === "number") {
+      return actualFile(path, options);
+    }
+    if (path instanceof URL) {
+      return actualFile(path, options);
+    }
+    const bytes = new Uint8Array(path.byteLength);
+    bytes.set(path instanceof Uint8Array ? path : new Uint8Array(path));
+    return actualFile(bytes.buffer, options);
   }
-  calls += 1;
-  const rawBody =
-    typeof init.body === "string"
-      ? init.body
-      : init.body instanceof Uint8Array
-        ? new TextDecoder().decode(init.body)
-        : "";
-  const body = JSON.parse(rawBody);
-  if (body.chat_template_kwargs?.enable_thinking === false) {
-    expect(body.messages[0].content[1].text).toBe(expectedSystem);
-    return Promise.resolve(
-      Response.json({
-        choices: [{ message: { content: "A fabricated red triangle." } }],
-      })
+);
+const fetched = spyOn(globalThis, "fetch").mockImplementation(
+  fakeFetch((url, init) => {
+    const href =
+      typeof url === "string" ? url : url instanceof URL ? url.href : url.url;
+    // OpenRouter's public catalog, read before the call: unavailable here, so Flash keeps its fixed hosts.
+    if (
+      href.startsWith("https://openrouter.ai/api/v1/") &&
+      typeof init?.body !== "string"
+    ) {
+      return Promise.resolve(new Response("", { status: 503 }));
+    }
+    calls += 1;
+    const rawBody =
+      typeof init?.body === "string"
+        ? init.body
+        : init?.body instanceof Uint8Array
+          ? new TextDecoder().decode(init.body)
+          : "";
+    const parsedRaw: unknown = JSON.parse(rawBody);
+    const localPhoto = LocalPhotoBodySchema.safeParse(parsedRaw);
+    if (localPhoto.success) {
+      expect(localPhoto.data.messages[0]?.content[1]?.text).toBe(
+        expectedSystem
+      );
+      return Promise.resolve(
+        Response.json({
+          choices: [{ message: { content: "A fabricated red triangle." } }],
+        })
+      );
+    }
+    const body = OpenRouterBodySchema.parse(parsedRaw);
+    for (const forbidden of [
+      "tools",
+      "tool_choice",
+      "functions",
+      "function_call",
+      "mcp_servers",
+    ]) {
+      expect(Object.hasOwn(body, forbidden)).toBe(false);
+    }
+    expect(body.messages[0].content).toBe(expectedSystem);
+    expect(JSON.parse(body.messages[1].content[0]?.text ?? "")).toEqual(
+      expectedInput
     );
-  }
-  for (const forbidden of [
-    "tools",
-    "tool_choice",
-    "functions",
-    "function_call",
-    "mcp_servers",
-  ]) {
-    expect(Object.hasOwn(body, forbidden)).toBe(false);
-  }
-  expect(body.messages[0].content).toBe(expectedSystem);
-  expect(JSON.parse(body.messages[1].content[0].text)).toEqual(expectedInput);
-  const [host] = body.provider.only;
-  const chunk = {
-    choices: [
-      { delta: { content: JSON.stringify(answer) }, finish_reason: "stop" },
-    ],
-    provider: host.split("/")[0],
-    usage: { completion_tokens: 5, cost: 0.001, prompt_tokens: 10 },
-  };
-  return Promise.resolve(
-    new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`)
-  );
-}) as typeof fetch);
+    const [host = ""] = body.provider.only;
+    const chunk = {
+      choices: [
+        { delta: { content: JSON.stringify(answer) }, finish_reason: "stop" },
+      ],
+      provider: host.split("/")[0],
+      usage: { completion_tokens: 5, cost: 0.001, prompt_tokens: 10 },
+    };
+    return Promise.resolve(
+      new Response(`data: ${JSON.stringify(chunk)}\n\ndata: [DONE]\n\n`)
+    );
+  })
+);
 
 afterAll(() => {
   replayCodex.mockRestore();

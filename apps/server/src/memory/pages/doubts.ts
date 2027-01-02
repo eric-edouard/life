@@ -62,7 +62,8 @@ export function episodeGroup(
   const withPage = new Set(
     m.people.flatMap((p) => (p.role === "with" ? [refOf(p.ref)] : []))
   ).intersection(paged);
-  return withPage.size === 1 ? ([...withPage][0] as string) : "episodes";
+  const [first] = withPage;
+  return withPage.size === 1 && first !== undefined ? first : "episodes";
 }
 type Draft = Omit<FactCheck, "at" | "schemaVersion">;
 

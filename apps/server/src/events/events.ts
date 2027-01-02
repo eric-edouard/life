@@ -145,8 +145,9 @@ const listenedNames = () =>
     .map((s) => s.name);
 
 /** The arguments an agent polls with: an `EventFilter` (its apps among the sources on now). */
-const argumentsOf = (channels: string[]) =>
-  EventFilter.omit({
+const argumentsOf = (channels: string[]) => {
+  const [first, ...rest] = channels;
+  return EventFilter.omit({
     above: true,
     below: true,
     latitude: true,
@@ -157,15 +158,12 @@ const argumentsOf = (channels: string[]) =>
   })
     .extend({
       channels: z
-        .array(
-          channels.length
-            ? z.enum(channels as [string, ...string[]])
-            : z.never()
-        )
+        .array(first !== undefined ? z.enum([first, ...rest]) : z.never())
         .optional()
         .describe("Only these apps; every one by default"),
     })
     .strict();
+};
 
 export const MessagePayload = z.object({
   at: z.iso.datetime(),

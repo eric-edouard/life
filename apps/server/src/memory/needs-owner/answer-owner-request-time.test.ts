@@ -33,13 +33,35 @@ test("keeping a fix ask holds it until next month in the new owner zone", async 
   const saved = readFileSync(ZONES, "utf8");
   const now = new Date("2026-11-30T20:00:00.000Z");
   const ref = "fix:quota";
-  const check = {
+  const check: RequestForOwner = {
     about: [],
+    asker: "life",
+    at: null,
     cardVersion: "0000000000000000",
+    clips: [],
+    confirm: [],
+    context: null,
+    deadline: null,
+    draft: null,
+    goal: null,
     group: "fix",
     kind: "fix",
+    lifeLinks: [],
+    likelyPeople: [],
+    links: [],
+    matter: null,
+    notSent: null,
+    onMatters: [],
+    onSilence: null,
+    options: [{ id: "keep", label: "Keep", takes: null }],
+    question: "Fix quota?",
     ref,
-  } as unknown as RequestForOwner;
+    ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+    said: null,
+    since: null,
+    subject: null,
+    title: "Fix quota",
+  };
   rmSync(CORRECTIONS, { force: true });
   setSystemTime(now);
   try {
@@ -79,7 +101,10 @@ test("his Later on a matter holds over a later one on everything (a broader line
   try {
     later("matter:m1", "20:00");
     later("all", "09:00");
-    const c = { deadline: null, matter: { id: "m1" } } as never;
+    const c: Parameters<typeof laterOf>[0] = {
+      deadline: null,
+      matter: { id: "m1" },
+    };
     expect(laterOf(c, now)).toBe(laterOf(c, now, { times: ["20:00"] }));
     expect(laterOf(c, now)).not.toBe(laterOf(c, now, { times: ["09:00"] }));
   } finally {

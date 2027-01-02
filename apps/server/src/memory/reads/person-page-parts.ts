@@ -3,7 +3,7 @@ import { readOwnerName } from "../../models/prompt-parts";
 import type { People } from "../people/read-people";
 import { namedLike, nearNames } from "../people/who";
 import type { ReadPart, ReadPartRef } from "../refs/read-part";
-import { nextReads, PART_CHARS } from "../refs/read-part";
+import { nextReads, PART_CHARS, READ_PARTS } from "../refs/read-part";
 import { section } from "../search/index-rows";
 
 /** One thing of a person's timeline: its day, which list it shows in, and its line. */
@@ -26,11 +26,12 @@ export type PersonalParts = Partial<Record<ReadPart, PersonalPart>>;
 
 /** What `now` says of the parts an add-on supplies: those with something to say, in their order. */
 export const offersOf = (personal: PersonalParts) =>
-  Object.entries(personal).flatMap(([part, x]) =>
-    typeof x.about === "string" && x.about !== ""
-      ? [{ about: x.about, part: part as ReadPart }]
-      : []
-  );
+  Object.entries(personal).flatMap(([part, x]) => {
+    const found = READ_PARTS.find((p) => p === part);
+    return found !== undefined && typeof x.about === "string" && x.about !== ""
+      ? [{ about: x.about, part: found }]
+      : [];
+  });
 
 /** What `partLines` is made from: the lines each part holds, and the dated entries it pages. */
 export interface PartInputs {
@@ -56,7 +57,7 @@ export interface PartInputs {
 /** A next read of this person: `read-part.ts` writes it. */
 export const readOf =
   (o: PartInputs) => (r: Omit<ReadPartRef, "subject">, what: string) => ({
-    ref: { ...r, subject: o.ref as string },
+    ref: { ...r, subject: o.ref ?? "" },
     what,
   });
 export type Read = ReturnType<ReturnType<typeof readOf>>;
@@ -69,9 +70,10 @@ export const evidenceRead = (o: PartInputs, span?: string): Read =>
 /** The entries a part shows: newest first by whole days, as many as fit with its fixed lines (at least a day). */
 export function paged(o: PartInputs, items: Dated[], fixed: string[]) {
   const sorted = items.toSorted((a, b) => b.day.localeCompare(a.day));
+  const { before } = o;
   const left =
-    typeof o.before === "string" && o.before !== ""
-      ? sorted.filter((t) => t.day < (o.before as string))
+    typeof before === "string" && before !== ""
+      ? sorted.filter((t) => t.day < before)
       : sorted;
   const room = PART_CHARS - fixed.join("\n").length;
   const fit = within(left, room, (t) => t.line.length + 1).length;

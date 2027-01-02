@@ -278,7 +278,7 @@ export async function readChatsPage(
   ) {
     return asData([
       ...unread(res.failed),
-      `(${nameRefusalOf(o.who as string, people)})`,
+      `(${nameRefusalOf(o.who ?? "", people)})`,
     ]);
   }
   const metaSources =

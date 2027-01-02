@@ -347,11 +347,10 @@ export async function citeUnitRefs(
 ): Promise<RawRef[]> {
   const citable = await citableOfUnits(refs, reads, readUnit, readInRun);
   return refs.map((s) => {
+    const { quote } = s;
     const found =
-      s.quote !== undefined && !readInRun.has(s.ref)
-        ? citable
-            .get(s.ref)
-            ?.find(([, read]) => isQuoteFound(s.quote as string, read))
+      quote !== undefined && !readInRun.has(s.ref)
+        ? citable.get(s.ref)?.find(([, read]) => isQuoteFound(quote, read))
         : undefined;
     if (!found) {
       return s;
