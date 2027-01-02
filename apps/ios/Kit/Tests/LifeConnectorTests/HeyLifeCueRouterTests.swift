@@ -150,6 +150,14 @@ private func makeAsk(
                     "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.",
                 canContinue: false)),
         makeAsk(
+            wake: wakeStart.addingTimeInterval(15.3),
+            phase: .entryEnded(
+                entry: 61, line: "Life didn’t know your voice yet, so it did nothing.", canContinue: false)),
+        makeAsk(
+            wake: wakeStart.addingTimeInterval(15.6),
+            phase: .entryEnded(
+                entry: 62, line: "Life couldn’t check your voice. Say “Hey Life” to try again.", canContinue: false)),
+        makeAsk(
             wake: wakeStart.addingTimeInterval(16),
             phase: .entryEnded(
                 entry: 7,
