@@ -335,11 +335,20 @@ class SettingsModelTest {
         val model = model()
         model.refresh()
         val row = model.setting("share")
-        model.change(row, JsonPrimitive(false))
-        assertNull("narrowing asks nothing", model.question)
-        model.change(row, JsonPrimitive(true))
-        assertNotNull(model.question)
-        model.answer(isYes = true)
+        // Keep the first write pending so the second tap sees the original row.
+        val release = CountDownLatch(1)
+        onChange = { release.await(5, TimeUnit.SECONDS) }
+        try {
+            model.change(row, JsonPrimitive(false))
+            assertNull("narrowing asks nothing", model.question)
+            assertEquals(JsonPrimitive(false), model.shown(row))
+            assertEquals(JsonPrimitive(true), model.setting("share").value)
+            model.change(row, JsonPrimitive(true))
+            assertNotNull(model.question)
+            model.answer(isYes = true)
+        } finally {
+            release.countDown()
+        }
         settled()
         assertEquals(Triple("share", JsonPrimitive(true), true), changes.last())
         assertEquals(JsonPrimitive(true), model.setting("share").value)
