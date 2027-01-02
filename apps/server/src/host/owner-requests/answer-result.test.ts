@@ -336,7 +336,9 @@ it.each(["messages", "mail"])(
     expect(denied.send).toMatchObject({ canRetry: true, state: "not_sent" });
     for (const shown of [denied.send, notSentOf(stored)]) {
       const offered =
-        shown !== null && shown !== undefined && "automationTarget" in shown
+        typeof shown === "object" &&
+        shown !== null &&
+        "automationTarget" in shown
           ? shown.automationTarget
           : undefined;
       expect(offered).toBe(isMac ? target : undefined);
