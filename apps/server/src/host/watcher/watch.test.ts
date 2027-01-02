@@ -52,11 +52,10 @@ import {
   afterPoll,
   beatQuiet,
   drainPendingPresses,
-  fileDescriptions,
   hearPage,
   watch,
-  watchMessagesArrived,
 } from "./watch";
+import { fileDescriptions, watchMessagesArrived } from "./watch-arrivals";
 import { publishToday } from "./watch-index";
 import { syncMeasurements } from "./watch-jobs";
 

@@ -5,7 +5,7 @@ import { z } from "zod";
 import * as logModule from "../../core/log";
 import { createPageTurnState } from "./browser-page-view";
 import type { Listen, Send } from "./browser-pipe";
-import type { KeptBrowser } from "./browser-sessions";
+import type { KeptBrowser } from "./browser-session-store";
 import {
   closeBrowserSessions,
   openOwnerBrowserStream,
