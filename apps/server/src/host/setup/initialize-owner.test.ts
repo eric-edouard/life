@@ -239,7 +239,7 @@ test("AI setup keeps a pause or agent preferences saved while it waits to write"
       const written = await choosing;
       const saved = readSettings();
       expect(saved.agentService).toEqual(
-        agentService.off || agentService.setupProvider
+        agentService.off === true || agentService.setupProvider !== undefined
           ? agentService
           : { ...agentService, setupProvider: "pi" }
       );
