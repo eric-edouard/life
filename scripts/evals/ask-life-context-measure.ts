@@ -4,6 +4,8 @@
 // total length, distributions, whole vs delta `owner_situation`, and sum reconciliation.
 // Aggregate-only: never emits raw message strings, paths, or ids, including on errors.
 
+import { parseScriptArgs } from "../shared/script-cli";
+
 export const KNOWN_SOURCES = [
   "answered_question",
   "attached_file",
@@ -456,14 +458,15 @@ const USAGE =
   "Usage: bun scripts/evals/ask-life-context-measure.ts < messages.jsonl";
 
 const runCli = async (argv: readonly string[]) => {
-  if (argv.length === 1 && (argv[0] === "--help" || argv[0] === "-h")) {
-    process.stdout.write(`${USAGE}\n`);
-    return 0;
-  }
-  if (argv.length > 0) {
+  // Reject unexpected input before the shared parser could echo a private argument.
+  if (
+    argv.length > 1 ||
+    (argv.length === 1 && !["-h", "--help"].includes(argv[0] ?? ""))
+  ) {
     process.stderr.write(`Invalid CLI arguments.\n${USAGE}\n`);
     return 2;
   }
+  parseScriptArgs({ usage: USAGE }, argv);
   try {
     const input = await Bun.stdin.text();
     const report = measureJsonl(input);

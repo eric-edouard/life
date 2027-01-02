@@ -23,8 +23,8 @@ const NATIVE_CALLERS: [string, string, RegExp][] = [
 ];
 
 /** The helper's whole tree, as `agent-service/life-entry.ts` mounts it (its actions never run here). */
-const helperProgram = () =>
-  buildProgram([
+const helperProgram = () => {
+  const program = buildProgram([
     (slot) =>
       buildAgentServiceCommand(slot, {
         migrate: () => 0,
@@ -34,6 +34,10 @@ const helperProgram = () =>
         t3Pair: () => Promise.resolve(0),
       }),
   ]);
+  // main dispatches this literal before Commander. cli-owner-writes tests the real entry point.
+  program.command("satellite");
+  return program;
+};
 
 const defaultSubOf = (cmd: Command): string | undefined =>
   "_defaultCommandName" in cmd && typeof cmd._defaultCommandName === "string"
