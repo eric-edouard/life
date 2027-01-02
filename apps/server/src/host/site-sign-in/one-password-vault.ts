@@ -57,6 +57,8 @@ interface MatchCache {
 
 /** Bumped on every Connect and Disconnect so in-flight or held 1Password sign-ins detect revocation. */
 let connectionGeneration = 0;
+// Invalidate pending writes immediately, without invalidating reads of a still-working connection on failed setup.
+let latestMutation = 0;
 
 /** 60 s in-memory list of Login summaries for the connected vault; never holds passwords. */
 let matchCache: MatchCache | undefined;
@@ -178,6 +180,7 @@ const connectOnePassword = async (
   if (token === "") {
     throw notDone("paste a 1Password service account token.");
   }
+  const mutation = ++latestMutation;
   const opVersion = await requireSupportedOp(runner);
   const result = await runOp(["vault", "list", "--format", "json"], {
     requireToken: true,
@@ -215,6 +218,8 @@ const connectOnePassword = async (
   ) {
     throw notDone("1Password returned an invalid vault.");
   }
+  if (mutation !== latestMutation)
+    throw notDone("a newer 1Password change replaced this connection attempt.");
   const vaultName = vault.name.trim();
   writeSecret(
     "onePassword",
@@ -240,6 +245,7 @@ const disconnectOnePassword = async (
   options: { onDisconnected?: () => Promise<void>; runner?: OpRunner } = {}
 ): Promise<OnePasswordStatus> => {
   const { onDisconnected, runner = defaultOpRunner } = options;
+  latestMutation += 1;
   rmSync(SECRETS.onePassword, { force: true });
   connectionGeneration += 1;
   clearOnePasswordCache();

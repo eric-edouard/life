@@ -8,7 +8,7 @@ import {
   shapeForCaptcha,
   unshapeForCaptcha,
 } from "../platform/browser-view";
-import type { SignedInPage } from "./signed-in-page";
+import { readNow, type SignedInPage } from "./signed-in-page";
 import type { SiteBrowser, SiteBrowserOptions } from "./site-browser";
 import { launchSiteBrowser } from "./site-browser";
 
@@ -275,11 +275,44 @@ const isCaptchaWaiting = async (
   }
 };
 
+// A form disappearing is also how sites show lockouts. Require a visible session control
+// and, when supplied, the exact account. Never use a URL change, cookie or page title alone.
+export function confirmedSession(
+  page: Pick<
+    Awaited<ReturnType<typeof readNow>>,
+    "ready" | "text" | "elements" | "links"
+  >,
+  account: string | undefined
+): SiteSignInResult {
+  const name = account?.trim().toLowerCase();
+  const matches = !name || page.text.toLowerCase().split(/\s+/u).includes(name);
+  const control =
+    page.links.some(({ href }) =>
+      /\/(?:log|sign)[_-]?out\/?$/iu.test(new URL(href).pathname)
+    ) ||
+    page.elements?.some(
+      ({ tag, role, label, disabled }) =>
+        !disabled &&
+        (tag === "button" ||
+          tag === "a" ||
+          role === "button" ||
+          role === "menuitem") &&
+        /^(?:log ?out|sign ?out|déconnexion|se déconnecter)$/iu.test(label)
+    );
+  return page.ready && matches && control
+    ? { outcome: "signedIn", why: "the site shows an active session" }
+    : {
+        outcome: "unknown",
+        why: "The form was submitted, but Life couldn’t confirm the account. Check the site before trying again.",
+      };
+}
+
 /** What the page shows once it settles after a submit. */
 const settleOutcome = async (
   b: SiteBrowser,
   origin: string,
-  answered: Answered
+  answered: Answered,
+  account: string | undefined
 ): Promise<SiteSignInResult> => {
   const state = await readSettledPage(
     b,
@@ -328,7 +361,13 @@ const settleOutcome = async (
       why: "the site shows its password form again",
     };
   }
-  return { outcome: "signedIn", why: "the site's sign-in form is gone" };
+  const shown = await readNow({ ...b, origin }, true);
+  if (shown.url !== state.url)
+    return {
+      outcome: "unknown",
+      why: "the page changed while checking the account",
+    };
+  return confirmedSession(shown, account);
 };
 
 /** Opens `url` and waits for its page to load. */
@@ -362,7 +401,7 @@ const attemptOf = (
     step = "sent";
     password = undefined;
     await pressEnter(b, check);
-    return await settleOutcome(b, origin, afterPassword);
+    return await settleOutcome(b, origin, afterPassword, account);
   };
   /** Fills the account (its own step first when the site asks for it alone) and the password, then submits. */
   const start = async (): Promise<SiteSignInResult> => {
@@ -398,7 +437,7 @@ const attemptOf = (
   /** Goes on once a CAPTCHA passed. Many sites submit by themselves then, so the page settles before Life does anything. */
   const resume = async (): Promise<SiteSignInResult> => {
     if (step === "sent") {
-      return await settleOutcome(b, origin, afterPassword);
+      return await settleOutcome(b, origin, afterPassword, account);
     }
     const state = await readSettledPage(b, clock().getTime() + SETTLE_MS);
     if (state !== undefined && originOf(state.url) !== origin) {
@@ -413,7 +452,7 @@ const attemptOf = (
     if (state?.same !== true || !state.password) {
       step = "sent";
       password = undefined;
-      return await settleOutcome(b, origin, afterPassword);
+      return await settleOutcome(b, origin, afterPassword, account);
     }
     if (b.guard.hasOwnSubmit) {
       return {
@@ -524,7 +563,7 @@ const signInOnSite = async ({
         await unshapeForCaptcha(b);
         return await hold(
           isAfterCode
-            ? await settleOutcome(b, origin, afterCode)
+            ? await settleOutcome(b, origin, afterCode, account)
             : await attempt.resume()
         );
       } catch {
@@ -544,7 +583,7 @@ const signInOnSite = async ({
         await typeInto(b, origin, "code", code, check);
         await pressEnter(b, check);
         isAfterCode = true;
-        return await hold(await settleOutcome(b, origin, afterCode));
+        return await hold(await settleOutcome(b, origin, afterCode, account));
       } catch (error: unknown) {
         await b.close();
         return { outcome: "unknown", why: wordsOf(error, code) };

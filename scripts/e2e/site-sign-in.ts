@@ -94,7 +94,7 @@ const CODE_FORM = codeFormOf("/code");
 const EMAIL_STEP = `<form method="post" action="/email"><input name="email" type="email" autocomplete="username"><button>Next</button></form>`;
 const PASSWORD_STEP = `<form method="post" action="/pw"><input name="pw" type="password"><button>Go</button></form>`;
 // A signed-in page with a field whose name holds "code" but asks none (the 19 Dec 2026 audit): still signed in.
-const INVOICES = `<p>Invoices</p><form><input name="zipcode" type="text"></form>`;
+const INVOICES = `<p>${ACCOUNT}</p><a href="/logout">Sign out</a><p>Invoices</p><form><input name="zipcode" type="text"></form>`;
 /** A bill the site keeps on a storage host's address, which nothing here ever reaches. */
 const STORED = "https://files.storage.example/march.pdf?signature=made-up";
 const SLOW_MS = 1500;
@@ -539,9 +539,12 @@ const serveMembers = (tls: Tls): { stop: () => void; url: string } => {
       if (req.method === "POST") {
         const form = new URLSearchParams(await req.text());
         return form.get("email") === ACCOUNT && form.get("pw") === PASSWORD
-          ? new Response("<p>Welcome</p>", {
-              headers: { "content-type": "text/html", "set-cookie": cookie },
-            })
+          ? new Response(
+              `<p>Welcome ${ACCOUNT}</p><a href="/logout">Sign out</a>`,
+              {
+                headers: { "content-type": "text/html", "set-cookie": cookie },
+              }
+            )
           : page(LOGIN);
       }
       if (!isMember) {

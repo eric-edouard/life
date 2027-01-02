@@ -9,13 +9,19 @@ import { CodeSaves, MAX_VAULT_BYTES } from "./code-save-schema";
 import type { CodeChange } from "./code-save-schema";
 import { checkHostTakeover, isMoveGateActive } from "./move-lease";
 
-export const codeSavesPath = (state = LIFE_STATE_DIR) =>
-  join(state, "vault", "saves.json");
+type Collection = "saves" | "items";
+export const codeSavesPath = (
+  state = LIFE_STATE_DIR,
+  collection: Collection = "saves"
+) => join(state, "vault", collection + ".json");
 const lock = (machine: string) => join(machine, "code-saves.lock");
 const conflict = () => new Error("Cannot combine these encrypted saves.");
 
-export function readCodeSaves(state = LIFE_STATE_DIR): CodeSaves | null {
-  const path = codeSavesPath(state);
+export function readCodeSaves(
+  state = LIFE_STATE_DIR,
+  collection: Collection = "saves"
+): CodeSaves | null {
+  const path = codeSavesPath(state, collection);
   if (!existsSync(path)) return null;
   if (statSync(path).size > MAX_VAULT_BYTES) throw conflict();
   return CodeSaves.parse(JSON.parse(readFileSync(path, "utf8")));
@@ -23,11 +29,11 @@ export function readCodeSaves(state = LIFE_STATE_DIR): CodeSaves | null {
 
 export class CodeSavesFull extends Error {}
 
-function publish(state: string, saves: CodeSaves) {
+function publish(state: string, saves: CodeSaves, collection: Collection) {
   const data = JSON.stringify(saves);
   if (Buffer.byteLength(data) > MAX_VAULT_BYTES)
     throw new CodeSavesFull("Encrypted saves are full.");
-  writePrivate(codeSavesPath(state), data);
+  writePrivate(codeSavesPath(state, collection), data);
 }
 
 // Once Move's gate is up, finish any save already past its gate check before staging.
@@ -38,18 +44,26 @@ export function drainCodeSaves(machine: string) {
 export function changeCodeSaves(
   change: CodeChange,
   state = LIFE_STATE_DIR,
-  machine = MACHINE_DIR
+  machine = MACHINE_DIR,
+  collection: Collection = "saves"
 ) {
   return withSyncLock(
     lock(machine),
     () => {
       const { save, remove, vault } = change;
-      const current: CodeSaves = readCodeSaves(state) ?? {
+      const current: CodeSaves = readCodeSaves(state, collection) ?? {
         vault,
         records: [],
         deleted: [],
       };
       if (vault !== current.vault) throw conflict();
+      if (collection === "items" && (!save || change.unlessCommitted))
+        throw conflict();
+      if (
+        change.unlessCommitted &&
+        current.records.some((r) => r.id === remove)
+      )
+        throw conflict();
       if (save) {
         const prior = current.records.find((r) => r.id === save.id);
         if (prior) {
@@ -78,7 +92,7 @@ export function changeCodeSaves(
         isMoveGateActive("restoring", machine, { ignoreAge: true })
       )
         throw conflict();
-      publish(state, current);
+      publish(state, current, collection);
     },
     10,
     250
@@ -88,10 +102,11 @@ export function changeCodeSaves(
 export function beforeCodeRestore(
   state: string,
   incoming: string,
-  parked: boolean
+  parked: boolean,
+  collection: Collection = "saves"
 ) {
   const parent = dirname(state);
-  const snapshot = codeSavesPath(join(incoming, "state"));
+  const snapshot = codeSavesPath(join(incoming, "state"), collection);
   let local: CodeSaves | null = null;
   const folders = existsSync(parent)
     ? readdirSync(parent, { withFileTypes: true })
@@ -102,7 +117,7 @@ export function beforeCodeRestore(
     : [];
   // A killed swap can leave the only copy of a parked computer's newer saves beside state.
   for (const folder of [state, ...folders]) {
-    const file = codeSavesPath(folder);
+    const file = codeSavesPath(folder, collection);
     if (!existsSync(file)) continue;
     try {
       if (
@@ -111,7 +126,7 @@ export function beforeCodeRestore(
           !readFileSync(file).equals(readFileSync(snapshot)))
       )
         throw conflict();
-      const held = readCodeSaves(folder);
+      const held = readCodeSaves(folder, collection);
       if (held) local = combine(held, local);
     } catch {
       throw new Error(
@@ -140,11 +155,18 @@ function combine(local: CodeSaves, incoming: CodeSaves | null): CodeSaves {
   };
 }
 
-export function mergeCodeSaves(state: string, local: CodeSaves | null) {
-  const incoming = readCodeSaves(state);
+export function mergeCodeSaves(
+  state: string,
+  local: CodeSaves | null,
+  collection: Collection = "saves"
+) {
+  const incoming = readCodeSaves(state, collection);
   if (!local) return;
   const combined = combine(local, incoming);
-  publish(state, combined);
-  if (readFileSync(codeSavesPath(state), "utf8") !== JSON.stringify(combined))
+  publish(state, combined, collection);
+  if (
+    readFileSync(codeSavesPath(state, collection), "utf8") !==
+    JSON.stringify(combined)
+  )
     throw conflict();
 }

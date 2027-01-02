@@ -194,7 +194,7 @@ const evaluate = (
  * What the page shows now, with whether it finished loading. Chrome's page for a load the guard refused (a link or a
  * script going elsewhere) is refused here too, the browser kept; any other page off the card's origin throws `OffSite`.
  */
-const readNow = async (
+export const readNow = async (
   p: SignedInPage,
   includeElements = false
 ): Promise<ShownPage & { ready: boolean }> => {

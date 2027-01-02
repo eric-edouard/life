@@ -122,9 +122,21 @@ import Security
     }
 
     /// Unpaired, or paired with another computer: every password not named by `link` goes.
-    public func sweep(keeping link: String?) {
+    @discardableResult public func sweep(keeping link: String?) -> Bool {
         sweeps += 1
-        for kept in links() ?? [] where kept != link { forget(kept) }
+        guard let link else {
+            // Forget covers this service alone, including items whose metadata is unavailable.
+            let status = items.delete([
+                kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: Self.service,
+            ])
+            return status == errSecSuccess || status == errSecItemNotFound
+        }
+        guard let accounts = links() else { return false }
+        var removed = true
+        for kept in accounts where kept != link {
+            if !forget(kept) { removed = false }
+        }
+        return removed
     }
 
     /// Whether this phone keeps any: Saved logins shows its one row.

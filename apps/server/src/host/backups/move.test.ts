@@ -1644,8 +1644,15 @@ describe("restoreFromMove", () => {
         undefined,
         sourceMachine
       );
+      changeCodeSaves(
+        { vault: "e".repeat(64), save },
+        undefined,
+        sourceMachine,
+        "items"
+      );
       await stage(staged);
     } finally {
+      rmSync(codeSavesPath(undefined, "items"), { force: true });
       rmSync(codeSavesPath(), { force: true });
     }
     const stagedText = readFileSync(
@@ -1688,6 +1695,17 @@ describe("restoreFromMove", () => {
     const target = fresh();
     await restore(staged, target);
     expect(open(target.state, key)).toContain("synthetic802");
+    expect(readCodeSaves(target.state, "items")).toEqual({
+      vault: "e".repeat(64),
+      records: [save],
+      deleted: [],
+    });
+    const itemsOnly = fresh();
+    changeCodeSaves({ vault, save }, itemsOnly.state, sourceMachine, "items");
+    await expect(restore(older, itemsOnly)).rejects.toThrow(
+      "holds another file"
+    );
+    expect(readCodeSaves(itemsOnly.state, "items")?.records).toEqual([save]);
     expect(() => open(target.state, Buffer.alloc(32, 1))).toThrow();
     const leftover = fresh();
     changeCodeSaves({ vault, save }, leftover.state, sourceMachine);

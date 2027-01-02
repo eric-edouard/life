@@ -76,9 +76,14 @@ const signedInCardOf = async (
   if (card === undefined) {
     throw notDone(`${requestId} is not one of this assignment's requests.`);
   }
-  if (card.answer === undefined || !isSignedInBy(card.answer, card.options)) {
+  if (card.answer === undefined) {
     throw notDone(
-      `${requestId} is not answered with its sign-in: he has not signed in, or he declined or undid it.`
+      `${requestId} is not answered with its sign-in: wait for the owner to finish this card. Do not start another sign-in.`
+    );
+  }
+  if (!isSignedInBy(card.answer, card.options)) {
+    throw notDone(
+      `${requestId} is not answered with its sign-in: the owner declined or undid access. Stop using this session.`
     );
   }
   return card;

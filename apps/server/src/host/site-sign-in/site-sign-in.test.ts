@@ -9,7 +9,11 @@ import {
   isAllowedOf,
   isOwnSubmitOf,
 } from "./site-browser";
-import { isCodeFieldNameOf, signInOnSite } from "./site-sign-in";
+import {
+  confirmedSession,
+  isCodeFieldNameOf,
+  signInOnSite,
+} from "./site-sign-in";
 
 /** Only macOS has codesign: on Linux the check can't finish, and the browser is refused all the same. */
 const REFUSED = isMac
@@ -240,4 +244,25 @@ describe("what a sign-in's browser may ask of a CAPTCHA company", () => {
       own(`${ORIGIN}/login`, "XHR", "GET"),
     ]).toEqual([false, false, false, false]);
   });
+});
+
+test("a submitted form needs positive session and account evidence", () => {
+  const account = "a@example.test";
+  const page = { ready: true, links: [], text: "Locked out " + account };
+  expect(confirmedSession(page, account).outcome).toBe("unknown");
+  const active = {
+    ...page,
+    text: "Profile " + account,
+    links: [{ text: "Exit", href: "https://site.test/logout" }],
+  };
+  expect(confirmedSession(active, account).outcome).toBe("signedIn");
+  expect(confirmedSession(active, "other@example.test").outcome).toBe(
+    "unknown"
+  );
+  expect(
+    confirmedSession({ ...active, text: "ba@example.test" }, account).outcome
+  ).toBe("unknown");
+  expect(confirmedSession({ ...active, ready: false }, account).outcome).toBe(
+    "unknown"
+  );
 });

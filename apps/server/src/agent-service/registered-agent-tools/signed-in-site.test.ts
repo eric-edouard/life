@@ -374,6 +374,7 @@ describe("the worker's use of his signed-in site", () => {
       await use(asked, turnOn(asked.worker), { save: `${SITE}/bills/1.pdf` })
     );
     expect(before).toContain("not answered with its sign-in");
+    expect(before).toContain("wait for the owner");
     expect(noTurn).toContain("only inside a Life turn");
     expect(otherTurn).toContain("only inside a Life turn");
     expect(elsewhere).toContain(`only pages of ${SITE}`);
