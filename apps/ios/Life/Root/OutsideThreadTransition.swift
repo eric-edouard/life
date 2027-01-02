@@ -12,7 +12,7 @@ extension OutsideThread: TabbedPage {
         default: nil
         }
     }
-    var isReconnect: Bool { if case .reachComputer = self { true } else { false } }
+    var isReconnect: Bool { if case .settings(.reachComputer) = self { true } else { false } }
     /// Messaging's own pages open on it; every other page on the tab it is opened from.
     var tab: AppTab? {
         switch self {

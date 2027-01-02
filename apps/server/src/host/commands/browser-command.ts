@@ -1,6 +1,7 @@
 import { writeFile } from "node:fs/promises";
 
 import { Command } from "commander";
+import { z } from "zod";
 
 import { errorOf } from "../../core/log-line";
 import { LOCAL_PORT } from "../connector/connector-http";
@@ -171,17 +172,24 @@ const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
     cmd,
     "hand <id>",
     slot,
-    (id: string, { checkoutUrl }: { checkoutUrl?: string }) => {
+    (
+      id: string,
+      { checkoutUrl, inApp }: { checkoutUrl?: string; inApp?: boolean }
+    ) => {
+      if (checkoutUrl !== undefined && inApp === true) {
+        throw new Error("Pass either --checkout-url or --in-app, not both.");
+      }
       if (checkoutUrl !== undefined) {
         validateCheckoutUrl(checkoutUrl);
       }
       return useOpenBrowser({
         ...(checkoutUrl === undefined ? {} : { checkoutUrl }),
         id,
+        ...(inApp === true ? { inAppCheckout: true } : {}),
         kind: "hand",
       });
     },
-    { options: ["--checkout-url <url>"] }
+    { options: ["--checkout-url <url>", "--in-app"] }
   );
   addSub(cmd, "captcha <id>", slot, (id: string) =>
     useOpenBrowser({ id, kind: "captcha" })
@@ -274,7 +282,11 @@ export function buildBrowserCommand(slot: ExitSlot): Command {
   );
   addOpenBrowserCommands(cmd, slot);
   cmd
-    .command("verify-checkout-url <url>")
+    .command("verify-checkout-url [url]")
+    .option(
+      "--from <web_id>",
+      "verify the current checkout URL and guest cookies from an open browser session"
+    )
     .option(
       "--expect-item <text>",
       "expected item text in the rebuilt basket (repeatable)",
@@ -286,12 +298,47 @@ export function buildBrowserCommand(slot: ExitSlot): Command {
       setExit(
         slot,
         async (
-          rawUrl: string,
+          rawUrl: string | undefined,
           {
             expectItem,
             expectTotal,
-          }: { expectItem?: string[]; expectTotal?: string }
+            from,
+          }: { expectItem?: string[]; expectTotal?: string; from?: string }
         ): Promise<0 | 1> => {
+          if (rawUrl !== undefined && from !== undefined) {
+            throw new Error(
+              "Pass either a <url> or --from <web_id>, not both."
+            );
+          }
+          if (from !== undefined) {
+            const parsed = BrowserUse.safeParse({
+              ...(expectItem !== undefined && expectItem.length > 0
+                ? { expectedItems: expectItem }
+                : {}),
+              ...(expectTotal === undefined
+                ? {}
+                : { expectedTotal: expectTotal }),
+              id: from,
+              kind: "verifyCheckout",
+            });
+            if (!parsed.success) {
+              throw new Error(
+                "Give the session id `start` printed, like web_0123456789abcdef."
+              );
+            }
+            const answer = await callBrowser(parsed.data);
+            if ("image" in answer) {
+              throw new Error("Unexpected image response from verifyCheckout.");
+            }
+            process.stdout.write(`${answer.text}\n`);
+            const { ok } = z
+              .object({ ok: z.boolean() })
+              .parse(JSON.parse(answer.text));
+            return ok ? 0 : 1;
+          }
+          if (rawUrl === undefined) {
+            throw new Error("Pass a <url> or --from <web_id>.");
+          }
           const url = rawUrl === "-" ? await readStdin() : rawUrl;
           const result = await verifyZeroCookieCheckoutUrl({
             expectedItems: expectItem,

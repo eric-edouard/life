@@ -73,6 +73,12 @@
   Life's. On his tap alone his phone or Mac app opens it in his own browser: from there the site sees his own device and
   its network, as with any link he opens, and Life sees nothing of the page. "Open on computer instead" keeps the site to
   the computer's browser.
+  When a guest cart depends on guest cookies alone (`inAppCheckout: true`, never alongside `checkoutUrl`), his paired
+  phone over the Mac link alone (`POST /browser-turn/handoff`, `phone` claim + `isOverMacLink`, refused to agents, the
+  Mac app, paired apps, and the web relay) may read the handed-over page's public https address and sanitized guest
+  cookies (at most 150 cookies / 64 KiB, public domains only, control characters and `;` rejected) into a non-persistent,
+  zero-JS in-app WebView that allows only public https navigations and keeps the computer browser held and locked out
+  from agents until the card closes. Nothing of the URL, cookies, or pixels is logged.
 - Setup's computer-screen flow asks one use at a time and turns on only the uses he chooses
   (`screen.remembersWords`, `host.screenOnPhone`); Not now skips that use alone. Only setup and
   his own hands run `life computer-screen ask`, `life computer-screen install-ocr` (on Windows, asking Windows Update / Microsoft to add his

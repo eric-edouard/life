@@ -124,17 +124,21 @@ private final class LoginItems: SavedLoginItems {
 }
 
 private final class FakeKeyItems: SavedLoginItems {
-    let stored = Mutex<[String: (data: Data, faces: Data?)]>([:])
+    let stored = Mutex<[String: (data: Data, faces: Data?, synchronizable: Bool)]>([:])
     let faces = Mutex<Data?>(Data([1, 2, 3]))
     let readStatus = Mutex<OSStatus?>(nil)
+    let addStatus = Mutex<OSStatus?>(nil)
     let deletes = Mutex<[String]>([])
+    let deleteSynchronizableFlags = Mutex<[Bool?]>([])
 
     func add(_ item: [String: Any]) -> OSStatus {
+        if let override = addStatus.withLock({ $0 }) { return override }
         guard let account = item[kSecAttrAccount as String] as? String else { return errSecParam }
         guard let data = item[kSecValueData as String] as? Data else { return errSecParam }
         let digest = item[kSecAttrGeneric as String] as? Data
+        let sync = item[kSecAttrSynchronizable as String] as? Bool ?? false
         return stored.withLock { map in
-            map[account] = (data, digest)
+            map[account] = (data, digest, sync)
             return errSecSuccess
         }
     }
@@ -142,24 +146,35 @@ private final class FakeKeyItems: SavedLoginItems {
     func update(_ query: [String: Any], with changes: [String: Any]) -> OSStatus { errSecUnimplemented }
 
     func delete(_ query: [String: Any]) -> OSStatus {
+        let syncFlag = query[kSecAttrSynchronizable as String] as? Bool
+        deleteSynchronizableFlags.withLock { $0.append(syncFlag) }
+        let wantSync = syncFlag ?? false
         if let account = query[kSecAttrAccount as String] as? String {
             deletes.withLock { $0.append(account) }
-            _ = stored.withLock { $0.removeValue(forKey: account) }
-        } else {
-            stored.withLock { $0.removeAll() }
+            let removed = stored.withLock { map -> Bool in
+                guard let existing = map[account], existing.synchronizable == wantSync else { return false }
+                map.removeValue(forKey: account)
+                return true
+            }
+            return removed ? errSecSuccess : errSecItemNotFound
+        }
+        stored.withLock { map in
+            map = map.filter { $0.value.synchronizable != wantSync }
         }
         return errSecSuccess
     }
 
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
+        let wantSync = query[kSecAttrSynchronizable as String] as? Bool ?? false
         if query[kSecReturnData as String] as? Bool == true {
             if let override = readStatus.withLock({ $0 }) { return (override, nil) }
             guard let account = query[kSecAttrAccount as String] as? String,
-                let data = stored.withLock({ $0[account]?.data })
+                let record = stored.withLock({ $0[account] }), record.synchronizable == wantSync
             else { return (errSecItemNotFound, nil) }
-            return (errSecSuccess, data as NSData)
+            return (errSecSuccess, record.data as NSData)
         }
-        let rows = stored.withLock { $0 }.map { account, record in
+        let rows = stored.withLock { $0 }.compactMap { account, record -> [String: Any]? in
+            guard record.synchronizable == wantSync else { return nil }
             var attributes: [String: Any] = [kSecAttrAccount as String: account]
             attributes[kSecAttrGeneric as String] = record.faces
             return attributes
@@ -172,16 +187,19 @@ private final class FakeKeyItems: SavedLoginItems {
     let api = FakeLife()
     let items = LoginItems()
     let keyItems = FakeKeyItems()
+    let cloudItems = FakeKeyItems()
     let keyStore: VaultSyncKeyStore
+    let cloudKeyStore: VaultCloudKeyStore
     let sync: VaultSync
     nonisolated let host = Mutex<CodeSaves?>(nil)
     var generation = 1
 
-    init() {
+    init(authenticate: @escaping @MainActor (LAContext) async throws -> Bool = { _ in true }) {
         let facesRef = keyItems
         keyStore = VaultSyncKeyStore(
             items: keyItems, hasBiometry: { true }, faces: { facesRef.faces.withLock { $0 } })
-        sync = VaultSync(keyStore: keyStore, authenticate: { _ in true })
+        cloudKeyStore = VaultCloudKeyStore(items: cloudItems)
+        sync = VaultSync(keyStore: keyStore, cloudKeyStore: cloudKeyStore, authenticate: authenticate)
         api.itemRead = { [weak self] in
             guard let self else { throw CancellationError() }
             return self.host.withLock { $0 }
@@ -202,11 +220,15 @@ private final class FakeKeyItems: SavedLoginItems {
 
     func run(
         _ action: VaultSync.Action? = nil, entry: String? = nil, cards: SavedCards? = nil,
-        useRemembered: Bool = false
+        useRemembered: Bool = false, useCloud: Bool = false
     ) async {
+        let source: VaultSync.KeySource? =
+            if useCloud { .cloud } else if useRemembered { .remembered } else if let entry { .manual(entry) } else {
+                nil
+            }
         await sync.run(
             api: api, logins: SavedLogins(items: items, hasPasscode: { true }), cards: cards,
-            current: { self.paired }, entry: entry, action: action, useRemembered: useRemembered)
+            current: { self.paired }, keySource: source, action: action)
     }
 }
 
@@ -419,7 +441,8 @@ private final class FakeKeyItems: SavedLoginItems {
     let denied = VaultSync(authenticate: { _ in false })
     await denied.run(
         api: visit.api, logins: SavedLogins(items: visit.items), cards: nil,
-        current: { PairedLife(origin: testURL("https://computer.test"), generation: 1) }, entry: recoveryV1)
+        current: { PairedLife(origin: testURL("https://computer.test"), generation: 1) },
+        keySource: .manual(recoveryV1))
     #expect(denied.failure != nil && denied.rows == nil)
     await visit.run()
     #expect(visit.sync.needsKey && visit.sync.recovery == nil)
@@ -554,4 +577,137 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.run()
     #expect(visit.sync.failure == nil)
     #expect(visit.sync.rows?.first?.state == .synced)
+}
+
+@MainActor @Test func vaultCloudKeyIsOptInAndUnlocksOnlyAfterDeviceAuthentication() async throws {
+    let visit = Visit()
+    let original = try sharedVaultV2()
+    let v2 = try VaultItemsKey(version: .v2, data: Data(0..<32))
+    visit.host.withLock { $0 = original }
+
+    // Off by default: unlocking manually never writes to iCloud Keychain.
+    await visit.run(entry: v2.recovery)
+    #expect(!visit.sync.hasCloudKey && !visit.sync.syncKeyInCloud)
+    #expect(visit.cloudKeyStore.presence(for: v2.vault) == false)
+
+    // Turning opt-in ON stores with synchronizable: true; turning OFF deletes with synchronizable: true.
+    visit.sync.setSyncKeyInCloud(true)
+    #expect(visit.sync.hasCloudKey && visit.sync.syncKeyInCloud)
+    #expect(visit.cloudKeyStore.presence(for: v2.vault) == true)
+    visit.sync.setSyncKeyInCloud(false)
+    #expect(!visit.sync.hasCloudKey && !visit.sync.syncKeyInCloud)
+    #expect(visit.cloudKeyStore.presence(for: v2.vault) == false)
+    #expect(visit.cloudItems.deleteSynchronizableFlags.withLock { $0.allSatisfy { $0 == true } })
+
+    // Re-enable for cross-device recovery check.
+    visit.sync.setSyncKeyInCloud(true)
+    #expect(visit.cloudKeyStore.presence(for: v2.vault) == true)
+
+    // Unpairing clears local remembered keys only and leaves iCloud Keychain intact.
+    #expect(visit.keyStore.clearAll())
+    #expect(visit.cloudKeyStore.presence(for: v2.vault) == true)
+
+    // Auth failure blocks cloud key unlock completely.
+    let denied = Visit(authenticate: { _ in false })
+    denied.host.withLock { $0 = original }
+    #expect(denied.cloudKeyStore.save(v2))
+    await denied.run(useCloud: true)
+    #expect(denied.sync.failure != nil && denied.sync.rows == nil)
+
+    // New device discovers cloud key by vault ID and unlocks it after device authentication.
+    let newPhone = Visit()
+    newPhone.host.withLock { $0 = original }
+    #expect(newPhone.cloudKeyStore.save(v2))
+    await newPhone.run()
+    #expect(newPhone.sync.needsKey && newPhone.sync.hasCloudKey && !newPhone.sync.syncKeyInCloud)
+    await newPhone.run(useCloud: true)
+    #expect(!newPhone.sync.needsKey && newPhone.sync.hasCloudKey && newPhone.sync.syncKeyInCloud)
+    #expect(newPhone.sync.rows?.count == 1)
+
+    // Closing resets cloud flags.
+    newPhone.sync.close()
+    #expect(!newPhone.sync.hasCloudKey && !newPhone.sync.syncKeyInCloud)
+
+    // New vault creation with opt-in enabled saves the fresh key to iCloud Keychain on confirmation.
+    let fresh = Visit()
+    await fresh.run()
+    let freshCode = try #require(fresh.sync.recovery)
+    let freshKey = try VaultItemsKey(freshCode)
+    fresh.sync.setSyncKeyInCloud(true)
+    await fresh.run(entry: freshCode)
+    #expect(fresh.sync.hasCloudKey && fresh.sync.syncKeyInCloud)
+    #expect(fresh.cloudKeyStore.presence(for: freshKey.vault) == true)
+}
+
+@MainActor @Test func vaultCloudKeyHydratesOnManualUnlockAndRejectsMismatchedVault() async throws {
+    let original = try sharedVaultV2()
+    let v2 = try VaultItemsKey(version: .v2, data: Data(0..<32))
+    let other = VaultItemsKey(version: .v2)
+
+    // Mismatched vault key stored under host.vault is rejected and removed.
+    let mismatch = Visit()
+    mismatch.host.withLock { $0 = original }
+    mismatch.cloudItems.stored.withLock { $0[v2.vault] = (Data(other.recovery.utf8), nil, true) }
+    await mismatch.run(useCloud: true)
+    #expect(mismatch.sync.needsKey && !mismatch.sync.hasCloudKey)
+    #expect(mismatch.sync.failure == "Your recovery key isn’t available in iCloud Keychain. Enter your recovery key.")
+    #expect(mismatch.cloudKeyStore.presence(for: v2.vault) == false)
+
+    // Manual unlock on another device hydrates syncKeyInCloud from existing cloud key.
+    let deviceB = Visit()
+    deviceB.host.withLock { $0 = original }
+    #expect(deviceB.cloudKeyStore.save(v2))
+    await deviceB.run(entry: v2.recovery)
+    #expect(deviceB.sync.hasCloudKey && deviceB.sync.syncKeyInCloud)
+}
+
+@MainActor @Test func vaultCloudKeyRotationAndResetKeepOldKeyUntilConfirmed() async throws {
+    let visit = Visit()
+    let original = try sharedVault()
+    visit.host.withLock { $0 = original }
+    await visit.run(entry: recoveryV1, cards: nil)
+    visit.sync.setSyncKeyInCloud(true)
+    #expect(visit.cloudKeyStore.presence(for: original.vault) == true)
+
+    // Unconfirmed rotation leaves old cloud key untouched until resolvePending proves replacement landed.
+    visit.sync.beginRotation()
+    let newCode = try #require(visit.sync.nextRecovery)
+    let newKey = try VaultItemsKey(newCode)
+    let replace = visit.api.itemReplace
+    visit.api.itemReplace = { req in
+        try replace(req)
+        throw VaultSyncError.offline
+    }
+    await visit.sync.confirmRotation(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: newCode)
+    #expect(visit.sync.pendingResolution == .checking)
+    #expect(visit.cloudKeyStore.presence(for: original.vault) == true)
+    #expect(visit.cloudKeyStore.presence(for: newKey.vault) == false)
+
+    // Confirming via resolvePending saves newKey and removes old vault's cloud key.
+    visit.api.itemReplace = replace
+    await visit.sync.resolvePending(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired })
+    #expect(visit.sync.pendingResolution == nil)
+    #expect(visit.cloudKeyStore.presence(for: newKey.vault) == true)
+    #expect(visit.cloudKeyStore.presence(for: original.vault) == false)
+
+    // Reset from needsKeyView (syncKeyInCloud OFF) still deletes the wiped vault's cloud key without saving a new one.
+    let resetVisit = Visit()
+    let rotated = try #require(visit.host.withLock { $0 })
+    resetVisit.host.withLock { $0 = rotated }
+    #expect(resetVisit.cloudKeyStore.save(newKey))
+    await resetVisit.run()
+    #expect(resetVisit.sync.needsKey && resetVisit.sync.hasCloudKey && !resetVisit.sync.syncKeyInCloud)
+    resetVisit.sync.beginReset()
+    let resetCode = try #require(resetVisit.sync.nextRecovery)
+    let resetKey = try VaultItemsKey(resetCode)
+    await resetVisit.sync.confirmReset(
+        api: resetVisit.api, logins: SavedLogins(items: resetVisit.items, hasPasscode: { true }), cards: nil,
+        current: { resetVisit.paired }, entry: resetCode)
+    #expect(!resetVisit.sync.isResetting)
+    #expect(resetVisit.cloudKeyStore.presence(for: newKey.vault) == false)
+    #expect(resetVisit.cloudKeyStore.presence(for: resetKey.vault) == false)
 }

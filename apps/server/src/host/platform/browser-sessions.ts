@@ -40,7 +40,13 @@ import {
 import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
 import { type CheckoutBrowser, readCheckout } from "./checkout";
-import { validateCheckoutUrl } from "./checkout-url";
+import type { CheckoutCookie, VerifyCheckoutBrowser } from "./checkout-url";
+import {
+  readCdpCookies,
+  sanitizeCheckoutCookies,
+  validateCheckoutUrl,
+  verifyCheckoutTiers,
+} from "./checkout-url";
 import { sellerOf, type ShoppingPages } from "./shopping-pages";
 
 // Life's isolated headless browser (`life browser`): throwaway profile, no sign-in, closed after `IDLE_MS`.
@@ -55,7 +61,22 @@ const HIS_MS = 30 * MIN;
 /** How long a page's CAPTCHA waits on him, before the browser is the agent's again. */
 const CAPTCHA_MS = 30 * MIN;
 const USE_LIMIT_MS = 60 * SECOND;
+const VERIFY_READ_LIMIT_MS = 10 * SECOND;
 const TIMED_OUT = /timed out/iu;
+
+export interface VerifySessionCheckoutOptions {
+  allowLoopback?: boolean;
+  launch?: () => Promise<VerifyCheckoutBrowser>;
+  limitMs?: number;
+  readLimitMs?: number;
+  settleMs?: number;
+}
+
+export interface OwnerBrowserHandoff {
+  cookies: CheckoutCookie[];
+  host: string;
+  url: string;
+}
 
 /** What a session needs of the browser it keeps. */
 export type KeptBrowser = Pick<
@@ -209,9 +230,13 @@ const idleTimerOf = (
 const handToOwner = async (
   id: string,
   session: OpenBrowser,
-  checkoutUrl?: string,
+  options?: { checkoutUrl?: string; inAppCheckout?: true },
   attempted = false
 ): Promise<{ text: string }> => {
+  const { checkoutUrl, inAppCheckout } = options ?? {};
+  if (checkoutUrl !== undefined && inAppCheckout === true) {
+    throw notDone("pass either checkoutUrl or inAppCheckout, not both.");
+  }
   const page = await frontPageOf(session.browser);
   const url = await page.url();
   let host: string;
@@ -236,6 +261,17 @@ const handToOwner = async (
         error instanceof Error
           ? error.message
           : "checkoutUrl must be a valid public https URL."
+      );
+    }
+  }
+  if (inAppCheckout === true) {
+    try {
+      validateCheckoutUrl(url);
+    } catch (error) {
+      throw notDone(
+        error instanceof Error
+          ? error.message
+          : "in-app checkout requires a valid public https URL."
       );
     }
   }
@@ -272,12 +308,110 @@ const handToOwner = async (
         ...(validatedCheckoutUrl === undefined
           ? {}
           : { checkoutUrl: validatedCheckoutUrl }),
+        ...(inAppCheckout === true ? { inAppCheckout: true } : {}),
         kind: "browser",
         mode: "page",
         site: host,
       }),
     ].join("\n"),
   };
+};
+
+/** Runs `task` under a short bounded timeout without closing its browser session on failure. */
+const withReadTimeout = async <T>(
+  task: Promise<T>,
+  limitMs: number,
+  timeoutMessage: string
+): Promise<T> => {
+  const limit = new AbortController();
+  try {
+    return await Promise.race([
+      task,
+      delay(limitMs, undefined, { signal: limit.signal }).then(() => {
+        throw notDone(timeoutMessage);
+      }),
+    ]);
+  } finally {
+    limit.abort();
+  }
+};
+
+/**
+ * Exports the current public `https:` URL and sanitized guest cookies of an already-handed `mode: "page"` browser
+ * for isolated in-app WebView checkout. Keeps the computer browser held and locked out from agents.
+ */
+export const exportOwnerBrowserHandoff = async (
+  id: string,
+  mayGoOn: () => boolean,
+  readLimitMs = VERIFY_READ_LIMIT_MS
+): Promise<OwnerBrowserHandoff> => {
+  if (!mayGoOn()) {
+    throw notDone("this device is no longer authorized for checkout handoff.");
+  }
+  const session = open.get(id);
+  if (
+    session === undefined ||
+    !session.isHis ||
+    session.ownerHold?.mode !== "page"
+  ) {
+    throw notDone("this checkout browser is no longer open.");
+  }
+  const hold = session.ownerHold;
+  const isStillHeld = (): boolean => {
+    const current = open.get(id);
+    return (
+      mayGoOn() &&
+      current === session &&
+      current.isHis &&
+      current.ownerHold === hold
+    );
+  };
+  return await withHoldCdpLock(hold, async () => {
+    if (!isStillHeld()) {
+      throw notDone("this checkout browser is no longer available.");
+    }
+    const rawUrl = await withReadTimeout(
+      (async () => await (await frontPageOf(session.browser)).url())(),
+      readLimitMs,
+      "timed out reading the checkout page for handoff."
+    );
+    let parsed: URL;
+    try {
+      parsed = validateCheckoutUrl(rawUrl);
+    } catch (error) {
+      throw notDone(
+        error instanceof Error
+          ? error.message
+          : "this checkout page cannot be handed off."
+      );
+    }
+    if (!isStillHeld()) {
+      throw notDone("this checkout browser is no longer available.");
+    }
+    const rawCookies = await withReadTimeout(
+      readCdpCookies(session.browser.send),
+      readLimitMs,
+      "timed out reading checkout cookies for handoff."
+    );
+    if (!isStillHeld()) {
+      throw notDone("this checkout browser is no longer available.");
+    }
+    let cookies: CheckoutCookie[];
+    try {
+      cookies = sanitizeCheckoutCookies(rawCookies);
+    } catch (error) {
+      throw notDone(
+        error instanceof Error
+          ? error.message
+          : "checkout cookies could not be handed off safely."
+      );
+    }
+    return {
+      cookies,
+      host: parsed.host,
+      url: parsed.toString(),
+    };
+  });
 };
 
 /**
@@ -558,10 +692,13 @@ export const lookAtOwnerBrowser = async (
 const runUse = async (
   id: string,
   session: OpenBrowser,
-  use: Exclude<BrowserUse, { kind: "close" | "start" }>
+  use: Exclude<BrowserUse, { kind: "close" | "start" | "verifyCheckout" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "hand") {
-    return await handToOwner(id, session, use.checkoutUrl);
+    return await handToOwner(id, session, {
+      checkoutUrl: use.checkoutUrl,
+      inAppCheckout: use.inAppCheckout,
+    });
   }
   if (use.kind === "captcha") return await holdForCaptcha(id, session);
   if (use.kind === "screenshot") {
@@ -643,7 +780,8 @@ export const runBrowserUse = async (
   use: BrowserUse,
   launch: Launch = launchIsolatedBrowser,
   startLimitMs?: number,
-  assignment?: string
+  assignment?: string,
+  verifyOptions?: VerifySessionCheckoutOptions
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
   if (use.kind === "start") {
     return await startSession(use, launch, startLimitMs, assignment);
@@ -676,6 +814,58 @@ export const runBrowserUse = async (
   }
   if (session.isBusy) {
     throw notDone("the browser is still on your last command.");
+  }
+  if (use.kind === "verifyCheckout") {
+    const allowLoopback =
+      verifyOptions?.allowLoopback === true ||
+      session.browser.localShop === true;
+    session.isBusy = true;
+    session.lastUsedAt = clock().getTime();
+    clearTimeout(session.idle);
+    let currentUrl: string;
+    let rawCookies: unknown[];
+    try {
+      const snapshot = await withReadTimeout(
+        (async () => {
+          const page = await frontPageOf(session.browser);
+          const url = await page.url();
+          validateCheckoutUrl(url, { allowLoopback });
+          const cookies = await readCdpCookies(session.browser.send);
+          return { cookies, url };
+        })(),
+        verifyOptions?.readLimitMs ?? VERIFY_READ_LIMIT_MS,
+        "timed out reading checkout URL and cookies from this browser."
+      );
+      currentUrl = snapshot.url;
+      rawCookies = snapshot.cookies;
+    } catch (error) {
+      if (error instanceof Refused) {
+        throw error;
+      }
+      throw notDone(
+        error instanceof Error
+          ? error.message
+          : "could not read checkout URL and cookies from this browser."
+      );
+    } finally {
+      session.isBusy = false;
+      session.lastUsedAt = clock().getTime();
+      if (open.has(use.id)) {
+        clearTimeout(session.idle);
+        session.idle = idleTimerOf(use.id, IDLE_MS);
+      }
+    }
+    const verified = await verifyCheckoutTiers({
+      allowLoopback,
+      cookies: rawCookies,
+      expectedItems: use.expectedItems,
+      expectedTotal: use.expectedTotal,
+      launch: verifyOptions?.launch,
+      limitMs: verifyOptions?.limitMs,
+      settleMs: verifyOptions?.settleMs,
+      url: currentUrl,
+    });
+    return { text: JSON.stringify(verified) };
   }
   session.isBusy = true;
   session.lastUsedAt = clock().getTime();

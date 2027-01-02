@@ -208,6 +208,10 @@ val RequestForOwner.browserPageSite: String? get() = needs.firstNotNullOfOrNull 
 /** The handed-over page's address, when his own browser can open it (`browser` with `checkoutUrl`). */
 val RequestForOwner.browserCheckoutUrl: String? get() = needs.firstNotNullOfOrNull { it.browserCheckoutUrl }
 
+/** Whether a handed-over `page` without `checkoutUrl` can open in Life's clean in-app checkout (`browser`, `inAppCheckout: true`). */
+val RequestForOwner.hasInAppCheckout: Boolean
+    get() = browserCheckoutUrl == null && needs.any { it.browserPageSite != null && it.inAppCheckout == true }
+
 /** The single plain completion answer on a `mode: "page"` card (e.g. `I paid`), ignoring decline and fallback options. */
 val RequestForOwner.browserPageDone: Option?
     get() {

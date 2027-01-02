@@ -399,3 +399,90 @@ struct VaultItemsKey: Sendable {
         ]
     }
 }
+
+/// Opt-in iCloud Keychain sync for a Vault sync recovery key, keyed by vault ID so a new Apple device can find it.
+/// Off by default; reads are `internal` so callers must go through `VaultSync`'s device-authentication gate.
+public struct VaultCloudKeyStore: Sendable {
+    enum ReadResult: Sendable {
+        case read(VaultItemsKey)
+        case gone
+    }
+
+    static let service = "life.vault-sync-key-cloud"
+
+    private let items: any SavedLoginItems
+
+    public init(items: any SavedLoginItems = SystemSavedLoginItems()) {
+        self.items = items
+    }
+
+    func presence(for vault: String) -> Bool? {
+        let (status, result) = items.copyMatching(Self.listQuery)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
+        return rows.contains { ($0[kSecAttrAccount as String] as? String) == vault }
+    }
+
+    func save(_ key: VaultItemsKey) -> Bool {
+        let query = Self.itemQuery(key.vault)
+        let item = query.merging([
+            kSecValueData as String: Data(key.recovery.utf8),
+            kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlock,
+            kSecAttrLabel as String: "Life Vault recovery key",
+        ]) { $1 }
+        _ = items.delete(query)
+        return items.add(item) == errSecSuccess
+    }
+
+    func read(for vault: String) -> ReadResult {
+        let query = Self.itemQuery(vault).merging([
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne,
+        ]) { $1 }
+        let (status, result) = items.copyMatching(query)
+        guard status == errSecSuccess else { return .gone }
+        guard let data = result as? Data, let text = String(bytes: data, encoding: .utf8) else {
+            _ = items.delete(Self.itemQuery(vault))
+            return .gone
+        }
+        do {
+            let key = try VaultItemsKey(text)
+            guard key.vault == vault else {
+                _ = items.delete(Self.itemQuery(vault))
+                return .gone
+            }
+            return .read(key)
+        } catch {
+            _ = items.delete(Self.itemQuery(vault))
+            return .gone
+        }
+    }
+
+    @discardableResult
+    func forget(vault: String) -> Bool {
+        let status = items.delete(Self.itemQuery(vault))
+        return status == errSecSuccess || status == errSecItemNotFound
+    }
+
+    static func itemQuery(_ vault: String) -> [String: Any] {
+        [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: vault,
+            kSecAttrSynchronizable as String: true,
+        ]
+    }
+
+    static var listQuery: [String: Any] {
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return [
+            kSecUseAuthenticationContext as String: context,
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrSynchronizable as String: true,
+            kSecMatchLimit as String: kSecMatchLimitAll,
+            kSecReturnAttributes as String: true,
+        ]
+    }
+}

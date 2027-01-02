@@ -63,6 +63,9 @@ extension RequestForOwner {
         let mode: BrowserMode?
         /// A handed-over page's own address, when it opens as well with no cookies of Life's (`browser`, `page` only).
         let checkoutUrl: URL?
+        /// Whether a handed-over page can open in Life's clean in-app web view with guest cookies (`browser`, `page`
+        /// only, mutually exclusive with `checkoutUrl`).
+        public let inAppCheckout: Bool?
         /// When true, signing in lets Life act on the site, not only read it (`signin`).
         public let interactive: Bool?
         /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
@@ -138,6 +141,7 @@ extension RequestForOwner {
             appleMapsUrl = link(.appleMapsUrl)
             boltUrl = link(.boltUrl)
             checkoutUrl = link(.checkoutUrl)
+            inAppCheckout = flag(.inAppCheckout)
         }
 
         private enum CodingKeys: String, CodingKey {
@@ -145,7 +149,7 @@ extension RequestForOwner {
                 role, place,
                 reminders, missingCalendar, copy,
                 payload, source, account, site, mode, interactive, asks, asksOther, ref, googleMapsUrl, appleMapsUrl,
-                boltUrl, checkoutUrl,
+                boltUrl, checkoutUrl, inAppCheckout,
                 steps,
                 commandLine,
                 computer, affects, uses
@@ -290,6 +294,12 @@ extension RequestForOwner {
                 checkoutUrl.host()?.isEmpty == false
             else { return nil }
             return checkoutUrl
+        }
+
+        /// Whether a handed-over page opens in Life's clean in-app web view (`browser` with `mode == .page`,
+        /// `inAppCheckout == true`, and no `checkoutUrl`).
+        public var hasInAppCheckout: Bool {
+            browserPageSite != nil && browserCheckoutURL == nil && inAppCheckout == true
         }
 
         /// A sign-in's address, for the phone's saved logins to match its exact origin (`signin`).

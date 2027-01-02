@@ -221,6 +221,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/web-address/proof",
     "/browser-turn",
     "/browser-turn/card",
+    "/browser-turn/handoff",
     "/browser-turn/stream",
     "/sign-in",
     "/sign-in/code",

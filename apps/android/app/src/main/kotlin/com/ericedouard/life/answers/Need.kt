@@ -43,6 +43,8 @@ data class Need(
     val mode: BrowserMode? = null,
     /** A handed-over page's own address, when it opens as well with no cookies of Life's (`browser`, `page` only). */
     val checkoutUrl: String? = null,
+    /** When true, a handed-over `page` without `checkoutUrl` can open in Life's clean in-app checkout (`browser`, `page` only). */
+    val inAppCheckout: Boolean? = null,
     /** When true, signing in lets the worker act on the site, not only read it (`signin`). */
     val interactive: Boolean? = null,
     /** What a payment code asks, in Life's words, and whether that is another amount than the card's. */
@@ -103,7 +105,7 @@ data class Need(
             url = o.orNull("url"), vendor = o.orNull("vendor"), place = o.orNull("place"), reminders = o.orNull("reminders"),
             missingCalendar = o.orNull("missingCalendar"),
             name = o.orNull("name"), copy = o.orNull("copy"), role = o.orNull("role"), payload = o.orNull("payload"),
-            source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), mode = o.orNull("mode"), checkoutUrl = o.orNull("checkoutUrl"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
+            source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), mode = o.orNull("mode"), checkoutUrl = o.orNull("checkoutUrl"), inAppCheckout = o.orNull("inAppCheckout"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
             ref = o.orNull("ref"), googleMapsUrl = o.orNull("googleMapsUrl"), appleMapsUrl = o.orNull("appleMapsUrl"),
             boltUrl = o.orNull("boltUrl"), steps = o.orNull("steps"),
             commandLine = o.orNull("commandLine"), computer = o.orNull("computer"),

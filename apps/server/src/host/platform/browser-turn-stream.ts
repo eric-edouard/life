@@ -246,12 +246,15 @@ export const startBrowserTurnStream = (
   const runLocked = <T>(fn: () => Promise<T>): Promise<T> =>
     withCdpLock === undefined ? fn() : withCdpLock(fn);
   const now = options.now ?? (() => performance.now());
+  const startedAt = now();
   const settleMs = options.settleMs ?? DEFAULT_SETTLE_MS;
   const slowDrainMs = options.slowDrainMs ?? DEFAULT_SLOW_DRAIN_MS;
   const viewport = clampViewport(options.viewport);
 
   let controller: ReadableStreamDefaultController<Uint8Array> | undefined;
   let ended = false;
+  let framesSent = 0;
+  let shotBytesSent = 0;
   const isEnded = (): boolean => ended;
   let screencastSessionId: string | undefined;
   let widthProfile: "normal" | "slow" = "normal";
@@ -284,14 +287,23 @@ export const startBrowserTurnStream = (
     });
   };
 
-  const enqueueNow = (chunk: Uint8Array): void => {
+  const enqueueNow = (chunk: Uint8Array): boolean => {
     if (ended || controller === undefined) {
-      return;
+      return false;
     }
     try {
       controller.enqueue(chunk);
+      return true;
     } catch {
       // Downstream already closed or cancelled.
+      return false;
+    }
+  };
+
+  const enqueueFrame = (jpeg: Uint8Array): void => {
+    if (enqueueNow(encodeBrowserStreamFrame(BROWSER_STREAM_FRAME, jpeg))) {
+      framesSent += 1;
+      shotBytesSent += jpeg.byteLength;
     }
   };
 
@@ -408,6 +420,14 @@ export const startBrowserTurnStream = (
     } catch {
       // Stream already closed or cancelled.
     }
+    log("browser-turn.step", {
+      action: "stream.close",
+      frames: framesSent,
+      mode: "page",
+      outcome,
+      serverMs: Math.max(0, Math.round(now() - startedAt)),
+      shotBytes: shotBytesSent,
+    });
     onClose?.();
     const activeSid = screencastSessionId;
     screencastSessionId = undefined;
@@ -461,7 +481,7 @@ export const startBrowserTurnStream = (
           return;
         }
         state.lastView = { ...read.state, picture: jpeg.toString("base64") };
-        enqueueNow(encodeBrowserStreamFrame(BROWSER_STREAM_FRAME, jpeg));
+        enqueueFrame(jpeg);
       });
     } catch (error: unknown) {
       if (!isEnded()) {
@@ -516,7 +536,7 @@ export const startBrowserTurnStream = (
       }
       const jpeg = Buffer.from(data, "base64");
       const t0 = now();
-      enqueueNow(encodeBrowserStreamFrame(BROWSER_STREAM_FRAME, jpeg));
+      enqueueFrame(jpeg);
       await waitForDrain();
       const drainMs = now() - t0;
       if (isEnded() || sid !== screencastSessionId) {
@@ -649,12 +669,7 @@ export const startBrowserTurnStream = (
       emitStateIfChanged(initial.state);
       if (initial.hasDialog) {
         if (state.lastView !== undefined && state.lastView.picture.length > 0) {
-          enqueueNow(
-            encodeBrowserStreamFrame(
-              BROWSER_STREAM_FRAME,
-              Buffer.from(state.lastView.picture, "base64")
-            )
-          );
+          enqueueFrame(Buffer.from(state.lastView.picture, "base64"));
         }
         return;
       }
@@ -662,6 +677,14 @@ export const startBrowserTurnStream = (
       armSettle();
     });
   };
+
+  log("browser-turn.step", {
+    action: "stream.open",
+    mode: "page",
+    outcome: "waiting",
+    serverMs: 0,
+    shotBytes: 0,
+  });
 
   const body = new ReadableStream<Uint8Array>(
     {

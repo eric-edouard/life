@@ -429,3 +429,17 @@ test("modal navigation uses the model path, never a local path with a familiar n
   ).toBe(true);
   expect(MODEL_PATH.test("NavigationStack(path: $settingsPath)")).toBe(false);
 });
+
+// TabbedPagesTests covers resuming a pending link from the root and leaving it from a subpage.
+test("both Settings entry points open the sheet that isReconnect recognizes", () => {
+  const route = ".settings(.reachComputer)";
+  for (const page of [
+    "Settings/Areas/General/SettingsAlertCard.swift",
+    "Settings/Areas/ComputerPage.swift",
+  ]) {
+    expect(code(page).join("\n")).toContain(`open(${route}`);
+  }
+  const transition = code("Root/OutsideThreadTransition.swift").join("\n");
+  const [reconnect] = blocksOf(transition, /var isReconnect: Bool\s*\{/g);
+  expect(reconnect).toContain(route);
+});

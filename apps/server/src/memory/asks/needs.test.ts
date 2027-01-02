@@ -161,6 +161,42 @@ describe("owner request needs", (): void => {
       RequestNeed.safeParse({ ...base, checkoutUrl, mode: "captcha" }).success
     ).toBe(false);
 
+    // `inAppCheckout: true` is allowed ONLY on `mode: "page"` when `checkoutUrl` is omitted.
+    const inApp = RequestNeed.safeParse({
+      ...base,
+      inAppCheckout: true,
+      mode: "page",
+    });
+    expect(inApp.success).toBe(true);
+    expect(needsShownOf([RequestNeed.parse(inApp.data)])[0]).toEqual({
+      ...base,
+      inAppCheckout: true,
+      line: "Page on www.allbirds.com",
+      mode: "page",
+    });
+    expect(
+      RequestNeed.safeParse({
+        ...base,
+        inAppCheckout: true,
+        mode: "captcha",
+      }).success
+    ).toBe(false);
+    expect(
+      RequestNeed.safeParse({
+        ...base,
+        checkoutUrl,
+        inAppCheckout: true,
+        mode: "page",
+      }).success
+    ).toBe(false);
+    expect(
+      RequestNeed.safeParse({
+        ...base,
+        inAppCheckout: false,
+        mode: "page",
+      }).success
+    ).toBe(false);
+
     // Unsafe `checkoutUrl` values are refused on `mode: "page"`.
     for (const bad of [
       "http://www.allbirds.com/cart/1:1",

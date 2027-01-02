@@ -171,6 +171,40 @@ class BrowserTurnCardWrite(
 @Serializable
 class BrowserTurnCardFilled(val filled: List<BrowserTurnCardPart.Kind>)
 
+/**
+ * One guest cookie handed over from his computer for clean in-app checkout (`POST /browser-turn/handoff`).
+ * Host-only cookies have no leading `.` in [domain]; domain cookies start with `.`. [toString] never shows its value.
+ */
+@Serializable
+data class BrowserTurnCookie(
+    val name: String,
+    val value: String,
+    val domain: String,
+    val path: String,
+    val expires: Double? = null,
+    val httpOnly: Boolean? = null,
+    val secure: Boolean? = null,
+    val sameSite: String? = null,
+) {
+    override fun toString(): String = "BrowserTurnCookie($name, $domain, redacted)"
+}
+
+/** Response body from `POST /browser-turn/handoff`. [toString] never prints cookies. */
+@Serializable
+data class BrowserTurnHandoff(
+    val url: String,
+    val host: String,
+    val cookies: List<BrowserTurnCookie> = emptyList(),
+) {
+    override fun toString(): String = "BrowserTurnHandoff($host, cookies=${cookies.size})"
+}
+
+@Serializable
+private class BrowserTurnHandoffRequest(
+    val ref: String,
+    val cardVersion: String,
+)
+
 /** Sends one poll or action for an active browser turn (`POST /browser-turn`). Only a poll ends with its caller: his
  * computer may already have carried out an action. */
 suspend fun LifeAPI.browserTurn(
@@ -269,7 +303,31 @@ suspend fun LifeAPI.fillBrowserTurnCard(write: BrowserTurnCardWrite): Set<Browse
     }
 }
 
+/** Exports the checkout URL and sanitized guest cookies over the Mac link alone (`POST /browser-turn/handoff`). */
+suspend fun LifeAPI.handoffBrowserTurn(ref: String, cardVersion: String): BrowserTurnHandoff {
+    val reply = exchange(
+        "/browser-turn/handoff",
+        LifeAPI.json.encodeToString(BrowserTurnHandoffRequest(ref, cardVersion)),
+        HANDOFF_SECONDS,
+        isSecret = true,
+        refusal = HANDOFF_LINK_ONLY,
+        endsWithCaller = true,
+    )
+    return when (reply.code) {
+        200 -> runCatching { LifeAPI.json.decodeFromString<BrowserTurnHandoff>(reply.text) }
+            .getOrElse { throw LifeError.Failed(HANDOFF_FAILED) }
+        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
+        403 -> throw LifeError.Failed(HANDOFF_LINK_ONLY, 403)
+        404 -> throw LifeError.Failed("Update Life on your computer for in-app checkout.", 404, needsUpdate = true)
+        409 -> throw LifeError.Refused(reply.text.trim().ifEmpty { HANDOFF_FAILED })
+        else -> throw LifeError.Failed(HANDOFF_FAILED, reply.code)
+    }
+}
+
 private const val TURN_SECONDS = 120L
 private const val CARD_IDLE_SECONDS = 10L
+private const val HANDOFF_SECONDS = 15L
 private const val CARD_NOT_FILLED = "Your card wasn’t filled."
 private const val LINK_ONLY = "Your computer fills your card only from a phone paired by its QR code."
+private const val HANDOFF_FAILED = "Couldn’t open checkout on this phone."
+private const val HANDOFF_LINK_ONLY = "Your computer hands checkout only to a phone paired by its QR code."

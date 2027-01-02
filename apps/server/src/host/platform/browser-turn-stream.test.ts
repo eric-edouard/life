@@ -1,7 +1,8 @@
-import { afterEach, expect, test } from "bun:test";
+import { afterEach, expect, spyOn, test } from "bun:test";
 
 import { z } from "zod";
 
+import * as logModule from "../../core/log";
 import { createPageTurnState } from "./browser-page-view";
 import type { Listen, Send } from "./browser-pipe";
 import type { KeptBrowser } from "./browser-sessions";
@@ -14,6 +15,7 @@ import {
   BROWSER_STREAM_END,
   BROWSER_STREAM_FRAME,
   BROWSER_STREAM_STATE,
+  createEndedBrowserTurnStream,
   encodeBrowserStreamFrame,
   startBrowserTurnStream,
 } from "./browser-turn-stream";
@@ -585,4 +587,76 @@ test("withCdpLock serializes settle capture against concurrent action session sw
 
   stream.close();
   await stream.stopped;
+});
+
+test("live stream emits content-free stream.open and stream.close telemetry; createEndedBrowserTurnStream emits neither", async () => {
+  const events: { fields?: Record<string, unknown>; kind: string }[] = [];
+  const logSpy = spyOn(logModule, "log").mockImplementation((kind, fields) => {
+    events.push({ fields, kind });
+  });
+  try {
+    // Ended stream emits zero telemetry.
+    const ended = createEndedBrowserTurnStream("closed", "Already closed.");
+    await readAllFrames(ended.body);
+    expect(events.filter((e) => e.kind === "browser-turn.step")).toEqual([]);
+
+    const fake = makeFakeBrowser();
+    let clockMs = 100;
+    const stream = startBrowserTurnStream({
+      browser: fake.browser,
+      canFillCard: false,
+      now: () => clockMs,
+      settleMs: 5000,
+      state: createPageTurnState(),
+    });
+    const reader = stream.body.getReader();
+    await readOneFrame(reader); // initial STATE
+
+    const jpeg1 = Buffer.from([0xff, 0xd8, 0x01, 0x02, 0xff, 0xd9]); // 6 bytes
+    const jpeg2 = Buffer.from([0xff, 0xd8, 0x03, 0x04, 0x05, 0xff, 0xd9]); // 7 bytes
+    fake.emit(
+      "Page.screencastFrame",
+      { data: jpeg1.toString("base64"), sessionId: 1 },
+      "sess-1"
+    );
+    await readOneFrame(reader);
+    fake.emit(
+      "Page.screencastFrame",
+      { data: jpeg2.toString("base64"), sessionId: 2 },
+      "sess-1"
+    );
+    await readOneFrame(reader);
+
+    clockMs = 450;
+    stream.close("solved", "done");
+    await stream.stopped;
+
+    const stepLogs = events.filter((e) => e.kind === "browser-turn.step");
+    expect(stepLogs).toEqual([
+      {
+        fields: {
+          action: "stream.open",
+          mode: "page",
+          outcome: "waiting",
+          serverMs: 0,
+          shotBytes: 0,
+        },
+        kind: "browser-turn.step",
+      },
+      {
+        fields: {
+          action: "stream.close",
+          frames: 2,
+          mode: "page",
+          outcome: "solved",
+          serverMs: 350,
+          shotBytes: jpeg1.length + jpeg2.length,
+        },
+        kind: "browser-turn.step",
+      },
+    ]);
+    expect(JSON.stringify(stepLogs)).not.toContain("shop.example");
+  } finally {
+    logSpy.mockRestore();
+  }
 });

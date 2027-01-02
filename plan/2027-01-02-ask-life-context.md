@@ -4,7 +4,7 @@ Created: 2027-01-02
 Updated: 2027-01-02
 Branch: t3/ask-life-catalog-measure
 
-The owner approved replay spend and Neon builders. Keep the full memory, permissions, model choices, client rendering and open obligations intact. The owner approved one main prompt version after the delegation update for the design catalog lookup. No new store, model-generated summary or production logging. Further prompt versions and migrations need separate approval. A shorter input that loses a decisive fact fails.
+The owner approved replay spend. Keep the full memory, permissions, model choices, client rendering and open obligations intact. The owner approved one main prompt version after the delegation update for the design catalog lookup. No new store, model-generated summary or production logging. Further prompt versions and migrations need separate approval. A shorter input that loses a decisive fact fails.
 
 Coordinate with [one owner](2027-01-02-ask-life-one-owner.md). That plan owns questions, search limits, tool preload, assignments, cards, brief rewrites, wakes and the sealed replay runner. Rebase after its C for digest work and after B for any brief integration. Never ship competing versions.
 
@@ -22,6 +22,31 @@ Coordinate with [one owner](2027-01-02-ask-life-one-owner.md). That plan owns qu
 
 4. Continuity · C01. After C, trace main-session-digest, main-session-prompt and T3 compaction. Compare unchanged, changed and gone rows across a steer, failed delivery, backup, restart and compaction. Reuse an existing fingerprint only when session, compaction generation and delivery are proven. When uncertain, restore the complete current index. Never assume a provider retained a summary or suppress an unanswered ask. Require a reproducible duplicate with a reliable acknowledgement before changing behaviour. No new persistence. Preserve timeouts, current question replies and original ask ordering.
 5. Answer blocks · U01. After B and C, test existing ask/answer_blocks discovery through fetch. Keep the one on-demand page. A single observed guide read does not justify splitting it. Preserve visual-only host update access and all role boundaries. Use the actual requesting catalog for per-ask support information when restricted, never mutate shared standing instructions per device. Test older, absent, current and unknown versions, cross-device steers and role exclusions. Renderer and validation stay authoritative. Verify iPhone, Mac and Android consumers before claiming parity. Coordinate the design helper replacement with B separately, within the one approved design change. No further prompt edits are approved.
+
+## Memory as folders · F01
+
+The context audit owns this follow-up after the design brief. Trial a read-only view over existing memory on an isolated copy. The paths are ways to navigate records. They never address host files or expose raw databases. No second store, migration or live installation during the trial.
+
+Start with these candidate roots, exposing only what the caller can already read.
+
+```text
+/now
+/people
+/projects
+/matters
+/commitments
+/conversations
+/calendar
+/places
+/documents
+/decisions
+/preferences
+```
+
+1. Trace the existing search, fetch and subject reads. Map each path to an authorized read and a stable reference. Start with one cross-topic lookup. Let the model list, search, open and follow links. Apply the same role, scope, deletion, redaction and freshness rules to names, snippets, counts and targets. Test hidden records and denied links.
+2. Identify which existing reads the view could replace. In the candidate replay remove those tools from discovery and invocation. Keep the existing read implementations underneath. Reject any design that just adds another catalog.
+3. Replay recorded conversations with and without the view on identical pre-ask snapshots. Use real model calls and mock all actions. Include ambiguous names, a resolved commitment, a matter linked to a conversation, a denied lookup and held-out examples. Have a fresh reviewer judge the evidence and answer blind.
+4. Compare time to the first correct evidence, end-to-end latency, calls and total model tokens including tools, retries and results. Keep only a repeatable improvement in speed or tokens with equally correct answers, intact permissions and named tools that can retire. Otherwise discard the prototype and record why. Report the other metric even when one improves.
 
 ## Proof and delivery
 
@@ -41,12 +66,13 @@ After the shared runner lands, prepare the paired inputs here. First prove an un
 ## Milestones
 
 - [x] Independent review · R01
-- [ ] Measure · M01
+- [x] Measure · M01
 - [ ] Design choices · D01
-- [ ] Situation · S01
+- [x] Situation · S01
 - [ ] Continuity · C01
 - [ ] Answer blocks · U01
 - [ ] Replay and verify · V01
+- [ ] Trial memory as folders on a copy · F01
 
 
 ## Independent acceptance
@@ -55,6 +81,6 @@ Every change including instrumentation requires real model calls on frozen snaps
 
 The private original audit is the target. For every lane a fresh verifier checks the diff and paired traces against the relevant original outcomes and counterexamples independently of its builder. Record evidence, verdict, scope and remaining risk. Fix failures and repeat affected pairs with a fresh verifier. Preserve unresolved targets for follow-up. Uncovered work stays open if more cases are needed.
 
-Two reviews requested changes. Kept the single answer guide and applied the second reviewer’s exact main-session server predicate in 5c776ab016. M01 and D01 catalog reads have local builds. The design brief follows B. Main already handles continuity through #7097. Keep its implementation and test it separately.
+Two reviews requested changes. Kept the single answer guide and applied the second reviewer’s exact main-session server predicate in 5c776ab016. M01 and D01 catalog reads landed in #7183. U01 landed in #7187. S01 kept the full page and deltas after both shorter inputs required a full read. The design brief follows B. Main already handles continuity through #7097. Keep its implementation and test it separately.
 
-The owner chose Astra for the first comparisons and Opus for confirmation after the quota reset. Neon handles development. The owner wants reviewed changes merged before that confirmation. Distinguish a reconstructed next decision from a native resumed tool loop. Only the latter establishes full delivery. The earlier Opus pilot limits still apply to confirmation.
+The owner chose Astra for the first comparisons and Opus for confirmation after the quota reset. Use available non-Gemini builders and independent reviewers. The owner wants reviewed changes merged before that confirmation. Distinguish a reconstructed next decision from a native resumed tool loop. Only the latter establishes full delivery. The earlier Opus pilot limits still apply to confirmation.
