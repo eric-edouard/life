@@ -398,6 +398,13 @@ export function presentPrePromptRefusal(refusal: PrePromptRefusal): {
         isBlocked: false,
         text: `On your computer, open Life’s menu and choose AI accounts. Sign in to ${program}, then ask again.`,
       };
+    case "no_agent_choice":
+      return {
+        action: "open_agents_settings",
+        canContinue: false,
+        isBlocked: false,
+        text: "Choose an AI account for Ask Life.",
+      };
     case "memory_only":
       return {
         action: "open_agents_settings",

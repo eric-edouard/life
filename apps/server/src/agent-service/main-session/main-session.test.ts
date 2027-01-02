@@ -13,6 +13,7 @@ import {
 } from "../../agent-service-reads/agent-service-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import * as reporting from "../../core/developer-reporting";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
@@ -40,6 +41,7 @@ import { readOwnerName } from "../../models/prompt-parts";
 import type { AgentChange } from "../../records/registered-agent";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import {
+  presentThreadFailure,
   COULD_NOT_FINISH,
   NO_ANSWER,
   RUN_FAILURE,
@@ -86,18 +88,40 @@ afterAll(() => setSettings({ agentService: null }));
 const main = () => agentInRole(t.agentService.db, "main");
 
 test("fresh-install-no-choice: with nothing picked, his ask answers that he picks one in Settings › AI usage, and no agent starts", async () => {
-  setSettings({ agentService: {} });
-  expect(await keepMainSession(t.agentService)).toBe(NO_AGENT_CHOICE);
-  expect(t.fake.interactiveChecks).toBe(0);
-  expect(
-    await askLife(
-      t.agentService,
-      { key: "k", words: "Hello?" },
-      () => undefined
-    )
-  ).toMatchObject({ kind: "error", what: NO_AGENT_CHOICE });
-  expect(main()).toBeNull();
-  expect(t.fake.said).toEqual([]);
+  const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
+    () => undefined
+  );
+  try {
+    setSettings({ agentService: {} });
+    expect(await keepMainSession(t.agentService)).toBe(NO_AGENT_CHOICE);
+    expect(t.fake.interactiveChecks).toBe(0);
+    expect(
+      await askLife(
+        t.agentService,
+        { key: "k", words: "Hello?" },
+        () => undefined
+      )
+    ).toMatchObject({
+      kind: "error",
+      action: "open_agents_settings",
+      what: "Choose an AI account for Ask Life.",
+    });
+    expect(
+      presentThreadFailure(
+        threadEntriesAskedIn(t.agentService.db, "", "9999")[0]?.error,
+        { timeZoneOf: () => "UTC" }
+      )
+    ).toMatchObject({
+      action: "open_agents_settings",
+      canContinue: false,
+      isBlocked: false,
+    });
+    expect(main()).toBeNull();
+    expect(t.fake.said).toEqual([]);
+    expect(reports).not.toHaveBeenCalled();
+  } finally {
+    reports.mockRestore();
+  }
 });
 test("a first hey on the ChatGPT setup choice starts on Codex without a manual model pick", async () => {
   t.agentService.runtimes = { codex: t.fake.runtime };

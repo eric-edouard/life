@@ -66,6 +66,8 @@ import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.SealedVisualBlock
+import com.ericedouard.life.cards.CALENDAR_SETTING
+import com.ericedouard.life.cards.RechecksCalendar
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardPage
@@ -89,6 +91,7 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.pluginSymbolDrawable
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -534,6 +537,7 @@ private fun MatterInlineRequestRow(
     val states by app.store.answers.states.collectAsStateWithLifecycle()
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
 
+    RechecksCalendar(card, app.pages, app.store.settingsModel, app.thread, app.matters, app::refresh)
     LaunchedEffect(card.cardVersion) {
         rowState = rowState.onCardVersionChanged()
     }
@@ -602,6 +606,7 @@ private fun MatterInlineRequestRow(
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                    onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                     draftEdits = app.draftEdits,
                     onCommitEdit = { app.commitDraftEdit() },
@@ -615,6 +620,7 @@ private fun MatterInlineRequestRow(
                     own = app.ownInPlaceOf(ask.ref),
                     held = app.heldSendOf(card),
                     onRecover = app::openRecovery,
+                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

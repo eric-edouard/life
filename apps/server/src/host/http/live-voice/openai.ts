@@ -217,6 +217,14 @@ export class OpenAILiveSession extends LiveVoiceSession {
     );
   }
 
+  protected isKeyRefused(message: Record<string, unknown>): boolean {
+    return (
+      message.type === "error" &&
+      isRecord(message.error) &&
+      message.error.code === "invalid_api_key"
+    );
+  }
+
   protected setUp(socket: WebSocket, message: Record<string, unknown>) {
     if (message.type === "session.created" && !this.hasSentSetup) {
       this.hasSentSetup = true;
@@ -478,8 +486,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
           if (this.isResponding) this.isResponseWanted = true;
           return;
         }
-        const why = stringOrEmpty(error.message);
-        this.finish("failed", why.length > 0 ? why : "ChatGPT Live error.");
+        this.finish("failed", "ChatGPT Live error.");
         break;
       }
       default:

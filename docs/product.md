@@ -410,6 +410,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
   confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
+  An event card with no calendar set offers "Choose calendar", which opens that setting over the card and adds nothing
+  (Life's `missingCalendar`). Back on the card Life reads it again, his typed words kept, and only a new tap on Add adds
+  the event. Android also requires the current card version and a live connection. It never queues an Add.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
   A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
@@ -524,7 +527,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   sign-in page in the system's sheet on the phone wherever Settings or an answer asked for the computer to
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
-  type). A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  type). From a mail Google refused, that page keeps **Back to the draft** and the computer's button in the same places
+  throughout. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
 - **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
@@ -898,7 +902,7 @@ On either desktop, first setup offers screen access after the AI, and Settings l
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 
-When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; on Android Back opens the screen again. What he tapped is never repeated by itself.
+When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; when Settings is already open beneath, the viewer closes and Updates opens there. On Android Back opens the screen again. What he tapped is never repeated by itself.
 
 On iPhone, when a clipboard or card tap in the viewer doesn't work, the reason stands above the keys until he dismisses it, a later tap's answer replaces it or the screen closes.
 

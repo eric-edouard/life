@@ -337,7 +337,8 @@ outside the lock, schemaVersion 3, by `kind`:
   or the `error` (which says whether it may have gone, or began `not sent:`: nothing went; a half-sent draft's, whose next
   part was surely not sent, keeps the `eventId` and `moreEventIds` of the parts that went, for his Undo), and `canRetry: false` when the same draft
   can never go (the file gone or changed, no chat, the channel off). When Google refused access and nothing went,
-  `googleAddress` is the sending address from the draft, for signing back in. Older lines have no such evidence.
+  `googleAddress` is the sending address from the draft, for signing back in. If macOS refused Automation before any handoff,
+  `automationTarget` records which app Life couldn't use (`messages` or `mail`). Older lines have neither field.
   A `not sent:` line voids the answer before it: the
   request is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome past its send's limit and a minute from its `send-started`

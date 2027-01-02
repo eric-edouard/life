@@ -66,7 +66,7 @@ struct GroupedThreadActionRow: View {
             hasLocalState: hasLocalState,
             onDismiss: onDismiss,
             onCardVersionChanged: {
-                cards.cardVersionChanged(ask.ref, cardVersion: card.cardVersion)
+                cards.cardVersionChanged(ask.ref, cardVersion: card.cardVersion, hasCalendar: card.hasCalendar)
                 tapped = nil
                 isConfirmingUndo = false
                 inProgress = AskInProgressState()

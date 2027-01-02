@@ -363,7 +363,11 @@ export const needsShownOf = (
       return { ...n, commandLine, computer, line: needLineOf(n) };
     }
     if (n.kind === "event" && eventTarget !== undefined) {
-      return { ...n, line: needLineOf(n) + eventTargetWordsOf(eventTarget) };
+      return {
+        ...n,
+        line: needLineOf(n) + eventTargetWordsOf(eventTarget),
+        ...(eventTarget === null ? { missingCalendar: true } : {}),
+      };
     }
     if (n.kind !== "access") {
       return { ...n, line: needLineOf(n) };

@@ -36,6 +36,8 @@ data class ActionFailure(
     val kind: String = "failed",
     val wrote: AnswerResult.Wrote? = null,
     val stopped: AnswerResult.Stopped? = null,
+    /** A send Google refused for this account, the draft's own sender: Life's own word for it, never read from `reason`. */
+    val googleAddress: String? = null,
 ) {
     /** The one rule on whether a screen offers it again. */
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened

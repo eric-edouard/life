@@ -39,7 +39,7 @@ const HAND_OVER_MS = MIN;
 /** How long the mail is waited for in an account's mailbox, its own sent copy: a slow server files it late. */
 const CONFIRM_MS = MIN;
 const POLL_MS = 1000;
-const NO_ACCESS = "-1743";
+const PREPARATION_FAILED = "preparation_failed:";
 /** The mail servers’ limit, not Life’s. ponytail: many refuse more than 25 MB, encoding included; raise it if one is ever refused wrongly. */
 const MAIL_APP_FILES_MAX = 18_000_000;
 const TAKES: ChatTakes = {
@@ -88,19 +88,26 @@ const addressesIn = (list = "") =>
     .filter(Boolean);
 const sizeOf = (d: Outgoing) => (d.files ?? []).reduce((n, f) => n + f.size, 0);
 const handOverMs = (d: Outgoing) => (d.files ? 2 * HAND_OVER_MS : HAND_OVER_MS);
-/** Throws unless osascript says Mail took the mail. The script fails only before it hands it over; after that, its answer tells. */
+/** Only an explicit preparation result proves Mail never received the send command. */
 function checkHandedOver(r: Run) {
-  if (r.killed !== null && r.killed !== undefined && r.killed !== false) {
+  if (
+    r.code !== 0 ||
+    (r.killed !== null && r.killed !== undefined && r.killed !== false)
+  ) {
     throw mayHaveGone("Mail didn't answer: look in Mail's Sent");
   }
-  if (r.code !== 0) {
-    throw notSent(
-      `${r.stderr.trim().slice(-300)}${r.stderr.includes(NO_ACCESS) ? " (allow Life to control Mail: System Settings → Privacy & Security → Automation → Life → Mail)" : ""}`
-    );
+  const result = r.stdout.trim();
+  if (result === "automation_refused") {
+    throw notSent("Life isn’t allowed to use Mail on your computer", {
+      reason: "mail_automation",
+    });
   }
-  if (r.stdout.trim() !== "sent") {
+  if (result.startsWith(PREPARATION_FAILED)) {
+    throw notSent(result.slice(PREPARATION_FAILED.length).slice(-300));
+  }
+  if (result !== "sent") {
     throw mayHaveGone(
-      `Mail said it didn't go (${r.stdout.trim().slice(-200)}): look in Mail's Outbox`
+      `Mail said it didn't go (${result.slice(-200)}): look in Mail's Outbox`
     );
   }
 }
