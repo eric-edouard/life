@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand

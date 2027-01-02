@@ -193,7 +193,7 @@ function personalSetup(piHome: string, userHome: string, work: string) {
 function freePort() {
   const s = Bun.serve({ fetch: () => new Response(), port: 0 });
   const port = s.port ?? 0;
-  s.stop(true);
+  void s.stop(true);
   return port;
 }
 
@@ -211,7 +211,7 @@ const requestsOf = (heard: ChatBody[], k: string) =>
     )
   );
 
-test.skipIf(!(BUILT && PI))(
+test.skipIf((BUILT ?? "") === "" || (PI ?? "") === "")(
   "Pi on the embedded T3: each thread's host instructions in its own system prompt, a settings MCP server listed and called, and nothing of a person's own Pi setup loaded",
   async () => {
     const model = fakeModel();
@@ -373,7 +373,7 @@ test.skipIf(!(BUILT && PI))(
     } finally {
       client.close();
       await t3.stop();
-      model.server.stop(true);
+      await model.server.stop(true);
     }
   },
   180_000

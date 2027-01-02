@@ -2,6 +2,10 @@ package com.ericedouard.life.settings
 
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.WireInstant
+import com.ericedouard.life.settings.ai.AiCatalog
+import com.ericedouard.life.settings.ai.ModelSpending
+import com.ericedouard.life.settings.ai.Money
+import com.ericedouard.life.settings.ai.reset
 import java.time.Duration
 import java.time.Instant
 import kotlinx.serialization.Serializable

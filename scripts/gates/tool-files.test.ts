@@ -116,7 +116,7 @@ const misplacedOf = (
 ): string[] =>
   Object.entries(defined).flatMap(([file, names]) =>
     names
-      .filter((name) => !table[file]?.includes(name))
+      .filter((name) => table[file]?.includes(name) !== true)
       .map((name) => `${name} in ${file}`)
   );
 

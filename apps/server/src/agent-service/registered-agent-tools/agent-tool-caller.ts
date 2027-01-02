@@ -60,6 +60,7 @@ import {
   isPressEntry,
   isTappedEntry,
 } from "../store/forwarded-ask-reads";
+import { maybeAutoSignInAfterSubmit } from "./auto-sign-in-turn";
 import {
   agentToolCapabilitiesOf,
   agentToolRoleOf,
@@ -255,6 +256,8 @@ export function agentToolCallerOf(
               power,
               requestId,
             })
+          ).then((submitted) =>
+            maybeAutoSignInAfterSubmit(agentService, s, turn, ask, submitted)
           );
         }
         return askCardInTurn(agentService, turn?.id, async (cards) => {
@@ -362,11 +365,14 @@ export function agentToolCallerOf(
                   return `only a scheduled deadline wake may send without asking (this wake's cause is ${liveTurn.cause}).`;
                 }
                 const cred = activeTurnCredentialOf(agentService.db, turn.id);
-                if (
-                  livePower !== "full" ||
-                  (cred !== undefined && cred.power !== "full")
-                ) {
+                if (livePower !== "full" || cred?.power !== "full") {
                   return "standing scheduled sends require full power.";
+                }
+                if (
+                  activeTurnOf(agentService.db, turn.id)?.isToolAccessClosed ===
+                  true
+                ) {
+                  return "this turn's tool access is closed, so the card waits for his Send.";
                 }
                 if (hasEventInput(agentService.db, turn.id)) {
                   return "another event arrived for this wake, so the card waits for his Send.";

@@ -24,8 +24,15 @@ test("every request for the owner of the E2E reads says whether it is open, as i
       readFileSync(join(E2E, file), "utf8"),
       (_, a: RequestForOwner | null) => {
         const isOpen = a?.state === "needs_you" || a?.state === "later";
-        if (a?.kind === "ask" && a.state && a.isOpen !== isOpen) {
-          wrong.push(`${file} ${a.ref}: ${a.state}, isOpen ${a.isOpen}`);
+        if (
+          a?.kind === "ask" &&
+          a.state !== undefined &&
+          a.state !== "" &&
+          a.isOpen !== isOpen
+        ) {
+          wrong.push(
+            `${file} ${a.ref}: ${a.state}, isOpen ${Bun.inspect(a.isOpen)}`
+          );
         }
         return a;
       }
@@ -65,14 +72,16 @@ interface Read {
  * the base's of the same id (or ref) and its `without` ids leaving the base's out. */
 const readFixture = (path: string): Read => {
   const read: Read = JSON.parse(readFileSync(join(FIXTURES, path), "utf8"));
-  if (!read.base) {
+  if (read.base === undefined || read.base === "") {
     return read;
   }
   const under: Read = JSON.parse(
     readFileSync(join(FIXTURES, read.base), "utf8")
   );
   const idOf = (item: { id?: unknown; ref?: string }) =>
-    String(item.id ?? item.ref ?? "");
+    typeof item.id === "string" || typeof item.id === "number"
+      ? String(item.id)
+      : (item.ref ?? "");
   const own = read.items ?? [];
   const dropped = new Set([...(read.without ?? []), ...own.map(idOf)]);
   return {
@@ -87,7 +96,7 @@ const readFixture = (path: string): Read => {
 
 /** The requests a step's thread read holds, by ref. */
 const threadRequestsOf = (thread: string | undefined) => {
-  const read = thread ? readFixture(thread) : {};
+  const read = thread !== undefined && thread !== "" ? readFixture(thread) : {};
   return new Set(
     (read.items ?? []).filter((i) => i.kind === "ask").map((i) => i.ref)
   );

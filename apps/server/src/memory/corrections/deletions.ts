@@ -304,7 +304,7 @@ export interface ReadFrom {
   id: string;
   ref?: string | null;
   unit?: string;
-  unitHash?: string;
+  unitHash?: string | null;
 }
 
 /**
@@ -324,7 +324,9 @@ export const isDeleted = (r: ReadFrom, d: Deletions) => {
     (qualified !== undefined &&
       (isGone(qualified, d) || isCut(qualified, d))) ||
     (r.unit !== undefined && r.unit !== "" && isGone(r.unit, d)) ||
-    (r.unitHash !== undefined && d.oldHashes.has(r.unitHash))
+    (r.unitHash !== undefined &&
+      r.unitHash !== null &&
+      d.oldHashes.has(r.unitHash))
   );
 };
 

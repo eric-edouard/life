@@ -142,9 +142,10 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
     openSteps: () => Promise.resolve(new Map()),
     payments: (req) => {
       const q = req.query?.toLowerCase();
-      const hits = q
-        ? pays.filter((p) => payText(p).toLowerCase().includes(q))
-        : pays;
+      const hits =
+        q !== undefined && q !== ""
+          ? pays.filter((p) => payText(p).toLowerCase().includes(q))
+          : pays;
       return okRead(
         req,
         hits,
@@ -163,10 +164,11 @@ function readersForFixture(f: MatterEvalFixture): ObserverReaders {
       return okRead(req, hit ? hit[1] : "(nothing found)");
     },
     source: ({ ref }) => {
-      const fromUnit = Object.values(units).find((u) => u.refs?.[ref])?.refs?.[
-        ref
-      ];
-      if (fromUnit) {
+      const fromUnit = Object.values(units).find((u) => {
+        const value = u.refs?.[ref];
+        return value !== undefined && value !== "";
+      })?.refs?.[ref];
+      if (fromUnit !== undefined && fromUnit !== "") {
         return Promise.resolve({ text: fromUnit });
       }
       const pay = pays.find((p) => p.id === ref);
@@ -245,7 +247,7 @@ export async function runMatterFixture(
       ) {
         unnecessaryAsks += 1;
       }
-    } else if (exp.critical) {
+    } else if (exp.critical === true) {
       criticalMissed += 1;
     }
   }
@@ -257,7 +259,7 @@ export async function runMatterFixture(
       return (
         m !== undefined &&
         !isOpenMatter(m) &&
-        !(c.clearProof && isClosingMatter(m))
+        !(c.clearProof === true && isClosingMatter(m))
       );
     }).length,
     criticalMissed,
@@ -350,11 +352,14 @@ export async function evaluateMatterFiles(
   files: string[],
   opts: { check: boolean; engine?: Engine },
   run = runMatterFixture,
-  progress: (line: string) => void = console.error
+  progress: (line: string) => void = (line: string): void => {
+    process.stderr.write(`${line}\n`);
+  }
 ) {
   const rows: MatterPopulationMetrics[] = [];
   const skipped: SkippedMatterFixture[] = [];
-  let [lastMessage, next, stopped] = ["", 0, false];
+  let [lastMessage, next] = ["", 0];
+  const runState = { stopped: false };
   const evalOpts = { ...opts, isUnderBar: isFixtureUnderBarOf, progress, run };
   const evalOne = async (file: string, index: number): Promise<void> => {
     let status = "passed";
@@ -367,7 +372,7 @@ export async function evaluateMatterFiles(
         metrics.falseCloses > MATTER_EVAL_MOST.falseCloses
       ) {
         status = "failed";
-        stopped ||= opts.check;
+        runState.stopped ||= opts.check;
       }
     } catch (error) {
       const { message, name } = error as Error;
@@ -377,7 +382,7 @@ export async function evaluateMatterFiles(
         files.length - skipped.length < files.length * MATTER_EVAL_MIN_JUDGED &&
         !isEngineUnusableOf(rows.length, skipped)
       ) {
-        stopped ||= opts.check;
+        runState.stopped ||= opts.check;
       }
       lastMessage = message;
       progress(`matter eval skipped ${fixture.id}: ${name}`);
@@ -391,7 +396,10 @@ export async function evaluateMatterFiles(
     Array.from(
       { length: Math.min(CLI_CALLS_AT_ONCE, files.length) },
       async (): Promise<void> => {
-        while (!stopped && next < files.length) {
+        while (next < files.length) {
+          if (runState.stopped) {
+            break;
+          }
           const i = next;
           next += 1;
           await evalOne(files[i] as string, i);
@@ -428,7 +436,9 @@ if (import.meta.main) {
 
   await spendGuard(engine);
   if (check && !(await isModelProviderReachable(engine))) {
-    console.log("matter eval skipped: the model provider can't be reached");
+    process.stdout.write(
+      "matter eval skipped: the model provider can't be reached\n"
+    );
     process.exit(0);
   }
   const { rows, skipped, lastMessage } = await evaluateMatterFiles(files, {
@@ -436,27 +446,27 @@ if (import.meta.main) {
     engine,
   });
   if (check && isEngineUnusableOf(rows.length, skipped)) {
-    console.log(
-      `matter eval skipped: ${engine ?? "his engine"} can't run: ${lastMessage.slice(-200)}`
+    process.stdout.write(
+      `matter eval skipped: ${engine ?? "his engine"} can't run: ${lastMessage.slice(-200)}\n`
     );
     process.exit(0);
   }
   const summary = summarizeMatterPopulation(rows);
   if (json) {
-    console.log(JSON.stringify(summary, null, 2));
+    process.stdout.write(`${JSON.stringify(summary, null, 2)}\n`);
   } else {
     const pct = (v: number | null) =>
       v === null ? "n/a" : `${(v * 100).toFixed(1)}%`;
     for (const a of summary.arms) {
-      console.log(
-        `[${a.arm}] fixtures=${a.fixtures} recall=${pct(a.recall)} precision=${pct(a.precision)} closureRecall=${pct(a.closureRecall)} criticalMissed=${a.criticalMissed} falseCloses=${a.falseCloses}`
+      process.stdout.write(
+        `[${a.arm}] fixtures=${a.fixtures} recall=${pct(a.recall)} precision=${pct(a.precision)} closureRecall=${pct(a.closureRecall)} criticalMissed=${a.criticalMissed} falseCloses=${a.falseCloses}\n`
       );
     }
   }
   if (check) {
     const failures = matterEvalFailuresOf(summary, files.length, skipped);
     for (const f of failures) {
-      console.error(`matter eval under its bar: ${f}`);
+      process.stderr.write(`matter eval under its bar: ${f}\n`);
     }
     process.exit(failures.length > 0 ? 1 : 0);
   }

@@ -343,11 +343,17 @@ def publish(pr, path, lock, branch="main"):
     if pr:
         require_clean_door(attempt["base"], attempt["head"], branch)
         rechecked = read_pr(pr)
-        require(fetch(branch) == attempt["base"]
-                and fetch_pr_head(rechecked, branch) == {k: attempt[k] for k in ("head", "tree")},
+        fresh_base = fetch(branch)
+        require(fetch_pr_head(rechecked, branch) == {k: attempt[k] for k in ("head", "tree")},
                 "Publication target moved during checks. Refresh and reassess.")
-        require(admit(pr, attempt, branch, rechecked) == attempt["candidateTree"],
-                "Merged tree changed during checks.")
+        if fresh_base != attempt["base"]:
+            require(branch == "main",
+                    "Publication target moved during checks. Refresh and reassess.")
+            attempt["base"] = fresh_base
+            attempt["candidateTree"] = admit(pr, attempt, branch, rechecked)
+        else:
+            require(admit(pr, attempt, branch, rechecked) == attempt["candidateTree"],
+                    "Merged tree changed during checks.")
         # The merge command verifies candidate proof. Scrub every original commit here.
         inspect_range(attempt, "--pr", branch)
     else:

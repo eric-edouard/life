@@ -159,7 +159,7 @@ const parsePrBatch = (
     throw new Error("Cannot read pull request titles from GitHub");
   }
   for (const item of Object.values(repository)) {
-    if (item !== undefined && item !== null) {
+    if (item !== null) {
       titles.set(item.number, item.title);
     }
   }

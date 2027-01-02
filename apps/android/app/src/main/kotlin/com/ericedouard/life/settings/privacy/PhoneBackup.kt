@@ -12,6 +12,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.ChoiceRow
@@ -42,8 +43,10 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
     var message by remember(pairingId) { mutableStateOf<String?>(null) }
     var confirmed by remember(pairingId) { mutableStateOf(false) }
     var savedId by remember(pairingId) { mutableStateOf<String?>(null) }
-    LaunchedEffect(pairingId) {
-        offer = runCatching { store.api()?.takeIf { it.pairingId == pairingId }?.readHostBackup() }.getOrNull()
+    val away = app.thread.outOfReachReason
+    LaunchedEffect(pairingId, away) {
+        // Out of reach says nothing of the offer: what he was doing with it stays.
+        if (away == null) offer = runCatching { store.api()?.takeIf { it.pairingId == pairingId }?.readHostBackup() }.getOrNull() ?: offer
     }
 
     message?.let { Said(it) }
@@ -66,8 +69,8 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
         current.isKeyUnsaved -> "Save key on this phone"
         else -> "Start backup and save key"
     }
-    Pill(label, primary = true, Modifier.fillMaxWidth()) {
-        if (saving) return@Pill
+    Pill(label, primary = true, Modifier.fillMaxWidth().alpha(if (away == null) 1f else 0.45f)) {
+        if (saving || away != null) return@Pill
         saving = true
         message = null
         scope.launch {

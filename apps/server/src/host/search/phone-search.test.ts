@@ -8,6 +8,7 @@ import {
   isRefHidden,
 } from "../../memory/reads/hidden-visibility";
 import { threadEntryRefOf } from "../../memory/refs/refs";
+import { voiceUnitId } from "../../memory/units/unit-ids";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { searchPhone } from "./phone-search";
 import type { PhoneSearchVisibility } from "./phone-search";
@@ -133,6 +134,16 @@ describe("searchPhone", () => {
       }
     );
     expect(afterDelete.hits).toEqual([]);
+
+    // Deleted conversation-day voice unit is also excluded via shownVoiceHitsOf.
+    const afterUnitDelete = await searchPhone(
+      { query: "kyoto", tier: "deep" },
+      {
+        deletions: emptyDeletions([voiceUnitId("conv_kyoto_1", "2026-12-20")]),
+        voiceSearch: () => Promise.resolve([sampleHit]),
+      }
+    );
+    expect(afterUnitDelete.hits).toEqual([]);
 
     // Voice server error degrades gracefully with a notice.
     const failed = await searchPhone(

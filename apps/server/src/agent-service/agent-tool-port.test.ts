@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import {
+  AUTO_SIGN_IN_CHECK_PATH,
   LOCAL_PORT,
   LIVE_VOICE_EXCHANGE_PATH,
   MAIN_SESSION_PATH,
@@ -105,6 +106,7 @@ describe("agent tool port admission", () => {
     );
     expect([...AGENT_TOOL_PORT_ROUTES.keys()].toSorted()).toEqual(
       [
+        AUTO_SIGN_IN_CHECK_PATH,
         PLUGIN_CHAT_PATH,
         LIVE_VOICE_EXCHANGE_PATH,
         MAIN_SESSION_PATH,

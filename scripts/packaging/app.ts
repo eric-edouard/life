@@ -563,4 +563,6 @@ await timedStep("sign and verify app", async () => {
   await signWith(appEntitlements, app);
   await run(["codesign", "--verify", "--deep", "--strict", app]);
 });
-console.log(`Life.app: ${app} (${identity === "-" ? "ad hoc" : identity})`);
+process.stdout.write(
+  `Life.app: ${app} (${identity === "-" ? "ad hoc" : identity})\n`
+);

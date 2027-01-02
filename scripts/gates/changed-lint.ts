@@ -21,9 +21,10 @@ import { z } from "zod";
 import { execSyncResult } from "../shared/script-cli";
 import { classOf } from "./finding-classes";
 import type { GateFinding } from "./findings-baseline";
+import { withLintSuppressionsFile } from "./lint-suppressions";
 import { checkPlatformParity } from "./platform-parity";
 import { readSwiftLintFindings } from "./swift-lint";
-import { LINT_COMMAND, lintReportOf } from "./ts-static";
+import { lintCommandOf, lintReportOf } from "./ts-static";
 
 const TIMEOUT_MS = 120_000;
 const SwiftLintConfig = z.object({ included: z.array(z.string()) });
@@ -65,14 +66,16 @@ export const risesOf = (
 /** The command that lowers the touched files' stale suppression counts, when lint says some no longer occur. */
 export const pruneHintOf = (output: string, files: string[]) =>
   output.includes("do not occur anymore")
-    ? `prune them (counts only go down): ${[...LINT_COMMAND, "--prune-suppressions", ...files].join(" ")}`
+    ? `prune them (counts only go down): bun scripts/gates/ts-static.ts lint --prune-suppressions ${files.join(" ")}`
     : undefined;
 
 const checkTypeScript = (files: string[]): boolean => {
   if (files.length === 0) {
     return true;
   }
-  const lint = run([...LINT_COMMAND, ...files]);
+  const lint = withLintSuppressionsFile((suppressionsPath) =>
+    run([...lintCommandOf(suppressionsPath), ...files])
+  );
   const { blocking, listed } = lintReportOf(lint.stdout);
   if (listed !== undefined) {
     process.stdout.write(`${listed}\n`);

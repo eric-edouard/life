@@ -18,8 +18,11 @@ import { asDataOf } from "../../core/data-tag";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
 import { deletionsNow } from "../../memory/corrections/corrections";
-import { isGone } from "../../memory/corrections/deletions";
 import { isSourceHidden } from "../../memory/corrections/hidden-sources";
+import {
+  isVoiceConversationDeleted,
+  voiceDeletionScopeOf,
+} from "../../memory/lookups/find-refs";
 import {
   readPaymentEvidenceProblem,
   withoutUnsafePaymentDetails,
@@ -410,10 +413,12 @@ const liveRecordingRefOf = (wakeStart: string) => {
     return undefined;
   }
   const deleted = deletionsNow();
+  const scope = voiceDeletionScopeOf(deleted);
   try {
     return readCaughtUpStore((store) =>
       latestLiveConversationBefore(store, wakeStart, {
-        isExcluded: (id) => isGone(id, deleted),
+        isExcluded: (id, startedAt) =>
+          isVoiceConversationDeleted(store, { id, startedAt }, deleted, scope),
       })
     );
   } catch {

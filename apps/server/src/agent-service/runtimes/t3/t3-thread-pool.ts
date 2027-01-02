@@ -377,7 +377,7 @@ export function createT3ThreadPool(deps: T3RuntimeDeps, host: T3ProcessHost) {
       a.cut({
         failure: "host",
         ok: false,
-        why: `the embedded T3 server ended (${code})`,
+        why: `the embedded T3 server ended (${String(code)})`,
       });
     }
   };

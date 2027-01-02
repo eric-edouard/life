@@ -16,6 +16,10 @@ import type { Observation } from "../../records/observation";
 import type { Person } from "../../records/people-file";
 import { isUnderway } from "../../records/project";
 import type { Unit } from "../../records/unit";
+import {
+  hasDeletedSince,
+  refuseIfDeletedSince,
+} from "../corrections/corrections";
 import type { ObservationStatusInputs } from "../corrections/status-folds";
 import type { Truth } from "../identity/read-truth";
 import {
@@ -411,6 +415,7 @@ async function buildOne(t: Target, r: Run, dir: string): Promise<BuiltPage> {
     sections: layout.live,
     today: r.today,
   };
+  refuseIfDeletedSince(r.step.now);
   const json = await r.step.ask({
     context: r.refs.context,
     dir,
@@ -576,6 +581,7 @@ export async function pages(opts: PagesOptions) {
         const page = await buildOne(t, r, bdir);
         await recordCorrections(page.corrections);
         if (typeof page.text === "string" && page.text !== "") {
+          refuseIfDeletedSince(now);
           await mkdir(join(t.path, ".."), { recursive: true });
           writeWhole(t.path, page.text);
         }
@@ -586,8 +592,9 @@ export async function pages(opts: PagesOptions) {
   );
   // A page no one keeps any more (a person no longer close, an area gone) leaves, his edits on it recorded first; git
   // keeps it. The report names them and why.
+  const isOnly = typeof only === "string" && only !== "";
   const gone = (
-    typeof only === "string" && only !== ""
+    isOnly || hasDeletedSince(now)
       ? []
       : await removeOrphans(PAGES, new Set(all.map((t) => t.path)))
   ).flatMap(({ text }) => {
@@ -598,7 +605,7 @@ export async function pages(opts: PagesOptions) {
   await recordCorrections(
     gone.flatMap((g) => newCorrections(g.meta.page, g, r))
   );
-  if ((typeof only !== "string" || only === "") && step.stats.failed === 0) {
+  if (!isOnly && step.stats.failed === 0 && !hasDeletedSince(now)) {
     current.advance(stamp());
   }
   return {

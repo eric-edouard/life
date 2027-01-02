@@ -1,8 +1,8 @@
 package com.ericedouard.life.settings
 
-import NightlyReport.Account
-import NightlyReport.Act
-import NightlyReport.Last
+import com.ericedouard.life.settings.NightlyReport.Account
+import com.ericedouard.life.settings.NightlyReport.Act
+import com.ericedouard.life.settings.NightlyReport.Last
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale

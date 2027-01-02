@@ -95,7 +95,7 @@ async function commitRuntimeSwitch(
   ask: string,
   notes?: string
 ) {
-  if (notes) {
+  if (typeof notes === "string" && notes !== "") {
     replaceMatterWorkNotes(agentService, on(agentService, id), notes);
   }
   expect(move(agentService, { agent: id, runtime: to }, ask)).toEqual({ id });
@@ -445,7 +445,7 @@ it("a secondary isOwn assignment waking after move clears still receives NOTES.m
   const { agentService, fake, old, other } = await holding();
   const firstSession = agentOf(agentService.db, old)?.session ?? "";
   // Give `other` a distinct session ref sequence from `fake` (real runtimes never share session ids).
-  const baseStart = other.runtime.start;
+  const baseStart = other.runtime.start.bind(other.runtime);
   other.runtime.start = async (agent, brief) => {
     const started = await baseStart(agent, brief);
     const ref = `other-${started.ref}`;

@@ -52,10 +52,9 @@ const decodeXml = (value: string): string =>
   value.replace(XML_ENTITY, (_: string, entity: string): string => {
     if (entity.startsWith("#")) {
       return String.fromCodePoint(
-        Number.parseInt(
-          entity.slice(entity[1] === "x" ? 2 : 1),
-          entity[1] === "x" ? 16 : 10
-        )
+        entity[1] === "x"
+          ? Number.parseInt(entity.slice(2), 16)
+          : Number.parseInt(entity.slice(1), 10)
       );
     }
     return (
@@ -294,8 +293,8 @@ export const confirmFlaky = async (
     .join(" ");
   mkdirSync("derived/check", { recursive: true });
   for (const f of failed) {
-    console.log(
-      `  flaky, passed alone twice: ${f.file} "${f.test}" (load ${load})`
+    process.stdout.write(
+      `  flaky, passed alone twice: ${f.file} "${f.test}" (load ${load})\n`
     );
     appendFileSync(
       FLAKY_LOG,
@@ -310,7 +309,7 @@ export const confirmFlaky = async (
     flakyCommentOf(failed, load),
   ]);
   if (commented === null) {
-    console.error(`  could not log the flake on #${FLAKY_TRACKER}`);
+    process.stderr.write(`  could not log the flake on #${FLAKY_TRACKER}\n`);
   }
   return true;
 };
@@ -407,7 +406,7 @@ const repeatTests = async (
       (_outcome, index: number): boolean => jobs[index] === file
     );
     const report = formatRepeatFailure(file, runs, forFile);
-    return report ? [report] : [];
+    return report !== undefined && report !== "" ? [report] : [];
   });
 };
 

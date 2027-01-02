@@ -249,6 +249,7 @@ export function t3ClientOf(
   };
   let token: Promise<string> | undefined;
   let socket: Promise<T3Socket> | undefined;
+  let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
   let isClosed = false;
   let next = 0;
   const calls = new Map<
@@ -346,10 +347,15 @@ export function t3ClientOf(
       watcher.hear({ kind: "ended", why });
     }
     // Followed threads go on, on the next socket, after what they heard.
-    if (!isClosed && following.size > 0) {
-      setTimeout(() => {
+    if (!isClosed && following.size > 0 && !reconnectTimer) {
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = undefined;
+        if (isClosed || following.size === 0) {
+          return;
+        }
         connect().catch(() => lost("the embedded T3 server is unreachable"));
       }, 500);
+      reconnectTimer.unref();
     }
   };
 
@@ -480,28 +486,49 @@ export function t3ClientOf(
     }
   };
 
+  const closed = () => isClosed;
+
   const connect = () => {
-    socket ??= (async () => {
-      const { ticket } = Ticket.parse(await post("/api/auth/websocket-ticket"));
-      const s = deps.openSocket(
-        `${endpoint.url.replace(/^http/u, "ws")}/ws?orchestrationProtocol=${T3_ORCHESTRATION_PROTOCOL}&wsTicket=${encodeURIComponent(ticket)}`
-      );
-      await new Promise<void>((resolve, reject) => {
-        s.onopen = () => resolve();
-        s.onerror = () =>
-          reject(new T3CallFailed("the embedded T3 server refused the socket"));
+    if (closed()) {
+      return Promise.reject(new T3CallFailed("the client is closed"));
+    }
+    if (!socket) {
+      const nextSocket = (async () => {
+        const { ticket } = Ticket.parse(
+          await post("/api/auth/websocket-ticket")
+        );
+        if (closed()) {
+          throw new T3CallFailed("the client is closed");
+        }
+        const s = deps.openSocket(
+          `${endpoint.url.replace(/^http/u, "ws")}/ws?orchestrationProtocol=${T3_ORCHESTRATION_PROTOCOL}&wsTicket=${encodeURIComponent(ticket)}`
+        );
+        await new Promise<void>((resolve, reject) => {
+          s.onopen = () => resolve();
+          s.onerror = () =>
+            reject(
+              new T3CallFailed("the embedded T3 server refused the socket")
+            );
+        });
+        if (closed()) {
+          s.close();
+          throw new T3CallFailed("the client is closed");
+        }
+        s.onmessage = (e) => onFrame(s, e.data);
+        s.onclose = () => lost("the socket to the embedded T3 server closed");
+        s.onerror = () => s.close();
+        for (const f of following.values()) {
+          subscribe(s, f);
+        }
+        return s;
+      })();
+      socket = nextSocket;
+      nextSocket.catch(() => {
+        if (socket === nextSocket) {
+          socket = undefined;
+        }
       });
-      s.onmessage = (e) => onFrame(s, e.data);
-      s.onclose = () => lost("the socket to the embedded T3 server closed");
-      s.onerror = () => s.close();
-      for (const f of following.values()) {
-        subscribe(s, f);
-      }
-      return s;
-    })();
-    socket.catch(() => {
-      socket = undefined;
-    });
+    }
     return socket;
   };
 
@@ -544,6 +571,8 @@ export function t3ClientOf(
     firstOf: (tag, payload) => call(tag, payload, true),
     close() {
       isClosed = true;
+      clearTimeout(reconnectTimer);
+      reconnectTimer = undefined;
       following.clear();
       // A socket that never opened has nothing to close: `connect` already failed its calls.
       socket?.then((s) => s.close()).catch(observed("close"));

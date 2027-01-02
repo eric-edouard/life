@@ -5,6 +5,7 @@ import { relative } from "node:path";
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
 import { checkFindingBaseline, runFindingGate } from "./findings-baseline";
+import { withLintSuppressionsFile } from "./lint-suppressions";
 
 const pathOf = (path: string): string =>
   path.startsWith("/") ? relative(process.cwd(), path) : path;
@@ -14,17 +15,17 @@ const reportOf = (command: string[], cwd?: string) => {
     throw new Error(`${command.join(" ")} (${result.code}): ${result.stderr}`);
   }
   const report = JSON.parse(result.stdout);
-  if (report.error) {
+  const hasError = Boolean(report.error);
+  if (hasError) {
     throw new Error(report.message);
   }
   return report;
 };
 
-const LINT_SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
 /**
- * The whole repo, every time. An error over `lint-suppressions.json`'s count for its file and rule blocks, and so does
- * a count that fell (prune it); inline disable comments and nested config files count for nothing; a file that does not
- * parse blocks.
+ * The whole repo, every time. An error over `scripts/gates/lint-suppressions/*.json`'s count for its file and rule
+ * blocks, and so does a count that fell (prune it); inline disable comments and nested config files count for nothing;
+ * a file that does not parse blocks.
  */
 export const LINT_COMMAND = [
   "bun",
@@ -33,9 +34,13 @@ export const LINT_COMMAND = [
   "--no-inline-config",
   "--disable-nested-config",
   "--exit-on-fatal-error",
-  `--suppressions-location=${LINT_SUPPRESSIONS}`,
   "--format=unix",
 ] as const;
+
+export const lintCommandOf = (suppressionsPath: string): string[] => [
+  ...LINT_COMMAND,
+  `--suppressions-location=${suppressionsPath}`,
+];
 const LISTED_LINT = / \[Warning\/(?<rule>[^\]]+)\]$/u;
 const BLOCKING_LINT = / \[Error(?:\/[^\]]+)?\]$/u;
 
@@ -82,10 +87,25 @@ const checkFormat = (): void => {
   }
 };
 
-const checkLint = (): void => {
-  const lint = execSyncResult([...LINT_COMMAND]);
+const checkLint = (options?: {
+  files?: string[];
+  prune?: boolean;
+  quiet?: boolean;
+}): void => {
+  const isPrune = options?.prune === true;
+  const files = options?.files ?? [];
+  const lint = withLintSuppressionsFile(
+    (suppressionsPath) =>
+      execSyncResult([
+        ...lintCommandOf(suppressionsPath),
+        ...(options?.quiet === true ? ["--quiet"] : []),
+        ...(isPrune ? ["--prune-suppressions"] : []),
+        ...files,
+      ]),
+    { writeBack: isPrune }
+  );
   const { blocking, listed } = lintReportOf(lint.stdout);
-  if (listed) {
+  if (listed !== undefined && listed !== "") {
     process.stdout.write(`${listed}\n`);
   }
   if (lint.code !== 0) {
@@ -94,7 +114,9 @@ const checkLint = (): void => {
     );
     process.exitCode = 1;
   }
-  checkFormat();
+  if (!isPrune && files.length === 0) {
+    checkFormat();
+  }
 };
 
 /** A row of Fallow's JSON report: the fields its categories use, each present on some of them. */
@@ -278,14 +300,23 @@ const TS_BASELINES = {
   fallowPolicy: "scripts/gates/fallow-policy-baseline.json",
 };
 if (import.meta.main) {
-  const { positionals } = parseScriptArgs({
+  const { positionals, values } = parseScriptArgs({
     allowPositionals: true,
-    usage: "Usage: bun scripts/gates/ts-static.ts <lint|fallow|dupes>",
+    options: {
+      "prune-suppressions": { type: "boolean" },
+      quiet: { type: "boolean" },
+    },
+    usage:
+      "Usage: bun scripts/gates/ts-static.ts <lint [--prune-suppressions] [--quiet] [files...]|fallow|dupes>",
   });
   try {
-    const kind = positionals[0];
+    const [kind, ...rest] = positionals;
     if (kind === "lint") {
-      checkLint();
+      checkLint({
+        files: rest,
+        prune: values["prune-suppressions"] === true,
+        quiet: values.quiet === true,
+      });
     } else {
       runFindingGate((): void => {
         if (kind === "fallow") {

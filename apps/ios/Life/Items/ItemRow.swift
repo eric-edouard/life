@@ -30,6 +30,7 @@ struct ItemRow: View {
 
     private var title: String {
         if let pluginCard { return pluginCard.name }
+        if let signedIn = ask.autoSignInLine { return signedIn }
         return isOnTheirMatter && !ask.question.isEmpty ? ask.question : look?.title(fallback: ask.title) ?? ask.title
     }
 
@@ -167,7 +168,8 @@ struct ItemRow: View {
 
     /// Settled request in the thread: calm tick and what happened, with no strikethrough on the title.
     @ViewBuilder private var settledThreadRow: some View {
-        let summary = ThreadRequestPresentation.settledSummary(for: ask)
+        // Life's own sign-in says it all in its title.
+        let summary = ask.autoSignInLine == nil ? ThreadRequestPresentation.settledSummary(for: ask) : nil
         let isUnsure = ask.ownMessage?.isSent == false
         let mark: Glyph.Mark = [.later, .scheduled, .waitingOnSomeone].contains(ask.state) || isUnsure ? .clock : .tick
         if let pluginCard {

@@ -34,11 +34,13 @@ import com.ericedouard.life.search.Kind
 import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsFind
+import com.ericedouard.life.settings.SettingsLinkEnd
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.endOfLink
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
@@ -70,9 +72,12 @@ internal fun App.openSettingsAt(place: String?) {
         return
     }
     viewModelScope.launch {
-        if (model.view == null) model.refresh()
-        val opening = SettingsMap.openingOfLink(place, model.view) ?: return@launch
-        if (pages.top.page == SettingsPage) openSettings(opening)
+        launch { model.refresh() }
+        when (val end = model.endOfLink(place, pages)) {
+            is SettingsLinkEnd.Opens -> openSettings(end.opening)
+            SettingsLinkEnd.IsNowhere -> toasts.say("This setting isn’t available here.")
+            SettingsLinkEnd.Left -> {}
+        }
     }
 }
 
@@ -163,6 +168,9 @@ internal fun App.routeOpenFix(request: RequestForOwner) {
         SetupFix.Card, null -> pages.open(CardPage(request.ref))
     }
 }
+
+/** A card opened before it was read, whose fix is on a page of its own ([routeOpenFix]). */
+internal fun fixLeavesCard(request: RequestForOwner): Boolean = SetupFix.of(request)?.leavesCard == true
 
 internal fun App.openScreen(screen: ScreenLink) {
     screenLinkPage(screen)?.let { pages.replace(it); return }

@@ -335,7 +335,7 @@ const serveSite = (tls: Tls, elsewhere = ""): Site => {
     gets,
     posts,
     stop: (): void => {
-      server.stop(true);
+      void server.stop(true);
     },
     url: `https://127.0.0.1:${server.port}`,
   };
@@ -384,7 +384,7 @@ const proveOutcomes = async (tls: Tls): Promise<void> => {
   );
   expectSame(
     "a wrong password in its reason",
-    Boolean(wrong.why?.includes("not-the-password")),
+    wrong.why.includes("not-the-password"),
     false
   );
 };

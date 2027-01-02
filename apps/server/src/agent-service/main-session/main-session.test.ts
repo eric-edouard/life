@@ -218,7 +218,9 @@ test("his next words go to the same session without its brief, with his screen's
       screen: { open: "matter:mat_x", tab: "messaging" },
       words: "And this one?",
     },
-    (l) => lines.push(l)
+    (l) => {
+      lines.push(l);
+    }
   );
   await flush();
   const currentMain = main();
@@ -291,7 +293,7 @@ test("the setup interview's line comes after his screen only while his phone's t
 
 test("an ask its session would not take keeps no retry key: the retry asks again; the main session holds no wait", async () => {
   await asked("Hello", (r) => t.fake.hear(r, { kind: "words", text: "Hi." }));
-  const { talk } = t.fake.runtime;
+  const talk = t.fake.runtime.talk.bind(t.fake.runtime);
   t.fake.runtime.talk = () =>
     Promise.reject(new SessionLive("session is running"));
   expect(
@@ -521,7 +523,7 @@ test("presence registers nothing; a turn launching is never ended by the lost tu
     t.fake.hear(r, { kind: "words", text: "Hi." })
   );
   // The sweep runs while the next ask reads its session's state, after its turn is written.
-  const { session } = t.fake.runtime;
+  const session = t.fake.runtime.session.bind(t.fake.runtime);
   t.fake.runtime.session = async (ref) => {
     await endLostTurns(t.agentService);
     return await session(ref);
@@ -775,7 +777,7 @@ test("an answer carries its turn's acts: an agent told (handed work, Life's eyes
     folder: t.dir,
     runtime: "pi",
   });
-  if (!ownAssignmentOf(t.agentService.db, other)) {
+  if ((ownAssignmentOf(t.agentService.db, other) ?? "") === "") {
     openAssignment(t.agentService, other, { openedBy: "owner" });
   }
   const told = await asked(
@@ -983,7 +985,7 @@ test("Ask Life has everything (his rulings of 22 Nov 2026): his to-do list, an a
     folder: t.dir,
     runtime: "pi",
   });
-  if (!ownAssignmentOf(t.agentService.db, other)) {
+  if ((ownAssignmentOf(t.agentService.db, other) ?? "") === "") {
     openAssignment(t.agentService, other, { openedBy: "owner" });
   }
   expect(

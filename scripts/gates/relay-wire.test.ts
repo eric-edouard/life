@@ -22,7 +22,7 @@ const WIRE_FILES = ["apps/push-relay/push.ts", "apps/web-relay/wire.ts"];
 const relayImportsBeyondWireOf = (file: string, text: string) =>
   [...text.matchAll(IMPORT_SPEC)].flatMap(([, spec = ""]) => {
     const [pkg = "", sub = ""] = spec.split(LAST_SLASH);
-    return pkg in RELAY_EXPORTS && !RELAY_EXPORTS[pkg]?.includes(sub)
+    return pkg in RELAY_EXPORTS && RELAY_EXPORTS[pkg]?.includes(sub) !== true
       ? [`${file} imports ${spec}`]
       : [];
   });

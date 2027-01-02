@@ -37,9 +37,18 @@ fun SignInPart(
     // Of this very card: another's logins are never offered on it.
     var found by remember(card.ref, card.cardVersion) { mutableStateOf(OnePasswordMatches()) }
     var hasLooked by remember(card.ref, card.cardVersion) { mutableStateOf(false) }
+    var didResumeWaiting by remember(card.ref, card.cardVersion) { mutableStateOf(false) }
     // Read again after a try that failed: the login may have changed in 1Password.
     LaunchedEffect(card.ref, card.cardVersion, isChoosing, tries, flow?.said) {
-        if (isChoosing) signIns.matches(card.ref, refresh = tries > 0 || flow?.said != null)?.let { found = it }
+        if (isChoosing) {
+            signIns.matches(card.ref, refresh = tries > 0 || flow?.said != null)?.let {
+                found = it
+                if (!didResumeWaiting && it.waiting != null) {
+                    didResumeWaiting = true
+                    signIns.resumeWaiting(card, it.waiting)
+                }
+            }
+        }
         hasLooked = true
     }
     var kept by remember(card.ref, card.cardVersion) { mutableStateOf(emptyList<SavedLogin>()) }

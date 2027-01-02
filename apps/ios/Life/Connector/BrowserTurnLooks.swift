@@ -16,6 +16,8 @@ import UIKit
     private(set) var isTryingAgain = false
     /// The look on its way, finished though he leaves: what he pressed is sent once and its end is known.
     @ObservationIgnored private var look: Task<Void, Never>?
+    /// What that look asked, until its answer is here.
+    @ObservationIgnored private var asked: BrowserTurn.LookRequest?
     @ObservationIgnored private var isDue = false
 
     private static let slowAfter: Duration = .seconds(2)
@@ -34,7 +36,7 @@ import UIKit
             let action = turn.wrappedValue.actions.first
             let request = BrowserTurn.LookRequest(
                 ref: card.ref, cardVersion: card.cardVersion, action: action, viewport: viewport())
-            isDue = false
+            (isDue, asked) = (false, request)
             let next = Task { await lookOnce(request, turn, send) }
             look = next
             await next.value
@@ -51,6 +53,11 @@ import UIKit
     /// Something other than his fingers changed the page or its room: the next look goes now.
     func lookNow() { isDue = true }
 
+    /// He acted: a look that only reads is given up, so what he did leaves at once.
+    func giveWay(to actions: [BrowserTurn.Action]) {
+        if asked?.givesWay(to: actions) == true { look?.cancel() }
+    }
+
     /// His "Try again" once his computer is out of reach: a look still hanging gives way to a new one.
     func tryAgain() {
         (isTryingAgain, isDue) = (true, true)
@@ -66,10 +73,11 @@ import UIKit
         }
         defer {
             slow.cancel()
-            isSlow = false
+            (isSlow, asked) = (false, nil)
         }
         do {
             let answer = try await send(request)
+            asked = nil
             if let picture = answer.view?.picture, picture != turn.wrappedValue.view?.picture || image == nil,
                 let decoded = await ImageDecoding.image(picture, maxPixels: Self.pictureMaxPixels)
             {
@@ -78,8 +86,8 @@ import UIKit
             turn.wrappedValue.finishLook(answer: answer, after: request.action)
         } catch {
             let failure = MCPError.of(error)
-            // Given up for the one his Try again starts.
-            if failure == .cancelled, request.action == nil { return }
+            // Given up for what he did, or for the one his Try again starts: no news of the connection.
+            if request.action == nil, failure == .cancelled || Task.isCancelled { return }
             turn.wrappedValue.failLook(failure, after: request.action)
         }
         isTryingAgain = false

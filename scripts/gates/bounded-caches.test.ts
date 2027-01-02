@@ -85,7 +85,7 @@ function factoryBlockOf(decl: ReturnType<typeof nodeOf>) {
     fn = nodeOf(nodeOf((decl.declarations as unknown[])[0])?.init);
   }
   if (!isFnNode(fn)) {
-    return;
+    return undefined;
   }
   const body = nodeOf(fn?.body);
   return body?.type === "BlockStatement" ? (body.body as unknown[]) : undefined;

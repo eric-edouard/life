@@ -26,7 +26,7 @@ export function writeMeasuredSettings(file: string) {
     todoList: _t,
     ...kept
   } = readJson<Record<string, unknown>>(file) ?? {};
-  if (kept.agentService) {
+  if (typeof kept.agentService === "object" && kept.agentService !== null) {
     kept.agentService = { ...kept.agentService, agentsRepo: undefined };
   }
   writeJson(file, kept);
@@ -40,7 +40,7 @@ export async function alone<T>(run: () => Promise<T>) {
   mkdirSync(COPIES, { mode: 0o700, recursive: true });
   const lock = join(COPIES, "run.lock");
   const owner = takeOwned(lock);
-  if (!owner) {
+  if (owner === null || owner === "") {
     throw new Error(`another replay process holds ${lock}`);
   }
   try {

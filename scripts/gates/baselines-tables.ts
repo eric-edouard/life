@@ -1,4 +1,6 @@
 // Pure ratchet inventory definitions, literal-table parsing, rise comparison, and Fallow zone-split helpers.
+import { types } from "node:util";
+import { runInNewContext } from "node:vm";
 
 /**
  * In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. Not `APPLE_PRIMITIVES`: it lists
@@ -94,7 +96,6 @@ export const JSON_TABLES = [
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
   "scripts/gates/lint-allowances.json",
-  "scripts/gates/lint-suppressions.json",
   "scripts/gates/periphery-baseline.json",
   "scripts/gates/permanent-allowances.json",
   "scripts/gates/swift-ast-baseline.json",
@@ -161,21 +162,23 @@ function literalEndOf(text: string, start: number) {
 }
 
 const plain = (value: unknown): unknown => {
-  if (value instanceof Set) {
-    return [...value].map(plain).sort();
+  if (types.isSet(value)) {
+    return [...value]
+      .map(plain)
+      .sort((a, b) => String(a).localeCompare(String(b)));
   }
-  if (value instanceof Map) {
+  if (types.isMap(value)) {
     return Object.fromEntries(
       [...value].map(([k, v]) => [String(k), plain(v)])
     );
   }
-  if (value instanceof RegExp) {
+  if (types.isRegExp(value)) {
     return value.source;
   }
   if (Array.isArray(value)) {
     return value.map(plain);
   }
-  if (value && typeof value === "object") {
+  if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value).map(([k, v]) => [k, plain(v)])
     );
@@ -194,19 +197,22 @@ export function tableOf(text: string, name: string): unknown {
     "m"
   ).exec(text);
   if (!at) {
-    return;
+    return undefined;
   }
   const start = at.index + at[0].length;
   const end = literalEndOf(text, start);
   const scope = new Proxy(
     {},
-    { get: (_, key) => String(key), has: (_, key) => isIdentifier(key) }
+    {
+      get: (_, key): unknown =>
+        typeof key === "string" && key in globalThis
+          ? Reflect.get(globalThis, key)
+          : String(key),
+      has: (_, key) => isIdentifier(key),
+    }
   );
   // Our own gate tests' literal tables, read from this repo's history.
-  const value = new Function(
-    "scope",
-    `with (scope) { return (${text.slice(start, end)}); }`
-  )(scope);
+  const value: unknown = runInNewContext(`(${text.slice(start, end)})`, scope);
   return plain(value);
 }
 
@@ -217,7 +223,7 @@ const totalOf = (value: unknown): number => {
   if (Array.isArray(value)) {
     return value.length;
   }
-  if (value && typeof value === "object") {
+  if (value !== null && typeof value === "object") {
     const values = Object.values(value);
     return values.every((v) => typeof v === "string")
       ? values.length
@@ -310,7 +316,12 @@ export function risesOf(
       .filter((item) => !(typeof item === "string" && isMove(item)))
       .map((item) => `${label} gained ${JSON.stringify(item)}`);
   }
-  if (base && head && typeof base === "object" && typeof head === "object") {
+  if (
+    base !== null &&
+    head !== null &&
+    typeof base === "object" &&
+    typeof head === "object"
+  ) {
     const before = base as Record<string, unknown>;
     return Object.entries(head as Record<string, unknown>).flatMap(
       ([key, value]) => {
@@ -455,7 +466,12 @@ export const withoutNewSwiftRules = (
     Object.entries(inventory).filter(([key]) => {
       const rule = SWIFT_RULE_PREFIX.exec(key)?.groups?.rule;
       const path = `rules/swift/${rule}.yml`;
-      return !(rule && !hadAtBase(path) && hasAtHead(path));
+      return !(
+        rule !== undefined &&
+        rule !== "" &&
+        !hadAtBase(path) &&
+        hasAtHead(path)
+      );
     })
   );
 };

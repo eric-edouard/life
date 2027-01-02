@@ -52,10 +52,11 @@ export function standUp(
   const runtime = runtimeOf({ role });
   db.transaction(() => {
     if (
-      runtime &&
+      typeof runtime === "string" &&
+      runtime !== "" &&
       !(
         standingAgentOf(db, role) ||
-        agentInRole(db, role)?.why_not_started ||
+        (agentInRole(db, role)?.why_not_started ?? "") !== "" ||
         isFull(db)
       )
     ) {
@@ -75,8 +76,8 @@ export async function roleStartBlockOf(
   role: AgentRole | "worker",
   newestAt: () => string
 ) {
-  if (role !== "worker" && standingAgentOf(agentService.db, role)) {
-    return;
+  if (role !== "worker" && standingAgentOf(agentService.db, role) !== undefined) {
+    return undefined;
   }
   const last =
     role === "worker"
@@ -96,7 +97,7 @@ function notStartedOf(
   what: string
 ) {
   return last?.status === "ended" &&
-    last.why_not_started &&
+    (last.why_not_started ?? "") !== "" &&
     newestAt() <= (last.ended_at ?? "")
     ? `${what} did not start (${last.why_not_started}); what comes next tries again`
     : undefined;
@@ -135,10 +136,10 @@ export function roleAssignmentOf(
   }
   const runtime = runtimeOf(role === "worker" ? {} : { role });
   if (!a) {
-    if (blocked) {
+    if (typeof blocked === "string" && blocked !== "") {
       return { why: blocked };
     }
-    if (!runtime) {
+    if (typeof runtime !== "string" || runtime === "") {
       return { why: NO_AGENT_CHOICE };
     }
     if (isFull(db)) {
@@ -202,9 +203,11 @@ export async function standingPlaceOf(
     return place;
   }
   const s = assignmentOf(db, place.assignment);
-  const a = s && agentOf(db, s.agent_id);
-  if (a && s) {
-    return hadStanding ? { a, s } : { a, isChecked: true, s };
+  if (s !== null) {
+    const a = agentOf(db, s.agent_id);
+    if (a !== null) {
+      return hadStanding ? { a, s } : { a, isChecked: true, s };
+    }
   }
   return { why: `the ${role} session is not registered` };
 }

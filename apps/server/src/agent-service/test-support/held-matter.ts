@@ -76,14 +76,18 @@ export function move(
 /** Who holds the matter now (with who he moved it from) and where its newest move stands, from the agent service's rows. */
 export function phaseOf(agentService: AgentService) {
   const s = openAssignmentOfMatter(agentService.db, MATTER.id);
-  const holder = s && agentOf(agentService.db, s.agent_id);
-  const m = s && latestMoveOf(agentService.db, { assignment: s.id });
+  const holder = s !== null ? agentOf(agentService.db, s.agent_id) : null;
+  const m =
+    s !== null ? latestMoveOf(agentService.db, { assignment: s.id }) : null;
   return {
-    holder: holder && {
-      id: holder.id,
-      movedFrom: s && movedInOf(agentService.db, s)?.from,
-      runtime: holder.runtime,
-    },
-    move: m ? movePhaseOf(agentService.db, m) : undefined,
+    holder:
+      s !== null && holder !== null
+        ? {
+            id: holder.id,
+            movedFrom: movedInOf(agentService.db, s)?.from,
+            runtime: holder.runtime,
+          }
+        : null,
+    move: m !== null ? movePhaseOf(agentService.db, m) : undefined,
   };
 }

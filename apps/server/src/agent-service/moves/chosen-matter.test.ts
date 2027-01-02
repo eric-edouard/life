@@ -111,12 +111,17 @@ test("a Start on a matter sharing its step with another binds directly by matter
   try {
     await withMatters(views, async () => {
       const stopTicking = ticking(agentService);
-      const done = await changeRegisteredAgent({
-        action: "start",
-        agent: second,
-        said: "Test: the bakery's oven",
-        step: "matter_00000000b826",
-      }).finally(stopTicking);
+      let done: Awaited<ReturnType<typeof changeRegisteredAgent>>;
+      try {
+        done = await changeRegisteredAgent({
+          action: "start",
+          agent: second,
+          said: "Test: the bakery's oven",
+          step: "matter_00000000b826",
+        });
+      } finally {
+        await stopTicking();
+      }
       expect(done).toMatchObject({ agent: second, state: "started" });
       const s = openAssignmentOfMatter(agentService.db, "matter_00000000b826");
       expect(s?.agent_id).toBe(second);

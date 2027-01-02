@@ -19,7 +19,7 @@ import { serverFetch } from "./server";
 const {
   positionals: [id],
 } = parseScriptArgs({ allowPositionals: true });
-if (!id) {
+if (id === undefined || id === "") {
   throw new Error("usage: bun run symbolicate <diagnostic id>");
 }
 const res = await serverFetch(
@@ -33,12 +33,12 @@ if (!d) {
   throw new Error(`no diagnostic ${id}`);
 }
 
-console.log(
-  `${d.kind} ${d.id}, ${d.build.appVersion} (${d.build.appBuild}), ${d.build.os}, received ${d.receivedAt}`
+process.stdout.write(
+  `${d.kind} ${d.id}, ${d.build.appVersion} (${d.build.appBuild}), ${d.build.os}, received ${d.receivedAt}\n`
 );
-console.log(d.signature);
+process.stdout.write(`${d.signature}\n`);
 for (const line of problemLines(d)) {
-  console.log(line);
+  process.stdout.write(`${line}\n`);
 }
 
 const uuids = new Set(
@@ -47,12 +47,12 @@ const uuids = new Set(
 uuids.delete("");
 const dwarfs = await findDwarfs(uuids);
 for (const [uuid, dwarf] of dwarfs) {
-  console.log(`dSYM ${uuid} ${dwarf.bundle}`);
+  process.stdout.write(`dSYM ${uuid} ${dwarf.bundle}\n`);
 }
 const missing = appBinaryUUIDs(d).filter((uuid) => !dwarfs.has(uuid));
 if (missing.length > 0) {
-  console.log(
-    `No dSYM for the app binary ${missing.join(", ")}: its build's dSYMs were not kept, so its frames stay unsymbolicated.`
+  process.stdout.write(
+    `No dSYM for the app binary ${missing.join(", ")}: its build's dSYMs were not kept, so its frames stay unsymbolicated.\n`
   );
 }
 
@@ -100,10 +100,17 @@ await Promise.all(
 );
 
 for (const [s, stack] of stacks.entries()) {
-  console.log(`\n${stack.threadAttributed ? "Attributed thread" : "Thread"}:`);
+  process.stdout.write(
+    `\n${stack.threadAttributed ? "Attributed thread" : "Thread"}:\n`
+  );
   for (const [f, frame] of stack.frames.entries()) {
     const symbol = symbols.get(`${s}:${f}`) ?? frameLabel(frame);
-    const samples = frame.sampleCount ? `  (${frame.sampleCount} samples)` : "";
-    console.log(`${String(frame.depth).padStart(4)}  ${symbol}${samples}`);
+    const samples =
+      frame.sampleCount !== undefined && frame.sampleCount !== 0
+        ? `  (${frame.sampleCount} samples)`
+        : "";
+    process.stdout.write(
+      `${String(frame.depth).padStart(4)}  ${symbol}${samples}\n`
+    );
   }
 }

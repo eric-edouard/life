@@ -686,7 +686,9 @@ if (import.meta.main) {
       .catch((): number => 0);
   };
   await announce();
-  setInterval(announce, TIMINGS_MS.announceEvery);
+  setInterval(() => {
+    void announce();
+  }, TIMINGS_MS.announceEvery);
 }
 
 export type { OtaConfig, OtaEvent, OtaStatus };

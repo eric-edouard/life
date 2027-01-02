@@ -200,6 +200,9 @@ class Dictation(
     var target: Target = Target.Field
         private set
 
+    /** The target one had before a calendar's choice changed its card: what was recorded there is this field's too. */
+    var earlierRecoveryTarget: (String) -> String? = { null }
+
     private var run = 0
     private val abortedRuns = mutableSetOf<Int>()
     var runStartedMs = 0L
@@ -398,7 +401,9 @@ class Dictation(
         problemCreatedAtMs = null
         problemTarget = null
         _state.value.activeRecoveryId?.let { recoveryStore?.delete(it) }
-        recoveryTarget?.let { recoveryStore?.deleteAll(it) }
+        recoveryTarget?.let { target ->
+            listOfNotNull(target, earlierRecoveryTarget(target)).forEach { recoveryStore?.deleteAll(it) }
+        }
         onCancel?.invoke()
         _state.update { it.copy(problem = null, activeRecoveryId = null) }
         stopTasks()

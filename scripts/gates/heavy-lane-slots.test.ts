@@ -319,4 +319,43 @@ describe("heavy lane slots", (): void => {
     },
     SLOT_TEST_TIMEOUT_MS
   );
+
+  it(
+    "eval lane allows 3 concurrent slots and never blocks default",
+    async (): Promise<void> => {
+      const slots = await withTrackedJobs(
+        async (statePath, track): Promise<string[]> => {
+          const first = queuedJob(statePath, "eval");
+          const second = queuedJob(statePath, "eval");
+          const third = queuedJob(statePath, "eval");
+          const evalJobs = [first, second, third];
+          track(...evalJobs);
+          await Promise.all(
+            evalJobs.map((job): Promise<void> => readUntil(job.stdout, "READY"))
+          );
+
+          const fourthEval = queuedJob(statePath, "eval");
+          track(fourthEval);
+          await readUntil(
+            fourthEval.stderr,
+            "[heavy] waiting (lane=eval, holder=sh -c"
+          );
+
+          // default must start immediately while all 3 eval slots are occupied.
+          const defaultJob = await startReady(statePath, track);
+          await finishJob(defaultJob);
+
+          await finishJob(first);
+          await awaitReadyAndFinish(fourthEval);
+          await Promise.all([finishJob(second), finishJob(third)]);
+          return (await readHistory(statePath)).map((row): string => row.slot);
+        }
+      );
+      expect(slots).toContain("check.lock");
+      expect(slots).toContain("check.lock.eval");
+      expect(slots).toContain("check.lock.eval.2");
+      expect(slots).toContain("check.lock.eval.3");
+    },
+    SLOT_TEST_TIMEOUT_MS
+  );
 });

@@ -35,7 +35,7 @@ data class SettingsFind(
             page("Permissions", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Permissions), "This phone allows"),
             page("Connection", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Connection), "Server", "Offline"),
             page("Diagnostics", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Diagnostics), "Log", "Report a problem"),
-            page("Recordings on this phone", SettingsArea.Phone, SettingsPath.Phone(PhonePage.PhoneBackup), "Backup", "Phone backup"),
+            page("Backup key", SettingsArea.Computer, SettingsPath.Phone(PhonePage.PhoneBackup), "Recovery key", "Phone backup", "Recordings on this phone"),
             page("Voice recognition", SettingsArea.Pendant, SettingsPath.VoiceRecognition, "Your voice", "Hey Life"),
             page("Recording privacy", SettingsArea.Pendant, SettingsPath.RecordingPrivacy, "Whose voices are kept", "What is kept", "My conversations", "Words only"),
             page(CHANGE_PENDANT_TITLE, SettingsArea.Pendant, SettingsPath.PendantChange, "Replace this pendant", "Forget this pendant", "New pendant", "New phone"),

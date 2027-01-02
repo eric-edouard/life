@@ -70,7 +70,7 @@ describe("check runner portability off Darwin", () => {
             res.stepLines.length > 0 &&
             res.stepLines.every(
               ([, stepTmp, heavyHeld]) =>
-                stepTmp?.startsWith(join(f.tmp, "life-check-")) &&
+                stepTmp?.startsWith(join(f.tmp, "life-check-")) === true &&
                 heavyHeld === ""
             ),
         }).toStrictEqual({

@@ -266,6 +266,9 @@ data class SharedWithPage(val id: String) : SettingsPlace {
         val isPushed = rememberPushed(app)
         val recipient = model.view?.let { DataRecipient.all(it, app.store.agents.view, isPushed, model::shown) }?.recipients?.firstOrNull { it.id == id }
         SettingsFrame(app, recipient?.let { "Shared with ${it.name}" } ?: "Data sharing", ask = SettingsAsk.of(SettingsArea.Privacy)) { view ->
+            val agents = app.store.agents
+            // A link can open it before his agents are read: until then nothing says it gets nothing.
+            if (recipient == null && agents.view == null) return@SettingsFrame Said(agents.problem ?: "One moment", isProblem = agents.problem != null)
             when (recipient?.kind) {
                 DataRecipient.Kind.Ai -> SharedWithAi(app, view, recipient)
                 DataRecipient.Kind.Microsoft -> SharedWithMicrosoft(app, view)

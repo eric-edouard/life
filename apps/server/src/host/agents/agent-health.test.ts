@@ -1,4 +1,4 @@
-import { afterAll, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import { HOUR, MIN } from "../../core/clock";
 import type { HealthFacts } from "./agent-health";
@@ -8,9 +8,9 @@ import { agentHealthOf, agentServiceHealthOf } from "./agent-health";
 
 const NOT_LISTENING = /^Not listening: /;
 const NOW = Date.UTC(2026, 10, 22, 12, 0);
-setSystemTime(new Date(NOW));
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
-afterAll(() => setSystemTime());
+beforeEach(() => setSystemTime(new Date(NOW)));
+afterEach(() => setSystemTime());
 
 const fine: HealthFacts = {
   amber: [],

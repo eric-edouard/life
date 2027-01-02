@@ -2,13 +2,6 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressMode
-
-internal fun RecordingState.toPressMode(): PressMode = when (this) {
-    is RecordingState.Paused -> PressMode.Paused
-    is RecordingState.Recording -> PressMode.Recording
-    else -> PressMode.Unknown
-}
-
 import java.util.TreeSet
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -21,6 +14,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.onTimeout
 import kotlinx.coroutines.selects.select
+
+internal fun RecordingState.toPressMode(): PressMode = when (this) {
+    is RecordingState.Paused -> PressMode.Paused
+    is RecordingState.Recording -> PressMode.Recording
+    else -> PressMode.Unknown
+}
 
 /** A Limitless Pendant over one link. Both ways throw once the link is lost. */
 interface LimitlessDevice {

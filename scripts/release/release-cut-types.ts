@@ -6,7 +6,11 @@ import type {
   RemoteTagLookup,
 } from "./release-notes";
 
-export type { ReleaseWorkflowRun, RemoteTagDetails, RemoteTagLookup };
+export type {
+  ReleaseWorkflowRun,
+  RemoteTagDetails,
+  RemoteTagLookup,
+} from "./release-notes";
 
 export const INLINE_CHANGES_LIMIT = 40_000;
 export const RERUN_GRACE_MS = 1_800_000;

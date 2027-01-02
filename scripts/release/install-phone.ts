@@ -31,6 +31,8 @@ const phoneDeliveryOf = (argv: string[]): string[] => {
       return ["./install-phone-ota.ts", ...args];
     case "testflight":
       return ["./testflight.ts", ...args];
+    case true:
+    case false:
     default:
       throw new Error("delivery must be usb, ota or testflight");
   }

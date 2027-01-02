@@ -38,12 +38,21 @@ import { CORRECTIONS, MATTER_LOG } from "../../memory/store/memory-paths";
 import * as voicePush from "../../phone-push/voice-server-push";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { seedMatterEvents } from "../../test-data/test-matters";
-import { activeTurnOf, trackActiveTurn } from "../agent-turns/active-turns";
+import {
+  activeTurnOf,
+  closeTurnToolAccess,
+  trackActiveTurn,
+  unwatchTurn,
+} from "../agent-turns/active-turns";
 import { register } from "../assignments/assignment-writes";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { openEntry } from "../main-session/thread-entries";
 import { startThreadPushRetries } from "../main-session/thread-pushes";
 import { pollAnswers } from "../owner-requests/answer-poll";
+import {
+  issueTurnCredential,
+  revokeTurnCredential,
+} from "../runtimes/session-tool-credentials";
 import {
   openAgentServiceStore,
   saveCursor,
@@ -375,7 +384,10 @@ describe("standing scheduled send (2a–2f)", () => {
 
     const runWorkerSendNow = async (opts: {
       cause: string;
+      closeToolAccess?: boolean;
+      onTurn?: (turnId: number) => void;
       power: "full" | "reads";
+      skipCredential?: boolean;
       steeredSibling?: boolean;
       strangerEventInTurnInput?: boolean;
     }) => {
@@ -416,11 +428,27 @@ describe("standing scheduled send (2a–2f)", () => {
         }
         return id;
       });
-      if (opts.steeredSibling === true) {
-        trackActiveTurn(agentService.db, turnId, {
-          steeredFacts: new Set(["asg_other deadline 2026-12-31T17:00:00Z"]),
+      trackActiveTurn(agentService.db, turnId, {
+        ...(opts.steeredSibling === true
+          ? {
+              steeredFacts: new Set([
+                "asg_other deadline 2026-12-31T17:00:00Z",
+              ]),
+            }
+          : {}),
+      });
+      if (opts.skipCredential !== true) {
+        issueTurnCredential(agentService.db, {
+          agentId: workerId,
+          assignmentId,
+          power: opts.power,
+          turnId,
         });
       }
+      if (opts.closeToolAccess === true) {
+        closeTurnToolAccess(agentService.db, turnId);
+      }
+      opts.onTurn?.(turnId);
       const turn = turnOf(agentService.db, turnId) ?? undefined;
       const caller = agentToolCallerOf(
         agentService,
@@ -457,15 +485,19 @@ describe("standing scheduled send (2a–2f)", () => {
         sendNow: true as const,
         title: "Weekly summary",
       };
-      const result = await SUBMIT_REQUEST_FOR_OWNER.run(card, caller);
-      writing(agentService.db, () => {
-        agentService.db.run("update turn set ended_at = ? where id = ?", [
-          clock().toISOString(),
-          turnId,
-        ]);
-      });
-      activeTurnOf(agentService.db, turnId)?.steeredFacts?.clear();
-      return SendNowResult.parse(result);
+      try {
+        const result = await SUBMIT_REQUEST_FOR_OWNER.run(card, caller);
+        return SendNowResult.parse(result);
+      } finally {
+        writing(agentService.db, () => {
+          agentService.db.run("update turn set ended_at = ? where id = ?", [
+            clock().toISOString(),
+            turnId,
+          ]);
+        });
+        activeTurnOf(agentService.db, turnId)?.steeredFacts?.clear();
+        unwatchTurn(agentService.db, turnId);
+      }
     };
 
     const resolveDraftSpy = spyOn(draftAsk, "resolveDraft").mockResolvedValue(
@@ -535,6 +567,12 @@ describe("standing scheduled send (2a–2f)", () => {
           startedAt: new Date(clock().getTime() - 2 * SECOND).toISOString(),
         })
       );
+      issueTurnCredential(agentService.db, {
+        agentId: strangerWorkerId,
+        assignmentId: strangerAsgId,
+        power: "full",
+        turnId: strangerTurnId,
+      });
       const strangerCaller = agentToolCallerOf(
         agentService,
         agentOf(agentService.db, strangerWorkerId),
@@ -583,6 +621,63 @@ describe("standing scheduled send (2a–2f)", () => {
           strangerTurnId,
         ]);
       });
+      revokeTurnCredential(agentService.db, strangerTurnId);
+
+      // 4b. Revoked turn credential (`activeTurnCredentialOf === undefined`) fails closed -> refused
+      rmSync(OWNER_REQUESTS, { force: true });
+      const withoutCred = await runWorkerSendNow({
+        cause: "deadline",
+        power: "full",
+        skipCredential: true,
+      });
+      expect(withoutCred.answered).toBe(false);
+      expect(withoutCred.why).toContain("full power");
+
+      // 4c. Closed tool access (`isToolAccessClosed === true`) fails closed -> refused
+      rmSync(OWNER_REQUESTS, { force: true });
+      const withClosedTools = await runWorkerSendNow({
+        cause: "deadline",
+        closeToolAccess: true,
+        power: "full",
+      });
+      expect(withClosedTools.answered).toBe(false);
+      expect(withClosedTools.why).toContain("tool access is closed");
+
+      // 4d. Credential revoked or tool access closed mid-send right before `beforeHandOff` stops send
+      for (const [label, stopMidSend] of [
+        [
+          "credential revoked before handoff",
+          (id: number) => revokeTurnCredential(agentService.db, id),
+        ],
+        [
+          "tool access closed before handoff",
+          (id: number) => closeTurnToolAccess(agentService.db, id),
+        ],
+      ] as const) {
+        rmSync(OWNER_REQUESTS, { force: true });
+        let currentTurnId = -1;
+        let handed = false;
+        sends.mockImplementationOnce(async (_draft, _txn, steps) => {
+          stopMidSend(currentTurnId);
+          await steps.beforeHandOff?.();
+          handed = true;
+          return ["$ev_should_not_send"];
+        });
+        const midStop = await runWorkerSendNow({
+          cause: "deadline",
+          onTurn: (id) => {
+            currentTurnId = id;
+          },
+          power: "full",
+        });
+        expect(handed, label).toBe(false);
+        expect(midStop.send?.state, label).toBe("not_sent");
+        expect(
+          readAll().get(midStop.id ?? "")?.sendStarted,
+          label
+        ).toBeUndefined();
+      }
+      sends.mockClear();
 
       // 2. Non-deadline cause ("event") stays open
       rmSync(OWNER_REQUESTS, { force: true });

@@ -1,0 +1,392 @@
+[
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Start comes only through his own answer_decision.",
+    "ruling": "Owner ruling 23 Dec 2026 (\"it's gonna be nuked\", plan/2026-12-22-quiet-attention.md): new matter offers and their Start are gone with the Inbox."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `edit` or `revise` comes alone.",
+    "ruling": "The owner, 23 Dec 2026, \"all great, go\" to the draft controls (plan/2026-12-23-chat-redesign.md, \"The draft's controls\"): Stop while Life changes a draft keeps its old words (`stopRevise`). The refusal names it too."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${id} is no Life work handed on: use the id hand_life_work returned.",
+    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: T3 did not confirm it took this (${why}): tell him it may not have reached his ${to} thread.",
+    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no Life work threads here.",
+    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${blocked}. Make the edits yourself.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `${repo}` is not a repo; name it `owner/name`.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: he holds this matter: Life sends its T3 thread nothing until his hand-back.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: his T3 seat is off: make the edits yourself.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: his agents are off (`desk`).",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: its T3 thread is working: ${WAIT}.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no ask of his holds this turn.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only an agent whose folder is in one of his repos codes in T3.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: you sent its T3 thread a brief this turn: ${WAIT}.",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${hisAlone} is his word.",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${r.why}. His words are recorded: the caretaker gets them once it can start; a new complaint tries again.",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `said` must be his own words of a complaint you are fixing, verbatim (8 characters at least).",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no complaint ${ask} was received here.",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the caretaker (${r.value.stoppedId}) is stopped, so nothing will fix it until it resumes. His words are recorded: tell him so and offer to resume it (`change_registered_agent`, resume, agent ${r.value.stoppedId}, on his yes).",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: the chat's communication style changed or was not read: read it with `${tool}` (`${by}`) and draft with it, its `styleDigest` on the draft.",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove `styleDigest` hash-echo refusal (`draftStyleRefusalOf`) while keeping communication style reads as guidance."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: this chat's communication style is being made: read it with `${tool}` again in a minute.",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove `styleDigest` hash-echo refusal (`draftStyleRefusalOf`) while keeping communication style reads as guidance."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `said` must be his own words of this ask, verbatim (8 characters at least, or all of them).",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove verbatim current-turn `said` gate (`hisWordsIn`) while keeping active-turn and steered-ask boundaries."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the main session must pass `said` (his verbatim words).",
+    "ruling": "Owner-approved friction-gate removal (16 Dec 2026): remove verbatim current-turn `said` gate (`hisWordsIn`); fall back to latest turn words if `said` is omitted."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${withdraw} is not a card of this turn's assignment (${s.id}).",
+    "ruling": "PR #6719 (07f19df5ef): allow same-agent unedited card withdrawal across assignments; refusal broadened from turn's assignment (${s.id}) to agent (${s.agent_id})."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: that suggestion is gone; read suggestions again.",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): fromSuggestion removed from submit_request_for_owner."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${ref} is no chat Life reads.",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): read_quick_suggestions connector tool removed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: name exactly one of chats, person or source.",
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the refusal now also names filter, the fourth scope."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `${def.key}` changes only on his phone: Settings → Messaging.",
+    "ruling": "Owner-approved 17 Dec 2026 (plan/2026-12-16-unhobbled-replies-and-preferences.md, B4): retire the phone setting rule so any door carrying his words can change messaging settings."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${z.prettifyError(parsed.error)}${pageHintOf(request, parsed.error)}",
+    "ruling": "Owner 17 Dec 2026, \"yes please fix the slow notification\": a refused card names every problem in one refusal (`parseAsk`), its shape's errors followed by `Also:` and the rest."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his app opens an agent on his Mac.",
+    "ruling": "Owner ruling 18 Dec 2026: retire terminal takeover (continue_on_mac), the Claude Desktop sidebar integration and the plugin's manual-session hooks now; bring takeover back through T3 later (#3502)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his own app checks his Mac.",
+    "ruling": "Owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S6, SHARED-RULES.md rule 12): wording uses \"computer\" instead of \"Mac\" (replaced by \"Not done: only his own app checks his computer.\")."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `until` goes with `later` or `not-now` alone.",
+    "ruling": "Owner's vertical 1 redesign go 2026-12-18 (BUILD-PLAN.md S2, SHARED-RULES.md rule 2): retire not-now in favor of not-yet; refusal now names `later` or `not-yet`."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: this desk turn is on ${turn.assignment_id}.",
+    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): manual off-turn assignment parameter removed; only managed trn_ turns arm tools."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${n.label} doesn't need signing in now.",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the findings and the plan, then answered \"Do all parallel\" and \"All should use the unhobble and ponytail lens please\". The plan's structured-fields unhobble change (English-only regexes deciding Later and batch times; the phone matching the server's English sentences to decide outcomes) is #3610: the agent writes the field, code reads it. An already-signed-in network now answers {status:\"done\"} instead of this refusal."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${card} is no decision of yours.",
+    "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${card} started no run${d.ran?.error ? `: ${d.ran.error}` : \" (he has not picked its `runs` option)\"}.",
+    "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${id} already asks ${open.id} on this matter; withdraw it or wait for his answer.",
+    "ruling": "The owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the voice server didn't take it (${(e as Error).message}).",
+    "ruling": "Mechanical lint fix in #3846 replaced the unsafe `as Error` type assertion with `error instanceof Error ? error.message : String(error)`; runtime refusal text is unchanged for Error instances."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${s.name} couldn't say whether ${draft.to} exists: ${e.message}.",
+    "ruling": "Mechanical formatter fix in #3903 renamed the catch parameter `e` to `error`; the refusal's runtime words are unchanged and listed under their new key."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: `about` only previews what it finds: name the refs it shows, or the words to cut.",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): delete_from_memory's `about` (deletion-only search) is gone; agents search with the regular search first, then name refs or cuts, so this refusal has nothing left to refuse."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: a cut names a message (msg:<source>|<id>) or a turn, never ${ref}.",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): cut targets are validated by the rewritten deletion-targets.ts; a cut on anything but a message or turn is still refused, with the new door's own words."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the voice server has no turn ${parsed.id}.",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): turn lookups moved into the deletion target reader; a missing turn is still refused before anything is written."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${z.prettifyError(e)}",
+    "ruling": "Mechanical formatter fix in #3929 renamed the catch parameter `e` to `error` in settings-gate.ts; the refusal's runtime words are unchanged and listed under their new key."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Life can't reach the ${n.label} bridge on your Mac right now.",
+    "ruling": "Owner request (20 Dec 2026): keep bridge recovery on the phone and describe unreachable networks without directing people to a specific computer."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: that message holds more words or files than a draft can send.",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${path} isn't a file Life can send (regular files of at most ${FILE_MAX / 1e6} MB together).",
+    "ruling": "Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): a draft takes files of any size and number; only Gmail's and each network's own limits stay."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: ${problem}.",
+    "ruling": "Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The shared edit check now reports the network limit through notAsked at proposal and notSent at handoff."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: `replacesMessage` ${id} isn't a message of his still in ${name}.",
+    "ruling": "Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The shared edit check refuses the same invalid targets without echoing the message ID or chat name."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: connector already has an origin; keep its existing address.",
+    "ruling": "The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: connector is off.",
+    "ruling": "The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: connector is off; turn it on before connecting.",
+    "ruling": "The owner's decisions of 30 Nov 2026 (docs/plans/2026-11-30-hostedbyme-relay.md, \"Deletes\": host/http/tailscale.ts and its CLI command), done after the web address's second 7-day watch (23 Dec 2026, #1746 step 4)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no matter ${c.ref} with a goal.",
+    "ruling": "The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" Starting a new matter's offer is gone with the Inbox."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${NO_BRIDGES_ON_WINDOWS}.",
+    "ruling": "Owner's yes to messaging on Windows (22 Dec 2026, plan/2026-12-22-windows-messaging.md): Windows runs the messaging bridges, so nothing says it can't."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${n.label} isn't added to Life on your Mac.",
+    "ruling": "Owner's yes to messaging on Windows (22 Dec 2026, plan/2026-12-22-windows-messaging.md): the same sentence now says \"your computer\", for a Mac and a PC alike."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: Marks are per chat; a person or a network takes only notify.",
+    "ruling": "Owner request 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): a person or a network mark now also takes `sound` alongside `notify`."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: no `seenUpTo`: a new message names the newest one his phone showed.",
+    "ruling": "27 Dec 2026, owner's go (docs/plans/2026-12-27-own-words-always-send.md): the owner's own words always send, so a typed card no longer has to name the newest message the phone showed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not asked: a typed card is asked only from his phone's Life app.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not asked: a typed card is asked only from his phone or Mac app.` as paired Mac apps join owner actions (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: a chat act comes only from his phone's Life app.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not done: a chat act comes only from his phone or Mac app.` as paired Mac apps join owner chat acts (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his phone may claim a confirmation.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not done: only his phone or Mac app may claim a confirmation.` as paired Mac apps join owner actions (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: only his phone may claim a tap; provide his words in `said`.",
+    "ruling": "28 Dec 2026 (Mac Catalyst M07b, PR #6200): replaced by `Not done: only his phone or Mac app may claim a tap; provide his words in `said`.` as paired Mac apps join owner actions (`isOwnersApp`)."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the main session never changes itself.",
+    "ruling": "29 Dec 2026 (#6443, abd59c5566): agents Life starts get its Life tools on quoted owner words, removing the old main-session-only refusal."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the message went, and its chat doesn't let Life delete it now.",
+    "ruling": "29 Dec 2026 (#6456, 747c409baf): moved from hand-thrown Error('Not done: ...') to typed notDone(...) in apps/server/src/host/owner-requests/answer-undo.ts; exact same refusal text at runtime."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: what your answer started is under way, or its agent already acted on it.",
+    "ruling": "29 Dec 2026 (#6456, 747c409baf): moved from hand-thrown Error('Not done: ...') to typed notDone(...) in apps/server/src/host/owner-requests/answer-undo.ts; exact same refusal text at runtime."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${s.label} can't send this: ${refusal}.",
+    "ruling": "The owner's setup recovery request (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027) requires the account refusal to survive until the caller can act on it. #7011 now renders the words from either the string or the typed refusal in this same sentence. No change to send authority."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: no Mac step `${id}`. Mac steps: ${steps.map((s) => s.id).join(\", \")}.",
+    "ruling": "The owner asked on 2 Jan 2027 for a way forward from setup failures (plan/2027-01-02-setup-recovery.md, Computer update and stale status). An unavailable step still opens nothing. Replace internal IDs with the setup menu shared by Mac and Windows."
+  }
+]

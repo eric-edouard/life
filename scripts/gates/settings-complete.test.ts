@@ -199,7 +199,7 @@ test("settings-complete: a pick of several shows each option by its label, never
     const control = controlOf(d);
     return control.kind === "multi"
       ? control.options
-          .filter((o) => !d.choices?.some((c) => c.value === o))
+          .filter((o) => d.choices?.some((c) => c.value === o) !== true)
           .map((o) => `${d.key}: ${o}`)
       : [];
   });
@@ -254,7 +254,13 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
     voiceKeys.find((k) => k.split(".").at(-1) === name);
   expect(
     switches
-      .filter(([name]) => !(keyOf(name) || name in NOT_VOICE_SETTINGS))
+      .filter(([name]) => {
+        const key = keyOf(name);
+        return !(
+          (key !== undefined && key !== "") ||
+          name in NOT_VOICE_SETTINGS
+        );
+      })
       .map(([name]) => name)
   ).toEqual([]);
   // Each takes voice's own values: its enum whole.
@@ -267,7 +273,7 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
   expect(
     enumSwitches.map(({ key, values }) => [
       key,
-      values.every((v) => VOICE_VALUES[key]?.safeParse(v).success),
+      values.every((v) => VOICE_VALUES[key]?.safeParse(v).success === true),
     ])
   ).toEqual(enumSwitches.map(({ key }) => [key, true]));
   expect(api.Vocabulary.properties.terms.maxItems).toBe(100);
@@ -484,32 +490,40 @@ function phoneStorageKeysOf(
   for (const m of source.matchAll(
     /\b(?:let|var|_)?\s*(\w+)\s*(?::\s*UserDefaults\b|=\s*UserDefaults\b)/g
   )) {
-    if (m[1]) {
+    if (m[1] !== undefined && m[1] !== "") {
       addReceiver(m[1]);
     }
   }
   for (const [, alias, original] of source.matchAll(
     /\b(?:let|var)\s+(\w+)\s*=\s*([\w.]+)/g
   )) {
-    if (alias && original && receivers.has(original)) {
+    if (
+      alias !== undefined &&
+      alias !== "" &&
+      original !== undefined &&
+      original !== "" &&
+      receivers.has(original)
+    ) {
       addReceiver(alias);
     }
   }
   const calls =
     /(@AppStorage\s*\(|\b(UserDefaults\([^)]*\)|[\w.]+)[!?]?\.\w+\s*\()/g;
   for (const match of source.matchAll(calls)) {
+    const receiver =
+      match[2] !== undefined && match[2] !== "" ? match[2] : undefined;
     if (
-      match[2] &&
-      !(receivers.has(match[2]) || match[2].startsWith("UserDefaults("))
+      receiver !== undefined &&
+      !(receivers.has(receiver) || receiver.startsWith("UserDefaults("))
     ) {
       continue;
     }
-    const start = (match.index ?? 0) + match[0].length;
+    const start = match.index + match[0].length;
     const body = swiftCallBodyOf(source, start);
     const expression = (
-      match[2] ? PHONE_DEFAULTS_KEY : PHONE_APP_STORAGE_KEY
+      receiver !== undefined ? PHONE_DEFAULTS_KEY : PHONE_APP_STORAGE_KEY
     ).exec(body)?.[1];
-    if (expression) {
+    if (expression !== undefined && expression !== "") {
       keys.push(phoneStorageKeyOf(expression, source, constants));
     } else {
       keys.push(`unresolved:${match[0]}`);
@@ -535,7 +549,10 @@ test("phone-storage-complete: every Swift defaults key has an explicit non-setti
   expect(found.filter((key) => key.startsWith("unresolved:"))).toEqual([]);
   expect(
     [...new Set(found)]
-      .filter((key) => !NOT_SETTING_PHONE_STORAGE[key])
+      .filter((key) => {
+        const reason = NOT_SETTING_PHONE_STORAGE[key];
+        return reason === undefined || reason === "";
+      })
       .toSorted()
   ).toEqual([]);
   expect(

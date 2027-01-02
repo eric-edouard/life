@@ -52,8 +52,15 @@ import { changeSetting } from "../settings/settings-gate";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
 import { checkKeptSite, readKeptSite } from "../site-sign-in/kept-sign-ins";
 import { runPublicBrowserUse } from "../site-sign-in/owner-browser-turns";
-import { readSignedInSite } from "../site-sign-in/sign-in-by-his-word";
-import { SiteUse } from "../site-sign-in/signed-in-site-call";
+import {
+  readSignedInSite,
+  signInAutomatically,
+} from "../site-sign-in/sign-in-by-his-word";
+import {
+  AutoSignInCall,
+  checkAutoSignInTurn,
+  SiteUse,
+} from "../site-sign-in/signed-in-site-call";
 import {
   ActivityQuery,
   readActivityContent,
@@ -492,6 +499,33 @@ export function createStatusReads(
         return text("not a web address ask", 400);
       }
       return setupLines(ask.data);
+    })
+    .post("/sign-in/auto", async (c) => {
+      const call = AutoSignInCall.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!call.success) {
+        return Response.json(
+          {
+            attempted: false,
+            outcome: "skipped",
+            why: "invalid automatic sign-in request.",
+          },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      return Response.json(
+        await signInAutomatically({
+          beforeTyping: () =>
+            checkAutoSignInTurn({
+              assignmentId: call.data.assignmentId,
+              turnId: call.data.turnId,
+            }),
+          cardVersion: call.data.cardVersion,
+          ref: call.data.ref,
+        }),
+        { headers: HEADERS }
+      );
     })
     .post("/sign-in/use", async (c) => {
       const use = SiteUse.safeParse(await c.req.json().catch(() => null));

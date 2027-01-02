@@ -43,7 +43,7 @@ export const holdersOf = (
   );
 
 /** A wake's rank: a matter's wait before the agent's own. */
-const rankOf = (h: Holder | undefined) => (h?.isOwn ? 1 : 0);
+const rankOf = (h: Holder | undefined) => (h?.isOwn === true ? 1 : 0);
 
 /**
  * Of `wakes`, one per event and agent, in their order (pure): a matter's wait beats the agent's own listening; a tie
@@ -100,7 +100,7 @@ export function agentWakesOf<T>(
     return events.flatMap((e) =>
       (start === undefined ||
         s.reminder_id !== null ||
-        (e.at
+        (typeof e.at === "string" && e.at !== ""
           ? Date.parse(e.at) >= Date.parse(start)
           : (e.day ?? "") > localDate(start))) &&
       isOnOrAfter(e, s.opened_at) &&

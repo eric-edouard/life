@@ -1,0 +1,1242 @@
+{
+  "apps/server/src/memory/appointments/appointments.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/appointments/calendar-events.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/asks/draft-forward.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/asks/draft.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/asks/needs.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/asks/what-waits.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/communication-styles/communication-style-read.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 13
+    }
+  },
+  "apps/server/src/memory/communication-styles/night-style-samples.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/corrections/corrections.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/corrections/corrections.ts": {
+    "typescript/no-unsafe-return": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/corrections/deletions.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/corrections/record-corrections.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/corrections/status-folds.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/corrections/status-folds.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/day-records.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/delete-from-memory.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/episodes/episode-people.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/episodes/episode-reply.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/episodes/episodes.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/episodes/episodes.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/episodes/person-episode-titles.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/historical-collection-search.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 8
+    }
+  },
+  "apps/server/src/memory/historical-collection.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/identity/languages.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/identity/own-open-step.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/identity/read-truth.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/index/memory-reads.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/index/memory-store.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/index/memory-store.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/intake/imports.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/intake/imports.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/intake/voice-naming-on-arrival.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 8
+    }
+  },
+  "apps/server/src/memory/ledger/icon-picks.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/ledger/ledger-store.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/ledger/pick-icons.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/lookups/chat-words-page.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/lookups/find-refs.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/lookups/find-refs.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/lookups/payment-evidence-edges.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 8
+    }
+  },
+  "apps/server/src/memory/lookups/read-open-items.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/lookups/words.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/close-junked-matters.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/convert-instructions-v2.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/matters/instructions.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matter-controls.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/matters/matter-controls.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matter-delivery.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/matters/matter-direct.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matter-events.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    }
+  },
+  "apps/server/src/memory/matters/matter-folds.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matter-index-reads.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/matters/matter-index.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/matters/matter-index.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/matters/matter-log-reads.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/matters/matter-steps.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/matters/matter-steps.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/matters/matter-support.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matter-writer.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matters-book-parity.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/matters.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/matters/rule-matches.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/needs-owner/answer-owner-request-defer.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/needs-owner/answer-owner-request-time.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/needs-owner/answer-owner-request.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 12
+    }
+  },
+  "apps/server/src/memory/needs-owner/answer-submitted-request.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/needs-owner/answered-himself.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/needs-owner/matter-list.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 15
+    }
+  },
+  "apps/server/src/memory/needs-owner/open-steps-asked.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/needs-owner/owner-request-quotes.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/needs-owner/owner-request-sentences.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/needs-owner/owner-request-sentences.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/needs-owner/your-move.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 9
+    }
+  },
+  "apps/server/src/memory/observations/extract-lanes.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 3
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/observations/extract-plan.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/observations/extract.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 12
+    }
+  },
+  "apps/server/src/memory/observations/observation-status.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 16
+    }
+  },
+  "apps/server/src/memory/observer/matter-arrival-parts.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/observer/matter-arrival.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 4
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/observer/matter-observer-actions.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/observer/matter-observer-readers.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/observer/matter-observer-timing.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/observer/matter-observer.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/observer/matter-reread.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/observer/matter-sweep.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/card-acts-reader.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/owner-requests/card-past-deadline.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-ask.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-bubbles.test.ts": {
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-contest.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-send-parts.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-send-parts.ts": {
+    "life/send-door-signature": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-send.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/owner-requests/draft-send.ts": {
+    "life/send-door-signature": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/one-send-per-chat.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-pages.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-preview.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-problems.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-problems.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-send.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-store.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-request-store.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 9
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-requests-key.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-requests-lock.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 3
+    },
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/owner-requests.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/owner-requests/payment-slip.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/send-crash.test.ts": {
+    "typescript/no-unsafe-call": {
+      "count": 1
+    },
+    "typescript/no-unsafe-member-access": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    }
+  },
+  "apps/server/src/memory/owner-requests/send-cursor.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/owner-requests/submitted-request-acts.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/submitted-request-events.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/owner-requests/submitted-request-state.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/owner-requests/submitted-requests.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/owner-requests/submitted-requests.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/pages/doubts.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/pages/doubts.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/pages/page-format.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 17
+    }
+  },
+  "apps/server/src/memory/pages/page-format.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/pages/pages-batches.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/pages/project-situations.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/pages/situation-parts.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/pages/situations.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/pages/status-inputs.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/people/at-organization.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/closeness.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 5
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 8
+    }
+  },
+  "apps/server/src/memory/people/closeness.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/contact-people.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 12
+    }
+  },
+  "apps/server/src/memory/people/conversation-summaries-writer.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/conversation-summaries.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/conversation-summaries.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/details.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/people/details.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/exchange-reads.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    }
+  },
+  "apps/server/src/memory/people/mentions.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 9
+    }
+  },
+  "apps/server/src/memory/people/moves.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/people/naming-context.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/naming-context.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/people/naming-evidence.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/network-identity.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/people/person-units.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/phone-source.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/people/read-people.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/people/read-people.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/read-replies.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/read-replies.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/same-person.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/people/spoken-conversations.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/store-reply.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/people/voice-guesses.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 13
+    }
+  },
+  "apps/server/src/memory/people/voice-guesses.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/people/voice-naming.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 7
+    }
+  },
+  "apps/server/src/memory/people/voice-naming.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/people/who.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/people/who.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/reads/changes.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/reads/changes.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 11
+    }
+  },
+  "apps/server/src/memory/reads/instructions-view.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/past-events.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/reads/payments-read.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/payments.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/payments.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/person-now.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 19
+    }
+  },
+  "apps/server/src/memory/reads/person-now.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/reads/person-page-parts.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/reads/read-area-page.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/reads/read-day.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/read-person-page.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/read-person-page.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 2
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/reads/screen-blocks.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/reads/source-use.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/reads/source-use.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/refs/read-part.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/refs/read-part.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/refs/ref-kinds.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/refs/refs.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/refs/refs.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/runs/model-context.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/runs/run-log.test.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/runs/run-log.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/runs/run.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/runs/run.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/runs/spends.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/search/chat-hits.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/search/chat-search-index.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/search/index-dirty.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/search/index-rows.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/search/search.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/search/search.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/search/vectors.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/store/agent-tasks.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/store/memory-lock.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/store/projection.ts": {
+    "life/no-raw-pragma-user-version": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/time/zone-time.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/activity-days.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/activity-days.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/build-units.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 6
+    }
+  },
+  "apps/server/src/memory/units/call-line.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/changed-periods.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/units/episodes-reread.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/gather.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/gather.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/historical-zones.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/units/message-by-id.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/message-files.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 3
+    }
+  },
+  "apps/server/src/memory/units/passage-rebuild.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/passage-rebuild.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/passage-writer.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/units/passages.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/period-writer.ts": {
+    "typescript/no-unsafe-argument": {
+      "count": 1
+    },
+    "typescript/no-unsafe-return": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/quote-check.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 13
+    }
+  },
+  "apps/server/src/memory/units/sources.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/sources.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/turn-key.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/unit-day-reads.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 2
+    }
+  },
+  "apps/server/src/memory/units/unit-rules.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 4
+    }
+  },
+  "apps/server/src/memory/units/unit-rules.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  },
+  "apps/server/src/memory/units/unit-words.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/units/unit-writer.test.ts": {
+    "typescript/no-unsafe-assignment": {
+      "count": 1
+    },
+    "typescript/no-unsafe-type-assertion": {
+      "count": 5
+    }
+  },
+  "apps/server/src/memory/units/units.test.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 13
+    }
+  },
+  "apps/server/src/memory/units/voice-units.ts": {
+    "typescript/no-unsafe-type-assertion": {
+      "count": 1
+    }
+  }
+}

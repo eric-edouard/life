@@ -44,7 +44,7 @@ export async function runChecks(
   }));
   try {
     makeCopy(dir, c.to);
-    await unpackAt(dir, await nightlyAt(c.to));
+    await unpackAt(dir, nightlyAt(c.to));
     const child = startScriptProcess(
       [
         "bun",
@@ -82,29 +82,31 @@ export async function runChecks(
         openWithoutNextLook: z.number(),
       })
       .parse(readJson(out));
-    console.table(
-      Object.fromEntries(
+    process.stdout.write(
+      Bun.inspect.table(
         rows.flatMap((r) =>
           result.matters
             .filter((m) => r.ids.includes(m.id))
-            .map((m) => [
-              `${r.key} ${m.id.slice(-4)}`,
-              {
-                deferred: Boolean(m.deferredAt),
-                interrupts: m.interrupts,
-                nextLook: Boolean(m.nextLook),
-                state: m.state,
-                wait: waitLabelOf(m.wait),
-              },
-            ])
+            .map((m) => ({
+              deferred: Boolean(m.deferredAt),
+              interrupts: m.interrupts,
+              nextLook: Boolean(m.nextLook),
+              row: `${r.key} ${m.id.slice(-4)}`,
+              state: m.state,
+              wait: waitLabelOf(m.wait),
+            }))
         )
       )
     );
-    console.table({
-      open: result.open,
-      openWithoutNextLook: result.openWithoutNextLook,
-    });
-    console.log(out);
+    process.stdout.write(
+      Bun.inspect.table([
+        {
+          open: result.open,
+          openWithoutNextLook: result.openWithoutNextLook,
+        },
+      ])
+    );
+    process.stdout.write(`${out}\n`);
   } finally {
     if (!keep) {
       rmSync(dir, { force: true, recursive: true });

@@ -3,7 +3,7 @@ package com.ericedouard.life.thread
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingsView
-import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.AiOverview
 import com.ericedouard.life.settings.ai.AskLifeReadiness
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

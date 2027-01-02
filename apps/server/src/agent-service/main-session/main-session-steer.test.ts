@@ -57,7 +57,9 @@ test("an ask while one runs goes into its turn (steered, his words of it now the
   const second = askLife(
     t.agentService,
     { words: "Tuesday, not Monday" },
-    (l) => queued.push(l)
+    (l) => {
+      queued.push(l);
+    }
   );
   await flush();
   expect(queued).toEqual([
@@ -221,16 +223,16 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
   const refusal = Promise.withResolvers<void>();
   t.fake.duringSteer = (): Promise<void> => refusal.promise;
   const lines: MainSessionLine[] = [];
-  const first = askLife(t.agentService, { key: "k1", words: "One" }, (l) =>
-    lines.push(l)
-  );
+  const first = askLife(t.agentService, { key: "k1", words: "One" }, (l) => {
+    lines.push(l);
+  });
   await flush();
   const ref = t.fake.said[0]?.ref ?? "";
   t.fake.hear(ref, { kind: "words", text: "Yes." });
   const queued: MainSessionLine[] = [];
-  const second = askLife(t.agentService, { words: "Two" }, (l) =>
-    queued.push(l)
-  );
+  const second = askLife(t.agentService, { words: "Two" }, (l) => {
+    queued.push(l);
+  });
   await flush();
   expect(
     threadEntriesAskedIn(t.agentService.db, "", "9999")[1]?.replyEntry
@@ -243,9 +245,9 @@ test("an ask while one runs on a runtime that can't steer waits its turn with no
     { kind: "status", state: "queued" },
   ]);
   const replayed: MainSessionLine[] = [];
-  const retry = askLife(t.agentService, { key: "k1", words: "One" }, (l) =>
-    replayed.push(l)
-  );
+  const retry = askLife(t.agentService, { key: "k1", words: "One" }, (l) => {
+    replayed.push(l);
+  });
   t.fake.hear(ref, { kind: "words", text: " Done." });
   t.fake.exit(ref);
   expect(await first).toEqual(reply("Yes. Done."));

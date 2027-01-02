@@ -235,6 +235,8 @@ public protocol LifeAPI: Sendable {
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// Turn "Sign in without asking" on or off (`POST /vault/1password/auto-sign-in`).
+    func setOnePasswordAutoSignIn(_ change: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status
     /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
     func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession]
     /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).

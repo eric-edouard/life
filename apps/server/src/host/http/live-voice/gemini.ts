@@ -4,6 +4,7 @@
 // in Settings.
 import { LIVE_VOICE_MODELS } from "../../../core/live-voice-providers";
 import type { LiveVoiceChoices } from "../../../core/live-voice-providers";
+import { log } from "../../../core/log";
 import type { LiveVoiceSessionParams } from "./contract";
 import { languageOfVoice, voiceNameForGemini } from "./gemini-voices";
 import {
@@ -251,6 +252,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
       await this.connect();
       this.interrupted = false;
     } catch {
+      if (!this.closed) log("live-voice.provider-lost", { how: "not-renewed" });
       this.finish("provider", "Voice connection ended.");
     } finally {
       this.isRenewing = false;

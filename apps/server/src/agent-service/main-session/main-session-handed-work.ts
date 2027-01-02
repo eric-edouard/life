@@ -213,9 +213,15 @@ export async function forwardOwnerAskToAgent(
   kind: HandedKind = "other",
   reportsTo?: string,
   matter?: string,
-  context?: string
+  context?: string,
+  interrupt?: boolean
 ) {
   const { db } = agentService;
+  if (interrupt === true && (to === undefined || to === "")) {
+    return {
+      error: "Not done: `interrupt` requires `to` naming an open assignment.",
+    };
+  }
   const initialRefusal = notActiveOf(agentService, agent);
   if (initialRefusal) {
     return initialRefusal;
@@ -291,7 +297,7 @@ export async function forwardOwnerAskToAgent(
       error: `Not done: ${reportsTo} is not another open assignment that can take the result.`,
     };
   }
-  const told = await handOn(agentService, destination, said, kind, {
+  const told = handOn(agentService, destination, said, kind, {
     context,
     entry:
       entryOfTurn(agentService, turn) === undefined
@@ -301,6 +307,18 @@ export async function forwardOwnerAskToAgent(
     ref,
     reportsTo,
   });
+  let interrupted = false;
+  if (interrupt === true) {
+    const running = openTurn(db, agent);
+    if (running?.assignment_id === destination) {
+      interrupted = await stopAndSettleOpenTurn(
+        agentService,
+        agent,
+        "cut",
+        running
+      );
+    }
+  }
   eyesOn(agentService, turn);
   const kept = readLedgerAskById(told)?.after.context;
   return {
@@ -312,6 +330,7 @@ export async function forwardOwnerAskToAgent(
         context:
           "not added: these words were already handed here with an earlier note",
       }),
+    ...(interrupted ? { interrupted: true } : {}),
     kind,
     next: nextOfHanded(db, agent, destination),
     ...(kind === "redraft"

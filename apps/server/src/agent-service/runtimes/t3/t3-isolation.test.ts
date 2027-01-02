@@ -44,7 +44,7 @@ afterAll(() => rmSync(dir, { force: true, recursive: true }), 60_000);
 function freePort() {
   const s = Bun.serve({ fetch: () => new Response(), port: 0 });
   const port = s.port ?? 0;
-  s.stop(true);
+  void s.stop(true);
   return port;
 }
 
@@ -302,7 +302,7 @@ for (const provider of ["codex", "claude"] as const) {
         ).toBe(true);
       } finally {
         await server?.stop();
-        models.server.stop(true);
+        await models.server.stop(true);
       }
       for (const [k, others] of [
         ["A", ["B", "C", "D"]],

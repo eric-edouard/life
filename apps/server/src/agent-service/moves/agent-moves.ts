@@ -98,15 +98,18 @@ function refusalOf(
   const busy = unfinishedMoves(db).some(
     (x) =>
       !isWaitingSwitch(db, x, from.id) &&
-      ((m.assignment_id && x.assignment_id === m.assignment_id) ||
+      ((m.assignment_id !== null &&
+        m.assignment_id !== "" &&
+        x.assignment_id === m.assignment_id) ||
         [x.agent_id, x.to_agent].some(
-          (id) => id && (id === from.id || id === m.to_agent)
+          (id) =>
+            id !== null && id !== "" && (id === from.id || id === m.to_agent)
         ))
   );
   if (busy) {
     return MOVE_REASONS.underWay;
   }
-  return m.to_agent
+  return m.to_agent !== null && m.to_agent !== ""
     ? toAgentRefusalOf(agentOf(db, m.to_agent), from)
     : toRuntimeRefusalOf(agentService, m, from, facts);
 }
@@ -136,16 +139,18 @@ function toRuntimeRefusalOf(
   if (runtime === from.runtime) {
     return MOVE_REASONS.already(runtime);
   }
-  if (facts.blocked) {
+  if (typeof facts.blocked === "string" && facts.blocked !== "") {
     return MOVE_REASONS.blocked(runtime);
   }
-  if (!m.assignment_id && from.status !== "active") {
+  if ((m.assignment_id ?? "") === "" && from.status !== "active") {
     return from.status === "stopped"
       ? MOVE_REASONS.stopped
       : MOVE_REASONS.agentEnded(shortNameOf(from));
   }
   // A matter move to a runtime makes an agent; a switch takes no place.
-  return m.assignment_id && isFull(agentService.db) ? MOVE_REASONS.full : null;
+  return (m.assignment_id ?? "") !== "" && isFull(agentService.db)
+    ? MOVE_REASONS.full
+    : null;
 }
 
 /** What his `hand_over` moves: a matter's assignment (`steps` with a `runtime` or an `agent`), none for a switch (`agent` with a `runtime`), or why not. */
@@ -155,16 +160,18 @@ function movedAssignmentOf(
   facts: ReassignmentOrRuntimeSwitchFacts
 ): { error: string } | { assignment: AssignmentRow | null } {
   const isMatter = Boolean(c.steps) && Boolean(c.runtime) !== Boolean(c.agent);
-  const isSwitch = !c.steps && Boolean(c.agent && c.runtime);
+  const isSwitch =
+    !c.steps && (c.agent ?? "") !== "" && (c.runtime ?? "") !== "";
   if (!(isMatter || isSwitch)) {
     return { error: MOVE_REASONS.shape };
   }
   if (!c.steps) {
     return { assignment: null };
   }
-  const assignment = facts.matter
-    ? openAssignmentOfMatter(db, facts.matter)
-    : null;
+  const assignment =
+    typeof facts.matter === "string" && facts.matter !== ""
+      ? openAssignmentOfMatter(db, facts.matter)
+      : null;
   return assignment ? { assignment } : { error: MOVE_REASONS.noHolder };
 }
 
@@ -191,7 +198,10 @@ export function recordReassignmentOrRuntimeSwitch(
   }
   const m = {
     assignment_id: s?.id ?? null,
-    to_agent: s && c.agent ? c.agent : null,
+    to_agent:
+      s !== null && typeof c.agent === "string" && c.agent !== ""
+        ? c.agent
+        : null,
     to_runtime: c.runtime ?? null,
   };
   recordMove(db, {
@@ -203,7 +213,7 @@ export function recordReassignmentOrRuntimeSwitch(
     toRuntime: m.to_runtime,
   });
   const refused = refusalOf(agentService, m, from, facts);
-  if (refused) {
+  if (typeof refused === "string" && refused !== "") {
     return { error: refused };
   }
   for (const x of unfinishedMoves(db)) {
@@ -231,13 +241,20 @@ function commitMatterMove(
   name: string
 ) {
   const { db } = agentService;
-  if (m.to_agent && agentOf(db, m.to_agent)?.status !== "active") {
+  if (
+    m.to_agent !== null &&
+    m.to_agent !== "" &&
+    agentOf(db, m.to_agent)?.status !== "active"
+  ) {
     return fail(db, m, "target_ended");
   }
-  if (!m.to_agent && isFull(db)) {
+  if ((m.to_agent ?? "") === "" && isFull(db)) {
     return fail(db, m, "agent_service_full");
   }
-  if (!m.to_agent && runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
+  if (
+    (m.to_agent ?? "") === "" &&
+    (runtimeBlocksOf(db)[m.to_runtime ?? ""] ?? "") !== ""
+  ) {
     return fail(db, m, "target_blocked");
   }
   db.transaction(() => {
@@ -264,7 +281,7 @@ function commitSwitch(
 ) {
   const { db } = agentService;
   const toRuntime = m.to_runtime ?? a.runtime;
-  if (runtimeBlocksOf(db)[m.to_runtime ?? ""]) {
+  if ((runtimeBlocksOf(db)[m.to_runtime ?? ""] ?? "") !== "") {
     fail(db, m, "target_blocked");
     return false;
   }
@@ -286,7 +303,7 @@ function commitSwitch(
 /** The matter's name, for its new agent: its `matter_id`'s, else that id. */
 async function readMatterName(db: AgentService["db"], assignment: string) {
   const matterId = assignmentOf(db, assignment)?.matter_id ?? undefined;
-  if (!matterId) {
+  if (matterId === undefined || matterId === "") {
     return "moved matter";
   }
   const book = (await readMatterBook(await readPeople(), dayNow())).filter(
@@ -304,7 +321,11 @@ async function readMatterName(db: AgentService["db"], assignment: string) {
  */
 async function advanceCommit(agentService: AgentService, m: MoveRow) {
   const { db } = agentService;
-  if (m.assignment_id && assignmentOf(db, m.assignment_id)?.closed_at) {
+  if (
+    m.assignment_id !== null &&
+    m.assignment_id !== "" &&
+    (assignmentOf(db, m.assignment_id)?.closed_at ?? "") !== ""
+  ) {
     return fail(db, m, "matter_closed");
   }
   const a = agentOf(db, m.agent_id);
@@ -313,7 +334,8 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
   }
   const t = openTurn(db, a.id);
   const isRunning =
-    t && (!m.assignment_id || t.assignment_id === m.assignment_id);
+    t !== null &&
+    ((m.assignment_id ?? "") === "" || t.assignment_id === m.assignment_id);
   const isLate = clock().getTime() - Date.parse(m.asked_at) > RUNNING_WITHIN;
   if (isRunning && a.status === "active" && !isLate) {
     return;
@@ -321,10 +343,10 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
   await fenceOpenTurn(
     agentService,
     a.id,
-    (id) => !m.assignment_id || id === m.assignment_id,
+    (id) => (m.assignment_id ?? "") === "" || id === m.assignment_id,
     "the move went on without it"
   );
-  if (m.assignment_id) {
+  if (m.assignment_id !== null && m.assignment_id !== "") {
     return commitMatterMove(
       agentService,
       m,
@@ -336,7 +358,8 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
   if (await isSessionDone(agentService, a)) {
     const toRuntime = m.to_runtime ?? a.runtime;
     const prior =
-      requestedWorkSince() !== undefined || runtimeBlocksOf(db)[toRuntime]
+      requestedWorkSince() !== undefined ||
+      (runtimeBlocksOf(db)[toRuntime] ?? "") !== ""
         ? null
         : parkedSessionOf(db, a.id, toRuntime);
     const reusable =
@@ -346,7 +369,11 @@ async function advanceCommit(agentService: AgentService, m: MoveRow) {
         .catch(() => null)) === "idle"
         ? prior
         : null;
-    if (commitSwitch(agentService, m, a, reusable) && a.session) {
+    if (
+      commitSwitch(agentService, m, a, reusable) &&
+      a.session !== null &&
+      a.session !== ""
+    ) {
       // Stop the old runtime's session at commit so nothing stays open on it.
       await runtimeFor(agentService, a.runtime)
         ?.stop(a.session)
@@ -370,10 +397,14 @@ function rollback(
 ) {
   const { db } = agentService;
   db.transaction(() => {
-    if (m.assignment_id) {
+    if (m.assignment_id !== null && m.assignment_id !== "") {
       moveAssignment(db, m.assignment_id, m.agent_id);
       markAssignmentDueNow(db, m.assignment_id, "his move did not go");
-      if (m.to_runtime && m.to_agent) {
+      if (
+        (m.to_runtime ?? "") !== "" &&
+        m.to_agent !== null &&
+        m.to_agent !== ""
+      ) {
         endWhenIdle(db, m.to_agent, "ended", "its move did not start");
       }
     } else {
@@ -444,7 +475,7 @@ async function advanceStarting(agentService: AgentService, m: MoveRow) {
   const { db } = agentService;
   const holder = m.to_agent ?? m.agent_id;
   const latest = moveLatestTurnOf(db, m);
-  const switched = m.assignment_id ? null : agentOf(db, holder);
+  const switched = (m.assignment_id ?? "") !== "" ? null : agentOf(db, holder);
   // A turn a restart cut says nothing of the move: its wake is owed again.
   const hasFailed = Boolean(latest?.ended_at) && latest?.outcome !== "cut";
   if (
@@ -470,11 +501,11 @@ async function advanceStarting(agentService: AgentService, m: MoveRow) {
   await fenceOpenTurn(
     agentService,
     holder,
-    (id) => !m.assignment_id || id === m.assignment_id,
+    (id) => (m.assignment_id ?? "") === "" || id === m.assignment_id,
     "its move rolled back"
   );
   // A switch's new session is stopped (again each tick) until seen stopped: only then does the old one take its agent tool server back.
-  if (switched?.session) {
+  if (typeof switched?.session === "string" && switched.session !== "") {
     await runtimeFor(agentService, switched.runtime)
       ?.stop(switched.session)
       .catch((e: unknown) =>
@@ -521,7 +552,7 @@ export async function advanceReassignmentsAndRuntimeSwitches(
   agentService: AgentService
 ) {
   for (const m of unfinishedMoves(agentService.db)) {
-    await (m.moved_at
+    await ((m.moved_at ?? "") !== ""
       ? advanceStarting(agentService, m)
       : advanceCommit(agentService, m));
   }

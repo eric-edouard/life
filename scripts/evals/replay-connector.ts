@@ -15,7 +15,7 @@ export const replayTokens =
   (token: string) => {
     const agent = Object.entries(tokens).find(([t]) => same(token, t))?.[1];
     return Promise.resolve(
-      agent
+      agent !== undefined && agent !== ""
         ? { clientId: "replay", extra: { agent }, scopes: [SCOPE] }
         : { refusal: "invalid" as const, why: "not this run's token" }
     );
@@ -38,5 +38,5 @@ if (import.meta.main) {
     maxRequestBodySize: 1_000_000,
     port: 0,
   });
-  console.log(server.port);
+  process.stdout.write(`${server.port}\n`);
 }

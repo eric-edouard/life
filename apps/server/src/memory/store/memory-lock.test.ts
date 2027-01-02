@@ -134,8 +134,9 @@ test("a night reads as processing from its start, through its unlocked sweep and
 
 test("lockedWhenFree waits for the night, then for the watcher, and lets both go when its run fails", async () => {
   const order: string[] = [];
+  const nightGate = Promise.withResolvers<void>();
   const night = nightLocked(async () => {
-    await Bun.sleep(40);
+    await nightGate.promise;
     order.push("night");
   });
   const waiting = lockedWhenFree(async () => {
@@ -145,9 +146,14 @@ test("lockedWhenFree waits for the night, then for the watcher, and lets both go
     expect(await nightLocked(() => Promise.resolve("ran"))).toBeNull();
     throw new Error("stopped");
   }, 5);
+  nightGate.resolve();
   await night;
   const watcher = takeOwned(LOCK, "watcher");
-  await Bun.sleep(30);
+  expect(watcher).not.toBeNull();
+  for (let i = 0; i < 400 && held(`${LOCK}.night.lock`) === null; i += 1) {
+    await Bun.sleep(5);
+  }
+  expect(held(`${LOCK}.night.lock`)).not.toBeNull();
   expect(order).toEqual(["night"]);
   releasePath(LOCK, watcher ?? undefined);
   await expect(waiting).rejects.toThrow("stopped");

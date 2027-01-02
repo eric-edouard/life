@@ -47,9 +47,9 @@ async function lifeRun(args: string[], timeout: number, env = {}) {
     stderr: "pipe",
     stdout: "pipe",
   });
-  let timedOut = false;
+  const runState = { timedOut: false };
   const timer = setTimeout(() => {
-    timedOut = true;
+    runState.timedOut = true;
     killTree(child.pid);
   }, timeout);
   const errors = new Response(child.stderr).text();
@@ -60,7 +60,7 @@ async function lifeRun(args: string[], timeout: number, env = {}) {
       const parts = rest.split(/\r?\n/);
       rest = parts.pop() ?? "";
       for (const line of parts) {
-        console.log(`[${seconds(realTime() - began)}] ${line}`);
+        process.stdout.write(`[${seconds(realTime() - began)}] ${line}\n`);
       }
     }
   })();
@@ -69,7 +69,7 @@ async function lifeRun(args: string[], timeout: number, env = {}) {
   await lines;
   if (code !== 0) {
     throw new Error(
-      `life ${args[0]} ${timedOut ? "timed out" : `exited ${code}`}: ${await errors}`
+      `life ${args[0]} ${runState.timedOut ? "timed out" : `exited ${code}`}: ${await errors}`
     );
   }
   return realTime() - began;
@@ -130,8 +130,11 @@ const post = (path: string, body: Bun.BunFile, headers = {}) =>
   });
 const mb = (bytes: number) => `${Math.round(bytes / 1024 ** 2)} MB`;
 const summarize = (text: string) => {
-  console.log(text);
-  if (process.env.GITHUB_STEP_SUMMARY) {
+  process.stdout.write(`${text}\n`);
+  if (
+    process.env.GITHUB_STEP_SUMMARY !== undefined &&
+    process.env.GITHUB_STEP_SUMMARY !== ""
+  ) {
     appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
   }
 };
@@ -314,7 +317,10 @@ if (
   throw new Error("The offline two-speaker test failed or timed out.");
 }
 // The workflow caches the model only once it passed this check.
-if (process.env.GITHUB_OUTPUT) {
+if (
+  process.env.GITHUB_OUTPUT !== undefined &&
+  process.env.GITHUB_OUTPUT !== ""
+) {
   appendFileSync(process.env.GITHUB_OUTPUT, "checked=true\n");
 }
 

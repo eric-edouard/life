@@ -215,6 +215,14 @@ extension MCPClient {
         return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
     }
 
+    /// "Sign in without asking" (`POST /vault/1password/auto-sign-in`).
+    func setOnePasswordAutoSignIn(_ body: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status {
+        let data = try await files(
+            method: "POST", path: "vault/1password/auto-sign-in", body: try JSONEncoder().encode(body),
+            type: "application/json", timeout: 15)
+        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
+    }
+
     /// Disconnects 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         let data = try await files(

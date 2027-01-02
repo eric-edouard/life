@@ -78,6 +78,7 @@ import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.signin.offerOn
 import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.thread.AnswerFields
 import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
@@ -166,13 +167,14 @@ class App(application: Application) : AndroidViewModel(application) {
         },
         pairing = { store.pairing.load()?.pairingId },
     )
-    private val answerFields = mutableMapOf<String, TextFieldState>()
+    private val answerFields = AnswerFields()
 
     /** Shared hand-edit draft store across cards, matters, and chats (Order T5: A161, A162). */
     val draftEdits = DraftEditStore(
         lease = matterHoldLease,
         pairing = { store.pairing.load()?.pairingId },
-        onDropAnswerTargets = { predicate -> answerFields.keys.removeAll(predicate) },
+        onDropAnswerTargets = answerFields::drop,
+        onMoveAnswerTargets = answerFields::move,
     ).resetWith { startOver() }
     val hidden: HiddenRevealController = HiddenRevealController(onPurge = ::purgeHiddenCaches).resetWith { resetForBackground() }
     internal val hiddenPageViews = mutableMapOf<String, String>().resetWith { clear() }
@@ -295,7 +297,7 @@ class App(application: Application) : AndroidViewModel(application) {
     fun draft(subject: String): TextFieldState = fields.of(subject)
 
     /** Text field state for an open card-answer target, kept in the UI layer so `answers/` stays free of Compose UI. */
-    fun answerField(target: String): TextFieldState = answerFields.getOrPut(target) { TextFieldState(draftEdits.answerWords(target)) }
+    fun answerField(target: String): TextFieldState = answerFields.of(target, draftEdits)
 
     /** The photos and files in those fields. */
     val tray = FileTray(store.files, store::api, viewModelScope).resetWith { open() }

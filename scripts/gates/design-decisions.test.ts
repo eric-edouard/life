@@ -84,7 +84,7 @@ const barGlassProblemsOf = (
       typeof code === "string" ? text.includes(code) : code.test(text);
     return [
       ...(hasCode ? [] : [`${path} lacks ${code}`]),
-      ...(gone?.test(text) ? [`${path} still has ${gone}`] : []),
+      ...(gone?.test(text) === true ? [`${path} still has ${gone}`] : []),
     ];
   });
 
@@ -563,6 +563,13 @@ const checks: Record<string, () => void> = {
     for (const sheet of ["ChatInfoSheet", "ForwardSheet", "MessageVersions"]) {
       expect(app(`Messaging/${sheet}`)).toContain("MessagingOutOfReach()");
     }
+    // A linked Settings is a sheet on iPhone and a page on the Mac: only the page can use the toast.
+    const linked = app("Settings/SettingsScreen");
+    expect(linked).toContain("if isNowhere { SettingIsNowhereNote()");
+    expect(linked).not.toContain("toasts.saySettingIsNowhere()");
+    expect(app("Settings/Mac/MacSettingsShell")).toContain(
+      "toasts.saySettingIsNowhere()"
+    );
   },
   "decision-follow-up": () => {
     const html = library.ItemRow({
@@ -870,16 +877,19 @@ test("checked picks have distinct IDs, a scene, and a current acceptance check o
   expect(read("scripts/gates/design-brief.test.ts")).toContain(
     'test("semantic-answers"'
   );
+  const missingSupersededTargets: string[] = [];
   for (const row of rows) {
     const status = row[2];
     const scene = row[3];
     expect(scene).toMatch(SCENE_LINK);
-    if (status === "approved, pending") {
-      expect(scene).toMatch(SCENE_LINK);
-    } else if (status !== "approved") {
-      expect(approved).toContain(SUPERSEDED.exec(status ?? "")?.[1] ?? "");
+    if (status !== "approved, pending" && status !== "approved") {
+      const target = SUPERSEDED.exec(status ?? "")?.[1] ?? "";
+      if (!approved.includes(target)) {
+        missingSupersededTargets.push(`${row[1] ?? ""}: ${target}`);
+      }
     }
   }
+  expect(missingSupersededTargets).toEqual([]);
 });
 const unfinished = rows
   .filter((row) => row[2] === "approved, pending")
@@ -888,7 +898,9 @@ test("every pending pick has an acceptance check that still fails", () => {
   expect(unfinished.toSorted()).toEqual(Object.keys(pending).sort());
 });
 for (const [id, check] of Object.entries(pending)) {
-  test.failing(id, check);
+  test.failing(id, async () => {
+    await expect(Promise.resolve().then(check)).resolves.toBeUndefined();
+  });
 }
 const LIST_ENTRY = /^[-*] /m;
 const DATE_SECTION = /^### (.+)$/gm;
@@ -933,7 +945,9 @@ test("every dated entry since 30 November registers its picks or explains what i
   ).toEqual([]);
 });
 for (const [id, check] of Object.entries(checks)) {
-  test(id, check);
+  test(id, async () => {
+    await expect(Promise.resolve().then(check)).resolves.toBeUndefined();
+  });
 }
 
 describe("dictation", () => {

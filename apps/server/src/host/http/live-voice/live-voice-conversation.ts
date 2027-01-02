@@ -162,6 +162,8 @@ type EndCause =
   | "never-ready"
   | "unpaired"
   | "expired"
+  | "no-connection"
+  | "silence"
   | "voice-restarts";
 type VoiceSetup =
   | Extract<ReturnType<typeof readLiveVoiceState>, { setup: string }>
@@ -182,7 +184,10 @@ interface ActiveSession {
     cause?: EndCause
   ) => void;
   id: string;
-  takeInput: (req: LiveVoiceInputRequest) => "taken" | "repeated" | "ended";
+  takeInput: (
+    req: LiveVoiceInputRequest,
+    expiresAt?: number
+  ) => "taken" | "repeated" | "ended";
   takeScreen: (screen: MainSessionScreen) => void;
 }
 
@@ -190,7 +195,7 @@ export interface LiveVoiceManager {
   end: (clientId: string, conversation: string) => void;
   info: () => LiveVoiceInfo | null;
   input: (
-    clientId: string,
+    auth: LiveVoiceAuth,
     req: LiveVoiceInputRequest
   ) => "taken" | "repeated" | "ended";
   /** `resume`: the conversation this client had. Still held, it goes on; none open, a new one starts; another client's is never taken. */
@@ -423,9 +428,26 @@ export function createLiveVoiceManager(
       );
     };
 
+    /** Ends with no `ended`, which its phone takes for a lost connection: it comes back and gets a new voice. */
+    const finishForReturn = (
+      reason: LiveVoiceEndReason,
+      message: string | undefined,
+      cause: EndCause
+    ): void => {
+      const lost = controller;
+      controller = undefined;
+      finish(reason, message, cause);
+      lastEnds.delete(auth.clientId);
+      lostActivityAt.set(auth.clientId, lastActivityAt);
+      try {
+        lost?.close();
+      } catch {
+        // Already closed.
+      }
+    };
+
     /**
-     * The voice stopped by itself: its provider's connection, its hour's limit, a crash. Its stream closes with no
-     * `ended`, which a phone takes for a lost connection: it comes back and gets a new voice.
+     * The voice stopped by itself: its provider's connection, its hour's limit, a crash.
      */
     const voiceLost = (reason: LiveVoiceEndReason, message?: string): void => {
       // A real end closes the voice too: its record stays, or its phone coming back would start another.
@@ -438,16 +460,7 @@ export function createLiveVoiceManager(
         finish(reason, message);
         return;
       }
-      const lost = controller;
-      controller = undefined;
-      finish(reason, message, "voice-restarts");
-      lastEnds.delete(auth.clientId);
-      lostActivityAt.set(auth.clientId, lastActivityAt);
-      try {
-        lost?.close();
-      } catch {
-        // Already closed.
-      }
+      finishForReturn(reason, message, "voice-restarts");
     };
 
     // Replace any existing conversation immediately so only one runs at a time.
@@ -507,8 +520,15 @@ export function createLiveVoiceManager(
       clientId: auth.clientId,
       close: finish,
       id,
-      takeInput: (req) => {
+      takeInput: (req, expiresAt) => {
         if (isEnded) return "ended";
+        // A device renews its sign-in while it talks: the conversation lasts as long as the newest one.
+        if (
+          admittedUntil !== undefined &&
+          expiresAt !== undefined &&
+          expiresAt > admittedUntil
+        )
+          admittedUntil = expiresAt;
         lastInputAt = clock().getTime();
         if (req.n <= lastN) {
           return "repeated";
@@ -561,7 +581,8 @@ export function createLiveVoiceManager(
           admittedUntil !== undefined &&
           clock().getTime() >= admittedUntil * 1000
         ) {
-          finish("owner", undefined, "expired");
+          // Its sign-in ran out while it was out of reach: coming back takes a fresh one.
+          finishForReturn("owner", undefined, "expired");
           return true;
         }
         if (!isPaired(auth.clientId)) {
@@ -755,6 +776,9 @@ export function createLiveVoiceManager(
         lastInputAt = clock().getTime();
         lastActivityAt = carriedActivityAt ?? clock().getTime();
         readyAt = clock().getTime();
+        // His device came back by itself: its voice was lost, or Life restarted.
+        if (resume !== undefined)
+          log("live-voice.resumed", { conversation: id, from: resume });
         emit({ conversation: id, kind: "ready", speed });
         for (const report of beforeReady.splice(0)) take(report);
         // A buffered line may have ended it: `isEnded` changes inside the calls above.
@@ -765,15 +789,12 @@ export function createLiveVoiceManager(
           const nowMs = clock().getTime();
           if (finishIfRevoked()) return;
           if (nowMs - lastInputAt >= noInputMs) {
-            finish("quiet");
-            // Only the connection ended this one: its phone coming back starts a new one.
-            lastEnds.delete(auth.clientId);
-            lostActivityAt.set(auth.clientId, lastActivityAt);
+            finishForReturn("quiet", undefined, "no-connection");
             return;
           }
           if (nowMs - lastInputAt >= detachMs) detach();
           if (inFlightAsks === 0 && nowMs - lastActivityAt >= idleWordMs) {
-            finish("quiet");
+            finish("quiet", undefined, "silence");
           }
         }, checkMs);
         checkTimer.unref();
@@ -813,7 +834,7 @@ export function createLiveVoiceManager(
   }
 
   function input(
-    clientId: string,
+    { clientId, expiresAt }: LiveVoiceAuth,
     req: LiveVoiceInputRequest
   ): "taken" | "repeated" | "ended" {
     if (
@@ -823,7 +844,7 @@ export function createLiveVoiceManager(
     ) {
       return "ended";
     }
-    return active.takeInput(req);
+    return active.takeInput(req, expiresAt);
   }
 
   function screen(clientId: string, req: LiveVoiceScreenRequest): boolean {

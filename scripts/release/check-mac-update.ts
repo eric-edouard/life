@@ -58,7 +58,7 @@ export function edSignatureOf(appcast: string, zipName: string) {
     .split("<enclosure")
     .find((part) => part.includes(`/${zipName}"`));
   const signature = item?.match(ED_SIGNATURE)?.[1];
-  if (!signature) {
+  if (signature === undefined || signature === "") {
     throw new Error(`appcast.xml lists no signed ${zipName}`);
   }
   return signature;
@@ -80,8 +80,8 @@ export async function checkUpdate(
 
   await checkInstalls(next, run);
   await checkAppWindow(next, { commit, run });
-  console.log(
-    `install: ${nextVersion} passes Gatekeeper, stapled, with its window`
+  process.stdout.write(
+    `install: ${nextVersion} passes Gatekeeper, stapled, with its window\n`
   );
 
   if (!isNewerVersion(nextVersion, previousVersion)) {
@@ -104,12 +104,12 @@ export async function checkUpdate(
     .split("\n")
     .find((line) => line.startsWith("designated => "))
     ?.slice("designated => ".length);
-  if (!requirement) {
+  if (requirement === undefined || requirement === "") {
     throw new Error(`${previousVersion} names no designated requirement`);
   }
   await run(["codesign", "--verify", `-R=${requirement}`, next]);
-  console.log(
-    `update: ${previousVersion} accepts ${nextVersion} (EdDSA, same signer, newer)`
+  process.stdout.write(
+    `update: ${previousVersion} accepts ${nextVersion} (EdDSA, same signer, newer)\n`
   );
 }
 
@@ -120,8 +120,8 @@ async function check(newZip: string, appcastFile: string, oldZip: string) {
     const commit = await runReal(["git", "rev-parse", "HEAD"]);
     await checkUpdate(next, newZip, appcastFile, previous, commit.trim());
     await checkInstalls(previous);
-    console.log(
-      "rollback: the previous release still installs and passes Gatekeeper"
+    process.stdout.write(
+      "rollback: the previous release still installs and passes Gatekeeper\n"
     );
   });
 }
@@ -133,7 +133,17 @@ if (import.meta.main) {
       "Usage: bun scripts/release/check-mac-update.ts <new zip> <appcast.xml> <previous zip>",
   });
   const [newZip, appcast, oldZip] = positionals;
-  if (!(positionals.length === 3 && newZip && appcast && oldZip)) {
+  if (
+    !(
+      positionals.length === 3 &&
+      newZip !== undefined &&
+      newZip !== "" &&
+      appcast !== undefined &&
+      appcast !== "" &&
+      oldZip !== undefined &&
+      oldZip !== ""
+    )
+  ) {
     throw new Error("three files: the new zip, its appcast, the previous zip");
   }
   await check(newZip, appcast, oldZip);

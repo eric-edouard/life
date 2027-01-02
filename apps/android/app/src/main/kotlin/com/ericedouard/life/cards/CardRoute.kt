@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.draftLandingPageOrNull
+import com.ericedouard.life.fixLeavesCard
 import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.rememberCardChatBridge
 import com.ericedouard.life.answers.ActionState
@@ -125,6 +126,13 @@ class CardPage(
             }
             if (!allowDirectComputerLaunch || checkedDirectLaunch || ask == null) return@LaunchedEffect
             checkedDirectLaunch = true
+            // Its notification, tapped before the thread was read, opens the fix as `App.openRef` does.
+            val broken = ask.card?.takeIf(::fixLeavesCard)
+            if (broken != null && app.pages.top.page === this@CardPage) {
+                app.pages.back()
+                app.openFix(broken)
+                return@LaunchedEffect
+            }
             val state = states[ask.ref]
             val isAnswered = state?.isRunning == true || state is ActionState.Succeeded ||
                 app.store.answers.queued.value.any { it.request.ref == ask.ref }
@@ -339,7 +347,7 @@ class CardPage(
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                             onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
-                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
                             onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
@@ -446,7 +454,8 @@ fun CardRow(
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
     val plugin = ask.pluginCard
-    val title = plugin?.name ?: ask.title ?: ask.question ?: ask.ref
+    val signedIn = ask.autoSignInLine
+    val title = plugin?.name ?: signedIn ?: ask.title ?: ask.question ?: ask.ref
     val isQueued = queued.any { it.request.ref == ask.ref }
     val isSettled = !isQueued && !isDiscarded && ask.state == RequestThreadItem.State.SETTLED
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
@@ -507,7 +516,8 @@ fun CardRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), isQueued, unsure, hisClock(), isDiscarded)?.let {
+                // Life's own sign-in says it all in its title.
+                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), isQueued, unsure, hisClock(), isDiscarded)?.takeIf { it.words != signedIn }?.let {
                     BasicText(
                         it.words,
                         style = small(if (it.isProblem) brand.flag else brand.muted),

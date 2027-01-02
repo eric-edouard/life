@@ -579,7 +579,9 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
     expect(receipt).toContain(`to ${alderAsg}`);
     expect(receipt).toContain("in the conversation");
     expect(repliesOf(t)).toEqual(["Birch: 90, and it ships on Sundays."]);
-    const question = stored(t).find((e) => e.words?.includes("Sundays"));
+    const question = stored(t).find(
+      (e) => e.words?.includes("Sundays") === true
+    );
     expect(stored(t).find((e) => e.follows !== null)?.follows).toBe(
       question?.id ?? 0
     );

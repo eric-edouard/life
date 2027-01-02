@@ -20,15 +20,19 @@ const moveLineOf = (
   link?: string | null,
   linkPart = "lastSession"
 ) =>
-  briefText("move-lines.v1", link ? [part, linkPart] : [part], {
-    ...fills,
-    ...(link ? { link } : {}),
-  });
+  briefText(
+    "move-lines.v1",
+    typeof link === "string" && link !== "" ? [part, linkPart] : [part],
+    {
+      ...fills,
+      ...(typeof link === "string" && link !== "" ? { link } : {}),
+    }
+  );
 
 /** What a move's new holder's turn is told: move `ask`'s handover while its first turn hasn't begun; nothing on any other turn. */
 export function movedLinesOf(agentService: AgentService, ask: string | null) {
   const { db } = agentService;
-  if (!ask) {
+  if (typeof ask !== "string" || ask === "") {
     return [];
   }
   const m = unfinishedMoves(db).find((x) => x.ask === ask);
@@ -36,21 +40,22 @@ export function movedLinesOf(agentService: AgentService, ask: string | null) {
   if (!(m && from)) {
     return [];
   }
-  const line = m.assignment_id
-    ? moveLineOf(
-        "moved",
-        { from: shortNameOf(from), runtime: runtimeWordOf(from.runtime) },
-        from.link,
-        "movedLink"
-      )
-    : moveLineOf(
-        "runtimeSwitched",
-        {
-          from: runtimeWordOf(m.from_runtime ?? ""),
-          runtime: runtimeWordOf(m.to_runtime ?? ""),
-        },
-        m.from_link
-      );
+  const line =
+    (m.assignment_id ?? "") !== ""
+      ? moveLineOf(
+          "moved",
+          { from: shortNameOf(from), runtime: runtimeWordOf(from.runtime) },
+          from.link,
+          "movedLink"
+        )
+      : moveLineOf(
+          "runtimeSwitched",
+          {
+            from: runtimeWordOf(m.from_runtime ?? ""),
+            runtime: runtimeWordOf(m.to_runtime ?? ""),
+          },
+          m.from_link
+        );
   return [line, moveLineOf("workspaceFirst", {})];
 }
 
