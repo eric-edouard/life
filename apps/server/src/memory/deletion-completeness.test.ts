@@ -229,6 +229,30 @@ test("P0-1: shownVoiceHitsOf drops hits covered by deleted voice day-units, chap
     refs: new Set([deletedDayUnit, chUnit.id, voiceEp.id]),
   };
   expect(shownVoiceHitsOf(hits, d).map((h) => h.text)).toEqual(["kept-hit"]);
+
+  // Multi-turn passage starting before a deleted episode on the same conversation fails closed
+  // (turns > firstTurn lack timestamps), while a single-turn hit strictly outside the episode survives.
+  const straddleHits = [
+    {
+      capturedFrom: "2026-10-14T10:10:00.000Z",
+      conversationId: "conv-ep",
+      firstTurn: 0,
+      jobId: "job-ep-straddle",
+      lastTurn: 2,
+      text: "straddles-into-deleted-ep",
+    },
+    {
+      capturedFrom: "2026-10-14T10:10:00.000Z",
+      conversationId: "conv-ep",
+      firstTurn: 0,
+      jobId: "job-ep-straddle",
+      lastTurn: 0,
+      text: "single-turn-before-ep",
+    },
+  ];
+  expect(shownVoiceHitsOf(straddleHits, d).map((h) => h.text)).toEqual([
+    "single-turn-before-ep",
+  ]);
 });
 
 test("P0-2: fetch, findTurn, findRef, and person evidence timeline hide turns/conversations covered by deleted voice units and episodes", async () => {
@@ -553,11 +577,11 @@ test("P2-10: pages() refuses to write or advance cursor when a deletion lands mi
   const areas = join(OWNER_DATA_DIR, "truth", "areas.yaml");
   writeFileSync(
     areas,
-    "schemaVersion: 1\nareas:\n  - { id: terrace, name: Terrace }\n"
+    "schemaVersion: 1\nareas:\n  - { id: terrace, name: Terrace }\n  - { id: garden, name: Garden }\n"
   );
   mkdirSync(OBSERVATIONS, { recursive: true });
   mkdirSync(UNITS, { recursive: true });
-  const obs: Observation = {
+  const obs1: Observation = {
     area: "terrace",
     at: "2026-10-20T10:00:00.000Z",
     confidence: 1,
@@ -578,29 +602,38 @@ test("P2-10: pages() refuses to write or advance cursor when a deletion lands mi
     validTo: null,
     when: null,
   };
+  const obs2: Observation = {
+    ...obs1,
+    area: "garden",
+    id: "obs_0000000000e2",
+    quote: "Trim the garden hedge",
+    text: "Plan to trim the garden hedge.",
+  };
   writeFileSync(
     join(OBSERVATIONS, "2026-10.jsonl"),
-    `${JSON.stringify(obs)}\n`
+    `${[obs1, obs2].map((o) => JSON.stringify(o)).join("\n")}\n`
   );
   writeFileSync(
     join(UNITS, "2026-10-20.jsonl"),
-    `${JSON.stringify(unit({ date: "2026-10-20", id: obs.unit, source: "notes" }))}\n`
+    `${JSON.stringify(unit({ date: "2026-10-20", id: obs1.unit, source: "notes" }))}\n`
   );
   writeFileSync(
     EXTRACTED,
     `${JSON.stringify({
       at: "2026-10-20T10:00:00.000Z",
-      observations: 1,
+      observations: 2,
       prompt: "p",
       run: "r1",
       schemaVersion: 1,
-      unit: obs.unit,
+      unit: obs1.unit,
       unitHash: "0123456789abcdef",
     })}\n`
   );
 
   const terrace = pagePath("area:terrace");
+  const garden = pagePath("area:garden");
   rmSync(terrace, { force: true });
+  rmSync(garden, { force: true });
   const llm = await import("../models/llm");
   let deletedOnce = false;
   const ask = spyOn(llm, "askOnce").mockImplementation(() => {
@@ -616,20 +649,37 @@ test("P2-10: pages() refuses to write or advance cursor when a deletion lands mi
   });
   try {
     const first = await pages({ recordCorrections });
-    expect(first.failed).toBe(1);
+    expect(first.failed).toBe(2);
+    // Second area refused before calling the LLM once deletion landed mid-run.
+    expect(ask).toHaveBeenCalledTimes(1);
     expect(existsSync(terrace)).toBe(false);
+    expect(existsSync(garden)).toBe(false);
 
-    // Cursor did not advance during the refused run: a subsequent run still processes the area.
+    // Cursor did not advance during the refused run: a subsequent run still processes both areas.
     ask.mockClear();
     rmSync(CORRECTIONS, { force: true });
     const second = await pages({ recordCorrections });
     expect(second.failed).toBe(0);
-    expect(ask).toHaveBeenCalledTimes(1);
+    expect(ask).toHaveBeenCalledTimes(2);
     expect(existsSync(terrace)).toBe(true);
+    expect(existsSync(garden)).toBe(true);
+
+    // Empty/skipped run with a deletion stamped >= now closes cleanly without throwing or deleting orphans.
+    const orphan = pagePath("area:orphan");
+    writeFileSync(orphan, "# Orphan\n");
+    appendDeletion({
+      at: new Date(clock().getTime() + 60_000).toISOString(),
+      refs: ["msg:whatsapp|empty-run-deletion"],
+    });
+    const third = await pages({ recordCorrections });
+    expect(third.failed).toBe(0);
+    expect(existsSync(orphan)).toBe(true);
+    rmSync(orphan, { force: true });
   } finally {
     ask.mockRestore();
     writeFileSync(areas, "schemaVersion: 1\nareas: []\n");
     rmSync(terrace, { force: true });
+    rmSync(garden, { force: true });
     rmSync(join(OWNER_DATA_DIR, ".git"), { force: true, recursive: true });
   }
 });

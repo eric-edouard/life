@@ -35,6 +35,10 @@ import { voiceUnitId } from "../../memory/units/unit-ids";
 import * as push from "../../phone-push/voice-server-push";
 import { Correction } from "../../records/correction";
 import {
+  explainedOf,
+  queryProblemsOf,
+} from "../../test-data/query-plan-fixture";
+import {
   conversation,
   pageFixture,
   turnFixture,
@@ -651,5 +655,59 @@ test("P1-7: readReminderPacket omits deleted ref-linked lastTold text and blankD
   } finally {
     setSystemTime();
     db.close();
+  }
+});
+
+test("blankDeletedThreadEntries skips thread_entry scans on idle ticks, isolates per-db watermarks, and re-scans on new entries or deletions", () => {
+  const db1 = openAgentServiceStore(AGENT_SERVICE_STORE);
+  const db2 = openAgentServiceStore(":memory:");
+  try {
+    seeding(db1).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (1, ?, 'First', 'Answer', ?)",
+      [AT, JSON.stringify(["obs_water1"])]
+    );
+    seeding(db2).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (1, ?, 'Other db', 'Answer', ?)",
+      [AT, JSON.stringify(["obs_water1"])]
+    );
+    deleted(["obs_water1"]);
+
+    // First sweep blanks db1 and advances db1's watermark only.
+    expect(blankDeletedThreadEntries(db1)).toBe(1);
+    // Idle tick on db1 performs zero full SCANs of thread_entry.
+    const idleQueries = explainedOf(
+      () => blankDeletedThreadEntries(db1),
+      "idleBlank"
+    );
+    expect(queryProblemsOf(idleQueries, ["thread_entry"])).toStrictEqual({});
+
+    // Separate DB instance is isolated in WeakMap and still blanks its own row.
+    expect(blankDeletedThreadEntries(db2)).toBe(1);
+
+    // Rolled-back transaction on a fresh entry does not poison the watermark.
+    seeding(db1).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (2, ?, 'Second', 'Answer 2', ?)",
+      [AT, JSON.stringify(["obs_water1"])]
+    );
+    expect(() =>
+      db1.transaction(() => {
+        expect(blankDeletedThreadEntries(db1)).toBe(1);
+        throw new Error("rollback");
+      })()
+    ).toThrow("rollback");
+    expect(blankDeletedThreadEntries(db1)).toBe(1);
+    expect(blankDeletedThreadEntries(db1)).toBe(0);
+
+    // A new deletion invalidates the watermark and blanks an existing entry.
+    seeding(db1).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (3, ?, 'Third', 'Answer 3', ?)",
+      [AT, JSON.stringify(["obs_water2"])]
+    );
+    expect(blankDeletedThreadEntries(db1)).toBe(0);
+    deleted(["obs_water2"]);
+    expect(blankDeletedThreadEntries(db1)).toBe(1);
+  } finally {
+    db1.close();
+    db2.close();
   }
 });

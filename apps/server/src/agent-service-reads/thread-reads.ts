@@ -51,17 +51,30 @@ export const deletedThreadEntriesOf = (
   gone: ReadonlySet<string>
 ) =>
   db
-    .query<
-      { deletedAt: string | null; id: number; key: string | null },
-      [string]
-    >(
+    .query<{ id: number; key: string | null }, [string]>(
       `with gone as (select value from json_each(?))
-         select id, ask_key as key, deleted_at as deletedAt from thread_entry
+         select id, ask_key as key from thread_entry
          where deleted_at is not null or 'thread:' || id in gone
            or (refs != '[]' and exists (select 1 from json_each(refs) where value in gone))
          order by id`
     )
     .all(JSON.stringify([...gone]));
+
+/** Live thread entry ids whose cited `refs` hold a deleted ref, not yet blanked. */
+export const unblankedDeletedRefEntryIdsOf = (
+  db: Database,
+  gone: ReadonlySet<string>
+) =>
+  db
+    .query<{ id: number }, [string]>(
+      `with gone as (select value from json_each(?))
+         select id from thread_entry
+         where deleted_at is null and refs != '[]'
+           and exists (select 1 from json_each(refs) where value in gone)
+         order by id`
+    )
+    .all(JSON.stringify([...gone]))
+    .map((r) => r.id);
 
 /** The ask thread entry `id` came from, while the entry is not deleted. */
 export const askKeyOfEntry = (db: Database, id: number) =>

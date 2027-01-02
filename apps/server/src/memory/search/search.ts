@@ -299,7 +299,7 @@ export const shownVoiceHitsOf = <
       if (
         isVoiceTurnDeleted(
           {
-            at: h.capturedFrom,
+            at: i === h.firstTurn ? h.capturedFrom : undefined,
             conversationId: h.conversationId,
             jobId: h.jobId,
             turnIndex: i,
