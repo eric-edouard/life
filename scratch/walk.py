@@ -138,6 +138,8 @@ for i in range(60):
     if "Use this computer from your phone" in t and not reopenedScreen:
         reopenedScreen=True; old=pid(); say("quit midway and open again"); sh("osascript","-e",'tell application id "app.life.mac" to quit'); time.sleep(4)
         sh("killall","Life"); time.sleep(1); sh("open","/Applications/Life.app"); time.sleep(8); t2=see("reopened-midway"); say("resumes at the unanswered use:", "Use this computer from your phone" in t2); continue
+    if "Where should Life keep a copy?" in t and "off [Back up here" in t and "Found on this Mac" in t:
+        say("pick the folder",ax("click",L,"Found on this Mac","AXButton")); time.sleep(2); t=see("folder-picked")
     if "Keep this key somewhere safe" in t and not SHOWN:
         m=KEY.search(t); say("PAGE recovery key; a key is shown:",bool(m))
         if m:
@@ -161,7 +163,7 @@ for i in range(60):
             import json as j; f=os.path.expanduser("~/Library/Application Support/Life/state/settings.json"); d=j.load(open(f)); d.setdefault("host",{})["unlockFromPhone"]=True; j.dump(d,open(f,"w")); time.sleep(20); see("after-setting",True)
         if unlocks>10: see("unlock-gave-up",True); press("Not now"); time.sleep(4); continue
         if "[Open Login Items" in t: press("Open Login Items"); time.sleep(6); background(); sh("open","-b",L); time.sleep(4); see("back-from-login-items",True); continue
-    if not any(press(b) for b in (rule[1] if rule else ["Continue","Not now","Skip for now","Done"]) if f"[{b}]" in t or f"[{b} |" in t): time.sleep(5)
+    if not any(press(b) for b in (rule[1] if rule else ["Continue","Not now","Skip for now","Done"]) if f"off [{b}" not in t and (f"[{b}]" in t or f"[{b} |" in t)): time.sleep(5)
     time.sleep(3)
 see("end",True); say("pages:",seen); say("backup on disk",sh("find",drive,"-maxdepth","3")[1][:600]); say("version",sh("defaults","read","/Applications/Life.app/Contents/Info.plist","CFBundleShortVersionString")[1])
 say("helper at the end",sh("sh","-c","launchctl print system/com.ericedouard.life.unlock; pgrep -fl -- --unlock-daemon; grep -o '\"unlockFromPhone\":[a-z ]*' \"$HOME/Library/Application Support/Life/state/settings.json\"")[1][:2500])
