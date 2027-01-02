@@ -2,8 +2,8 @@
 
 Created: 2027-01-02
 Updated: 2027-01-02
-Branch: t3/duo-native-back-navigation, t3/duo-native-back-navigation-pr2
-PRs: #7076 (merged), PR 2 pending
+Branch: t3/duo-native-back-navigation, t3/duo-native-back-navigation-pr2, t3/duo-nav-computerscreen-e2e-fix
+PRs: #7076 (merged), #7102 (merged), E2E test fix pending
 
 Work-Outcome: Every screen on iPhone Duo with a right vertical sidebar (`foldedDuo` and `openSideways`) places its Back and Close controls in the native right vertical rail with zero on-screen duplicates, while standard iPhone, unfolded Duo portrait (`openUpright`), and Mac keep their existing patterns with zero layout shifts.
 Work-Outcome: A single shared navigation-chrome abstraction and structural gate prevent future screens from drawing on-screen Back/Close controls on iPhone Duo.
@@ -112,5 +112,5 @@ Keep the abstraction minimal and hard to misuse in `apps/ios/Shared/SheetRouter.
 - [x] PR 1: Simulator verification on iPhone Duo (folded/unfolded) & iPhone 18 Pro · M03
 - [x] PR 1: Review, CI & merge to main · M04
 - [x] PR 2: ComputerScreenPage & BrowserTurnPage after PR #7027 lands · M05
-- [ ] PR 2: Simulator verification, review, CI & merge to main · M06
+- [x] PR 2: Simulator verification, review, CI & merge to main · M06
 - [ ] Verify installed iPhone version & report back in Life · M07
