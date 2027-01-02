@@ -86,15 +86,18 @@ import Wire
         #expect(handoff.cookies[1].sameSite == nil)
     }
 
-    @Test func checkoutPolicyAcceptsOnlyPublicHTTPSURLs() {
+    @Test func checkoutPolicyAcceptsOnlyPublicHTTPSURLs() throws {
         for allowed in [
             "https://shop.example/checkout",
             "https://checkout.stripe.com/c/pay/cs_test?locale=en",
             "https://pay.3ds-bank.co.uk:8443/challenge",
             "https://sub.xn--p1ai/pay",
+            "https://xn--bcher-kva.example/pay%20now?q=a%20b",
             "HTTPS://SHOP.EXAMPLE/cart",
         ] {
             #expect(BrowserTurn.CheckoutPolicy.publicHTTPSURL(allowed) != nil, "\(allowed)")
+            let url = try #require(URL(string: allowed))
+            #expect(BrowserTurn.CheckoutPolicy.publicHTTPSURL(url) == url)
         }
 
         let oversized =
@@ -132,6 +135,23 @@ import Wire
             oversized,
         ] {
             #expect(BrowserTurn.CheckoutPolicy.publicHTTPSURL(refused) == nil, "\(refused)")
+        }
+    }
+
+    @Test func checkoutRejectsInvalidHostsOnHandoffAndNavigation() {
+        for raw in [
+            "https://shop.xn--a/pay",
+            "https://xn--a.example/pay",
+            "https://%73hop.example/pay",
+            "https://shop%2eexample/pay",
+            "https://sub.%D1%80%D1%84/pay",
+            "https://xn--bcher-kva.local/pay",
+            "https://sub.xn--p1ai.localhost/pay",
+        ] {
+            #expect(BrowserTurn.CheckoutPolicy.publicHTTPSURL(raw) == nil, "\(raw)")
+            if let url = URL(string: raw) {
+                #expect(BrowserTurn.CheckoutPolicy.publicHTTPSURL(url) == nil, "\(raw)")
+            }
         }
     }
 
