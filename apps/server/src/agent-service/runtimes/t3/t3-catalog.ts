@@ -170,10 +170,20 @@ const descriptorsOf = (
     ? []
     : (profiles?.[m.capabilities.optionProfileId] ?? []));
 
-const needsSignIn = (p: T3CatalogInstance) =>
+/** A missing or unread auth check cannot establish a need for sign-in. */
+export const canOfferSignIn = (p: {
+  auth: { status: string };
+  enabled?: unknown;
+  installed?: unknown;
+  setup?: unknown;
+}) =>
   p.auth.status === "unauthenticated" &&
   p.installed === true &&
-  p.enabled === true;
+  p.enabled === true &&
+  typeof p.setup === "object" &&
+  p.setup !== null &&
+  "canAuthenticate" in p.setup &&
+  p.setup.canAuthenticate === true;
 
 /** Only the provider family leaves this snapshot. Custom labels, IDs and error text stay out of asks. */
 let signIns: { at: number; providers: string[] } | undefined;
@@ -250,7 +260,7 @@ export function classifyT3Refusal(
   }
   // An installed provider can report both error and unauthenticated. Its raw message refers to
   // controls in another app and may include a private path. Keep both refusal paths actionable.
-  if (needsSignIn(p)) {
+  if (canOfferSignIn(p)) {
     return {
       detail: `On your computer, open Life’s menu and choose AI accounts. Sign in to ${program}, then ask again.`,
       isSignIn: true,
@@ -265,8 +275,17 @@ export function classifyT3Refusal(
   }
   if (p.auth.status !== "authenticated") {
     return {
-      detail: `it isn't signed in (${p.auth.status})`,
-      refusal: { program, reason: "signed_out" },
+      detail:
+        p.auth.status === "unauthenticated"
+          ? "it isn't signed in (unauthenticated)"
+          : "its sign-in could not be checked",
+      refusal: {
+        program,
+        reason:
+          p.auth.status === "unauthenticated"
+            ? "account_unavailable"
+            : "check_unavailable",
+      },
     };
   }
   const missing = missingHostHooksOf(p, config.settings);
@@ -736,12 +755,14 @@ export async function refreshAgentChoices(
   config.providers = config.providers.filter(
     (p) => p.instanceId !== "plugin-chat"
   );
-  const providers = config.providers.filter(needsSignIn).map(({ driver }) => {
-    const provider = providerBySetupInstance(driver);
-    return provider !== undefined
-      ? (provider.programLabel ?? provider.label)
-      : "another provider";
-  });
+  const providers = config.providers
+    .filter(canOfferSignIn)
+    .map(({ driver }) => {
+      const provider = providerBySetupInstance(driver);
+      return provider !== undefined
+        ? (provider.programLabel ?? provider.label)
+        : "another provider";
+    });
   signIns = { at: realTime(), providers: [...new Set(providers)] };
   const instances = catalogOf(config);
   const cfg = settings().openrouter;

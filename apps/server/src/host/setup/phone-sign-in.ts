@@ -107,6 +107,13 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     return reply.json;
   };
 
+  const availableAccounts = async () => {
+    const reply = await deps.providers(JSON.stringify({ op: "list" }));
+    return reply.kind === "done"
+      ? Accounts.parse(reply.json).filter((a) => a.canSignIn)
+      : [];
+  };
+
   const startAgents = async (account: string): Promise<Started | null> => {
     const first = Step.parse(
       await askProviders({ instanceId: account, op: "sign-in" })
@@ -220,6 +227,13 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
   };
 
   const begin = async (ask: SignInAsk): Promise<SignInStart> => {
+    // A stale offer cannot open a different account or cancel a newer sign-in.
+    if (
+      ask.what === "agents" &&
+      !(await availableAccounts()).some((a) => a.instanceId === ask.account)
+    ) {
+      return { atComputer: true };
+    }
     await close();
     const next =
       ask.what === "google"
@@ -245,16 +259,16 @@ export function createPhoneSignIn(overrides: Partial<PhoneSignInDeps> = {}) {
     /** The AI accounts that need a sign-in, and a Google address known to need one. */
     async offer() {
       // An unread account list leaves the address to him and never blocks the AI choices.
-      const google = await deps.googleAccounts().catch(() => []);
+      const [accounts, google] = await Promise.all([
+        availableAccounts(),
+        Promise.race([
+          deps.googleAccounts().catch(() => []),
+          deps.wait(STEP_MS).then(() => []),
+        ]),
+      ]);
       const address = google.find((a) => a.needsSignIn)?.address;
-      const reply = await deps.providers(JSON.stringify({ op: "list" }));
-      // Agents off or their server away: Google's sign-in still stands.
-      const rows =
-        reply.kind === "done" ? Accounts.parse(reply.json) : undefined;
       return {
-        accounts: (rows ?? [])
-          .filter((a) => a.canSignIn)
-          .map((a) => ({ id: a.instanceId, label: a.label })),
+        accounts: accounts.map((a) => ({ id: a.instanceId, label: a.label })),
         ...(address === undefined ? {} : { googleAddress: address }),
       };
     },
