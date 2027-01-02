@@ -408,6 +408,7 @@ describe("standing scheduled send (2a–2f)", () => {
       skipCredential?: boolean;
       steeredSibling?: boolean;
       strangerEventInTurnInput?: boolean;
+      turnInputEvents?: { name: string; payload: string; skipRow?: boolean }[];
     }) => {
       const turnId = writing(agentService.db, () => {
         const id = claimTurn(agentService.db, {
@@ -419,30 +420,42 @@ describe("standing scheduled send (2a–2f)", () => {
           session: null,
           startedAt: new Date(clock().getTime() - 2 * SECOND).toISOString(),
         });
-        if (opts.strangerEventInTurnInput === true) {
+        const events = [
+          ...(opts.strangerEventInTurnInput === true
+            ? [{ name: "message.received", payload: "{}" }]
+            : []),
+          ...(opts.turnInputEvents ?? []),
+        ];
+        if (events.length > 0) {
           const evAt = new Date(clock().getTime() - 10 * SECOND).toISOString();
-          const rowid = Number(
-            agentService.db.run(
-              "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, 'message.received', '{}', ?)",
-              [assignmentId, `ev_stranger_${id}`, evAt]
-            ).lastInsertRowid
-          );
-          recordTurnInputEvents(
-            agentService.db,
-            id,
-            [
-              {
-                assignmentId,
-                eventId: `ev_stranger_${id}`,
-                name: "message.received",
-                payload: "{}",
-                receivedAt: evAt,
-                rowid,
-              },
-            ],
-            evAt,
-            evAt
-          );
+          const toRecord = [];
+          for (const [idx, ev] of events.entries()) {
+            const eventId = `ev_input_${id}_${idx}`;
+            if (ev.skipRow === true) {
+              agentService.db.run(
+                "insert into turn_input (turn_id, source, ref, handed_at, applied_at) values (?, 'event', ?, ?, ?)",
+                [id, `${ev.name}:${eventId}`, evAt, evAt]
+              );
+              continue;
+            }
+            const rowid = Number(
+              agentService.db.run(
+                "insert into event (assignment_id, event_id, name, payload, received_at) values (?, ?, ?, ?, ?)",
+                [assignmentId, eventId, ev.name, ev.payload, evAt]
+              ).lastInsertRowid
+            );
+            toRecord.push({
+              assignmentId,
+              eventId,
+              name: ev.name,
+              payload: ev.payload,
+              receivedAt: evAt,
+              rowid,
+            });
+          }
+          if (toRecord.length > 0) {
+            recordTurnInputEvents(agentService.db, id, toRecord, evAt, evAt);
+          }
         }
         return id;
       });
@@ -718,6 +731,54 @@ describe("standing scheduled send (2a–2f)", () => {
       expect(withStranger.answered).toBe(false);
       expect(withStranger.why).toContain("another event");
 
+      // 3b. Non-deadline matter.woke (`news`, `watch`), mixed deadline + message, invalid JSON, and orphaned turn_input -> refused (fail-closed)
+      for (const [label, turnInputEvents] of [
+        [
+          "matter.woke news",
+          [{ name: "matter.woke", payload: JSON.stringify({ why: "news" }) }],
+        ],
+        [
+          "matter.woke watch",
+          [{ name: "matter.woke", payload: JSON.stringify({ why: "watch" }) }],
+        ],
+        [
+          "matter.woke until + message.received",
+          [
+            {
+              name: "matter.woke",
+              payload: JSON.stringify({
+                until: BASE_TIME.toISOString(),
+                why: "until",
+              }),
+            },
+            { name: "message.received", payload: "{}" },
+          ],
+        ],
+        [
+          "matter.woke invalid JSON",
+          [{ name: "matter.woke", payload: "not-json" }],
+        ],
+        [
+          "orphaned turn_input event row",
+          [
+            {
+              name: "matter.woke",
+              payload: JSON.stringify({ why: "until" }),
+              skipRow: true,
+            },
+          ],
+        ],
+      ] as const) {
+        rmSync(OWNER_REQUESTS, { force: true });
+        const held = await runWorkerSendNow({
+          cause: "deadline",
+          power: "full",
+          turnInputEvents: [...turnInputEvents],
+        });
+        expect(held.answered, label).toBe(false);
+        expect(held.why, label).toContain("another event");
+      }
+
       // 4. Sibling wake steered in (`steeredFacts`) -> refused
       rmSync(OWNER_REQUESTS, { force: true });
       const withSibling = await runWorkerSendNow({
@@ -729,6 +790,27 @@ describe("standing scheduled send (2a–2f)", () => {
       expect(withSibling.why).toContain("steered");
 
       expect(sends).not.toHaveBeenCalled();
+
+      // 4e. Canonical Matter deadline wake (`matter.woke` with `why: "until"` in turn_input) -> allowed!
+      rmSync(OWNER_REQUESTS, { force: true });
+      setNow(new Date(clock().getTime() + SECOND));
+      const matterDeadline = await runWorkerSendNow({
+        cause: "deadline",
+        power: "full",
+        turnInputEvents: [
+          {
+            name: "matter.woke",
+            payload: JSON.stringify({
+              until: BASE_TIME.toISOString(),
+              why: "until",
+            }),
+          },
+        ],
+      });
+      expect(matterDeadline.answered).toBe(true);
+      expect(sends).toHaveBeenCalledTimes(1);
+      sends.mockClear();
+      pushes.mockClear();
 
       // 5. Clean deadline wake at full power -> sends AND queues quiet opaque push!
       rmSync(OWNER_REQUESTS, { force: true });

@@ -488,6 +488,103 @@ test("only a refusal before sending offers Automation access for Messages", asyn
   }
 });
 
+test("when chat id returns chat_not_found (-1728), a 1:1 iMessage handle falls back to participant and confirms across guids; SMS-only, group, and signed-out iMessage fail cleanly with plain words", async () => {
+  // 1:1 handle whose chat.db row is `any;-;+15550188` (iMessage): Messages refuses `chat id g`,
+  // fallback sends via `participant g of (1st account whose service type = iMessage)` and Messages writes to `iMessage;-;+15550188`.
+  const f = fixture();
+  f.db.run(
+    "insert into chat values (6, 'any;-;+15550188', '+15550188', 'iMessage')"
+  );
+  const calls: string[][] = [];
+  const p = path(f, (cmd) => {
+    calls.push(cmd);
+    if (calls.length === 1) {
+      return Promise.resolve({ ...GOOD, stdout: "chat_not_found\n" });
+    }
+    f.db.run(
+      "insert into chat values (7, 'iMessage;-;+15550188', '+15550188', 'iMessage')"
+    );
+    f.db.run(
+      "insert into message values (50, 'new-50', ?, 1, 'daily line', null, 0, 1)",
+      [toAppleNs(new Date(clock().getTime() + 1000))]
+    );
+    f.db.run("insert into chat_message_join values (7, 50)");
+    return Promise.resolve({ ...GOOD, stdout: "handed\n" });
+  });
+  await expect(
+    p.send({ chat: "+15550188", text: "daily line" }, "t")
+  ).resolves.toEqual(["imessage:new-50"]);
+  expect(calls).toHaveLength(2);
+  expect(calls[0]?.[2]).toContain('if n is -1728 then return "chat_not_found"');
+  expect(calls[0]?.slice(-2)).toEqual(["any;-;+15550188", "daily line"]);
+  expect(calls[1]?.[4]).toContain(
+    "participant g of (1st account whose service type = iMessage)"
+  );
+  expect(calls[1]?.slice(-2)).toEqual(["+15550188", "daily line"]);
+
+  // SMS-only chat (+15550101): must NOT fall back to iMessage; plain-English notSent and handed = 0.
+  const smsCalls: string[][] = [];
+  let smsHanded = 0;
+  const smsPath = path(f, (cmd) => {
+    smsCalls.push(cmd);
+    return Promise.resolve({ ...GOOD, stdout: "chat_not_found\n" });
+  });
+  await expect(
+    smsPath.send({ chat: "+15550101", text: "hi" }, "t", () => {
+      smsHanded += 1;
+    })
+  ).rejects.toMatchObject({
+    kind: "not_sent",
+    message:
+      "not sent: Messages couldn't find this chat on your Mac. Open the conversation in Messages and try again.",
+  });
+  expect(smsCalls).toHaveLength(1);
+  expect(smsHanded).toBe(0);
+
+  // Group chat: must NOT fall back; plain-English notSent.
+  f.db.run(
+    "insert into chat values (8, 'iMessage;+;chat99', 'chat99', 'iMessage')"
+  );
+  const groupCalls: string[][] = [];
+  const groupPath = path(f, (cmd) => {
+    groupCalls.push(cmd);
+    return Promise.resolve({ ...GOOD, stdout: "chat_not_found\n" });
+  });
+  await expect(
+    groupPath.send({ chat: "chat99", text: "hi" }, "t")
+  ).rejects.toMatchObject({
+    kind: "not_sent",
+    message:
+      "not sent: Messages couldn't find this chat on your Mac. Open the conversation in Messages and try again.",
+  });
+  expect(groupCalls).toHaveLength(1);
+
+  // Signed-out iMessage on fallback: plain-English notSent and handed = 0.
+  const unavailCalls: string[][] = [];
+  let unavailHanded = 0;
+  const unavailPath = path(f, (cmd) => {
+    unavailCalls.push(cmd);
+    return Promise.resolve({
+      ...GOOD,
+      stdout:
+        unavailCalls.length === 1
+          ? "chat_not_found\n"
+          : "imessage_unavailable\n",
+    });
+  });
+  await expect(
+    unavailPath.send({ chat: "+15550188", text: "hi" }, "t", () => {
+      unavailHanded += 1;
+    })
+  ).rejects.toMatchObject({
+    kind: "not_sent",
+    message:
+      "not sent: iMessage isn't signed in in Messages on your Mac. Sign in to Messages and try again.",
+  });
+  expect(unavailCalls).toHaveLength(2);
+  expect(unavailHanded).toBe(0);
+});
+
 test("a row not yet sent waits: then sent confirms, then an error is not sent, never marked may have gone", async () => {
   const f = fixture();
   const d = { chat: "+15550100", text: "hello" };
