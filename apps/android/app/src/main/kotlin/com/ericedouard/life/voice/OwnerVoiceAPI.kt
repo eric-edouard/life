@@ -75,7 +75,8 @@ import okhttp3.RequestBody.Companion.toRequestBody
             State.Ready, State.Needed, State.Retry -> null
             State.Unavailable -> unavailableLine
             State.Busy -> "Your computer is busy. Try again in a moment."
-            State.Unknown -> "Update Life on your phone and computer to set up your voice."
+            // His computer answered a state this app doesn't know: this app is the older side.
+            State.Unknown -> "Update Life on this phone to set up your voice."
         }
 }
 
@@ -143,7 +144,13 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
     // Its computer may listen to the clip again before it answers.
     private val http = http.newBuilder().callTimeout(30, TimeUnit.SECONDS).readTimeout(30, TimeUnit.SECONDS).build()
 
-    suspend fun status(): OwnerVoiceStatus = ask(url())
+    suspend fun status(): OwnerVoiceStatus = try {
+        ask(url())
+    } catch (e: LifeError.Failed) {
+        // No such route there: a computer from before voice setup. A 403 alone says nothing of its version.
+        if (e.status == 404) throw LifeError.Failed("Update Life on your computer to set up your voice.", 404, needsUpdate = true)
+        throw e
+    }
 
     /** Saves an Ogg Opus voice sample (8 to 20 s, at most 1 MiB) via `POST /owner-voice`. */
     suspend fun teach(ogg: ByteArray): OwnerVoiceStatus {

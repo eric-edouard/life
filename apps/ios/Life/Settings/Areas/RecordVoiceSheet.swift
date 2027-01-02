@@ -16,6 +16,7 @@ struct RecordVoiceSheet: View {
     @Environment(SyncStore.self) private var sync
     @Environment(PlaybackStore.self) private var playback
     @Environment(OnboardingStore.self) private var onboarding
+    @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scene
     @State private var recorder = VoiceSampleRecorder()
     @State private var clipPlay = ClipPlay()
@@ -26,7 +27,9 @@ struct RecordVoiceSheet: View {
             recorder: recorder, known: known, isAway: reachability.isOutOfReach,
             isPlaying: playback.playingID == recorder.playbackID, isLoading: clipPlay.isLoading,
             heard: { playback.heardPosition },
-            actions: .init(record: record, stop: recorder.stopOrCancel, play: play, save: save, close: close)
+            actions: .init(
+                record: record, stop: recorder.stopOrCancel, play: play, save: save, openUpdates: door.openUpdates,
+                close: close)
         )
         .sheetScroll { SheetHeader(close: close) }
         .fittedSheet()
@@ -100,6 +103,7 @@ struct RecordVoiceLook: View {
         /// Plays the sample, or stops it.
         var play: (Data) -> Void = { _ in /* made up */ }
         var save: (Data) -> Void = { _ in /* made up */ }
+        var openUpdates: () -> Void = { /* made up */  }
         var close: () -> Void = { /* made up */  }
     }
 
@@ -144,6 +148,8 @@ struct RecordVoiceLook: View {
                     lead: "Nothing was saved. Try somewhere quieter, a little closer.", button: "Record again",
                     act: actions.record)
             case .kept(let status): kept(status)
+            case .needsUpdate(let why):
+                stage(title: "Update Life first", lead: why, button: PhoneCopy.openUpdates, act: actions.openUpdates)
             }
         }
         .motion(Motion.standard, value: recorder.phase)
@@ -312,6 +318,9 @@ private struct TimeLeftBar: View {
     #Preview("Record: saving") { RecordSample(phase: .saving(Data([0]))) }
     #Preview("Record: no microphone") { RecordSample(phase: .refused) }
     #Preview("Record: unclear") { RecordSample(phase: .unclear) }
+    #Preview("Record: older app") {
+        RecordSample(phase: .needsUpdate("Update Life on this device to set up your voice."))
+    }
     #Preview("Record: saved, more to go") {
         RecordSample(phase: .kept(OwnerVoiceStatus(state: .ready, exemplars: 1)))
     }

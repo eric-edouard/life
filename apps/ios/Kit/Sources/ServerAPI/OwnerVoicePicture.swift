@@ -25,7 +25,8 @@ extension OwnerVoiceStatus {
         case .ready, .needed, .retry: nil
         case .unavailable: unavailableLine
         case .busy: "Your computer is busy. Try again in a moment."
-        case .unknown: "Update Life on your iPhone and computer to set up your voice."
+        // Its computer answered a state this app doesn't know: this app is the older side.
+        case .unknown: "Update Life on this device to set up your voice."
         }
     }
 }

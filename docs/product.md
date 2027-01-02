@@ -142,9 +142,11 @@ that safe.
 
 ### Encryption
 
-Settings → Computer → Encryption shows whether Life’s files on the computer are encrypted. Windows handles encryption automatically. On a Mac with macOS 26 or later, a verified backup, a saved recovery key and free space for a second copy of Life’s files and 10 GB more, Life asks once. Encrypt opens the sheet. Not now leaves the switch in Settings.
+Settings → Computer → Encryption shows whether Life’s files on the computer are encrypted. Windows handles encryption automatically. A new Life on macOS 26 or later is encrypted at its first launch, with nothing to answer. A computer that can’t encrypt says why, in setup and in Settings, and setup goes on. For a Mac that already has Life, with macOS 26 or later, a verified backup, a saved recovery key and free space for a second copy of Life’s files and 10 GB more, Life asks once. Encrypt opens the sheet. Not now leaves the switch in Settings.
 
 The owner approves on the phone. Life stops to copy and check the files, then comes back by itself. Restarts need nothing new. The sheet shows the size of the readable original until the owner confirms Delete original. That choice appears after a later restart and fresh verified backups. The sheet reports how much space came back.
+
+After a restart, macOS can show a password window on a Mac encrypted from its first launch. Life opens its files without it. Once a phone is paired, Life asks once: Stop asking opens the sheet, where the owner approves with the computer’s password.
 
 ### A card shows only what its app can do
 
@@ -819,7 +821,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
 
   The app's badge counts agents' questions and broken setup, never his own steps.
 - Broken setup (the owner, 23 Dec 2026): when the AI, Full Disk Access, voice, Life's checking, a messaging network, Google,
-  a source, the to-do list, last night's work or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
+  a source, the to-do list, Remember the screen, last night's work or the backup worked and stopped, and Life's own repair did not bring it back within 10 minutes, he gets one
   notification ("WhatsApp is signed out"; the backup's only after a day; on his computer when no phone can be told) and one line at the top of the chat until it works.
   A tap opens the fix. Several are one line, "2 things need you", which opens Settings. Fixed, the line says so with a tick
   and goes. No Later. Only a clear "it is broken" raises it and only a clear "it works", or turning it off, clears it: a

@@ -31,6 +31,7 @@ import {
   STAY_ARRIVED,
 } from "../../events/event-channels";
 import type { ListenedSource } from "../../events/events";
+import { OWNER_REQUEST_ANSWERED } from "../../events/events";
 import {
   lookForMatterWaits,
   openWatchesOf,
@@ -946,6 +947,25 @@ for (const [names, about] of [
       expect(await nextPowerOf(s)).toBe("full");
       await waitFor(s, HOUR);
       expect(await lapse(s, HOUR)).toBe("full");
+    });
+
+    it("an observed completion leaves the worker read-only after a stranger until the owner answers", async () => {
+      const { s } = await started();
+      expect(await besideStranger(s)).toBe("reads");
+      await waitFor(s, HOUR);
+      const at = ahead(0);
+      const card = { at, id: "dec_000000000001", onSilence: null };
+      const power = (outcome: object) =>
+        readAssignmentPower(s.agentService.db, workerOf(s), [
+          {
+            name: OWNER_REQUEST_ANSWERED,
+            payload: JSON.stringify({ ...card, ...outcome }),
+          },
+        ]);
+      expect(await power({ doneSeen: { state: "seen" } })).toBe("reads");
+      expect(await power({ answer: { at, options: ["continue"] } })).toBe(
+        "full"
+      );
     });
 
     it("standing-ask-withdrawn-after-stranger: withdrawing the ask gives the work no more power", async () => {

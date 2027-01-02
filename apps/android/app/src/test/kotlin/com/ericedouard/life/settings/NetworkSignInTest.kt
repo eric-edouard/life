@@ -208,13 +208,33 @@ class NetworkSignInTest {
         assertTrue(named.containsAll(listOf("whatsapp", "telegram", "line").map { appOf(it) }))
     }
 
-    @Test fun aStepThisPhoneCantDoSaysSo() = runBlocking<Unit> {
+    /** The network's own keys are typed at the computer, whatever this app's version: never an update. */
+    @Test fun aStepOfTheComputersIsFinishedThere() = runBlocking<Unit> {
         val model = model()
         next("""{"status":"step","step":{"loginId":"T1","stepId":"app_keys","type":"app_keys","fields":[{"id":"apiId","name":"api_id"}]}}""")
         model.open("telegram", page)
         settled()
-        assertTrue((model.phase as NetworkSignIn.Phase.Failed).why.contains("newer Life app"))
-        assertNull((model.phase as NetworkSignIn.Phase.Failed).wait)
+        assertEquals(NetworkSignIn.Phase.Failed("Finish this sign-in on your computer."), model.phase)
+    }
+
+    /** His computer only passes on a step it knows. Updates opens over the page, and coming back asks nothing again. */
+    @Test fun aStepThisAppDoesNotKnowNeedsThisAppUpdated() = runBlocking<Unit> {
+        val model = model()
+        next("""{"status":"step","step":{"loginId":"T1","stepId":"s","type":"from_the_future"}}""")
+        model.open("telegram", page)
+        settled()
+        val older = NetworkSignIn.Phase.NeedsUpdate("Update Life on this phone to finish this sign-in.")
+        assertEquals(older, model.phase)
+        model.stop(page)
+        model.open("telegram", Any())
+        model.cameBack()
+        settled()
+        assertEquals(older, model.phase)
+        assertEquals("only his tap asks again", 1, sent.size)
+        next(fixture("done"))
+        model.tryAgain()
+        settled()
+        assertEquals(NetworkSignIn.Phase.Done, model.phase)
     }
 
     @Test fun theQrCodeDrawnReadsAsWhatLifeSent() {

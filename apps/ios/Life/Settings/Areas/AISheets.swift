@@ -84,6 +84,8 @@ enum AIAccountActResult: Equatable {
     /// It may have gone through: Life's words as they are. Never sent again by itself.
     case unsure(String)
     case failed(String)
+    /// His computer is too old for it: nothing was asked.
+    case needsUpdate(String)
 }
 
 /// One account: each of its limits, its saved resets, or the permission to read them.
@@ -289,6 +291,7 @@ struct AILimitBar: View {
 /// What came of an act that isn't plainly done.
 private struct AIActSaid: View {
     let result: AIAccountActResult
+    @Environment(OutsideThreadDoor.self) private var door
 
     var body: some View {
         switch result {
@@ -296,6 +299,7 @@ private struct AIActSaid: View {
         case .unsure(let note):
             Text(note).font(.titleLight).foregroundStyle(Palette.fg).fixedSize(horizontal: false, vertical: true)
         case .failed(let why): SettingsFailure(text: why)
+        case .needsUpdate(let why): SettingsUpdateNeeded(text: why) { door.openUpdates() }
         }
     }
 }
