@@ -161,6 +161,9 @@ sealed interface UnlockState {
     val isUntried: Boolean get() = false
     val canUnlockNow: Boolean get() = this is Ready && !isOpen
 
+    /** Only the computer's password is missing, which he can type here. */
+    val needsPassword: Boolean get() = this is Off || this is NoPassword
+
     val keyTitle: String
         get() = when (this) {
             is Ready -> if (isOpen) "Your computer is unlocked" else "Unlock your computer"

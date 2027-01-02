@@ -285,6 +285,33 @@ describe("the launch", () => {
     expect(win.env.USERPROFILE).toBe("C:\\Users\\someone");
   });
 
+  test("Life's stand-in for Apple's developer tools is named only on a Mac that has none", () => {
+    const dir = "/Applications/Life.app/Contents/Resources/t3";
+    const standIn = `${dir}/developer-tools`;
+    const developerDirOf = (present: string[], windows = false) =>
+      t3LaunchOf(
+        {
+          base: "/state/t3",
+          files: embeddedT3FilesOf(dir, windows),
+          hasFile: (f) => present.includes(f),
+          now: 0,
+          port: 46_204,
+          secrets,
+        },
+        windows
+      ).env.DEVELOPER_DIR;
+    expect(developerDirOf([standIn])).toBe(standIn);
+    for (const apple of [
+      "/Library/Developer/CommandLineTools/usr/bin/xcrun",
+      "/var/db/xcode_select_link",
+      "/Applications/Xcode.app",
+    ]) {
+      expect(developerDirOf([standIn, apple])).toBeUndefined();
+    }
+    expect(developerDirOf([])).toBeUndefined();
+    expect(developerDirOf([standIn], true)).toBeUndefined();
+  });
+
   test("Windows embedded T3 resolves bundled CLAUDE_CODE_GIT_BASH_PATH from paths with spaces without mutating global env", () => {
     const dir = "C:\\Program Files\\Life App\\t3";
     const binBash = "C:\\Program Files\\Life App\\tools\\git\\bin\\bash.exe";

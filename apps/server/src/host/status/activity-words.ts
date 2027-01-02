@@ -390,6 +390,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "live-voice.session-error": upkeep("A live voice stopped on an error"),
   "live-voice.spent": upkeep("Counted what a live voice conversation used"),
   "live-voice.start-failed": upkeep("Could not start live voice"),
+  "live-voice.timing": upkeep("Timed a live voice conversation"),
   "plugins.event-error": upkeep("A plugin event failed"),
   "plugins.host-reply-error": upkeep("A plugin reply failed"),
   "plugins.skip": upkeep("Skipped a plugin"),

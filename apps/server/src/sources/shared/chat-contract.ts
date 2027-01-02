@@ -1,4 +1,5 @@
 import type { FilePart } from "../../core/chat-file-token";
+import type { Refused } from "../../core/refused";
 import type { SourceEvent } from "../../records/source";
 import type {
   ChangeCursor,
@@ -109,7 +110,7 @@ export interface SendPath {
   /** How many people a chat holds, him included, as its network keeps them (a draft's "N people"); none when it can't say. */
   people?: (chat: string) => number | undefined;
   /** What of this draft its chat can't take (what `takes` says no to, by `takesProblemOf`, then its own limits: a file of this kind or size…), asked again just before the send; none when it takes all. */
-  refusal: (draft: Outgoing) => Promise<string | undefined>;
+  refusal: (draft: Outgoing) => Promise<string | Refused | undefined>;
   /** Sends once per `txn`; the sent messages' ids once confirmed, in order, at least one (Life's own event ids where it knows them; a draft whose files go as several messages has one each). `onHanded` is called as the network or the app takes each message, before the wait to see it, with that message's id (Life's own, as the send returns them) where the path knows it already, so a chat page names it with its card the moment it can land; `isLast` with the id of the draft's last message: nothing more of it will be handed over. Throws `not sent: …` (nothing went) or `may have gone: …`. */
   send: (
     draft: Outgoing,

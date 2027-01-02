@@ -23,6 +23,7 @@ export type LiveVoiceReport =
     }
   | { kind: "heard" | "said"; text: string }
   | { kind: "interrupted" }
+  | { kind: "timing"; phase: "speech-stopped" | "audio-started" }
   | { kind: "sound"; pcm: string }
   | { kind: "usage"; usage: LiveVoiceUsage };
 
@@ -44,6 +45,7 @@ export interface LiveVoiceTimings {
   goodbyeTailMs?: number;
   now?: () => number;
   quietBeforeTickMs?: number;
+  responseHoldMs?: number;
   setupTimeoutMs?: number;
   tickIntervalMs?: number;
   wsBase?: string;

@@ -42,8 +42,8 @@ import {
   voiceStore,
 } from "../../test-data/store-fixtures";
 import { voiceDbOf } from "../../test-data/voice-store-test-db";
+import * as profile from "../../voice-server/teach-owner-voice";
 import { apply } from "../../voice-server/voice-server-feed";
-import * as speakers from "../../voice-server/voice-server-speakers";
 import { openStore } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
 import {
@@ -85,6 +85,7 @@ import {
   receiveSpokenAndForwardedOwnerAsks,
   VOICE_NOT_SET_UP,
   VOICE_UNVERIFIED,
+  VOICE_UNCHECKED,
 } from "./spoken-and-told-ask-intake";
 import { readSpokenEvidence } from "./spoken-evidence";
 import {
@@ -106,10 +107,14 @@ afterEach(() => setSettings({ agentService: null }));
 
 let n = 0;
 
-/** Whether Life has recognized his voice before (false: a fresh install before voice setup), restored on dispose. */
-const heardOwner = (value: boolean) => {
-  const spy = spyOn(speakers, "hasHeardOwner").mockReturnValue(value);
-  return { [Symbol.dispose]: () => spy.mockRestore() };
+/** A current check, independent of which voices older recordings contain. */
+const ownerProfile = (
+  state: Awaited<ReturnType<typeof profile.readOwnerVoiceState>>["state"]
+) => {
+  const spy = spyOn(profile, "readOwnerVoiceState").mockResolvedValue({
+    state,
+  });
+  return { spy, [Symbol.dispose]: () => spy.mockRestore() };
 };
 /** His spoken ask, recorded now as the hearing records it. */
 const spoken = (
@@ -395,7 +400,7 @@ test("words heard with low confidence run no turn: they end with a line asking h
 
 test("a marked wake the hearing ended (not his voice, no request, words not written down) runs no turn: its entry holds no words and ends with its line, and only lost words notify him", async () => {
   const d = agentServiceOf();
-  using _heard = heardOwner(true);
+  using _heard = ownerProfile("ready");
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
   const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
@@ -460,9 +465,50 @@ test("a marked wake the hearing ended (not his voice, no request, words not writ
   }
 });
 
+test("cancelling while a voice profile check is pending suppresses the refusal", async () => {
+  const d = agentServiceOf();
+  const wakeStart = new Date(clock().getTime() - 5000).toISOString();
+  n += 1;
+  const id = ask(
+    { at: wakeStart, quote: "", ref: `wake:job-cancel${n}` },
+    {
+      agent: AGENT_SERVICE_ID,
+      confidence: "none",
+      markedWakeEnd: "voiceUnknown",
+      wakeStart,
+    },
+    "watch",
+    "marked wake ended: voiceUnknown"
+  ).id;
+  using check = ownerProfile("needed");
+  check.spy.mockImplementationOnce(async () => {
+    await cancelMainSessionWake(
+      d.s.agentService,
+      wakeStart,
+      clock().toISOString()
+    );
+    return { state: "needed" };
+  });
+  const logged = spyOn(lifeLog, "log");
+  try {
+    await d.receive();
+    await d.receive();
+    expect(
+      logged.mock.calls.filter(
+        ([name, data]) => name === "spoken.dropped" && data?.askId === id
+      )
+    ).toHaveLength(1);
+  } finally {
+    logged.mockRestore();
+  }
+  expect(check.spy).toHaveBeenCalledTimes(1);
+  expect(d.entryOf(id)).toBeNull();
+  expect(d.s.fake.said).toEqual([]);
+});
+
 test("a silent marked-wake end is final: a later ask on one of its turns never overtakes it or runs a turn", async () => {
   const d = agentServiceOf();
-  using _heard = heardOwner(true);
+  using check = ownerProfile("ready");
   const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
   try {
     n += 1;
@@ -524,6 +570,8 @@ test("a silent marked-wake end is final: a later ask on one of its turns never o
     await settle();
     await d.receive();
     await settle();
+    expect(check.spy).toHaveBeenCalledTimes(1);
+    expect(check.spy).toHaveBeenCalledWith(1);
     expect(d.entryOf(lateAskAfter)).toBeNull();
     expect(d.entryOf(endedBefore)?.error).toBe(MARKED_WAKE_ENDS.voiceUnknown);
     expect(d.entryOf(endedAfter)?.error).toBe(MARKED_WAKE_ENDS.voiceUnknown);
@@ -1471,7 +1519,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
 
   test("timeout asks for a repeat without handing over words, even after late naming", async () => {
     using c = chain();
-    using _heard = heardOwner(true);
+    using _heard = ownerProfile("ready");
     await c.feed(null, 39_999);
     expect(c.ledger()).toBeUndefined();
     await c.feed(null, 40_000);
@@ -1492,7 +1540,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
   // confirmed-wake-runs-its-request (30 Dec 2026): "That was me" taught the voice and left the request unanswered.
   test('his "That was me" on a refusal runs its request once, whatever is tapped again', async () => {
     using c = chain();
-    using _heard = heardOwner(true);
+    using _heard = ownerProfile("ready");
     const refusal = await c.refused();
     expect(c.s.fake.said).toHaveLength(0);
     expect(await c.confirm(refusal)).toEqual({ reason: null, state: "added" });
@@ -1526,7 +1574,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
 
   test("a wake that ended silently for its voice runs once he says it was him", async () => {
     using c = chain();
-    using _heard = heardOwner(true);
+    using _heard = ownerProfile("ready");
     await c.feed(null);
     const { at, job } = c;
     ask(
@@ -1561,7 +1609,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     "his confirmation runs nothing when %s",
     async (_why, who, text, teaches) => {
       using c = chain();
-      using _heard = heardOwner(true);
+      using _heard = ownerProfile("ready");
       const refusal = await c.refused();
       if (text !== undefined) c.says(text);
       c.teaches(teaches);
@@ -1583,7 +1631,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     "a repeated confirmation of a turn already answered as %s's is %s",
     async (who, state, said) => {
       using c = chain();
-      using _heard = heardOwner(true);
+      using _heard = ownerProfile("ready");
       const refusal = await c.refused();
       c.isAnsweredWhileBusy();
       expect((await c.confirm(refusal, who)).state).toBe(state);
@@ -1595,7 +1643,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
 
   test("only a request refused for its voice can be confirmed, never an answered or deleted one", async () => {
     using c = chain();
-    using _heard = heardOwner(true);
+    using _heard = ownerProfile("ready");
     await c.feed();
     await c.run();
     await c.finish();
@@ -1614,11 +1662,25 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     );
   });
 
+  test.each(["busy", "unavailable", "unread", "retry", "down"] as const)(
+    "a voice check returning %s gives no advice to record a profile and never runs the ask",
+    async (state) => {
+      using c = chain();
+      using _profile = ownerProfile(state);
+      await c.feed(null, 40_000);
+      await c.run();
+      await settle();
+      expect(c.entry()?.error).toBe(VOICE_UNCHECKED);
+      expect(c.entry()?.words).toBe("");
+      expect(c.s.fake.said).toEqual([]);
+    }
+  );
+
   // case fresh-install-voice-not-set-up (21 Dec 2026): a new tester skipped voice setup, and every "Hey Life" ended
   // with "couldn't verify your voice, repeat", which repeating can never fix. The gate holds; the line names the way out.
-  test("before Life has ever recognized his voice, an unverified wake still runs nothing and says to set his voice up", async () => {
+  test("with a missing voice profile, an unverified wake still runs nothing and says to set his voice up", async () => {
     using c = chain();
-    using _heard = heardOwner(false);
+    using _heard = ownerProfile("needed");
     const reports = spyOn(reporting, "reportToDeveloper").mockImplementation(
       () => undefined
     );
@@ -1637,9 +1699,9 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     }
   });
 
-  test("before Life has ever recognized his voice, a marked wake of an unknown voice says to set his voice up", async () => {
+  test("with a missing voice profile, a marked wake of an unknown voice says to set his voice up", async () => {
     const d = agentServiceOf();
-    using _heard = heardOwner(false);
+    using _heard = ownerProfile("needed");
     const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
     try {
       n += 1;

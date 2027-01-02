@@ -103,7 +103,16 @@ export abstract class LiveVoiceSession {
   protected closed = false;
   protected currentHeard = "";
   protected currentSaid = "";
-  protected heardConsumedLen = 0;
+  /** Only input from the client or transcriber may reach Life as the owner's words. */
+  protected input: {
+    callId?: string;
+    consumed?: boolean;
+    typed: boolean;
+    words: string;
+  } = {
+    typed: false,
+    words: "",
+  };
   protected isModelSpeaking = false;
   protected pendingGoodbye = false;
   protected playbackEndMs = 0;
@@ -273,6 +282,7 @@ export abstract class LiveVoiceSession {
   end(): void {
     if (this.closed) return;
     this.closed = true;
+    this.beginSpeech();
     this.stopTicks();
     clearTimeout(this.goodbyeTimer);
     for (const socket of [this.socket, this.opening]) {
@@ -352,7 +362,7 @@ export abstract class LiveVoiceSession {
     this.cancelGoodbye();
     this.keepQuiet();
     this.currentHeard = text;
-    this.heardConsumedLen = 0;
+    this.input = { typed: true, words: text };
     this.sawVoiceSinceHeard = false;
   }
 
@@ -376,6 +386,9 @@ export abstract class LiveVoiceSession {
   /** Plays a piece of the voice's sound; its length in ms at normal speed. */
   protected playVoice(base64: string): number {
     const pcm = Buffer.from(base64, "base64");
+    // First provider audio only. Soft ticks and the client playback buffer are separate.
+    if (!this.isModelSpeaking && pcm.byteLength > 0)
+      this.report({ kind: "timing", phase: "audio-started" });
     this.isModelSpeaking = true;
     this.noteVoice();
     const ms = pcm.byteLength / PCM_BYTES_PER_MS_24K;
@@ -455,7 +468,8 @@ export abstract class LiveVoiceSession {
     return this.goodbyeHeldUntil !== 0;
   }
 
-  protected goodbyeSpeechStopped(): void {
+  protected speechStopped(): void {
+    this.report({ kind: "timing", phase: "speech-stopped" });
     if (!this.pendingGoodbye || !this.isGoodbyeSpokenOver()) return;
     const holdMs = this.timings.goodbyeHoldMs ?? GOODBYE_HOLD_MS;
     this.goodbyeHeldUntil = this.nowMs() + holdMs;
@@ -484,19 +498,29 @@ export abstract class LiveVoiceSession {
 
   // Questions to Life.
 
-  /** The pause that lets the last of his words be transcribed. */
-  protected async waitForHisWords(): Promise<void> {
-    await Bun.sleep(this.timings.askLifeHeardWaitMs ?? 150);
+  /** New input supersedes a tool call still waiting for its transcript. */
+  protected beginSpeech(): void {
+    this.input = { typed: false, words: "" };
   }
 
-  /** Asks Life his own words, or the voice's when none were heard, and gives the voice the answer. */
   protected async askLife(
     callId: string,
-    heard: string,
-    modelWords: string
+    modelWords: string,
+    isFinal = false
   ): Promise<void> {
-    const words = heard.length > 0 ? heard : modelWords;
-    if (words.length === 0) {
+    const input = this.input;
+    if (!callId || !modelWords || input.callId !== undefined) {
+      this.answerAsk(callId, { error: "No new request to ask Life." });
+      return;
+    }
+    input.callId = callId;
+    if (!input.typed && !isFinal) {
+      await Bun.sleep(this.timings.askLifeHeardWaitMs ?? 150);
+    }
+    if (input !== this.input) return;
+    input.consumed = true;
+    const words = input.words.trim();
+    if (!words) {
       this.answerAsk(callId, { error: "No words to ask Life." });
       return;
     }
@@ -505,9 +529,7 @@ export abstract class LiveVoiceSession {
     let answer: Record<string, unknown>;
     try {
       answer = await this.io.askLife({
-        ...(modelWords.length > 0 && modelWords !== words
-          ? { reading: modelWords.slice(0, 8000) }
-          : {}),
+        ...(modelWords !== words ? { reading: modelWords.slice(0, 8000) } : {}),
         words,
       });
     } catch (error) {

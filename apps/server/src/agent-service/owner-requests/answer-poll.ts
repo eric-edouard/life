@@ -10,7 +10,10 @@ import {
 import { isClosedMatter } from "../../agent-service-reads/requested-work";
 import { hasNoticeOn } from "../../agent-service-reads/thread-reads";
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
-import { isWakeEventName } from "../../agent-service-reads/wake-policy";
+import {
+  cardTimeOf,
+  isWakeEventName,
+} from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { initiativeSince, ownerWorkSince } from "../../core/settings";
@@ -20,7 +23,6 @@ import {
   OWN_ASKER_EVENTS,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_EVENTS,
-  OWNER_REQUEST_REVISION_ASKED,
   pollOwnerRequests,
   requestAnswerEventIdOf,
 } from "../../events/events";
@@ -105,21 +107,11 @@ const resolveMatterCardAssignment = (
 };
 
 // A claim itself creates a due first turn, even if dispatch later filters its event.
-const canClaimForCard = (
-  name: string,
-  data: { answer?: { at: string }; revision?: { at: string } }
-): boolean => {
-  if (
-    name !== OWNER_REQUEST_ANSWERED &&
-    name !== OWNER_REQUEST_REVISION_ASKED
-  ) {
-    return false;
-  }
+const canClaimForCard = (name: string, data: unknown): boolean => {
+  const at = cardTimeOf(name, data)?.ownerAt;
+  if (at === undefined) return false;
   const since = ownerWorkSince();
-  const action = name === OWNER_REQUEST_ANSWERED ? data.answer : data.revision;
-  return (
-    since === undefined || Date.parse(action?.at ?? "") >= Date.parse(since)
-  );
+  return since === undefined || Date.parse(at) >= Date.parse(since);
 };
 
 /**

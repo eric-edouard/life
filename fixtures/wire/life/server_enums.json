@@ -94,7 +94,7 @@
       "working"
     ],
     "LatestPage.Item.Said.By": ["him", "them"],
-    "MacStep.Status": ["broken", "done", "needed", "waiting"],
+    "MacStep.Status": ["broken", "done", "needed", "unknown", "waiting"],
     "MainSessionErrorCode": [
       "agent_service_off",
       "agent_service_unreachable",
@@ -107,6 +107,7 @@
     "MainSessionFailureAction": [
       "open_agents_settings",
       "open_ai_accounts",
+      "set_up_ai",
       "sign_in_on_computer"
     ],
     "Matter.Closed.Ending": ["done", "dropped"],

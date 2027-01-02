@@ -100,7 +100,7 @@ extension MCPClient {
                 case 200:
                     return (try JSONDecoder().decode(ComputerScreen.ClipboardContent.self, from: data), answer)
                 case 403: throw MCPError.failed(Self.linkOnly)
-                case 404: throw MCPError.failed("Update Life on your computer to share the clipboard.")
+                case 404: throw MCPError.needsUpdate("Update Life on your computer to share the clipboard.")
                 case 409: throw MCPError.refused(Self.clipboardError(String(bytes: data, encoding: .utf8) ?? ""))
                 default: throw MCPError.failed("Couldn’t read your computer’s clipboard.")
                 }
@@ -120,7 +120,7 @@ extension MCPClient {
                 case 200: return ((), answer)
                 case 400: throw MCPError.refused("iPhone clipboard is empty.")
                 case 403: throw MCPError.failed(Self.linkOnly)
-                case 404: throw MCPError.failed("Update Life on your computer to share the clipboard.")
+                case 404: throw MCPError.needsUpdate("Update Life on your computer to share the clipboard.")
                 case 413: throw MCPError.refused("Clipboard text is too large (64 KB max).")
                 case 409: throw MCPError.refused(Self.clipboardError(String(bytes: data, encoding: .utf8) ?? ""))
                 default: throw MCPError.failed("Couldn’t send clipboard to your computer.")
@@ -145,7 +145,7 @@ extension MCPClient {
                     let filled = try JSONDecoder().decode(Filled.self, from: data).filled
                     return (Set(filled.compactMap(ComputerScreen.CardPart.Kind.init(rawValue:))), answer)
                 case 403: throw MCPError.failed(Self.linkOnly)
-                case 404: throw MCPError.failed("Update Life on your computer to fill your card.")
+                case 404: throw MCPError.needsUpdate("Update Life on your computer to fill your card.")
                 case 409:
                     throw MCPError.refused(
                         Self.viewError(String(bytes: data, encoding: .utf8) ?? "", else: "Your card wasn’t filled."))
@@ -183,7 +183,7 @@ extension MCPClient {
         let answer = try await answer(to: request, idle: idle, response: response, body: body)
         switch answer.statusCode {
         case 403: throw MCPError.failed(Self.linkOnly)
-        case 404: throw MCPError.failed("Update Life on your computer to see it from here.")
+        case 404: throw MCPError.needsUpdate("Update Life on your computer to see it from here.")
         default: return answer
         }
     }
@@ -195,6 +195,16 @@ extension MCPClient {
         body: @escaping @Sendable (Data) -> Void
     ) async throws -> HTTPURLResponse {
         guard let macLink = request.macLink else { throw MCPError.failed(Self.linkOnly) }
+        #if DEBUG
+            // The end-to-end tests' fake Life answers in place of the link, as for every other request.
+            if !MacLinkURLProtocol.protocolsOfTests.isEmpty {
+                let (data, answer) = try await MacLinkURLProtocol.makeURLSession().data(for: request)
+                guard let answer = answer as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                response(answer)
+                body(data)
+                return answer
+            }
+        #endif
         let head = Mutex<HTTPURLResponse?>(nil)
         do {
             try await MacLinkDialer.shared.exchange(request, with: macLink, idle: idle) { answer in

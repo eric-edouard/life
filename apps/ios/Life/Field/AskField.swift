@@ -204,9 +204,9 @@ struct AskField: View {
         case nil: break
         }
         if owner == .thread, contextPrompt == nil, messageTarget == nil,
-            MainSessionPillPresentation.needsAISetup(settings.value)
+            let offTitle = MainSessionPillPresentation.offTitle(settings.value)
         {
-            return "AI not set up"
+            return offTitle
         }
         return contextPrompt
             ?? (dynamicTypeSize.isAccessibilitySize ? PhoneCopy.askLifeShort : "Ask Life or hold to talk")
@@ -214,6 +214,7 @@ struct AskField: View {
 
     private var canOfferPromptSuggestion: Bool {
         owner == .thread && draftEdit == nil && messageTarget == nil && contextPrompt == nil && !isWorking
+            && MainSessionPillPresentation.offTitle(settings.value) == nil
     }
 
     /// Single unified animation key for all `AskField` chrome banners & attachments above `AskComposer`.

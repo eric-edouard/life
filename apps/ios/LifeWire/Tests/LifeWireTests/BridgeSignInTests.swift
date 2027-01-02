@@ -302,7 +302,7 @@ internal struct BridgeSignInMachineTests {
         )
         #expect(
             BridgeSignInMachine.advance(reply: .step(appKeysStep), currentPhase: .starting, config: phoneConfig)
-                == .rest(.failed("update"))
+                == .rest(.needsUpdate("update"))
         )
 
         let emptyAnswers: Data = try JSONEncoder().encode(

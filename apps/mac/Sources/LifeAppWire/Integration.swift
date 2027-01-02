@@ -38,6 +38,20 @@ extension Integration {
         needsSignIn == true && !menuOpensDiskAccess && storeAbsent != true
     }
 
+    /// The setup page that fixes what a check proved missing from Google or the AI. Nil while it works or is off, and for an
+    /// outage or a check that couldn't be read: neither proves anything of his to do.
+    public var menuSetupPage: String? {
+        let missing = requirements.first { $0.done == false && $0.kind != "device" && $0.optional != true }
+        switch (id, state) {
+        case ("google", .waitingOnUser): return missing?.isUnread == true ? nil : "sources"
+        case ("ai", .waitingOnUser): return missing?.isUnread == true ? nil : "ai"
+        case ("ai", .broken):
+            // Memory's own key comes first and is undone here only when refused. Offline, what the portraits lack may follow.
+            return requirements.first?.kind == "key" && requirements.first == missing ? "ai" : nil
+        default: return nil
+        }
+    }
+
     /// The row's title in the menu bar: a stopped voice service names itself plainly.
     public var menuTitle: String {
         id == "voice" && state == .broken ? "Voice service stopped" : name

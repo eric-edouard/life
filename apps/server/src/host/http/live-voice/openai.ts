@@ -201,6 +201,10 @@ export class OpenAILiveSession extends LiveVoiceSession {
   private heardItemId: string | undefined;
   private isResponding = false;
   private isResponseWanted = false;
+  private isHearingSpeech = false;
+  private speechHold: ReturnType<typeof setTimeout> | undefined;
+  private responseId = "";
+  private responseInput = this.input;
   private lastSample: number | undefined;
   private readonly transcripts = new Map<string, string>();
 
@@ -241,13 +245,13 @@ export class OpenAILiveSession extends LiveVoiceSession {
               model: LIVE_VOICE_MODELS.hearing,
               ...(language === undefined ? {} : { language }),
             },
+            // By his words, not by a fixed silence: with one, the voice starts at each pause inside a sentence and is cut
+            // off by the rest of it. `high` answers soonest (scripts/evals/live-voice-pauses.ts).
             turn_detection: {
               create_response: true,
+              eagerness: "high",
               interrupt_response: true,
-              prefix_padding_ms: 200,
-              silence_duration_ms: 550,
-              threshold: 0.5,
-              type: "server_vad",
+              type: "semantic_vad",
             },
           },
           output: {
@@ -301,10 +305,12 @@ export class OpenAILiveSession extends LiveVoiceSession {
     const { lastSample, pcm24kBase64 } = upsample16kTo24k(pcm, this.lastSample);
     this.lastSample = lastSample;
     if (pcm24kBase64.length === 0) return;
+    if (this.isHearingSpeech) this.speechHold?.refresh();
     this.send({ audio: pcm24kBase64, type: "input_audio_buffer.append" });
   }
 
   protected sendTyped(text: string): void {
+    this.releaseSpeech();
     this.committedItemId = undefined;
     this.heardItemId = undefined;
     this.addText(text);
@@ -323,8 +329,30 @@ export class OpenAILiveSession extends LiveVoiceSession {
   }
 
   private respond(): void {
-    this.isResponseWanted = this.isResponding;
-    if (!this.isResponding) this.send({ type: "response.create" });
+    this.isResponseWanted = this.isResponding || this.speechHold !== undefined;
+    if (!this.isResponseWanted) this.send({ type: "response.create" });
+  }
+
+  // A result still enters context during speech. The automatic response can then use it.
+  // If the mic goes away mid-word or no response follows, release pending speech once.
+  private holdSpeech(): void {
+    this.releaseSpeech();
+    this.isHearingSpeech = true;
+    this.speechHold = setTimeout(() => {
+      this.releaseSpeech();
+      if (this.isResponseWanted) this.respond();
+    }, this.timings.responseHoldMs ?? 2000);
+  }
+
+  private releaseSpeech(): void {
+    clearTimeout(this.speechHold);
+    this.speechHold = undefined;
+    this.isHearingSpeech = false;
+  }
+
+  override end(): void {
+    this.releaseSpeech();
+    super.end();
   }
 
   private answer(
@@ -350,28 +378,45 @@ export class OpenAILiveSession extends LiveVoiceSession {
   protected handleMessage(message: Record<string, unknown>): void {
     const itemId =
       typeof message.item_id === "string" ? message.item_id : undefined;
-    const delta = stringOrEmpty(message.delta);
+    if (
+      this.responseId &&
+      typeof message.response_id === "string" &&
+      message.response_id !== this.responseId
+    )
+      return;
+    // A cut ends playback immediately. The old response can still have frames in flight.
+    const delta =
+      this.isResponding && this.responseInput === this.input
+        ? stringOrEmpty(message.delta)
+        : "";
     switch (message.type) {
       case "input_audio_buffer.committed": {
         if (itemId === undefined || itemId === this.committedItemId) return;
         this.committedItemId = itemId;
         this.heardItemId = itemId;
         this.currentHeard = this.transcripts.get(itemId) ?? "";
-        this.heardConsumedLen = 0;
+        this.beginSpeech();
+        this.input.words = this.currentHeard;
         this.sawVoiceSinceHeard = false;
         return;
       }
       case "input_audio_buffer.speech_started": {
+        this.holdSpeech();
+        this.beginSpeech();
+        this.committedItemId = undefined;
         this.goodbyeSpokenOver();
         this.cutIn();
         return;
       }
       case "input_audio_buffer.speech_stopped": {
-        this.goodbyeSpeechStopped();
+        this.isHearingSpeech = false;
+        this.speechHold?.refresh();
+        this.speechStopped();
         return;
       }
       case "conversation.item.input_audio_transcription.delta": {
-        if (delta.length > 0) this.heardMore(itemId, delta);
+        const heard = stringOrEmpty(message.delta);
+        if (heard.length > 0) this.heardMore(itemId, heard);
         return;
       }
       case "conversation.item.input_audio_transcription.completed": {
@@ -381,6 +426,14 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.created": {
+        if (this.speechHold !== undefined) {
+          this.releaseSpeech();
+          this.isResponseWanted = false;
+        }
+        this.responseId = isRecord(message.response)
+          ? stringOrEmpty(message.response.id)
+          : "";
+        this.responseInput = this.input;
         this.isResponding = true;
         this.calls = [];
         return;
@@ -407,16 +460,22 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.done": {
-        this.responseDone(isRecord(message.response) ? message.response : {});
+        const response = isRecord(message.response) ? message.response : {};
+        if (
+          this.responseId &&
+          typeof response.id === "string" &&
+          response.id !== this.responseId
+        )
+          return;
+        this.responseDone(response);
         return;
       }
       case "error": {
         const error = isRecord(message.error) ? message.error : {};
-        // Harmless races when a response is cancelled or overlaps.
-        if (
-          error.code === "response_cancel_not_active" ||
-          error.code === "conversation_already_has_active_response"
-        ) {
+        if (error.code === "response_cancel_not_active") return;
+        if (error.code === "conversation_already_has_active_response") {
+          // A manual response crossed an automatic one. The tool output is already in context.
+          if (this.isResponding) this.isResponseWanted = true;
           return;
         }
         const why = stringOrEmpty(error.message);
@@ -466,7 +525,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   }
 
   private heardMore(itemId: string | undefined, delta: string): void {
-    if (this.isOlder(itemId)) return;
+    if (this.input.typed || this.isOlder(itemId)) return;
     if (delta.trim().length > 0) this.takeGoodbyeBack(itemId);
     if (
       this.sawVoiceSinceHeard ||
@@ -475,7 +534,6 @@ export class OpenAILiveSession extends LiveVoiceSession {
         itemId !== this.heardItemId)
     ) {
       this.currentHeard = "";
-      this.heardConsumedLen = 0;
       this.sawVoiceSinceHeard = false;
     }
     this.heardItemId = itemId;
@@ -491,15 +549,16 @@ export class OpenAILiveSession extends LiveVoiceSession {
         this.transcripts.delete(oldest);
       }
     }
+    if (itemId !== undefined && itemId === this.committedItemId)
+      this.input.words = words;
     // An older turn's words, late: kept above, never over the newest.
-    if (this.isOlder(itemId)) return;
+    if (this.input.typed || this.isOlder(itemId)) return;
     this.takeGoodbyeBack(itemId);
     if (
       this.sawVoiceSinceHeard ||
       itemId === undefined ||
       itemId !== this.heardItemId
     ) {
-      this.heardConsumedLen = 0;
       this.sawVoiceSinceHeard = false;
     }
     this.heardItemId = itemId;
@@ -523,15 +582,15 @@ export class OpenAILiveSession extends LiveVoiceSession {
 
   private responseDone(response: Record<string, unknown>): void {
     this.tellUsage(LIVE_VOICE_MODELS.openai, response.usage);
-    const isCompleted = (response.status ?? "completed") === "completed";
+    const superseded = this.isResponding && this.responseInput !== this.input;
+    const isCompleted =
+      !superseded && (response.status ?? "completed") === "completed";
     const calls = this.calls.splice(0);
     const spoke = this.isModelSpeaking || this.currentSaid.trim().length > 0;
     if (isCompleted && calls.some((c) => c.name === "ask_life")) {
       this.turnAsked = true;
     }
     const heardItemId = this.committedItemId ?? this.heardItemId;
-    const fresh = this.currentHeard.slice(this.heardConsumedLen).trim();
-    const heard = fresh.length > 0 ? fresh : this.currentHeard.trim();
 
     this.isResponding = false;
     if (
@@ -544,11 +603,16 @@ export class OpenAILiveSession extends LiveVoiceSession {
       this.running(this.lookUpNames(calls));
       return;
     }
-    if (this.sawVoiceSinceHeard || this.turnAsked) {
+    if (
+      !superseded &&
+      (!isCompleted || this.sawVoiceSinceHeard || this.turnAsked)
+    ) {
+      if (!this.turnAsked) {
+        this.beginSpeech();
+        this.committedItemId = undefined;
+      }
       this.currentHeard = "";
-      this.committedItemId = undefined;
       this.heardItemId = undefined;
-      this.heardConsumedLen = 0;
       this.sawVoiceSinceHeard = false;
     }
     this.turnCompleted();
@@ -558,7 +622,13 @@ export class OpenAILiveSession extends LiveVoiceSession {
       if (lookUps.length > 0) this.running(this.lookUpNames(lookUps));
       for (const call of calls) {
         if (call.name === "ask_life") {
-          this.running(this.ask(call, heard, heardItemId));
+          this.running(
+            this.askLife(
+              call.callId,
+              stringOrEmpty(argOf(call.rawArgs, "words")).trim(),
+              this.input.words !== ""
+            )
+          );
         }
         if (call.name === "end_conversation") {
           this.goodbyeItemId = heardItemId;
@@ -586,23 +656,6 @@ export class OpenAILiveSession extends LiveVoiceSession {
       })
     );
     this.respond();
-  }
-
-  private async ask(
-    { callId, rawArgs }: Call,
-    heard: string,
-    heardItemId: string | undefined
-  ): Promise<void> {
-    const modelWords = stringOrEmpty(argOf(rawArgs, "words")).trim();
-    if (modelWords.length === 0) {
-      this.answerAsk(callId, { error: "Invalid arguments for ask_life." });
-      return;
-    }
-    await this.waitForHisWords();
-    if (this.closed) return;
-    const late =
-      heardItemId === undefined ? undefined : this.transcripts.get(heardItemId);
-    await this.askLife(callId, late ?? heard, modelWords);
   }
 
   private tellUsage(model: string, usage: unknown): void {

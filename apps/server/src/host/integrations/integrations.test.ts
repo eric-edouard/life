@@ -11,6 +11,7 @@ import { readSettings, setSettings } from "../../core/settings";
 import { readsOf } from "../../memory/runs/run";
 import { registeredSourcesOf } from "../../memory/units/source-registry";
 import { appHere, registerSource, SOURCES } from "../../memory/units/sources";
+import * as llm from "../../models/llm";
 import { askOnce, providerOf, readEngineCheck } from "../../models/llm";
 import {
   registerPaymentsBackend,
@@ -29,9 +30,14 @@ import { NETWORKS } from "../../sources/shared/networks";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { PAYMENTS_FIXTURE } from "../../test-data/payments-fixture";
 import type { IntegrationTerms } from "../../wire/integration";
+import SETTINGS_LINKS from "../../wire/settings/settings-links.json" with { type: "json" };
+import type { BridgeCheck } from "../bridges/bridge-check";
 import { networkReachOf } from "../messaging/network-reach";
+import { hostPlatformFor } from "../platform/host-platform";
+import { macStepsOf, readMacStepStatuses } from "../setup/mac-steps";
 import type { HoldingSource } from "./backfill-estimate";
-import { googleMissingOf, integrationHealthOf } from "./integration-health";
+import type { IntegrationFacts } from "./integration-health";
+import { googleProblemOf, integrationHealthOf } from "./integration-health";
 import type { IntegrationReads } from "./integrations";
 import {
   aiFactsOf,
@@ -47,10 +53,13 @@ import {
   networkIntegrationsOf,
   offHoldingsOf,
   pickedAloneOf,
+  readAgentIntegrations,
+  readEngineCheckFor,
   requirementsOf,
   sourceIntegrationsOf,
   uncopiedSourcesOf,
 } from "./integrations";
+import type { NetworkSetup } from "./network-setup";
 
 // The integration read's own rules, on made-up data: no network call, no read of this Mac.
 
@@ -668,6 +677,56 @@ test("fresh-source-omits-everything-range: howFarBackOf omits Everything when no
   expect(howFarBack.choices.some((c) => c.from === "2026-12-06")).toBe(false);
 });
 
+test("Google not answering gives Gmail no sign-in advice, an empty account list does", () => {
+  const gmail = (googleUnread?: true) =>
+    integrationHealthOf(
+      integrationFactsOf(
+        sourceOf("gmail"),
+        reads({ googleUnread, on: new Set(["gmail"]) })
+      )
+    );
+  expect(gmail(true)).toMatchObject({
+    isUnread: true,
+    state: "connecting",
+    word: "not checked",
+  });
+  expect(gmail()).toMatchObject({
+    state: "waiting_on_user",
+    why: "Sign in with Google.",
+  });
+});
+
+test("an unread login or installation check never asks for another sign-in or install", () => {
+  for (const engine of ["claude", "codex"] as const) {
+    const terms = providerOf(engine).integration;
+    for (const installed of [true, false]) {
+      const check = {
+        credits: null,
+        host: "example.test",
+        installed,
+        keys: [],
+        online: true,
+        signedIn: false,
+      };
+      const failed = integrationOf({
+        facts: aiFactsOf({ ...check, isUnread: true }, terms),
+        group: "ai",
+        icon: engine,
+        id: "ai",
+        name: engine,
+        terms,
+      });
+      expect(failed).toMatchObject({ isUnread: true, state: "connecting" });
+      expect(failed.why).toContain(
+        engine === "claude" ? "Claude sign-in" : "ChatGPT sign-in"
+      );
+      const confirmed = integrationHealthOf(aiFactsOf(check, terms));
+      expect(confirmed.state).toBe("waiting_on_user");
+      expect(confirmed.why).toContain(installed ? "Sign in" : "Install");
+    }
+  }
+});
+
 test("openrouter-zero-vs-unknown-credits: unset key or online null/zero credits are not done, while offline with key set stays done", () => {
   const openrouterKey = (set: boolean) => [
     {
@@ -733,7 +792,7 @@ test("ai-key-refused: a 401 says the key is refused; a 403, a 5xx or a timeout s
     for (const status of [403, 500, 503, "timeout"] as const) {
       expect(await readWith(status)).toEqual({
         isUnread: true,
-        state: "waiting_on_user",
+        state: "connecting",
       });
     }
   } finally {
@@ -1118,9 +1177,10 @@ describe("google-revoked-second-account", () => {
       { address: "work@example.test", valid: false },
     ];
     expect([
-      googleMissingOf(accounts, []),
-      googleMissingOf(accounts, ["ana@example.test"]),
-      googleMissingOf([{ address: "ana@example.test", valid: true }], []),
+      googleProblemOf(accounts, []).missing,
+      googleProblemOf(accounts, ["ana@example.test"]).missing,
+      googleProblemOf([{ address: "ana@example.test", valid: true }], [])
+        .missing,
     ]).toStrictEqual([
       "Sign in with Google again for work@example.test.",
       "Sign in with Google again for work@example.test, ana@example.test and tick every box.",
@@ -1353,4 +1413,243 @@ test("integrationFactsOf: a pendant that is away does not read as recording even
     paired: true,
     recording: true,
   });
+});
+
+test("network setup always leads to a real page or step, and failures never ask for sign-in", async () => {
+  const failed = { isAdded: true, ok: false, text: "Not responding" } as const;
+  const linked = { ...failed, ok: true, signedIn: true };
+  const disconnected = {
+    ...failed,
+    needsSignIn: true,
+    signedIn: false,
+  } as const;
+  const signIn = { ...disconnected, canReconnectFromPhone: true } as const;
+  const list = "life://open?screen=settings/phone/messaging-networks";
+  const cases: Record<
+    NetworkSetup,
+    {
+      check?: BridgeCheck;
+      on: boolean;
+      holds?: string;
+      target?: string;
+    }
+  > = {
+    connected: { check: linked, on: true },
+    finish: { check: signIn, on: true, target: list },
+    needs_keys: {
+      check: { ...disconnected, needsKeys: true },
+      on: true,
+      target: "network:telegram",
+    },
+    off: { check: signIn, on: false, holds: "2 chats" },
+    offered: { on: false, target: list },
+    sign_in_again: { check: signIn, on: true, holds: "2 chats", target: list },
+    unknown: { check: failed, on: true },
+  };
+  expect(SETTINGS_LINKS.pages).toContain("phone/messaging-networks");
+  for (const [setup, { check, on, holds, target }] of Object.entries(cases)) {
+    const name = setup === "needs_keys" ? "telegram" : "whatsapp";
+    const id = `network:${name}`;
+    const rows = networkIntegrationsOf(
+      reads({
+        bridges: check ? new Map([[name, check]]) : new Map(),
+        on: new Set(on ? [name] : []),
+      }),
+      () => ({ holds })
+    );
+    const row = rows.find((r) => r.id === id);
+    const steps = macStepsOf().filter((s) => s.id === id);
+    const statuses = await readMacStepStatuses(
+      steps,
+      0,
+      readSettings(),
+      () => Promise.resolve(rows),
+      () => true
+    );
+    expect([row?.setup, row?.fixAt ?? row?.openStep]).toEqual([setup, target]);
+    expect(row?.openStep === undefined || statuses.has(row.openStep)).toBe(
+      true
+    );
+  }
+});
+
+test("setup advice follows the proven cause on Mac and Windows, never the error text", () => {
+  const source = {
+    kind: "source",
+    now: 0,
+    on: true,
+    read: { ok: true, at: null },
+    silentAfter: 100,
+    requirements: [
+      { kind: "permission", check: "full_disk_access", done: false },
+    ],
+  } as const;
+  const google = {
+    kind: "google",
+    on: true,
+    requirements: [{ kind: "sign_in", with: "google", done: true }],
+  } as const;
+  const voice = {
+    kind: "voice",
+    on: true,
+    answering: true,
+    line: "off",
+    speechNeedsSetup: "off",
+    requirements: [],
+  } as const;
+  const ai = {
+    kind: "ai",
+    on: true,
+    online: true,
+    host: "example.test",
+    requirements: [],
+  } as const;
+  const accounts = [
+    { address: "first@example.test", valid: true },
+    { address: "second@example.test", valid: false },
+  ];
+  for (const windows of [false, true]) {
+    const target = (facts: IntegrationFacts) => {
+      const row = integrationOf(
+        {
+          facts,
+          group: "sources",
+          id: facts.kind,
+          name: facts.kind,
+          icon: facts.kind,
+          terms: {
+            privacy: "",
+            requirements: [],
+            value: { ask: "", answer: "" },
+          },
+        },
+        hostPlatformFor(windows).setupPage
+      );
+      return row.openStep ?? row.fixAt;
+    };
+    const googleLink = "life://open?screen=settings/privacy/google-accounts";
+    expect(SETTINGS_LINKS.pages).toContain("privacy/google-accounts");
+    expect(target({ ...google, ...googleProblemOf(accounts, []) })).toBe(
+      googleLink
+    );
+    expect(
+      target({ ...google, ...googleProblemOf([], ["first@example.test"]) })
+    ).toBe(googleLink);
+    expect(target({ ...google, ...googleProblemOf([], null) })).toBeUndefined();
+    expect(
+      target({
+        ...google,
+        requirements: [
+          { kind: "sign_in", with: "google", done: false, isUnread: true },
+        ],
+      })
+    ).toBeUndefined();
+    expect(target(source)).toBe(
+      windows ? undefined : "permission:full_disk_access"
+    );
+    expect(
+      target({ ...source, storeAbsent: true, missing: "Access" })
+    ).toBeUndefined();
+    expect(
+      target({ ...source, imported: true, missing: "Access", requirements: [] })
+    ).toBeUndefined();
+    expect(
+      target({ ...source, storeFailing: "Sign in", requirements: [] })
+    ).toBeUndefined();
+    expect(target(voice)).toBe("transcription");
+    expect(target({ ...voice, answering: false })).toBeUndefined();
+    expect(target({ ...ai, online: false })).toBeUndefined();
+    expect(target({ ...ai, isKeyRefused: true })).toBe("ai");
+    expect(
+      target({
+        ...ai,
+        requirements: [{ kind: "credits", with: "openrouter", done: false }],
+      })
+    ).toBe("ai");
+    expect(
+      target({
+        ...ai,
+        requirements: [
+          { kind: "credits", with: "openrouter", done: false, isUnread: true },
+        ],
+      })
+    ).toBeUndefined();
+    expect(
+      target({
+        ...ai,
+        requirements: [
+          {
+            kind: "key",
+            name: "optional",
+            opens: "https://example.test",
+            done: false,
+            optional: true,
+          },
+        ],
+      })
+    ).toBeUndefined();
+  }
+});
+
+test("a partly restored network gives the same phone route in its reason and its link", () => {
+  const offered = networkIntegrationsOf(
+    reads({
+      bridges: new Map([
+        [
+          "whatsapp",
+          {
+            ok: false,
+            signedIn: false,
+            needsSignIn: true,
+            text: "",
+          },
+        ],
+      ]),
+      on: new Set(["whatsapp"]),
+    })
+  ).find((i) => i.id === "network:whatsapp");
+  expect(offered?.why).toContain("On your phone");
+  expect(offered).toMatchObject({
+    setup: "offered",
+    fixAt: "life://open?screen=settings/phone/messaging-networks",
+  });
+});
+
+test("the agent rechecks the AI after sign-in even while setup holds the old result", async () => {
+  const before = readSettings();
+  const prior = {
+    credits: null,
+    host: "example.test",
+    installed: true,
+    keys: [],
+    online: true,
+    signedIn: false,
+  };
+  const check = spyOn(llm, "readEngineCheck").mockResolvedValue(prior);
+  const key = "engine check:claude:false";
+  try {
+    setSettings({ engine: "claude", portraitEngine: null, aiDeferred: null });
+    forgetCached(key);
+    expect((await readEngineCheckFor("claude")).signedIn).toBe(false);
+    const blocked = await readAgentIntegrations();
+    expect(blocked.find((i) => i.id === "ai")?.openStep).toBe("ai");
+    check.mockResolvedValue({ ...prior, signedIn: true });
+    const repaired = await readAgentIntegrations();
+    expect(repaired.find((i) => i.id === "ai")?.openStep).toBeUndefined();
+    expect((await readEngineCheckFor("claude")).signedIn).toBe(false);
+    setSettings({ aiDeferred: true });
+    const deferred = await readAgentIntegrations();
+    expect(deferred.find((i) => i.id === "ai")).toMatchObject({
+      state: "off",
+      openStep: "ai",
+    });
+  } finally {
+    check.mockRestore();
+    forgetCached(key);
+    setSettings({
+      engine: before.engine ?? null,
+      portraitEngine: before.portraitEngine ?? null,
+      aiDeferred: before.aiDeferred ?? null,
+    });
+  }
 });

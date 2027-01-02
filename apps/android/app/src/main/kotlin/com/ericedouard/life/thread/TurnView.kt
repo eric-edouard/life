@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -83,7 +85,9 @@ import com.ericedouard.life.settings.livesScene
 import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.AiSignInSheet
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.DesignBasic
@@ -101,13 +105,17 @@ import com.ericedouard.life.ui.comesAfter
 import com.ericedouard.life.ui.copier
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.shimmer
 import com.ericedouard.life.ui.sized
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.voice.OwnerVoiceAddedLine
 import com.ericedouard.life.voice.OwnerVoiceConfirmControl
 import com.ericedouard.life.voice.OwnerVoiceRecovery
+import com.ericedouard.life.voice.OwnerVoiceStatus
+import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VoiceClip
+import com.ericedouard.life.voice.VoiceSampleMode
 import java.time.Instant
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -306,7 +314,7 @@ private fun Question(
         },
         above = { if (showPressLine) PressLine() },
         below = {
-            if ((entry.isSpoken || entry.isFromWake) && entry.pressId == null) Caption(R.drawable.ic_wave, "From the pendant")
+            if (entry.isFromPendant) Caption(R.drawable.ic_wave, "From the pendant")
             if (entry.phase == ThreadEntry.Phase.Waiting) {
                 Caption(R.drawable.ic_clock, app.thread.waitsFor(entry))
                 Pill("Don’t send", primary = false) { app.thread.drop(entry.id) }
@@ -742,14 +750,14 @@ private fun Ending(
         return QuietNote(entry.failure)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        val isNoVoiceProfile = OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure)
-        if (isNoVoiceProfile) {
-            BasicText(entry.failure, style = body(Brand.current.ink))
+        val hasVoiceStep = entry.isVoiceUnverified && isLatest && !isVoiceConfirmed && (voiceClip == null || voicePairingId == null)
+        if (hasVoiceStep) {
+            VoiceForFailedAsk(app, entry)
         } else if (isVoiceConfirmed) {
-            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
+            BasicText(entry.failure, style = body(Brand.current.ink))
             OwnerVoiceAddedLine()
         } else if (voiceClip != null && voicePairingId != null) {
-            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
+            BasicText(entry.failure, style = body(Brand.current.ink))
             OwnerVoiceConfirmControl(
                 clip = voiceClip,
                 playback = app.store.playback,
@@ -759,25 +767,114 @@ private fun Ending(
                 confirm = { app.thread.confirmVoice(entry.id, it.start, it.end) },
                 onConfirmFinished = onVoiceConfirmFinished,
             )
-        } else if (entry.spokenTurn != null) {
-            BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
-        } else {
+        } else if (entry.spokenTurn != null || entry.isVoiceUnverified) {
+            BasicText(entry.failure, style = body(Brand.current.ink))
+        } else if (entry.action != FailureAction.SIGN_IN) {
             Failure(entry.failure)
         }
         when {
-            isNoVoiceProfile || isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
+            hasVoiceStep -> {}
+            isVoiceConfirmed || (voiceClip != null && voicePairingId != null) || entry.spokenTurn != null -> {}
+            FailedAskSetupStep.isFor(entry, isLatest) ->
+                if (isLatest) SetupForFailedAsk(app.store.settingsModel, entry, app::openAskLifeSetup) { AskAgain(app, entry) }
             entry.action == FailureAction.AGENTS_SETTINGS -> Pill("Settings › AI usage", primary = false) {
                 app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
             }
-            entry.action == FailureAction.AI_ACCOUNTS -> Pill("AI accounts on your computer", primary = false, onClick = app::openAccountsOnComputer)
-            entry.action == FailureAction.SIGN_IN -> Pill("Sign in on your computer", primary = false, onClick = app::openAccountsOnComputer)
-            !isLatest -> {}
-            entry.isInterrupted -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
-            entry.canAskAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
-            // What the pendant heard is his to read before it is asked again.
-            entry.isSpoken && entry.words.isNotEmpty() && !entry.isBlocked -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+            entry.action == FailureAction.AI_ACCOUNTS || entry.action == FailureAction.SIGN_IN -> AccountForFailedAsk(app, entry, isLatest)
+            isLatest -> AskAgain(app, entry)
         }
     }
+}
+
+/** The way to the AI account a failed ask needs, then the same ask again, on his tap alone. */
+@Composable
+private fun AccountForFailedAsk(app: App, entry: ThreadEntry, isLatest: Boolean) {
+    val settings = app.store.settingsModel
+    val scope = rememberCoroutineScope()
+    val status = settings.view?.macStep("agents")?.status
+    var wasMissing by rememberSaveable(entry.id) { mutableStateOf(false) }
+    var isSigningIn by remember(entry.id) { mutableStateOf(false) }
+    val step = FailedAskAccountStep.of(entry, status, wasMissing, isLatest)
+    val computer = if (entry.action == FailureAction.SIGN_IN) "Sign in on your computer" else "AI accounts on your computer"
+    if (isLatest) WhileInFront { settings.refresh() }
+    LaunchedEffect(step) { if (step == FailedAskAccountStep.SignInHere) wasMissing = true }
+    if (entry.action == FailureAction.SIGN_IN) {
+        StepWords(step.words, entry.failure, if (step == FailedAskAccountStep.Repaired) Brand.current.ink else Brand.current.flag)
+    }
+    Box {
+        // The longest label holds the row's room, so a late read moves nothing at any text size.
+        Pill(computer, primary = false, Modifier.keepsRoomOnly(true)) {}
+        when (step) {
+            FailedAskAccountStep.SignInHere -> Pill("Sign in", primary = false) { isSigningIn = true }
+            FailedAskAccountStep.AtComputer -> Pill(computer, primary = false, onClick = app::openAccountsOnComputer)
+            FailedAskAccountStep.Repaired -> AskAgain(app, entry)
+        }
+    }
+    if (isSigningIn) {
+        AiSignInSheet(app) {
+            isSigningIn = false
+            scope.launch { settings.refresh() }
+        }
+    }
+}
+
+/**
+ * Why Life refused an ask it could not tell was his. Record your voice while his computer says it knows none, then his words
+ * to read and ask again. Any other state, or a failed read, offers nothing.
+ */
+@Composable
+private fun VoiceForFailedAsk(app: App, entry: ThreadEntry) {
+    val pairing by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
+    if (pairing != null) WhileInFront { app.voice.readStatus() }
+    val status = app.voice.status.takeIf { pairing != null }
+    var wasMissing by rememberSaveable(entry.id) { mutableStateOf(false) }
+    val canRecord = OwnerVoiceRecovery.canRecordMissingVoice(entry.isVoiceUnverified, status)
+    LaunchedEffect(canRecord) { if (canRecord) wasMissing = true }
+    VoiceStepRoom(entry.failure, OwnerVoiceRecovery.missingVoiceMessage(entry.isVoiceUnverified, status, wasMissing)) {
+        when {
+            canRecord -> Pill("Record your voice", primary = false) { app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, pairing)) }
+            // With a turn to confirm, "That was me" may still come in this place (`OwnerVoiceConfirmControl`).
+            status?.state == OwnerVoiceStatus.State.Ready && (wasMissing || entry.spokenTurn == null) -> AskAgain(app, entry)
+        }
+    }
+}
+
+/**
+ * Why Life refused (`why`), or what he can do `now`, and the `step` right under those words. The tallest words that can stand
+ * here and a step under them keep their room, so a late read moves nothing below.
+ */
+@Composable
+internal fun VoiceStepRoom(why: String, now: String?, step: @Composable () -> Unit) = Box {
+    Column(Modifier.keepsRoomOnly(true), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box {
+            for (words in listOf(why, OwnerVoiceRecovery.RECORD_MESSAGE, OwnerVoiceRecovery.KNOWN_MESSAGE)) {
+                BasicText(words, style = body(Brand.current.ink))
+            }
+        }
+        Pill("Record your voice", primary = false) {}
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.ink))
+        step()
+    }
+}
+
+/** Continue for an ask cut short, else the same words again, or in the field to read first. */
+@Composable
+private fun AskAgain(app: App, entry: ThreadEntry) {
+    when (entry.again) {
+        ThreadEntry.Again.Continue -> Pill("Continue", primary = false) { app.thread.continueAsk(entry.id) }
+        ThreadEntry.Again.TryAgain -> Pill("Try again", primary = false) { app.thread.askAgain(entry.id) }
+        ThreadEntry.Again.Edit -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
+        null -> {}
+    }
+}
+
+/** What he can do now in place of why Life refused (`why`), whose room is kept: a late read moves nothing. */
+@Composable
+private fun StepWords(now: String?, why: String, color: Color) = Box {
+    BasicText(why, Modifier.keepsRoomOnly(true), style = body(color))
+    BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(color))
 }
 
 @Composable

@@ -485,6 +485,14 @@ public struct AIAccountsOverview: Decodable, Sendable, Equatable {
         public let instanceId: String?
         public let status: String?
         public let `switch`: SwitchState?
+        /// Its account is known not to run. Nil is no proof that it does: nothing may have been read.
+        public let isUnready: Bool?
+        /// Why it is off; nil while it is on, and from a computer that doesn't say.
+        public let setup: Setup?
+
+        public enum Setup: String, UnknownTolerant, Sendable {
+            case needed, paused, unknown
+        }
     }
 
     public struct Agents: Decodable, Sendable, Equatable {
@@ -705,6 +713,10 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
         public let reason: String?
         public let mac: Bool?
         public let canEncrypt: Bool?
+        /// Encrypted, but the Mac shows a password window after each restart until the phone approves once.
+        public let asksAtRestart: Bool?
+        /// Why this computer can never encrypt, in the words to show.
+        public let cannotEncrypt: String?
         public let swappedAt: Int64?
         public let originalBytes: Int64?
         public let missingBytes: Int64?
@@ -1151,6 +1163,11 @@ public struct SettingsView: Decodable, Sendable, Equatable, ParsedRead, NamesPar
 
     /// A step on the computer, by its id.
     public func macStep(_ id: String) -> MacStep? { macSteps.first { $0.id == id } }
+
+    /// Accessibility at the computer, while it says that step is still to do: what his hands on its screen need.
+    public var accessibilityStepToDo: MacStep? {
+        macStep("permission:accessibility").flatMap { $0.status.needsHim || $0.status == .waiting ? $0 : nil }
+    }
 
     /// Desktop setup has its own, temporary permission. A missing row is not a choice.
     public func reportingChoice(_ key: String) -> Bool? {

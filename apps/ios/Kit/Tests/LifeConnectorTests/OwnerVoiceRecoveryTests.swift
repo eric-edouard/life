@@ -1,6 +1,7 @@
 import Foundation
 import Glance
 import LifeReadState
+import LifeThreadState
 import LifeTransport
 import LifeWire
 import ServerAPI
@@ -344,25 +345,11 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     #expect(OwnerVoiceRecovery.confirmButtonLabel == "Me")
     #expect(OwnerVoiceRecovery.addedMessage == "Voice updated")
     #expect(
-        OwnerVoiceRecovery.isNoVoiceProfileMessage(
-            "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
-    #expect(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn't know your voice yet."))
-    #expect(!OwnerVoiceRecovery.isNoVoiceProfileMessage(OwnerVoiceRecovery.refusalMessage))
-    #expect(
         OwnerVoiceRecovery.isSpokenVoiceRefusal(
             isFailed: true, hasAnswer: false, hasTurn: true, failure: OwnerVoiceRecovery.refusalMessage))
     #expect(
         !OwnerVoiceRecovery.isSpokenVoiceRefusal(
-            isFailed: true, hasAnswer: false, hasTurn: true,
-            failure: "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
-    #expect(
-        !OwnerVoiceRecovery.isSpokenVoiceRefusal(
             isFailed: true, hasAnswer: false, hasTurn: true, failure: HeyLifePresentation.spokenNoRequestLine))
-    #expect(
-        !OwnerVoiceRecovery.canConfirmSpokenRefusal(
-            isFailed: true, hasAnswer: false, jobId: "00000000-0000-0000-0000-000000000001", turnIndex: 0,
-            isHostSupported: true,
-            failure: "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."))
     assertPlainCopy(OwnerVoiceRecovery.refusalMessage)
     assertPlainCopy(OwnerVoiceRecovery.confirmPrompt)
     assertPlainCopy(OwnerVoiceRecovery.addedMessage)
@@ -411,4 +398,60 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
     }
     #expect(oldHostAttempts.withLock { $0 } == 1)
     #expect(oldHost == .hidden)
+}
+
+/// Every line Life says or said for a voice: none of them may bring the offer, only its flag.
+@MainActor @Test func onlyLifesFlagAndAVoiceKnownMissingOfferRecording() throws {
+    let lines = [
+        "Life didn’t know your voice yet, so it did nothing.", OwnerVoiceRecovery.refusalMessage,
+        "Life couldn’t check your voice. Say “Hey Life” to try again.",
+        "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer.",
+    ]
+    func flag(_ line: String, _ more: String) throws -> Bool? {
+        let json =
+            #"{"id":5,"at":"2026-01-01T10:00:00Z","words":"Hi","error":"\#(line)","handed":[],"refs":[],"reactions":[]\#(more)}"#
+        let thread = LifeThread(api: FakeLife())
+        thread.adopt([try JSONDecoder.wire.decode(ThreadWireEntry.self, from: Data(json.utf8))])
+        return try #require(thread.entries.first).isVoiceUnverified
+    }
+    func offers(_ flag: Bool?, _ status: OwnerVoiceStatus?) -> Bool {
+        OwnerVoiceRecovery.canRecordMissingVoice(isVoiceUnverified: flag, status: status)
+    }
+    for line in lines {
+        let flagged = try flag(line, #","isVoiceUnverified":true"#)
+        #expect(offers(flagged, .init(state: .needed)))
+        #expect(!offers(flagged, .init(state: .needed, takesRecordings: false)))
+        #expect(!offers(flagged, nil))
+        for state in [OwnerVoiceState.ready, .unavailable, .retry, .busy, .unknown] {
+            #expect(!offers(flagged, .init(state: state)))
+        }
+        // An older Life, and any other refusal.
+        #expect(!offers(try flag(line, ""), .init(state: .needed)))
+        #expect(!offers(try flag(line, #","isVoiceUnverified":false"#), .init(state: .needed)))
+    }
+}
+
+@Test func recordingHereNeverStandsUnderDirectionsToAnotherDevice() {
+    func said(_ status: OwnerVoiceStatus?, wasMissing: Bool = false, flagged: Bool? = true) -> String? {
+        OwnerVoiceRecovery.missingVoiceMessage(isVoiceUnverified: flagged, status: status, wasMissing: wasMissing)
+    }
+    #expect(said(.init(state: .needed)) == OwnerVoiceRecovery.recordMessage)
+    #expect(said(.init(state: .ready), wasMissing: true) == OwnerVoiceRecovery.knownMessage)
+    // A voice known all along was not recognized: Life's own words stand.
+    #expect(said(.init(state: .ready)) == nil)
+    #expect(said(.init(state: .needed, takesRecordings: false)) == nil)
+    #expect(said(.init(state: .unavailable)) == nil)
+    #expect(said(nil) == nil)
+    for state in [OwnerVoiceState.needed, .ready] {
+        #expect(said(.init(state: state), wasMissing: true, flagged: nil) == nil)
+    }
+    assertPlainCopy(OwnerVoiceRecovery.recordMessage)
+    assertPlainCopy(OwnerVoiceRecovery.knownMessage)
+}
+
+@Test func thatWasMeWaitsForAKnownVoice() {
+    for state in [OwnerVoiceState.needed, .ready, .unavailable, .retry, .busy, .unknown] {
+        #expect(OwnerVoiceRecovery.canLookForClips(.init(state: state)) == (state != .needed))
+    }
+    #expect(!OwnerVoiceRecovery.canLookForClips(nil))
 }

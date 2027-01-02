@@ -17,6 +17,7 @@ struct NetworkSignIn: View {
     @Environment(ReadStore<IntegrationList>.self) private var integrations
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
+    @Environment(OutsideThreadDoor.self) private var door
     @State private var store: NetworkReconnectStore?
     @State private var values: [String: String] = [:]
     /// His look for Messages on the computer.
@@ -93,7 +94,8 @@ struct NetworkSignIn: View {
             MessagingOutOfReach()
             NetworkSignInLook(
                 source: source, label: label, appearance: integration?.appearance, stage: stage, values: $values,
-                isCopied: isCopied, isOutOfReach: life.isOutOfReach, showsActions: showsActions, act: act
+                isCopied: isCopied, isOutOfReach: life.isOutOfReach, showsActions: showsActions, act: act,
+                tryAgain: start
             ) { flow in
                 values = [:]
                 store?.start(flow: flow)
@@ -103,7 +105,7 @@ struct NetworkSignIn: View {
 
     /// Pinned above the keyboard in `sheetScroll`'s bottom bar so inputs and the primary action are never covered.
     @ViewBuilder private var sheetButtons: some View {
-        let canAct = isFilled && (stage.act == .close || !life.isOutOfReach)
+        let canAct = isFilled && (!stage.asksComputer || !life.isOutOfReach)
         let title = isCopied ? "Code copied" : stage.button
         VStack(spacing: Metrics.Spacing.s) {
             if let title {
@@ -120,6 +122,9 @@ struct NetworkSignIn: View {
                 .buttonStyle(.pill(.quiet))
                 .disabled(life.isOutOfReach)
             }
+            if stage.act == .openUpdates {
+                Button(PhoneCopy.tryAgain, action: start).buttonStyle(.pill(.quiet)).disabled(life.isOutOfReach)
+            }
         }
     }
 
@@ -134,14 +139,8 @@ struct NetworkSignIn: View {
     private func act() {
         switch stage.act {
         case .close: if let close { close() } else { dismiss() }
-        case .start:
-            // When Telegram is installed on this phone, its `qr` flow delivers a `tg://login?token=` link that
-            // approves in one tap inside Telegram instead of typing a phone number and code.
-            if source == "telegram", let tg = URL(string: "tg://"), UIApplication.shared.canOpenURL(tg) {
-                store?.start(flow: "qr")
-            } else {
-                store?.start()
-            }
+        case .start: start()
+        case .openUpdates: door.openUpdates()
         case .openApp:
             guard case .qrCode(let data) = stage.content, let url = URL(string: data) else { return }
             openURL(url)
@@ -156,6 +155,16 @@ struct NetworkSignIn: View {
             Haptics.play(.success)
             if let url = NetworkReconnectWords.appURL(of: source) { openURL(url) }
         case .lookAgain: Task { await lookForMessages() }
+        }
+    }
+
+    private func start() {
+        // When Telegram is installed on this phone, its `qr` flow delivers a `tg://login?token=` link that
+        // approves in one tap inside Telegram instead of typing a phone number and code.
+        if source == "telegram", let tg = URL(string: "tg://"), UIApplication.shared.canOpenURL(tg) {
+            store?.start(flow: "qr")
+        } else {
+            store?.start()
         }
     }
 
@@ -184,6 +193,7 @@ private struct NetworkSignInLook: View {
     var isOutOfReach = false
     var showsActions = true
     let act: () -> Void
+    var tryAgain: () -> Void = { /* only beside Updates */  }
     var changeFlow: (String) -> Void = { _ in /* only a network with two ways in */ }
 
     private var isFilled: Bool {
@@ -198,7 +208,7 @@ private struct NetworkSignInLook: View {
             SetupStage(
                 title: stage.title, lead: stage.lead, lines: stage.lines,
                 button: showsActions ? (isCopied ? "Code copied" : stage.button) : nil, isBusy: stage.isBusy,
-                canAct: isFilled && (stage.act == .close || !isOutOfReach), id: AID.finishAct, act: act
+                canAct: isFilled && (!stage.asksComputer || !isOutOfReach), id: AID.finishAct, act: act
             ) {
                 NetworkSignInPicture(
                     source: source, label: label, link: stage.link, appearance: appearance)
@@ -209,6 +219,9 @@ private struct NetworkSignInLook: View {
                 Button(NetworkReconnectWords.alternateFlowLabel(for: flow)) { changeFlow(flow) }
                     .buttonStyle(.pill(.quiet))
                     .disabled(isOutOfReach)
+            }
+            if showsActions, stage.act == .openUpdates {
+                Button(PhoneCopy.tryAgain, action: tryAgain).buttonStyle(.pill(.quiet)).disabled(isOutOfReach)
             }
         }
         .motion(Motion.standard, value: stage)

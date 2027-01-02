@@ -167,6 +167,17 @@ class MessagingNetworksTest {
         assertFalse("access comes first", canSignIn(offered.copy(requirements = listOf(blocked))))
     }
 
+    @Test fun theComputersStepShowsOnlyWhereThisPhoneCant() {
+        val step = MacStep("network:line", "LINE setup", section = "messaging", status = MacStep.Status.Needed, canOpen = false)
+        val view = SettingsView(sections = emptyList(), settings = emptyList(), macSteps = listOf(step))
+        fun shown(line: Integration?) = MessagingNetwork("line", "LINE", integration = line).computerStep(view)
+        val offered = line(Integration.Setup.Offered, state = Integration.State.Off).copy(canAddFromPhone = true)
+        assertNull("Connect stands alone", shown(offered))
+        assertEquals("its keys are the computer's", step, shown(line(Integration.Setup.NeedsKeys)))
+        val blocked = Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)
+        assertEquals("access comes first", step, shown(offered.copy(requirements = listOf(blocked))))
+    }
+
     @Test fun connectSaysWhatItDoesBeforeHisTap() {
         fun network(line: Integration?) = MessagingNetwork("line", "LINE", integration = line)
         val gain = "Life can then read your LINE chats, and send what you approve."

@@ -8,6 +8,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import { pushIdOf } from "../../core/push-id";
+import type { Settings } from "../../core/settings";
 import { isOnlyWhatHeAsks, settings } from "../../core/settings";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import type { JobState } from "../../memory/runs/schedule";
@@ -50,6 +51,7 @@ import {
   writeKeptBroken,
 } from "../health/broken-setup";
 import { isCrashLoopCard } from "../health/crash-card";
+import { readJobStatuses } from "../health/job-status";
 import { readSignIns, wantsSignIn } from "../health/networks-to-sign-in";
 import { safe } from "../health/safe-read";
 import { readWatcherHealth, WATCHER_SILENT_MS } from "../health/watcher-health";
@@ -165,6 +167,23 @@ const watcherCheckOf = (
     ? "broken"
     : "works";
 };
+
+/**
+ * Remember the screen, by what its own job read. Broken only for a step of setup it names: any other failure is the
+ * job's own (`jobCards`), and says nothing of the permission. Pure.
+ */
+export function screenCheckOf(
+  screen: Settings["screen"],
+  job: ReturnType<typeof readJobStatuses>[number] | undefined
+): SetupRead["screen"] {
+  if (screen?.remembersWords !== true || screen.source === "satellite") {
+    return { check: "off" };
+  }
+  if (job?.state === "failed" && job.missingSetup !== undefined) {
+    return { check: "broken", missing: job.missingSetup };
+  }
+  return { check: job?.state === "ok" ? "works" : "unread" };
+}
 
 /** Enabled, linked messaging bridges whose latest check reports them down/unreachable (excluding ones already `signedOut`). Pure. */
 export function bridgesDownOf(
@@ -304,6 +323,10 @@ const readSetup = async (now: Date): Promise<SetupRead> => {
     now: now.getTime(),
     red: readRedCards(on, hasPendant),
     report: reportCheckOf(readReportDelivery(now)),
+    screen: screenCheckOf(
+      settings().screen,
+      readJobStatuses(now.getTime()).find((job) => job.name === "screen-words")
+    ),
     signedOut,
     voice: voiceCheckOf(
       on.some((d) => d.kind === "voice"),

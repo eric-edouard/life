@@ -3,9 +3,10 @@ import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
 
+import { forgetCached } from "../../core/cached";
 import { clock, MIN } from "../../core/clock";
 import { TCC_DB, unreadable } from "../../core/file-access";
-import { readJson, writeJson } from "../../core/files";
+import { writeJson } from "../../core/files";
 import type { readImessageAutomation } from "../../core/imessage-automation";
 import {
   isAutomationStaleOf,
@@ -16,7 +17,11 @@ import { errorOf } from "../../core/log-line";
 import { HOME, permissionsHelperPath } from "../../core/platform";
 import { exec, execOk } from "../../core/proc";
 import type { AccessStatuses } from "../../memory/asks/access";
-import { ACCESS_STATUSES, AccessStatus } from "../../memory/asks/access";
+import {
+  ACCESS_STATUSES,
+  AccessStatus,
+  readAccessStatuses,
+} from "../../memory/asks/access";
 import type { ComputerHandoffStep } from "../../memory/asks/computer-handoff";
 import {
   computerHandoffShownLine,
@@ -118,7 +123,11 @@ export async function readAccessNow(): Promise<AccessStatuses> {
       full_disk_access: readFullDiskAccess(),
     },
   };
-  if (!isDeepStrictEqual(readJson(ACCESS_STATUSES), now)) {
+  const previous = readAccessStatuses();
+  if (!isDeepStrictEqual(previous, now)) {
+    if (previous.statuses.full_disk_access !== now.statuses.full_disk_access) {
+      forgetCached("integration mac");
+    }
     writeJson(ACCESS_STATUSES, now);
   }
   return now;

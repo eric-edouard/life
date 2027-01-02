@@ -97,10 +97,6 @@ struct ComputerPage: View {
                 door.open(.computerScreen(), zoom: .system)
             }
         }
-        // Something only the computer can allow or take away: the sheet shows it (phone only).
-        .onChange(of: life.unlock.gate) { _, gate in
-            if PhoneServices.canUnlockComputer, gate != nil { door.open(.computerUnlock, zoom: .system) }
-        }
         .onDisappear { life.unlock.dismiss() }
     }
 
@@ -351,7 +347,10 @@ struct ComputerRows: View {
             zooming: { door.openSettings(.updates, zoom: .from($0)) }
         )
         if let remembers = view?.setting(SettingsMap.remembersScreen) {
-            RememberedScreenRow(setting: remembers, screen: RememberedScreen(view, windows: screenWindows))
+            RememberedScreenRow(
+                setting: remembers,
+                screen: RememberedScreen(
+                    view, windows: screenWindows, system: ComputerSystem(hostUpdates.platform)))
         }
         if let transcriber = view?.setting(SettingsMap.transcriber) {
             SettingsRowButton(

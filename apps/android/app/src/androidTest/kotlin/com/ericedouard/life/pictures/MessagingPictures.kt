@@ -89,6 +89,18 @@ class MessagingPictures : Pictures() {
         tap("LINE")
         see("Life can then read your LINE chats, and send what you approve. Your computer installs what messaging needs first.")
         see("Connect")
+        seeNo("Set up")
+    }
+
+    @Test fun connectAtComputer() = picture(
+        "chats-connect-at-computer", "Messaging, an app only the computer can add", "Its keys are missing: the computer's own step, and no Connect.",
+        life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to NEEDS_KEYS) },
+    ) {
+        tap("Messaging")
+        tap("Choose an app")
+        tap("LINE")
+        see("Set up")
+        seeNo("Connect")
     }
 
     @Test fun connectStarting() = picture(
@@ -96,7 +108,7 @@ class MessagingPictures : Pictures() {
         life = {
             MadeUpLife(
                 mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED),
-                onTool = { tool, _ -> if (tool == "reconnect_messaging_network") SystemClock.sleep(MadeUpLife.OLDER_MILLIS); null },
+                heldTool = "reconnect_messaging_network",
             )
         },
     ) {
@@ -377,6 +389,8 @@ class MessagingPictures : Pictures() {
 private const val PAGE = "read_messaging_chat_page"
 private const val OFFERED =
     """[{"id":"network:line","name":"LINE","group":"messaging","requirements":[],"state":"off","setup":"offered","canAddFromPhone":true}]"""
+private const val NEEDS_KEYS =
+    """[{"id":"network:line","name":"LINE","group":"messaging","requirements":[],"state":"off","setup":"needs_keys"}]"""
 
 /** Nobody here exists. */
 internal object MadeUpChats {

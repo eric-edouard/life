@@ -336,7 +336,9 @@ outside the lock, schemaVersion 3, by `kind`:
   with `moreEventIds` (since 4 Dec 2026: the ids of its later parts, in order, when it went as several messages: a file each),
   or the `error` (which says whether it may have gone, or began `not sent:`: nothing went; a half-sent draft's, whose next
   part was surely not sent, keeps the `eventId` and `moreEventIds` of the parts that went, for his Undo), and `canRetry: false` when the same draft
-  can never go (the file gone or changed, no chat, the channel off). A `not sent:` line voids the answer before it: the
+  can never go (the file gone or changed, no chat, the channel off). When Google refused access and nothing went,
+  `googleAddress` is the sending address from the draft, for signing back in. Older lines have no such evidence.
+  A `not sent:` line voids the answer before it: the
   request is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome past its send's limit and a minute from its `send-started`
   (or his answer, on a line without one), the send never ended (worked out when read). A lapse a late `not sent:` voided
@@ -357,7 +359,7 @@ outside the lock, schemaVersion 3, by `kind`:
   stopped its original). A remainder card's `asked` line has `remainderOf`, the card whose bubbles stopped, and a silent
   `delivered` line in the same append. "Someone wrote since" counts a
   message in a later second, or in that second and not seen (`sinceOf`, `isPastCursor`).
-- `added` (`answerSubmittedRequest`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. Optional `popupsConfirmed` records whether Google returned the requested busy interval and popup settings. It says nothing about delivery. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
+- `added` (`answerSubmittedRequest`, when his answer was an `adds` option alone, through his app, on a card with an `event` need): `id`, `at`, and `eventId` (the calendar event written, with the `calendar` and `account` it went to: his Undo removes it there; none on older lines, which offer no Undo) or `error`. A failed write keeps the approved account and calendar when known. Neither proves the event was added. Optional `popupsConfirmed` records whether Google returned the requested busy interval and popup settings. It says nothing about delivery. Written once, never retried; with none 2 minutes after his answer, the write never ended (worked out when read).
 - `ended` (`answerSubmittedRequest`, when his answer was an `ends` option alone, through his app): `id`, `at`, and `error` when
   closing failed (or found nothing open on a step not ended). It closed the step or matter by his word (`endByHisWord`: its to-do items ticked,
   its observations by an `outdated` correction); nothing left open counts as ended. With none 31 minutes after his
@@ -917,8 +919,8 @@ the watcher's minute job (`host/owner-requests/done-seen.ts`).
 ## Mac steps opened (not in memory/)
 
 `LIFE_STATE_DIR/mac-steps-opened.json`: `{<step id>: {at, was}}`, the Mac steps last opened on his Mac (`openMacSetupStep`,
-`host/setup/mac-steps.ts`): when (ms), and the step's status then. A step reads `waiting` while its status is still `was` (not
-`done`), an hour at most. Rewritten whole on each opening, never migrated: machine state.
+`host/setup/mac-steps.ts`): when (ms), and the step's status then. An unfinished step reads `waiting` for up to one hour while its
+status is unchanged or a check returns `unknown`. A confirmed change ends the wait. Rewritten whole on each opening, never migrated: machine state.
 
 ## Unfinished imports (not in memory/)
 

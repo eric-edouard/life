@@ -105,6 +105,7 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
     auth: { status: "unauthenticated" },
     status: "error",
     installed: true,
+    setup: { canAuthenticate: true },
     enabled: true,
     models: [],
   };

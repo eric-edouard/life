@@ -45,9 +45,12 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.OnComputer
+import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.signin.OutOfRecents
 import com.ericedouard.life.toasts.Toast
@@ -264,8 +267,20 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
         val topScrimDp = with(density) { (topBarHeightPx.toDp() + SCRIM_EXTRA_DP).coerceAtMost(maxScrimDp) }
         val bottomScrimDp = with(density) { (bottomBarHeightPx.toDp() + SCRIM_EXTRA_DP).coerceAtMost(maxScrimDp) }
 
+        // Seen but not in his hands: whether the computer still waits for Accessibility, read as the screen shows it.
+        val controlStep = app.store.settingsModel.view?.accessibilityStepToDo
+        val isLookOnly = screen?.canControl == false
+        LaunchedEffect(isLookOnly) { if (isLookOnly) app.store.settingsModel.refresh() }
+        var settingUp by remember { mutableStateOf<MacStep?>(null) }
+        settingUp?.let { step ->
+            ComputerStepSheet(app, step.id, isRepair = step.status == MacStep.Status.Broken) {
+                settingUp = null
+                scope.launch { app.store.settingsModel.refresh() }
+            }
+        }
+
         val canUnlock = view.phase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Locked) &&
-            app.store.unlockStore.state(app.store.settingsModel.view) is UnlockState.Ready
+            app.store.unlockStore.state(app.store.settingsModel.view).let { it is UnlockState.Ready || it.needsPassword }
 
         Box(
             Modifier
@@ -338,6 +353,8 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                             },
                             onUnlockHost = app::unlockHost,
                             onOpen = view::open,
+                            // Back from it, this page opens the screen once more.
+                            onPair = { app.pages.open(PairPage) },
                             computerStepButton = { stepId ->
                                 OnComputer(app, stepId, "Set up on your computer", isPrimary = true)
                             },
@@ -417,6 +434,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                                 isDoneNext = !view.canFillCard || cardFill.step == ComputerScreenCardFill.Step.Filled,
                                 onRefocus = if (framing.canRefocus) framing::refocus else null,
                                 modifier = Modifier.fillMaxWidth(),
+                                onSetUpControl = controlStep?.let { step -> { settingUp = step } },
                             )
                         } else if (card != null && (card.isRunning || card.problem != null)) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {

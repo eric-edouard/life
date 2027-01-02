@@ -8,8 +8,19 @@ import Observation
     public enum Phase: Equatable, Sendable {
         case connecting, live
         case ended(ComputerScreen.Ending)
+        /// The computer refused this phone's pairing (`MCPError.unknownPhone`): pairing again is the way back in.
+        case unknownPhone
         /// The way there failed, in words.
         case lost(String)
+    }
+
+    /// What a failed call leaves here: only a typed refusal speaks of the pairing.
+    private static func phase(after error: MCPError) -> Phase {
+        switch error {
+        case .notPaired: .ended(.revoked)
+        case .unknownPhone: .unknownPhone
+        default: .lost(error.reason)
+        }
     }
 
     public enum ClipboardCopyOutcome: Equatable, Sendable {
@@ -122,7 +133,7 @@ import Observation
                 if mcpError.isTransient || mcpError == .timedOut, self.retryBeforeFirstFrame() {
                     return
                 }
-                self.end(.lost(mcpError.reason))
+                self.end(Self.phase(after: mcpError))
             } else {
                 if self.retryBeforeFirstFrame() {
                     return
@@ -266,7 +277,7 @@ import Observation
     private var isOver: Bool {
         switch phase {
         case .connecting, .live: false
-        case .ended, .lost: true
+        case .ended, .unknownPhone, .lost: true
         }
     }
 
@@ -401,7 +412,7 @@ import Observation
                 // The view is over there: its stream says why.
                 if case .refused = MCPError.of(error) { return false }
                 guard attempt < Self.tries else {
-                    end(.lost(MCPError.of(error).reason))
+                    end(Self.phase(after: MCPError.of(error)))
                     return false
                 }
                 try? await wait(Self.retryAfter)

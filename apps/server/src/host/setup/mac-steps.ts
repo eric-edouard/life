@@ -74,8 +74,10 @@ export const macStepsOf = (): MacStep[] =>
 
 /** An integration's state as a step's: connecting counts as done (nothing read yet is no fault). */
 export const macStepStatusOf = (
-  state: IntegrationState | undefined
+  integration: { state: IntegrationState; isUnread?: true } | undefined
 ): MacStepStatus => {
+  if (integration?.isUnread === true) return "unknown";
+  const state = integration?.state;
   if (state && isWorkingOrConnecting(state)) {
     return "done";
   }
@@ -141,7 +143,8 @@ const statusOf = ({ state }: SetupStepFact): MacStepStatus =>
 
 /**
  * Each step's status now, by id: from the integrations (the AI, Google, each network), the voice server's key, the
- * backup, a paired phone, the connector's public address and the access statuses; `waiting` while a step opened on his
+ * backup, a paired phone, the connector's public address and the access statuses; `unknown` when the AI's or Google's
+ * check could not answer; `waiting` while a step opened on his
  * Mac still stands as it was then (an hour at most).
  */
 export async function readMacStepStatuses(
@@ -151,17 +154,22 @@ export async function readMacStepStatuses(
   readIntegrations: () => Promise<
     readonly {
       id: string;
+      isUnread?: true;
       state: IntegrationState;
       canReconnectFromPhone?: boolean;
       needsSignIn?: boolean;
     }[]
   > = integrationsNow,
   isAdded = matrixService.isBridgeAdded,
-  hasLearned = () => existsSync(OBSERVATIONS)
+  hasLearned = () => existsSync(OBSERVATIONS),
+  readTextReading = hostPlatform.screenAccess.ocrStatus
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
-  const [integrations, access, backup] = await Promise.all([
+  const readsScreenHere =
+    currentSettings.screen?.remembersWords === true &&
+    currentSettings.screen.source !== "satellite";
+  const [integrations, access, backup, textReading] = await Promise.all([
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
@@ -178,9 +186,12 @@ export async function readMacStepStatuses(
     needs((s): boolean => s.id === "backup")
       ? readBackupStep(currentSettings, new Date(now)).then(statusOf)
       : ("needed" as const),
+    readsScreenHere && needs((s): boolean => s.id === "computer_screen")
+      ? readTextReading?.()
+      : undefined,
   ]);
   const stateOf = (id: string) =>
-    macStepStatusOf(integrations.find((i) => i.id === id)?.state);
+    macStepStatusOf(integrations.find((i) => i.id === id));
   const opened = readJson<Opened>(OPENED) ?? {};
   const isPermissionRequired = (
     permission: NonNullable<MacStep["permission"]>
@@ -250,11 +261,13 @@ export async function readMacStepStatuses(
       case "computer_screen": {
         // Off is his choice, and a hand he refused leaves only its own part off: never asked for again. Either
         // of the two he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
-        const { host, screen } = currentSettings;
-        return [
-          host?.screenOnPhone,
-          screen?.remembersWords === true && screen.source !== "satellite",
-        ].includes(true) &&
+        // Windows asks for none, but reads no words without its text reading for his language.
+        if (textReading?.ok === false) {
+          return "needed";
+        }
+        return [currentSettings.host?.screenOnPhone, readsScreenHere].includes(
+          true
+        ) &&
           access !== undefined &&
           access.statuses.screen_recording !== "done"
           ? "needed"
@@ -304,7 +317,8 @@ export async function readMacStepStatuses(
         const isWaiting =
           o !== undefined &&
           status !== "done" &&
-          o.was === status &&
+          // A check that could not answer shows no change.
+          (o.was === status || (o.was !== "done" && status === "unknown")) &&
           now - o.at < WAIT_AT_MOST;
         return [s.id, isWaiting ? "waiting" : status] as const;
       })

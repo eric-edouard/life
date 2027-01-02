@@ -13,7 +13,7 @@ import { join } from "node:path";
 
 import { clock } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
-import { notDeleted } from "../../core/refused";
+import { notDeleted, notSent } from "../../core/refused";
 import type { SourceEvent } from "../../records/source";
 import type { Outgoing, SendPath } from "../../sources/shared/chat-contract";
 import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
@@ -647,6 +647,25 @@ describe("email thread pre-send check (someone wrote since)", () => {
     text: "Friday works.",
     to: "ana@example.com",
   };
+
+  test("a refused Gmail lookup keeps the draft retryable and never reaches the handoff", async () => {
+    const sent: Outgoing[] = [];
+    const mail = mailSourceOf([], sent);
+    const refusal = notSent("Sign in with Google again for me@example.com", {
+      reason: "google_sign_in",
+    });
+    if (!mail.send) throw new Error("Missing test send path");
+    mail.send.refusal = () => Promise.resolve(refusal);
+    await expect(
+      sendDraft(
+        replyDraft,
+        "dec_mail_refused",
+        { isChatChecked: false, since: SINCE },
+        [mail]
+      )
+    ).rejects.toBe(refusal);
+    expect(sent).toEqual([]);
+  });
 
   test("refuses a checked mail reply when someone wrote in the same thread since", async () => {
     const sent: Outgoing[] = [];

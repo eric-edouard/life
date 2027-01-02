@@ -79,6 +79,8 @@ public final class UnlockStore {
     public var gate: UnlockResult.Shows?
     public private(set) var memory = UnlockMemory()
     public private(set) var link: String?
+    /// A tap on Unlock waits for the sheet: it closes once the password is kept, and the unlock goes on.
+    public var isAwaitingPassword = false
     private let defaults: UserDefaults
     /// The computer's password, one item shared with "Run once".
     private let passwords: MacPassword
@@ -99,12 +101,17 @@ public final class UnlockStore {
     public var hasBiometry: Bool { device.hasBiometry() }
     public var isBusy: Bool { phase != .idle && phase != .unlocked }
 
+    /// This iPhone keeps the paired computer's password. Known without asking the computer.
+    public var hasPassword: Bool {
+        // "Run once" can have forgotten it.
+        memory.hasPassword && link.map { !passwords.isMissing(for: $0) } == true
+    }
+
     public func beginRead() -> ReadToken { ReadToken(revision: revision, link: link) }
 
     public func state(_ view: SettingsView?) -> UnlockState {
         var held = memory
-        // "Run once" can have forgotten it.
-        if held.hasPassword, let link, passwords.isMissing(for: link) { held.forgot(held.again) }
+        if held.hasPassword, link != nil, !hasPassword { held.forgot(held.again) }
         return UnlockState.of(
             view, memory: held, hasBiometry: hasBiometry,
             isSwitchConfirmed: awaitingServerOn && held.hasPassword)
@@ -147,6 +154,10 @@ public final class UnlockStore {
         change(&memory)
         // Only what Unlock itself forgets: a password "Run once" alone keeps stays.
         if had && !memory.hasPassword { passwords.forget(link) }
+        persistMemory(for: link)
+    }
+
+    private func persistMemory(for link: String) {
         var all = kept
         // A record that can't be written leaves none, never an outdated one.
         do { all[link] = try JSONEncoder().encode(memory) } catch { all[link] = nil }
@@ -190,13 +201,15 @@ public final class UnlockStore {
         return .kept
     }
 
-    /// His "Turn off": the one password this iPhone keeps for this computer goes, whoever kept it.
-    public func forget() {
+    /// A Vault confirmation belongs to the computer shown when it opened.
+    @discardableResult public func forget(for expected: String? = nil) -> Bool {
+        guard let link, expected == nil || link == expected, passwords.forget(link) else { return false }
         revision += 1
         awaitingServerOn = false
-        keep { $0.forgot(nil) }
-        if let link { passwords.forget(link) }
+        memory.forgot(nil)
+        persistMemory(for: link)
         trouble = nil
+        return true
     }
 
     /// What only the key finds before any try.
@@ -209,8 +222,9 @@ public final class UnlockStore {
 
     /// One try. A card's Unlock answers only on `.unlocked`.
     public func run(api: any LifeAPI, isOutOfReach: Bool, state: UnlockState) async -> HostUnlockOutcome {
-        guard case .ready = state, let link, !isBusy else { return .failed(state.summary) }
+        if isBusy { return .failed("Still unlocking…") }
         if isOutOfReach { return end(.outOfReach) }
+        guard case .ready = state, let link else { return .failed(state.whyNot) }
         (phase, trouble, gate) = (.looking, nil, nil)
         settling?.cancel()
         var slow: Task<Void, Never>?
@@ -273,8 +287,8 @@ public final class UnlockStore {
             return .failed(found.title)
         case .allowTyping:
             gate = result.shows
-            return .failed("Let Life type there")
-        case .off: return .failed(UnlockState.off.summary)
+            return .failed("Let Life type on your computer, then tap Unlock again.")
+        case .off: return .failed("Unlock is off on your computer. Tap Unlock to turn it on.")
         }
     }
 }

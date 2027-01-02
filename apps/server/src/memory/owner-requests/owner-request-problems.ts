@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { clock, DAY, MIN } from "../../core/clock";
-import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import { isScreenOnPhone } from "../../core/settings";
 import type { MatterNow } from "../../records/matter-event";
@@ -31,6 +30,7 @@ import { openStepsOf } from "../matters/matter-steps";
 import { matterSubjectOf } from "../matters/matter-subject";
 import { lifeRefsOf } from "../refs/refs";
 import { draftPersonOf } from "./draft-ask";
+import { eventTargetOf } from "./owner-request-add";
 import type { Ask } from "./request-submission";
 import {
   DROP_ICONS,
@@ -390,7 +390,7 @@ function eventProblemOf(ask: z.infer<typeof Ask>) {
   ) {
     return 'an `event` starts after the card\'s `deadline` and ends after it starts (fetch("ask/event"))';
   }
-  if (!isOn("appointmentsCalendar")) {
+  if (!eventTargetOf(ask)) {
     return "an `event` card needs his calendar set up: it is off in his settings";
   }
   return false;

@@ -11,6 +11,7 @@ import {
   googleAccountsOf,
   latestGoogleAccountsIfRead,
   readGoogleAccounts,
+  readGoogleAccountsResult,
   readGoogleConsentRevision,
   recordGoogleConsentRevision,
 } from "./gog";
@@ -288,6 +289,22 @@ describe("gog-accounts.json cache", () => {
     const rev2 = readGoogleConsentRevision();
     writeFileSync(cachePath, JSON.stringify({ accounts, revision: rev2 }));
     expect(latestGoogleAccountsIfRead()).toEqual(accounts);
+  });
+
+  it("keeps a failed check distinct from a successful empty list, including a cache hit", async () => {
+    recordGoogleConsentRevision();
+    const failed = { accounts: [], failed: true };
+    const result = await readGoogleAccountsResult(() =>
+      Promise.resolve({ code: 1, stderr: "unavailable", stdout: "" })
+    );
+    expect(result).toEqual(failed);
+    expect(await readGoogleAccountsResult(sampleRun)).toEqual(failed);
+    recordGoogleConsentRevision();
+    expect(
+      await readGoogleAccountsResult(() =>
+        Promise.resolve({ code: 0, stderr: "", stdout: '{"accounts":[]}' })
+      )
+    ).toEqual({ accounts: [], failed: false });
   });
 
   it("ignores malformed or wrong-shape cache files", () => {

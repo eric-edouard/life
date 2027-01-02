@@ -21,10 +21,12 @@ public struct StorageConversionJournal: Codable, Equatable, Sendable {
     public var seen: String?
     /// It failed, and its volume couldn't be removed: the next launch does it.
     public var isLeftover: Bool?
+    /// A new Life's folder, with nothing in it yet: until `inPlace` all of it is undone, and the next launch begins again.
+    public var isNewLife: Bool?
 
     public init(
         id: String? = nil, bytes: Int64? = nil, name: String, uuid: String, step: Step, jobs: [String],
-        seen: String? = nil
+        seen: String? = nil, isNewLife: Bool? = nil
     ) {
         self.id = id
         self.bytes = bytes
@@ -33,6 +35,7 @@ public struct StorageConversionJournal: Codable, Equatable, Sendable {
         self.step = step
         self.jobs = jobs
         self.seen = seen
+        self.isNewLife = isNewLife
     }
 }
 

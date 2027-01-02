@@ -1,0 +1,18 @@
+{
+  "sections": [],
+  "settings": [],
+  "macSteps": [
+    {
+      "id": "transcription",
+      "label": "Speech to text",
+      "section": "pendant",
+      "status": "done",
+      "canOpen": true
+    }
+  ],
+  "speechModels": {
+    "state": "needs_consent",
+    "mode": "full",
+    "requiredFreeGb": 6
+  }
+}

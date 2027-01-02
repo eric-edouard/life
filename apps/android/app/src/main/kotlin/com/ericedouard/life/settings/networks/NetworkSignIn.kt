@@ -152,6 +152,8 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
         data object Done : Phase
         /** `wait`: what his computer may still be waiting for, asked again as he comes back. */
         data class Failed(val why: String, val wait: SignInStep? = null) : Phase
+        /** This app is too old for the step asked: Updates is the way on. Kept while he is there, so coming back starts nothing. */
+        data class NeedsUpdate(val why: String) : Phase
     }
 
     var phase by mutableStateOf<Phase>(Phase.Idle)
@@ -217,7 +219,7 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
 
     /** He left the page: nothing goes on, and nothing he typed stays. A page that closes after another opened stops nothing. */
     fun stop(visit: Any) {
-        if (this.visit === visit) forget()
+        if (this.visit === visit && phase !is Phase.NeedsUpdate) forget()
     }
 
     private fun forget() {
@@ -300,8 +302,14 @@ class NetworkSignIn(private val api: () -> LifeAPI?, private val scope: Coroutin
                     }
                     return
                 }
-                SignInStep.Kind.AppKeys, SignInStep.Kind.Unknown -> {
-                    phase = Phase.Failed("This sign-in step needs a newer Life app. Update Life, then try again.")
+                // The network's own keys are typed at the computer, whatever this app's version.
+                SignInStep.Kind.AppKeys -> {
+                    phase = Phase.Failed("Finish this sign-in on your computer.")
+                    return
+                }
+                // His computer only passes on a step it knows, so this app is the older side.
+                SignInStep.Kind.Unknown -> {
+                    phase = Phase.NeedsUpdate("Update Life on this phone to finish this sign-in.")
                     return
                 }
             }

@@ -174,3 +174,12 @@ private func memory(_ change: (inout UnlockMemory) -> Void = { _ in /* As new. *
     }
     #expect(!PhoneBiometry(type: .none, canEvaluate: true, error: nil).available)
 }
+
+@Test func onlyAMissingPasswordIsAskedForAtTheTap() {
+    #expect(UnlockState.off.needsPassword)
+    #expect(
+        UnlockState.noPassword(again: nil).needsPassword && UnlockState.noPassword(again: .faceChanged).needsPassword)
+    for state in [UnlockState.unknown, .atComputerOnly, .noBiometry, .ready(isUntried: true, isOpen: false)] {
+        #expect(!state.needsPassword)
+    }
+}
