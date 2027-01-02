@@ -10,6 +10,7 @@ import { writePrivate } from "../../core/secret";
 import { isObject } from "../../core/settings-schema";
 import { SubmittedRequestEvent } from "../../memory/owner-requests/submitted-request-events";
 import { commitMemory, memoryLockPath } from "../../memory/store/memory-lock";
+import { OWNER_REQUESTS } from "../../memory/store/memory-paths";
 
 // One-time (his yes of 2 Jan 2027): the approval cards of the two live voice plugins were stored with a `microphone`
 // icon, which the strict record refuses since 31 Dec 2026, and one refused line makes the whole log unreadable from its
@@ -18,7 +19,7 @@ import { commitMemory, memoryLockPath } from "../../memory/store/memory-lock";
 const RETIRED = "microphone";
 
 const fileOf = (dataDir: string) =>
-  join(dataDir, "memory", "requests-for-owner.jsonl");
+  join(dataDir, "memory", basename(OWNER_REQUESTS));
 
 /** `line` with the icon replaced; the same string when it holds none, or can't be read. */
 function convertedLineOf(line: string): string {
