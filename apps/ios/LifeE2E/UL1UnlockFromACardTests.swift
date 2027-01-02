@@ -30,6 +30,7 @@ import XCTest
         poll("unlocked") { unlocks() == ["started", "finished"] }
         poll("answered once") { answers().count == 1 }
         XCTAssertEqual(calls().filter { $0["faceID"] != nil }.count, 2, "one check to keep it, one to unlock")
+        vanishes(element(AID.askAnswer(Self.ask, "unlock")), "the answered card, left by itself")
         shoot("3 after")
     }
 
