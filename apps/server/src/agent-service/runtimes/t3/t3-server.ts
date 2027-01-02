@@ -1,5 +1,12 @@
 import { createHmac, randomBytes } from "node:crypto";
-import { closeSync, existsSync, mkdirSync, openSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  mkdirSync,
+  openSync,
+  writeFileSync,
+  writeSync,
+} from "node:fs";
 import { createServer } from "node:net";
 import { join, posix, win32 } from "node:path";
 
@@ -142,6 +149,8 @@ export interface T3Launch {
  * - `CLAUDE_CODE_DISABLE_CRON=1`: no Claude session here has its own scheduled jobs (`CronCreate`, `/loop`), which live
  *   in the Claude process and would run a kept one on its own clock, outside any turn. Every Claude thread of this server
  *   gets it (T3 takes no per-thread environment); an agent waits with `set_assignment_wake_conditions` instead.
+ * - `CLAUDE_ENV_FILE`: what Claude runs in the shell before each command (`AGENT_SHELL_SETUP`); not on Windows, whose
+ *   agents already get Git Bash.
  */
 /** Appends `extra` to `basePath` when absent, keeping existing entries and their precedence intact. Pure. */
 function appendFallbackPath(
@@ -159,6 +168,13 @@ function appendFallbackPath(
     : parts.includes(extra);
   return has ? basePath : [...parts, extra].join(sep);
 }
+
+/**
+ * Agents write Bash, and macOS gives them zsh, which refuses a whole command when a `*` in it matches nothing. This
+ * makes zsh pass the pattern on, as Bash does, in Claude's shells alone; the person's own Terminal is untouched.
+ */
+const AGENT_SHELL_SETUP = '[ -z "${ZSH_VERSION-}" ] || unsetopt nomatch\n';
+const AGENT_SHELL_SETUP_FILE = "agent-shell-setup.sh";
 
 /** Where `uv` and `ffmpeg` are for agents, last on their PATH: the person's own copy, often a fuller one, wins. */
 const FALLBACK_BIN = "fallback-bin";
@@ -294,7 +310,7 @@ export function t3LaunchOf(
             USERPROFILE: agentEnv.USERPROFILE ?? home,
             WINDIR: system,
           }
-        : {}),
+        : { CLAUDE_ENV_FILE: path.join(base, AGENT_SHELL_SETUP_FILE) }),
       T3CODE_LAN: "false",
       T3CODE_TELEMETRY_ENABLED: "false",
       TMPDIR: path.join(base, "tmp"),
@@ -462,6 +478,9 @@ export async function startT3Server(
       );
     }
     writeT3Settings(join(base, "userdata", "settings.json"), o.settings);
+    writeFileSync(join(base, AGENT_SHELL_SETUP_FILE), AGENT_SHELL_SETUP, {
+      mode: 0o600,
+    });
     secrets = newT3LaunchSecrets();
     launch = t3LaunchOf({
       agentEnv: o.env,
