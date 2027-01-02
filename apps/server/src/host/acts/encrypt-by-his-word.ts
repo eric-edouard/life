@@ -6,11 +6,8 @@ import { z } from "zod";
 import { realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
-import {
-  controlRecord,
-  readEncryption,
-  type Failure,
-} from "../health/storage-encryption";
+import { controlRecord, readEncryption } from "../health/storage-encryption";
+import type { Failure } from "../health/storage-encryption";
 import { canUseMacStorage } from "../platform/mac-storage";
 import { withAdminLock } from "./admin-by-his-word";
 import { adminRunProblem } from "./admin-readiness";
@@ -139,7 +136,7 @@ export async function changeEncryption(supplied?: string, swap?: number) {
       status.hasVoice === undefined
     )
       return refused;
-    return withStorageRequest(
+    return await withStorageRequest(
       STORAGE_CONTROL_DIR,
       {
         id,
@@ -175,7 +172,7 @@ export async function changeEncryption(supplied?: string, swap?: number) {
     const check = await checkAdminPassword(password);
     if (check === "refused") return { outcome: "wrongPassword" as const };
     if (check !== "accepted") return refused;
-    return withStorageRequest(
+    return await withStorageRequest(
       STORAGE_CONTROL_DIR,
       { id, at: realTime() },
       async () => {

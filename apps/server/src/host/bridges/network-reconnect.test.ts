@@ -276,7 +276,7 @@ const givesUp = { code: "LOGIN_TIMEOUT" };
 /** The failed links logged today, by their step. */
 const linkErrors = async () =>
   (await recentEvents<{ error: string; step: string }>(1, "run.error")).filter(
-    (e) => /^bridge\.link/u.test(e.step)
+    (e) => e.step.startsWith("bridge.link")
   );
 
 const fakeBridgeResponse = (
