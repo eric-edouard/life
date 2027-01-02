@@ -776,6 +776,35 @@ describe("hosted PR scoping", () => {
     }
   });
 
+  it("checks connector startup when a public route or its access rules can change", async () => {
+    const admission = async (file: string): Promise<string[] | undefined> => {
+      const steps = await scopedHostedSteps(
+        "static",
+        "58bee7e8",
+        [file],
+        "linux"
+      );
+      return steps.find((step) => step.name === "route admission")?.command;
+    };
+    const routeTest =
+      "./apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts";
+    for (const file of ["auth.ts", "server.ts", "runtime-approval-routes.ts"]) {
+      expect(await admission(`apps/server/src/host/http/${file}`)).toStrictEqual(
+        checkCommands(false).testStep([routeTest], "static")
+      );
+    }
+    for (const file of [
+      "apps/server/src/host/http/server.test.ts",
+      "apps/server/src/host/http/README.md",
+      "apps/server/src/host/http/tools/messaging-tools.ts",
+      "apps/server/src/host/http/live-voice/session.ts",
+      "apps/server/src/memory/matters/store.ts",
+      "apps/ios/Life/Views/Button.swift",
+    ]) {
+      expect(await admission(file)).toBeUndefined();
+    }
+  });
+
   it("scopes PR steps for Swift contracts, application tests, and touched Swift targets", async () => {
     const swiftStatic = await scopedHostedSteps(
       "static",
