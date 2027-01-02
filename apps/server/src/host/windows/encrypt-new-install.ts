@@ -53,6 +53,8 @@ try {
 } finally {
   Remove-Item -LiteralPath $probe, $copy -Force -ErrorAction SilentlyContinue
 }
+# Else the last line decides: removing a file already moved would count as a failure.
+exit 0
 `;
 
 /** Throws when Windows can't encrypt here, or the copy can't be made or read back. */
