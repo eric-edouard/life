@@ -66,6 +66,7 @@ export const APPOINTMENT_TOOLS = [
           `Last day, included; default a week on, at most ${CALENDAR_DAYS_MAX} days`
         ),
     }),
+    isLoadedAtStart: ["main"],
     isOffered: () => Boolean(settings().appointmentsCalendar),
     name: "read_calendar",
     paged: "events",

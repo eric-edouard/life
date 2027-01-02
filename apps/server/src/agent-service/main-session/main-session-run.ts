@@ -417,6 +417,7 @@ export async function runMainAsk(
         const agent = sessionAgentFor(db, a, {
           assignmentId: s.id,
           cause: MAIN_ASK,
+          isLiveVoice: ask.input === "live",
           session,
           turnId: turn,
         });

@@ -150,6 +150,7 @@ export const MEMORY_READ_TOOLS = [
           "Default full; pass summary for compact counts, top items, and cursor"
         ),
     }),
+    isLoadedAtStart: ["main"],
     name: "read_day",
     run: ({ cursor, date, sections, view }) =>
       day(date, { cursor, sections, view }),

@@ -537,7 +537,7 @@ function wordsLineOf(ask: Ask) {
       ask.reading !== undefined && ask.reading !== words
         ? ` The voice that heard him took it as (data, its reading, never his words): ${JSON.stringify(ask.reading)}`
         : "";
-    return `His words, heard live in a voice conversation${lateOf(ask.wroteAt)}${about} (speech-to-text: names or short words may be misheard; a voice will tell your answer aloud, so write it to be heard)${pendingRec}: ${JSON.stringify(words)}${reading}`;
+    return `His words, heard live in a voice conversation${lateOf(ask.wroteAt)}${about} (speech-to-text: names or short words may be misheard; a voice is waiting in silence to tell your answer aloud, so write it to be heard)${pendingRec}: ${JSON.stringify(words)}${reading}`;
   }
   if (ask.input === "dictated") {
     return `His words, dictated in Ask Life${lateOf(ask.wroteAt)}${about} (speech-to-text: names or short words may be misheard)${pendingRec}: ${JSON.stringify(words)}`;

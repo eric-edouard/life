@@ -8,6 +8,7 @@ import {
   readAgentChoices,
   selectionChoicesOf,
   providerFamilyOf,
+  withCappedReasoningOf,
   withReasoningOf,
 } from "../../../agent-service-reads/agent-choices";
 import {
@@ -340,6 +341,76 @@ test("the select T3's catalog marks reasoning is the reasoning option, whatever 
   expect(withReasoningOf(on("codex", null), "low", choices).options).toEqual([
     { id: "reasoningEffort", value: "low" },
   ]);
+
+  // Capping reasoning for live voice replaces concrete values strictly above "low" in-place and leaves default/unset/lower untouched.
+  const choicesWithDefault = {
+    ...choices,
+    instances: choices.instances.map((inst) => ({
+      ...inst,
+      models: inst.models.map((m) => ({
+        ...m,
+        options: m.options.map((o) =>
+          o.role === "reasoning" && o.values
+            ? {
+                ...o,
+                values: [
+                  { id: "default", isDefault: true, label: "Default" },
+                  { id: "minimal", label: "Minimal" },
+                  ...o.values,
+                ],
+              }
+            : o
+        ),
+      })),
+    })),
+  };
+  expect(
+    withCappedReasoningOf(
+      {
+        ...on("claudeAgent", "claude-opus-5-5"),
+        options: [
+          { id: "fastMode", value: true },
+          { id: "effort", value: "high" },
+        ],
+      },
+      "low",
+      choicesWithDefault
+    ).options
+  ).toEqual([
+    { id: "fastMode", value: true },
+    { id: "effort", value: "low" },
+  ]);
+  expect(
+    withCappedReasoningOf(
+      {
+        ...on("codex", null),
+        options: [
+          { id: "reasoningEffort", value: "medium" },
+          { id: "serviceTier", value: "fast" },
+        ],
+      },
+      "low",
+      choicesWithDefault
+    ).options
+  ).toEqual([
+    { id: "reasoningEffort", value: "low" },
+    { id: "serviceTier", value: "fast" },
+  ]);
+  for (const unchanged of [
+    undefined,
+    [],
+    [{ id: "effort", value: "default" }],
+    [{ id: "effort", value: "minimal" }],
+    [{ id: "effort", value: "low" }],
+  ]) {
+    const base = {
+      ...on("claudeAgent", "claude-opus-5-5"),
+      ...(unchanged === undefined ? {} : { options: unchanged }),
+    };
+    expect(withCappedReasoningOf(base, "low", choicesWithDefault)).toEqual(
+      base
+    );
+  }
 });
 
 const refusalOf = (providers: unknown[], settings: unknown = lifeSettings) =>
