@@ -39,7 +39,7 @@ import { agentToolCallerOf } from "./agent-tool-caller";
 // form, never `answer_request_for_owner`, and a sign-in card takes none of his words.
 
 let canSignIn = true;
-mock.module("../../memory/asks/sign-in-ready", () => ({
+void mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: () => canSignIn,
 }));
 

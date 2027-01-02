@@ -16,8 +16,11 @@ import type { MatterNow } from "../../records/matter-event";
  */
 const isReplyChatDraftableOf = (m: MatterNow): boolean => {
   const source = m.primary.channel;
-  const messaging = source ? messagingNow(source) : undefined;
-  if (!(source && messaging)) {
+  const messaging =
+    typeof source === "string" && source !== ""
+      ? messagingNow(source)
+      : undefined;
+  if (typeof source !== "string" || source === "" || messaging === undefined) {
     return false;
   }
   const key = messaging.readChatKeyOf()(
@@ -52,7 +55,7 @@ export const isUnaskedReplyOf = (matter: MatterNow): boolean =>
 export const isUnaskedReplyAssignmentOf = (
   s: Pick<AssignmentRow, "matter_id" | "opened_by">
 ): boolean => {
-  if (!s.matter_id || s.opened_by === "owner") {
+  if ((s.matter_id ?? "") === "" || s.opened_by === "owner") {
     return false;
   }
   const matter = readMatterById(readMergedInto()(s.matter_id));

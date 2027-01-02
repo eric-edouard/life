@@ -141,7 +141,7 @@ export function endStepsOfWork(
   );
   const found = steps.map((ref) => ({ ref, step: stepOfRef(m, ref) }));
   const missing = found
-    .filter((f) => !(f.step || goalRefs.has(f.ref)))
+    .filter((f) => f.step === undefined && !goalRefs.has(f.ref))
     .map((f) => f.ref);
   if (missing.length > 0) {
     return {
@@ -160,7 +160,9 @@ export function endStepsOfWork(
     if (!isEligibleForMatterReview(m)) {
       return { ended: [], isMatterClosed: true };
     }
-    const rejected = proof.filter((r) => m.rejectedClosures?.includes(r));
+    const rejected = proof.filter(
+      (r) => m.rejectedClosures?.includes(r) === true
+    );
     if (rejected.length > 0) {
       return {
         error: `Not done: he reopened this matter against ${rejected.join(", ")}; cite a newer record.`,
@@ -371,7 +373,7 @@ export async function stopOpenRun(
   turn = openTurn(agentService.db, id)
 ) {
   revokeAgentTurnCredentials(agentService.db, id);
-  if (!turn?.session) {
+  if ((turn?.session ?? "") === "") {
     return;
   }
   await runtimeFor(agentService, agentOf(agentService.db, id)?.runtime ?? "")

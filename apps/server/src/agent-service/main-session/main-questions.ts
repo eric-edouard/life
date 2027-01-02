@@ -82,7 +82,7 @@ export function applyThreadDeletions(db: AgentService["db"]) {
     "select 1 from main_question where id = ?"
   );
   for (const [id, w] of waitersOf(db)) {
-    if (isAsked.get(id)) {
+    if (isAsked.get(id) !== null) {
       continue;
     }
     waitersOf(db).delete(id);
@@ -208,7 +208,7 @@ export async function answerAssignmentQuestion(
   // replies to one question only the first is written.
   const isWritten = db.transaction(() => {
     blankDeletedThreadEntries(db);
-    if (!(done() > 0 && checked?.text)) {
+    if (!(done() > 0 && (checked?.text ?? "") !== "")) {
       return false;
     }
     if (q.entry === null) {
@@ -232,11 +232,13 @@ export async function answerAssignmentQuestion(
 export function hasUnreadQuestion(db: AgentService["db"], s: { id: string }) {
   dropExpired(db);
   const visible = visibleQuestions(db, s.id);
-  return !!db
-    .query(
-      `select 1 from main_question
+  return (
+    db
+      .query(
+        `select 1 from main_question
        where assignment_id = ? and read_at is null
        and (?2 = '' or id in (select value from json_each(nullif(?2, ''))))`
-    )
-    .get(s.id, visible === undefined ? "" : JSON.stringify(visible));
+      )
+      .get(s.id, visible === undefined ? "" : JSON.stringify(visible)) !== null
+  );
 }

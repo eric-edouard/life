@@ -62,7 +62,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
       s
     )
   ).toBeNull();
-  answerAssignmentQuestion(
+  await answerAssignmentQuestion(
     agentService,
     s,
     asked.id,

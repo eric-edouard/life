@@ -72,7 +72,7 @@ const pendingCard = async (
         text: draft.text,
         to: draft.to,
       }),
-    assignmentId
+    typeof assignmentId === "string" && assignmentId !== ""
       ? {
           claim: (_on, _matter, _id, _merging, write) =>
             write({ assignment: assignmentId }),

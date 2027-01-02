@@ -170,8 +170,8 @@ describe("desk-lifecycle-matrix", () => {
   it("desk-lifecycle-matrix: from a legal start each transition moves", async () => {
     const legal = ["claim", "wait", "stop"];
     const moved = await Promise.all(
-      legal.map((name: string): Promise<boolean> | boolean | undefined =>
-        TRANSITIONS[name]?.(anAgent())
+      legal.map((name: string): Promise<boolean | undefined> =>
+        Promise.resolve(TRANSITIONS[name]?.(anAgent()))
       )
     );
     const at = anAgent();

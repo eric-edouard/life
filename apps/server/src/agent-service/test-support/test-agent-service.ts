@@ -373,7 +373,7 @@ export async function pastFirstRequest(
     .all(s.id)
     .map((a) => a.step);
   let mockMatters: ReturnType<typeof matterView>[] = [];
-  if (s.matter_id) {
+  if (s.matter_id !== null && s.matter_id !== "") {
     mockMatters = [
       matterView(s.matter_id, steps.length ? steps : [`obs_${s.matter_id}`]),
     ];
@@ -559,7 +559,9 @@ export async function askedOf(
   const answer = askLife(
     t.agentService,
     typeof words === "string" ? { key, words } : words,
-    (l) => lines.push(l)
+    (l) => {
+      lines.push(l);
+    }
   );
   // Let the ask reach the runtime (covers async screen-name lookup up to NAME_WAIT_MS).
   for (let i = 0; i < 100 && t.fake.said.length === before; i += 1) {
@@ -594,7 +596,7 @@ export async function agentToolRpcOf(
     : undefined;
   let syntheticTurnId: number | undefined;
   let syntheticAssignmentId: string | undefined;
-  if (!token) {
+  if (typeof token !== "string" || token === "") {
     let s = currentAssignmentOf(agentService.db, id);
     if (!s) {
       syntheticAssignmentId = `asg_rpc_${crypto.randomUUID().slice(0, 8)}`;

@@ -138,9 +138,9 @@ describe("architecture-query-plan-ratchet", () => {
   it("agent service queries run on the in-memory schema", () => {
     const db = schemaDb();
     try {
-      const { read, queries } = queryReads();
-      readEveryAgentServiceRead(db, read);
-      expect(queryProblemsOf(queries, TABLES)).toStrictEqual(BASELINE);
+      const qr = queryReads();
+      readEveryAgentServiceRead(db, (name, fn) => qr.read(name, fn));
+      expect(queryProblemsOf(qr.queries, TABLES)).toStrictEqual(BASELINE);
     } finally {
       db.close();
     }
@@ -163,11 +163,11 @@ describe("architecture-query-plan-ratchet", () => {
   it("rejecting fixture: an unindexed read of event payloads is reported", () => {
     const db = schemaDb();
     try {
-      const { read, queries } = queryReads();
-      read("payloadLike", () =>
+      const qr = queryReads();
+      qr.read("payloadLike", () =>
         db.query("select * from event where payload like ?").all("%x%")
       );
-      expect(queryProblemsOf(queries, TABLES)).toStrictEqual({
+      expect(queryProblemsOf(qr.queries, TABLES)).toStrictEqual({
         "payloadLike: SCAN event": 1,
       });
     } finally {

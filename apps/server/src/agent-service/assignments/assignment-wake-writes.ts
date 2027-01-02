@@ -123,7 +123,10 @@ const prepareMessageWait = ({ db, sources }: AgentService): void => {
       // An unavailable source has no trustworthy end. The poll can resume from
       // its first row because it bounds content reads by the requested wait.
       return [
-        [source.name, source.missing?.() ? 0 : source.incoming().end] as const,
+        [
+          source.name,
+          (source.missing?.() ?? "") !== "" ? 0 : source.incoming().end,
+        ] as const,
       ];
     } catch (error) {
       log("source.read", {
@@ -154,14 +157,14 @@ export const prepareWait = async (
   const refusal = filters
     .map((f) => filterRefusalOf(f, lists, channels))
     .find(Boolean);
-  if (refusal || filters.length === 0) {
+  if ((refusal ?? "") !== "" || filters.length === 0) {
     return refusal ?? undefined;
   }
   const people = await readPeople();
   const unknown = filters
     .map((f) => unknownInFilterOf(f, people))
     .find(Boolean);
-  if (unknown) {
+  if (typeof unknown === "string" && unknown !== "") {
     return unknown;
   }
   prepareMessageWait(agentService);

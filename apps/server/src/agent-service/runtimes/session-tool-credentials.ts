@@ -163,7 +163,7 @@ export const agentToolConnectionOf = (
   traceId?: string
 ) => ({
   key: token ?? "",
-  ...(traceId ? { traceId } : {}),
+  ...(typeof traceId === "string" && traceId !== "" ? { traceId } : {}),
   url: agentToolUrlsOf(`http://127.0.0.1:${AGENT_TOOL_PORT}`, id).mcp,
 });
 

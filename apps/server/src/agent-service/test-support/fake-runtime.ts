@@ -25,9 +25,13 @@ export function fakeRuntime() {
   const run = (ref: string) => {
     const r = {
       begun: isBegunHeld
-        ? new Promise<void>((ok, fail) => begins.set(ref, { fail, ok }))
+        ? new Promise<void>((ok, fail) => {
+            begins.set(ref, { fail, ok });
+          })
         : Promise.resolve(),
-      ended: new Promise<RunEnd>((resolve) => runs.set(ref, resolve)),
+      ended: new Promise<RunEnd>((resolve) => {
+        runs.set(ref, resolve);
+      }),
       step: (): string | undefined => fake.step,
     };
     lastRuns.set(ref, r);
@@ -108,14 +112,14 @@ export function fakeRuntime() {
         return Promise.resolve(fake.blocked);
       },
       cancel(ref) {
-        if (sessions.get(ref)?.running && hearers.has(ref)) {
+        if (sessions.get(ref)?.running === true && hearers.has(ref)) {
           fake.exit(ref, false, { why: "cancelled" });
         }
         return Promise.resolve();
       },
       async send(agent, ref, message) {
         const s = sessions.get(ref);
-        if (s?.running) {
+        if (s?.running === true) {
           throw new SessionLive(`session ${ref} is running`);
         }
         if (fake.isFailing || !s) {
@@ -158,7 +162,7 @@ export function fakeRuntime() {
       async steer(ref, text) {
         await fake.duringSteer?.();
         // A runtime that can't steer (`isSteerless`), or no run: refused.
-        if (fake.isSteerless || !sessions.get(ref)?.running) {
+        if (fake.isSteerless || sessions.get(ref)?.running !== true) {
           return false;
         }
         fake.steered.push({ ref, text });
@@ -170,10 +174,14 @@ export function fakeRuntime() {
         return Promise.resolve();
       },
       async talk(agent, ref, message, onUpdate, signal) {
-        if (signal?.aborted) {
+        if (signal?.aborted === true) {
           throw new PrePromptCancelled("cancelled");
         }
-        if (ref && sessions.get(ref)?.running) {
+        if (
+          typeof ref === "string" &&
+          ref !== "" &&
+          sessions.get(ref)?.running === true
+        ) {
           throw new SessionLive(`session ${ref} is running`);
         }
         if (fake.isFailing) {
@@ -182,10 +190,10 @@ export function fakeRuntime() {
         if (fake.duringTalk) {
           await fake.duringTalk(signal);
         }
-        if (signal?.aborted) {
+        if (signal?.aborted === true) {
           throw new PrePromptCancelled("cancelled");
         }
-        if (!ref) {
+        if (typeof ref !== "string" || ref === "") {
           startedCount += 1;
         }
         const r =

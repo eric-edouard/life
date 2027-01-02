@@ -159,7 +159,7 @@ test("closeAssignment cancels an opening turn without a session and settles it a
   ).toBe("moved to codex");
 });
 
-test("a plan runtime's turns count toward the spending stop at their model's list price (R2)", async () => {
+test("a plan runtime's turns count toward the spending stop at their model's list price (R2)", () => {
   const { agentService } = setup();
   setSettings({ budget: { monthlyUsd: 100 } });
   const agent = register(agentService, {
@@ -177,7 +177,7 @@ test("a plan runtime's turns count toward the spending stop at their model's lis
     "insert into turn (agent_id, assignment_id, cause, started_at) values (?, ?, 'deadline', ?)",
     [agent, s.id, clock().toISOString()]
   );
-  expect(await spendingStopInTurn(agentService, agent, 0)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0)).toContain(
     "past its spending stop"
   );
 });
