@@ -103,15 +103,19 @@ import XCTest
         stopsAndLands(after: "For Ana:")
     }
 
-    /// Out of the app the recording goes on, and the Dynamic Island runs its time.
+    /// Out of the app the recording goes on, and the Dynamic Island runs its time. A tap on it comes back to Life's chat.
     internal func testItGoesOnWithTheAppAway() {
         dictating("DK1")
+        tap(AID.messagingTab)
+        appears(bar, "the bar over Messaging")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "in the background")
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
         let time = home.staticTexts.matching(NSPredicate(format: "label MATCHES %@", "0:[0-9]{2}")).firstMatch
         XCTAssertTrue(time.waitForExistence(timeout: 10), "its time in the Dynamic Island")
-        app.activate()
+        time.tap()
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 10), "back in the app")
+        vanishes(bar, "the bar, back in Life's chat")
         stopsAndLands()
     }
 
