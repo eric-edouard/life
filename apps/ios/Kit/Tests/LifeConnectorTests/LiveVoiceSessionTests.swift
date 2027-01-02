@@ -1092,7 +1092,7 @@ struct LiveVoiceSessionTests {
                 LiveVoiceScreenRequest(conversation: "lv_1", screen: MainSessionScreen(tab: "life")), for: target)
         }
         await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
-            try await api.endLiveVoice(conversation: "lv_1", for: target)
+            try await api.endLiveVoice(conversation: "lv_1", byDevice: false, for: target)
         }
         await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
             _ = try await api.liveVoiceVoices(for: target)

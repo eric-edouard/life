@@ -1206,10 +1206,16 @@ describe("live-voice routes and conversation manager", () => {
       });
       return res.status;
     };
+    const postEnd = (body: Record<string, string>) =>
+      appOf("phone-1").request("/live-voice/end", {
+        body: JSON.stringify(body),
+        method: "POST",
+      });
     return {
       manager,
       open,
       openReady,
+      postEnd,
       postInput,
       say,
       signInFor: (seconds: number) => {
@@ -1551,7 +1557,7 @@ describe("live-voice routes and conversation manager", () => {
       });
 
       const cutOff = await voice.openReady();
-      voice.manager.end("phone-1", { by: "device", conversation: cutOff.id });
+      await voice.postEnd({ by: "device", conversation: cutOff.id });
       expect(await causeOf(cutOff.id)).toMatchObject({
         cause: "device-sound",
         reason: "owner",
