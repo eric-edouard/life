@@ -48,17 +48,6 @@ import Observation
         case failed(String)
     }
 
-<<<<<<< HEAD
-    public enum CardFillOutcome: Equatable, Sendable {
-        /// The parts the page then holds; none when Life found no field for them.
-        case filled(Set<ComputerScreen.CardPart.Kind>)
-        /// Nothing was typed: `updateNeeded` says why.
-        case needsUpdate
-        case failed(String)
-    }
-
-=======
->>>>>>> 4f3e1fa2f9 (ui: full-screen locked checkout on iPhone, Mac app, and Android)
     public struct Notice: Equatable, Sendable {
         public let id: Int
         public let message: String

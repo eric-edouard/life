@@ -180,11 +180,7 @@ class FillCardPictures {
         val view = remember { ComputerScreenView(MainScope(), watch = {}, give = { true }) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             ComputerScreenBottomBar(
-<<<<<<< HEAD
-                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, fillCard = null, isDoneNext = false, onRefocus = null,
-=======
-                view, ComputerScreenHands(view), screen, {}, {}, card = null, isDoneNext = false, onRefocus = null,
->>>>>>> 4f3e1fa2f9 (ui: full-screen locked checkout on iPhone, Mac app, and Android)
+                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, isDoneNext = false, onRefocus = null,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), onSetUpControl = onSetUp,
             )
         }
@@ -213,7 +209,7 @@ class FillCardPictures {
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             ComputerScreenBottomBar(
-                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, fillCard = null, isDoneNext = false, onRefocus = null,
+                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, isDoneNext = false, onRefocus = null,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }
