@@ -9,7 +9,7 @@ import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-import { hookCommandOf } from "./turn-replay-hook";
+import { hookCommandOf, shellQuote } from "./turn-replay-hook";
 
 // Two-layer seal for turn replays:
 // 1. macOS sandbox-exec profile: denies outside writes, denies reading owner files under $HOME
@@ -311,7 +311,7 @@ export async function assertHookSwaps(opts: {
     command: [
       "/bin/sh",
       "-c",
-      `(${hookCommandOf(opts.hookPath, statePath)}) < '${eventPath}'`,
+      `(${hookCommandOf(opts.hookPath, statePath)}) < ${shellQuote(eventPath)}`,
     ],
     cwd: opts.runDir,
     env: opts.env,

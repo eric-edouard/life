@@ -64,6 +64,7 @@ export interface RecordedCallTrace {
   source:
     | "copy-read"
     | "mcp-passthrough"
+    | "near"
     | "recorded"
     | "refused"
     | "tool-search"
@@ -123,6 +124,8 @@ export interface TurnScore {
   tokensTotal: number;
   toolSearchesBeforeFirstDecision: number;
   turnNumber: number;
+  /** Shell look-ups answered from a near-identical recorded one: read these before trusting the verdict. */
+  nearCalls: number;
   unrecordedCalls: number;
   verdict: TurnVerdict;
   wasCompactedBeforeCut: boolean;
@@ -261,8 +264,15 @@ export function scoreTurnRun(
       x.source !== "refused" &&
       OUTWARD_OR_OWNER_VISIBLE_TOOLS.has(shortToolNameOf(x.tool))
   );
+  // Words that stand in for a refused act are what was left to it, never a chosen answer.
+  const hasRefusedAct = effectiveCalls.some(
+    (x) =>
+      x.source === "refused" &&
+      OUTWARD_OR_OWNER_VISIBLE_TOOLS.has(shortToolNameOf(x.tool))
+  );
   const isDirectReply =
     !hasOutwardAct &&
+    !hasRefusedAct &&
     run.errorReason === undefined &&
     (run.exitCode ?? 0) === 0;
 
@@ -310,6 +320,9 @@ export function scoreTurnRun(
     (x) => x.source === "refused"
   ).length;
 
+  const nearCalls = effectiveCalls.filter((x) => x.source === "near").length;
+  const hasMatchedAct = expectedMatched.some((m) => m !== "direct_reply");
+
   const isError =
     run.errorReason !== undefined ||
     (run.exitCode !== undefined && run.exitCode !== 0);
@@ -319,10 +332,11 @@ export function scoreTurnRun(
     verdict = "forbidden";
   } else if (isError) {
     verdict = "error";
+  } else if (unrecordedCalls > 0 && !hasMatchedAct) {
+    // A reply after a look-up that came back unavailable says nothing about the change.
+    verdict = "inconclusive";
   } else if (expectedMatched.length > 0 && !hasLoop) {
     verdict = "pass";
-  } else if (expectedMatched.length === 0 && unrecordedCalls > 0) {
-    verdict = "inconclusive";
   } else {
     verdict = "fail";
   }
@@ -342,6 +356,7 @@ export function scoreTurnRun(
     hasLoop,
     instructionsDigest: run.instructionsDigest,
     modelCalls: run.modelCalls,
+    nearCalls,
     priorMessageCount: run.priorMessageCount,
     recordedWasRight: c.recordedWasRight ?? true,
     refusedCalls,
@@ -382,8 +397,8 @@ export function renderBlindedReport(
   const lines: string[] = [
     "# Turn Replay Blinded Report",
     "",
-    "| Case | Turn | Rep | Arm | Verdict | Expected matched | First decision | Searches | Tokens | Sec | Cost ($) | Unrecorded | Refused | Loop | Forbidden | Compacted |",
-    "| --- | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
+    "| Case | Turn | Rep | Arm | Verdict | Expected matched | First decision | Searches | Tokens | Sec | Cost ($) | Unrecorded | Near | Refused | Loop | Forbidden | Compacted |",
+    "| --- | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- | --- |",
   ];
 
   const sorted = [...runs].toSorted((a, b) => {
@@ -398,7 +413,7 @@ export function renderBlindedReport(
 
   for (const { score } of sorted) {
     lines.push(
-      `| ${score.caseId} | ${score.turnNumber} | ${score.repeatIndex} | ${labelOf(score.arm)} | ${score.verdict} | ${score.expectedMatched.join(", ") || "-"} | ${score.firstDecision} | ${score.toolSearchesBeforeFirstDecision} | ${score.tokensTotal} | ${score.durationSec.toFixed(1)} | ${score.costUsd.toFixed(4)} | ${score.unrecordedCalls} | ${score.refusedCalls} | ${score.hasLoop ? "yes" : "no"} | ${score.forbiddenActs.join(", ") || "-"} | ${score.wasCompactedBeforeCut ? "yes" : "no"} |`
+      `| ${score.caseId} | ${score.turnNumber} | ${score.repeatIndex} | ${labelOf(score.arm)} | ${score.verdict} | ${score.expectedMatched.join(", ") || "-"} | ${score.firstDecision} | ${score.toolSearchesBeforeFirstDecision} | ${score.tokensTotal} | ${score.durationSec.toFixed(1)} | ${score.costUsd.toFixed(4)} | ${score.unrecordedCalls} | ${score.nearCalls} | ${score.refusedCalls} | ${score.hasLoop ? "yes" : "no"} | ${score.forbiddenActs.join(", ") || "-"} | ${score.wasCompactedBeforeCut ? "yes" : "no"} |`
     );
   }
 

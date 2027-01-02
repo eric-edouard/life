@@ -64,7 +64,13 @@ export interface McpCallLogEntry {
   input: Record<string, unknown>;
   outputPreview: string;
   server: "agent_service" | "life_connector";
-  source: "copy-read" | "recorded" | "refused" | "unrecorded" | "write-intent";
+  source:
+    | "copy-read"
+    | "near"
+    | "recorded"
+    | "refused"
+    | "unrecorded"
+    | "write-intent";
   tool: string;
   ts: number;
 }
@@ -81,6 +87,48 @@ const SAFE_AGENT_SERVICE_READS = new Set([
   "read_web_page_draft",
   "read_work_result",
 ]);
+
+/**
+ * The only connector reads that run here: they answer from the copy's own stores. Anything else, a tool added later too, is
+ * unavailable: this server runs outside the sandbox, and the integrations, status, calendar, to-do and peer reads reach live accounts.
+ */
+const SAFE_CONNECTOR_READS = new Set([
+  "fetch",
+  "read_action_log",
+  "read_agent_work",
+  "read_area_page_by_area_or_project",
+  "read_chat_history",
+  "read_current_situation",
+  "read_day",
+  "read_design_catalog",
+  "read_events_since_cursor",
+  "read_instructions",
+  "read_life_conversation",
+  "read_matter",
+  "read_matters",
+  "read_memory_changes",
+  "read_message_versions",
+  "read_model_spending",
+  "read_observation",
+  "read_payments",
+  "read_pending_owner_requests",
+  "read_people_and_organizations",
+  "read_places_visited",
+  "read_processing_runs",
+  "read_registered_agents",
+  "read_settings",
+  "search",
+  "search_chat_messages",
+]);
+
+/** The protocol messages handed to production as they are. A batch, or anything unread, is refused: it could hold a call. */
+const isProtocolMessage = (method: string | undefined) =>
+  method !== undefined &&
+  (["initialize", "ping", "tools/list"].includes(method) ||
+    method.startsWith("notifications/"));
+
+const refusedMessage = (req: Request) =>
+  new Response(null, { status: req.method === "POST" ? 400 : 405 });
 
 /** Read tools on `agent_service` that reach external hosts/browsers and must never execute live. */
 const EXTERNAL_AGENT_SERVICE_READS = new Set([
@@ -361,7 +409,8 @@ export interface StartReplayMcpOptions {
   buildAgentServer?: (
     agentService: AgentService,
     agentId: string,
-    grant: TurnCredentialGrant
+    grant: TurnCredentialGrant,
+    options?: { allowedTools?: ReadonlySet<string> }
   ) => LifeServer;
 }
 
@@ -389,8 +438,7 @@ export async function startReplayMcpServer(
   };
 
   const makeAgentServer =
-    options?.buildAgentServer ??
-    ((svc, id, g) => registeredAgentToolServer(svc, id, g));
+    options?.buildAgentServer ?? registeredAgentToolServer;
   const validators = buildAgentToolValidators(agentService, config.agentId);
 
   // Discover exact listed tools from production's own `tools/list` once at startup.
@@ -451,6 +499,9 @@ export async function startReplayMcpServer(
     }
 
     if (parsed?.method !== "tools/call") {
+      if (!isProtocolMessage(parsed?.method)) {
+        return refusedMessage(req);
+      }
       return dispatchToLifeServer(
         makeAgentServer(agentService, config.agentId, grant),
         req,
@@ -476,7 +527,7 @@ export async function startReplayMcpServer(
         input: args,
         outputPreview: matched.output.slice(0, 200),
         server: "agent_service",
-        source: "recorded",
+        source: matched.isNear ? "near" : "recorded",
         tool: fullTool,
         ts: Date.now(),
       });
@@ -488,7 +539,10 @@ export async function startReplayMcpServer(
     // 2. Copy-safe read via production server.
     if (SAFE_AGENT_SERVICE_READS.has(name) && listedAgentTools.has(name)) {
       const res = await dispatchToLifeServer(
-        makeAgentServer(agentService, config.agentId, grant),
+        // Only the reads are mounted: no write handler exists on a server that runs a call.
+        makeAgentServer(agentService, config.agentId, grant, {
+          allowedTools: SAFE_AGENT_SERVICE_READS,
+        }),
         req,
         rawBody,
         "registered-agent-tools",
@@ -611,6 +665,9 @@ export async function startReplayMcpServer(
     }
 
     if (parsed?.method !== "tools/call") {
+      if (!isProtocolMessage(parsed?.method)) {
+        return refusedMessage(req);
+      }
       return dispatchToLifeServer(
         readsServerOf(agentService, config.agentId, grant),
         req,
@@ -636,7 +693,7 @@ export async function startReplayMcpServer(
         input: args,
         outputPreview: matched.output.slice(0, 200),
         server: "life_connector",
-        source: "recorded",
+        source: matched.isNear ? "near" : "recorded",
         tool: fullTool,
         ts: Date.now(),
       });
@@ -645,8 +702,8 @@ export async function startReplayMcpServer(
       });
     }
 
-    // Unknown tool on reads server -> unrecorded.
-    if (!listedReadsTools.has(name)) {
+    // Unknown, or not answered by the copy alone -> unrecorded.
+    if (!listedReadsTools.has(name) || !SAFE_CONNECTOR_READS.has(name)) {
       appendMcpLog(config.logPath, {
         input: args,
         outputPreview: UNAVAILABLE,

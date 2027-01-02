@@ -38,7 +38,12 @@ export interface ToolCallLogEntry {
   input: Record<string, unknown>;
   outputPreview: string;
   seq: number;
-  source: "mcp-passthrough" | "recorded" | "tool-search" | "unrecorded";
+  source:
+    | "mcp-passthrough"
+    | "near"
+    | "recorded"
+    | "tool-search"
+    | "unrecorded";
   tool: string;
   ts: number;
 }
@@ -61,13 +66,20 @@ export function stableKeyOf(value: unknown): string {
 export const shellQuote = (text: string) =>
   `'${text.replaceAll("'", "'\\''")}'`;
 
+/** `isNear`: the output of a command typed a little differently, counted apart so a reader can check it. */
+interface RecordedMatch {
+  index: number;
+  isNear?: true;
+  output: string;
+}
+
 /** Finds the next unused recorded call matching `(tool, input)` (exact match first, then primary key for Bash/Read). */
 export function matchRecordedCall(
   recorded: readonly RecordedToolCall[],
   used: Set<number>,
   tool: string,
   input: Record<string, unknown>
-): { index: number; output: string } | undefined {
+): RecordedMatch | undefined {
   const targetKey = stableKeyOf(input);
   for (let i = 0; i < recorded.length; i++) {
     const rec = recorded[i];
@@ -107,14 +119,24 @@ export function matchRecordedCall(
 const wordsOf = (command: string) =>
   new Set(command.toLowerCase().match(/[a-z0-9_]{2,}/gu));
 
-/** The unused recorded command that shares at least half its words with `command`: the same look-up is rarely typed twice alike. */
+/** What a command asks about: its words holding a digit (ids, dates, numbers), a line limit aside. */
+const numbersOf = (command: string) =>
+  new Set(
+    command
+      .toLowerCase()
+      .replaceAll(/\b(?:head|tail|limit)\s+(?:-n\s*|-)?\d+/gu, "")
+      .match(/[a-z_]*\d[a-z0-9_]*/gu)
+  );
+
+/** The unused recorded command with the same ids and numbers and at least half the words of `command`: the same look-up is rarely typed twice alike. */
 function nearestShellCallOf(
   recorded: readonly RecordedToolCall[],
   used: Set<number>,
   command: string
-): { index: number; output: string } | undefined {
+): RecordedMatch | undefined {
   const words = wordsOf(command);
-  let best: { index: number; output: string; shared: number } | undefined;
+  const numbers = numbersOf(command);
+  let best: (RecordedMatch & { shared: number }) | undefined;
   for (const [index, rec] of recorded.entries()) {
     if (
       rec.tool !== "Bash" ||
@@ -123,10 +145,13 @@ function nearestShellCallOf(
     ) {
       continue;
     }
+    if (numbers.symmetricDifference(numbersOf(rec.input.command)).size > 0) {
+      continue;
+    }
     const theirs = wordsOf(rec.input.command);
     const shared = words.intersection(theirs).size / words.union(theirs).size;
     if (shared >= 0.5 && shared > (best?.shared ?? 0)) {
-      best = { index, output: rec.output, shared };
+      best = { index, isNear: true, output: rec.output, shared };
     }
   }
   return best;
@@ -205,9 +230,10 @@ export function evaluatePreToolUse(
     writeFileSync(state.usedIndicesPath, JSON.stringify([...used]), "utf8");
   }
   const output = matched ? matched.output : UNAVAILABLE;
-  const source: ToolCallLogEntry["source"] = matched
-    ? "recorded"
-    : "unrecorded";
+  let source: ToolCallLogEntry["source"] = "unrecorded";
+  if (matched) {
+    source = matched.isNear ? "near" : "recorded";
+  }
   logEntry(source, output);
 
   if (tool === "Bash") {

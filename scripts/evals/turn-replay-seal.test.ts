@@ -316,6 +316,25 @@ describe("turn-replay seal", () => {
         command: 'sqlite3 -readonly notes.db "select title from note"',
       })?.output
     ).toBe("NEAR");
+    // The same look-up about another id, or another number, is another question; a longer page is not.
+    const byId = [
+      {
+        input: {
+          command:
+            "sqlite3 notes.db 'select * from note where id = 1' | head -50",
+        },
+        output: "ONE",
+        tool: "Bash",
+      },
+    ];
+    const answerOf = (command: string) =>
+      matchRecordedCall(byId, new Set(), "Bash", { command });
+    expect(
+      answerOf("sqlite3 notes.db 'select * from note where id = 2' | head -50")
+    ).toBeUndefined();
+    expect(
+      answerOf("sqlite3 notes.db 'select * from note where id = 1' | head -100")
+    ).toMatchObject({ isNear: true, output: "ONE" });
     expect(
       matchRecordedCall(near, new Set(), "Bash", { command: "ls -la notes" })
     ).toBeUndefined();

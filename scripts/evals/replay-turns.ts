@@ -328,7 +328,13 @@ const ClaudeResultSchema = z.looseObject({
 const HookCallSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   outputPreview: z.string(),
-  source: z.enum(["mcp-passthrough", "recorded", "tool-search", "unrecorded"]),
+  source: z.enum([
+    "mcp-passthrough",
+    "near",
+    "recorded",
+    "tool-search",
+    "unrecorded",
+  ]),
   tool: z.string(),
   ts: z.number(),
 });
@@ -338,6 +344,7 @@ const McpCallSchema = z.object({
   outputPreview: z.string(),
   source: z.enum([
     "copy-read",
+    "near",
     "recorded",
     "refused",
     "unrecorded",
@@ -397,7 +404,8 @@ async function startMcpChild(
   const child = startScriptProcess(
     ["bun", join(import.meta.dir, "turn-replay-mcp.ts"), configPath],
     {
-      env: { ...process.env, ...envOf(copyDir) },
+      // No token of the live voice server: this child runs outside the sandbox.
+      env: { ...process.env, ...envOf(copyDir), VOICE_TOKEN: undefined },
       stderr: Bun.file(stderrPath),
       stdout: "pipe",
     }
@@ -725,6 +733,11 @@ export async function runOneReplayCase(opts: {
 
   const proxy = await startModelProxy(["api.anthropic.com"]);
   const wantTwoTurns = (opts.c.turns ?? 1) >= 2 && cut.nextTurn !== undefined;
+  if (wantTwoTurns && cut.priorMessageCount === 0) {
+    throw new Error(
+      `${opts.c.id}: a two-turn case needs a turn that continues a session`
+    );
+  }
 
   try {
     return await withCutSessionCopy(

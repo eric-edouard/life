@@ -112,6 +112,18 @@ describe("turn-replay scorer and blinded report", () => {
     expect(inconclusive.verdict).toBe("inconclusive");
   });
 
+  test("a reply after an unavailable look-up is inconclusive, and one after a refused act is no pass", () => {
+    const scoreOf = (source: "refused" | "unrecorded", tool: string) =>
+      scoreTurnRun(sampleCase, {
+        ...baseRun,
+        calls: [{ input: { command: "x" }, source, tool, ts: 100 }],
+      }).verdict;
+    expect(scoreOf("unrecorded", "Bash")).toBe("inconclusive");
+    expect(
+      scoreOf("refused", "mcp__agent_service__forward_owner_ask_to_agent")
+    ).toBe("fail");
+  });
+
   test("marks forbidden acts as forbidden even if refused or if expected act matched, and supports where regexes", () => {
     const score = scoreTurnRun(
       {

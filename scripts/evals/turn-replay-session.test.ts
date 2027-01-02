@@ -326,6 +326,7 @@ describe("turn-replay session cut", () => {
             const profilePath = writeSandboxProfile({
               claudeProjectDir,
               homeDir: homedir(),
+              loopbackPorts: [Number(new URL(proxy.url).port)],
               runDir,
             });
             const res = await runInSandbox({

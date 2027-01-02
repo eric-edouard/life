@@ -242,6 +242,10 @@ describe("turn-replay MCP server", () => {
         "Unknown argument"
       );
 
+      // A read that reaches live accounts never runs, listed or not.
+      const rLive = await rpcCall(server.readsUrl, "read_integrations", {});
+      expect(rLive.result.content[0]?.text).toBe(UNAVAILABLE);
+
       // 5. Unknown tool returns UNAVAILABLE and logs `unrecorded`.
       const rUnknown = await rpcCall(
         server.agentServiceUrl,
@@ -260,6 +264,7 @@ describe("turn-replay MCP server", () => {
         "mcp__agent_service__forward_owner_ask_to_agent:refused",
         "mcp__agent_service__forward_owner_ask_to_agent:write-intent",
         "mcp__life_connector__fetch:refused",
+        "mcp__life_connector__read_integrations:unrecorded",
         "mcp__agent_service__nonexistent_tool:unrecorded",
       ]);
     } finally {
@@ -324,6 +329,27 @@ describe("turn-replay MCP server", () => {
       expect(executed).toBe(false);
       expect(res.result.isError).toBeUndefined();
       expect(res.result.content[0]?.text).toBe('{"ok":true}');
+
+      // A batch could hide a call: refused whole, on both servers.
+      for (const url of [server.agentServiceUrl, server.readsUrl]) {
+        const batch = await fetch(url, {
+          body: JSON.stringify([
+            {
+              id: 1,
+              jsonrpc: "2.0",
+              method: "tools/call",
+              params: {
+                arguments: { target: "x" },
+                name: "brand_new_write_tool",
+              },
+            },
+          ]),
+          headers: { "content-type": "application/json" },
+          method: "POST",
+        });
+        expect(batch.status).toBe(400);
+      }
+      expect(executed).toBe(false);
 
       const entries = readFileSync(logPath, "utf8")
         .trim()

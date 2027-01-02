@@ -10,6 +10,20 @@ import {
 } from "./simulate-staffing";
 
 describe("simulate-staffing", () => {
+  test("a matter of two projects goes to the one that has an owner", () => {
+    const ev = {
+      arrivedAtMs: 0,
+      cause: "event",
+      durationMs: 1,
+      id: "t1",
+      matterId: "m1",
+      projects: ["shop", "ops"],
+      recordedAgentId: "agt_1",
+    };
+    expect(newStaffingChoiceOf(new Set(["shop"]))(ev)).toBe("project:shop");
+    expect(newStaffingChoiceOf(new Set(["shop", "ops"]))(ev)).toBe("matter:m1");
+  });
+
   test("new rule eliminates wait behind unrelated matters while serializing within an owned project", () => {
     const t0 = Date.parse("2027-01-01T10:00:00.000Z");
     const events: StaffedTurnEvent[] = [

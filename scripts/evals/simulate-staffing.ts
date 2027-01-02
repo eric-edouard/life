@@ -17,6 +17,8 @@ export const NEW_RULE_MAX_CONCURRENT_TURNS = 8;
 
 export interface StaffedTurnEvent {
   arrivedAtMs: number;
+  /** Work of no matter still runs one turn at a time. */
+  assignmentId?: string;
   cause: string;
   durationMs: number;
   id: string;
@@ -35,19 +37,17 @@ export const oldStaffingChoice: WorkerChoiceFn = (ev) => ev.recordedAgentId;
 
 /**
  * Plain model of Lane A's staffing rule:
- * - A matter tagged with exactly one owned project goes to that project's lasting owner.
- * - Otherwise (no project, unowned project, or multiple projects), it gets its own worker per matter.
+ * - A matter whose projects have exactly one lasting owner goes to that project's lasting owner.
+ * - Otherwise (no project, none owned, or several owned), it gets its own worker per matter.
  */
 export const newStaffingChoiceOf =
   (ownedProjects: ReadonlySet<string>): WorkerChoiceFn =>
   (ev) => {
-    if (ev.projects.length === 1) {
-      const proj = ev.projects[0];
-      if (proj !== undefined && proj !== "" && ownedProjects.has(proj)) {
-        return `project:${proj}`;
-      }
+    const owned = [...new Set(ev.projects)].filter((p) => ownedProjects.has(p));
+    if (owned.length === 1) {
+      return `project:${owned[0]}`;
     }
-    return `matter:${ev.matterId ?? ev.id}`;
+    return `matter:${ev.matterId ?? ev.assignmentId ?? ev.id}`;
   };
 
 export interface WaitStats {
@@ -429,6 +429,7 @@ export function loadRecordedWorkerEvents(
           : startMs;
       return {
         arrivedAtMs,
+        assignmentId: r.assignment_id,
         cause: r.cause,
         durationMs: Math.max(1000, endMs - startMs),
         id: `turn_${r.id}`,
