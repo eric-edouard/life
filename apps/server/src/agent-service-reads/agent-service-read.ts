@@ -627,8 +627,10 @@ export const agentInRole = (
     )
     .get(role);
 
-/** The newest worker (no role) registered on `brief`, with why its newest assignment's first turn never began, if it did not. None ever: null. */
-/** Newest worker registered on `brief` with an off-matter assignment (used by `roleStartBlockOf` to stop orphan-retry loops without blocking a matter worker's one retry). */
+/**
+ * The newest worker (no role) registered on `brief` for work off any matter, with why its newest assignment's first turn
+ * never began, if it did not. None ever: null. A matter's worker is left out, so it never blocks its words' one retry.
+ */
 export const newestWorkerOn = (
   db: Database,
   brief: string
