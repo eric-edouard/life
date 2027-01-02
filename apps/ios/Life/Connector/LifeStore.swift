@@ -319,7 +319,11 @@ final class LifeStore {
         self.setBadge = setBadge
         self.path = path
         let endpoint = tokens.load()?.endpoint
-        unlock = UnlockStore(passwords: macPassword, device: .iPhone)
+        #if DEBUG
+            unlock = UnlockStore(passwords: macPassword, device: E2E.unlockDevice() ?? .iPhone)
+        #else
+            unlock = UnlockStore(passwords: macPassword, device: .iPhone)
+        #endif
         reachability = LifeReachability(
             path: path, now: now, generation: parties.generation,
             origin: endpoint?.origin, clientID: endpoint?.clientID)

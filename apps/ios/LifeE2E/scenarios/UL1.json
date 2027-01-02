@@ -1,0 +1,19 @@
+{
+  "name": "An unlock card on a phone that doesn't keep the computer's password",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/opening/unlock.json",
+        "read_settings": "e2e/read_settings_unlock.json",
+        "change_setting": "e2e/unlock_switch_on.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": [
+    "dec_000000000001"
+  ]
+}

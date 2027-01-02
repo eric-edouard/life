@@ -7,8 +7,8 @@ import SwiftUI
 /// typed on, so a new one asks for it here rather than at the first locked computer.
 struct DayUnlockPage: View {
     let isLit: Bool
+    let setUp: @MainActor () async -> Bool
     let leave: (DayLeave) -> Void
-    @Environment(LifeStore.self) private var life
 
     var body: some View {
         DayPage(
@@ -22,7 +22,7 @@ struct DayUnlockPage: View {
             if isLit {
                 DayButton(title: "Next") { leave(.next) }
             } else {
-                DayButton(title: "Set up Unlock") { Task { _ = await life.askForUnlockPassword() } }
+                DayButton(title: "Set up Unlock") { Task { _ = await setUp() } }
                 DayQuiet(title: "Not now") { leave(.later) }
             }
         }

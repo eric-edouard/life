@@ -2,6 +2,8 @@ import Wire
 import LifeTransport
 import SwiftUI
 #if DEBUG
+    import CryptoKit
+    import LifeActions
     import LifeReadState
     import LifeUI
     import Foundation
@@ -65,6 +67,13 @@ import SwiftUI
             guard let dir, defaults.bool(forKey: "e2eFaceID") else { return nil }
             let face = E2EFaceID(dir: dir)
             return MacPassword(items: face, hasBiometry: { true }, authenticate: { _ in face.ask() })
+        }
+
+        /// The same made-up Face ID, in front of giving this iPhone the key.
+        internal static func unlockDevice() -> UnlockStore.Device? {
+            guard let dir, defaults.bool(forKey: "e2eFaceID") else { return nil }
+            let face = E2EFaceID(dir: dir)
+            return .init(hasBiometry: { true }, look: { _ in face.ask() ? .passed : .cancelled })
         }
 
         /// The same made-up Keychain for one payment card.
@@ -657,6 +666,14 @@ import SwiftUI
                 if fields["password"] as? String == "wrong-password" { return Self.json(["outcome": "refused"]) }
                 Self.advance(from: step, in: held.dir)
                 return Self.json(["outcome": "accepted"])
+            // His card's Unlock: a made-up helper that takes whatever is sealed to it. Nothing sent is logged.
+            case "/unlock/start":
+                log(["unlock": "started"])
+                let key = Curve25519.KeyAgreement.PrivateKey().publicKey.rawRepresentation
+                return Self.json(["status": "ready", "key": key.base64EncodedString()])
+            case "/unlock/finish":
+                log(["unlock": "finished"])
+                return Self.json(["outcome": "unlocked", "cleared": true])
             case "/files":
                 log(["blocked_upload": url.path(), "method": request.httpMethod ?? ""])
                 return Self.json(["error": "uploads are blocked in inert E2E mode"], status: E2EReplay.forbiddenStatus)
