@@ -132,7 +132,7 @@ export function buildServer(
   if (options?.appKind !== undefined) {
     server.appKind = options.appKind;
   }
-  if (options?.isMainSession) {
+  if (mode === "reads" && options?.isMainSession) {
     server.isMainSession = true;
   }
   server.onlyLifeLookups = options?.onlyLifeLookups;

@@ -1,7 +1,7 @@
 import { clock, DAY, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { Refused } from "../../core/refused";
+import { Refused, refusalDetailOf } from "../../core/refused";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { effectOf } from "../../memory/matters/instructions";
 import {
@@ -122,7 +122,7 @@ export async function sendScheduledCard(
     const heldNow: HeldNow = () => {
       const at = opts.now ?? clock();
       if (at.getTime() >= sendAtMs + SCHEDULED_SEND_WINDOW_MS) {
-        return MISSED_SCHEDULED_SEND.replace(/^not sent: /, "");
+        return refusalDetailOf(MISSED_SCHEDULED_SEND);
       }
       if (schedule.via === "ask" && people && card.draft) {
         const inForce = requestInstructionsOf(

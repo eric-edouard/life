@@ -9,12 +9,7 @@ import { z } from "zod";
 import { parseScriptArgs } from "../shared/script-cli";
 import { serverFetch } from "./server";
 
-const UNITS = new Map<string, number>([
-  ["d", 86_400_000],
-  ["h", 3_600_000],
-  ["m", 60_000],
-  ["s", 1000],
-]);
+const UNITS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 };
 const SPAN = /^(\d+)([smhd])$/;
 const EventSchema = z.object({
   at: z.string(),
@@ -30,7 +25,7 @@ const { positionals: prefixes, values } = parseScriptArgs({
   },
 });
 const match = SPAN.exec(values.since);
-const unitMs = match?.[2] === undefined ? undefined : UNITS.get(match[2]);
+const unitMs = Object.entries(UNITS).find(([unit]) => unit === match?.[2])?.[1];
 if (!match || unitMs === undefined) {
   throw new Error("usage: bun run events [--since 10m|2h|1d] [prefix ...]");
 }
