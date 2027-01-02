@@ -142,9 +142,13 @@ that safe.
 
 ### Encryption
 
-Settings → Computer → Encryption shows whether Life’s files on the computer are encrypted. Windows handles encryption automatically. On a Mac with macOS 26 or later, a verified backup and a saved recovery key, Life asks once. Encrypt opens the sheet. Not now leaves the switch in Settings.
+Settings → Computer → Encryption shows whether Life’s files on the computer are encrypted. Windows handles encryption automatically. On a Mac with macOS 26 or later, a verified backup, a saved recovery key and free space for a second copy of Life’s files and 10 GB more, Life asks once. Encrypt opens the sheet. Not now leaves the switch in Settings.
 
 The owner approves on the phone. Life stops to copy and check the files, then comes back by itself. Restarts need nothing new. The sheet shows the size of the readable original until the owner confirms Delete original. That choice appears after a later restart and fresh verified backups. The sheet reports how much space came back.
+
+### A card shows only what its app can do
+
+A button the app can't carry out is never on the card. When the app is too old for it, the card opens with "Update Life on this phone first." and Update Life, which opens Updates. On a Mac, what only the phone may do (run as administrator, see or unlock the computer) reads "Do this from Life on your phone." Everything else on the card stays. Once the app is updated, the button is back.
 
 ### What Life is doing, outside Life
 
@@ -458,7 +462,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
   answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android then says why under the card, as it does with no
   screen lock set, or when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
-  reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone.").
+  reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone or Mac. …", then where to update).
 - Asked during his own Ask Life ask typed on his iPhone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer. Life streams a `face_id` line with the card's `ref` and `cardVersion`. The row waits for
   his Confirm tap before showing the system sheet. Opening or resuming Life never starts a check. While confirming,

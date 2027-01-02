@@ -6,9 +6,10 @@ import type { MainSessionLine } from "../../wire/main-session-wire";
 
 // Shared tool-call boundary types used by host handlers and `host/http/mcp-tool.ts`.
 
-/** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`), `isFromChat` his Send on a chat page's own draft (`_meta` `life/fromChat`, believed from his phone alone: `sentFromOf`) and `reader` who its answer is handed to (`readerOf`). */
+/** What a call carries beside its arguments: `report` sends one step of an action as it passes (a `notifications/progress` message; nothing without a progress token), `answerKey` is the app's key for one tap (`_meta` `life/answerKey`), `carriesOut` what his app says it can carry out itself (`_meta` `life/carriesOut`, `cardForApp`; absent from an app older than the list), `isFromChat` his Send on a chat page's own draft (`_meta` `life/fromChat`, believed from his phone alone: `sentFromOf`) and `reader` who its answer is handed to (`readerOf`). */
 export interface ToolCall {
   answerKey?: string;
+  carriesOut?: readonly string[];
   isFromChat?: true;
   /** Aborts when the app that called went (its connection closed): what it started runs on. */
   left?: AbortSignal;

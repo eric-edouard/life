@@ -8,24 +8,28 @@ import { offerEncryption } from "./encryption-ask";
 
 test("the one offer opens settings only, and encryption settles it", async () => {
   const off = () => ({ state: "off", canEncrypt: true });
+  const room = () => Promise.resolve(true);
+  const noRoom = () => Promise.resolve(false);
   const cards = () =>
     [...readAll().values()].filter((card) =>
       card.options.some((o) => o.id === "open_encryption")
     );
   await offerEncryption(() => ({ state: "off" }));
   expect(cards()).toHaveLength(0);
-  await offerEncryption(off);
-  await offerEncryption(off);
+  await offerEncryption(off, noRoom);
+  expect(cards()).toHaveLength(0);
+  await offerEncryption(off, room);
+  await offerEncryption(off, room);
   expect(cards()).toHaveLength(1);
   const id = cards()[0]?.id;
   if (id === undefined) throw new Error("Missing offer");
   await expect(answerSubmittedRequest(id, ["open_encryption"])).rejects.toThrow(
-    "Open Encryption"
+    "newest Life app"
   );
   expect(cards()[0]?.answer).toBeUndefined();
   await offerEncryption(() => ({ state: "on" }));
   expect(cards()[0]?.withdrawn).toBeDefined();
-  await offerEncryption(off);
+  await offerEncryption(off, room);
   expect(cards()).toHaveLength(1);
 });
 

@@ -41,6 +41,7 @@ import {
   hasAnyHidden,
   readHiddenSubjectsNow,
 } from "../../messaging/hidden-in-life";
+import { cardForApp } from "../../open-requests/card-for-app";
 import {
   answerVersionOf,
   matterRequestsForOwnerOf,
@@ -196,7 +197,8 @@ export const MATTER_TOOLS = [
     }),
     name: "read_matter",
     paged: "steps",
-    run: async ({ id }, { can, isBudgeted, reader }) => {
+    run: async ({ id }, call) => {
+      const { can, isBudgeted, reader } = call;
       // An agent's answer may be cut at the end of a list, so its lists come newest first.
       const ordered = <T>(list: readonly T[]) =>
         isBudgeted === true ? list.toReversed() : [...list];
@@ -281,7 +283,7 @@ export const MATTER_TOOLS = [
             ),
             matter.id,
             can.isHisRead
-          ),
+          ).map(cardForApp(call)),
           ...(await readScheduledMatterRequests(matter.id, people)),
         ].toSorted(byAsked),
         spending: matter.spending,

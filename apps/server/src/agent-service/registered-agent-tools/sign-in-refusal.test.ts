@@ -156,7 +156,7 @@ describe("his answer to a sign-in card", () => {
   test("his sign-in goes only through its own form, and the card takes no words, Later's included", async () => {
     const { id } = await askedSignIn("test_kit");
     await expect(answerSubmittedRequest(id, ["sign-in"])).rejects.toThrow(
-      "its sign-in goes through his card's own sign-in form only."
+      "Sign in from this card in the newest Life app."
     );
     await expect(
       answerSubmittedRequest(id, [], "made-up words")

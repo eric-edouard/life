@@ -56,6 +56,7 @@ import { readFiles, showFiles } from "../../memory/units/read-files";
 import { readBroken } from "../health/broken-setup";
 import { readSignIns } from "../health/networks-to-sign-in";
 import { monthBudgetOf } from "../health/spending";
+import { cardForApp } from "./card-for-app";
 import { withRequestChatFiles } from "./owner-request-chat-files";
 
 // The open requests for the owner as every reader sees them (the connector, the app's answers, pushes, the nightly report, the status, the CLI):
@@ -259,7 +260,7 @@ export async function readPendingOwnerRequests(
     ifNot?: string;
     includeHidden?: boolean;
     pushId?: string;
-  } = {}
+  } & Parameters<typeof cardForApp>[0] = {}
 ) {
   const now = clock();
   let shown = requestsForReaderOf(
@@ -269,7 +270,7 @@ export async function readPendingOwnerRequests(
       .filter(isListedRequest)
       .map(requestWithEventZones),
     o.his
-  );
+  ).map(cardForApp(o));
   let hiddenStamp = "";
   if (o.his === true && o.includeHidden !== true) {
     const visibility = await readHiddenSubjectsNow(now);

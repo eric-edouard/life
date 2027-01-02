@@ -1,4 +1,4 @@
-# A card shows only the buttons its app can carry out [REVIEWING]
+# A card shows only the buttons its app can carry out [IMPLEMENTING]
 
 Created: 2027-01-02
 Updated: 2027-01-02
@@ -39,7 +39,8 @@ Also: the encryption offer waits until the move has the room it needs.
    Everything else stays, "Not now" included. `cardVersion` is the stored card's, so the other answers still work.
 3. **Before the read's `version`**, so an app that updates gets the whole card at its next read, never "unchanged".
 4. Applied in `read_pending_owner_requests`, `read_life_conversation` (open cards, Life's own included),
-   `read_matter`, `read_people_and_organizations` and `fetch`.
+   `read_matter` and `fetch`. Not `read_people_and_organizations`: the apps take only refs from it and draw the card from
+   the thread's read.
 5. **Every refusal says the next step**, for a tap on a card read before this, and for an app older than an older act.
 6. **The offer waits for room**: free space at least Life's folder plus 10 GiB, the same rule as
    `StorageConversion.prepare`. Measured only when encryption is possible and was never offered. The measured need is
@@ -78,7 +79,7 @@ its next build.
 
 ## Milestones
 
-- [ ] Plan review · P01
+- [x] Plan review · P01
 - [ ] Server, tests, docs · S01
 - [ ] iPhone, Mac and Android say what they can do · A01
 - [ ] Older iPhone checked against the new computer · V01

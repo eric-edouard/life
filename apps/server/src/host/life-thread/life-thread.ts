@@ -124,6 +124,7 @@ import {
   hasAnyHidden,
   readHiddenSubjectsNow,
 } from "../messaging/hidden-in-life";
+import { cardForApp } from "../open-requests/card-for-app";
 import {
   answerVersionOf,
   isSafePaymentCard,
@@ -288,7 +289,7 @@ const aboutReadsOf = (
   visibility,
 });
 
-type ThreadCaller = Pick<Caller, "isHisPhone" | "isMacApp">;
+type ThreadCaller = Pick<Caller, "carriesOut" | "isHisPhone" | "isMacApp">;
 
 function wireThreadEntryOf(
   e: ThreadRow,
@@ -1022,7 +1023,7 @@ function buildConversationItems({
     ...cards.flatMap((d) => {
       const ownerRequest = open.get(d.id);
       const request = ownerRequest
-        ? requestWithEventZones(ownerRequest)
+        ? cardForApp(caller)(requestWithEventZones(ownerRequest))
         : scheduled.get(d.id);
       return request ? [askItemOf(d, withMatterIcons(request, looks))] : [];
     }),
@@ -1036,7 +1037,12 @@ function buildConversationItems({
       : [...open.values()]
           .filter((c) => c.group !== "agent question")
           .map((c) =>
-            lifeRequestThreadItemOf(c, c.at ?? to, laterUntil, looks)
+            lifeRequestThreadItemOf(
+              cardForApp(caller)(c),
+              c.at ?? to,
+              laterUntil,
+              looks
+            )
           )),
     ...ended,
   ].toSorted((a, b) => a.at.localeCompare(b.at));
