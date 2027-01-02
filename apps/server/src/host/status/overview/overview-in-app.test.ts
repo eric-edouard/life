@@ -398,7 +398,7 @@ testWithBrowser(
         }),
       ]);
       await page
-        .locator(".notice h1", { hasText: "This Mac is no longer paired" })
+        .locator(".notice h1", { hasText: "Studio Mac is no longer paired" })
         .waitFor({ timeout: 5000 });
       expect(
         (await readHostMessages()).findLast((m) => m.kind === "overlay_state")
@@ -461,7 +461,7 @@ testWithBrowser(
         window.dispatchEvent(new Event("life:refresh"))
       );
       await page.waitForSelector(
-        ".notice h1:has-text('This Mac is no longer paired')"
+        ".notice h1:has-text('Studio Mac is no longer paired')"
       );
       await page
         .locator(".notice p", {
