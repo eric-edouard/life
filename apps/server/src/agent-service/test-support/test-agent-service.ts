@@ -684,7 +684,7 @@ export async function handWords(
   return { ask, entry };
 }
 
-const McpSseResult = z.object({ result: z.unknown() });
+const McpSseResult = z.object({ result: z.unknown().optional() });
 const McpTextContent = z.object({
   content: z.array(z.object({ text: z.string() })).min(1),
 });
