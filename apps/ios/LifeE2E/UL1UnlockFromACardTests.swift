@@ -52,7 +52,12 @@ import XCTest
         typeThePassword()
         appears(text("This iPhone has the key"), "the page, done")
         XCTAssertTrue(unlocks().isEmpty, "setup unlocks nothing")
+        vanishes(setUp, "its button, once kept")
+        let next = app.buttons["Next"]
+        poll("Next, to go on") { next.isHittable }
         shoot("5 setup done")
+        next.tap()
+        vanishes(text("This iPhone has the key"), "the page, left")
     }
 
     private func typeThePassword() {
