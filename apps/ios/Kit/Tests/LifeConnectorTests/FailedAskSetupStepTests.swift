@@ -52,11 +52,11 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
     let ask = try failedAsk("set_up_ai")
     func step(_ ask: ThreadEntry, _ now: AskLifeReadiness, was: Bool = true, latest: Bool = true) -> FailedAskSetupStep?
     {
-        .init(ask, readiness: now, wasMissing: was, isLatest: latest)
+        .init(ask, readiness: now, wasMissing: was, hasRead: true, isLatest: latest)
     }
     // Setup closed or cancelled, or the computer out of reach since: the same button, and nothing asked again.
     for was in [true, false] {
-        for now in every where now != .ready { #expect(step(ask, now, was: was) == .setUpAI) }
+        for now in every where now != .ready && now != .paused { #expect(step(ask, now, was: was) == .setUpAI) }
         // Set up while the app was closed: the first read that says ready is enough, the refusal said it was missing.
         #expect(step(ask, .ready, was: was) == .askAgain)
     }
@@ -75,7 +75,7 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
     }
     for action in [MainSessionFailureAction.setUpAI, .openAgentsSettings] {
         func step(_ ask: ThreadEntry) -> FailedAskSetupStep? {
-            .init(ask, readiness: .ready, wasMissing: true, isLatest: true)
+            .init(ask, readiness: .ready, wasMissing: true, hasRead: true, isLatest: true)
         }
         #expect(step(ask(action, files: [photo])) == .askAgain)
         #expect(step(ask(action, files: nil)) != .askAgain)
@@ -93,27 +93,72 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
 @MainActor @Test func onlyAKnownPauseOpensAutomation() throws {
     let ask = try failedAsk(nil, code: .agentServiceOff)
     for now in every {
-        let step = FailedAskSetupStep(ask, readiness: now, wasMissing: false, isLatest: true)
+        let step = FailedAskSetupStep(ask, readiness: now, wasMissing: false, hasRead: true, isLatest: true)
         #expect(step == (now == .paused ? .automation : .askAgain))
-        #expect(FailedAskSetupStep(ask, readiness: now, wasMissing: false, isLatest: false) == nil)
+        #expect(FailedAskSetupStep(ask, readiness: now, wasMissing: false, hasRead: true, isLatest: false) == nil)
     }
 }
 
 @MainActor @Test func aMissingChoiceOpensAIUsageThenAsksAgain() throws {
     let ask = try failedAsk("open_agents_settings")
-    for now in every where now != .ready {
-        #expect(FailedAskSetupStep(ask, readiness: now, wasMissing: true, isLatest: true) == .aiUsage)
+    for now in every where now != .ready && now != .paused {
+        #expect(FailedAskSetupStep(ask, readiness: now, wasMissing: true, hasRead: true, isLatest: true) == .aiUsage)
     }
-    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: true) == .askAgain)
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, hasRead: true, isLatest: true) == .askAgain)
     // A model that is gone, say: the account was never missing, so ready proves nothing.
-    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: false, isLatest: true) == .aiUsage)
-    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: false) == nil)
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: false, hasRead: true, isLatest: true) == .aiUsage)
+    #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, hasRead: true, isLatest: false) == nil)
+}
+
+/// The cause is called over only on a read since the failure that says ready; anything else keeps Life's own words.
+@MainActor @Test func aCauseIsOverOnlyOnANewReadThatSaysReady() throws {
+    let asks = [
+        (try failedAsk("set_up_ai"), "AI is set up now. You can ask again."),
+        (try failedAsk("open_agents_settings"), "Ask Life has an AI account now. You can ask again."),
+        (try failedAsk(nil, code: .agentServiceOff), "Automatic work is on now. You can ask again."),
+    ]
+    for (ask, words) in asks {
+        func isOver(_ now: AskLifeReadiness, was: Bool = true, read: Bool = true) -> Bool {
+            FailedAskSetupStep.isRepaired(ask, readiness: now, wasMissing: was, hasRead: read)
+        }
+        #expect(every.filter { isOver($0) } == [.ready])
+        #expect(!isOver(.ready, read: false))
+        // Ready never proves that a missing choice was what stopped it.
+        #expect(isOver(.ready, was: false) == (ask.failureAction != .openAgentsSettings))
+        #expect(FailedAskSetupStep.repairedWords(ask) == words)
+    }
+}
+
+/// Turned off since it failed for something else: Automation, whether or not what it lacked was repaired before.
+@MainActor @Test func aPauseSinceOpensAutomationOnlyOnANewRead() throws {
+    for (action, before) in [("set_up_ai", FailedAskSetupStep.setUpAI), ("open_agents_settings", .aiUsage)] {
+        let ask = try failedAsk(action)
+        func step(_ now: AskLifeReadiness, was: Bool = true, read: Bool = true, latest: Bool = true)
+            -> FailedAskSetupStep?
+        {
+            .init(ask, readiness: now, wasMissing: was, hasRead: read, isLatest: latest)
+        }
+        for was in [true, false] {
+            #expect(step(.paused, was: was) == .automation)
+            // Held from before it failed: its own reason and step stay.
+            #expect(step(.paused, was: was, read: false) == before)
+            #expect(!FailedAskSetupStep.isRepaired(ask, readiness: .paused, wasMissing: was, hasRead: true))
+        }
+        #expect(every.filter { FailedAskSetupStep.isPausedSince(ask, readiness: $0, hasRead: true) } == [.paused])
+        #expect(!FailedAskSetupStep.isPausedSince(ask, readiness: .paused, hasRead: false))
+        // On again: the same ask waits for his tap.
+        #expect(step(.ready) == .askAgain)
+        #expect(step(.paused, latest: false) == nil)
+    }
+    // Refused for the pause itself: its own words already say so.
+    let off = try failedAsk(nil, code: .agentServiceOff)
+    #expect(!FailedAskSetupStep.isPausedSince(off, readiness: .paused, hasRead: true))
 }
 
 @MainActor @Test func anOutageOffersNoSetupAndNoGuess() throws {
     let unreachable = try failedAsk(nil, code: .agentServiceUnreachable)
     for now in every {
-        #expect(FailedAskSetupStep(unreachable, readiness: now, wasMissing: true, isLatest: true) == nil)
+        #expect(FailedAskSetupStep(unreachable, readiness: now, wasMissing: true, hasRead: true, isLatest: true) == nil)
         #expect(!unreachable.mayBeDiagnosed(now))
         #expect(!(try failedAsk("set_up_ai")).mayBeDiagnosed(now))
         #expect(!(try failedAsk("a_newer_step")).mayBeDiagnosed(now))

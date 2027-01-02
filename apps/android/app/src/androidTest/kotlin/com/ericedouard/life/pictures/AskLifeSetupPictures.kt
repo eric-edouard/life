@@ -28,10 +28,11 @@ class AskLifeSetupPictures : Pictures() {
     }
 
     @Test fun refusedSetUpSince() = picture(
-        "ask-life-refused-set-up-since", "Life", "Set up since: the same ask waits for his Try again.",
-        life = { life(NEEDED, "error" to "Set up AI to ask Life questions.", "failureAction" to "set_up_ai") },
+        "ask-life-refused-set-up-since", "Life", "Set up since: it says so in place of why, and the same ask waits for his Try again.", Light, LargeText,
+        life = { life(NEEDED, "error" to REFUSED, "failureAction" to "set_up_ai") },
     ) {
-        see("Set up AI on your computer")
+        see(REFUSED)
+        val step = topOf("Set up AI on your computer")
         askLife.set(READY)
         tapIcon("Settings")
         see("Settings")
@@ -39,6 +40,34 @@ class AskLifeSetupPictures : Pictures() {
         waitUntilUnsaid("Set up AI on your computer")
         back()
         see("Try again")
+        see("AI is set up now. You can ask again.")
+        seeNo(REFUSED)
+        check(topOf("Try again") == step) { "the button moved" }
+        see(WORDS)
+    }
+
+    @Test fun refusedPausedSince() = picture(
+        "ask-life-refused-paused-since", "Life", "Set up, then paused: the pause in place of both, and Automation.", Light, LargeText,
+        life = { life(NEEDED, "error" to REFUSED, "failureAction" to "set_up_ai") },
+    ) {
+        see(REFUSED)
+        val step = topOf("Set up AI on your computer")
+        for ((now, before, after) in listOf(
+            Triple(READY, "Set up AI on your computer", "Try again"), Triple(PAUSED, "Try again", "Settings › Automation"),
+        )) {
+            askLife.set(now)
+            tapIcon("Settings")
+            see("Settings")
+            // The chat reads again only once it has left the screen.
+            waitUntilUnsaid(before)
+            back()
+            see(after)
+            check(topOf(after) == step) { "the button moved" }
+        }
+        see("Automatic work is off, so Life can’t answer.")
+        seeNo("AI is set up now. You can ask again.")
+        seeNo(REFUSED)
+        seeNo("Try again")
         see(WORDS)
     }
 
@@ -70,6 +99,7 @@ class AskLifeSetupPictures : Pictures() {
     }
 
     private companion object {
+        const val REFUSED = "Set up AI to ask Life questions."
         const val WORDS = "What is left for the party?"
         const val NEEDED = """{"effective":"Off","setup":"needed"}"""
         const val PAUSED = """{"effective":"Off","setup":"paused"}"""
