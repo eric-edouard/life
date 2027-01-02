@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LifeThreadState
 import LifeTransport
 import LifeWire
 import MacLink
@@ -188,7 +189,8 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
 }
 
 /// Regression: See my computer kept offering Unlock to a computer that was open already, because its answer read as a
-/// failure. Nothing is typed, and a card still never takes it as proof that it is him.
+/// failure. Nothing is typed; UnlockStore reports `.alreadyOpen`, and an unlock card settles locally as `.recorded`
+/// without forging `ownerVerified`.
 @MainActor @Test func aComputerOpenAlreadyIsNoFailureAndNoUnlock() async {
     let (store, _) = phone(Keychain())
     _ = await store.save("made-up") { nil }
@@ -197,6 +199,9 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     let ready = UnlockState.ready(isUntried: false, isOpen: false)
     #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .alreadyOpen)
     #expect(life.sealedUnlocks.isEmpty && store.phase == .idle)
+    let settled = ActionState<ActionProof>.succeeded(.recorded, steps: [])
+    #expect(settled.isConfirmed(isSend: false))
+    #expect(ThreadRequests.settles(by: AnswerRequest(ref: "dec_unlock", options: ["unlock"]), as: settled))
     life.unlockStart = UnlockStartAnswer(status: "refused", why: "no-field")
     #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .failed(UnlockTrouble.noField.title))
 }

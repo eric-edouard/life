@@ -1,16 +1,30 @@
 import { afterEach, beforeEach, expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 
 import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
+import { clock } from "../../core/clock";
+import { OWNER_ASKER } from "../../core/life-names";
+import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import * as macLink from "../connector/mac-link";
+import { FACE_ID_DEADLINE_MS } from "../owner-requests/face-id-check";
+import {
+  ALREADY_UNLOCKED_WHY,
+  unlockRequestOf,
+} from "../owner-requests/unlock-host-ask";
 import type { createUnlockSession } from "../remote-control/unlock-session";
 import type { Admitted } from "./auth";
 import { SEALED_BYTES, unlockRoutes } from "./unlock-routes";
 
 const overLink = spyOn(macLink, "isOverMacLink");
 beforeEach(() => overLink.mockReturnValue(true));
-afterEach(() => overLink.mockReset());
+afterEach(() => {
+  overLink.mockReset();
+  rmSync(OWNER_REQUESTS, { force: true });
+});
 
 /** The routes behind a made-up admission, over a session that only counts what reached it. */
 const appAs = (extra: Record<string, unknown>) => {
@@ -80,4 +94,100 @@ test("unlock-finish-sealed-only: only sealed bytes of the one size go on", async
     expect((await post("/unlock/finish", body)).status).toBe(400);
   }
   expect(reached).toEqual([]);
+});
+
+test("unlock-routes-not-locked-withdraws: not-locked on /start or /finish withdraws open unlock cards alone; other refusals leave them open", async () => {
+  const mkApp = (
+    startAnswer: Awaited<
+      ReturnType<ReturnType<typeof createUnlockSession>["start"]>
+    >,
+    finishAnswer: Awaited<
+      ReturnType<ReturnType<typeof createUnlockSession>["finish"]>
+    >
+  ) =>
+    new Hono<Admitted>()
+      .use((c, next) => {
+        c.set("auth", {
+          clientId: "x",
+          extra: { phone: true },
+          scopes: [],
+          token: "t",
+        } as AuthInfo);
+        return next();
+      })
+      .route(
+        "/",
+        unlockRoutes({
+          finish: () => Promise.resolve(finishAnswer),
+          start: () => Promise.resolve(startAnswer),
+        })
+      );
+
+  const askUnlock = () =>
+    submitOwnerRequest(
+      OWNER_ASKER,
+      unlockRequestOf("Click Submit", "Asked by your agent.", clock()),
+      undefined,
+      undefined,
+      { verifiesOwner: true }
+    );
+  const ordinary = await submitOwnerRequest(OWNER_ASKER, {
+    context: "Not an unlock card",
+    deadline: new Date(clock().getTime() + FACE_ID_DEADLINE_MS).toISOString(),
+    onSilence: null,
+    options: [
+      { id: "yes", label: "Yes" },
+      { icon: "no", id: "no", label: "No" },
+    ],
+    push: "now",
+    question: "Keep open?",
+    recommended: "yes",
+    title: "Ordinary",
+  });
+
+  // Other refusal (`no-field`): open unlock card stays open.
+  const first = await askUnlock();
+  const appNoField = mkApp(
+    { status: "refused", why: "no-field" },
+    { outcome: "refused", why: "no-field" }
+  );
+  expect(
+    await (
+      await appNoField.request("/unlock/start", { body: "{}", method: "POST" })
+    ).json()
+  ).toEqual({ status: "refused", why: "no-field" });
+  expect(readAll().get(first.id)?.withdrawn).toBeUndefined();
+
+  // `not-locked` on `/unlock/start`: withdraws open unlock card, leaves ordinary card open.
+  const appNotLockedStart = mkApp(
+    { status: "refused", why: "not-locked" },
+    { outcome: "unlocked" }
+  );
+  expect(
+    await (
+      await appNotLockedStart.request("/unlock/start", {
+        body: "{}",
+        method: "POST",
+      })
+    ).json()
+  ).toEqual({ status: "refused", why: "not-locked" });
+  expect(readAll().get(first.id)?.withdrawn?.why).toBe(ALREADY_UNLOCKED_WHY);
+  expect(readAll().get(ordinary.id)?.withdrawn).toBeUndefined();
+
+  // `not-locked` on `/unlock/finish`: also withdraws open unlock card.
+  const second = await askUnlock();
+  const appNotLockedFinish = mkApp(
+    { key: "k", status: "ready" },
+    { outcome: "refused", why: "not-locked" }
+  );
+  expect(
+    await (
+      await appNotLockedFinish.request("/unlock/finish", {
+        body: JSON.stringify(sealed),
+        method: "POST",
+      })
+    ).json()
+  ).toEqual({ outcome: "refused", why: "not-locked" });
+  expect(readAll().get(second.id)?.withdrawn?.why).toBe(ALREADY_UNLOCKED_WHY);
+  expect(readAll().get(ordinary.id)?.withdrawn).toBeUndefined();
 });

@@ -152,7 +152,7 @@ fun interface HostUnlock {
 
     sealed interface Outcome {
         class Unlocked @SaysItIsHim constructor() : Outcome
-        /** It was open before anything was typed: nothing checked that it is him. */
+        /** It was open before anything was typed: the host already withdrew open unlock cards on `not-locked`. */
         data class AlreadyOpen(val why: String) : Outcome
         data object Cancelled : Outcome
         data class Failed(val why: String, val missing: PhoneProtection? = null) : Outcome

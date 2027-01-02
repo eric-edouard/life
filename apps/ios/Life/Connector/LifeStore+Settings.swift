@@ -358,8 +358,9 @@ extension LifeStore {
         }
     }
 
-    /// One try at unlocking his computer: a card's Unlock (`answerTapped`) answers only on `.unlocked`. A phone without
-    /// the computer's password asks for it first, and goes on once it is kept.
+    /// One try at unlocking his computer: a card's Unlock (`answerTapped`) answers with `ownerVerified` on `.unlocked`
+    /// and settles locally on `.alreadyOpen` (the host already withdrew open unlock cards on `not-locked`). A phone
+    /// without the computer's password asks for it first, and goes on once it is kept.
     func unlockHostOutcome() async -> HostUnlockOutcome {
         if settings.value == nil { await refreshSettings() }
         if PhoneServices.canUnlockComputer, !isOutOfReach, unlock.state(settings.value).needsPassword {
