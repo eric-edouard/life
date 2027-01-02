@@ -1761,5 +1761,57 @@ class TranscribeSpeedups(unittest.TestCase):
             self.assertIsNone(app.paused_since)
 
 
+class OfflineGuards(unittest.TestCase):
+    def test_main_enforces_hf_offline_env_before_serving_and_verify(self):
+        with (
+            patch.object(sys, "argv", ["app.py", "verify"]),
+            patch.object(app.check_mod, "verify", return_value=None) as verify,
+            patch.dict(
+                os.environ,
+                {"HF_DATASETS_OFFLINE": "0", "HF_HUB_OFFLINE": "0", "TRANSFORMERS_OFFLINE": "0"},
+                clear=False,
+            ),
+        ):
+            app.main()
+            verify.assert_called_once()
+            self.assertEqual(os.environ["HF_HUB_OFFLINE"], "1")
+            self.assertEqual(os.environ["TRANSFORMERS_OFFLINE"], "1")
+            self.assertEqual(os.environ["HF_DATASETS_OFFLINE"], "1")
+
+    def test_load_nemotron_passes_local_files_only(self):
+        calls = []
+
+        class FakeModel:
+            def eval(self):
+                return self
+
+        class FakeTransformers:
+            class AutoProcessor:
+                @staticmethod
+                def from_pretrained(path, **kwargs):
+                    calls.append(("processor", path, kwargs))
+                    return "proc"
+
+            class AutoModelForAudioFrameClassification:
+                @staticmethod
+                def from_pretrained(path, **kwargs):
+                    calls.append(("model", path, kwargs))
+                    return FakeModel()
+
+        with (
+            patch.dict(sys.modules, {"transformers": FakeTransformers}),
+            patch.object(app.models_mod, "_ensure_torch_threads", lambda: None),
+        ):
+            proc, _model = app.models_mod._default_loaders("onnx")["nemotron"]()
+        self.assertEqual(proc, "proc")
+        self.assertEqual(
+            calls,
+            [
+                ("processor", app.model_path("nemotron"), {"local_files_only": True}),
+                ("model", app.model_path("nemotron"), {"local_files_only": True}),
+            ],
+        )
+
+
 if __name__ == "__main__":
     unittest.main()

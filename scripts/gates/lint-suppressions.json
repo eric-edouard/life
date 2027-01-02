@@ -7386,14 +7386,6 @@
     }
   },
   "apps/voice-server/src/backup/archive-health.test.ts": {
-    "require-await": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "apps/voice-server/src/backup/archive-health.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
@@ -7805,16 +7797,6 @@
   "apps/voice-server/src/phone/location.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 4
-    }
-  },
-  "apps/voice-server/src/push/alert.test.ts": {
-    "typescript/no-base-to-string": {
-      "count": 1
-    }
-  },
-  "apps/voice-server/src/push/alert.ts": {
-    "typescript/strict-boolean-expressions": {
-      "count": 3
     }
   },
   "apps/voice-server/src/push/apns.test.ts": {

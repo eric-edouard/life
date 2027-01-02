@@ -334,11 +334,13 @@ it("minting fills only the missing secrets, keeps every key voice doesn't own, a
   }
 });
 
-it("the owner's server.env goes under voice's own", (): void => {
+it("the owner's server.env goes under voice's own, and strips retired Resend alert keys", (): void => {
   const kind = "PRIVATE KEY";
   const fakeKey = `-----BEGIN ${kind}-----\nabc=\n-----END ${kind}-----`;
   const extra = parseEnv(`# the owner's extras
 RESEND_API_KEY='re_123'
+ALERT_EMAIL_FROM='Life <alerts@example.test>'
+ALERT_EMAIL_TO='owner@example.test'
 export IDENTITY_SECRET="a secret with spaces"
 PORT=1
 APNS_PRIVATE_KEY='${fakeKey}'
@@ -357,7 +359,10 @@ EMPTY=
       extra: { ...extra, BUILD_SHA: "stale" },
     })
   );
-  expect(env.RESEND_API_KEY).toBe("re_123");
+  expect(env.RESEND_API_KEY).toBeUndefined();
+  expect(env.ALERT_EMAIL_FROM).toBeUndefined();
+  expect(env.ALERT_EMAIL_TO).toBeUndefined();
+  expect(env.APNS_PRIVATE_KEY).toBe(fakeKey);
   expect(env.PORT).toBe("47613");
   expect(env.BUILD_SHA).toBe("abc1234");
 });
@@ -412,6 +417,12 @@ describe("local speech", (): void => {
     expect(service.UV_PROJECT_ENVIRONMENT).toBe("/s/identity/venv");
     expect(service.MODEL_DIR).toBe("/s/identity/model");
     expect(service.UV_PYTHON_PREFERENCE).toBe("only-managed");
+    expect(service.HF_HOME).toBe("/s/identity/hf");
+    expect(service.HF_HUB_DISABLE_IMPLICIT_TOKEN).toBe("1");
+    expect(service.HF_HUB_DISABLE_TELEMETRY).toBe("1");
+    expect(service.DO_NOT_TRACK).toBe("1");
+    expect(service.PYTHONNOUSERSITE).toBe("1");
+    expect(service.UV_NO_CONFIG).toBe("1");
   });
 
   it("a computer too small to transcribe recognizes voices once the cloud transcribes, and tells the server it hears no words", (): void => {

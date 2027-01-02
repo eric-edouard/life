@@ -455,6 +455,12 @@ export async function voiceRun(
         uv: join(at.helpers, "uv"),
       });
     }
+    // Runtime stays strictly offline after install so speech inference never contacts Hugging Face.
+    Object.assign(env, {
+      HF_DATASETS_OFFLINE: "1",
+      HF_HUB_OFFLINE: "1",
+      TRANSFORMERS_OFFLINE: "1",
+    });
     recordStarting(identityHomeOf(at));
   }
   return {

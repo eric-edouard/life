@@ -5,7 +5,11 @@ import { z } from "zod";
 import { LiveVoiceVoicesResponse } from "../../../wire/live-voice";
 import type { LiveVoiceReport } from "./contract";
 import { GeminiLiveSession, sampleGeminiVoice } from "./gemini";
-import { languageOfVoice, listGeminiVoices } from "./gemini-voices";
+import {
+  fetchGeminiVoices,
+  languageOfVoice,
+  listGeminiVoices,
+} from "./gemini-voices";
 import { buildSoftTickPcm } from "./session";
 
 const servers: ReturnType<typeof Bun.serve>[] = [];
@@ -563,5 +567,31 @@ describe("Gemini live voice", () => {
     expect(seenPrompt).toContain(
       "Hi, it's me. Your train is at ten, and there's still time for a coffee."
     );
+  });
+
+  test("fetchGeminiVoices refuses HTTP redirects so x-goog-api-key is never forwarded", async () => {
+    let targetHit = false;
+    const server = Bun.serve({
+      fetch(req) {
+        const url = new URL(req.url);
+        if (url.pathname === "/leaked") {
+          targetHit = true;
+          return Response.json({ voices: [] });
+        }
+        return new Response(null, {
+          headers: { location: `${url.origin}/leaked` },
+          status: 302,
+        });
+      },
+      port: 0,
+    });
+    servers.push(server);
+
+    const voices = await fetchGeminiVoices(
+      "secret-gemini-key",
+      `http://127.0.0.1:${server.port}`
+    );
+    expect(targetHit).toBe(false);
+    expect(voices.some((v) => v.id === "aoede")).toBe(true);
   });
 });

@@ -92,13 +92,9 @@ export const claudeInstalled = (program: string) =>
 /** `cliEnv()` on the Claude Code login under `configDir` (none: its default login). */
 export const claudeEnvOf = (configDir?: string): Record<string, string> => ({
   ...cliEnv(),
-  ...(WINDOWS
-    ? {
-        CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
-        ENABLE_CLAUDEAI_MCP_SERVERS: "false",
-        CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
-      }
-    : {}),
+  CLAUDE_CODE_AUTO_CONNECT_IDE: "0",
+  CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC: "1",
+  ENABLE_CLAUDEAI_MCP_SERVERS: "false",
   ...(configDir === undefined ? {} : { CLAUDE_CONFIG_DIR: configDir }),
 });
 
