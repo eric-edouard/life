@@ -29,6 +29,10 @@ private final class FakeLock: LockScreen, Sendable {
         var returns = 0
         var failures = 0
         var fieldID = 1
+        var activities = 0
+        var shifts = 0
+        /// Simulates macOS auto-unlocking (e.g. Apple Watch) as soon as activity wakes the display.
+        var opensOnActivity = false
     }
 
     private let held = OSAllocatedUnfairLock(initialState: Held())
@@ -66,8 +70,13 @@ private final class FakeLock: LockScreen, Sendable {
             if $0.opens { $0.state = .open } else if $0.countsFailure { $0.failures += 1 }
         }
     }
-    func declareActivity() { /* nothing to do in a fake */  }
-    func pressShift() { /* nothing to do in a fake */  }
+    func declareActivity() {
+        held.withLock {
+            $0.activities += 1
+            if $0.opensOnActivity { $0.state = .open }
+        }
+    }
+    func pressShift() { held.withLock { $0.shifts += 1 } }
     func holdDisplayAwake() { /* nothing to do in a fake */  }
     func failedTries() -> Int? { self.failures }
     func hasDisabledField() -> Bool { self.disabled }
@@ -199,6 +208,19 @@ private func unlocked(_ lock: FakeLock) throws -> UnlockReport {
     run.unlock(made)
     #expect(said.reports.map(\.why) == [.notLocked])
     #expect(lock.returns == 0)
+}
+
+@Test func unlockedDuringRevealStopsAtOnceWithoutPressingShift() throws {
+    let lock = FakeLock()
+    lock.shown = false
+    lock.opensOnActivity = true
+    let (run, said) = tryOn(lock)
+    #expect(!run.start())
+    #expect(said.reports.map(\.outcome) == [.refused])
+    #expect(said.reports.map(\.why) == [.notLocked])
+    #expect(lock.activities == 1)
+    #expect(lock.shifts == 0)
+    #expect(lock.writes.isEmpty && lock.returns == 0)
 }
 
 @Test func aClearMacOSRefusesSaysThePasswordMayStillBeThere() throws {

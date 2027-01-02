@@ -39,6 +39,7 @@ import {
 } from "../owner-requests/done-seen";
 import { sweepDraftFiles } from "../owner-requests/draft-files";
 import { checkEncryptionOffer } from "../owner-requests/encryption-ask";
+import { withdrawOpenUnlockAsksIfUnlocked } from "../owner-requests/unlock-host-ask";
 import { hostPlatform } from "../platform/host-platform";
 import { reconcileNeverSleep } from "../platform/never-sleep";
 import {
@@ -332,6 +333,12 @@ const WATCH_JOB_DEFINITIONS: {
   { every: MIN, name: "watch.todo-list", run: readTodoListEachMinute },
   { every: MIN, name: "watch.done-seen", run: lookForPaymentsDone },
   { every: MIN, name: "watch.access-seen", run: lookForAccessDone },
+  {
+    every: 5 * SECOND,
+    isOn: () => hostPlatform.unlocksFromPhone,
+    name: "watch.unlock-asks",
+    run: () => withdrawOpenUnlockAsksIfUnlocked(),
+  },
   { every: MIN, name: "watch.exact-alerts", run: () => runExactAlertsJob() },
   { every: MIN, name: "watch.matter-waits", run: lookForMatterWaits },
   { every: MIN, name: "watch.chat-filters", run: readChatFilters },
