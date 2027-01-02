@@ -247,25 +247,30 @@ public struct SpokenAskLiveAudio: Sendable {
         return nil
     }
 
+    enum GapTrimResult: Sendable {
+        case kept([TimedPacket])
+        case failed(String)
+    }
+
     /// Enforces `maxLostMillis` strictly across all speech packets (`endMs <= speechEndMs`), then keeps only the intact
     /// trailing-silence prefix past `speechEndMs` — trimming trailing silence at the first boundary/trailing gap or
     /// pendant restart instead of aborting the fast check.
-    static func trimTrailingSilenceGaps(_ packets: [TimedPacket], speechEndMs: Int64) -> Result<[TimedPacket], String> {
+    static func trimTrailingSilenceGaps(_ packets: [TimedPacket], speechEndMs: Int64) -> GapTrimResult {
         let speech = Array(packets.prefix { $0.endMs <= speechEndMs })
         let trailing = packets.dropFirst(speech.count)
         guard !speech.isEmpty else {
-            if let reason = gapFailureReason(in: packets) { return .failure(reason) }
-            return .success(packets)
+            if let reason = gapFailureReason(in: packets) { return .failed(reason) }
+            return .kept(packets)
         }
         var lostMs: Int64 = 0
         for (left, right) in zip(speech, speech.dropFirst()) {
             guard let gap = lostMillis(between: left, and: right) else {
-                return .failure("pendant_restarted")
+                return .failed("pendant_restarted")
             }
             if gap > DeviceKind.packetMillis {
                 lostMs += gap
                 if lostMs > maxLostMillis {
-                    return .failure("packet_gap_\(lostMs)ms")
+                    return .failed("packet_gap_\(lostMs)ms")
                 }
             }
         }
@@ -280,7 +285,7 @@ public struct SpokenAskLiveAudio: Sendable {
             kept.append(next)
             prev = next
         }
-        return .success(kept)
+        return .kept(kept)
     }
 
     static func timedPackets(
