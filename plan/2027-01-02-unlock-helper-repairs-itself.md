@@ -20,11 +20,14 @@ Done when Life notices such a helper, no screen or agent is told it works, and L
 
 ## Approach
 
-One fact decides: **the helper runs when its socket exists** (`/var/run/life-unlock/unlock.sock`). The helper makes it at start and removes it on the way out, and macOS empties `/var/run` at every start. Life's app and server can both read it without any privilege. Known limit: a helper killed outright leaves its socket until launchd starts it again, 10 seconds later.
+One fact decides: **the helper runs when its socket exists** (`/var/run/life-unlock/unlock.sock`). The helper makes it at start and removes it on the way out, and macOS empties `/var/run` at every start. Life's app and server can both read it without any privilege. Known limit: a helper killed outright leaves its socket until it starts again, so one that is killed and then refused looks alive until the Mac restarts.
 
-1. **Notice and repair, in Life.app** (`applyUnlockDaemonSetting`). While Unlock is on, each refresh checks. Enabled with no socket for 30 seconds: unregister, then register, once per launch of the app. The 30 seconds leave room for a start or an update. Once per launch, so a helper that can't be repaired is never registered in a loop. If macOS wants a new approval, the menu's existing line "Allow Life in the background so your phone can unlock this Mac." shows, with Open Login Items.
-2. **Setup's Unlock page.** Enabled with no socket reads as "Background unlock helper" with "Set up unlock", and that tap registers again. Existing words only.
-3. **The server tells the truth.** The `unlock` setup step is `needed` when Unlock is on and the helper does not run, as it is today without Accessibility. `computer_now` lists Unlock among the features that are off, saying it is on but its helper is not running.
+1. **One place registers the helper.** Today `LifeApp.applyUnlockDaemonSetting` and setup's `registerUnlockDaemon` each do, and only the first is serialized. Both move behind one small `UnlockDaemonService` in Life.app, where every change waits for the one before. Setup's registration becomes `async`.
+2. **Notice and repair.** While Unlock is on, `Supervisor.refresh()` calls `onUnlockFromPhone` every time (today: only first, on a change, or while approval is missing). Nothing happens while the helper runs. Enabled with no socket on a refresh at least 30 seconds after the first one that saw it (in practice the next one, a minute later): unregister, then register, once per launch of the app. The time is measured on a clock that stops in sleep, so waking never counts as 30 seconds. If registering fails after unregistering, macOS says "not registered" and the next refresh registers again, as for any Mac that has Unlock on. If macOS wants a new approval, the menu's existing line "Allow Life in the background so your phone can unlock this Mac." shows, with Open Login Items.
+3. **Setup's Unlock page.** A new status, `stopped`: enabled, and no socket after a wait of 5 seconds, so a helper that is just starting after a registration or an approval is never called stopped. It offers "Set up unlock", and that tap registers again through the one place. Existing words only.
+4. **The server tells the truth.** One platform read, `isUnlockHelperRunning`, always true where the platform has no such helper, and passed in by tests so they never read a live socket. With Unlock on and the helper not running:
+   - the `unlock` setup step is `needed`, whether or not the access read answered;
+   - `computer_now` lists Unlock in `featuresOff` as on but not running, and its `unlock` line for a locked Mac says "only at the computer" instead of sending the agent to ask the owner for an unlock that can't work.
 
 Not built: a new status on the phone, a count of failures, a log reader, a new label. Nothing new is asked of the owner.
 
@@ -37,8 +40,10 @@ Not built: a new status on the phone, a count of failures, a log reader, a new l
 ## Checks
 
 - Swift: enabled and running is left alone; enabled and missing under 30 seconds is left alone; past it, one unregister and one register, then no more this launch; off never registers; a repair that needs approval shows the menu's line.
-- Setup page: a stopped helper offers "Set up unlock", and a running one goes on.
-- Server: the setup step and `computer_now`, on with and without the helper, and off.
+- A register that fails right after the unregister is tried again on the next refresh. A tap in setup waits for a repair under way.
+- Setup page: a helper that starts within 5 seconds goes straight on. A stopped helper offers "Set up unlock", and a running one goes on.
+- Server: the setup step and both `computer_now` lines, on with and without the helper, off, and on Windows.
+- Docs: `SECURITY.md` on the repair, `product.md` on a stopped helper.
 - Hosted Mac, packaged app: a helper launchd has dropped while macOS calls it enabled, and the helper running again with no tap. The same case on 1.11.0 stays broken.
 - The owner's own Mac: only after release, and told to the release thread first, since macOS 27 may ask for the approval again.
 
