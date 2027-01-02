@@ -10,6 +10,30 @@ import LifeWire
 import ServerAPI
 import SwiftUI
 
+/// Refresh independently of network reads. Only this modifier observes local Vault changes.
+struct VaultStatusRefresh: ViewModifier {
+    @Environment(VaultStore.self) private var vault
+    @Environment(LifeStore.self) private var life
+    @Environment(\.scenePhase) private var phase
+
+    private struct Input: Equatable {
+        let computer: String?
+        let revision: Int
+        let hasPassword: Bool
+    }
+
+    func body(content: Content) -> some View {
+        let input =
+            phase == .active
+            ? Input(
+                computer: life.pairedComputer, revision: vault.revision, hasPassword: life.unlock.memory.hasPassword)
+            : nil
+        content.task(id: input) {
+            if input != nil { await vault.refreshStatus() }
+        }
+    }
+}
+
 /// Settings' first screen: how Life is, its three things, and the four areas in pictures. What needs him leads, one card
 /// in place of the title with the rest on a line under it, and marks the thing it is about.
 struct SettingsHome: View {
@@ -385,9 +409,8 @@ extension SettingsNeeds {
 extension CaptureStore {
     /// Known only of a pendant connected now.
     var isPendantFull: Bool {
-        PendantReading(
-            status: status, context: context, recordingSince: nil, lowBatteryPercent: nil, now: .now
-        ).state == .full
+        if case .unavailable = availability { return false }
+        return hasFullStorageWhileConnected
     }
 }
 
@@ -471,12 +494,13 @@ private struct AutomationPicture: View {
 
 /// Security's marks: voice (when a pendant is used), face, logins.
 private struct SecurityPicture: View {
+    @Environment(VaultStore.self) private var vault
     var showsVoice = true
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.l) {
             if showsVoice { Glyph(.wave, size: 24) }
-            Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: 24)
+            Glyph(vault.status?.biometry.sensor == .touch ? .touchID : .faceID, size: 24)
             Glyph(.key, size: 24)
         }
         .foregroundStyle(Palette.fg)

@@ -13,7 +13,7 @@ extension OnboardingStore {
         // The thread asks the interview once setup is over.
         var phone = setupFacts
         phone["interview"] = nil
-        phone["logins"] = !life.vault.savedLogins.list().isEmpty
+        phone["logins"] = life.vault.status?.logins.map { $0 > 0 }
         phone["unlock"] = hasUnlockPassword
         let hasPendantElsewhere =
             reportedPendant?.place(
@@ -34,7 +34,7 @@ extension OnboardingStore {
     /// Whether this phone keeps what Unlock needs, asked only where he uses it: nil while its switch is off or unread.
     private var hasUnlockPassword: Bool? {
         guard PhoneServices.canUnlockComputer else { return nil }
-        return switch life.unlock.state(life.settings.value) {
+        return switch life.vault.unlockStatus(life.settings.value) {
         case .ready: true
         case .noPassword: false
         default: nil
@@ -43,7 +43,7 @@ extension OnboardingStore {
 
     /// This phone's own permission reads are in: the phone-only walk can be placed without waiting for the host.
     var canPlaceWalk: Bool {
-        permissions.hasRead && permissions.hasReadHealth
+        permissions.hasRead && permissions.hasReadHealth && life.vault.status != nil
     }
 
     /// iPhone never asked its own question on `page`: there must be another way on.

@@ -136,7 +136,7 @@ internal final class LifeSettingsActions {
     }
 
     internal func unlockState(for view: SettingsView?) -> UnlockState {
-        life?.unlock.state(view) ?? .unknown
+        life?.vault.unlockStatus(view) ?? .unknown
     }
 
     internal var unlockPhase: UnlockStore.Phase {

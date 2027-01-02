@@ -14,6 +14,7 @@ struct UnlockSheet: View {
     }
 
     let close: () -> Void
+    @Environment(VaultStore.self) private var vault
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(\.scenePhase) private var scenePhase
@@ -28,8 +29,10 @@ struct UnlockSheet: View {
     @State private var isMoreShown = false
     @FocusState private var isTyping: Bool
 
+    private var biometryName: String { vault.status?.biometry.name ?? "biometrics" }
+
     var body: some View {
-        let state = life.unlock.state(settings.value)
+        let state = vault.unlockStatus(settings.value)
         let stage = picked ?? first(state)
         let isEntry = stage == .setup || stage == .change
         ScrollView {
@@ -78,7 +81,7 @@ struct UnlockSheet: View {
         case .setup, .change: entry(isChange: stage == .change, state: state)
         case .saving:
             UnlockKeyPicture(teeth: UnlockKeyPicture.longest)
-            words(PhoneBiometry.current.prompt)
+            words("Confirm with \(biometryName)")
         case .saved:
             let isOpen = state.isOpen || settings.value?.hostUnlock?.isLocked == false
             if isOpen {
@@ -102,13 +105,13 @@ struct UnlockSheet: View {
                 words(
                     "Your computer is unlocked",
                     (state.isUntried ? "Not tried yet. " : "")
-                        + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
+                        + "Your computer’s password stays on this iPhone, behind \(biometryName).")
             } else {
                 UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
                 words(
                     "Unlock is on",
                     (state.isUntried ? "Not tried yet. " : "")
-                        + "Your computer’s password stays on this iPhone, behind \(PhoneBiometry.current.name).")
+                        + "Your computer’s password stays on this iPhone, behind \(biometryName).")
                 Button("Unlock") {
                     Task { _ = await life.unlockHostOutcome() }
                     close()
@@ -160,7 +163,7 @@ struct UnlockSheet: View {
             isChange ? "The new one replaces the old one here." : lead(again),
             width: isChange ? nil : Metrics.Settings.unlockWords)
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            fact(.phone, "Kept only on this iPhone, behind \(PhoneBiometry.current.name).")
+            fact(.phone, "Kept only on this iPhone, behind \(biometryName).")
             fact(.computer, "Life uses it for a moment, to type it.")
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -211,7 +214,7 @@ struct UnlockSheet: View {
                     Button(action: save) {
                         HStack(spacing: Metrics.Spacing.xs) {
                             biometryGlyph
-                            Text("Save with \(PhoneBiometry.current.name)")
+                            Text("Save with \(biometryName)")
                         }
                     }
                     .buttonStyle(
@@ -232,12 +235,12 @@ struct UnlockSheet: View {
     }
 
     private var biometryGlyph: some View {
-        Glyph(PhoneBiometry.current.sensor == .touch ? .touchID : .faceID, size: Metrics.Spacing.l)
+        Glyph(vault.status?.biometry.sensor == .touch ? .touchID : .faceID, size: Metrics.Spacing.l)
     }
 
     private func lead(_ again: UnlockMemory.Again?) -> String {
         switch again {
-        case .faceChanged: "\(PhoneBiometry.current.name) changed, so this iPhone forgot the password."
+        case .faceChanged: "\(biometryName) changed, so this iPhone forgot the password."
         case .wrong: "The last one didn’t work."
         case nil:
             "Type your computer’s password here once. If your computer needs permission, choose Unlock from phone in Life’s menu bar."
@@ -323,7 +326,7 @@ struct UnlockSheet: View {
             case .cancelled: picked = back
             case .biometryLocked:
                 (failure, picked) = (
-                    "\(PhoneBiometry.current.name) is locked. Lock your iPhone and enter your passcode, then try again.",
+                    "\(biometryName) is locked. Lock your iPhone and enter your passcode, then try again.",
                     retryStage
                 )
             case .refused(let why): (failure, picked) = (why, retryStage)

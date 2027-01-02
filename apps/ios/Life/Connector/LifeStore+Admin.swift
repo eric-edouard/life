@@ -33,7 +33,7 @@ extension LifeStore {
         guard life.generation == parties.generation.current, let link = pairedComputer else { throw MCPError.notPaired }
         let awake = Awake()
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "admin-run") { awake.end() }
-        defer { awake.end() }
+        defer { awake.end(); vault.revision += 1 }
         do {
             let approval = try await vault.macPassword.approve(
                 typed: typed, link: link, reason: "Run this on \(computer)"

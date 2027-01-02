@@ -116,8 +116,13 @@ public final class UnlockStore {
     public func beginRead() -> ReadToken { ReadToken(revision: revision, link: link) }
 
     public func state(_ view: SettingsView?) -> UnlockState {
+        displayState(view, hasBiometry: hasBiometry, isMissing: link != nil && !hasPassword)
+    }
+
+    /// Rendering uses the last metadata read. A tap still calls state(_:) with fresh device checks.
+    public func displayState(_ view: SettingsView?, hasBiometry: Bool, isMissing: Bool) -> UnlockState {
         var held = memory
-        if held.hasPassword, link != nil, !hasPassword { held.forgot(held.again) }
+        if held.hasPassword, isMissing { held.forgot(held.again) }
         return UnlockState.of(
             view, memory: held, hasBiometry: hasBiometry,
             isSwitchConfirmed: awaitingServerOn && held.hasPassword)

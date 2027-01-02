@@ -78,6 +78,22 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     return (store, passwords)
 }
 
+@MainActor @Test func drawingUnlockUsesOnlyMetadataAndActionsStillCheckTheKeychain() async throws {
+    let items = Keychain()
+    let (store, passwords) = phone(items)
+    let on = try view(isOn: true)
+    #expect(await store.save("made-up") { nil } == .kept)
+    #expect(await passwords.readPresence(for: link) == true)
+    items.blocksMetadata.withLock { $0 = true }
+    #expect(await passwords.readPresence(for: link) == nil)
+    items.blocksMetadata.withLock { $0 = false }
+    passwords.forget(link)
+    #expect(store.displayState(on, hasBiometry: true, isMissing: false).isReady)
+    #expect(!store.state(on).isReady)
+    #expect(!store.displayState(on, hasBiometry: true, isMissing: true).isReady)
+    #expect(store.displayState(on, hasBiometry: false, isMissing: false) == .noBiometry)
+}
+
 /// One try that the computer answers `outcome`.
 @MainActor private func unlock(_ store: UnlockStore, _ outcome: String, why: String? = nil) async {
     let life = FakeLife()

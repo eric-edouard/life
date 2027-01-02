@@ -114,6 +114,12 @@ public enum CaptureCondition: Sendable, Equatable {
     /// A known Pendant in range answers a launch's pending connect within this; past it, it's out of reach.
     public static let checkingFor: TimeInterval = 10
 
+    /// Settings only needs this transition, not every incoming audio page.
+    public static func isConnectedAndFull(_ status: CaptureStatus) -> Bool {
+        guard case .ready = status.connection, let free = status.storage?.value.freeFraction else { return false }
+        return free < IncidentReducer.pendantFullBelow
+    }
+
     /// Every condition that holds now, most fundamental first. Connection conditions are exclusive; storage,
     /// sync and recording problems are independent of them.
     public static func evaluate(_ status: CaptureStatus, context: CaptureContext, now: Date) -> [CaptureCondition] {

@@ -117,11 +117,12 @@ struct SecurityPage: View {
     }
 
     @ViewBuilder private func rows(_ view: SettingsView) -> some View {
-        let unlockState = life.unlock.state(view)
-        let unlockDetail = unlockState.isReady ? "On, with \(PhoneBiometry.current.name)" : unlockState.summary
+        let unlockState = vault.unlockStatus(view)
+        let unlockDetail =
+            unlockState.isReady ? "On, with \(vault.status?.biometry.name ?? "biometrics")" : unlockState.summary
         SettingsRowButton(
             title: "Unlock from iPhone", detail: unlockDetail,
-            mark: PhoneBiometry.current.sensor == .touch ? .touchID : .faceID,
+            mark: vault.status?.biometry.sensor == .touch ? .touchID : .faceID,
             id: AID.settingsRow(SettingsMap.unlockFromPhone),
             zooming: { door.open(.computer(.unlock), zoom: .from($0)) }
         )
@@ -130,11 +131,11 @@ struct SecurityPage: View {
             mark: .key, id: AID.settingsRow("codes"),
             zooming: { door.openSettings(.codes, zoom: .from($0)) }
         )
-        let logins = vault.savedLogins.available().map { $0.count + (life.isMacPasswordKept ? 1 : 0) }
-        let cards = vault.savedCards.available()?.count
+        let logins = vault.status?.logins.map { $0 + (vault.status?.password == true ? 1 : 0) }
+        let cards = vault.status?.cards
         SettingsRowButton(
             title: "Your Vault",
-            detail: vaultDetail(logins, cards),
+            detail: vault.status == nil ? "Checking…" : vaultDetail(logins, cards),
             mark: .key, id: AID.vault,
             zooming: { door.openSettings(.vault, zoom: .from($0)) }
         )

@@ -151,7 +151,18 @@ import Security
         return items.add(item) == errSecSuccess
     }
 
-    private func links() -> [String]? {
+    /// A snapshot for display. A pending cleanup always wins over a late read.
+    public func readPresence(for link: String) async -> Bool? {
+        guard !cleanupPending else { return false }
+        let generation = sweeps
+        let result = await readLinks()
+        guard !cleanupPending, generation == sweeps else { return nil }
+        return result?.contains(link)
+    }
+
+    @concurrent nonisolated private func readLinks() async -> [String]? { links() }
+
+    nonisolated private func links() -> [String]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }
