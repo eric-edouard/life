@@ -17,16 +17,18 @@ export function storeAppleHealth(
         .from(appleHealth)
         .where(eq(appleHealth.id, row.id))
         .get();
-      if (
-        previous &&
-        Object.entries(row).every(([key, value]) => {
-          const held = previous[key as keyof typeof row];
-          return value instanceof Date && held instanceof Date
-            ? value.getTime() === held.getTime()
-            : value === held;
-        })
-      ) {
-        continue;
+      if (previous) {
+        const heldByKey = new Map<string, unknown>(Object.entries(previous));
+        if (
+          Object.entries(row).every(([key, value]) => {
+            const held = heldByKey.get(key);
+            return value instanceof Date && held instanceof Date
+              ? value.getTime() === held.getTime()
+              : value === held;
+          })
+        ) {
+          continue;
+        }
       }
       tx.delete(appleHealth).where(eq(appleHealth.id, row.id)).run();
       tx.insert(appleHealth).values(row).run();

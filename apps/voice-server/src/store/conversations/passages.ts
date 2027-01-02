@@ -30,7 +30,10 @@ const ROUNDS = 8;
 const PAGE = 1000;
 const CHUNK = 64;
 
-const turn = () => new Promise<void>((resolve) => setImmediate(resolve));
+const turn = () =>
+  new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
 const unitOf = (v: Float32Array) => {
   const norm = Math.hypot(...v);
   return norm > 0 ? v.map((x) => x / norm) : v;
@@ -193,12 +196,16 @@ async function kMeans(points: readonly Float32Array[], k: number) {
         await turn();
       }
       const nearest = sums[nearestCluster(centroids, p) ?? 0];
-      for (let d = 0; nearest && d < p.length; d += 1) {
-        nearest[d] = (nearest[d] as number) + (p[d] as number);
+      if (!nearest) {
+        continue;
+      }
+      for (let d = 0; d < p.length; d += 1) {
+        nearest[d] = (nearest[d] ?? 0) + (p[d] ?? 0);
       }
     }
+    const previous = centroids;
     centroids = sums.map((sum, i) =>
-      sum.some((x) => x !== 0) ? unitOf(sum) : (centroids[i] ?? sum)
+      sum.some((x) => x !== 0) ? unitOf(sum) : (previous[i] ?? sum)
     );
   }
   return centroids;
@@ -215,7 +222,7 @@ const filtersOf = (q: PassageFilters) =>
       sql`not exists (select 1 from conversations r where r.id = p.conversation_id and r.retired_at is not null)`,
       ...(q.from ? [sql`p.captured_from >= ${q.from.getTime()}`] : []),
       ...(q.to ? [sql`p.captured_from < ${q.to.getTime()}`] : []),
-      ...(q.people?.length
+      ...(q.people !== undefined && q.people.length > 0
         ? [
             sql`p.id in (select passage_id from search_passage_people where person_id in (select value from json_each(${JSON.stringify(q.people)})))`,
           ]
@@ -267,7 +274,9 @@ export function lexicalPassageIds(
   db: Db,
   q: PassageFilters & { text: string }
 ) {
-  const words = (q.text.match(WORDS) ?? []).filter((w) => [...w].length >= 3);
+  const words = (q.text.match(WORDS) ?? []).filter(
+    (w) => Array.from(w).length >= 3
+  );
   return (
     words.length
       ? db.all<{

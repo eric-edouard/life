@@ -14,9 +14,19 @@ export function jobPipeline(db: Db, since: number) {
     speechMs: number;
     submitted: number;
   }
-  const [t] = db.all<Row>(jobPipelineSql(since)) as [Row];
-
-  return t;
+  const [t] = db.all<Row>(jobPipelineSql(since));
+  return (
+    t ?? {
+      failed: 0,
+      forCredits: 0,
+      lastTranscript: null,
+      oldestSent: null,
+      queued: 0,
+      queuedSeconds: 0,
+      speechMs: 0,
+      submitted: 0,
+    }
+  );
 }
 
 /** Speech held without words, in seconds, and since when the oldest (epoch ms); `gaveUp`: failed since `since`, never

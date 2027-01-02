@@ -68,7 +68,7 @@ export function onSend(
   set: SQLiteUpdateSetSource<typeof jobs>
 ) {
   return db.transaction((tx) => {
-    const moved = tx
+    const [moved] = tx
       .update(jobs)
       .set(set)
       .where(
@@ -81,11 +81,11 @@ export function onSend(
         )
       )
       .returning({ id: jobs.id })
-      .get();
-    if (moved) {
+      .all();
+    if (moved !== undefined) {
       logChange(tx, "job", send.id);
     }
-    return Boolean(moved);
+    return moved !== undefined;
   });
 }
 
@@ -295,13 +295,16 @@ export interface ProviderMatch {
   sentAt?: number | null;
 }
 export const findJob = (db: Db, match: ProviderMatch) =>
-  (match.requestId
+  (match.requestId !== undefined && match.requestId !== ""
     ? db.query.transcriptionJobs
         .findFirst({
           where: eq(jobs.providerRequestId, match.requestId),
         })
         .sync()
-    : undefined) ?? (match.jobId ? getJob(db, match.jobId) : undefined);
+    : undefined) ??
+  (match.jobId !== undefined && match.jobId !== null && match.jobId !== ""
+    ? getJob(db, match.jobId)
+    : undefined);
 
 export const settledSpendingJobs = (
   db: Db,

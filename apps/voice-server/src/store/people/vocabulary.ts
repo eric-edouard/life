@@ -30,7 +30,14 @@ export const blockKeyterms = (db: Db) => {
   ].filter((term) => Keyterm.safeParse(term).success);
   const seen = new Set<string>();
   return all
-    .filter((t) => !seen.has(t.toLowerCase()) && seen.add(t.toLowerCase()))
+    .filter((t) => {
+      const key = t.toLowerCase();
+      if (seen.has(key)) {
+        return false;
+      }
+      seen.add(key);
+      return true;
+    })
     .slice(0, MAX_KEYTERMS);
 };
 

@@ -18,6 +18,7 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import { pendantOggOpus } from "../src/cut/audio";
 import { regroupAfterCommit } from "../src/cut/grouping";
@@ -72,7 +73,7 @@ export function seedTranscript(
   words: Word[] = [],
   storedAt = new Date(clock().getTime() - 3_600_000)
 ) {
-  const job = db
+  const [job] = db
     .insert(transcriptionJobs)
     .values({
       audioSha256: randomUUID(),
@@ -83,8 +84,8 @@ export function seedTranscript(
       state: "completed",
     })
     .returning()
-    .get();
-  if (!job) {
+    .all();
+  if (job === undefined) {
     throw new Error("no job");
   }
   storeTranscript(db, job.id, turns, words, storedAt);
@@ -242,11 +243,19 @@ export function storedResult(first: number, last: number) {
   };
 }
 
+const FakeCallBody = z
+  .object({
+    input_audio: z
+      .object({
+        data: z.string().optional(),
+        format: z.string().optional(),
+      })
+      .optional(),
+  })
+  .loose();
+
 interface FakeCall {
-  body: {
-    [field: string]: unknown;
-    input_audio?: { data?: string; format?: string };
-  } | null;
+  body: z.infer<typeof FakeCallBody> | null;
   headers: Headers;
   method: string;
   path: string;
@@ -264,9 +273,10 @@ export function fakeMai() {
   const server = Bun.serve({
     fetch: async (req) => {
       const call: FakeCall = {
-        body: req.headers.get("content-type")?.includes("application/json")
-          ? await req.json()
-          : null,
+        body:
+          req.headers.get("content-type")?.includes("application/json") === true
+            ? FakeCallBody.parse(await req.json())
+            : null,
         headers: req.headers,
         method: req.method,
         path: new URL(req.url).pathname,
@@ -418,7 +428,9 @@ export function fakeSpeechService() {
           : Response.json(fake.heard);
       }
       if (new URL(req.url).pathname === "/embed-ranges") {
-        const ranges = JSON.parse(req.headers.get("X-Ranges") ?? "[]");
+        const ranges = z
+          .array(z.tuple([z.number(), z.number()]))
+          .parse(JSON.parse(req.headers.get("X-Ranges") ?? "[]"));
         fake.rangePriorities.push(req.headers.get("X-Priority") ?? "ordinary");
         fake.ranges.push(ranges);
         await fake.meanwhileEmbed?.();
@@ -429,7 +441,9 @@ export function fakeSpeechService() {
         });
       }
       // The map places each vector at its first two values.
-      const { vectors } = (await req.json()) as { vectors: number[][] };
+      const { vectors } = z
+        .object({ vectors: z.array(z.array(z.number())) })
+        .parse(await req.json());
       return Response.json({ points: vectors.map((v) => [v[0], v[1]]) });
     },
     port: 0,

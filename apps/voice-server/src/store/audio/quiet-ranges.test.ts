@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 
 import type { Turn, Word } from "@voice/db/schema";
 import { conversations, quietRanges, sources } from "@voice/db/schema";
+import { z } from "zod";
 
 import {
   mapJob,
@@ -108,9 +109,9 @@ test("the feed carries playback quiet ranges without isPhoneDictation and omits 
     })
     .run();
   const res = await app.request("/changes", { headers: headers(OWNER_TOKEN) });
-  const feed = (await res.json()) as {
-    quietRanges: (Record<string, unknown> & { startedAt: string })[];
-  };
+  const feed = z
+    .object({ quietRanges: z.array(z.record(z.string(), z.unknown())) })
+    .parse(await res.json());
   expect(feed.quietRanges).toEqual([
     {
       endedAt: body.endedAt,

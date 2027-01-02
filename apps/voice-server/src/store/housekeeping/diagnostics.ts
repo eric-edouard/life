@@ -333,10 +333,10 @@ export function storeDiagnostic(db: Db, d: DiagnosticUpload): boolean {
     kind: d.kind,
     signature,
   });
-  const inserted = insert
+  const [inserted] = insert
     .onConflictDoNothing()
     .returning({ id: diagnostics.id })
-    .get();
+    .all();
   const isRepeat =
     inserted === undefined &&
     (d.kind === "app_error" || d.kind === "server_error");

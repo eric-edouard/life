@@ -324,10 +324,12 @@ export function latestHeartbeats(
             .limit(1)
             .get(),
         ].filter((row) => row !== undefined);
-  return rows.map((row) => ({
-    ...(row.body as z.infer<typeof HeartbeatUpload>),
-    receivedAt: row.receivedAt.toISOString(),
-  }));
+  return rows.flatMap((row) => {
+    const parsed = HeartbeatUpload.safeParse(row.body);
+    return parsed.success
+      ? [{ ...parsed.data, receivedAt: row.receivedAt.toISOString() }]
+      : [];
+  });
 }
 
 /** Heartbeats are kept this long (`pruneDeviceReports`), so the phone list reads no further back. */

@@ -104,7 +104,12 @@ export function transcript(turns: Turn[]) {
 export function upload(jobId: string, turnIndex: number, vector: number[]) {
   const t = loadTranscript(env.db, jobId);
   const spoken = t?.parsed.turns[turnIndex];
-  if (!(t && spoken?.speakerId)) {
+  if (
+    t === null ||
+    spoken === undefined ||
+    spoken.speakerId === null ||
+    spoken.speakerId === ""
+  ) {
     return { status: 404 };
   }
   const range = sampleRange(t.parsed, turnIndex);
@@ -113,7 +118,7 @@ export function upload(jobId: string, turnIndex: number, vector: number[]) {
   }
   // No conversation holds the job yet: the server cuts it later.
   const [conversationId] = holdingConversations(env.db, jobId);
-  if (!conversationId) {
+  if (conversationId === undefined || conversationId === "") {
     return { status: 404 };
   }
   keepServerSamples(env.db, jobId, [
@@ -251,7 +256,7 @@ export function recording(voice: number[], minutes: number) {
   mapJob(env.db, jobId, [[start, start + 20_000]]);
   const hour = Math.floor(minutes / 60);
   const shared = evenings.get(hour);
-  if (shared) {
+  if (shared !== undefined && shared !== "") {
     env.db
       .update(voiceSamples)
       .set({ conversationId: shared })

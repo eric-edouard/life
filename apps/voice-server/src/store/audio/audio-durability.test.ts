@@ -41,7 +41,8 @@ test("voice-a-polish-durable-custody: file and ancestor sync precede success, in
     const sync = handle.sync.bind(handle);
     const write = handle.writeFile.bind(handle);
     spyOn(handle, "sync").mockImplementation(() => {
-      calls.push(args[1] === "r" ? `directory sync:${args[0]}` : "file sync");
+      const target = typeof args[0] === "string" ? args[0] : args[0].toString();
+      calls.push(args[1] === "r" ? `directory sync:${target}` : "file sync");
       return sync();
     });
     spyOn(handle, "writeFile").mockImplementation((...data) => {
@@ -60,16 +61,20 @@ test("voice-a-polish-durable-custody: file and ancestor sync precede success, in
     await store.put(key, new Uint8Array([1, 2]));
     calls.push("return");
     expect(orderingProblems(calls)).toEqual([]);
-    if (process.platform !== "win32") {
-      for (const folder of [
-        join(dir, "pages/new-source"),
-        join(dir, "pages"),
-        dir,
-        dirname(dir),
-      ]) {
-        expect(calls).toContain(`directory sync:${folder}`);
-      }
-    }
+    const expectedFolders =
+      process.platform === "win32"
+        ? []
+        : [
+            join(dir, "pages/new-source"),
+            join(dir, "pages"),
+            dir,
+            dirname(dir),
+          ];
+    expect(
+      expectedFolders.filter(
+        (folder) => !calls.includes(`directory sync:${folder}`)
+      )
+    ).toEqual([]);
     // This same validator rejects the regression when either required flush disappears.
     expect(
       orderingProblems(calls.filter((c) => c !== "file sync"))

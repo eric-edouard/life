@@ -237,7 +237,11 @@ export function storeCandidateGroups(
   for (const row of changes) {
     const candidateId = wanted.get(row.id) ?? null;
     tx.update(assignments)
-      .set({ candidateId, status: candidateId ? "candidate" : "unknown" })
+      .set({
+        candidateId,
+        status:
+          candidateId !== null && candidateId !== "" ? "candidate" : "unknown",
+      })
       .where(eq(assignments.id, row.id))
       .run();
   }

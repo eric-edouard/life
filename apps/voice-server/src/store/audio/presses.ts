@@ -148,7 +148,7 @@ const recordPress = (
     if (existing) {
       return existing;
     }
-    const row = tx
+    const [row] = tx
       .insert(buttonPresses)
       .values({
         id: press.id,
@@ -157,8 +157,8 @@ const recordPress = (
         sourceId: press.sourceId,
       })
       .returning()
-      .get();
-    if (!row) {
+      .all();
+    if (row === undefined) {
       throw new Error("button press write lost");
     }
     return row;
@@ -229,15 +229,15 @@ const settlePendingPresses = (db: Db, now = clock()): ButtonPressRow[] => {
       );
     });
     for (const press of ready) {
-      const updated = tx
+      const [updated] = tx
         .update(buttonPresses)
         .set({ readyAt: now })
         .where(
           and(eq(buttonPresses.id, press.id), isNull(buttonPresses.readyAt))
         )
         .returning()
-        .get();
-      if (updated) {
+        .all();
+      if (updated !== undefined) {
         settled.push(updated);
       }
     }

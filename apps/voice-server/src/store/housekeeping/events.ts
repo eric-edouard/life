@@ -19,13 +19,19 @@ let prunedAt = 0;
 
 type Value = string | number | boolean | null;
 export type Fields = Record<string, Value>;
+const StoredFields = z.record(
+  z.string(),
+  z.union([z.string(), z.number(), z.boolean(), z.null()])
+);
 
 // The first characters of a push token: enough to tell two apart, useless to send with.
 export const tokenPrefix = (token: string) => token.slice(0, 8);
 
 // Logs and stores one event; never throws, so a chain step never fails for its log.
 /** Voice's lines, in Life's shape (core/log-line.ts), to this server's stdout: its supervisor's log. */
-const voiceLine = logWriter("voice", (line) => console.log(line));
+const voiceLine = logWriter("voice", (line) => {
+  process.stdout.write(`${line}\n`);
+});
 
 export function record(
   db: Db,
@@ -46,7 +52,7 @@ export function record(
       db.delete(events).where(lt(events.at, cutoff)).run();
     }
   } catch (error) {
-    console.error(`event ${name} not stored: ${String(error)}`);
+    process.stderr.write(`event ${name} not stored: ${String(error)}\n`);
   }
 }
 
@@ -122,7 +128,7 @@ export function lastSteps(db: Db, since: Date) {
       {
         count: r.n,
         last: new Date(r.at).toISOString(),
-        ...(JSON.parse(r.fields) as Fields),
+        ...StoredFields.parse(JSON.parse(r.fields)),
       },
     ])
   );
@@ -143,6 +149,6 @@ export function listEvents(
   return rows.toReversed().map((r) => ({
     ...r,
     at: r.at.toISOString(),
-    fields: r.fields as Fields,
+    fields: StoredFields.parse(r.fields),
   }));
 }
