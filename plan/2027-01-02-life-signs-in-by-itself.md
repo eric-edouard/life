@@ -31,22 +31,29 @@ This plan is the first piece: **reading** a site with a login from the connected
 
 1. **One switch, off by default:** "Sign in without asking". Only the owner's paired phone or Mac app can change it. No agent, connector tool or `change_setting` path can. Its page says what it exposes.
 2. **The card stays the one path**, through `withCardSignInLock` and `signInOnCard`. The answer is stored with its own `via`, never as the owner's tap. Undo, declines and history treat it as Life's act.
-3. **What may start it:** the asking turn began with the owner's own words on that work, or with a deadline wake the owner's work set. Checked on the turn itself, as `sendCardOnStandingGrant` does, not on the assignment's power alone.
+3. **What may start it.** Read on the live turn, when the card is asked and again before typing. All must hold, or the card waits:
+   - the turn is running and tracked in this process (`activeTurnOf`), so a restart refuses;
+   - the assignment and the turn's credential both have full power now;
+   - every event in its `turn_input` passes `isHisOwn`. With no event, the turn's cause is `deadline` and the owner opened the assignment;
+   - `steeredFacts` is empty.
+
+   `hasEventInput` can't be reused: the owner's own words are events too. `cause === "answer"` alone is too wide: lapsed and withdrawn cards share it.
 
    | What reaches it | Result |
    | --- | --- |
-   | The owner's message, or a clean deadline wake | signs in |
+   | The owner's message or dated card answer, or a deadline wake on work the owner opened | signs in |
    | A stranger's message began the turn or was steered into it | card waits |
    | Another agent's or sibling work's event, a plugin or a paired agent | card waits |
-   | Inferred work with no ask of the owner's | card waits |
-   | A card asked before the switch was on, or revised since | card waits |
+   | A deadline wake on inferred work, standing ask included | card waits |
+   | A card already open when the switch goes on, or revised | card waits: sign-in starts only as a new card is asked, never by a sweep |
+   | A lapsed, withdrawn or edited card's follow-through | card waits |
    | A site the owner declined on this task (`signInRefusalFor`, read again before typing) | refused |
    | An `interactive` card | card waits: clicking in the owner's name keeps its tap |
 
-4. **Which login:** exactly one saved login on the card's exact origin. When the card names an account, the item's own username must equal it. The card's account never fills in for a missing username. Otherwise the card waits.
+4. **Which login:** exactly one saved login on the card's exact origin. When the card names an account, the item's own username must equal it. The card's account never fills in for a missing username, so automatic sign-in skips that fallback in `extractOnePasswordCredentials`. Otherwise the card waits.
 5. **One attempt per card, one-time session.** Never "Stay signed in". A wrong password, lockout, unknown page, redirect approval or uncertain account (#7070's `approvalNeeded`) leaves the card for the owner. A code or CAPTCHA waits on the same card.
 6. **The owner is told each time:** the card stays in the thread as "Signed in to example.com for <task>", with Undo.
-7. **Switching off stops work in progress.** One generation counter, checked where the 1Password one is: in `shouldAbort`, when the browser returns and before the card is answered.
+7. **Switching off stops work in progress.** One generation counter, checked where the 1Password one is: in `shouldAbort`, when the browser returns and before the card is answered. Like `closeOnePasswordSessions`, it also closes browsers opening or waiting on a code.
 
 ## What it exposes
 
