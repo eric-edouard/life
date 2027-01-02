@@ -5,6 +5,8 @@ import XCTest
 /// the test's own (`-e2eFaceID`), the password made up.
 @MainActor final class UL1UnlockFromACardTests: FlowTest {
     private static let setUpFirst = "Set up Unlock on this iPhone first"
+    /// Unlocking goes over the encrypted link and nowhere else.
+    private static let ownFaceID = ["-e2eFaceID", "YES", "-e2eMacLink", "YES"]
 
     func testTheTapAsksForThePasswordThenUnlocksAndAnswers() {
         openTheUnlockCard()
@@ -23,12 +25,7 @@ import XCTest
         XCTAssertTrue(answers().isEmpty && unlocks().isEmpty, "nothing sent once closed")
 
         tap(AID.askAnswer(Self.ask, "unlock"))
-        appears(password, "the sheet again")
-        password.tap()
-        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { password.tap() }
-        password.typeText("made-up-pass")
-        shoot("2 sheet")
-        app.keyboards.buttons["Done"].firstMatch.tap()
+        typeThePassword()
         // No second tap on Unlock: it goes on by itself.
         poll("unlocked") { unlocks() == ["started", "finished"] }
         poll("answered once") { answers().count == 1 }
@@ -36,8 +33,33 @@ import XCTest
         shoot("3 after")
     }
 
+    /// Setup on a new phone asks for it after saved logins; kept, the page says so and nothing was unlocked.
+    func testSetupAsksANewPhoneForThePassword() {
+        let record = #"{"isBegun":true,"page":"unlock"}"#.utf8.map { String(format: "%02x", $0) }.joined()
+        launch("UL1", extraArguments: Self.ownFaceID + ["-onboarding", "<\(record)>"])
+        let setUp = app.buttons["Set up Unlock"]
+        appears(setUp, "setup's Unlock page")
+        appears(app.buttons["Not now"], "its way past")
+        shoot("4 setup")
+        setUp.tap()
+        typeThePassword()
+        appears(text("This iPhone has the key"), "the page, done")
+        XCTAssertTrue(unlocks().isEmpty, "setup unlocks nothing")
+        shoot("5 setup done")
+    }
+
+    private func typeThePassword() {
+        let password = app.secureTextFields["Your computer’s password"]
+        appears(password, "the password's sheet")
+        password.tap()
+        if !app.keyboards.firstMatch.waitForExistence(timeout: 3) { password.tap() }
+        password.typeText("made-up-pass")
+        shoot("2 sheet")
+        app.keyboards.buttons["Done"].firstMatch.tap()
+    }
+
     private func openTheUnlockCard() {
-        launch("UL1", extraArguments: ["-e2eFaceID", "YES"])
+        launch("UL1", extraArguments: Self.ownFaceID)
         appears(field, "the thread")
         openCard()
         appears(element(AID.askAnswer(Self.ask, "unlock")), "the card")
