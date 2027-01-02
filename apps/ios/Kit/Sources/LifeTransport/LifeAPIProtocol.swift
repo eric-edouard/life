@@ -316,7 +316,7 @@ extension LifeAPI {
         try await readAgentWork(ifNot: ifNot, includeHidden: false)
     }
 
-    public func streamBrowserTurn(
+    @preconcurrency public func streamBrowserTurn(
         ref _: String, cardVersion _: String, viewport _: BrowserTurn.Viewport?, for _: PairingTarget,
         hear _: @escaping @Sendable (BrowserTurnStream.Heard) -> Void
     ) async throws {

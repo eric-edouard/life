@@ -334,9 +334,9 @@ export const startBrowserTurnStream = (
       return;
     }
     if (screencastSessionId !== undefined && screencastSessionId !== sid) {
-      const oldSid = screencastSessionId;
+      const previousSessionId = screencastSessionId;
       screencastSessionId = undefined;
-      await stopScreencastOn(oldSid);
+      await stopScreencastOn(previousSessionId);
     }
     if (isEnded()) {
       return;
@@ -620,7 +620,14 @@ export const startBrowserTurnStream = (
     );
     void browser
       .send("Target.setDiscoverTargets", { discover: true })
-      .catch(() => undefined);
+      .catch((error: unknown): void => {
+        if (!ended) {
+          log("run.error", {
+            ...errorOf(error),
+            step: "browser-turn-stream.discover",
+          });
+        }
+      });
 
     await runLocked(async () => {
       if (isEnded()) {

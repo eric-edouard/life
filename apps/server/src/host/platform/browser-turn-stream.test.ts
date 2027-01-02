@@ -396,7 +396,7 @@ test("second viewer takeover cleanly ends first stream with 'Opened on another d
   const fake = makeFakeBrowser();
   const startAnswer = await runBrowserUse(
     { kind: "start", url: "https://shop.example/checkout" },
-    () => Promise.resolve(fake.browser as unknown as KeptBrowser)
+    () => Promise.resolve(z.custom<KeptBrowser>().parse(fake.browser))
   );
   const id =
     "text" in startAnswer

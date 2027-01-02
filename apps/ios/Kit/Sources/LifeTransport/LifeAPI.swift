@@ -495,7 +495,7 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.browserTurn(look, for: target)
     }
 
-    public func streamBrowserTurn(
+    @preconcurrency public func streamBrowserTurn(
         ref: String, cardVersion: String, viewport: BrowserTurn.Viewport?, for target: PairingTarget,
         hear: @escaping @Sendable (BrowserTurnStream.Heard) -> Void
     ) async throws {

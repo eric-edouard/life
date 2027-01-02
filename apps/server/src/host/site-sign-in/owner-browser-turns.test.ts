@@ -681,6 +681,7 @@ test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation
         token: "test-token",
       });
       await next();
+      return undefined;
     });
     return app.route("/", browserTurnRoutes({ isPaired: () => paired }));
   };

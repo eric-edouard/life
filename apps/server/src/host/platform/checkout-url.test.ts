@@ -543,7 +543,7 @@ describe("verifyZeroCookieCheckoutUrl", () => {
 
   test("CDP Fetch redirect guard blocks mid-chain private/loopback hops before clicking any page toggle", async () => {
     const clicked: string[] = [];
-    const failedRequests: { errorReason?: string; requestId?: string }[] = [];
+    const failedRequests: Record<string, unknown>[] = [];
     const listeners = new Map<
       string,
       Set<(params: unknown, sid?: string) => void>
@@ -559,20 +559,18 @@ describe("verifyZeroCookieCheckoutUrl", () => {
               pages: () =>
                 Promise.resolve([
                   {
-                    evaluate: <T>(_fn: () => T) => {
+                    evaluate: () => {
                       clicked.push("evaluated");
-                      return Promise.resolve({
-                        headings: [],
-                        isLoaded: true,
-                        text: "",
-                        title: "",
-                      } as unknown as T);
+                      return Promise.reject(
+                        new Error("evaluate must not run on blocked redirect")
+                      );
                     },
                     goto: () => {
                       // Simulate Chromium hitting a mid-chain private redirect hop before bouncing back to public.
-                      for (const cb of listeners.get("Fetch.requestPaused") ??
-                        []) {
-                        cb(
+                      for (const listener of listeners.get(
+                        "Fetch.requestPaused"
+                      ) ?? []) {
+                        listener(
                           {
                             request: { url: "http://127.0.0.1:8080/internal" },
                             requestId: "req-private-1",
@@ -610,9 +608,7 @@ describe("verifyZeroCookieCheckoutUrl", () => {
               return Promise.resolve({ sessionId: "sid-guard-1" });
             }
             if (method === "Fetch.failRequest") {
-              failedRequests.push(
-                params as { errorReason?: string; requestId?: string }
-              );
+              failedRequests.push(params);
             }
             return Promise.resolve({});
           },
@@ -626,6 +622,59 @@ describe("verifyZeroCookieCheckoutUrl", () => {
       { errorReason: "BlockedByClient", requestId: "req-private-1" },
     ]);
     expect(clicked).toEqual([]);
+  });
+
+  test("CDP Fetch redirect guard fails closed when Fetch.enable rejects, without calling goto", async () => {
+    let navigated = false;
+    let closed = 0;
+    const result = await verifyZeroCookieCheckoutUrl({
+      allowLoopback: false,
+      expectedItems: ["Sneaker"],
+      launch: () =>
+        Promise.resolve({
+          browser: {
+            context: {
+              pages: () =>
+                Promise.resolve([
+                  {
+                    evaluate: () => Promise.reject(new Error("must not run")),
+                    goto: () => {
+                      navigated = true;
+                      return Promise.resolve();
+                    },
+                    title: () => Promise.resolve(""),
+                    url: () => "about:blank",
+                  },
+                ]),
+            },
+          },
+          close: () => {
+            closed += 1;
+            return Promise.resolve();
+          },
+          listen: () => () => undefined,
+          send: (method) => {
+            if (method === "Target.getTargets") {
+              return Promise.resolve({
+                targetInfos: [{ targetId: "t-1", type: "page" }],
+              });
+            }
+            if (method === "Target.attachToTarget") {
+              return Promise.resolve({ sessionId: "sid-fail-1" });
+            }
+            if (method === "Fetch.enable") {
+              return Promise.reject(new Error("CDP Fetch unavailable"));
+            }
+            return Promise.resolve({});
+          },
+        }),
+      url: "https://shop.example/cart/1:1",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("CDP Fetch unavailable");
+    expect(navigated).toBe(false);
+    expect(closed).toBe(1);
   });
 
   test("always closes disposable browser on navigation error and late timeout", async () => {

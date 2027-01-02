@@ -57,7 +57,7 @@ public enum BrowserTurnStream {
 
 /// Keeps one page's stream open beside its looks. A drop opens it again, quietly: the looks carry the page meanwhile.
 /// A computer that doesn't stream, or ended the stream, is not asked again until the page is next followed.
-@MainActor public final class BrowserTurnLive {
+@preconcurrency @MainActor public final class BrowserTurnLive {
     public typealias Open =
         @MainActor (@escaping @Sendable (BrowserTurnStream.Heard) -> Void) async throws -> Void
 
@@ -73,7 +73,7 @@ public enum BrowserTurnStream {
     public init(again: Duration = .seconds(2)) { self.again = again }
 
     /// Streams until the caller's task ends, the stream says it is over, or his computer can't stream.
-    public func run(_ open: @escaping Open, hear: @MainActor (BrowserTurnStream.Heard) -> Void) async {
+    @preconcurrency public func run(_ open: @escaping Open, hear: @MainActor (BrowserTurnStream.Heard) -> Void) async {
         round += 1
         let mine = round
         var silent = 0
