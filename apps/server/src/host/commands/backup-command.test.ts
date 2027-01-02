@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { SECRETS } from "../../core/secret";
 import { setSettings, settings } from "../../core/settings";
 import * as backups from "../backups/backup";
-import { mustSetupShowKey } from "../backups/setup-key-page";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import { buildBackupCommand } from "./backup-command";
 import { runCommander } from "./cli-output";
 

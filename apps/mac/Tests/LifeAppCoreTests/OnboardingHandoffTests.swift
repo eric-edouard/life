@@ -446,6 +446,41 @@ import Wire
         paired.info = try Self.handoffInfo(started: true, paired: true)
         await s2.refresh()
         #expect(s2.backupKey == nil && !s2.isRecoveringKey && !paired.ran.contains(["backup", "unsaved-key"]))
+
+        // His phone pairs while the key is being read: that phone keeps it, and no page opens over the next step.
+        let (during, s3) = try await started()
+        defer { during.supervisor.stop(); s3.pause() }
+        s3.enterPair()
+        during.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        var reads = 0
+        during.holdRun = { args in
+            guard args == ["backup", "unsaved-key"] else { return }
+            reads += 1
+            for await _ in gate { break }
+        }
+        s3.pairLater()
+        try await eventually { reads == 1 }
+        during.info = try Self.handoffInfo(started: true, paired: true)
+        await s3.refresh()
+        let next = s3.step
+        open.yield()
+        try await eventually { !s3.readingUnsavedKey }
+        #expect(s3.backupKey == nil && !s3.isRecoveringKey && s3.step == next)
+
+        // He stopped waiting, paired later and quit; the backup landed after: the next launch opens setup on its key.
+        let left = try Replay(started: true, paired: false)
+        defer { left.supervisor.stop() }
+        left.info = try Self.handoffInfo(started: true, paired: false, backupKeyWaitsForPhone: true)
+        #expect(!Setup.isKeyLeftBehind(left.info, in: left.defaults))
+        left.defaults.set(true, forKey: Setup.reachedEnd)
+        #expect(Setup.needsSetup(left.info, in: left.defaults))
+        left.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        let s4 = left.setup()
+        defer { s4.pause() }
+        s4.openPage(nil)
+        await s4.refresh()
+        #expect(s4.step == .backup && s4.backupKey == "MADE-UP-KEY")
     }
 
     @Test(

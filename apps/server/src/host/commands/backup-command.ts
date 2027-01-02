@@ -8,8 +8,8 @@ import {
   saidKeySaved,
   startBackup,
 } from "../backups/backup";
-import { mustSetupShowKey } from "../backups/setup-key-page";
 import { stopWaitingForPairing } from "../platform/backup-target";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import type { ExitSlot } from "./cli-output";
 import { addSub, refusingCommand } from "./cli-output";
 

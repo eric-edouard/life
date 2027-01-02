@@ -14,7 +14,6 @@ import {
   isMoveParked,
 } from "../backups/move-lease";
 import { readMoveReceipt } from "../backups/move-receipt";
-import { mustSetupShowKey } from "../backups/setup-key-page";
 import { HOMESERVER_YAML } from "../bridges/bridges";
 import {
   connectorAddressOf,
@@ -55,6 +54,7 @@ import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { reportingPeriodsOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import { isLiveVoiceRunning } from "./live-voice-running";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.

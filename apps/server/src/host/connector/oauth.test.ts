@@ -36,7 +36,6 @@ import { rpc } from "../../test-data/connector/mcp-test-harness";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { adminRunProblem } from "../acts/admin-readiness";
 import { startBackup, saidKeySaved } from "../backups/backup";
-import { mustSetupShowKey } from "../backups/setup-key-page";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import type { Admitted } from "../http/auth";
 import { admittedPort, ownerTokens } from "../http/auth";
@@ -50,6 +49,8 @@ import {
 import { pairLinkOf } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
+import { writeSetupCursor } from "../setup/setup-cursor";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import {
   createIssuer,
   mintMacAppLink,
@@ -1208,6 +1209,9 @@ test("a backup's key waits for the phone setup pairs, then for that phone to kee
   startBackup(folder, "terminal", true);
   expect(isKeyWaitingForPairing()).toBe(true);
   expect(mustSetupShowKey()).toBe(false);
+  // Setup already ended on Windows, "Pair later": this backup landed after, and no phone is coming.
+  writeSetupCursor("done", folder);
+  expect(mustSetupShowKey(folder)).toBe(true);
 
   // Another app paired meanwhile keeps nothing.
   const other = await registered("Ordinary");

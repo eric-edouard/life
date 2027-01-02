@@ -47,7 +47,13 @@ public final class Setup {
     /// remain available afterward.
     public static func needsSetup(_ info: Info, in defaults: UserDefaults = .standard) -> Bool {
         !info.started || info.moveParked == true || info.backupKeyUnsaved == true
+            || isKeyLeftBehind(info, in: defaults)
             || !(info.phonePaired || defaults.bool(forKey: reachedEnd))
+    }
+
+    /// A backup landed after he left pairing for later, Life quit in between or not: no phone is coming for its key.
+    static func isKeyLeftBehind(_ info: Info, in defaults: UserDefaults) -> Bool {
+        info.backupKeyWaitsForPhone == true && !info.phonePaired && defaults.bool(forKey: reachedEnd)
     }
 
     /// Backup, while his key was made and not saved: what a launch opens before anything else.
@@ -724,6 +730,9 @@ public final class Setup {
         resolvePage()
         reconcileFirstRunCursorAfterRead()
         settleFailedAI()
+        if let info = supervisor.info, Self.isKeyLeftBehind(info, in: host.defaults), !isBackupInFlight {
+            await showWaitingKey()
+        }
         await readUnsavedKey()
         reconcilePendingKey()
         holdUpdates()

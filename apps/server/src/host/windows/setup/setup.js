@@ -1299,6 +1299,8 @@ async function leavePairing() {
     return;
   }
   await busy("Getting your recovery key…", actions.stopWaitingForPhone);
+  // Paired meanwhile: that phone keeps the key, and the next look ends setup.
+  if (S.app.phonePaired === true) return;
   if (S.app.backupKeyUnsaved !== true) {
     S.pairCheckNote = "Life couldn’t show your recovery key. Try again.";
     draw();

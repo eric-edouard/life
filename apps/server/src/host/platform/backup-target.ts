@@ -19,8 +19,15 @@ export const isRecoveryKeyUnconfirmed = (): boolean =>
 export const UNTIL_PAIRED = "until-paired";
 
 /** Whether that key waits for the phone setup pairs next: not shown before he leaves pairing for later. */
-export const isKeyWaitingForPairing = (): boolean =>
-  isBackupKeyUnsaved() && readFileSync(KEY_UNSAVED, "utf-8") === UNTIL_PAIRED;
+export const isKeyWaitingForPairing = (): boolean => {
+  if (!isBackupKeyUnsaved()) return false;
+  try {
+    return readFileSync(KEY_UNSAVED, "utf-8") === UNTIL_PAIRED;
+  } catch {
+    // Saved this very moment: a pairing must not fail on it.
+    return false;
+  }
+};
 
 /** A phone paired, or he left that for later: the key waits for no other. */
 export const stopWaitingForPairing = (): void => {

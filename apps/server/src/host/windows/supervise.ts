@@ -31,7 +31,6 @@ import {
   readComputerHandoffs,
 } from "../../memory/asks/computer-handoff";
 import { hasParkedMarker } from "../backups/move-lease";
-import { mustSetupShowKey } from "../backups/setup-key-page";
 import { hasPairedPhone } from "../connector/oauth-store";
 import { readStorageEncryptionEligibility } from "../health/storage-encryption-gate";
 import { integrationsNow } from "../integrations/integrations";
@@ -65,6 +64,9 @@ import { readVoiceFingerprint } from "../processes/voice";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { isSetUp } from "../setup/init";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
+import { readSetupCursor } from "../setup/setup-cursor";
+import type { SetupCursor } from "../setup/setup-cursor";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import type { SetupReporter, SupervisorStage } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer, hasExportableRecordings } from "../status/app-answer";
@@ -79,8 +81,6 @@ import { diagnosticsRecordOf } from "./diagnostics";
 import { encryptNewInstall } from "./encrypt-new-install";
 import { removeRunKey, writeRunKey } from "./launch-at-login";
 import { recordingsJobOf } from "./recordings";
-import { readSetupCursor } from "./setup-cursor";
-import type { SetupCursor } from "./setup-cursor";
 import { serveSetup } from "./setup-server";
 import { answerWithin, MENU_READ_MS, supervisorOf } from "./supervisor-loop";
 import type {

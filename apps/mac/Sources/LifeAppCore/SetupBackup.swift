@@ -81,6 +81,8 @@ extension Setup {
         readingUnsavedKey = true
         defer { readingUnsavedKey = false }
         let kept = await host.within(Self.keyReadLimit) { [host] in await host.run(["backup", "unsaved-key"]) }
+        // Paired meanwhile: that phone keeps it, and setup goes on.
+        guard !paired, supervisor.info?.phonePaired != true else { return }
         let key = kept.flatMap { $0.code == 0 ? $0.out.trimmed : nil } ?? ""
         guard !key.isEmpty else {
             pairCheckNote = "Life couldn’t show your recovery key. Try again."
