@@ -69,6 +69,12 @@ class MacPasswordTest {
         },
     )
 
+    @Test fun deletionDoesNotMistakeUnreadableStorageForAbsence() {
+        prefs.edit().putString("macPasswords", "[").commit()
+        assertFalse(store().forget(link))
+        assertEquals(0, key.deletedCount)
+    }
+
     @Test fun typedPasswordIsSavedOnlyAfterAcceptedAndEncryptedAtRest() = runBlocking {
         val passwords = store()
         val sent = mutableListOf<String>()

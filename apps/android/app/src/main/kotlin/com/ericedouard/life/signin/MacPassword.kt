@@ -148,6 +148,7 @@ class MacPassword(
     ): Approval {
         if (link.isBlank()) return Approval.NotSent("Running as administrator needs Life’s encrypted link.")
 
+        val pairing = sweeps
         var encryptCipher: Cipher? = null
         val password: String
         if (typed != null) {
@@ -180,7 +181,6 @@ class MacPassword(
             }
         }
 
-        val pairing = sweeps
         val verdict = send(password)
         when (verdict) {
             Verdict.Accepted -> {
@@ -290,12 +290,11 @@ class MacPassword(
     }
 
     /** Deletes the stored password for `link` (and deletes the Keystore alias when no items remain). */
-    fun forget(link: String) {
-        val emptyAfter = synchronized(this) {
-            sweeps++
-            writeStored { list -> list.filterNot { it.link == link } }
-        }
+    fun forget(link: String): Boolean = synchronized(this) {
+        val emptyAfter = writeStored { list -> list.filterNot { it.link == link } } ?: return false
+        sweeps++
         if (emptyAfter) key.delete()
+        true
     }
 
     /** Unpaired, or paired with another computer: deletes every password whose link ID is not `keeping`. */
@@ -306,7 +305,7 @@ class MacPassword(
                 if (keeping.isNullOrBlank()) emptyList() else list.filter { it.link == keeping }
             }
         }
-        if (emptyAfter) key.delete()
+        if (emptyAfter == true) key.delete()
     }
 
     private fun cipherToSave(): Cipher {
@@ -346,17 +345,18 @@ class MacPassword(
         }.orEmpty()
     }
 
-    /** Updates stored items atomically; returns `true` when no items remain. */
-    private fun writeStored(transform: (List<Stored>) -> List<Stored>): Boolean = synchronized(this) {
-        val current = stored()
+    /** Updates stored items atomically; null on a failed commit, otherwise whether no items remain. */
+    private fun writeStored(transform: (List<Stored>) -> List<Stored>): Boolean? = synchronized(this) {
+        val before = prefs.getString(PREF_KEY, null)
+        val current = if (before == null) emptyList() else
+            runCatching { Json.decodeFromString<List<Stored>>(before) }.getOrNull() ?: return@synchronized null
         val next = transform(current)
         if (next == current) return@synchronized next.isEmpty()
-        val before = prefs.getString(PREF_KEY, null)
         val editor = prefs.edit()
         if (next.isEmpty()) editor.remove(PREF_KEY) else editor.putString(PREF_KEY, Json.encodeToString(next))
         if (!editor.commit()) {
             prefs.edit().putString(PREF_KEY, before).apply()
-            return@synchronized current.isEmpty()
+            return@synchronized null
         }
         next.isEmpty()
     }
