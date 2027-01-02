@@ -8,17 +8,12 @@ import {
 } from "../../agent-service-reads/agent-choices";
 import { selectionOf } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
-import { gogJson } from "../../core/gog";
 import { readLiveVoiceProviders } from "../../core/live-voice-providers";
 import { listNotificationSounds } from "../../core/notification-sounds";
 import { isTodoListAvailable } from "../../core/outputs";
 import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
-import {
-  selectedPiModels,
-  settings,
-  withSettingsSnapshot,
-} from "../../core/settings";
+import { selectedPiModels, withSettingsSnapshot } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
 import { readMeSync, readOwnerEntry } from "../../memory/identity/read-truth";
 import {
@@ -45,7 +40,6 @@ import {
   hasTimedAlarms,
   reminderChoices,
   reminderZone,
-  readListAccess,
 } from "../../todo-list/backend";
 import { readRecordingChoiceIfAnswered } from "../../voice-server/recording-choice";
 import type { MacStepStatus } from "../../wire/settings/mac-step-catalog";
@@ -87,6 +81,10 @@ import {
   readAutomation,
   readValuesNow,
 } from "../settings/setting-values";
+import {
+  destinationCaptionOf,
+  readDestinationAccess,
+} from "./destination-access";
 import { macStepsOf, readMacStepStatuses } from "./mac-steps";
 
 // Every setting as the screen, Ask Life and the terminal read it (`readSettingsView`), with the steps that set each up.
@@ -507,45 +505,6 @@ const overlayRowOf = (
   return { caption: d.caption, choices: d.choices };
 };
 
-/** Probe only a requested destination, never all integrations when opening Settings. */
-async function readDestinationAccess(
-  key: string | undefined,
-  windows: boolean
-) {
-  const { todoList, appointmentsCalendar } = settings();
-  try {
-    if (key === "todoList" && isTodoListAvailable(todoList, windows))
-      return await readListAccess();
-    if (key === "appointmentsCalendar" && appointmentsCalendar) {
-      const { calendar, account } = appointmentsCalendar;
-      const result = await gogJson<{
-        calendars?: { id: string; primary?: boolean; accessRole?: string }[];
-      }>(
-        "calendar",
-        account,
-        ["calendars", "--max=100", "--readonly"],
-        undefined,
-        2000
-      );
-      const role = result.calendars?.find((c) =>
-        calendar === "primary" ? c.primary === true : c.id === calendar
-      )?.accessRole;
-      if (role !== undefined)
-        return ["writer", "owner"].includes(role)
-          ? "Calendar allows edits."
-          : "No edit access.";
-    }
-  } catch (error) {
-    if (
-      /insufficient|invalid_grant|revoked|denied|not authorized/i.test(
-        String(error)
-      )
-    )
-      return "Access denied. Check permissions.";
-  }
-  return "Access unverified.";
-}
-
 export function readSettingsView(
   q: z.infer<typeof SettingsQuery> = {},
   readStatuses = readMacStepStatuses,
@@ -606,26 +565,28 @@ async function readSettingsViewBody(
   const needsAIOverview =
     includes("ai") || includes("agents") || defs.some(hasAgentChoices);
   const catalog = needsAIOverview ? readAgentChoices() : undefined;
-  const [values, statuses, openRouterOverlay, access] = await Promise.all([
-    readValuesNow(defs, current, reason),
-    steps.length > 0
-      ? readStatuses === readMacStepStatuses
-        ? cachedStepsProbe(scopeKey, () =>
-            readStatuses(steps, undefined, current)
-          )
-        : readStatuses(steps, undefined, current)
-      : new Map<string, MacStepStatus>(),
-    cachedOpenRouterProbe(scopeKey, () =>
-      Promise.resolve(
-        readOpenRouterOverlay(defs, current, needsAIOverview, catalog)
-      )
-    ),
-    readDestinationAccess(q.key, windows),
-  ]);
+  const [values, statuses, openRouterOverlay, destinationAccess] =
+    await Promise.all([
+      readValuesNow(defs, current, reason),
+      steps.length > 0
+        ? readStatuses === readMacStepStatuses
+          ? cachedStepsProbe(scopeKey, () =>
+              readStatuses(steps, undefined, current)
+            )
+          : readStatuses(steps, undefined, current)
+        : new Map<string, MacStepStatus>(),
+      cachedOpenRouterProbe(scopeKey, () =>
+        Promise.resolve(
+          readOpenRouterOverlay(defs, current, needsAIOverview, catalog)
+        )
+      ),
+      readDestinationAccess(q.key, current, windows),
+    ]);
   const { todoList } = current;
   const listOn = isTodoListAvailable(todoList, windows);
   // A timed alarm rings in this zone.
   const zone = listOn && hasTimedAlarms(todoList) ? ` ${reminderZone()}.` : "";
+  const access = destinationCaptionOf(destinationAccess?.state);
   const destinationCaptions = new Map([
     ["todoList", choicesNow.list + zone + (listOn ? " " + access : "")],
     [
@@ -670,6 +631,7 @@ async function readSettingsViewBody(
       ...(choices !== undefined ? { choices } : {}),
       control: controlOf(d),
       default: d.default,
+      ...(destinationAccess && q.key === d.key ? { destinationAccess } : {}),
       // A reset of a set one asks "Are you sure?" (`changeRulesOf`): the phone asks before it sends.
       ...(d.hasLiveDefault === true ? { hasLiveDefault: true } : {}),
       info: {

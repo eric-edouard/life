@@ -1,5 +1,6 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.LifeError
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -16,16 +17,21 @@ internal class VaultCopies private constructor(
     private var state: CodeSaves,
     var labels: Map<String, MessageVault.Row> = emptyMap(),
     private var change: CodeSaves.Change? = null,
+    private var cancellation: CodeSaves.Change? = null,
 ) {
     val saves get() = state
     val pending get() = change
-    val isEmpty get() = change == null && state.records.isEmpty() && state.deleted.isEmpty() && labels.isEmpty()
+    val cancelling get() = cancellation
+
+    // A different vault on the same computer rules out a committed first save.
+    fun canAdopt(sameComputer: Boolean) = change == null && state.records.isEmpty() &&
+        state.deleted.isEmpty() && labels.isEmpty() && (cancellation == null || (sameComputer && cancellation?.remove == null))
 
     companion object {
         fun read(file: File) = Json.decodeFromString<VaultCopies>(file.readText())
 
-        fun enroll(recovery: VaultRecovery, key: VaultKey, file: File): VaultCopies {
-            if (file.exists()) read(file).let { check(it.isEmpty && it.saves.vault != recovery.identity) }
+        fun enroll(recovery: VaultRecovery, key: VaultKey, file: File, sameComputer: Boolean = false): VaultCopies {
+            if (file.exists()) read(file).let { check(it.canAdopt(sameComputer) && it.saves.vault != recovery.identity) }
             key.enroll()
             val wrapped = key.recipient().sealRecord(recovery.code.toByteArray())
             val copies = VaultCopies(Base64.getEncoder().encodeToString(wrapped), CodeSaves(recovery.identity, emptyList(), emptyList()))
@@ -57,7 +63,7 @@ internal class VaultCopies private constructor(
     }
 
     fun prepare(record: VaultRecovery.Record, replacing: String?, recovery: VaultRecovery) {
-        check(change == null && state.vault == recovery.identity && record.id !in state.deleted && state.records.none { it.id == record.id })
+        check(change == null && cancellation == null && state.vault == recovery.identity && record.id !in state.deleted && state.records.none { it.id == record.id })
         val next = recovery.restore(record).message
         if (replacing != null) {
             val prior = state.records.single { it.id == replacing }
@@ -67,8 +73,13 @@ internal class VaultCopies private constructor(
     }
 
     fun remove(id: String) {
+        if (change?.save?.id == id) {
+            cancellation = change
+            change = null
+            return
+        }
+        check(state.records.any { it.id == id })
         labels = labels - id
-        if (change?.save?.id == id) change = null else check(state.records.any { it.id == id })
         state = CodeSaves(state.vault, state.records.filterNot { it.id == id }, state.deleted + id)
     }
 
@@ -94,14 +105,15 @@ internal class VaultCopies private constructor(
         val changes = (deleted - host.deleted.toSet()).map { CodeSaves.Change(vault, remove = it) }.toMutableList()
         val present = host.records.map { it.id }.toSet()
         for (record in state.records) if (record.id !in present) changes.add(CodeSaves.Change(vault, record))
-        change?.let { pending ->
+        (cancellation ?: change)?.let { pending ->
             val save = checkNotNull(pending.save)
+            if (save.id in records) check(records[save.id] == save && (pending.remove == null || pending.remove in deleted))
             when {
-                save.id in deleted -> change = null
-                save.id in records -> {
-                    check(records[save.id] == save && (pending.remove == null || pending.remove in deleted))
+                save.id in deleted || save.id in records -> {
                     change = null
+                    cancellation = null
                 }
+                cancellation != null -> changes.add(CodeSaves.Change(vault, remove = save.id, unlessCommitted = true))
                 pending.remove !in deleted -> {
                     changes.add(pending)
                 }
@@ -133,7 +145,12 @@ internal suspend fun VaultCopies.sync(
         check(attempt == 0)
         for (change in changes) {
             currentCoroutineContext().ensureActive()
-            send(change)
+            try {
+                send(change)
+            } catch (e: LifeError.Failed) {
+                // A concurrent save may have won. Resolve it from the readback.
+                if (change.unlessCommitted != true || e.status != 409) throw e
+            }
         }
     }
 }

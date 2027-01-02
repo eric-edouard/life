@@ -6,6 +6,7 @@ import java.security.KeyPair
 import java.security.KeyPairGenerator
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.*
 import org.junit.Test
 
@@ -257,9 +258,57 @@ class MessageVaultTest {
             assertNotNull(restarted.pending)
             assertTrue(restarted.saves.records.isEmpty())
             val host = CodeSaves(recovery.identity, listOf(sent), emptyList())
+            val firstSave = VaultCopies.read(file)
+            firstSave.remove(record.id)
+            assertTrue(firstSave.reconcile(host, unlocked).isEmpty())
+            assertEquals(host.records, firstSave.saves.records)
+            assertFalse(firstSave.canAdopt(sameComputer = true))
             restarted.sync(file, unlocked, { host }) { fail("Unexpected retry") }
             assertNull(restarted.pending)
             assertEquals(sent, restarted.reconcile(null, unlocked).single().save)
+            val replacementSave = recovery.seal(message, Instant.now())
+            val committed = CodeSaves(recovery.identity, listOf(CodeSaves.Record(replacementSave)), listOf(record.id))
+            val racing = VaultCopies.read(file)
+            racing.prepare(replacementSave, record.id, recovery)
+            val dropped = runCatching {
+                racing.sync(file, recovery, { host }) { change ->
+                    assertEquals(CodeSaves.Record(replacementSave), change.save)
+                    assertNull(change.unlessCommitted)
+                    assertFalse(Json.encodeToString(change).contains("unlessCommitted"))
+                    throw LifeError.Unreachable
+                }
+            }
+            assertSame(LifeError.Unreachable, dropped.exceptionOrNull())
+            racing.remove(replacementSave.id)
+            racing.write(file)
+            val cancelled = VaultCopies.read(file)
+            assertFalse(cancelled.canAdopt(sameComputer = true))
+            assertTrue(cancelled.reconcile(committed, recovery).isEmpty())
+            assertEquals(committed.records, cancelled.saves.records)
+            assertNull(cancelled.cancelling)
+            var reply = host
+            racing.sync(file, recovery, { reply }) { change ->
+                assertNull(change.save)
+                assertEquals(replacementSave.id, change.remove)
+                assertEquals(true, change.unlessCommitted)
+                assertTrue(Json.encodeToString(change).contains("\"unlessCommitted\":true"))
+                reply = committed
+                throw LifeError.Failed("Encrypted save not confirmed", 409)
+            }
+            assertEquals(committed.records, racing.saves.records)
+            assertNull(racing.cancelling)
+            reply = host
+            val cancelledFirst = VaultCopies.enroll(recovery, device, root.resolve("cancel"))
+            cancelledFirst.reconcile(host, recovery)
+            cancelledFirst.prepare(replacementSave, record.id, recovery)
+            cancelledFirst.remove(replacementSave.id)
+            cancelledFirst.sync(root.resolve("cancel"), recovery, { reply }) { change ->
+                assertEquals(true, change.unlessCommitted)
+                assertEquals(replacementSave.id, change.remove)
+                reply = CodeSaves(recovery.identity, host.records, listOf(replacementSave.id))
+            }
+            assertEquals(host.records, cancelledFirst.saves.records)
+            assertNull(cancelledFirst.cancelling)
             val replacement = VaultRecovery.from(recovery.code)
             val other = VaultCopies.enroll(replacement, SyntheticKey(), root.resolve("other"))
             assertTrue(runCatching { other.reconcile(host, VaultRecovery()) }.isFailure)

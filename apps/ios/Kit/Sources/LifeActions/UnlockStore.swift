@@ -126,7 +126,8 @@ public final class UnlockStore {
     /// The pairing as loaded, and each change of it, never before: a sweep before it is known would delete a good
     /// password. Another computer's and an unpaired one's go.
     public func paired(_ link: String?) {
-        passwords.sweep(keeping: link)
+        if link == nil { defaults.set(true, forKey: Self.cleanupKey) }
+        if defaults.bool(forKey: Self.cleanupKey) { retryPasswordCleanup() } else { passwords.sweep(keeping: link) }
         // Another computer's, or an unpaired one's, goes with its password.
         defaults.set(kept.filter { $0.key == link }, forKey: Self.memoryKey)
         if self.link != link || link == nil {
@@ -136,6 +137,13 @@ public final class UnlockStore {
         }
         self.link = link
         memory = Self.memory(link.flatMap { kept[$0] })
+    }
+
+    private static let cleanupKey = "unlock.pendingPasswordCleanup"
+
+    public func retryPasswordCleanup() {
+        guard defaults.bool(forKey: Self.cleanupKey), passwords.sweep(keeping: nil) else { return }
+        defaults.removeObject(forKey: Self.cleanupKey)
     }
 
     /// Nothing stored, or a record this build can't read, starts afresh.

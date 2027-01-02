@@ -52,6 +52,12 @@ export interface Written {
   id: string;
 }
 
+export type ListAccess =
+  | "readable"
+  | "no_list"
+  | "unknown"
+  | "full_disk_access";
+
 export interface TodoListBackend {
   /** Adds an item (the default list without `list`); its `subtasks` too when it `can`. */
   add: (c: Partial<Change> & { title: string }) => Promise<Written>;
@@ -80,7 +86,7 @@ export interface TodoListBackend {
   /** The ledger's targets are `<prefix>:<id>`. */
   prefix: string;
   /** One read of his lists: what Life can say of its access. Throws what the read threw. */
-  readAccess: () => Promise<string>;
+  readAccess: () => Promise<ListAccess>;
   /** How long a write takes to show in its reads. */
   readLagMs: number;
   remove: (id: string) => Promise<unknown>;

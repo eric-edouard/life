@@ -38,6 +38,8 @@ data class ActionFailure(
     val stopped: AnswerResult.Stopped? = null,
     /** What this phone has to be given first: the card offers the way there. */
     val missing: PhoneProtection? = null,
+    /** A send Google refused for this account, the draft's own sender: Life's own word for it, never read from `reason`. */
+    val googleAddress: String? = null,
 ) {
     /** The one rule on whether a screen offers it again. */
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened

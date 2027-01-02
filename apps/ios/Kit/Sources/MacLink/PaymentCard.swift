@@ -51,7 +51,7 @@ public struct PaymentCard: Sendable, CustomStringConvertible {
         var text: String { "\(year)-\(month < 10 ? "0" : "")\(month)" }
 
         /// Good through the whole of its month, wherever he is: a day of grace past UTC's.
-        func isPast(_ now: Date) -> Bool {
+        public func isPast(_ now: Date) -> Bool {
             var calendar = Calendar(identifier: .gregorian)
             calendar.timeZone = .gmt
             let ends = calendar.date(from: DateComponents(year: year, month: month + 1, day: 2))

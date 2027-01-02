@@ -8,6 +8,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import { LIFE_STATE_DIR, TEST } from "../../core/paths";
+import { automationPermissionStep } from "../../core/platform";
 import { exec } from "../../core/proc";
 import { refuseOutwardInCopy } from "../../core/replay";
 import { readOpenRouterKey } from "../../core/secret";
@@ -35,7 +36,7 @@ import { isWorkingOrConnecting } from "../integrations/integration-health";
 import { integrationsNow } from "../integrations/integrations";
 import { effectiveVoiceTranscriberOf } from "../platform/computer";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
-import { readAccessNow } from "../platform/mac-access";
+import { openAccessPaneOnMac, readAccessNow } from "../platform/mac-access";
 import { notifyArgs } from "../platform/notify";
 import { clearDisplayProbes } from "../settings/display-probes";
 import type { SetupStepFact } from "./shared-setup-facts";
@@ -350,8 +351,18 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
 export async function openMacSetupStep(
   id: string,
   now = clock().getTime(),
-  open = openPane
+  open = openPane,
+  openAccessPane = openAccessPaneOnMac
 ) {
+  // Send recovery opens the pane alone. The helper's Automation status covers Messages, never Mail.
+  if (
+    automationPermissionStep !== undefined &&
+    id === automationPermissionStep
+  ) {
+    refuseOutwardInCopy("opening a Mac step");
+    await openAccessPane("automation");
+    return { id, status: "unknown" };
+  }
   const steps = macStepsOf();
   const step = steps.find((s): boolean => s.id === id);
   if (!step) {

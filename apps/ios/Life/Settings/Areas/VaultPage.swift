@@ -34,6 +34,7 @@ struct VaultPage: View {
             ask: .security
         ) {
             if let storeError { SettingsNoteLine(text: storeError) }
+            VaultSyncSection { refreshVault() }
             if PhoneServices.keepsPaymentCards {
                 SettingsGroupTitle(title: "Cards")
                 ForEach(cards, content: cardRow)

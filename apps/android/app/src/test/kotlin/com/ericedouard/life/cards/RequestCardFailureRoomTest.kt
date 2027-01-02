@@ -3,6 +3,7 @@ package com.ericedouard.life.cards
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.testTag
@@ -24,6 +25,7 @@ import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.ScriptedCall
 import com.ericedouard.life.answers.card
+import com.ericedouard.life.answers.fixture
 import com.ericedouard.life.answers.passed
 import com.ericedouard.life.signin.MadeUpKey
 import com.ericedouard.life.signin.SavedLogins
@@ -50,12 +52,13 @@ class RequestCardFailureRoomTest {
     @get:Rule val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val scope = MainScope()
-    private val request = card(
+    private var request = card(
         """[{"id":"confirm","label":"It's me","verifiesOwner":true},{"id":"decline","label":"Not me"}]""",
         """"askAgainAt":"2099-01-15T08:00:00Z"""",
     )
     private val refusal = CompletableDeferred<String>()
     private val call = ScriptedCall({ refusal.await() })
+    private val signedInTo = mutableListOf<String>()
     private var outcome: OwnerCheck.Outcome = OwnerPrompt.noScreenLock
     private val answers = Answers(
         call, MemoryRecords(), { "mac" }, scope, OwnerCheck { outcome }, HostUnlock { HostUnlock.Outcome.Cancelled },
@@ -71,13 +74,14 @@ class RequestCardFailureRoomTest {
             RequestCard(
                 RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = request),
                 answers, cardNow = { request }, check = {}, discard = {}, signIns = signIns, refresh = {},
+                googleSignIn = { address, close -> LaunchedEffect(address) { signedInTo += address; close() } },
             )
             Box(Modifier.testTag("foot"))
         }
     }
 
-    private fun tap() {
-        rule.onNodeWithText("It's me").performClick()
+    private fun tap(words: String = "It's me") {
+        rule.onNodeWithText(words).performClick()
         rule.waitForIdle()
     }
 
@@ -111,6 +115,40 @@ class RequestCardFailureRoomTest {
         assertEquals(1, call.requests.size)
     }
 
+    /** A mail Google refused: its line and Sign in leave together, and another reason moves nothing. */
+    @Test fun signInToGoogleKeepsItsRoomAndTakesNoTapOnceItLeft() {
+        request = card(
+            """[{"id":"send","label":"Send it","outgoing":true},{"id":"wait","label":"Wait"}]""",
+            """"askAgainAt":"2099-01-15T08:00:00Z","draft":{"to":"kit@example.test","channel":"gmail","from":"ana@example.test","text":"Hi"}""",
+        )
+        call.answers.addFirst {
+            fixture("answer_request_for_owner_not_sent.json").replace("\"wrote\": null", "\"wrote\": null, \"googleAddress\": \"ana@example.test\"")
+        }
+        show()
+        tap("Send it")
+        rule.waitUntil { isSaid(SIGN_IN) }
+        tap(SIGN_IN)
+        assertEquals(listOf("ana@example.test"), signedInTo)
+        assertEquals("signing in sends nothing", 1, call.requests.size)
+        val foot = foot()
+        val later = later()
+        val signIn = rule.onNodeWithText(SIGN_IN).getUnclippedBoundsInRoot()
+
+        tap("Try again")
+        assertEquals(2, call.requests.size)
+        assertEquals("running", foot, foot())
+        assertEquals(false, isSaid(SIGN_IN))
+        rule.runOnIdle { refusal.completeExceptionally(CallError.Refused("Not now.")) }
+        rule.waitUntil { isSaid("Not now.") }
+        assertEquals("failed another way", foot, foot())
+        assertEquals("failed another way", later, later())
+        assertEquals(false, isSaid(SIGN_IN))
+        // One px a dp on this screen.
+        rule.onRoot().performTouchInput { click(Offset((signIn.left + signIn.right).value / 2, (signIn.top + signIn.bottom).value / 2)) }
+        rule.waitForIdle()
+        assertEquals(1, signedInTo.size)
+    }
+
     @Test fun aLockSetSinceEndsTheLineInPlaceAndSendsNothing() {
         show()
         tap()
@@ -126,6 +164,7 @@ class RequestCardFailureRoomTest {
 
     private companion object {
         val NO_LOCK = OwnerPrompt.noScreenLock.why
+        const val SIGN_IN = "Sign in"
         const val SETTINGS = "Open security settings"
     }
 }

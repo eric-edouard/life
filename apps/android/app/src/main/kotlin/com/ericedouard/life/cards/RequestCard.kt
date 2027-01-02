@@ -105,6 +105,7 @@ import com.ericedouard.life.messaging.DraftAside
 import com.ericedouard.life.messaging.HeldSend
 import com.ericedouard.life.messaging.HeldSendLine
 import com.ericedouard.life.messaging.SendRecovery
+import com.ericedouard.life.messaging.WayOutLine
 import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.browserturn.BrowserTurnSnapshot
 import com.ericedouard.life.browserturn.PageBrowserTurn
@@ -180,6 +181,8 @@ fun RequestCard(
     /** What holds its Send that he can lift: this phone's pairing, or its network's sign-in. */
     held: HeldSend? = null,
     onRecover: (SendRecovery) -> Unit = {},
+    /** Signs in to the Google account that refused its Send, over the page; Send still waits for his tap. */
+    googleSignIn: (@Composable (address: String, close: () -> Unit) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -200,6 +203,7 @@ fun RequestCard(
     var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var signingInTo by remember(ask.ref) { mutableStateOf<String?>(null) }
     val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
@@ -225,11 +229,13 @@ fun RequestCard(
         if (state is ActionState.Failed) tappedId = null
         if ((state as? ActionState.Failed)?.failure?.isDraftChanged == true) refusedCard = card else if (state != null) refusedCard = null
     }
-    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption) {
+    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption, signingInTo) {
         onLocalActivityChanged?.invoke(
-            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null,
+            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null ||
+                signingInTo != null,
         )
     }
+    signingInTo?.let { address -> googleSignIn?.invoke(address) { signingInTo = null } }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -899,7 +905,17 @@ fun RequestCard(
             }
         }
         key(ask.ref, card.cardVersion) {
-            FailureRoom(failureLine, offersSettings = (state as? ActionState.Failed)?.failure?.missing != null)
+            FailureRoom(
+                failureLine?.let { line ->
+                    CardFailure(
+                        line,
+                        googleAddress = card.googleAddressToSignIn(state, given, unsure)
+                            ?.takeIf { googleSignIn != null && changedLine == null && block == null && offered.any { it.outgoing } },
+                        offersSettings = (state as? ActionState.Failed)?.failure?.missing != null,
+                    )
+                },
+                onSignIn = { signingInTo = it },
+            )
         }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
@@ -1089,18 +1105,21 @@ internal fun ViewRequestHeader(title: String?, open: () -> Unit) {
 @Composable
 internal fun hisClock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
 
+/** Why his last tap failed, with the one way out it offers: the Google account to sign in to, or this phone's security settings. */
+private data class CardFailure(val line: CardLine, val googleAddress: String?, val offersSettings: Boolean)
+
 /** What his last tap came to, under the answers. Each line that stood keeps its room as he tries again, so nothing moves. */
 @Composable
-private fun FailureRoom(line: CardLine?, offersSettings: Boolean) {
-    val stood = remember { mutableListOf<Pair<CardLine, Boolean>>() }
-    val shown = line?.let { it to offersSettings }
+private fun FailureRoom(shown: CardFailure?, onSignIn: (address: String) -> Unit) {
+    val stood = remember { mutableListOf<CardFailure>() }
     if (shown != null && shown !in stood) stood += shown
     if (stood.isEmpty()) return
     Box {
         stood.forEach { said ->
             Column(Modifier.keepsRoomOnly(said != shown), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Line(said.first)
-                if (said.second) SecuritySettingsPill()
+                if (said.googleAddress == null) Line(said.line)
+                else WayOutLine(said.line.words, said.line.isProblem, label = "Sign in") { onSignIn(said.googleAddress) }
+                if (said.offersSettings) SecuritySettingsPill()
             }
         }
     }

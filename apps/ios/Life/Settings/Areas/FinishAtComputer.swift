@@ -242,8 +242,11 @@ struct SetupStage<Picture: View, Extra: View>: View {
                     .disabled(isBusy || !canAct)
                     .accessibilityIdentifier(id)
             }
-            ForEach(others, id: \.words) { other in
-                Button(other.words, action: other.act).buttonStyle(.pill(.quiet)).disabled(isBusy)
+            // By place: a button whose words change stays the same button.
+            ForEach(Array(others.enumerated()), id: \.offset) { _, other in
+                Button(other.words, action: other.act)
+                    .buttonStyle(.pill(other.isMain ? .filled : .quiet, isBusy: other.isBusy))
+                    .disabled(isBusy || other.isBusy)
             }
         }
     }
@@ -267,6 +270,8 @@ extension SetupStage where Extra == EmptyView {
 
 struct SetupChoice {
     let words: String
+    var isMain = false
+    var isBusy = false
     let act: () -> Void
 }
 

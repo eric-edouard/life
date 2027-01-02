@@ -31,8 +31,14 @@ export const CodeSaves = z
 export type CodeSaves = z.infer<typeof CodeSaves>;
 
 export const CodeChange = z
-  .strictObject({ vault, save: record.optional(), remove: id.optional() })
-  .refine(({ save, remove }) =>
-    save ? save.id !== remove : remove !== undefined
+  .strictObject({
+    vault,
+    save: record.optional(),
+    remove: id.optional(),
+    create: z.literal(true).optional(),
+    unlessCommitted: z.literal(true).optional(),
+  })
+  .refine(({ save, remove, unlessCommitted }) =>
+    save ? !unlessCommitted && save.id !== remove : remove !== undefined
   );
 export type CodeChange = z.infer<typeof CodeChange>;

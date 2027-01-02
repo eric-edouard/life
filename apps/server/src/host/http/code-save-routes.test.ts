@@ -28,8 +28,8 @@ const app = admittedPort(codeSaveRoutes(), (token) =>
         }
   )
 );
-const call = (token: string, body?: unknown) =>
-  app.request("/code-saves", {
+const call = (token: string, body?: unknown, path = "/code-saves") =>
+  app.request(path, {
     headers: token ? { authorization: `Bearer ${token}` } : {},
     ...(body === undefined
       ? {}
@@ -37,6 +37,7 @@ const call = (token: string, body?: unknown) =>
   });
 afterEach(() => {
   rmSync(codeSavesPath(), { force: true });
+  rmSync(codeSavesPath(undefined, "items"), { force: true });
   clearMoveGate("preparing", MACHINE_DIR);
 });
 
@@ -119,4 +120,62 @@ test("a long Move and unreadable state never accept saves", async () => {
   expect((await call("phone")).status).toBe(503);
   expect((await call("phone", { vault, save })).status).toBe(409);
   expect(readFileSync(codeSavesPath(), "utf8")).toBe("broken");
+});
+
+test("cancel cannot erase a committed replacement or be overtaken by a delayed save", async () => {
+  const replacement = { ...save, id: "c".repeat(32) };
+  const cancel = { vault, remove: replacement.id, unlessCommitted: true };
+  expect((await call("phone", { vault, save })).status).toBe(200);
+  expect(
+    (await call("phone", { vault, save: replacement, remove: save.id })).status
+  ).toBe(200);
+  expect((await call("phone", cancel)).status).toBe(409);
+  expect(readCodeSaves()?.records).toEqual([replacement]);
+  const late = { ...save, id: "d".repeat(32) };
+  expect((await call("phone", { ...cancel, remove: late.id })).status).toBe(
+    200
+  );
+  expect(
+    (await call("phone", { vault, save: late, remove: replacement.id })).status
+  ).toBe(409);
+  expect(readCodeSaves()?.records).toEqual([replacement]);
+});
+
+test("Vault items use a separate owner-only collection and require a sealed replacement for deletion", async () => {
+  const items = (token: string, body?: unknown) =>
+    call(token, body, "/vault/items");
+  for (const token of ["agent", "satellite", "mixed", "revoked", ""]) {
+    for (const body of [undefined, { vault, save }])
+      expect([401, 403]).toContain((await items(token, body)).status);
+  }
+  expect((await items("phone", { vault, save })).status).toBe(409);
+  expect((await items("phone", { vault, save, create: true })).status).toBe(
+    200
+  );
+  expect((await items("phone", { vault, save, create: true })).status).toBe(
+    409
+  );
+  expect(readCodeSaves()).toBeNull();
+  expect((await items("macApp", { vault, remove: save.id })).status).toBe(409);
+  expect((await items("phone", { vault: "b".repeat(64), save })).status).toBe(
+    409
+  );
+  const next = { ...save, id: "e".repeat(32) };
+  expect(
+    (await items("macApp", { vault, save: next, remove: save.id })).status
+  ).toBe(200);
+  expect(
+    (
+      await items("phone", {
+        vault,
+        save: { ...save, id: "f".repeat(32) },
+        remove: save.id,
+      })
+    ).status
+  ).toBe(409);
+  expect(await (await items("phone")).json()).toEqual({
+    vault,
+    records: [next],
+    deleted: [save.id],
+  });
 });

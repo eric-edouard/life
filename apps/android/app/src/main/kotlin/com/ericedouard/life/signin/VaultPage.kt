@@ -36,6 +36,7 @@ import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
@@ -54,6 +55,7 @@ import kotlinx.coroutines.launch
 internal fun VaultPage(app: App) = PageFrame(app, "Your Vault", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
     SettingsColumn(padding) {
         Said("On this phone, behind your screen lock. You approve each use.", isLarge = true)
+        SettingsRow(app, SettingsPath.VaultSync, "Sync with your computer", "Choose which logins and cards to copy")
         SavedOnPhonePart(app)
         RetainedSessionsPart(app)
         OnePasswordPart(app)

@@ -96,7 +96,9 @@ private func row(_ account: String) -> [String: Any] { [kSecAttrAccount as Strin
     store(items).sweep(keeping: link)
     #expect(items.deleted.compactMap { $0[kSecAttrAccount as String] as? String } == [other])
     store(items).sweep(keeping: nil)
-    #expect(items.deleted.compactMap { $0[kSecAttrAccount as String] as? String } == [other, link, other])
+    #expect(items.deleted.count == 2)
+    #expect(items.deleted.last?[kSecAttrService as String] as? String == MacPassword.service)
+    #expect(items.deleted.last?[kSecAttrAccount as String] == nil)
     let query = MacPassword.listQuery
     #expect(query[kSecReturnData as String] == nil)
     #expect((query[kSecUseAuthenticationContext as String] as? LAContext)?.interactionNotAllowed == true)

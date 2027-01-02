@@ -346,6 +346,10 @@ private func vaultJSON(
     #expect(try restarted.reconcile(nil, using: unlocked).first?.save == record)
     #expect(restarted.pending != nil && restarted.saves.records.isEmpty)
     let host = CodeSaves(vault: recovery.identity, records: [record], deleted: [])
+    var firstSave = restarted
+    try firstSave.remove(record.id)
+    #expect(try firstSave.reconcile(host, using: unlocked).isEmpty)
+    #expect(firstSave.saves == host && !firstSave.canAdopt(sameComputer: true))
     try await restarted.sync(at: file, using: unlocked, read: { host }) { _ in
         Issue.record("An exact readback must not repost")
     }
@@ -358,6 +362,39 @@ private func vaultJSON(
     #expect(raw.range(of: Data("syntheticviolet".utf8)) == nil)
     #expect(raw.range(of: Data(message.id.description.utf8)) == nil)
     #expect(try JSONDecoder().decode(VaultCopies.self, from: raw).labels[record.id] == label)
+    let replacementSave = try recovery.seal(message, verified: Date())
+    let committed = CodeSaves(vault: recovery.identity, records: [replacementSave], deleted: [record.id])
+    var lost = restarted
+    try lost.prepare(replacementSave, replacing: record.id, using: recovery)
+    do {
+        try await lost.sync(at: file, using: recovery, read: { host }) { change in
+            #expect(change.save == replacementSave && change.unlessCommitted == nil)
+            #expect(try JSONEncoder().encode(change).range(of: Data("unlessCommitted".utf8)) == nil)
+            throw MCPError.streamDropped
+        }
+        Issue.record("Expected lost replacement reply")
+    } catch MCPError.streamDropped {}
+    try lost.remove(replacementSave.id)
+    try lost.write(to: file)
+    var cancelled = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: file))
+    #expect(!cancelled.canAdopt(sameComputer: true))
+    #expect(try cancelled.reconcile(committed, using: recovery).isEmpty)
+    #expect(cancelled.saves == committed && cancelled.cancelling == nil)
+    try await lost.sync(at: file, using: recovery, initial: host, read: { committed }) { change in
+        #expect(change.save == nil && change.remove == replacementSave.id && change.unlessCommitted == true)
+        let body = try JSONSerialization.jsonObject(with: JSONEncoder().encode(change)) as? [String: Any]
+        #expect(body?["unlessCommitted"] as? Bool == true && body?.count == 3)
+        throw MCPError.failed("Encrypted save not confirmed")
+    }
+    #expect(lost.saves == committed && lost.cancelling == nil)
+    let refused = CodeSaves(vault: recovery.identity, records: [record], deleted: [replacementSave.id])
+    var cancelledFirst = restarted
+    try cancelledFirst.prepare(replacementSave, replacing: record.id, using: recovery)
+    try cancelledFirst.remove(replacementSave.id)
+    try await cancelledFirst.sync(at: file, using: recovery, initial: host, read: { refused }) { change in
+        #expect(change.unlessCommitted == true && change.remove == replacementSave.id)
+    }
+    #expect(cancelledFirst.saves == refused && cancelledFirst.cancelling == nil)
     let full = try recovery.seal(message, verified: Date())
     var retry = restarted
     try retry.prepare(full, replacing: nil, using: recovery)
@@ -500,6 +537,20 @@ private func vaultJSON(
             await codes.show(source, save: true, acknowledged: true)
             let journal = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: file))
             #expect(try journal.unlock(device, reason: "verify").code == offered)
+            #expect(!journal.canAdopt(sameComputer: true))
+            let winner = VaultRecovery()
+            let first = try #require(page.messages.first)
+            let message = try #require(VaultMessage.read(first, in: page))
+            let record = try winner.seal(message, verified: Date())
+            let host = CodeSaves(vault: winner.identity, records: [record], deleted: [])
+            api.codeRead = { host }
+            await codes.remove(nil)
+            #expect(codes.needsKey && !codes.pending)
+            let cancelled = try JSONDecoder().decode(VaultCopies.self, from: Data(contentsOf: file))
+            #expect(!cancelled.canAdopt(sameComputer: false))
+            #expect(cancelled.saves.deleted.isEmpty && cancelled.cancelling != nil)
+            await codes.unlock(code: winner.code)
+            #expect(codes.items.contains { $0.record == record })
         }
     }
 }
