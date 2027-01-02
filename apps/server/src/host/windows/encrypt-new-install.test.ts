@@ -11,6 +11,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { readJson } from "../../core/files";
 import { WINDOWS } from "../../core/platform";
 import { SECRETS } from "../../core/secret";
 import { powershellCommandOf } from "../../core/windows-powershell";
@@ -21,7 +22,10 @@ import {
   storageEncryptionStatusFileOf,
   windowsEfsOps,
 } from "../platform/storage-encryption-windows";
-import type { WinEfsOps } from "../platform/storage-encryption-windows";
+import type {
+  StoredStorageEncryption,
+  WinEfsOps,
+} from "../platform/storage-encryption-windows";
 import {
   certificateFileOf,
   encryptNewInstall,
@@ -84,10 +88,10 @@ test("encrypt-new-install: the certificate is copied under the recovery key befo
   const { start } = fakeWindows();
   expect(start()).toEqual(["copy true", "folder"]);
   expect(existsSync(KEY_UNSAVED)).toBe(true);
-  const status = JSON.parse(
-    readFileSync(storageEncryptionStatusFileOf(machineDir), "utf8")
-  );
-  expect(status.status).toEqual({ state: "on" });
+  expect(
+    readJson<StoredStorageEncryption>(storageEncryptionStatusFileOf(machineDir))
+      ?.status
+  ).toEqual({ state: "on" });
   // Started again, set up since: nothing left to do.
   expect(start(true)).toEqual([]);
 });

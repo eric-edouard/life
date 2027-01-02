@@ -35,7 +35,7 @@ export const certificateFileOf = (
  * Makes the account's EFS certificate by encrypting an empty file, exports the one Windows uses, and reads the copy back
  * before it takes its name. The key goes in by the environment, never on the command line.
  */
-const EXPORT_CERTIFICATE = `
+const EXPORT_CERTIFICATE = String.raw`
 $ErrorActionPreference = 'Stop'
 $file = $env:LIFE_CERTIFICATE_FILE
 $probe = "$file.probe"
