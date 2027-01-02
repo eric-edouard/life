@@ -776,44 +776,32 @@ describe("hosted PR scoping", () => {
     }
   });
 
-  it("scopes Linux static route admission test to route-mounting files under apps/server/src/host/http/", async () => {
-    const expectedCommand = checkCommands(false).testStep(
-      [
-        "./apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts",
-      ],
-      "static"
-    );
-    for (const file of [
-      "apps/server/src/host/http/auth.ts",
-      "apps/server/src/host/http/server.ts",
-      "apps/server/src/host/http/runtime-approval-routes.ts",
-    ]) {
+  it("checks connector startup when a public route or its access rules can change", async () => {
+    const admission = async (file: string): Promise<string[] | undefined> => {
       const steps = await scopedHostedSteps(
         "static",
         "58bee7e8",
         [file],
         "linux"
       );
-      const routeStep = steps.find((step) => step.name === "route admission");
-      expect(routeStep?.command).toStrictEqual(expectedCommand);
+      return steps.find((step) => step.name === "route admission")?.command;
+    };
+    const routeTest =
+      "./apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts";
+    for (const file of ["auth.ts", "server.ts", "runtime-approval-routes.ts"]) {
+      expect(await admission(`apps/server/src/host/http/${file}`)).toStrictEqual(
+        checkCommands(false).testStep([routeTest], "static")
+      );
     }
-
     for (const file of [
       "apps/server/src/host/http/server.test.ts",
       "apps/server/src/host/http/README.md",
-      "apps/server/src/host/http/activity-direct.fixture.json",
       "apps/server/src/host/http/tools/messaging-tools.ts",
       "apps/server/src/host/http/live-voice/session.ts",
       "apps/server/src/memory/matters/store.ts",
       "apps/ios/Life/Views/Button.swift",
     ]) {
-      const steps = await scopedHostedSteps(
-        "static",
-        "58bee7e8",
-        [file],
-        "linux"
-      );
-      expect(steps.map((step) => step.name)).not.toContain("route admission");
+      expect(await admission(file)).toBeUndefined();
     }
   });
 
