@@ -46,7 +46,10 @@ Also: the encryption offer waits until the move has the room it needs.
    `StorageConversion.prepare`. Measured only when encryption is possible and was never offered. The measured need is
    remembered in the process, and measured again only once free space covers it. An offer already made stays: a
    withdrawn one would never come back.
-7. No stored data changes. No setting, no new screen.
+7. **"Not now" is a button when there is no Later.** The apps hide a put-off option because Later stands in for it. A card
+   with no return time has no Later, so the computer leaves the put-off role out and the button shows. Found on the old app:
+   without Encrypt the card had nothing to tap.
+8. No stored data changes. No setting, no new screen.
 
 Skipped: reading builds from the voice server's heartbeats, a per-act minimum version, a new card kind for "update".
 

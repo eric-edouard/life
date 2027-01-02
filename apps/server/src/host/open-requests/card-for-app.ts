@@ -1,6 +1,4 @@
 import { LIFE_ASKER } from "../../core/life-names";
-import type { Caller } from "../connector/tool-call";
-import { isOwnersApp } from "../connector/tool-call";
 
 /**
  * What an option has the owner's app carry out itself, where a plain answer is refused (`pickProblemOf`). Each app names
@@ -35,6 +33,12 @@ const PHONE_ONLY: readonly string[] = [
 /** Every shipped app opens this link from a card's words. */
 const UPDATES_LINK = "life://open?screen=settings/computer/updates";
 
+/** The app that reads, as its call says it (`Caller`). */
+interface ReadingApp {
+  carriesOut?: readonly string[];
+  isHisPhone?: boolean;
+  isMacApp?: boolean;
+}
 interface ActOption {
   id: string;
   runsAdmin?: boolean;
@@ -63,12 +67,12 @@ const actsOf = (asker: ShownCard["asker"], o: ActOption): AppAct[] =>
  * `cardVersion` stays the stored card's, so the options left still answer it.
  */
 export const cardForApp =
-  (call: Pick<Caller, "carriesOut" | "isHisPhone" | "isMacApp">) =>
+  (call: ReadingApp) =>
   <C extends ShownCard>(card: C): C => {
-    if (!isOwnersApp(call) || card.options === undefined) {
+    const isMac = call.isMacApp === true;
+    if ((!isMac && call.isHisPhone !== true) || card.options === undefined) {
       return card;
     }
-    const isMac = call.isMacApp === true;
     const can = call.carriesOut ?? BEFORE_THE_LIST;
     const isPhones = (act: AppAct) => isMac && PHONE_ONLY.includes(act);
     const missing = new Set<AppAct>();
@@ -89,7 +93,8 @@ export const cardForApp =
       : `Update Life on this ${isMac ? "Mac" : "phone"} first.\n\n[Update Life](${UPDATES_LINK})`;
     return {
       ...card,
-      context: card.context ? `${first}\n\n${card.context}` : first,
+      context:
+        (card.context ?? "") !== "" ? `${first}\n\n${card.context}` : first,
       options,
       recommended: options.some((o) => o.id === card.recommended)
         ? card.recommended

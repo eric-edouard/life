@@ -261,7 +261,7 @@ const hiddenRequestMessageOf = (
  */
 async function readOwnerRequestFetch(
   id: string,
-  caller: Caller
+  caller: Parameters<typeof cardForApp>[0]
 ): Promise<string | Record<string, unknown> | undefined> {
   const bare = id.startsWith("life:") ? id.slice(5) : id;
   if (!SubmittedRequestId.safeParse(bare).success) {
@@ -367,7 +367,13 @@ const openFetched = async (
   { at, fromTurn, id, limit, until, waitSeconds }: z.infer<typeof FetchArgs>,
   caller: Pick<
     Caller<LifeServer>,
-    "can" | "isHisPhone" | "isMacApp" | "left" | "server" | "wordsBudget"
+    | "can"
+    | "carriesOut"
+    | "isHisPhone"
+    | "isMacApp"
+    | "left"
+    | "server"
+    | "wordsBudget"
   >
 ) => {
   const { server } = caller;

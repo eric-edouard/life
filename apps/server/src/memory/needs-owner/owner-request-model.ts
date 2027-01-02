@@ -516,6 +516,11 @@ export const requestsForOwnerOf = (
               : undefined;
           shownOptions.push({
             ...o,
+            // The apps draw Later in place of a put-off: with no time to come back, its own button stays.
+            ...(o.role === "put-off" &&
+              o.icon !== "later" &&
+              askAgainAt === null &&
+              !check.draft && { role: undefined }),
             ...(closes === undefined ? {} : { closes }),
             ...(optionAskAgainAt === undefined
               ? {}

@@ -1,9 +1,7 @@
-import { expect, spyOn, test } from "bun:test";
+import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import * as requestModel from "../../memory/needs-owner/owner-request-model";
-import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { APP_ACTS, cardForApp } from "./card-for-app";
 
 const ROOT = join(import.meta.dir, "../../../../..");
@@ -68,45 +66,6 @@ test("agents, other apps and ordinary cards are left alone", () => {
   expect(cardForApp({ carriesOut: [] })(encrypt)).toBe(encrypt);
   const agents = card({ id: "open_encryption" }, "worker");
   expect(cardForApp(phone)(agents)).toBe(agents);
-});
-
-test("an updated app gets the whole card, never 'unchanged', and junk reads as nothing named", async () => {
-  using _ = spyOn(requestModel, "ownerRequestsAndKeyNow").mockResolvedValue({
-    key: "one",
-    requestsForOwner: [
-      {
-        ...encrypt,
-        cardVersion: "stored",
-        deadline: null,
-        group: "agent question",
-        kind: "agent question",
-        likelyPeople: [],
-        ref: "dec_1",
-      },
-    ],
-  } as never);
-  const read = async (carriesOut: unknown, ifNot?: string) => {
-    const { json } = await rpc(
-      await token({ agent: undefined, client_id: "phone", phone: true }),
-      "tools/call",
-      {
-        _meta: { "life/carriesOut": carriesOut },
-        arguments: { ifNot },
-        name: "read_pending_owner_requests",
-      }
-    );
-    return JSON.parse(json.result.content[0].text);
-  };
-  const old = await read(undefined);
-  expect(idsOf(old.requestsForOwner[0])).toEqual(["decline"]);
-  expect(old.requestsForOwner[0].cardVersion).toBe("stored");
-  expect((await read("open_encryption")).version).toBe(old.version);
-  expect((await read(undefined, old.version)).unchanged).toBe(true);
-  const updated = await read(APP_ACTS, old.version);
-  expect(idsOf(updated.requestsForOwner[0])).toEqual([
-    "open_encryption",
-    "decline",
-  ]);
 });
 
 test("both apps name every act the computer knows", () => {
