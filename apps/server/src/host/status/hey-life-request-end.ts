@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { clock } from "../../core/clock";
 import { begin, readsOf } from "../../memory/runs/run";
 
 // Where a "Hey Life" request ends and whether it is a genuine request (`read_hey_life_request_end`): the provider he
@@ -133,31 +134,31 @@ async function askRequestEnd(
  * Classifies `lines` (counted from 1) on the instant tier: `"request"` with `last` (1..N), `"cancelled"`,
  * `"no_request"`, or `{ last: null }` (no answer on failure, limit, >3 s, or junk — callers fail open).
  */
-export async function readHeyLifeRequestEnd(
+export function readHeyLifeRequestEnd(
   lines: readonly string[]
 ): Promise<HeyLifeRequestEndResult> {
   const clean = lines.map((l) => l.trim()).filter((l) => l.length > 0);
   if (clean.length === 0) {
-    return EMPTY_RESULT;
+    return Promise.resolve(EMPTY_RESULT);
   }
   const trimmed =
     clean.join("").length > MAX_CHARS
       ? [clean.join(" ").slice(0, MAX_CHARS)]
       : clean.slice(0, MAX_LINES);
-  const now = Date.now();
+  const now = clock().getTime();
   const exactKey = trimmed.map(normalizeLine).join("\n");
   const exactHit = exactCache.get(exactKey);
   if (exactHit !== undefined && now - exactHit.at < CACHE_TTL_MS) {
-    return exactHit.result;
+    return Promise.resolve(exactHit.result);
   }
   const joinedKey = normalizeJoined(trimmed.join(" "));
   if (trimmed.length === 1 && joinedKey !== "") {
     const singleHit = singleLineCache.get(joinedKey);
     if (singleHit !== undefined && now - singleHit.at < CACHE_TTL_MS) {
-      return {
+      return Promise.resolve({
         intent: singleHit.intent,
         last: singleHit.intent === "request" ? 1 : null,
-      };
+      });
     }
   }
   const pendingExact = exactInFlight.get(exactKey);
@@ -172,7 +173,8 @@ export async function readHeyLifeRequestEnd(
   }
   // The call has the same limit and sends nothing after it. A step before it (finding hosts, checking a program) may
   // still be waited on: callers are answered on time.
-  const runPromise = (async (): Promise<HeyLifeRequestEndResult> => {
+  let runPromise: Promise<HeyLifeRequestEndResult> | undefined;
+  runPromise = (async (): Promise<HeyLifeRequestEndResult> => {
     const late = Promise.withResolvers<HeyLifeRequestEndResult>();
     const timer = setTimeout(() => late.resolve(EMPTY_RESULT), LIMIT_MS);
     try {
@@ -181,7 +183,7 @@ export async function readHeyLifeRequestEnd(
         late.promise,
       ]);
       if (result.intent !== undefined) {
-        const storedAt = Date.now();
+        const storedAt = clock().getTime();
         putBounded(exactCache, exactKey, { at: storedAt, result });
         if (
           joinedKey !== "" &&

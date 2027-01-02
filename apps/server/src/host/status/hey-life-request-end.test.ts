@@ -150,9 +150,15 @@ test("caches definite results line-safely, coalesces in-flight calls, and never 
   clearHeyLifeRequestEndCache();
   asked?.mockRestore();
   const multiModel = provider((c) => {
-    const count = (c.input as { lines: unknown[] }).lines.length;
+    const rawLines =
+      typeof c.input === "object" &&
+      c.input !== null &&
+      "lines" in c.input &&
+      Array.isArray(c.input.lines)
+        ? c.input.lines
+        : [];
     return Promise.resolve({
-      text: JSON.stringify({ intent: "request", last: count }),
+      text: JSON.stringify({ intent: "request", last: rawLines.length }),
     });
   });
   expect(

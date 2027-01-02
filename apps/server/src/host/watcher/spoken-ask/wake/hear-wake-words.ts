@@ -88,9 +88,7 @@ export const hear = async (
   };
   if (
     accelerated &&
-    last &&
     last.at >= from &&
-    last.who !== "other" &&
     TRAILING_GREETING.test(last.text) &&
     now < Date.parse(last.end) + MIN
   ) {
