@@ -1404,8 +1404,17 @@ test.skipIf(!browser)(
       await says("Pick my own");
       expect(await page.locator("[data-copy-text]").count()).toBe(0);
       await captureOf(page, "windows-address-expired");
-      status = { ...status, expires: new Date(Date.now() + 86_400_000).toISOString() };
+      // Exercise the button while the address is stopped. Renewing first would
+      // let the background read remove it just as the click is about to land.
+      isReadable = false;
       await page.locator("[data-retry-web]").click();
+      await says("Couldn’t check again");
+      expect(await page.locator("[data-copy-text]").count()).toBe(0);
+      status = {
+        ...status,
+        expires: new Date(Date.now() + 86_400_000).toISOString(),
+      };
+      isReadable = true;
       await says("Current address. Nothing to do.");
       await page.getByText("Pick my own").click();
       await page.keyboard.type("meadow");

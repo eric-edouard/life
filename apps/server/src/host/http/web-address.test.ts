@@ -533,6 +533,9 @@ describe("web-address-signup-and-startup-regressions", () => {
     let timer: ReturnType<typeof startWebAddress> | undefined;
     try {
       writePrivate(statePath, "{ broken json");
+      expect(
+        readReachStep(new Date(), "https://garden.hostedbyme.app").state
+      ).toBe("unknown");
       timer = startWebAddress(() => undefined);
       await Promise.resolve();
       expect(errSpy.mock.calls.length).toBeGreaterThan(0);
@@ -561,7 +564,6 @@ describe("web-address-simultaneous-failure-regressions", () => {
     using logSpy = spyOn(await import("../../core/log"), "log");
     const saved = readWebAddressState();
     try {
-      expect(readReachStep(new Date(), "https://garden.hostedbyme.app").state).toBe("unknown");
       writePrivate(
         statePath,
         JSON.stringify({
