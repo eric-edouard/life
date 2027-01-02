@@ -25,6 +25,7 @@ const server = [
   "memory/matters/convert-daily-todo-limit.ts",
   "memory/matters/convert-instructions-v2.ts",
   "memory/matters/instructions.ts",
+  "memory/owner-requests/convert-retired-plugin-icons.ts",
   "memory/owner-requests/submitted-request-events.ts",
   "memory/units/told-life.ts",
   "memory/identity/read-truth.ts",
