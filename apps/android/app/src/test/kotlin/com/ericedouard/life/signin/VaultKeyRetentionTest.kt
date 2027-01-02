@@ -13,7 +13,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
 
-private class FakeRememberedKey : RememberedVaultKey {
+private class FakeRememberedKey : DeviceAuthAesKey {
     var key: SecretKey? = null
     override fun cipher(iv: ByteArray?): Cipher? = key?.let { k ->
         Cipher.getInstance("AES/GCM/NoPadding").apply {

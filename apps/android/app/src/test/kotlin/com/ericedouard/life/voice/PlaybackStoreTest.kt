@@ -1487,7 +1487,9 @@ class PlaybackStoreTest {
             try {
                 api.put(id, span)
                 fail("expected Failed")
-            } catch (_: LifeError.Failed) {
+            } catch (e: LifeError.Failed) {
+                assertEquals(502, e.status)
+                assertTrue(e.isGateways)
             }
         } finally {
             server.stop(0)

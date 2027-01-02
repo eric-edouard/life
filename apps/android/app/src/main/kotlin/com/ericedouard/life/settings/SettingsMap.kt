@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.PendantPlace
 import com.ericedouard.life.settings.SettingsPath.Ai
 import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
@@ -269,7 +270,7 @@ object SettingsMap {
                 if (kept.isEmpty()) null else Group(group.title, kept)
             }
         } else raw
-        val place = if (hasPendant) com.ericedouard.life.pendant.ReportedPendant.Place.Here else com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val place = if (hasPendant) PendantPlace.Here else PendantPlace.None
         val named = sent(filtered, view, place)
         val shown = named.keys.toSet()
         val hiddenKeys = if (area == SettingsArea.Interruptions && !hasPendant) pendantAlerts.toSet() else emptySet()
@@ -282,13 +283,13 @@ object SettingsMap {
     fun groups(
         page: PrivacyPage,
         view: SettingsView,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+        place: PendantPlace,
     ): List<Group> = sent(privacy[page].orEmpty(), view, place)
 
     private fun sent(
         groups: List<Group>,
         view: SettingsView,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+        place: PendantPlace,
     ): List<Group> {
         val known = view.listed(place).map { it.key }.toSet()
         return groups.mapNotNull { group ->
@@ -307,7 +308,7 @@ object SettingsMap {
     fun changed(
         area: SettingsArea,
         view: SettingsView,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+        place: PendantPlace,
     ): List<Setting> = view.listed(place).filter {
         val home = home(it.key, it.section)
         it.isChanged && !it.isUnavailable && home != Home.Developer && home.inArea == area

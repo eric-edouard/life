@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.PendantPlace
 import java.time.Instant
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
@@ -176,9 +177,9 @@ data class SettingsView(
     val unreadSteps: List<ListedSetupStep>? get() = setupSteps?.filter { it.state == ListedSetupStep.State.Unknown && it.landing != null && it.id !in ListedSetupStep.phones }
 
     /** The settings this phone lists: a pendant's only when held here or elsewhere (or not opted out), and none of `NOT_LISTED`. */
-    fun listed(place: com.ericedouard.life.pendant.ReportedPendant.Place): List<Setting> {
+    fun listed(place: PendantPlace): List<Setting> {
         val hasNoPendant = setting(PhoneSettings.NO_PENDANT)?.value?.isOn == true
-        val hasPendant = !com.ericedouard.life.pendant.ReportedPendant.isEffectiveNoPendant(hasNoPendant, place)
+        val hasPendant = !PendantPlace.isEffectiveNoPendant(hasNoPendant, place)
         return settings.filter { it.key !in NOT_LISTED && (it.needs != "pendant" || hasPendant) }
     }
 

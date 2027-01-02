@@ -1,79 +1,14 @@
 package com.ericedouard.life.signin
 
 import android.content.SharedPreferences
-import android.security.keystore.KeyGenParameterSpec
-import android.security.keystore.KeyPermanentlyInvalidatedException
-import android.security.keystore.KeyProperties
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import java.security.KeyStore
-import java.security.UnrecoverableKeyException
 import java.util.Base64
 import javax.crypto.Cipher
-import javax.crypto.KeyGenerator
-import javax.crypto.SecretKey
-import javax.crypto.spec.GCMParameterSpec
-
-/** Hardware-backed Keystore key sealing the shared Mac password (`MacPassword`, C5 Admin & C3 Unlock). */
-interface MacPasswordKey {
-    fun cipher(iv: ByteArray?): Cipher?
-    fun make()
-    fun delete()
-
-    companion object {
-        const val IV = 12
-        const val ALIAS = "life.mac-password"
-    }
-}
-
-/** One AES-GCM key in `AndroidKeyStore` behind `BIOMETRIC_STRONG`, invalidated when biometrics are re-enrolled. */
-class KeystoreMacPasswordKey : MacPasswordKey {
-    private val store by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
-
-    override fun cipher(iv: ByteArray?): Cipher? {
-        val key = try {
-            store.getKey(MacPasswordKey.ALIAS, null) as SecretKey? ?: return null
-        } catch (e: UnrecoverableKeyException) {
-            if (e.cause == null) return null else throw e
-        }
-        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        return try {
-            if (iv == null) cipher.init(Cipher.ENCRYPT_MODE, key)
-            else cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
-            cipher
-        } catch (_: KeyPermanentlyInvalidatedException) {
-            null
-        }
-    }
-
-    override fun make() {
-        KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").run {
-            init(
-                KeyGenParameterSpec.Builder(
-                    MacPasswordKey.ALIAS,
-                    KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT,
-                )
-                    .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
-                    .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
-                    .setUserAuthenticationRequired(true)
-                    .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-                    .setInvalidatedByBiometricEnrollment(true)
-                    .build(),
-            )
-            generateKey()
-        }
-    }
-
-    override fun delete() {
-        runCatching {
-            if (store.containsAlias(MacPasswordKey.ALIAS)) store.deleteEntry(MacPasswordKey.ALIAS)
-        }
-    }
-}
 
 /**
  * Shared computer password store on this phone (`MacPassword.swift`, `#5311`, `#5407`, `#5413`), used by C5 Admin
@@ -86,7 +21,7 @@ class KeystoreMacPasswordKey : MacPasswordKey {
  */
 class MacPassword(
     private val prefs: SharedPreferences,
-    private val key: MacPasswordKey,
+    private val key: DeviceAuthAesKey,
     private val hasBiometry: () -> Boolean,
     /** Passcode or biometric owner check (`DEVICE_CREDENTIAL`) used when strong biometrics are unavailable. */
     private val authenticate: suspend (reason: String) -> Outcome,
@@ -206,11 +141,11 @@ class MacPassword(
             forget(link)
             return Kept.Gone
         }
-        if (bytes.size <= MacPasswordKey.IV) {
+        if (bytes.size <= DeviceAuthAesKey.IV) {
             forget(link)
             return Kept.Gone
         }
-        val iv = bytes.copyOf(MacPasswordKey.IV)
+        val iv = bytes.copyOf(DeviceAuthAesKey.IV)
         val cipher = try {
             withContext(Dispatchers.IO) { key.cipher(iv) }
         } catch (e: CancellationException) {
@@ -228,7 +163,7 @@ class MacPassword(
             is Outcome.Passed -> try {
                 withContext(Dispatchers.IO) {
                     cipher.updateAAD(boundTo(link))
-                    val plain = cipher.doFinal(bytes, MacPasswordKey.IV, bytes.size - MacPasswordKey.IV)
+                    val plain = cipher.doFinal(bytes, DeviceAuthAesKey.IV, bytes.size - DeviceAuthAesKey.IV)
                     Kept.Read(plain.decodeToString())
                 }
             } catch (e: CancellationException) {

@@ -86,42 +86,33 @@ class SettingsModel(
     private val carriedOut = mutableMapOf<String, (JsonElement) -> Unit>()
     private var saves = SettingSaves()
 
-    /** The pairing what is held belongs to. */
-    private var pairingId: String? = null
-    private var asked = 0
     private var integrationsAsked = 0
     private var integrationsLanded = 0
     /** The read `view` came from: another number, and Life has answered since. */
     var landed by mutableIntStateOf(0)
         private set
-    /** The changes Life has answered, and how many of them `view` was read after. */
-    private var answered = 0
-    private var shownAfter = 0
 
-    private fun current(): LifeAPI? {
-        val api = api()
-        if (api?.pairingId != pairingId) {
-            pairingId = api?.pairingId
-            view = null
-            failure = null
-            integrations = null
-            integrationsFailure = null
-            question = null
-            picked.clear()
-            standing.clear()
-            unknowns.clear()
-            refusals.clear()
-            keptRefusals.clear()
-            newest.clear()
-            saves = SettingSaves()
-        }
-        return api
+    private val fence = PairingReadFence(api) {
+        view = null
+        failure = null
+        integrations = null
+        integrationsFailure = null
+        question = null
+        picked.clear()
+        standing.clear()
+        unknowns.clear()
+        refusals.clear()
+        keptRefusals.clear()
+        newest.clear()
+        saves = SettingSaves()
     }
+
+    private fun current(): LifeAPI? = fence.current()
 
     /** Life, for a change about what `asked` shows; null once that pairing ended. */
     internal fun apiOf(asked: SettingsView): LifeAPI? = current()?.takeIf { it.pairingId == asked.readFrom }
 
-    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
+    private fun holds(api: LifeAPI) = fence.holds(api)
 
     /** What `setting`'s row shows: his pick while it is on its way, else Life's value. Null: not known, a change's answer
      * was lost and Life can't be asked. It is said as such, never as the old value. */
@@ -150,7 +141,7 @@ class SettingsModel(
             Result.failure(e)
         }
         if (!holds(api)) return null
-        answered++
+        fence.markAnswered()
         return sent to read(api)
     }
 
@@ -160,7 +151,7 @@ class SettingsModel(
         val api = current() ?: return null
         refusals.keys.removeAll { !saves.isBusy(it) && it !in unknowns }
         read(api) ?: return null
-        return view.takeIf { shownAfter == answered }
+        return view.takeIf { fence.isUpToDate }
     }
 
     /** What he connected, for what needs him on Settings' home. */
@@ -181,42 +172,36 @@ class SettingsModel(
     }
 
     private suspend fun read(api: LifeAPI): SettingsView? {
-        val mine = ++asked
-        val after = answered
         val held = view
         val token = beforeRead()
-        val read = try {
-            api.readSettings(held).copy(readAt = Instant.now())
-        } catch (e: LifeError) {
-            if (holds(api) && mine > landed) failure = e
-            return null
-        }
-        if (!holds(api)) return null
-        // A read asked before a newer one landed, or before Life answered a change, may be older than what is shown.
-        if (mine > landed && after == answered) {
-            landed = mine
-            shownAfter = after
-            view = read
-            failure = null
-            picked.keys.removeAll { !saves.isBusy(it) }
-            // Life has it, however that was learned: from here on Life's own value shows.
-            standing.keys.removeAll { read.setting(it)?.value == standing[it] }
-            for ((key, sent) in unknowns) {
-                val row = read.setting(key)
-                if (saves.isBusy(key) || row == null) continue
-                if (row.hasKept(sent)) {
-                    refusals.remove(key)
-                    keptRefusals.remove(key)
-                } else {
-                    refusals[key] = NOT_KEPT
-                    keptRefusals[key] = NOT_KEPT
+        return fence.read(
+            api,
+            fetch = { api.readSettings(held).copy(readAt = Instant.now()) },
+            onError = { e, isLatest -> if (isLatest) failure = e },
+            onAccept = { read, landedToken ->
+                landed = landedToken
+                view = read
+                failure = null
+                picked.keys.removeAll { !saves.isBusy(it) }
+                // Life has it, however that was learned: from here on Life's own value shows.
+                standing.keys.removeAll { read.setting(it)?.value == standing[it] }
+                for ((key, sent) in unknowns) {
+                    val row = read.setting(key)
+                    if (saves.isBusy(key) || row == null) continue
+                    if (row.hasKept(sent)) {
+                        refusals.remove(key)
+                        keptRefusals.remove(key)
+                    } else {
+                        refusals[key] = NOT_KEPT
+                        keptRefusals[key] = NOT_KEPT
+                    }
                 }
-            }
-            unknowns.clear()
-            follow(read)
-            afterRead(read, token)
-        }
-        return read
+                unknowns.clear()
+                follow(read)
+                afterRead(read, token)
+            },
+            onStale = { read, _ -> read },
+        )
     }
 
     /** Hands his taps on `key` to the part of the app that carries it out, as pendant sync asks for its permissions first:
@@ -267,7 +252,7 @@ class SettingsModel(
                 e
             }
             if (holds(api)) {
-                answered++
+                fence.markAnswered()
                 read(api)
             }
             when {
@@ -374,7 +359,7 @@ class SettingsModel(
     private fun picks(key: String, shown: JsonElement): Int {
         if (key == "transcription" && !shown.isOn) onTranscriptionOff()
         if (key == "reporting.analytics" || key == "reporting.diagnostics") {
-            answered++
+            fence.markAnswered()
             onReportingPick(key, shown.isOn)
         }
         picked[key] = shown
@@ -394,7 +379,7 @@ class SettingsModel(
             SettingSave.Passed -> {}
         }
         // Kept, but not read back (out of reach since): his pick stays shown until the next read says.
-        val isKnown = save != SettingSave.Saved || shownAfter == answered
+        val isKnown = save != SettingSave.Saved || fence.isUpToDate
         if (newest[key] == mine && isKnown) picked.remove(key)
     }
 
@@ -436,7 +421,7 @@ class SettingsModel(
         }
         val isLost = failure?.isLost == true
         if (!holds(api)) return failure?.let { SettingSave.Refused(it.reason) } ?: SettingSave.Saved
-        answered++
+        fence.markAnswered()
         if (pick == newest[key] && (key == "reporting.analytics" || key == "reporting.diagnostics")) {
             onReportingAnswer(key, failure == null && value.isOn)
         }

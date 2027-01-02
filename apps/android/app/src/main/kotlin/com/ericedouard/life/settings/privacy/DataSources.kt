@@ -180,7 +180,7 @@ internal fun DataSourcesRows(app: App, view: SettingsView) {
         GoogleAccountsRow(app)
         if (others.isNotEmpty()) SettingsRow("Other sources", "${others.size} you can add") { app.pages.open(OtherSourcesPage) }
     }
-    SettingGroups(app, view, SettingsMap.groups(PrivacyPage.Sources, view, com.ericedouard.life.pendant.pendantPlace(app)))
+    SettingGroups(app, view, SettingsMap.groups(PrivacyPage.Sources, view, com.ericedouard.life.pendant.pendantPlace(app).presence))
 }
 
 @Composable

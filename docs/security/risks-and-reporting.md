@@ -149,7 +149,7 @@
   as Life's other state files). And his word of 19 Dec 2026 (Vault 3b): a login he typed on a sign-in card is kept in
   the phone's memory until he taps Save on the toast (or a failure, Start over, 10 minutes, or the toast's 8 s drop it),
   then in his iPhone's Keychain (`SavedLogins`, `kSecAttrAccessibleWhenPasscodeSetThisDeviceOnly` with `.userPresence`), or on Android in Life's own private storage, its password sealed
-  by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreLoginKey`); the site and account name are not;
+  by a Keystore key each use of which asks for his fingerprint, face or screen lock (`KeystoreAesGcmKey.savedLogins()`); the site and account name are not;
   the paired Mac app can keep its own protected login. The plaintext login goes to the host through the owner’s `POST /sign-in` on his tap.
   He can also bring logins from another password app (30 Dec 2026): that app sends them on his tap, through iOS's
   Credential Exchange (`LifeLoginImport` makes iOS list Life and answers no AutoFill request) or Android's Credential
