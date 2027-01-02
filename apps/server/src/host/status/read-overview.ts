@@ -367,11 +367,14 @@ export function createOverview(
       }),
       ...helperNodes,
       phoneNodeOf({
+        ...(Array.isArray(phones) && {
+          heardAt: phones[0]?.observedAt ?? null,
+        }),
         ...(paired && {
           isPaired: paired.hasPhone,
         }),
-        ...(Array.isArray(phones) && {
-          heardAt: phones[0]?.observedAt ?? null,
+        ...(saved.setupSkipped?.includes("reach") === true && {
+          isRemoteSkipped: true,
         }),
         now,
         ...(remote && { remote }),
@@ -457,7 +460,10 @@ export function createOverview(
       ),
       life: life.map((n) => ({
         ...nodeOnThisComputer(n, host.computerWord),
-        controls: drawn(lifeControls[n.id] ?? [], host.computerWord),
+        controls: [
+          ...n.controls,
+          ...drawn(lifeControls[n.id] ?? [], host.computerWord),
+        ],
       })),
       sources: [
         ...sources.map((n) => {
