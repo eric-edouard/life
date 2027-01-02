@@ -52,6 +52,9 @@ type Coded = OwnerInstruction & {
   effect: NonNullable<OwnerInstruction["effect"]>;
 };
 
+// holdsAmong checks membership by identity, so narrow the original line in place.
+const hasEffect = (i: OwnerInstruction): i is Coded => i.effect !== undefined;
+
 /**
  * Whether code-effect line `i` holds among `on` (one subject's lines), as its readers decide: a pair by `effectOf` (a
  * refusal beats a grant), any other by `decidingOf`; an additive one always. Pure.
@@ -165,12 +168,11 @@ function decidingIn(live: readonly OwnerInstruction[]) {
   const holdsOn = (i: Coded, about: string) =>
     holdsAmong(i, instructionsOn(live, subjectOf(about)));
   return (
-    i: OwnerInstruction
+    coded: OwnerInstruction
   ): { deciding?: boolean; overriddenFor?: string[] } => {
-    if (!i.effect) {
+    if (!hasEffect(coded)) {
       return {};
     }
-    const coded: Coded = { ...i, effect: i.effect };
     const deciding = holdsOn(coded, coded.effect.about);
     // Any narrower subject with a line of its own: `holdsAmong` says whether a rival (a `direct` read as a grant too) wins.
     const overriddenFor = [
@@ -180,7 +182,7 @@ function decidingIn(live: readonly OwnerInstruction[]) {
             (n): n is Coded =>
               deciding &&
               rivalsOf(coded.effect.kind).length > 0 &&
-              n.effect !== undefined &&
+              hasEffect(n) &&
               n.effect.about !== coded.effect.about &&
               instructionsOn([coded], subjectOf(n.effect.about)).length > 0 &&
               !holdsOn(coded, n.effect.about)
