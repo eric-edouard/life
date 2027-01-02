@@ -44,6 +44,7 @@ struct SettingsColumnRowTests {
             (.voiceRecognition, .pendant),
             (.lightGuide, .pendant),
             (.pendantLight, .pendant),
+            (.pendantChange, .pendant),
             (.speechToText, .pendant),
             (.recordingPrivacy, .pendant),
             (.newVoices, .pendant),

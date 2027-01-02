@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings
 
 import com.ericedouard.life.search.GlobalSearch
+import com.ericedouard.life.settings.phone.CHANGE_PENDANT_TITLE
 import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.phone.NewPhoneStage
 import com.ericedouard.life.settings.privacy.listed
@@ -40,6 +41,7 @@ data class SettingsFind(
             page("Recordings on this phone", SettingsArea.Phone, SettingsPath.Phone(PhonePage.PhoneBackup), "Backup", "Phone backup"),
             page("Voice recognition", SettingsArea.Pendant, SettingsPath.VoiceRecognition, "Your voice", "Hey Life"),
             page("Recording privacy", SettingsArea.Pendant, SettingsPath.RecordingPrivacy, "Whose voices are kept", "What is kept", "My conversations", "Words only"),
+            page(CHANGE_PENDANT_TITLE, SettingsArea.Pendant, SettingsPath.PendantChange, "Replace this pendant", "Forget this pendant", "New pendant", "New phone"),
             page("Live voice", SettingsArea.Pendant, SettingsPath.LiveVoice, "ChatGPT", "Gemini", "Talk out loud", "Conversation"),
             page("Practice “Hey Life”", SettingsArea.Pendant, SettingsPath.OwnerVoice, "Instant feedback", "Voice setup"),
             page("Pair with your computer", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Pair), "Pairing code"),

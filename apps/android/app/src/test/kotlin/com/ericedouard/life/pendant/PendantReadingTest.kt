@@ -197,7 +197,7 @@ class PendantReadingTest {
         val more = CatchUp.of(1_000, 0).after(1_200, 1_000)
         assertEquals("more recorded meanwhile never empties it", 0f, more.done)
         assertEquals("Almost caught up.", catchUpWords(CatchUp.of(500, 0), 0))
-        assertEquals("1 hr 5 min of audio left on your pendant.", catchUpWords(CatchUp.of(39_000, 0), 0))
+        assertEquals("1 hr 5 min of audio left.", catchUpWords(CatchUp.of(39_000, 0), 0))
     }
 
     private fun drain(from: Int, points: Int, everyMinutes: Int, endingAgo: Long = 0): List<BatteryStep> {

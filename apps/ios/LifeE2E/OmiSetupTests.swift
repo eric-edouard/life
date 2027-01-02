@@ -42,7 +42,8 @@ import XCTest
     func testBluetoothOffVsDeniedGuidance() {
         launch("H1", open: "life://open?screen=pendant", extraArguments: ["-fakePendant", "bluetoothOff"])
         appears(element("pendant.sheet"), "the Pendant sheet")
-        tapPendantRow("pendant.replace")
+        tapPendantRow("pendant.change")
+        tap("pendant.replace")
         let replaceNow = app.buttons["Replace now"]
         appears(replaceNow, "Replace now confirmation button")
         replaceNow.tap()

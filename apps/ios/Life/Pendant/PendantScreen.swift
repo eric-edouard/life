@@ -11,7 +11,7 @@ import SwiftUI
 import Upload
 
 /// Both devices draw the same page. Only the device holding the pendant supplies controls.
-struct PendantScreen<Controls: View, Details: View, Rows: View>: View {
+struct PendantScreen<Facts: View, Action: View, Details: View, Rows: View>: View {
     /// Its light as it shines now: lit only while it is known to record.
     let isOn: Bool
     /// The light's own colour when it says something else than recording.
@@ -23,9 +23,14 @@ struct PendantScreen<Controls: View, Details: View, Rows: View>: View {
     let latest: LatestTurns?
     var isVoiceServerReachable = true
     var allowsVoiceConfirmation = true
+    /// False where there never is an action: on the Mac, and with no pendant.
+    var hasAction = true
     var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
-    @ViewBuilder let controls: Controls
+    /// What is known of it, under its line: three lines keep their room, so what they say moves nothing below.
+    @ViewBuilder let facts: Facts
+    /// The one thing to do. Its room stays, whether there is something to do or not.
+    @ViewBuilder let action: Action
     @ViewBuilder let details: Details
     @ViewBuilder let rows: Rows
     @Environment(Toasts.self) private var toasts: Toasts?
@@ -42,11 +47,28 @@ struct PendantScreen<Controls: View, Details: View, Rows: View>: View {
                         .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                         .contentTransition(.opacity).motion(Motion.standard, value: headline)
                         .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pendant.status")
-                    if let line {
-                        Text(line).font(.line).foregroundStyle(isFlag ? Palette.flag : Palette.muted)
-                            .multilineTextAlignment(.center)
+                    ZStack(alignment: .top) {
+                        VStack(spacing: Metrics.Spacing.xs) {
+                            ForEach(0..<2, id: \.self) { _ in Text(verbatim: " ").font(.line) }
+                            Text(verbatim: " ").font(.bodyStrong)
+                        }
+                        .hidden()
+                        VStack(spacing: Metrics.Spacing.xs) {
+                            if let line {
+                                Text(line).font(.line).foregroundStyle(isFlag ? Palette.flag : Palette.muted)
+                                    .multilineTextAlignment(.center)
+                            }
+                            facts
+                        }
                     }
-                    controls
+                    if hasAction {
+                        // The clear view keeps the room when there is no action: a frame around nothing is nothing.
+                        ZStack {
+                            Color.clear.frame(height: Metrics.Settings.row)
+                            action
+                        }
+                        .frame(maxWidth: .infinity)
+                    }
                 }
                 .frame(maxWidth: .infinity)
                 details
@@ -112,14 +134,32 @@ struct CapturePendantScreen: View {
                 headline: headline(reading), isFlag: reading.isFlag, line: line(reading),
                 latest: reading.state == .noPendant ? nil : latest,
                 isVoiceServerReachable: isVoiceServerReachable,
+                hasAction: reading.state != .noPendant || !reading.conditions.isEmpty,
                 loadCandidates: loadCandidates, confirmOwnerVoice: confirmOwnerVoice
             ) {
-                status(reading, now: now)
+                facts(reading, now: now)
+            } action: {
+                action(reading)
             } details: {
                 if reading.state != .noPendant {
+                    if !reading.conditions.isEmpty, isCatchingUp(reading) { CatchUpLine(progress: capture.catchUp) }
+                    // The first is the page's own facts and action.
+                    ForEach(reading.conditions.dropFirst().map { (text: means($0), condition: $0) }, id: \.text) {
+                        text, condition in
+                        VStack(spacing: Metrics.Spacing.s) {
+                            Text(text).font(.line).foregroundStyle(Palette.muted)
+                            lightHint(condition)
+                            fix(condition)
+                        }
+                        .multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    }
                     boxes(reading)
                     if let journey { SoundJourneyView(journey: journey, reading: reading) }
-                    if capture.pairedKind == .omi { firmware }
+                    if capture.pairedKind == .omi {
+                        Text("A steady red light is normal between syncs off the charger.")
+                            .font(.line).foregroundStyle(Palette.muted)
+                        firmware
+                    }
                     OmiUpdateSection(startsFolded: !isLetGo)
                 } else if let journey, journey.hasPhoneUploadsWaiting {
                     SoundJourneyView(journey: journey, reading: reading)
@@ -167,79 +207,72 @@ struct CapturePendantScreen: View {
 
     // MARK: Status
 
-    /// The pendant's page, like a profile (the lab's D): its light as a round face, its name, one line; pause at the
-    /// end while it is fine; when it needs him, only the fix: why, and the answer that does it.
-    private func status(_ reading: PendantReading, now: Date) -> some View {
+    private func means(_ condition: CaptureCondition) -> String {
+        condition.means(for: capture.pairedKind ?? CaptureStore.pairedKind)
+    }
+
+    /// Its first problem, else how a long sync goes, what came of his tap, and always its battery.
+    @ViewBuilder private func facts(_ reading: PendantReading, now: Date) -> some View {
+        let condition = reading.conditions.first
+        let hasTapped = recovering != nil && recovered != .known && recovered != .saving
         Group {
-            if reading.isSavingBacklog,
-                case .catchingUp = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp)
-            {
+            if let condition {
+                Text(means(condition)).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
+                if !hasTapped { lightHint(condition) }
+            } else if isCatchingUp(reading) {
                 CatchUpLine(progress: capture.catchUp)
             }
+            if hasTapped { TapLine(state: recovered) }
             if reading.state != .noPendant, let battery = capture.battery(now: now) {
-                BatteryLine(battery: battery)
+                BatteryLine(battery: battery, needsCharge: reading.lowBattery != nil)
             }
-            if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
-                Text("A steady red light is normal between syncs off the charger.")
-                    .font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                QuietChip(title: "Sync now") { Task { await actions.refresh() } }
-            }
-            if reading.lowBattery != nil { Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag) }
-            let showsRecordSwitch =
-                reading.conditions.isEmpty && (reading.state == .recording || reading.pausedAt != nil)
-            if showsRecordSwitch {
-                SettingsBlock {
-                    SettingSwitchRow(title: "Recording", isOn: reading.pausedAt == nil) { records in
-                        Task { await actions.setPaused(!records) }
-                    }
-                }
-                .padding(.top, Metrics.Spacing.s)
-            }
-            ForEach(
-                reading.conditions.map {
-                    (text: $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind), condition: $0)
-                }, id: \.text
-            ) { text, condition in
-                VStack(spacing: Metrics.Spacing.s) {
-                    Text(text).font(.line).foregroundStyle(Palette.muted).multilineTextAlignment(.center)
-                    if let moment = PendantLight.Moment(condition) {
-                        LightHint(moment: moment, kind: capture.pairedKind, alignment: .center)
-                    }
-                    if let recovery = condition.recovery {
-                        Button(recovery.title) {
-                            guard recovered != .saving else { return }
-                            recovering = recovery
-                            Task { await RowState.tap($recovered) { await actions.recover(recovery) } }
-                        }
-                        .buttonStyle(
-                            .pill(.filled, size: .row, isBusy: recovering == recovery && recovered == .saving)
-                        )
-                        .accessibilityIdentifier("pendant.recover.\(recovery)")
-                    } else {
-                        Text(condition.todo).font(.bodyStrong).multilineTextAlignment(.center)
-                    }
-                }
-                .padding(.top, Metrics.Spacing.s)
-            }
-            // Only where the light explains a problem, never on a healthy pendant.
-            if reading.conditions.contains(where: { condition in
-                PendantLight.Moment(condition).flatMap { PendantLight.hint($0, kind: capture.pairedKind) } != nil
-            }) {
-                let guideSource = zoomID(zoomScope, "lightGuide")
-                QuietChip(title: "What its light means") { door?.open(.pendantLightGuide, zoom: .from(guideSource)) }
-                    .pageZoomSource(guideSource)
-                    .accessibilityIdentifier("pendant.lightGuide.open")
-            }
-            // Below the conditions, so "Reconnected" stays while its condition goes.
-            if recovering != nil { TapLine(state: recovered == .saving ? .known : recovered) }
         }
-        .motion(
-            Motion.standard,
-            value: reading.conditions.map { $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind) }
-        )
+        .motion(Motion.standard, value: reading.conditions.map(means))
         // "Still not fixed" holds only while the conditions it was about do.
-        .onChange(of: reading.conditions.map { $0.means(for: capture.pairedKind ?? CaptureStore.pairedKind) }) {
+        .onChange(of: reading.conditions.map(means)) {
             if case .refused = recovered { recovered = .known }
+        }
+    }
+
+    @ViewBuilder private func lightHint(_ condition: CaptureCondition) -> some View {
+        if let moment = PendantLight.Moment(condition) {
+            LightHint(moment: moment, kind: capture.pairedKind, alignment: .center)
+        }
+    }
+
+    private func isCatchingUp(_ reading: PendantReading) -> Bool {
+        guard reading.isSavingBacklog,
+            case .catchingUp = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp)
+        else { return false }
+        return true
+    }
+
+    /// The fix while something is wrong, else Sync now for an Omi between syncs, else the Recording switch.
+    @ViewBuilder private func action(_ reading: PendantReading) -> some View {
+        if let condition = reading.conditions.first {
+            fix(condition)
+        } else if capture.pairedKind == .omi, capture.status.completedBatchAt != nil, !reading.isFlag, !firmwareBusy {
+            Button("Sync now") { Task { await actions.refresh() } }.buttonStyle(.pill(.quiet, size: .row))
+        } else if reading.state == .recording || reading.pausedAt != nil {
+            SettingsBlock {
+                SettingSwitchRow(title: "Recording", isOn: reading.pausedAt == nil) { records in
+                    Task { await actions.setPaused(!records) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func fix(_ condition: CaptureCondition) -> some View {
+        if let recovery = condition.recovery {
+            Button(recovery.title) {
+                guard recovered != .saving else { return }
+                recovering = recovery
+                Task { await RowState.tap($recovered) { await actions.recover(recovery) } }
+            }
+            .buttonStyle(.pill(.filled, size: .row, isBusy: recovering == recovery && recovered == .saving))
+            .accessibilityIdentifier("pendant.recover.\(recovery)")
+        } else {
+            Text(condition.todo).font(.bodyStrong).multilineTextAlignment(.center)
         }
     }
 
@@ -273,6 +306,8 @@ struct CapturePendantScreen: View {
 
     /// The fact under it: since when, or how far.
     private func line(_ reading: PendantReading) -> String? {
+        // A problem, or a sync's bar, says it instead.
+        if reading.state != .noPendant, !reading.conditions.isEmpty || isCatchingUp(reading) { return nil }
         func clock(_ date: Date) -> String { date.formatted(date: .omitted, time: .shortened) }
         if capture.pairedKind == .omi, reading.isSavingBacklog, !reading.isFlag {
             guard case .catchingUp(let progress) = SyncSummary(capture.status.sync, lastCaughtUp: capture.lastCaughtUp),

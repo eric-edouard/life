@@ -234,7 +234,7 @@ internal fun NewPhoneLook(stage: NewPhoneStage, link: String?, left: Float, isAs
 
 /** This phone and the new one, and whether they are joined yet. */
 @Composable
-private fun TwoPhones(isJoined: Boolean) {
+internal fun TwoPhones(isJoined: Boolean) {
     val brand = Brand.current
     Canvas(Modifier.size(width = 264.dp, height = 150.dp)) {
         val scale = size.height / 150f

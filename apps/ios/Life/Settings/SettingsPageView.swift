@@ -82,6 +82,7 @@ struct SettingsPageView: View {
         case .voiceRecognition: VoiceRecognitionPage()
         case .lightGuide: LightGuidePage()
         case .pendantLight: PendantLightPage()
+        case .pendantChange: PendantChangePage()
         case .speechToText: SpeechToTextPage()
         case .recordingPrivacy: RecordingPrivacyPage().task { await life.refreshSettings() }
         case .newVoices: NewVoicesPage()
@@ -129,7 +130,7 @@ extension SettingsPath {
             .notificationSounds, .notificationSound:
             .interruptions
         case .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .voiceRecognition, .lightGuide, .pendantLight,
-            .speechToText, .recordingPrivacy, .newVoices, .liveVoice, .liveVoiceVoices:
+            .pendantChange, .speechToText, .recordingPrivacy, .newVoices, .liveVoice, .liveVoiceVoices:
             .pendant
         case .phone, .textAndSpacing: .phone
         case .privacy(.connectedApps), .vault, .codes: .security

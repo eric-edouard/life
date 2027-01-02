@@ -4,9 +4,11 @@ import android.content.Context
 import android.text.format.DateFormat
 import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.material3.LinearProgressIndicator
@@ -17,8 +19,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -54,6 +58,30 @@ private fun PendantHead(words: String, isOn: Boolean, isSquare: Boolean) =
         )
     }
 
+/** What is known of it, in the room of three lines, then the one thing to do in a room of its own: neither moves what is below as it changes. */
+@Composable
+private fun FactsAndAction(facts: @Composable () -> Unit, action: (@Composable () -> Unit)?) {
+    Box(Modifier.fillMaxWidth(), Alignment.TopCenter) {
+        Column(Modifier.clearAndSetSemantics {}, Arrangement.spacedBy(4.dp)) { repeat(3) { Fact("") } }
+        Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(4.dp), Alignment.CenterHorizontally) { facts() }
+    }
+    action?.let { Box(Modifier.fillMaxWidth().heightIn(min = ACTION_ROOM), Alignment.Center) { it() } }
+}
+
+private val ACTION_ROOM = 56.dp
+
+@Composable
+private fun Fact(words: String, color: Color = Brand.current.muted) =
+    BasicText(words, style = body(color).copy(textAlign = TextAlign.Center))
+
+@Composable
+private fun ProblemPanel(problem: PendantProblem, kind: PendantKind, fix: (PendantFix) -> Unit) = Panel {
+    BasicText(problem.means, style = body(Brand.current.muted))
+    BasicText(problem.todo, style = heading(Brand.current.ink))
+    PendantLight.hint(problem, kind)?.let { BasicText(it, style = small(Brand.current.muted)) }
+    problem.fix?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { fix(it) } }
+}
+
 /** The pendant this phone holds: its state, each problem with what to do, what waits, its settings, then what was just heard. */
 @Composable
 fun PendantSheet(
@@ -72,26 +100,17 @@ fun PendantSheet(
     // Until it ends, nothing else about the pendant is his to do, and what is known of it is from before.
     if (update.isRunning) return updateCard()
     PendantHead(
-        reading.line.words { moment(context, it) },
+        // One line: when it synced is said under it.
+        if (reading.line is PendantReading.Line.SyncedAt) "Synced" else reading.line.words { moment(context, it) },
         // Lit only while it is known to record.
         isOn = status.link.isUp && status.recording == RecordingState.Recording,
         isSquare = store.kind == PendantKind.Limitless,
     )
-    if (store.kind == PendantKind.Limitless && status.link.isUp && reading.line != PendantReading.Line.NoPendant) {
-        RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
-    }
-    status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
     // An Omi too old to sync: the update's card says it, with what to do.
     val isTooOld = offer != null && status.failure is CopyFailure.TooOld
-    for (problem in reading.problems.filterNot { isTooOld && it == PendantProblem.Copy(status.failure!!) }) {
-        Panel {
-            BasicText(problem.means, style = body(brand.muted))
-            BasicText(problem.todo, style = heading(brand.ink))
-            PendantLight.hint(problem, store.kind)?.let { BasicText(it, style = small(brand.muted)) }
-            problem.fix?.let { Pill(it.label, primary = true, Modifier.fillMaxWidth()) { fix(it) } }
-        }
-    }
+    val problems = reading.problems.filterNot { isTooOld && it == PendantProblem.Copy(status.failure!!) }
     if (reading.line == PendantReading.Line.NoPendant) {
+        for (problem in problems) ProblemPanel(problem, store.kind, fix)
         BasicText(
             "Life copies what your pendant recorded to this phone, then to your computer.",
             Modifier.fillMaxWidth(), style = body(brand.muted).copy(textAlign = TextAlign.Center),
@@ -115,23 +134,50 @@ fun PendantSheet(
         settings()
         return
     }
+    val problem = problems.firstOrNull()
+    val hasSwitch = store.kind == PendantKind.Limitless && status.link.isUp
+    val asksForSwitch = hasSwitch && problem is PendantProblem.RecordingUnconfirmed
+    val batterySteps = remember(status.omi.batteryAt) { store.batterySteps }
+    FactsAndAction(
+        facts = {
+            val catchUp = status.catchUp
+            if (problem != null) {
+                Fact(problem.means)
+                // Without a button, what to do stands in the button's place.
+                if (problem.fix != null || asksForSwitch) Fact(problem.todo, brand.ink)
+                PendantLight.hint(problem, store.kind)?.let { Fact(it) }
+            } else if (catchUp != null) {
+                CatchUpLine(catchUp, now, status.recordMillis)
+            }
+            if (reading.line is PendantReading.Line.SyncedAt) Fact("To this phone at ${moment(context, reading.line.at).keptTogether()}")
+            status.omi.battery?.let {
+                val words = batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) }
+                Fact("Battery $words", if (batteryTone(status.omi, brand) == brand.flag) brand.flag else brand.muted)
+            }
+        },
+        // With nothing else wrong, the update right below is the one thing to do.
+        action = if (isTooOld && isSyncOn && problem == null) null else ({
+            val fixNow = problem?.fix
+            when {
+                fixNow != null -> Pill(fixNow.label, primary = true, Modifier.fillMaxWidth()) { fix(fixNow) }
+                problem != null && !asksForSwitch -> BasicText(problem.todo, style = heading(brand.ink).copy(textAlign = TextAlign.Center))
+                hasSwitch -> RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
+                isSyncOn && status.catchUp == null -> Pill("Sync now", primary = false, Modifier.fillMaxWidth(), onClick = syncNow)
+            }
+        }),
+    )
+    if (problem != null) status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
+    for (more in problems.drop(1)) ProblemPanel(more, store.kind, fix)
     if (isSyncOn) updateCard()
-    if (status.catchUp != null && store.kind == PendantKind.Omi && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
+    if (store.kind == PendantKind.Omi && OmiFirmware.freesOnDelivery(status.omi.firmware)) {
         BasicText(
-            "This Omi erases audio as it sends it. Keep it near your phone, with the phone on, until this ends.", style = small(brand.muted),
+            "This Omi erases audio as it sends it. Keep it near your phone, with the phone on, while it syncs.", style = small(brand.muted),
         )
     }
-    if (status.link == PendantLink.Resting && reading.problems.isEmpty()) {
+    if (store.kind == PendantKind.Omi) {
         BasicText("A steady red light is normal between syncs off the charger.", style = small(brand.muted))
     }
-    if (isSyncOn && status.catchUp == null && reading.problems.none { it.fix != null }) {
-        Pill("Sync now", primary = false, Modifier.fillMaxWidth(), onClick = syncNow)
-    }
-    val batterySteps = remember(status.omi.batteryAt) { store.batterySteps }
     Panel {
-        status.omi.battery?.let {
-            Line("Battery", batteryTone(status.omi, brand), batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) })
-        }
         val lastRecordAt = store.lastRecordAt
         // A first copy that stopped halfway brought some all the same: what waits says it.
         if (lastRecordAt > 0 || status.queued == 0L) Line("Last recording", brand.muted, if (lastRecordAt > 0) moment(context, lastRecordAt) else "None yet")
@@ -178,13 +224,15 @@ fun ReportedPendantSheet(
     val facts = reported.facts(now, isHostAway = outOfReachReason != null)
     val stateText = ReportedPendant.stateLine(facts, now, is24Hour = is24Hour)
     PendantHead(stateText, isOn = facts.isRecording == true, isSquare = false)
-    if (outOfReachReason != null) {
-        BasicText(outOfReachReason.shortLine, style = small(brand.muted))
-    }
-    BasicText(
-        if (hasNoPendant) reported.stillLinkedLine(ReportedPendant.Viewer.Android)
-        else reported.linkedLine(ReportedPendant.Viewer.Android),
-        style = body(brand.muted),
+    FactsAndAction(
+        facts = {
+            Fact(
+                if (hasNoPendant) reported.stillLinkedLine(ReportedPendant.Viewer.Android)
+                else reported.linkedLine(ReportedPendant.Viewer.Android),
+            )
+            outOfReachReason?.let { Fact(it.shortLine) }
+        },
+        action = ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title -> { Wide(title, primary = false, pairHere) } },
     )
     Panel {
         val batteryText = facts.battery?.let { pct ->
@@ -201,9 +249,6 @@ fun ReportedPendantSheet(
         }
         Line("Battery", batteryColor, batteryText)
         if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
-    }
-    ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
-        Wide(title, primary = false, pairHere)
     }
     settings()
     noPendant?.let { Wide("I don’t use one", primary = false, it) }
@@ -277,8 +322,8 @@ private fun String.keptTogether() = if (' ' in this) substringBeforeLast(' ') + 
 
 internal fun catchUpWords(catchUp: CatchUp, now: Long, recordMillis: Long = OmiRecord.MILLIS): String {
     if (catchUp.left * recordMillis < 60_000) return "Almost caught up."
-    val left = "${audioWords(catchUp.left, recordMillis)} of audio left on your pendant"
-    return catchUp.millisLeft(now)?.let { "$left, about ${roughWords(it)} to catch up." } ?: "$left."
+    val left = "${audioWords(catchUp.left, recordMillis)} of audio left."
+    return catchUp.millisLeft(now)?.let { "$left Done in about ${roughWords(it)}." } ?: left
 }
 
 /** A reading a few copies old is no longer said as now, and tells no time left. */

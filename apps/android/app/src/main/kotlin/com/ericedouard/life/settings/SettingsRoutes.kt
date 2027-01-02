@@ -80,6 +80,8 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     @Serializable data object RecordingPrivacy : SettingsPath
     /** How bright the pendant's light is. */
     @Serializable data object PendantLight : SettingsPath
+    /** A new phone, or another pendant. */
+    @Serializable data object PendantChange : SettingsPath
     @Serializable data object NewVoices : SettingsPath
     /** Remember the screen: today as marks, a time to forget, the apps he excludes. */
     @Serializable data object RememberedScreen : SettingsPath

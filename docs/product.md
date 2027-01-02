@@ -65,8 +65,8 @@ that safe.
    person, the pendant (its dot opens its page, with Pause as a switch that acts at once; his ruling of 27 Nov 2026) and
    what is broken. While it catches up on a long backlog (a first sync of a used pendant can take hours), its page
    shows what is left, a bar and a rough time to go. Where the pendant's light decides his next step (pairing, and a
-   problem like not connected or busy elsewhere) one line says what it shows, per model, with "What its light means"
-   opening the light guide (always a row on the Pendant page); never on a healthy pendant. An Omi on old firmware is updated
+   problem like not connected or busy elsewhere) one line says what it shows, per model; never on a healthy
+   pendant. "What its light means", always a row on the Pendant page, opens the light guide. An Omi on old firmware is updated
    by the phone itself, never by sending him to Omi's app: at first setup "Update your Omi" comes before any sync
    (saying what an old one's earlier recordings lose), later one quiet row on its page; it needs 30 % battery or the
    charger, shows its progress, counts only once the Omi restarts on the new version, and tries again only on his tap.
@@ -82,6 +82,8 @@ that safe.
    The pendant has one page on iPhone, Mac and Android, whichever door he takes (its button, Settings → Pendant, a link, a
    notification): the pendant drawn with its state as the large words, the one thing to do, its settings, then what was just
    heard (the owner, 1 Jan 2027). On the Mac it holds what the Mac can change and says the rest is on the phone.
+   What is known of it keeps the room of three lines, and the one thing to do a room of its own, so a change of state moves nothing
+   below. One row, Change phone or pendant, leads to a new phone's code, another pendant and, on Android, forgetting this one.
    A pendant another phone holds is moved here by a guide, in the pairing sheet and in setup (`PendantFreeing`, both phones): save its
    recordings on that phone first, or say it is gone; then, for a Limitless, what its reset erases, and only then how to do it.
    Life can’t tell how much is still on it, and says so. An Omi needs no reset.
@@ -503,7 +505,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page
   Remove. The words come from the computer, once for the three apps (`host/setup/google-accounts.ts`): mail and contacts are
   read from every account, the calendar and tasks only from the one each is set on. Its warning names what stops with it.
-- **Move to a new phone** (his yes of 1 Jan 2027) is a row of Settings, Phone, on a phone only: after Face ID the phone shows the code that
+- **Move to a new phone** (his yes of 1 Jan 2027) is a row of Settings, Phone, on a phone only: after Face ID, or the phone's own check, it shows the code that
   pairs the new one, with the time it has left. The code goes as he leaves the app. The page says when it was used, and what stays on
   this phone. Nothing under the code moves as it comes or goes.
 - Once paired, the phone has three tabs, Life, Messaging and Search (no tab bar during onboarding). There is no sidebar. On an iPhone and on the

@@ -27,6 +27,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,11 +50,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.pendant.LIGHT_GUIDE_TITLE
+import com.ericedouard.life.pendant.LocalSyncSwitch
+import com.ericedouard.life.pendant.NotOnComputer
+import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLights
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.pendant.ReportedPendant
+import com.ericedouard.life.pendant.forgetPendant
 import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.pendant.pendantState
 import com.ericedouard.life.shell.Page
@@ -82,6 +87,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
+import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.LiveVoiceRow
 import com.ericedouard.life.settings.MacStep
@@ -119,7 +125,7 @@ internal fun shouldShowPendantLightOff(isDeveloper: Boolean, isOff: Boolean): Bo
 
 /** The Pendant page's settings, the same wherever the pendant is: how it hears him, then the pendant itself. */
 @Composable
-internal fun PendantSettingsRows(app: App, view: SettingsView, forget: () -> Unit) {
+internal fun PendantSettingsRows(app: App, view: SettingsView) {
     val place = pendantPlace(app)
     val openPath: (SettingsPath) -> Unit = { app.openSettings(SettingsOpening(listOf(it))) }
     if (place == ReportedPendant.Place.None) {
@@ -169,9 +175,47 @@ internal fun PendantSettingsRows(app: App, view: SettingsView, forget: () -> Uni
             .filter { it.key !in drawn && !SettingsMap.isLiveVoice(it.key) }
             .forEach { SettingLine(app, view, it) }
         SettingsRow(LIGHT_GUIDE_TITLE) { app.pages.open(LightGuidePage) }
-        if (place == ReportedPendant.Place.Here) {
-            SettingsRow("Replace this pendant") { app.pages.open(ReplacePendantPage) }
-            SettingsRow("Forget this pendant", open = forget)
+        SettingsRow(app, SettingsPath.PendantChange, CHANGE_PENDANT_TITLE)
+    }
+}
+
+internal const val CHANGE_PENDANT_TITLE = "Change phone or pendant"
+
+/** A new phone beside this one, another pendant for it, this pendant from another phone, or none any more. */
+@Composable
+internal fun PendantChange(app: App) = PageFrame(app, CHANGE_PENDANT_TITLE, under = "What is changing?") { padding ->
+    val context = LocalContext.current
+    val status by app.store.pendant.status.collectAsStateWithLifecycle()
+    val sync = LocalSyncSwitch.current
+    val isHere = pendantPlace(app) == ReportedPendant.Place.Here
+    var isConfirmingForget by remember { mutableStateOf(false) }
+    ScrollingColumn(padding) {
+        TwoPhones(isJoined = false)
+        RowsCard {
+            SettingsRow(app, SettingsPath.NewPhone, "My phone", "Pair the new one with Life, then open Pendant there")
+            if (isHere) {
+                SettingsRow("My pendant", "Use another one with this phone") { app.pages.open(ReplacePendantPage) }
+                SettingsRow("Forget this pendant", "This phone stops using it") { isConfirmingForget = true }
+            } else ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title ->
+                SettingsRow(title, "From the phone that holds it") {
+                    sync.askToLook()
+                    app.pages.open(PairPendantPage)
+                }
+            }
+        }
+    }
+    if (isConfirmingForget) {
+        val message = if (NotOnComputer.of(status, System.currentTimeMillis()).isNothing) {
+            "This phone will forget your pendant. Past recordings stay on your computer."
+        } else {
+            "Some recordings may still be on your pendant. They reach your computer only if you pair it again."
+        }
+        AreYouSure("Forget pendant?", message, "Forget", isDestructive = true) { isYes ->
+            isConfirmingForget = false
+            if (!isYes) return@AreYouSure
+            forgetPendant(context, app.store)
+            app.pages.back()
+            app.pages.open(PairPendantPage)
         }
     }
 }

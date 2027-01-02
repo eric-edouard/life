@@ -35,6 +35,8 @@ import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.PendantWidget
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.ReplacePendantPage
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
@@ -82,7 +84,7 @@ class PendantPagePictures : Pictures() {
     }
 
     @Test fun synced() = pendant(
-        "pendant", "The Omi synced two minutes ago and all of it is on the computer.", "Synced to this phone", Light, Dark, LargeText, Wide,
+        "pendant", "The Omi synced two minutes ago and all of it is on the computer.", "To this phone at", Light, Dark, LargeText, Wide,
     ) { fine(it) }
 
     @Test fun catchingUp() = pendant(
@@ -232,6 +234,18 @@ class PendantPagePictures : Pictures() {
         "pendant-update-unreachable", "The Omi has not come back in time: it may still be installing.", "Check again",
         step = OmiUpdateStep.Run(OmiUpdateState.Unreachable),
     ) { fine(it) }
+
+    @Test fun changing() = pendant(
+        "pendant-change", "What is changing: his phone, his pendant, or none any more.", "What is changing?", Light, Dark, LargeText,
+        page = SettingsPathPage(SettingsPath.PendantChange),
+    ) { fine(it) }
+
+    @Test fun limitlessRecording() {
+        store.pendant.kind = PendantKind.Limitless
+        pendant("pendant-limitless-recording", "A Limitless Pendant recording: its switch stands where a problem's button does.", "Battery", Light, Dark, LargeText) {
+            fine(it).copy(recording = RecordingState.Recording, omi = omi(it).copy(firmware = "1.1.5", model = "Limitless Pendant"))
+        }
+    }
 
     @Test fun replacing() = pendant(
         "pendant-replace", "Replacing a pendant with audio not on the computer yet: how much, and to upload it first or not.", "Upload first", Light, Dark, LargeText,

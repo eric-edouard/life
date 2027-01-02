@@ -20,8 +20,31 @@ struct BatteryLine: View {
     }
 
     let battery: Battery
+    /// Says "Charge it soon." beside the level, or under it where that is too wide.
+    var needsCharge = false
 
     var body: some View {
+        if needsCharge {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    level
+                    chargeSoon
+                }
+                VStack(spacing: Metrics.Spacing.xs) {
+                    level
+                    chargeSoon
+                }
+            }
+        } else {
+            level
+        }
+    }
+
+    private var chargeSoon: some View {
+        Text("Charge it soon.").font(.bodyStrong).foregroundStyle(Palette.flag).multilineTextAlignment(.center)
+    }
+
+    private var level: some View {
         HStack(spacing: Metrics.Spacing.s) {
             BatteryGlyph(
                 percent: battery.percent,

@@ -306,7 +306,7 @@ more case of `pageOf` (`App.kt`).
    paired, then the thread; an emulator reaches a Life on the Mac with `adb reverse` and a loopback link.
 3. In setup allow Notifications, then pick Omi, "Pair a pendant", grant Nearby devices and pair yours (or later: Settings, Pendant). Keep the Omi near the phone and away from any other
    phone's Omi app.
-4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced to this phone at" the time, Waiting to upload
+4. Record a minute on the Omi, wait for a copy (up to 5 minutes): the page says "Synced", "To this phone at" the time, Waiting to upload
    goes to Nothing and Last upload shows the time.
 5. On the Mac, `GET /sources/android-omi-<the Omi's address, lower case, no colons>/ingest` shows `highestPage`. Transcripts follow once the server processes page
    sources (`docs/voice/processing.md`).

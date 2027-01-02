@@ -72,6 +72,7 @@ import com.ericedouard.life.settings.networks.NetworkSignInContent
 import com.ericedouard.life.settings.phone.NotificationSoundRows
 import com.ericedouard.life.settings.phone.NotificationSoundsRows
 import com.ericedouard.life.settings.privacy.OtherServicesPage
+import com.ericedouard.life.settings.phone.PendantChange
 import com.ericedouard.life.settings.phone.PendantLightRows
 import com.ericedouard.life.settings.phone.VoicesAndWordsRows
 import com.ericedouard.life.settings.phone.PermissionsContent
@@ -179,6 +180,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.SpeechToText -> SettingsFrame(app, "Speech to text", "Where are recordings transcribed?", SettingsAsk.of(SettingsArea.Pendant)) {
         SpeechToTextRows(app, it)
     }
+    SettingsPath.PendantChange -> PendantChange(app)
     SettingsPath.PendantLight -> SettingsFrame(app, "Light", ask = SettingsAsk.of(SettingsArea.Pendant)) { PendantLightRows(app, it) }
     SettingsPath.RecordingPrivacy -> SettingsFrame(app, "Recording privacy", ask = SettingsAsk.of(SettingsArea.Pendant)) {
         RecordingPrivacyRows(
