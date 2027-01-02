@@ -33,12 +33,8 @@ interface SettingsPathOwner {
     val path: SettingsPath
 }
 
-/** Whether this app draws the page: until it does, no row and no search leads there. */
-val SettingsPath.isBuilt: Boolean
-    get() = when (this) {
-        is SettingsPath.Phone -> page != PhonePage.PhoneBackup
-        else -> true
-    }
+/** Whether this app draws the page: until it does, no row and no search leads there. All are drawn today. */
+val SettingsPath.isBuilt: Boolean get() = true
 
 /** A page Settings pushes. */
 @Serializable sealed interface SettingsPath {

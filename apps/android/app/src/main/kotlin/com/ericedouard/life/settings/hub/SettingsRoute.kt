@@ -276,36 +276,37 @@ data class SettingsPathPage(override val path: SettingsPath) : SettingsPlace, Se
     @Composable override fun Content(app: App) = SettingsPathContent(app, path)
 }
 
+/** The page one path opens. `labelOf` names a setting by its key. */
+internal fun settingsPageOf(path: SettingsPath, labelOf: (String) -> String): Page = when (path) {
+    SettingsPath.Phone(PhonePage.Pair) -> PairPage
+    // Android keeps no recordings to export: what this phone holds of a backup is its key, on Backup.
+    SettingsPath.Phone(PhonePage.PhoneBackup) -> BackupPage
+    // One page, from Settings, a link or its button over the tabs.
+    SettingsPath.Area(SettingsArea.Pendant) -> PendantPage
+    SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
+    SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
+    is SettingsPath.MessagingNetwork -> MessagingNetworkPage(path.source, NetworkName.of(path.source))
+    SettingsPath.OtherSources -> OtherSourcesPage
+    is SettingsPath.Agent -> AgentPage(path.id)
+    is SettingsPath.ChatFilter -> ChatFilterPage(path.id)
+    is SettingsPath.SharedWith -> SharedWithPage(path.id)
+    is SettingsPath.Profile -> ProfilePage(path.part)
+    is SettingsPath.Value ->
+        if (path.key == "backfillFrom") HistoryPage else SettingDetailPage(labelOf(path.key), listOf(path.key))
+    else -> SettingsPathPage(path)
+}
+
 /** What a tap or a link leads to, over the page he is on. */
 internal fun openSettingsHub(app: App, opening: SettingsOpening) {
-    opening.path.forEach {
-        app.pages.open(
-            when (it) {
-                SettingsPath.Phone(PhonePage.Pair) -> PairPage
-                // One page, from Settings, a link or its button over the tabs.
-                SettingsPath.Area(SettingsArea.Pendant) -> PendantPage
-                SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
-                SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
-                is SettingsPath.MessagingNetwork -> MessagingNetworkPage(it.source, NetworkName.of(it.source))
-                SettingsPath.OtherSources -> OtherSourcesPage
-                is SettingsPath.Agent -> AgentPage(it.id)
-                is SettingsPath.ChatFilter -> ChatFilterPage(it.id)
-                is SettingsPath.SharedWith -> SharedWithPage(it.id)
-                is SettingsPath.Profile -> ProfilePage(it.part)
-                is SettingsPath.Value ->
-                    if (it.key == "backfillFrom") HistoryPage
-                    else SettingDetailPage(app.store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))
-                else -> SettingsPathPage(it)
-            },
-        )
-    }
+    val labelOf = { key: String -> app.store.settingsModel.view?.setting(key)?.label.orEmpty() }
+    opening.path.forEach { app.pages.open(settingsPageOf(it, labelOf)) }
     when (val sheet = opening.sheet) {
         is SettingsSheet.Detail -> app.pages.open(SettingDetailPage(sheet.title, sheet.keys))
         is SettingsSheet.Own -> app.pages.open(
             when (sheet.key) {
                 BACKUP -> BackupPage
                 SettingsMap.UNLOCK_FROM_PHONE -> UnlockPage
-                else -> SettingDetailPage(app.store.settingsModel.view?.setting(sheet.key)?.label.orEmpty(), listOf(sheet.key))
+                else -> SettingDetailPage(labelOf(sheet.key), listOf(sheet.key))
             },
         )
         null -> {}

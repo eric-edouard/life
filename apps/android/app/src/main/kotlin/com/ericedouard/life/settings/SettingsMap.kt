@@ -420,6 +420,7 @@ object SettingsMap {
         fun under(area: SettingsArea, name: String, vararg pages: SettingsPath) = put("${area.id}/$name", listOf(Area(area), *pages))
         fun underMore(area: SettingsArea, name: String, vararg pages: SettingsPath) = under(area, name, More(area), *pages)
         PhonePage.entries.forEach { put(it.id, listOf(Phone(it))) }
+        put(PhonePage.PhoneBackup.id, listOf(Area(SettingsArea.Computer), Phone(PhonePage.PhoneBackup)))
         put("all-settings", listOf(SettingsPath.All))
         put("developer", listOf(Developer))
         put("plugins", listOf(SettingsPath.Plugins))

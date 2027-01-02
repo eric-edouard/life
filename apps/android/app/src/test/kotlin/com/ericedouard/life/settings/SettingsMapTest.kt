@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.settings.SettingsFind
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.settings.SettingsMap.Place
 import com.ericedouard.life.settings.SettingsPath.Ai
 import com.ericedouard.life.settings.SettingsPath.Area
@@ -18,7 +19,19 @@ import com.ericedouard.life.settings.SettingsPath.Section
 import com.ericedouard.life.settings.SettingsPath.SpeechToText
 import com.ericedouard.life.settings.SettingsPath.Updates
 import com.ericedouard.life.settings.SettingsPath.Value
+import com.ericedouard.life.settings.agents.AgentPage
+import com.ericedouard.life.settings.hub.PairPage
+import com.ericedouard.life.settings.hub.SettingsPage
+import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.hub.settingsPageOf
+import com.ericedouard.life.settings.networks.ChatFilterPage
+import com.ericedouard.life.settings.networks.MessagingNetworkPage
+import com.ericedouard.life.settings.privacy.BackupPage
+import com.ericedouard.life.settings.privacy.OtherSourcesPage
+import com.ericedouard.life.settings.privacy.ProfilePage
 import com.ericedouard.life.settings.privacy.ProfilePart
+import com.ericedouard.life.settings.privacy.SharedWithPage
+import com.ericedouard.life.shell.TabbedPages
 import java.io.File
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -139,11 +152,45 @@ class SettingsMapTest {
     @Test fun everyPageAnAgentCanLinkToOpensBeforeSettingsLoad() {
         val names: LinkNames = LifeAPI.json.decodeFromString(File("../../server/src/wire/settings/settings-links.json").readText())
         assertEquals(emptyList<String>(), names.pages.filter { SettingsMap.openingOfLink(it, null) == null })
-        val notDrawn = names.pages.filter { name -> SettingsMap.openingOfLink(name, null)?.path?.all { it.isBuilt } == false }
-        assertEquals(listOf("phone-backup"), notDrawn)
+        // `SettingsPathContent` draws the rest: these it doesn't, so each needs its own page.
+        val own = (names.pages + names.listed.map { "$it/line" })
+            .associateWith { link -> settingsPageOf(SettingsMap.openingOfLink(link, null)!!.path.last()) { "" } }
+            .filterValues { it !is SettingsPathPage }
+        val parts = ProfilePart.entries.associate { "privacy/about-you/${it.name.replaceFirstChar(Char::lowercase)}" to ProfilePage(it) }
+        assertEquals(
+            parts + mapOf(
+                "pair" to PairPage, "pendant" to PendantPage, "phone-backup" to BackupPage,
+                "phone/chat-filters/new" to ChatFilterPage(null), "privacy/other-sources" to OtherSourcesPage,
+                "automation/agents/line" to AgentPage("line"), "phone/chat-filters/line" to ChatFilterPage("line"),
+                "phone/messaging-networks/line" to MessagingNetworkPage("line", "LINE"),
+                "privacy/shared-with/line" to SharedWithPage("line"),
+            ),
+            own,
+        )
         assertEquals(emptyList<String>(), names.listed.filter { SettingsMap.openingOfLink("$it/line", null) == null })
         // A page's name never hides a setting.
         assertEquals(emptySet<String>(), names.pages.intersect(rows.map { it.key }.toSet()))
+    }
+
+    /** With no read of the settings, as while his computer is away: the page shows this phone's key, Back leads to Computer. */
+    @Test fun phoneBackupOpensBackupOverComputer() {
+        val pages = TabbedPages(nowMillis = { 0L })
+        pages.replace(SettingsPage)
+        val opening = SettingsMap.openingOfLink("phone-backup", null)!!
+        // No sheet and no step: a link only shows the page.
+        assertNull(opening.sheet)
+        opening.path.forEach { path -> pages.open(settingsPageOf(path) { "" }) }
+        assertEquals(BackupPage, pages.top.page)
+        pages.back()
+        assertEquals(SettingsPathPage(Area(SettingsArea.Computer)), pages.top.page)
+        pages.back()
+        assertEquals(SettingsPage, pages.top.page)
+
+        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        for (words in listOf("backup key", "recovery key", "phone backup")) {
+            val found = SettingsFind.matching(words, null, none).single()
+            assertEquals(words, BackupPage, settingsPageOf(found.openingIn(null)!!.path.single()) { "" })
+        }
     }
 
     @Test fun aSetupLinkOpensItsOwnStep() {
