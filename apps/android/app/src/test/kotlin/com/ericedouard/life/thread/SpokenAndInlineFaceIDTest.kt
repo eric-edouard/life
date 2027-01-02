@@ -8,6 +8,7 @@ import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.OwnerCheck
+import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.answers.OwnerProof
 import com.ericedouard.life.answers.SaysItIsHim
 import com.ericedouard.life.answers.wireJson
@@ -114,6 +115,23 @@ class SpokenAndInlineFaceIDTest {
         assertEquals("dec_2", live.faceID?.ref)
     }
 
+    /** Only what he can do something about is said under "Not confirmed", until the next check. */
+    @Test fun anInlineCheckKeepsWhyOnlyWhenHeCanActOnIt() {
+        val check = InlineFaceID("dec_1", "v1")
+        for ((why, isKept) in listOf(OwnerPrompt.noScreenLock to true, OwnerPrompt.failed(7) to true, OwnerPrompt.failed(10) to false, OwnerPrompt.failed(1) to false)) {
+            assertTrue(check.begin())
+            assertNull(check.refusal)
+            check.refused(why)
+            check.ended(isVerified = false)
+            assertEquals(why.takeIf { isKept }, check.refusal)
+            check.retry()
+        }
+        // Said after its check ended, it is no news of the next.
+        check.refused(OwnerPrompt.noScreenLock)
+        assertTrue(check.begin())
+        assertNull(check.refusal)
+    }
+
     /** A097 — `Answers.confirmInline` sends `ownerVerified: true` strictly on passed check & matching pairing. */
     @OptIn(SaysItIsHim::class)
     @Test fun confirmInlineGuardsCancelFailureAndPairingChange() = runBlocking {
@@ -146,7 +164,9 @@ class SpokenAndInlineFaceIDTest {
                 )
 
                 // Cancelled check sends nothing.
-                assertFalse(answers.confirmInline("dec_f1", "v1"))
+                var heard: OwnerCheck.Outcome.NotPassed? = null
+                assertFalse(answers.confirmInline("dec_f1", "v1") { heard = it })
+                assertEquals(outcome, heard)
                 assertTrue(sent.isEmpty())
 
                 // Pairing changes during prompt: sends nothing.

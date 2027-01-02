@@ -386,8 +386,9 @@ extension LifeStore {
     /// The code that pairs a new phone, once this phone knows it's him. Only its page holds it.
     internal func makeNewPhoneCode() async -> (code: NewPhoneCode?, failure: String?) {
         if let why = whyOutOfReach { return (nil, why) }
-        if let why = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
-            return (nil, why.replacing(" Nothing was sent.", with: ""))
+        if let refusal = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
+            let line = refusal.line(setPasscode: PhoneServices.setPasscode)
+            return (nil, line.replacing(" Nothing was sent.", with: ""))
         }
         do {
             return (try await api.makeNewPhoneCode(), nil)

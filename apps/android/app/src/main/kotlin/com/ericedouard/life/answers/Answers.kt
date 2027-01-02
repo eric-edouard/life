@@ -86,6 +86,14 @@ class Answers(
         runs.forgetAnswer(ref)
     }
 
+    /** Back in the app: what this phone lacked and now has is no longer said. Nothing is sent or asked; his next tap is a new check. */
+    fun protectionAdded(isSet: (PhoneProtection) -> Boolean) {
+        for ((ref, state) in states.value) {
+            val missing = (state as? ActionState.Failed)?.failure?.missing ?: continue
+            if (isSet(missing)) forget(ref)
+        }
+    }
+
     /** Whether an unresolved tap key for `request` under the current pairing had an attempt that may have reached Life. */
     fun isTapMayBeLost(request: AnswerRequest): Boolean = taps.isMayBeLost(request, pairing())
 
@@ -125,7 +133,7 @@ class Answers(
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
                     is HostUnlock.Outcome.Unlocked -> request.copy(ownerVerified = OwnerProof.from(outcome))
                     HostUnlock.Outcome.Cancelled -> null
-                    is HostUnlock.Outcome.Failed -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
+                    is HostUnlock.Outcome.Failed -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT, missing = outcome.missing)) }
                 }
                 card.verifiesOwner(request) -> {
                     val outcome = check.check("Confirm it’s you")
@@ -142,7 +150,10 @@ class Answers(
                         else -> null
                     }
                     if (outcome is OwnerCheck.Outcome.Passed && why == null) request.copy(ownerVerified = OwnerProof.from(outcome))
-                    else null.also { fail(request, ActionFailure(why.orEmpty(), isRetryAllowed = true, kind = CallError.UNSENT)) }
+                    else null.also {
+                        val missing = (outcome as? OwnerCheck.Outcome.NotPassed)?.missing
+                        fail(request, ActionFailure(why.orEmpty(), isRetryAllowed = true, kind = CallError.UNSENT, missing = missing))
+                    }
                 }
                 else -> request
             }
@@ -169,13 +180,17 @@ class Answers(
     /**
      * Confirms an inline biometric check during a live Ask Life answer (`InlineFaceID`, row A097).
      * Never queues or auto-retries; sends `ownerVerified` strictly after `check` passes on the same pairing.
+     * `refused` hears why the check did not pass.
      */
-    suspend fun confirmInline(ref: String, cardVersion: String): Boolean {
+    suspend fun confirmInline(
+        ref: String, cardVersion: String, refused: (OwnerCheck.Outcome.NotPassed) -> Unit = {},
+    ): Boolean {
         follow()
         if (outOfReach.value || !leaving.add(ref)) return false
         val target = pairing()
         return try {
             val outcome = check.check("Confirm it’s you")
+            if (outcome is OwnerCheck.Outcome.NotPassed) refused(outcome)
             if (outcome !is OwnerCheck.Outcome.Passed || pairing() != target || outOfReach.value) return false
             val request = AnswerRequest(
                 ref = ref,

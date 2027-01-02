@@ -13,6 +13,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.cards.SystemOwnerPrompt
+import com.ericedouard.life.cards.isSet
 import com.ericedouard.life.pendant.LocalSyncSwitch
 import com.ericedouard.life.pendant.SyncSwitch
 import com.ericedouard.life.settings.phone.PhoneReport
@@ -117,6 +118,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.dictationHost.dictation.pruneExpiredProblem()
+        app.store.answers.protectionAdded { it.isSet(this) }
         app.store.settlePushToken()
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()

@@ -34,6 +34,8 @@ public struct ActionFailure: Sendable, Equatable {
     public var wrote: Wrote?
     /// A draft's messages that stopped partway (`AnswerResult.stopped`): some went; Try again answers its `remainder`.
     public var stopped: AnswerResult.Stopped?
+    /// This device has no passcode to check him with: over once one is set.
+    public var isPasscodeMissing = false
 
     public struct Wrote: Decodable, Sendable, Equatable {
         public let at: Date?

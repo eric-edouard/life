@@ -50,11 +50,28 @@ class ShellPictures : Pictures() {
         see("Not me")
     }
 
-    @Test fun confirmWithoutALock() = picture("card-confirm-no-lock", "A card", "It's me on a phone with no screen lock: why nothing was sent.", life = ::checking) {
+    @Test fun confirmWithoutALock() = picture("card-confirm-no-lock", "A card", "It's me on a phone with no screen lock: why nothing was sent, and the way to set one.", Light, Dark, LargeText, life = ::checking) {
         tap(CONFIRM)
         tap("It's me")
         see("Set a screen lock")
+        scrollTo("Open security settings")
         check(answers.isEmpty()) { "It sent $answers" }
+    }
+
+    /** Android's settings open on his tap alone. Back with a lock set, the card no longer asks for one, and sends nothing by itself. */
+    @Test fun confirmAfterSettingALock() = picture("card-confirm-lock-set", "A card", "Back from Android's settings with a screen lock set: the card as it was.", life = ::checking) {
+        tap(CONFIRM)
+        tap("It's me")
+        tap("Open security settings")
+        waitFor("Android's settings") { device.currentPackageName == "com.android.settings" }
+        withScreenLock {
+            device.pressBack()
+            waitFor("the card without its line") { has("It's me") && !has("Set a screen lock") && !has("Open security settings") }
+            check(answers.isEmpty()) { "It sent $answers" }
+            tap("It's me")
+            enterPin()
+            waitFor("his answer") { answers.isNotEmpty() }
+        }
     }
 
     /** Android's real prompt: it cannot be pictured, so what the computer got is checked. */

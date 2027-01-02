@@ -3,6 +3,7 @@ package com.ericedouard.life.thread
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
@@ -27,9 +28,11 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.R
+import com.ericedouard.life.cards.SecuritySettingsPill
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -80,22 +83,31 @@ internal fun InlineFaceIDRow(
     }
 
     AnimatedVisibility(visible = !isGone, exit = fadeOut(), modifier = modifier.fillMaxWidth()) {
-        Row(
-            Modifier.fillMaxWidth().semantics { liveRegion = LiveRegionMode.Polite },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+        Column(
+            Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            when (check.phase) {
-                InlineFaceID.Phase.Confirming -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.muted)
-                InlineFaceID.Phase.Verified -> Icon(painterResource(R.drawable.ic_tick), contentDescription = null, Modifier.size(16.dp), tint = brand.ok)
-                InlineFaceID.Phase.NotConfirmed -> Icon(painterResource(R.drawable.ic_lock), contentDescription = null, Modifier.size(16.dp), tint = brand.muted)
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                when (check.phase) {
+                    InlineFaceID.Phase.Confirming -> CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp, color = brand.muted)
+                    InlineFaceID.Phase.Verified -> Icon(painterResource(R.drawable.ic_tick), contentDescription = null, Modifier.size(16.dp), tint = brand.ok)
+                    InlineFaceID.Phase.NotConfirmed -> Icon(painterResource(R.drawable.ic_lock), contentDescription = null, Modifier.size(16.dp), tint = brand.muted)
+                }
+                BasicText(
+                    check.line,
+                    style = body(if (check.phase == InlineFaceID.Phase.Confirming) brand.muted else brand.ink),
+                )
+                if (check.phase == InlineFaceID.Phase.NotConfirmed) {
+                    Pill("Try again", primary = false) { check.retry() }
+                }
             }
-            BasicText(
-                check.line,
-                style = body(if (check.phase == InlineFaceID.Phase.Confirming) brand.muted else brand.ink),
-            )
-            if (check.phase == InlineFaceID.Phase.NotConfirmed) {
-                Pill("Try again", primary = false) { check.retry() }
+            check.refusal?.takeIf { check.phase == InlineFaceID.Phase.NotConfirmed }?.let { refusal ->
+                BasicText(refusal.why, style = small(brand.flag))
+                if (refusal.missing != null) SecuritySettingsPill()
             }
         }
     }

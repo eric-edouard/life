@@ -36,6 +36,8 @@ data class ActionFailure(
     val kind: String = "failed",
     val wrote: AnswerResult.Wrote? = null,
     val stopped: AnswerResult.Stopped? = null,
+    /** What this phone has to be given first: the card offers the way there. */
+    val missing: PhoneProtection? = null,
 ) {
     /** The one rule on whether a screen offers it again. */
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened

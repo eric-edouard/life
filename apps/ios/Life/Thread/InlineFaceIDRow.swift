@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeThreadState
 import LifeUI
 import SwiftUI
@@ -26,23 +27,33 @@ private struct InlineFaceIDCheckRow: View {
 
     var body: some View {
         if let check = live.faceID, check.ref == ref, !isGone {
-            HStack(spacing: Metrics.Spacing.s) {
-                Image(systemName: check.phase == .verified ? "checkmark" : (method ?? .faceID).symbol)
-                    .contentTransition(.symbolEffect(.replace))
-                    .symbolEffect(.pulse, options: .repeating, isActive: check.phase == .confirming && !reduceMotion)
-                    .foregroundStyle(check.phase == .notConfirmed ? Palette.muted : Palette.fg)
-                    .opacity(method == nil ? 0 : 1)
-                    .accessibilityHidden(true)
-                Text(line(check.phase))
-                    .foregroundStyle(check.phase == .confirming ? Palette.muted : Palette.fg)
-                    .contentTransition(.opacity)
-                    .accessibilityIdentifier(AID.faceIDLine)
-                if check.phase == .waiting || check.phase == .notConfirmed {
-                    Button(check.phase == .waiting ? "Confirm" : "Try again") { confirmIfReady() }
-                        .buttonStyle(.glass)
-                        .controlSize(.small)
-                        .accessibilityIdentifier(AID.faceIDTryAgain)
-                        .transition(.opacity.combined(with: .scale(scale: 0.9)))
+            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                HStack(spacing: Metrics.Spacing.s) {
+                    Image(systemName: check.phase == .verified ? "checkmark" : (method ?? .faceID).symbol)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(
+                            .pulse, options: .repeating, isActive: check.phase == .confirming && !reduceMotion
+                        )
+                        .foregroundStyle(check.phase == .notConfirmed ? Palette.muted : Palette.fg)
+                        .opacity(method == nil ? 0 : 1)
+                        .accessibilityHidden(true)
+                    Text(line(check.phase))
+                        .foregroundStyle(check.phase == .confirming ? Palette.muted : Palette.fg)
+                        .contentTransition(.opacity)
+                        .accessibilityIdentifier(AID.faceIDLine)
+                    if check.phase == .waiting || check.phase == .notConfirmed {
+                        Button(check.phase == .waiting ? "Confirm" : "Try again") { confirmIfReady() }
+                            .buttonStyle(.glass)
+                            .controlSize(.small)
+                            .accessibilityIdentifier(AID.faceIDTryAgain)
+                            .transition(.opacity.combined(with: .scale(scale: 0.9)))
+                    }
+                }
+                if check.phase == .notConfirmed, let refusal = check.refusal, refusal.hasRemedy {
+                    Text(refusal.line(setPasscode: PhoneServices.setPasscode))
+                        .foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .transition(Motion.fade)
                 }
             }
             .font(.line)
@@ -73,9 +84,9 @@ private struct InlineFaceIDCheckRow: View {
         guard scenePhase == .active, live.faceID?.ref == ref, live.faceID?.begin() == true, let check = live.faceID
         else { return }
         Task {
-            let isVerified = await life.confirmInline(check)
+            let (isVerified, refusal) = await life.confirmInline(check)
             // A newer check replaced this one meanwhile: its outcome is not this one's.
-            if live.faceID?.ref == check.ref { live.faceID?.ended(isVerified: isVerified) }
+            if live.faceID?.ref == check.ref { live.faceID?.ended(isVerified: isVerified, refusal: refusal) }
         }
     }
 

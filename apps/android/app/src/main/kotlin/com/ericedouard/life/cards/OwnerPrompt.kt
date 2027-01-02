@@ -8,6 +8,7 @@ import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
 import com.ericedouard.life.answers.OwnerCheck
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.PhoneProtection
 import com.ericedouard.life.answers.SaysItIsHim
 import javax.crypto.Cipher
 import kotlinx.coroutines.CompletableDeferred
@@ -63,7 +64,10 @@ class OwnerPrompt : OwnerCheck {
 
     companion object {
         val stopped = Outcome.NotPassed("The check was closed. Nothing was sent from this phone.")
-        val noScreenLock = Outcome.NotPassed("Set a screen lock on this phone to confirm it’s you. Nothing was sent from this phone.")
+        val noScreenLock = Outcome.NotPassed(
+            "Set a screen lock in Android’s security settings, then try again. Nothing was sent from this phone.",
+            missing = PhoneProtection.ScreenLock,
+        )
 
         /** Why the prompt ended without him, by Android's `BiometricPrompt.BIOMETRIC_ERROR_…`. */
         fun failed(code: Int): Outcome.NotPassed = when (code) {

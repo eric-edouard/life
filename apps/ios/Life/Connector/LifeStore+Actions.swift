@@ -1,6 +1,7 @@
 import Foundation
 import LifeActions
 import LifeMessaging
+import LifeNavigation
 import LifeThreadState
 import LifeTransport
 import LifeUI
@@ -156,8 +157,11 @@ extension LifeStore {
                 return false
             }
         } else if let requestForOwner, requestForOwner.verifiesOwner(for: request) {
-            if let why = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
-                await failAnswer(request, ActionFailure(reason: why, retry: .allowed))
+            if let refusal = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) {
+                var failure = ActionFailure(
+                    reason: refusal.line(setPasscode: PhoneServices.setPasscode), retry: .allowed)
+                failure.isPasscodeMissing = refusal == .noPasscode
+                await failAnswer(request, failure)
                 return false
             }
             request.ownerVerified = true
@@ -192,13 +196,25 @@ extension LifeStore {
     }
 
     /// A Face ID check his live Ask Life answer confirms in place (`InlineFaceID`, the `face_id` line): the device-owner
-    /// check on tap, then its confirming option with `ownerVerified`, sent now, never queued. True only once Life took it.
-    func confirmInline(_ check: InlineFaceID) async -> Bool {
-        guard await Self.authenticateDeviceOwner(reason: PhoneServices.ownerReason) else { return false }
+    /// check on tap, then its confirming option with `ownerVerified`, sent now, never queued. Verified only once Life took it.
+    func confirmInline(_ check: InlineFaceID) async -> (isVerified: Bool, refusal: OwnerCheckRefusal?) {
+        if let refusal = await Self.verifyDeviceOwner(reason: PhoneServices.ownerReason) { return (false, refusal) }
         let request = AnswerRequest(
             ref: check.ref, options: [InlineFaceID.option], cardVersion: check.cardVersion, ownerVerified: true)
-        if case .succeeded = await answer(request, delivery: .sendNow) { return true }
-        return false
+        if case .succeeded = await answer(request, delivery: .sendNow) { return (true, nil) }
+        return (false, nil)
+    }
+
+    /// Back in the app: a card that said this device has no passcode stops saying so once it has one. Asks him nothing.
+    func refreshPasscode() async {
+        guard runs.cardAnswers.keys.contains(where: { runs.isPasscodeMissing(.answer(ref: $0)) }),
+            await Self.hasPasscode()
+        else { return }
+        runs.passcodeWasSet { .answer(ref: $0) }
+    }
+
+    @concurrent nonisolated private static func hasPasscode() async -> Bool {
+        LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
     }
 
     /// How this device confirms its owner, for the inline check's glyph; off the main actor.
@@ -215,26 +231,25 @@ extension LifeStore {
 
     #if DEBUG
         nonisolated private static let e2eOwnerCheckConsumed = OSAllocatedUnfairLock(initialState: false)
-        nonisolated private static func consumeE2EOwnerCheckFailure() -> String? {
+        nonisolated private static func consumeE2EOwnerCheckFailure() -> OwnerCheckRefusal? {
             let args = CommandLine.arguments
             guard E2E.isOn,
                 let idx = args.firstIndex(of: "-e2eOwnerCheckFailOnce"),
-                args.index(after: idx) < args.endIndex
+                args.index(after: idx) < args.endIndex,
+                let refusal = OwnerCheckRefusal(rawValue: args[args.index(after: idx)])
             else { return nil }
-            let reason = args[args.index(after: idx)]
-            guard !reason.isEmpty else { return nil }
             let shouldFail = e2eOwnerCheckConsumed.withLock { consumed in
                 if consumed { return false }
                 consumed = true
                 return true
             }
-            return shouldFail ? reason : nil
+            return shouldFail ? refusal : nil
         }
     #endif
 
-    /// Runs Face ID (with device passcode fallback) off the main thread; returns nil on pass, or a short reason why
-    /// nothing was sent.
-    @concurrent nonisolated static func verifyDeviceOwner(reason: String) async -> String? {
+    /// Runs Face ID (with device passcode fallback) off the main thread; returns nil on pass, or why it
+    /// did not.
+    @concurrent nonisolated static func verifyDeviceOwner(reason: String) async -> OwnerCheckRefusal? {
         #if DEBUG
             if E2E.isOn {
                 return consumeE2EOwnerCheckFailure()
@@ -243,25 +258,13 @@ extension LifeStore {
         let context = LAContext()
         var error: NSError?
         guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &error) else {
-            if let la = error as? LAError, la.code == .passcodeNotSet {
-                return "Set a passcode to confirm."
-            }
-            return "Could not confirm it’s you. Nothing was sent."
+            return OwnerCheckRefusal(error)
         }
         do {
             let passed = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
-            return passed ? nil : "Could not confirm it’s you. Nothing was sent."
-        } catch let la as LAError {
-            switch la.code {
-            case .userCancel, .appCancel, .systemCancel:
-                return "You cancelled. Nothing was sent."
-            case .passcodeNotSet:
-                return "Set a passcode to confirm."
-            default:
-                return "Could not confirm it’s you. Nothing was sent."
-            }
+            return passed ? nil : .unavailable
         } catch {
-            return "Could not confirm it’s you. Nothing was sent."
+            return OwnerCheckRefusal(error)
         }
     }
 

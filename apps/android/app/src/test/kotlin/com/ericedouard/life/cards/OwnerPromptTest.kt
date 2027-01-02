@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.PhoneProtection
 import com.ericedouard.life.answers.passed
 import javax.crypto.Cipher
 import kotlinx.coroutines.async
@@ -74,5 +75,13 @@ class OwnerPromptTest {
         assertEquals(OwnerPrompt.noScreenLock.why, words[14])
         assertTrue(words.getValue(7).startsWith("Too many tries.") && words[7] == words[9])
         assertTrue(words.getValue(1).startsWith("This phone couldn’t check"))
+    }
+
+    /** Of Android's ends, only "no screen lock" proves one is missing: a cancel, a lockout, no sensor, a busy one and a number
+     * it adds later never do. */
+    @Test fun onlyAMissingScreenLockIsSaidToBeMissing() {
+        assertEquals(listOf(14), (1..99).filter { OwnerPrompt.failed(it).missing != null })
+        assertEquals(PhoneProtection.ScreenLock, OwnerPrompt.failed(14).missing)
+        assertEquals(listOf(7, 9), (1..99).filter { OwnerPrompt.failed(it).isLockout })
     }
 }

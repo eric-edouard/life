@@ -3,6 +3,7 @@ package com.ericedouard.life.thread
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import com.ericedouard.life.answers.OwnerCheck
 
 /**
  * Biometric check confirmed in place on a live Ask Life answer (`InlineFaceID.swift`, row A097).
@@ -18,10 +19,19 @@ class InlineFaceID(val ref: String, val cardVersion: String) {
     var isPrompting by mutableStateOf(false)
         private set
 
+    /** Why the last check did not pass, when he can do something about it: a phone with no screen lock, or too many tries. */
+    var refusal by mutableStateOf<OwnerCheck.Outcome.NotPassed?>(null)
+        private set
+
+    fun refused(why: OwnerCheck.Outcome.NotPassed) {
+        if (isPrompting && (why.missing != null || why.isLockout)) refusal = why
+    }
+
     /** Whether to launch the biometric prompt now: only while `Confirming` and none is running. */
     fun begin(): Boolean {
         if (phase != Phase.Confirming || isPrompting) return false
         isPrompting = true
+        refusal = null
         return true
     }
 

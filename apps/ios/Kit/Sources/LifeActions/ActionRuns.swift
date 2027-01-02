@@ -93,6 +93,20 @@ public final class ActionRuns<Key: Hashable & Sendable> {
         cardAnswers[ref] = nil
     }
 
+    /// This device has a passcode now: an answer refused for want of one is forgotten, never sent. His next tap is a new
+    /// check.
+    public func passcodeWasSet(keyOf: (String) -> Key) {
+        for ref in cardAnswers.keys where isPasscodeMissing(keyOf(ref)) {
+            forget(keyOf(ref))
+            forgetAnswer(on: ref)
+        }
+    }
+
+    /// The action under `key` ended because this device has no passcode.
+    public func isPasscodeMissing(_ key: Key) -> Bool {
+        if case .failed(let failure, _) = book[key] { failure.isPasscodeMissing } else { false }
+    }
+
     /// Another Life is paired, as pairing `pairing`: nothing of the last one's stays.
     public func startOver(pairing: Int) {
         book.startOver(pairing: pairing)

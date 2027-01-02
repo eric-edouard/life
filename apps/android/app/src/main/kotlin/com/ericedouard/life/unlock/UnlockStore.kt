@@ -5,6 +5,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.answers.PhoneProtection
 import com.ericedouard.life.answers.SaysItIsHim
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.settings.SettingsMap
@@ -265,7 +266,10 @@ class UnlockStore(
         if (state == UnlockState.NoBiometry || !currentBiometry.available) {
             trouble = UnlockTrouble.NoBiometry
             feel(false)
-            return HostUnlock.Outcome.Failed(UnlockTrouble.NoBiometry.title(currentBiometry))
+            return HostUnlock.Outcome.Failed(
+                currentBiometry.help,
+                missing = PhoneProtection.Biometrics.takeIf { currentBiometry.status == PhoneBiometry.Status.NotEnrolled },
+            )
         }
         val activeLink = link ?: run {
             return HostUnlock.Outcome.Failed(MCPClient.NOT_ENCRYPTED)

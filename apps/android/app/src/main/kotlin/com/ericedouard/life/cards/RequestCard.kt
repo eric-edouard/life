@@ -890,7 +890,10 @@ fun RequestCard(
                 }
             }
         }
-        failureLine?.let { Line(it) }
+        failureLine?.let {
+            Line(it)
+            if ((state as? ActionState.Failed)?.failure?.missing != null) SecuritySettingsPill()
+        }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
         val isAnswering = isAnyBusy || isAnyConfirmed

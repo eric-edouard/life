@@ -1,4 +1,5 @@
 import Foundation
+import LifeNavigation
 
 /// A Face ID check his live Ask Life answer confirms in place (the `face_id` line, `request_owner_face_id`): Life's
 /// card `ref` and `cardVersion`, answered only from this answer while it is on screen. The device-owner check runs on a
@@ -12,6 +13,8 @@ public struct InlineFaceID: Equatable, Sendable {
     public let ref: String
     public let cardVersion: String
     public private(set) var phase: Phase = .waiting
+    /// Why the last check did not pass, until the next.
+    public private(set) var refusal: OwnerCheckRefusal?
     /// A device-owner check or its answer is under way: never a second at once.
     public var isPrompting: Bool { phase == .confirming }
 
@@ -20,13 +23,14 @@ public struct InlineFaceID: Equatable, Sendable {
     /// Only a tap starts a check, including a retry.
     public mutating func begin() -> Bool {
         guard phase == .waiting || phase == .notConfirmed else { return false }
-        phase = .confirming
+        (phase, refusal) = (.confirming, nil)
         return true
     }
 
     /// The check and its answer ended: Life took his verified answer, or not.
-    public mutating func ended(isVerified: Bool) {
+    public mutating func ended(isVerified: Bool, refusal: OwnerCheckRefusal? = nil) {
         guard isPrompting else { return }
+        self.refusal = refusal
         phase = isVerified ? .verified : .notConfirmed
     }
 

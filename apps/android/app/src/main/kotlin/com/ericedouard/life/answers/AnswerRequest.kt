@@ -124,14 +124,18 @@ class OwnerProof private constructor() {
 @Target(AnnotationTarget.CONSTRUCTOR)
 annotation class SaysItIsHim
 
+/** What this phone must have before it can tell it is him, and Android said it has not. Never read into a cancel, a lockout or
+ * an error. */
+enum class PhoneProtection { ScreenLock, Biometrics }
+
 /** His face, finger or the phone's own screen lock, checked by the system's prompt, `reason` its title (`OwnerPrompt`). */
 fun interface OwnerCheck {
     suspend fun check(reason: String): Outcome
 
     sealed interface Outcome {
         class Passed @SaysItIsHim constructor() : Outcome
-        /** A cancel, a lockout, a phone with no screen lock or an error: `why` in words for him. */
-        data class NotPassed(val why: String, val isLockout: Boolean = false) : Outcome
+        /** A cancel, a lockout, a phone with no screen lock (`missing`) or an error: `why` in words for him. */
+        data class NotPassed(val why: String, val isLockout: Boolean = false, val missing: PhoneProtection? = null) : Outcome
     }
 }
 
@@ -145,6 +149,6 @@ fun interface HostUnlock {
     sealed interface Outcome {
         class Unlocked @SaysItIsHim constructor() : Outcome
         data object Cancelled : Outcome
-        data class Failed(val why: String) : Outcome
+        data class Failed(val why: String, val missing: PhoneProtection? = null) : Outcome
     }
 }
