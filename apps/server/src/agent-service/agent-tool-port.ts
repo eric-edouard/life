@@ -1,5 +1,6 @@
 import {
   AGENT_TOOL_PORT,
+  AUTO_SIGN_IN_CHECK_PATH,
   LIVE_VOICE_EXCHANGE_PATH,
   MAIN_SESSION_PATH,
   PLUGIN_CHAT_PATH,
@@ -14,6 +15,7 @@ import { liveVoiceExchangeFetch } from "./main-session/live-voice-exchange";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { pluginChatFetch } from "./main-session/plugin-chat";
 import { agentToolRequestHandler } from "./registered-agent-tools/agent-tool-server";
+import { autoSignInCheckFetch } from "./registered-agent-tools/auto-sign-in-turn";
 import { isolatedProviderRequest } from "./registered-agent-tools/isolated-provider";
 import { admissionOf } from "./runtimes/agent-tool-port-requests";
 import {
@@ -88,6 +90,7 @@ export type AgentToolPortRoute = (
 /** The paths that are no agent's own; every other goes to the agents' tools (`agentToolRequestHandler`). */
 export const AGENT_TOOL_PORT_ROUTES: ReadonlyMap<string, AgentToolPortRoute> =
   new Map<string, AgentToolPortRoute>([
+    [AUTO_SIGN_IN_CHECK_PATH, autoSignInCheckFetch],
     [LIVE_VOICE_EXCHANGE_PATH, liveVoiceExchangeFetch],
     [MAIN_SESSION_PATH, mainSessionFetch],
     [

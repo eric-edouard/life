@@ -60,6 +60,7 @@ import {
   isPressEntry,
   isTappedEntry,
 } from "../store/forwarded-ask-reads";
+import { maybeAutoSignInAfterSubmit } from "./auto-sign-in-turn";
 import {
   agentToolCapabilitiesOf,
   agentToolRoleOf,
@@ -255,6 +256,8 @@ export function agentToolCallerOf(
               power,
               requestId,
             })
+          ).then((submitted) =>
+            maybeAutoSignInAfterSubmit(agentService, s, turn, ask, submitted)
           );
         }
         return askCardInTurn(agentService, turn?.id, async (cards) => {

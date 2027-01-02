@@ -3084,9 +3084,6 @@
   "apps/server/src/host/site-sign-in/one-password-op.ts": {
     "life/no-silent-catch": {
       "count": 1
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 3
     }
   },
   "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts": {
@@ -3095,11 +3092,6 @@
     }
   },
   "apps/server/src/host/site-sign-in/signed-in-page.ts": {
-    "life/no-silent-catch": {
-      "count": 1
-    }
-  },
-  "apps/server/src/host/site-sign-in/signed-in-site-call.ts": {
     "life/no-silent-catch": {
       "count": 1
     }

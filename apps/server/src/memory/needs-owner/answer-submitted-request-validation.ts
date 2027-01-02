@@ -27,12 +27,12 @@ function actProblemOf(
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
-  const isStanding = via === "standing";
+  const isNonOwner = via === "standing" || via === "auto";
   const refusals: Record<Act, string | false> = {
-    add: (!can.canAdd || isStanding) && `an event is added ${own}`,
-    end: (!can.canEnd || isStanding) && `a step is closed ${own}`,
-    look: (!can.canLook || isStanding) && `Life looks for a step done ${own}`,
-    run: (!can.canRun || isStanding) && `an admin command runs ${own}`,
+    add: (!can.canAdd || isNonOwner) && `an event is added ${own}`,
+    end: (!can.canEnd || isNonOwner) && `a step is closed ${own}`,
+    look: (!can.canLook || isNonOwner) && `Life looks for a step done ${own}`,
+    run: (!can.canRun || isNonOwner) && `an admin command runs ${own}`,
     send:
       via !== "connector" &&
       via !== "ask" &&
@@ -204,6 +204,13 @@ export function answerProblemOf(
       (d.reviewFiles?.length ?? 0) > 0 &&
       via !== "connector" &&
       "A proof-bound draft needs his approval on the card after inspecting its review files.") ||
+    (via === "auto" &&
+      (!isSignedIn ||
+        options.length !== 1 ||
+        Boolean(note) ||
+        picked.length !== 1 ||
+        picked[0]?.signsIn !== true) &&
+      "automatic sign-in may only answer a sign-in card with its `signsIn` option.") ||
     (via === "standing" &&
       (grant === undefined ||
         options.length !== 1 ||

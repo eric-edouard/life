@@ -456,6 +456,25 @@ export const handedSteps = (db: Database, id: string) =>
 export const eventRefOf = (e: string) =>
   `${e}.event_id || '@' || ${e}.received_at`;
 
+/** Every `turn_input` event row for `turnId` on `assignmentId`, left-joined with its stored `event` row (`name`/`payload` null when missing). */
+export const turnInputEventsOf = (
+  db: Database,
+  assignmentId: string,
+  turnId: number
+): { name: string | null; payload: string | null; ref: string }[] =>
+  db
+    .query<
+      { name: string | null; payload: string | null; ref: string },
+      [string, number]
+    >(
+      `select i.ref, e.name, e.payload
+       from turn_input i
+       left join event e
+         on e.assignment_id = ?1 and ${eventRefOf("e")} = i.ref
+       where i.turn_id = ?2 and i.source = 'event'`
+    )
+    .all(assignmentId, turnId);
+
 export const readCursor = (db: Database, name: string): string | null =>
   db
     .query<{ value: string }, [string]>(

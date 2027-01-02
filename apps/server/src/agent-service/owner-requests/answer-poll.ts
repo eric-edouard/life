@@ -311,6 +311,10 @@ export async function pollAnswers(agentService: AgentService) {
             tellStandingSend(db, card);
             return [];
           }
+          // Automatic sign-in already returned `signedIn: true` in the worker's turn and stays visible in the thread with Undo.
+          if (name === OWNER_REQUEST_ANSWERED && card?.answer?.via === "auto") {
+            return [];
+          }
           const deliveryId =
             name === OWNER_REQUEST_ANSWERED && card
               ? requestAnswerEventIdOf(card)

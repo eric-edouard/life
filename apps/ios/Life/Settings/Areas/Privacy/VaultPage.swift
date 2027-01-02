@@ -151,7 +151,8 @@ struct VaultPage: View {
     private var onePassword: String {
         guard let status else { return isReading ? "Asking your computer" : "Unknown" }
         if status.connected && (!status.opFound || !status.opSupported) { return "Needs attention" }
-        return status.connected ? "Connected. Life asks before it uses a login" : "Not connected"
+        guard status.connected else { return "Not connected" }
+        return status.autoSignIn ? "Connected. Signs in without asking" : "Connected. Life asks before it uses a login"
     }
 
     private func read() async {

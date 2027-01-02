@@ -421,6 +421,7 @@ test("his settings have one writer: setSettings is imported by the gate and the 
     "apps/server/src/host/http/web-address.ts",
     "apps/server/src/host/settings/settings-gate.ts",
     "apps/server/src/host/setup/setup-reporting.ts",
+    "apps/server/src/host/site-sign-in/sign-in-by-his-word.ts",
     "apps/server/src/host/watcher/watch-jobs.ts",
   ]);
   expect(

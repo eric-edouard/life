@@ -46,6 +46,8 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
             public let at: Date?
             public let note: String?
             public let options: [String]
+            /// How it was answered; `auto`: Life signed in without asking.
+            public var via: String?
         }
         /// How an admin command ended (`unknown`: no result yet); absent while it runs.
         public struct Ran: Decodable, Sendable, Equatable {
@@ -151,6 +153,15 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         guard ownMessage.isSent else { return "Your message may have gone" }
         let name = (asked?.head?.name ?? asked?.draft?.to)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         return name.isEmpty ? "You answered" : "You answered \(name)"
+    }
+
+    /// "Signed in to example.com for <task>" when Life signed in without asking.
+    public var autoSignInLine: String? {
+        guard closed?.answer?.via == "auto",
+            let site = (asked ?? requestForOwner)?.needs?.lazy.compactMap(\.signInSite).first
+        else { return nil }
+        let task = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        return task.isEmpty ? "Signed in to \(site)" : "Signed in to \(site) for \(task)"
     }
 
     /// How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); nil
