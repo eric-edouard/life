@@ -128,7 +128,9 @@ enum OutsideThread {
         var didNotHold = false
         /// From Google accounts: the account to sign in to again, empty for one more.
         var googleAddress: String?
-        /// From a draft whose mail Google refused for `googleAddress`, and back to it.
+        /// From a draft macOS refused to send: the app Life must be allowed to use.
+        var automationTarget: AnswerResult.AutomationTarget?
+        /// From a draft that didn't go, for `googleAddress` or `automationTarget`, and back to it.
         var isForDraft = false
     }
 

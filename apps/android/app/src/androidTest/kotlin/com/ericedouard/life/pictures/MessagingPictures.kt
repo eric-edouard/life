@@ -303,7 +303,18 @@ class MessagingPictures : Pictures() {
         see("Can’t do Friday")
     }
 
-    private fun overDraft(name: String, shows: String, slowBy: Long = 0, walk: Walk.() -> Unit) = picture(
+    @Test fun ownMessageAutomationRefused() = overDraft(
+        "automation", "macOS won't let Life use Messages for his own message: why, Allow beside it, Delete and Try again under it.",
+        answer = {
+            it.replace("someone wrote in Kit Moreau since this draft was written", "Life isn’t allowed to use Messages on your computer")
+                .replace("\"wrote\": null", "\"wrote\": null, \"automationTarget\": \"messages\"")
+        },
+    ) {
+        see("Allow")
+        see("Try again")
+    }
+
+    private fun overDraft(name: String, shows: String, slowBy: Long = 0, answer: (String) -> String = { it }, walk: Walk.() -> Unit) = picture(
         "chat-draft-own-$name", "His own message over a draft", shows, Light, Dark,
         life = {
             MadeUpLife(
@@ -311,7 +322,7 @@ class MessagingPictures : Pictures() {
                     "read_life_conversation" to MadeUpDay.thread,
                     "read_chat_list" to MadeUpLife.fixture("read_chat_list_draft_send")!!,
                     "submit_request_for_owner" to MadeUpLife.fixture("submit_request_for_owner_typed")!!,
-                    "answer_request_for_owner" to MadeUpLife.fixture("answer_request_for_owner_not_sent")!!,
+                    "answer_request_for_owner" to answer(MadeUpLife.fixture("answer_request_for_owner_not_sent")!!),
                     PAGE to MadeUpLife.fixture("read_messaging_chat_page_draft_quick_edits")!!.replace("2026-12-09T11:40:00.000Z", "2026-12-17T09:20:00.000Z"),
                 ),
                 onTool = { tool, _ -> if (tool == "answer_request_for_owner") SystemClock.sleep(slowBy); null },
