@@ -12,6 +12,15 @@ public enum FailedAskAccountStep: Sendable, Equatable {
     /// The same for what the pendant heard, which is his to read first.
     case edit
 
+    /// What he can do now. Nil: Life's own words, which name the way at the computer.
+    public var words: String? {
+        switch self {
+        case .signInHere: "No AI account is signed in. Sign in, then ask again."
+        case .atComputer: nil
+        case .askAgain, .edit: "Your AI account is signed in now. You can ask again."
+        }
+    }
+
     /// `wasMissing`: an earlier read, since this ask failed, said so. Done alone proves no repair: another account may
     /// be in.
     public init(_ ask: ThreadEntry, status: MacStep.Status?, wasMissing: Bool, isLatest: Bool) {

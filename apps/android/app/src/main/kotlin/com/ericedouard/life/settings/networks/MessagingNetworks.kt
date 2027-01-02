@@ -12,9 +12,11 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingSaves
 import com.ericedouard.life.settings.SettingsModel
+import com.ericedouard.life.settings.SettingsView
 
 /** How the drafts of one network tell him. */
 @Serializable enum class DraftAlerts(val wire: String, val title: String, val note: String) {
@@ -86,6 +88,9 @@ data class MessagingNetwork(val source: String, val label: String, val reach: Ne
     val canSignInHere: Boolean
         get() = integration != null && !integration.needsFullDiskAccess &&
             (integration.canReconnectFromPhone == true || integration.canAddFromPhone == true)
+
+    /** The step only his computer can do. None where this phone signs in: both would be one choice said twice. */
+    fun computerStep(view: SettingsView): MacStep? = if (canSignInHere) null else view.macStep("network:$source")
 
     /** Connecting it has his computer install what it needs first. Never said of a reconnect. */
     val installsFirst: Boolean

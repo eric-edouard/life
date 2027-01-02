@@ -127,7 +127,7 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
                     app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(source, label))))
                 }
             }
-            view.macStep("network:$source")?.let { StepRow(app, view, it) }
+            network.computerStep(view)?.let { StepRow(app, view, it) }
             network.reach?.let {
                 NotificationsGroup(app, view, it)
                 Signals(app, view, it)

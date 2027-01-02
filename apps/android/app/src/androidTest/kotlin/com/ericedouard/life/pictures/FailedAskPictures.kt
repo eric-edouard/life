@@ -20,8 +20,8 @@ class FailedAskPictures : Pictures() {
     @Test fun signIn() = picture(
         "failed-ask-sign-in", "Life", "No AI account is in: Sign in, on this phone, right under why.", Light, Dark, LargeText, life = { signedOut("needed") },
     ) {
-        see("Sign in to Codex")
-        waitFor("the sign-in here") { !has("Sign in on your computer") }
+        see("No AI account is signed in")
+        seeNo("Sign in on your computer")
         seeNo("Try again")
     }
 
@@ -40,6 +40,7 @@ class FailedAskPictures : Pictures() {
         account.set("done")
         back()
         see("Try again")
+        see("Your AI account is signed in now")
         see(WORDS)
     }
 
@@ -59,11 +60,12 @@ class FailedAskPictures : Pictures() {
         "failed-ask-older-signed-in-since", "Life", "Two asks failed, the account is in since: the newest has Try again, the older keeps its way to the computer.",
         life = { signedOut("needed", asks = listOf(null, null)) },
     ) {
-        tap("Sign in")
+        tapLast("Sign in")
         see("Finish at my computer")
         account.set("done")
         back()
         see("Try again")
+        scrollUp()
         see("Sign in on your computer")
     }
 
@@ -84,7 +86,10 @@ class FailedAskPictures : Pictures() {
 
     @Test fun voiceMissing() = picture(
         "failed-ask-voice-missing", "Life", "His computer has no voice of his: Record your voice, right under why.", Light, Dark, LargeText, life = { spoken(NO_VOICE, "needed") },
-    ) { see("Record your voice") }
+    ) {
+        see("Record your voice")
+        see("Record it, then ask again")
+    }
 
     @Test fun voiceUnread() = picture(
         "failed-ask-voice-unread", "Life", "His computer can't say whether it knows his voice: why, and no button.", life = { spoken(NO_VOICE, "unavailable") },

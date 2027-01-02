@@ -50,3 +50,8 @@ import Wire
     #expect(step(try failedAsk(more: spoken, words: "")) == .atComputer)
     #expect(step(try failedAsk(more: #","isBlocked":true"#)) == .atComputer)
 }
+
+@Test func onlyTheComputersStepKeepsItsDirections() {
+    #expect(FailedAskAccountStep.atComputer.words == nil)
+    for step in [FailedAskAccountStep.signInHere, .askAgain, .edit] { #expect(step.words != nil) }
+}
