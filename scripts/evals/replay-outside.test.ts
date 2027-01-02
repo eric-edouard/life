@@ -4,6 +4,8 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { ReplayEvent } from "./replay";
 import { replayTokens } from "./replay-connector";
 import {
@@ -194,17 +196,25 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
             headers: { authorization: "Bearer agent-own" },
             method: "POST",
           }).then((r) => (r.ok ? r.json() : r.status));
-        const model = (await post("/v1/chat/completions", {
-          messages: [
-            {
-              content:
-                "Current date and time: Thursday, 2026-12-03T15:44:56Z (UTC).",
-            },
-          ],
-          model: "any",
-        })) as { auth: string; body: string; path: string };
+        const model = z
+          .object({ auth: z.string(), body: z.string(), path: z.string() })
+          .parse(
+            await post("/v1/chat/completions", {
+              messages: [
+                {
+                  content:
+                    "Current date and time: Thursday, 2026-12-03T15:44:56Z (UTC).",
+                },
+              ],
+              model: "any",
+            })
+          );
+        const parsedBody = z
+          .object({ model: z.string() })
+          .loose()
+          .parse(JSON.parse(model.body));
         expect(model.path).toBe("/api/chat/completions");
-        expect(JSON.parse(model.body)).toMatchObject({
+        expect(parsedBody).toMatchObject({
           provider: {
             only: ["fixture"],
             zdr: true,
@@ -212,7 +222,7 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
         });
         expect(model.auth).toBe("Bearer or-key");
         expect(model.body).toContain("2026-03-02T08:00:00.000Z (UTC).");
-        expect(JSON.parse(model.body).model).toBe(onLifeRoute({}).model);
+        expect(onLifeRoute({}).model).toBe(parsedBody.model);
         expect(await post("/mcp", { method: "tools/list" })).toMatchObject({
           auth: "Bearer mcp-token",
           path: "/mcp",

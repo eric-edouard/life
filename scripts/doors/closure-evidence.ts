@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { checkboxesOf } from "./door-helpers";
 
@@ -33,13 +35,14 @@ export function closureEvidenceOf(
   };
 }
 
-interface EvidenceRecord {
-  html_url?: string;
-  merged_at?: string;
-  pull_request?: { url: string };
-  state?: string;
-  state_reason?: string;
-}
+const EvidenceRecordSchema = z.object({
+  html_url: z.string().optional(),
+  merged_at: z.string().nullish(),
+  pull_request: z.object({ url: z.string() }).optional(),
+  state: z.string().optional(),
+  state_reason: z.string().nullish(),
+});
+type EvidenceRecord = z.infer<typeof EvidenceRecordSchema>;
 const NUMBERED =
   /^(?:#(\d+)|https:\/\/github\.com\/([^/]+\/[^/]+)\/(issues|pull)\/(\d+))$/;
 const COMMENT =
@@ -47,7 +50,9 @@ const COMMENT =
 
 function readEvidence(path: string): EvidenceRecord | undefined {
   const res = execSyncResult(["gh", "api", path]);
-  return res.code === 0 ? JSON.parse(res.stdout) : undefined;
+  return res.code === 0
+    ? EvidenceRecordSchema.parse(JSON.parse(res.stdout))
+    : undefined;
 }
 
 function readEvidenceLink(
@@ -76,7 +81,7 @@ function readEvidenceLink(
   const data = read(`repos/${repository}/issues/${numbered[1] ?? numbered[4]}`);
   if (data?.pull_request) {
     const pr = read(data.pull_request.url);
-    return pr?.merged_at !== undefined && pr.merged_at !== ""
+    return typeof pr?.merged_at === "string" && pr.merged_at !== ""
       ? pr.html_url
       : undefined;
   }

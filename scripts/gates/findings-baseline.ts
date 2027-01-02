@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 
 import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { z } from "zod";
 
 import {
   baseInventoryOf,
@@ -303,7 +304,9 @@ export const checkFindingBaseline = (
   const inventory = maybeShrinkInventory({
     actual,
     file,
-    inventory: JSON.parse(readFileSync(file, "utf8")) as Record<string, number>,
+    inventory: z
+      .record(z.string(), z.number())
+      .parse(JSON.parse(readFileSync(file, "utf8"))),
     prefixes,
     zeros,
   });

@@ -2,6 +2,9 @@
 import { types } from "node:util";
 import { runInNewContext } from "node:vm";
 
+import { isObject } from "@life/server/src/core/settings";
+import { z } from "zod";
+
 /**
  * In-code ratchet tables by file: each holds `const NAME … = <literal>` for each name. Not `APPLE_PRIMITIVES`: it lists
  * the design system's parts, not exceptions; a new part is the builder's call, shown in the diff, and needs its gallery
@@ -242,13 +245,21 @@ interface ControlRow {
   view: string;
 }
 
+const ControlRowSchema = z.object({
+  count: z.number(),
+  detail: z.string(),
+  file: z.string().optional(),
+  rule: z.string(),
+  view: z.string(),
+});
+
 /**
  * The base's control exceptions with each renamed view under its new name: a view the head no longer has, whose rows
  * (rule, detail, count) are exactly those of one view the base lacked, was renamed, not given a new allowance. Pure.
  */
 export function renamedControlViewsOf(base: string, head: string): string {
-  const baseRows = JSON.parse(base) as ControlRow[];
-  const headRows = JSON.parse(head) as ControlRow[];
+  const baseRows = ControlRowSchema.array().parse(JSON.parse(base));
+  const headRows = ControlRowSchema.array().parse(JSON.parse(head));
   const rowsOf = (rows: ControlRow[], view: string) =>
     JSON.stringify(
       rows
@@ -318,36 +329,27 @@ export function risesOf(
       .filter((item) => !(typeof item === "string" && isMove(item)))
       .map((item) => `${label} gained ${JSON.stringify(item)}`);
   }
-  if (
-    base !== null &&
-    head !== null &&
-    typeof base === "object" &&
-    typeof head === "object"
-  ) {
-    const before = base as Record<string, unknown>;
-    return Object.entries(head as Record<string, unknown>).flatMap(
-      ([key, value]) => {
-        if (!(key in before)) {
-          // A folder-keyed group (`<folder>:<name>` → its files) moves when every file under it is new.
-          const isMovedGroup =
-            value !== null &&
-            typeof value === "object" &&
-            !Array.isArray(value) &&
-            Object.keys(value).length > 0 &&
-            Object.keys(value).every(isMove);
-          return isMove(key) || isMovedGroup
-            ? []
-            : [`${label} gained "${key}"`];
-        }
-        return risesOf(
-          before[key],
-          value,
-          `${label}["${key}"]`,
-          existedAtBase,
-          totals
-        );
+  if (isObject(base) && isObject(head)) {
+    const before = base;
+    return Object.entries(head).flatMap(([key, value]) => {
+      if (!(key in before)) {
+        // A folder-keyed group (`<folder>:<name>` → its files) moves when every file under it is new.
+        const isMovedGroup =
+          value !== null &&
+          typeof value === "object" &&
+          !Array.isArray(value) &&
+          Object.keys(value).length > 0 &&
+          Object.keys(value).every(isMove);
+        return isMove(key) || isMovedGroup ? [] : [`${label} gained "${key}"`];
       }
-    );
+      return risesOf(
+        before[key],
+        value,
+        `${label}["${key}"]`,
+        existedAtBase,
+        totals
+      );
+    });
   }
   return [];
 }
@@ -357,19 +359,29 @@ export interface Zone {
   patterns: string[];
 }
 
+const FallowConfigSchema = z.object({
+  boundaries: z
+    .object({
+      rules: z
+        .array(z.object({ allow: z.array(z.string()), from: z.string() }))
+        .optional(),
+      zones: z
+        .array(
+          z.object({ name: z.string(), patterns: z.array(z.string()) }).loose()
+        )
+        .optional(),
+    })
+    .optional(),
+  health: z.record(z.string(), z.number()).optional(),
+  ignoreBinaries: z.array(z.string()).optional(),
+  ignoreDependencies: z.array(z.string()).optional(),
+  ignorePatterns: z.array(z.string()).optional(),
+  ignoreUnresolvedImports: z.array(z.string()).optional(),
+});
+
 /** fallow's allowances: ignore lists, boundary allows (`from->to`, a new zone's own rules aside) and health limits. */
 export function fallowAllowancesOf(raw: string) {
-  const config = JSON.parse(raw) as {
-    boundaries?: {
-      rules?: { allow: string[]; from: string }[];
-      zones?: Zone[];
-    };
-    health?: Record<string, number>;
-    ignoreBinaries?: string[];
-    ignoreDependencies?: string[];
-    ignorePatterns?: string[];
-    ignoreUnresolvedImports?: string[];
-  };
+  const config = FallowConfigSchema.parse(JSON.parse(raw));
   return {
     boundaries: Object.fromEntries(
       (config.boundaries?.rules ?? []).map((rule) => [

@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
 
 /** The A-round rebuild's last day: a later `due` needs `approved` naming an owner ruling. */
 export const REBUILD_END = "2026-12-31";
@@ -25,17 +26,13 @@ export interface Exemption {
 
 /** Each row checked: fields, an ISO due, `approved` past `REBUILD_END`, one row per gate and path. Throws. */
 export function parseDated<T extends { approved?: string; due: string }>(
-  rows: unknown,
+  rows: readonly T[],
   src: string,
   keyOf: (row: T) => string,
   required: (keyof T)[]
 ): T[] {
-  if (!Array.isArray(rows)) {
-    throw new TypeError(`${src}: expected a JSON array`);
-  }
   const seen = new Set<string>();
-  return rows.map((raw, i) => {
-    const row = (raw ?? {}) as T;
+  return rows.map((row, i) => {
     for (const field of required) {
       if (row[field] === undefined || row[field] === "") {
         throw new Error(`${src}[${i}]: ${String(field)} is required`);
@@ -68,25 +65,35 @@ export const parseExemptions = (
   raw: string,
   src = "scripts/gates/exemptions.json"
 ) => {
-  const rows = parseDated<Exemption>(JSON.parse(raw), src, exemptionKey, [
+  const parsed: unknown = JSON.parse(raw);
+  if (!Array.isArray(parsed)) {
+    throw new TypeError(`${src}: expected a JSON array`);
+  }
+  const items: Exemption[] = parsed.map((item, i) => {
+    const rec = isObject(item) ? item : {};
+    const { issue } = rec;
+    if (
+      issue !== undefined &&
+      !(typeof issue === "number" && Number.isInteger(issue) && issue > 0)
+    ) {
+      throw new Error(`${src}[${i}]: issue must be a positive integer`);
+    }
+    return {
+      ...(typeof rec.approved === "string" ? { approved: rec.approved } : {}),
+      due: typeof rec.due === "string" ? rec.due : "",
+      gate: typeof rec.gate === "string" ? rec.gate : "",
+      ...(issue !== undefined ? { issue } : {}),
+      ...(typeof rec.match === "string" ? { match: rec.match } : {}),
+      path: typeof rec.path === "string" ? rec.path : "",
+      reason: typeof rec.reason === "string" ? rec.reason : "",
+    };
+  });
+  return parseDated<Exemption>(items, src, exemptionKey, [
     "gate",
     "path",
     "reason",
     "due",
   ]);
-  for (const [i, row] of rows.entries()) {
-    if (
-      row.issue !== undefined &&
-      !(
-        typeof row.issue === "number" &&
-        Number.isInteger(row.issue) &&
-        row.issue > 0
-      )
-    ) {
-      throw new Error(`${src}[${i}]: issue must be a positive integer`);
-    }
-  }
-  return rows;
 };
 
 let cached: Exemption[] | undefined;

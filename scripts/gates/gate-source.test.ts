@@ -23,7 +23,48 @@ export interface SyntaxNode {
 export const isNode = (value: unknown): value is SyntaxNode =>
   typeof value === "object" &&
   value !== null &&
-  typeof (value as SyntaxNode).type === "string";
+  "type" in value &&
+  typeof value.type === "string";
+
+export const nodeAt = (
+  node: SyntaxNode,
+  key: string
+): SyntaxNode | undefined => {
+  const child = node[key];
+  return isNode(child) ? child : undefined;
+};
+
+/** Preserves sparse slots (`null` holes in `ArrayExpression.elements`), unlike `nodesAt`. */
+export const arrayAt = (node: SyntaxNode, key: string): unknown[] => {
+  const list = node[key];
+  return Array.isArray(list) ? list : [];
+};
+
+export const strAt = (node: SyntaxNode, key: string): string | undefined => {
+  const value = node[key];
+  return typeof value === "string" ? value : undefined;
+};
+
+export const numAt = (node: SyntaxNode, key: string): number | undefined => {
+  const value = node[key];
+  return typeof value === "number" ? value : undefined;
+};
+
+export const quasiTextOf = (part: unknown): string => {
+  if (!isNode(part)) {
+    return "";
+  }
+  const { value } = part;
+  if (typeof value !== "object" || value === null) {
+    return "";
+  }
+  const cooked =
+    "cooked" in value && typeof value.cooked === "string"
+      ? value.cooked
+      : undefined;
+  const raw = "raw" in value && typeof value.raw === "string" ? value.raw : "";
+  return cooked ?? raw;
+};
 
 export const codeChildrenOf = (node: SyntaxNode) =>
   Object.entries(node)
@@ -63,21 +104,19 @@ export const nameOf = (node: unknown): string | undefined => {
     return undefined;
   }
   if (node.type === "Identifier") {
-    return node.name as string;
+    return strAt(node, "name");
   }
   if (node.type === "StringLiteral") {
-    return node.value as string;
+    return strAt(node, "value");
   }
   return undefined;
 };
 export const textOf = (node: SyntaxNode): string | undefined => {
   if (node.type === "StringLiteral") {
-    return node.value as string;
+    return strAt(node, "value");
   }
   if (node.type === "TemplateLiteral") {
-    return (node.quasis as { value: { cooked: string | null; raw: string } }[])
-      .map((part) => part.value.cooked ?? part.value.raw)
-      .join("");
+    return arrayAt(node, "quasis").map(quasiTextOf).join("");
   }
   return undefined;
 };
@@ -91,10 +130,10 @@ export const importsOf = (nodes: SyntaxNode[]) =>
     }
     if (
       node.type === "CallExpression" &&
-      ((node.callee as SyntaxNode).type === "Import" ||
+      (nodeAt(node, "callee")?.type === "Import" ||
         nameOf(node.callee) === "require")
     ) {
-      const [argument] = node.arguments as SyntaxNode[];
+      const [argument] = nodesAt(node, "arguments");
       const spec = argument && textOf(argument);
       return spec !== undefined && spec !== "" ? [spec] : [];
     }

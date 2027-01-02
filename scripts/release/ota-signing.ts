@@ -6,6 +6,7 @@ import { dirname, join } from "node:path";
 
 import { clock, DAY } from "@life/server/src/core/clock";
 import { exec, execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import { parseScriptArgs, withScratchDir } from "../shared/script-cli";
 
@@ -45,12 +46,17 @@ export function normalizeHexSerial(raw: string): string {
   return raw.replaceAll(NON_HEX, "").replace(LEADING_ZEROES, "").toUpperCase();
 }
 
-const ascJson = async <T>(...args: string[]) =>
-  JSON.parse(
-    await execOk(["asc", ...args, "--output", "json"], {
-      timeout: 30 * 60_000,
-    })
-  ) as T;
+const ascJson = async <S extends z.ZodType>(
+  schema: S,
+  ...args: string[]
+): Promise<z.infer<S>> =>
+  schema.parse(
+    JSON.parse(
+      await execOk(["asc", ...args, "--output", "json"], {
+        timeout: 30 * 60_000,
+      })
+    )
+  );
 
 // A command with a password goes to `security` on stdin (`-i`), never in argv, where any process on the Mac reads it.
 const securityWithSecret = (line: string) =>
@@ -164,9 +170,20 @@ async function ensureLocalDistributionCert(
 ): Promise<string> {
   const existing = await findLocalDistributionSerial(teamId);
   if (existing !== null && existing !== "") {
-    const certs = await ascJson<{
-      data: { id: string; attributes: { serialNumber?: string } }[];
-    }>("certificates", "list", "--certificate-type", "DISTRIBUTION");
+    const certs = await ascJson(
+      z.object({
+        data: z.array(
+          z.object({
+            attributes: z.object({ serialNumber: z.string().optional() }),
+            id: z.string(),
+          })
+        ),
+      }),
+      "certificates",
+      "list",
+      "--certificate-type",
+      "DISTRIBUTION"
+    );
     const found = certs.data.find(
       (c) =>
         c.attributes.serialNumber !== undefined &&
@@ -184,9 +201,13 @@ async function ensureLocalDistributionCert(
     const derPath = join(work, "dist.cer");
     const pemPath = join(work, "dist.pem");
     const p12Path = join(work, "dist.p12");
-    const created = await ascJson<{
-      data: { id: string; attributes: { certificateContent: string } };
-    }>(
+    const created = await ascJson(
+      z.object({
+        data: z.object({
+          attributes: z.object({ certificateContent: z.string() }),
+          id: z.string(),
+        }),
+      }),
       "certificates",
       "create",
       "--certificate-type",
@@ -256,6 +277,17 @@ async function ensureDistributionSigning(teamId: string): Promise<void> {
   await ensureLocalDistributionCert(teamId, keychainPass);
 }
 
+const CachedProfileSchema = z.object({
+  expiresAt: z.string(),
+  profileName: z.string(),
+  profilePath: z.string(),
+  profileUuid: z.string(),
+});
+const SigningCacheSchema = z.object({
+  certificateSerial: z.string().optional(),
+  profiles: z.record(z.string(), CachedProfileSchema).optional(),
+});
+
 export async function ensureAdHocSigning(opts: {
   force: boolean;
   otaDir: string;
@@ -266,44 +298,80 @@ export async function ensureAdHocSigning(opts: {
   const cachePath = join(opts.otaDir, "signing.json");
   const now = clock().getTime();
   if (!opts.force && existsSync(cachePath)) {
-    const { certificateSerial, profiles } = (await Bun.file(
-      cachePath
-    ).json()) as Partial<SigningCache>;
-    const localSerial = await findLocalDistributionSerial(opts.teamId);
-    const allValid =
-      localSerial !== null &&
-      certificateSerial === localSerial &&
-      profiles !== undefined &&
-      opts.targets.every((target) => {
-        const entry = profiles[target.bundleId];
-        return (
-          entry !== undefined &&
-          entry.profileName === target.profileName &&
-          existsSync(entry.profilePath) &&
-          Date.parse(entry.expiresAt) - now > DAY
+    const parsed = SigningCacheSchema.safeParse(
+      await Bun.file(cachePath).json()
+    );
+    if (parsed.success) {
+      const { certificateSerial, profiles } = parsed.data;
+      const localSerial = await findLocalDistributionSerial(opts.teamId);
+      const allValid =
+        localSerial !== null &&
+        certificateSerial === localSerial &&
+        profiles !== undefined &&
+        opts.targets.every((target) => {
+          const entry = profiles[target.bundleId];
+          return (
+            entry !== undefined &&
+            entry.profileName === target.profileName &&
+            existsSync(entry.profilePath) &&
+            Date.parse(entry.expiresAt) - now > DAY
+          );
+        });
+      if (allValid) {
+        return Object.fromEntries(
+          opts.targets.map((t) => [t.bundleId, t.profileName])
         );
-      });
-    if (allValid) {
-      return Object.fromEntries(
-        opts.targets.map((t) => [t.bundleId, t.profileName])
-      );
+      }
     }
   }
 
   const certId = await ensureLocalDistributionCert(opts.teamId, keychainPass);
   const [bundleList, devices, existingProfiles] = await Promise.all([
-    ascJson<{
-      data: { id: string; attributes: { identifier: string } }[];
-    }>("bundle-ids", "list", "--paginate"),
-    ascJson<{
-      data: {
-        id: string;
-        attributes: { deviceClass: string; platform: string; status: string };
-      }[];
-    }>("devices", "list", "--paginate"),
-    ascJson<{
-      data: { id: string; attributes: { name: string } }[];
-    }>("profiles", "list", "--profile-type", "IOS_APP_ADHOC", "--paginate"),
+    ascJson(
+      z.object({
+        data: z.array(
+          z.object({
+            attributes: z.object({ identifier: z.string() }),
+            id: z.string(),
+          })
+        ),
+      }),
+      "bundle-ids",
+      "list",
+      "--paginate"
+    ),
+    ascJson(
+      z.object({
+        data: z.array(
+          z.object({
+            attributes: z.object({
+              deviceClass: z.string(),
+              platform: z.string(),
+              status: z.string(),
+            }),
+            id: z.string(),
+          })
+        ),
+      }),
+      "devices",
+      "list",
+      "--paginate"
+    ),
+    ascJson(
+      z.object({
+        data: z.array(
+          z.object({
+            attributes: z.object({ name: z.string() }),
+            id: z.string(),
+          })
+        ),
+      }),
+      "profiles",
+      "list",
+      "--profile-type",
+      "IOS_APP_ADHOC",
+      "--paginate"
+    ),
   ]);
 
   const iosDeviceIds = devices.data
@@ -339,7 +407,8 @@ export async function ensureAdHocSigning(opts: {
     opts.targets.map(async (target): Promise<[string, CachedProfile]> => {
       let bundleRecordId = bundleIdsByIdentifier.get(target.bundleId);
       if (bundleRecordId === undefined || bundleRecordId === "") {
-        const createdBundle = await ascJson<{ data: { id: string } }>(
+        const createdBundle = await ascJson(
+          z.object({ data: z.object({ id: z.string() }) }),
           "bundle-ids",
           "create",
           "--identifier",
@@ -352,17 +421,18 @@ export async function ensureAdHocSigning(opts: {
         bundleRecordId = createdBundle.data.id;
       }
 
-      const created = await ascJson<{
-        data: {
-          id: string;
-          attributes: {
-            expirationDate: string;
-            name: string;
-            profileContent: string;
-            uuid: string;
-          };
-        };
-      }>(
+      const created = await ascJson(
+        z.object({
+          data: z.object({
+            attributes: z.object({
+              expirationDate: z.string(),
+              name: z.string(),
+              profileContent: z.string(),
+              uuid: z.string(),
+            }),
+            id: z.string(),
+          }),
+        }),
         "profiles",
         "create",
         "--name",

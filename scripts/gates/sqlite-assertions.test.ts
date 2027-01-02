@@ -2,79 +2,73 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { parse } from "@babel/parser";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
 
-interface Node {
-  arguments?: Node[];
-  callee?: Node;
-  id?: Node;
-  init?: Node;
-  loc?: { start: { line: number } };
-  name?: string;
-  object?: Node;
-  property?: Node;
-  type: string;
-}
+import type { SyntaxNode } from "./gate-source.test";
+import { nodeAt, nodesAt, nodesOf, strAt } from "./gate-source.test";
+
+const lineOf = (n: SyntaxNode): number =>
+  isObject(n.loc) &&
+  isObject(n.loc.start) &&
+  typeof n.loc.start.line === "number"
+    ? n.loc.start.line
+    : 0;
 
 // SQLite get() returns null for a missing row: toBeDefined() would pass on that absence.
 function definedSqliteGetsOf(text: string, file = "case.test.ts"): number[] {
   if (!text.includes("toBeDefined")) {
     return [];
   }
-  const nodes: Node[] = [];
-  const walk = (value: unknown) => {
-    if (value === null || typeof value !== "object") {
-      return;
-    }
-    if ("type" in value) {
-      nodes.push(value as Node);
-    }
-    for (const child of Object.values(value)) {
-      walk(child);
-    }
+  const nodes = nodesOf(text, file);
+  const propNameOf = (n: SyntaxNode | undefined) => {
+    const callee = n ? nodeAt(n, "callee") : undefined;
+    const prop = callee ? nodeAt(callee, "property") : undefined;
+    return prop ? strAt(prop, "name") : undefined;
   };
-  walk(
-    parse(text, {
-      plugins: file.endsWith(".tsx") ? ["typescript", "jsx"] : ["typescript"],
-      sourceType: "module",
-    })
-  );
-  const isStatement = (n?: Node) =>
+  const isStatement = (n?: SyntaxNode) =>
     n?.type === "CallExpression" &&
-    (n.callee?.property?.name === "query" ||
-      n.callee?.property?.name === "prepare");
+    (propNameOf(n) === "query" || propNameOf(n) === "prepare");
   const statements = new Set(
     nodes
-      .filter((n) => n.type === "VariableDeclarator" && isStatement(n.init))
-      .map((n) => n.id?.name)
+      .filter(
+        (n) => n.type === "VariableDeclarator" && isStatement(nodeAt(n, "init"))
+      )
+      .map((n) => {
+        const id = nodeAt(n, "id");
+        return id ? strAt(id, "name") : undefined;
+      })
   );
   return nodes
     .filter((n) => {
-      if (
-        n.type !== "CallExpression" ||
-        n.callee?.property?.name !== "toBeDefined"
-      ) {
+      if (n.type !== "CallExpression" || propNameOf(n) !== "toBeDefined") {
         return false;
       }
-      const assertion = n.callee.object;
+      const callee = nodeAt(n, "callee");
+      const assertion = callee ? nodeAt(callee, "object") : undefined;
+      const assertionCallee = assertion
+        ? nodeAt(assertion, "callee")
+        : undefined;
       if (
         assertion?.type !== "CallExpression" ||
-        assertion.callee?.name !== "expect"
+        (assertionCallee ? strAt(assertionCallee, "name") : undefined) !==
+          "expect"
       ) {
         return false;
       }
-      const get = assertion.arguments?.[0];
+      const get = nodesAt(assertion, "arguments")[0];
+      const getCallee = get ? nodeAt(get, "callee") : undefined;
+      const getObj = getCallee ? nodeAt(getCallee, "object") : undefined;
       return (
         get?.type === "CallExpression" &&
-        get.callee?.property?.name === "get" &&
-        (isStatement(get.callee.object) ||
-          (get.callee.object?.type === "Identifier" &&
-            statements.has(get.callee.object.name)))
+        propNameOf(get) === "get" &&
+        (isStatement(getObj) ||
+          (getObj?.type === "Identifier" &&
+            statements.has(strAt(getObj, "name"))))
       );
     })
-    .map((n) => n.loc?.start.line ?? 0);
+    .map(lineOf);
 }
 
 const SQLITE_IMPORT = 'import { Database } from "bun:sqlite";\n';

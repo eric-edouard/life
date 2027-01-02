@@ -46,8 +46,12 @@ const hasBunSha256 = (text: string) => {
       aliases.add(codeNameOf(node.id));
     }
     const id = nodeOf(node.id);
-    if (id?.type === "ObjectPattern" && codeNameOf(node.init) === "Bun") {
-      for (const value of id.properties as unknown[]) {
+    if (
+      id?.type === "ObjectPattern" &&
+      codeNameOf(node.init) === "Bun" &&
+      Array.isArray(id.properties)
+    ) {
+      for (const value of id.properties) {
         const property = nodeOf(value);
         if (codeNameOf(property?.key) === "CryptoHasher") {
           aliases.add(codeNameOf(property?.value));
@@ -59,7 +63,8 @@ const hasBunSha256 = (text: string) => {
     (node) =>
       node.type === "NewExpression" &&
       isHasher(node.callee) &&
-      codeNameOf((node.arguments as unknown[])[0]) === "sha256"
+      Array.isArray(node.arguments) &&
+      codeNameOf(node.arguments[0]) === "sha256"
   );
 };
 const SHA256_HOMES = [
@@ -78,7 +83,7 @@ const DAY_HOMES = [
 const hasPrivateDigits = (text: string) =>
   parseCode(text).some((node) => {
     const callee = nodeOf(node.callee);
-    const args = node.arguments as unknown[] | undefined;
+    const args = Array.isArray(node.arguments) ? node.arguments : undefined;
     const pattern = nodeOf(args?.[0]);
     return (
       node.type === "CallExpression" &&

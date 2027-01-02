@@ -209,7 +209,7 @@ export const foldedInto: Record<string, string> = {
 
 const ROOT = join(import.meta.dir, "../..");
 const filesUnder = (root: string, ext: string) =>
-  (readdirSync(root, { recursive: true }) as string[])
+  readdirSync(root, { encoding: "utf8", recursive: true })
     .filter((f) => f.endsWith(ext))
     .map((f) => join(root, f));
 
@@ -246,7 +246,13 @@ export const GROUP_OF: Record<string, string> = {
   "setting change": "Settings",
 };
 
-const kindOf = (o: z.ZodObject) => (o.shape.kind as z.ZodLiteral).value;
+const kindOf = (o: z.ZodObject) => {
+  const kind: unknown = o.shape.kind;
+  return kind instanceof z.ZodLiteral ? kind.value : undefined;
+};
+const BLOCK_BODIES = new Map<string, z.ZodType>(
+  Object.entries(BLOCKS).map(([name, block]) => [name, block.body])
+);
 /** The kinds whose value is a field of a parent object: their example is that field of a fixture the parent parses. */
 const PARENT: Record<string, z.ZodObject> = {
   "draft field": MessageDraft,
@@ -257,13 +263,13 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
   ...Object.fromEntries(
     Object.entries(PARENT).map(([list, parent]) => [
       list,
-      (k: string) => parent.shape[k] as z.ZodType | undefined,
+      (k: string): z.ZodType | undefined => {
+        const field: unknown = parent.shape[k];
+        return field instanceof z.ZodType ? field : undefined;
+      },
     ])
   ),
-  "answer block": (k) =>
-    Object.hasOwn(BLOCKS, k)
-      ? BLOCKS[k as keyof typeof BLOCKS].body
-      : undefined,
+  "answer block": (k) => BLOCK_BODIES.get(k),
   "need kind": (k) => RequestNeed.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
   "request line": (k) =>
@@ -304,7 +310,13 @@ const fitOf = (schema: z.ZodType, value: unknown) =>
 const exampleOf = (list: string, k: string, objects: Json[]) => {
   const parent = PARENT[list];
   if (parent) {
-    const fit = (o: Json) => (k in o ? (fitOf(parent, o) as Json) : undefined);
+    const fit = (o: Json) => {
+      if (!(k in o)) {
+        return undefined;
+      }
+      const parsed = fitOf(parent, o);
+      return isObject(parsed) ? parsed : undefined;
+    };
     return objects.map(fit).find(Boolean)?.[k];
   }
   if (SWIFT_ONLY.has(list)) {

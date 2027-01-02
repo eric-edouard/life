@@ -232,33 +232,39 @@ export const testFailures = (
         const run = await runCheck(scenario);
         expect(run.exit).toBe(1);
         expect(run.stderr).toContain(stderr);
+        const EventSchema = z.object({
+          at: z.string(),
+          code: z.number(),
+          id: z.string(),
+          phases: z.record(z.string(), z.number()),
+          repo: z.string(),
+          revision: z.string(),
+          source: z.string(),
+        });
         const events = run.calls
           .trimEnd()
           .split("\n")
-          .map((line) =>
-            z.looseObject({ code: z.number() }).parse(JSON.parse(line))
-          );
-        expect(events.filter((event) => event.code !== 0)).toStrictEqual([
-          {
-            at: expect.any(String),
-            code,
-            id: expect.any(String),
-            phases: { [name.replaceAll(" ", "-")]: expect.any(Number) },
-            repo: "eric-edouard/life",
-            revision: selected === "fast-fail" ? "dirty" : tree,
-            source: "gate",
-          },
+          .map((line) => EventSchema.parse(JSON.parse(line)));
+        const failedEvents = events.filter((event) => event.code !== 0);
+        expect(failedEvents).toHaveLength(1);
+        const [failed] = failedEvents;
+        expect(failed).toMatchObject({
+          code,
+          repo: "eric-edouard/life",
+          revision: selected === "fast-fail" ? "dirty" : tree,
+          source: "gate",
+        });
+        expect(Object.keys(failed?.phases ?? {})).toStrictEqual([
+          name.replaceAll(" ", "-"),
         ]);
         expect(run.calls).not.toContain("fixture-thread-id");
         expect(run.calls).not.toContain("parent-value");
         expect(run.calls).not.toContain("dotenv-value");
-        expect(
-          run.timings
-            .split("\n")
-            .filter((line): boolean => line.includes(`"name":"${name}"`))
-        ).toStrictEqual([
-          expect.stringContaining(`"code":${code},"name":"${name}"`),
-        ]);
+        const timingLines = run.timings
+          .split("\n")
+          .filter((line): boolean => line.includes(`"name":"${name}"`));
+        expect(timingLines).toHaveLength(1);
+        expect(timingLines[0]).toContain(`"code":${code},"name":"${name}"`);
       },
       TEST_TIMEOUT_MS
     );

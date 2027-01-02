@@ -45,11 +45,14 @@ const isNewMapOrSet = (node: unknown) => {
 };
 
 function declMapNames(stmt: ReturnType<typeof nodeOf>): string[] {
-  if (stmt?.type !== "VariableDeclaration") {
+  if (
+    stmt?.type !== "VariableDeclaration" ||
+    !Array.isArray(stmt.declarations)
+  ) {
     return [];
   }
   const out: string[] = [];
-  for (const d of stmt.declarations as unknown[]) {
+  for (const d of stmt.declarations) {
     const vd = nodeOf(d);
     if (vd && isNewMapOrSet(vd.init)) {
       out.push(codeNameOf(vd.id));
@@ -81,14 +84,19 @@ function factoryBlockOf(decl: ReturnType<typeof nodeOf>) {
   let fn: ReturnType<typeof nodeOf>;
   if (decl?.type === "FunctionDeclaration") {
     fn = decl;
-  } else if (decl?.type === "VariableDeclaration") {
-    fn = nodeOf(nodeOf((decl.declarations as unknown[])[0])?.init);
+  } else if (
+    decl?.type === "VariableDeclaration" &&
+    Array.isArray(decl.declarations)
+  ) {
+    fn = nodeOf(nodeOf(decl.declarations[0])?.init);
   }
   if (!isFnNode(fn)) {
     return undefined;
   }
   const body = nodeOf(fn?.body);
-  return body?.type === "BlockStatement" ? (body.body as unknown[]) : undefined;
+  return body?.type === "BlockStatement" && Array.isArray(body.body)
+    ? body.body
+    : undefined;
 }
 
 /**
@@ -102,10 +110,10 @@ function unboundedCachesOf(
 ): string[] {
   const found: string[] = [];
   for (const n of nodes) {
-    if (n.type !== "Program") {
+    if (n.type !== "Program" || !Array.isArray(n.body)) {
       continue;
     }
-    for (const stmt of n.body as unknown[]) {
+    for (const stmt of n.body) {
       const s = nodeOf(stmt);
       const decl =
         s?.type === "ExportNamedDeclaration" ? nodeOf(s.declaration) : s;
@@ -125,8 +133,9 @@ const fnParamCount = (n: ReturnType<typeof nodeOf>) =>
   n &&
   (n.type === "ArrowFunctionExpression" ||
     n.type === "FunctionExpression" ||
-    n.type === "FunctionDeclaration")
-    ? (n.params as unknown[]).length
+    n.type === "FunctionDeclaration") &&
+  Array.isArray(n.params)
+    ? n.params.length
     : undefined;
 
 function startParamCountsOf(nodes: ReturnType<typeof parseCode>) {
@@ -157,10 +166,14 @@ function cloningReadAppendedOf(
   const declParams = startParamCountsOf(nodes);
   let count = 0;
   for (const n of nodes) {
-    if (n.type !== "CallExpression" || calledOf(n.callee) !== "readAppended") {
+    if (
+      n.type !== "CallExpression" ||
+      calledOf(n.callee) !== "readAppended" ||
+      !Array.isArray(n.arguments)
+    ) {
       continue;
     }
-    const start = nodeOf((n.arguments as unknown[])[2]);
+    const start = nodeOf(n.arguments[2]);
     const paramLen =
       start?.type === "Identifier"
         ? (declParams.get(codeNameOf(start)) ?? 0)

@@ -3,23 +3,26 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Glob } from "bun";
+import { z } from "zod";
 
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 import { hasSwiftCaseMarker } from "./swift-case-marker";
 
-interface InlineCaseLedger {
-  active: string[];
-  retired: Record<string, string>;
-}
-
 /** Fails when any tracked inline regression-case id disappears from the test tree without a retired-list entry. */
 test("inline-regression-cases: every active inline case id stays named in a test unless explicitly retired", () => {
-  const ledger = JSON.parse(
-    readFileSync(
-      join(LIFE_CODE_DIR, "scripts/gates/inline-regression-cases.json"),
-      "utf8"
-    )
-  ) as InlineCaseLedger;
+  const ledger = z
+    .object({
+      active: z.array(z.string()),
+      retired: z.record(z.string(), z.string()),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          join(LIFE_CODE_DIR, "scripts/gates/inline-regression-cases.json"),
+          "utf8"
+        )
+      )
+    );
   const testTexts = [
     ...new Glob("{apps,scripts}/**/*.test.ts").scanSync(LIFE_CODE_DIR),
     // Apple client and Mac Swift cases share the same retirement ledger.

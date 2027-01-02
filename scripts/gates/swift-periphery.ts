@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 
 import { execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 import type { GateFinding } from "./findings-baseline";
@@ -140,7 +141,15 @@ const scan = async (indexstores: string[]): Promise<PeripheryFinding[]> => {
       ],
       { timeout: SCAN_TIMEOUT_MS }
     );
-    const rows: PeripheryFinding[] = JSON.parse(output);
+    const PeripheryFindingSchema = z.object({
+      hints: z.array(z.string()),
+      kind: z.string(),
+      location: z.string(),
+      name: z.string(),
+    });
+    const rows: PeripheryFinding[] = PeripheryFindingSchema.array().parse(
+      JSON.parse(output)
+    );
     return rows;
   } finally {
     await rm(folder, { force: true, recursive: true });

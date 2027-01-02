@@ -3,6 +3,8 @@ import { describe, expect, it } from "bun:test";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join, resolve } from "node:path";
 
+import { z } from "zod";
+
 import { exec } from "../../apps/server/src/core/proc";
 import { testWorkspace } from "../shared/test-workspace";
 import { suppressionFindingsOf } from "./ts-static";
@@ -38,11 +40,17 @@ const files: Record<string, string> = {
     "// fallow-ignore-next-line unused-export\nexport const hidden = 1;",
 };
 
+const PolicyViolationSchema = z.object({
+  path: z.string(),
+  rule_id: z.string(),
+});
+type PolicyViolation = z.infer<typeof PolicyViolationSchema>;
+
 interface Report {
   complex: string[];
   suppressed: string[];
   /** Fallow's own rows. */
-  violations: ReturnType<typeof JSON.parse>[];
+  violations: PolicyViolation[];
 }
 
 const put = async (root: string, path: string, text: string): Promise<void> => {
@@ -51,28 +59,51 @@ const put = async (root: string, path: string, text: string): Promise<void> => {
 };
 
 // Await child exit while draining its output; a synchronous wait can strand an exited child in a parallel Bun worker.
-const fallowOf = async (
+const fallowOf = async <S extends z.ZodType>(
   root: string,
-  command: string[]
-): Promise<ReturnType<typeof JSON.parse>> =>
-  JSON.parse(
-    (
-      await exec([
-        resolve("node_modules/.bin/fallow"),
-        ...command,
-        "--format",
-        "json",
-        "--root",
-        root,
-      ])
-    ).stdout
+  command: string[],
+  schema: S
+): Promise<z.infer<S>> =>
+  schema.parse(
+    JSON.parse(
+      (
+        await exec([
+          resolve("node_modules/.bin/fallow"),
+          ...command,
+          "--format",
+          "json",
+          "--root",
+          root,
+        ])
+      ).stdout
+    )
   );
+
+const HealthReportSchema = z.object({
+  findings: z.array(z.object({ name: z.string() })),
+});
+const SuppressionsReportSchema = z.object({
+  files: z.array(
+    z.object({
+      path: z.string(),
+      suppressions: z.array(
+        z.object({
+          kind: z.string().optional(),
+          line: z.number().optional(),
+        })
+      ),
+    })
+  ),
+});
+const DeadCodeReportSchema = z.object({
+  policy_violations: z.array(PolicyViolationSchema),
+});
 
 const readReport = async (): Promise<Report> => {
   using ws = testWorkspace();
-  const { typeAware: _, ...config } = JSON.parse(
-    await readFile(".fallowrc.json", "utf8")
-  );
+  const { typeAware: _, ...config } = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(await readFile(".fallowrc.json", "utf8")));
   await Promise.all(
     Object.entries({
       ...files,
@@ -88,12 +119,12 @@ const readReport = async (): Promise<Report> => {
     }).map(([path, text]) => put(ws.path, path, text))
   );
   const [complex, suppressed, policy] = await Promise.all([
-    fallowOf(ws.path, ["health", "--complexity"]),
-    fallowOf(ws.path, ["suppressions"]),
-    fallowOf(ws.path, ["dead-code"]),
+    fallowOf(ws.path, ["health", "--complexity"], HealthReportSchema),
+    fallowOf(ws.path, ["suppressions"], SuppressionsReportSchema),
+    fallowOf(ws.path, ["dead-code"], DeadCodeReportSchema),
   ]);
   return {
-    complex: complex.findings.map((f: { name: string }): string => f.name),
+    complex: complex.findings.map((f): string => f.name),
     suppressed: suppressionFindingsOf(suppressed.files).map(
       (f): string => f.key
     ),

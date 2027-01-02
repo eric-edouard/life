@@ -1,5 +1,7 @@
 // Harvest probes emit candidates, never a pass/fail judgment about the code.
 
+import { z } from "zod";
+
 import { execSyncResult, parseScriptArgs } from "../shared/script-cli";
 import probes from "./ts-probes.json";
 
@@ -28,7 +30,16 @@ if (!probe) {
   } else if (isRg) {
     process.stdout.write(result.stdout);
   } else {
-    for (const row of JSON.parse(result.stdout || "[]")) {
+    const rows = z
+      .array(
+        z.object({
+          file: z.string(),
+          range: z.object({ start: z.object({ line: z.number() }) }),
+          text: z.string(),
+        })
+      )
+      .parse(JSON.parse(result.stdout || "[]"));
+    for (const row of rows) {
       process.stdout.write(
         `${row.file}:${row.range.start.line + 1}:${row.text.replaceAll(/\s*\n\s*/g, " ")}\n`
       );

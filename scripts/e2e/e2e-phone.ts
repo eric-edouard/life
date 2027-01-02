@@ -2,6 +2,7 @@ import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { exec, execOk } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import { inHeavyLane } from "../gates/heavy-lane";
 import { maskCredentials } from "../gates/scrub-check";
@@ -249,13 +250,15 @@ const summaryRes = await exec([
   "--path",
   RESULT,
 ]);
-const summary = JSON.parse(
-  summaryRes.stdout.length > 0 ? summaryRes.stdout : "{}"
-) as {
-  passedTests?: number;
-  totalTestCount?: number;
-  testFailures?: { testName: string; failureText: string }[];
-};
+const summary = z
+  .object({
+    passedTests: z.number().optional(),
+    testFailures: z
+      .array(z.object({ failureText: z.string(), testName: z.string() }))
+      .optional(),
+    totalTestCount: z.number().optional(),
+  })
+  .parse(JSON.parse(summaryRes.stdout.length > 0 ? summaryRes.stdout : "{}"));
 for (const f of summary.testFailures ?? []) {
   process.stdout.write(`${f.testName}: ${f.failureText}\n`);
 }

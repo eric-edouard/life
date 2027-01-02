@@ -63,7 +63,6 @@ describe("check runner portability off Darwin", () => {
         expect(res.code, res.stderr).toBe(0);
         expect({
           hasLiveSteps: hasAllLiveSteps(res.stepLines),
-          passed: res.passed,
           stateEntries: res.stateEntries,
           tmpEntries: res.tmpEntries,
           usesOsTmpWithoutHeavy:
@@ -75,11 +74,11 @@ describe("check runner portability off Darwin", () => {
             ),
         }).toStrictEqual({
           hasLiveSteps: true,
-          passed: expect.stringContaining(`${tree} v2=`),
           stateEntries: [],
           tmpEntries: [],
           usesOsTmpWithoutHeavy: true,
         });
+        expect(res.passed).toContain(`${tree} v2=`);
       } finally {
         await rm(f.root, { force: true, recursive: true });
       }

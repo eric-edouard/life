@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { testWorkspace } from "../shared/test-workspace";
 import {
   finishJob,
@@ -38,16 +40,16 @@ const withTrackedJobs = async <T>(
   }
 };
 
+const HistoryEntrySchema = z.object({ rc: z.number(), slot: z.string() });
 const readHistory = async (
   statePath: string
 ): Promise<{ rc: number; slot: string }[]> =>
   (await readFile(join(statePath, "history.jsonl"), "utf8"))
     .trim()
     .split("\n")
-    .map((line: string): { rc: number; slot: string } => {
-      const { rc, slot } = JSON.parse(line) as { rc: number; slot: string };
-      return { rc, slot };
-    });
+    .map((line: string): { rc: number; slot: string } =>
+      HistoryEntrySchema.parse(JSON.parse(line))
+    );
 
 const installLandRaceDateShim = async (
   statePath: string,

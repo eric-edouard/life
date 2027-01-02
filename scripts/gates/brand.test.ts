@@ -5,6 +5,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIVE_VOICE_PROVIDERS } from "@life/server/src/core/live-voice-providers";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { C, RADIUS, SANS } from "@life/server/src/host/outputs/report-mail";
+import { z } from "zod";
 
 const THREAD_GAP = /--thread-speaker-gap:\s*([\d.]+)px/u;
 const THREAD_BODY = /--text-thread-body:\s*([\d.]+)px/u;
@@ -209,32 +210,39 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
   for (const [step, token] of Object.entries(namedSteps)) {
     const expected = textTokens[token];
     expect(expected, `--text-${token} exists`).toBeDefined();
+    if (expected === undefined) {
+      continue;
+    }
     const match = new RegExp(
       `static let ${step} = TypeStep\\(\\s*size: ([\\d.]+),`
     ).exec(type);
     expect(Number(match?.[1]), `TypeStep.${step} matches --text-${token}`).toBe(
-      expected as number
+      expected
     );
   }
   const metrics = await asset("apps/ios/Shared/Metrics.swift");
   const gap = THREAD_GAP.exec(tokens)?.[1];
   expect(gap).toBeDefined();
-  const basics = JSON.parse(
-    await asset(
-      "apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"
-    )
-  );
-  expect(basics["thread.speakerGap"].default).toBe(gap);
+  const basics = z
+    .record(z.string(), z.object({ default: z.string() }))
+    .parse(
+      JSON.parse(
+        await asset(
+          "apps/ios/LifeWire/Sources/LifeWire/Resources/design-basics.json"
+        )
+      )
+    );
+  expect(basics["thread.speakerGap"]?.default).toBe(gap);
   const reading = THREAD_BODY.exec(tokens)?.[1];
   expect(reading).toBeDefined();
   for (const step of ["answer.body", "answer.strong", "owner.message"]) {
-    expect(basics[`${step}.size`].default).toBe(reading);
+    expect(basics[`${step}.size`]?.default).toBe(reading);
   }
-  expect(basics["greeting.size"].default).toBe(
+  expect(basics["greeting.size"]?.default).toBe(
     THREAD_HEADLINE.exec(tokens)?.[1]
   );
-  expect(basics["answer.heading2.size"].default).toBe("32");
-  expect(basics["answer.heading3.size"].default).toBe("24");
+  expect(basics["answer.heading2.size"]?.default).toBe("32");
+  expect(basics["answer.heading3.size"]?.default).toBe("24");
   for (const [swiftName, cssName] of [
     ["control", "control"],
     ["block", "block"],

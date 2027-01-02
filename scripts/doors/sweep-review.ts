@@ -1,4 +1,5 @@
 import { gitOut } from "@life/server/src/core/git";
+import { z } from "zod";
 
 import { hasPublicationProof } from "../gates/check-trees";
 import { parseScriptArgs } from "../shared/script-cli";
@@ -9,13 +10,16 @@ import {
   runGhOrExit,
 } from "./door-helpers";
 
-interface Review {
-  baseRefOid: string;
-  body: string;
-  headRefOid: string;
-  number: number;
-  state: string;
-}
+const ReviewSchema = z
+  .object({
+    baseRefOid: z.string(),
+    body: z.string(),
+    headRefOid: z.string(),
+    number: z.number(),
+    state: z.string(),
+  })
+  .loose();
+type Review = z.infer<typeof ReviewSchema>;
 
 const FOCUSED_DETAIL =
   /^\s*(?:(?:[-*+]|\d+\.)\s+)?(?:\*\*)?(?:Reviewer session|Reviewer|Target ref|Reviewed target|Reviewed base|Reviewed head|Checks|Coverage\s*\/\s*Gaps|Result)(?:\*\*)?:/iu;
@@ -72,7 +76,9 @@ if (import.meta.main) {
   const { positionals } = parseScriptArgs({ allowPositionals: true });
   const [pr] = positionals;
   if (pr === "summary" && positionals.length === 1) {
-    const rows: Review[] = JSON.parse(await Bun.stdin.text());
+    const rows = z
+      .array(z.object({ body: z.string() }).loose())
+      .parse(JSON.parse(await Bun.stdin.text()));
     for (const row of rows) {
       row.body = reviewStatusOf(row.body);
     }
@@ -84,14 +90,16 @@ if (import.meta.main) {
     ) {
       throw new Error("Usage: tools/sweep.sh --review NUMBER");
     }
-    const data: Review = JSON.parse(
-      runGhOrExit([
-        "pr",
-        "view",
-        pr,
-        "--json",
-        "number,state,headRefOid,baseRefOid,body",
-      ])
+    const data = ReviewSchema.parse(
+      JSON.parse(
+        runGhOrExit([
+          "pr",
+          "view",
+          pr,
+          "--json",
+          "number,state,headRefOid,baseRefOid,body",
+        ])
+      )
     );
     const tree = gitOut(".", [
       "rev-parse",

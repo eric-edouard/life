@@ -107,13 +107,28 @@ async function keepFilesAndFolders(dir: string) {
 
 /** Runs in the pinned Node, handed over as its source: the server's dependencies upstream's rule leaves on disk. */
 async function listRuntimeExternals(rule: string, manifest: string) {
-  const upstream: { isRuntimeExternalCliDependency: (id: string) => boolean } =
-    await import(rule);
+  const isRuleModule = (
+    v: unknown
+  ): v is { isRuntimeExternalCliDependency: (id: string) => boolean } =>
+    typeof v === "object" &&
+    v !== null &&
+    "isRuntimeExternalCliDependency" in v &&
+    typeof v.isRuntimeExternalCliDependency === "function";
+  const upstream: unknown = await import(rule);
+  if (!isRuleModule(upstream)) {
+    throw new TypeError(`Missing isRuntimeExternalCliDependency in ${rule}`);
+  }
   const { readFileSync } = await import("node:fs");
-  const pkg: { dependencies?: Record<string, string> } = JSON.parse(
-    readFileSync(manifest, "utf8")
-  );
-  const names = Object.keys(pkg.dependencies ?? {}).filter((name) =>
+  const pkg: unknown = JSON.parse(readFileSync(manifest, "utf8"));
+  const deps =
+    typeof pkg === "object" &&
+    pkg !== null &&
+    "dependencies" in pkg &&
+    typeof pkg.dependencies === "object" &&
+    pkg.dependencies !== null
+      ? pkg.dependencies
+      : {};
+  const names = Object.keys(deps).filter((name) =>
     upstream.isRuntimeExternalCliDependency(name)
   );
   process.stdout.write(JSON.stringify(names));

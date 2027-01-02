@@ -12,6 +12,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import process from "node:process";
 
+import { z } from "zod";
+
 import { execSyncResult } from "../shared/script-cli";
 import { stepPromotion } from "./promotion";
 import { approve } from "./promotion-approval";
@@ -139,9 +141,13 @@ describe("promotion rehearsal: verifier approval", () => {
       })
     ).rejects.toThrow("only the launched approver");
     const approvals = join(r.common, "life-promotion-approvals.jsonl");
-    const stateHash = JSON.parse(
-      await readFile(join(r.common, "life-promotion.json"), "utf8")
-    ).approval.tokenHash;
+    const stateHash = z
+      .object({ approval: z.object({ tokenHash: z.string() }) })
+      .parse(
+        JSON.parse(
+          await readFile(join(r.common, "life-promotion.json"), "utf8")
+        )
+      ).approval.tokenHash;
     await writeFile(
       approvals,
       [
@@ -225,7 +231,11 @@ describe("promotion rehearsal: lost response", () => {
     expect(phase).toBe("publishing");
     expect(tip(r, "production")).toBe(fixed);
     const record = join(r.common, "life-publication-production.json");
-    expect(JSON.parse(await readFile(record, "utf8")).phase).toBe("publishing");
+    expect(
+      z
+        .object({ phase: z.string() })
+        .parse(JSON.parse(await readFile(record, "utf8"))).phase
+    ).toBe("publishing");
     const reconciled = await step(r);
     expect(await Bun.file(record).exists()).toBe(false);
     expect(reconciled.phase).toBe("idle");
