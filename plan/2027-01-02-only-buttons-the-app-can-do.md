@@ -83,7 +83,7 @@ its next build.
 ## Milestones
 
 - [x] Plan review · P01
-- [ ] Server, tests, docs · S01
-- [ ] iPhone, Mac and Android say what they can do · A01
-- [ ] Older iPhone checked against the new computer · V01
+- [x] Server, tests, docs · S01
+- [x] iPhone, Mac and Android say what they can do · A01
+- [x] Older iPhone checked against the new computer · V01
 - [ ] Landed · L01

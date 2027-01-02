@@ -30,7 +30,7 @@ const Read = z.object({
 });
 /** The open requests as his phone's app reads them, naming `carriesOut`. */
 const readAsPhone = async (carriesOut?: unknown, ifNot?: string) => {
-  const { json } = await rpc(
+  const reply = await rpc(
     await token({ agent: undefined, client_id: "phone", phone: true }),
     "tools/call",
     {
@@ -39,7 +39,8 @@ const readAsPhone = async (carriesOut?: unknown, ifNot?: string) => {
       name: "read_pending_owner_requests",
     }
   );
-  const read = Read.parse(JSON.parse(Reply.parse(json).result.content[0].text));
+  const [{ text }] = Reply.parse(reply.json).result.content;
+  const read = Read.parse(JSON.parse(text));
   return { ...read, card: read.requestsForOwner?.[0] };
 };
 
