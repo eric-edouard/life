@@ -672,7 +672,7 @@ test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation
     expiresAt?: number
   ): Hono<Admitted> => {
     const app = new Hono<Admitted>();
-    app.use("*", async (c, next) => {
+    app.use("*", (c, next) => {
       c.set("auth", {
         clientId: "test-client",
         ...(expiresAt === undefined ? {} : { expiresAt }),
@@ -680,8 +680,7 @@ test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation
         scopes: ["life:read"],
         token: "test-token",
       });
-      await next();
-      return undefined;
+      return next();
     });
     return app.route("/", browserTurnRoutes({ isPaired: () => paired }));
   };
