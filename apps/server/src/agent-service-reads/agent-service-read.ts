@@ -34,7 +34,7 @@ export {
 // Every read of the agent service's store (`LIFE_STATE_DIR/agent-service/agent-service.sqlite`), its rows' shapes and the rules worked out from
 // them: the agent service reads through these, and host reads the store read-only (`readAgentServiceStore`), so the agent service off or its store
 // unreadable never breaks a read, the report or the status. Only the agent service writes it (`agent-service/store/agent-service-writes.ts`). Readers are
-// bounded: active agents (50 at most), a window of days, or one agent's rows.
+// bounded: active agents (200 at most), a window of days, or one agent's rows.
 
 /** A registered agent's row: an identity and a session. `status` `active` is running while an agent service turn is open, else waiting. */
 export interface AgentRow {
@@ -51,6 +51,8 @@ export interface AgentRow {
   options: string | null;
   /** How it ended: its last assignment's close; null for one never started. */
   outcome: string | null;
+  /** The project id this worker owns across matters (`truth/` project id); null for ordinary workers and standing roles. */
+  project: string | null;
   /** Its standing role, one active or stopped at most of each; null for every other agent (a worker). */
   role: AgentRole | null;
   /** The T3 instance it runs on (`ModelSelection.instanceId`). */
@@ -138,8 +140,8 @@ export const AGENT_SERVICE_RUN = `cause not in ('${COMPACTION}')`;
 /** A wake that asks him about a piece of work at its spending stop. */
 export const SPENDING_STOP = "spending_stop";
 
-/** The most agents the agent service keeps active, and of each other kind a read lists: every read of them is bounded by it. */
-export const MAX_ACTIVE = 50;
+/** The most agents the agent service keeps active: every read of active agents is bounded by it. */
+export const MAX_ACTIVE = 200;
 
 /** Whether the agent service keeps its most agents active: no other is registered then. */
 export const isFull = (db: Database) =>
@@ -531,13 +533,40 @@ export const openAssignmentOfMatter = (db: Database, matter: string) =>
     )
     .get(matter);
 
-/** Active worker registered agents (runtime profiles, oldest first): none that holds a standing role. */
-export const standingAgents = (db: Database): StandingAgent[] =>
-  db
+/** Active worker registered agents (oldest first), with their project ownership and open assignment count. */
+export const standingAgents = (db: Database): StandingAgent[] => {
+  const agents = db
     .query<StandingAgent, [number]>(
-      "select id, name, role, runtime from agent where status = 'active' and role is null order by created_at limit ?"
+      "select id, name, project, role, runtime from agent where status = 'active' and role is null order by created_at limit ?"
     )
     .all(MAX_ACTIVE);
+  if (agents.length === 0) {
+    return agents;
+  }
+  const counts = new Map(
+    db
+      .query<{ id: string; n: number }, [string]>(
+        "select agent_id as id, count(*) as n from assignment where closed_at is null and agent_id in (select value from json_each(?)) group by agent_id"
+      )
+      .all(JSON.stringify(agents.map((a) => a.id)))
+      .map((r) => [r.id, r.n])
+  );
+  return agents.map((a) => ({
+    ...a,
+    openAssignments: counts.get(a.id) ?? 0,
+  }));
+};
+
+/** The active worker that owns `project`, or undefined when none does. */
+export const activeProjectOwnerOf = (
+  db: Database,
+  project: string
+): string | undefined =>
+  db
+    .query<{ id: string }, [string]>(
+      "select id from agent where project = ? and status = 'active' limit 1"
+    )
+    .get(project)?.id;
 
 /** How long an ended agent's subject is read for the hold rule (bounded read). */
 export const HOLD_DAYS = 90;
@@ -598,14 +627,17 @@ export const agentInRole = (
     )
     .get(role);
 
-/** The newest worker (no role) registered on `brief`, with why its newest assignment's first turn never began, if it did not. None ever: null. */
+/**
+ * The newest worker (no role) registered on `brief` for work off any matter, with why its newest assignment's first turn
+ * never began, if it did not. None ever: null. A matter's worker is left out, so it never blocks its words' one retry.
+ */
 export const newestWorkerOn = (
   db: Database,
   brief: string
 ): (AgentRow & Pick<AssignmentRow, "why_not_started">) | null =>
   db
     .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
-      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null order by a.created_at desc, s.opened_at desc limit 1"
+      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null and s.matter_id is null order by a.created_at desc, s.opened_at desc limit 1"
     )
     .get(brief);
 

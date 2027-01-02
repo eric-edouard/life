@@ -81,17 +81,18 @@ const NEEDS: Record<(typeof NEED_KINDS)[number], RequestNeed> = {
   },
   amount: { currency: "THB", kind: "amount", value: 4500 },
   app: { kind: "app", name: "Grab", url: "https://grab.example.com/open" },
+  browser: {
+    browser: "web_0123456789abcdef",
+    kind: "browser",
+    mode: "captcha",
+    site: "example.com",
+  },
   call: {
     kind: "call",
     name: "Kit Rowan",
     number: "+33199001234",
     role: "Notary",
     source: "Kit's mail of 20 Nov",
-  },
-  captcha: {
-    browser: "web_0123456789abcdef",
-    kind: "captcha",
-    site: "example.com",
   },
   event: {
     end: "2036-12-01T12:00:00+07:00",

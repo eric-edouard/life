@@ -483,6 +483,9 @@ test("NOHOLDER: unleased Matter hit is kept for SEEN_FOR, delivered to new worke
   await setWait(t, m.asg, REFUND);
   closeOpenAssignment(t.agentService.db, m.asg, { outcome: "stopped" });
   seeding(t.agentService.db).run("update agent set status = 'stopped'", []);
+  setSettings({
+    agentService: { ...before.agentService, defaultSelection: undefined },
+  });
 
   advance(5 * MIN);
   const line = ev("n1", "L'argent est revenu sur le compte");

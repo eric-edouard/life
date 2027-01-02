@@ -1,3 +1,4 @@
+import LifeActions
 import LifeOnboarding
 import MacLink
 import ServerAPI
@@ -7,6 +8,7 @@ import UIKit
 nonisolated enum PhoneServices {
     static let needsPhoneSetup = true
     static let ownerReason = "Confirm it’s you"
+    static var setPasscode: String { "Set a passcode in \(PhoneBiometry.current.passcodePage), then try again." }
     static let pairingDestination = PairLink.Destination.phone
     static let pendantViewer = ReportedPendant.Viewer.iphone
     static let pollsPendantWhileInactive = false

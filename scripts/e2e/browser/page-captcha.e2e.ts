@@ -128,9 +128,8 @@ const words = async (
 ): Promise<string> => {
   const answer = await runBrowserUse(
     use,
-    async (options) =>
+    async () =>
       await launchIsolatedBrowser({
-        ...options,
         executablePath,
         spawnBrowser: (executable, args, cwd, env) =>
           spawn(

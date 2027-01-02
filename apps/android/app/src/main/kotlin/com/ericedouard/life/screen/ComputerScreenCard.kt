@@ -44,6 +44,7 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
@@ -68,12 +69,14 @@ data class ComputerScreenLaunch(
     val doneLabel: String = "Done",
     /** Action button label (`done.label`, defaulting to `"Done"`). */
     val doneButtonLabel: String = "Done",
+    /** What his answer closed, under the tick. */
+    val doneWhy: String? = null,
 )
 
 /** How the card ended while its screen was open here. */
 sealed interface ComputerScreenFinish {
     /** He said so here, and Life took it. */
-    data class Done(val label: String = "Done") : ComputerScreenFinish
+    data class Done(val label: String = "Done", val why: String? = null) : ComputerScreenFinish
     /** Its asker saw the step clear and took the card back. */
     data class Solved(val why: String?) : ComputerScreenFinish
     /** Answered elsewhere, or another card took its place: nothing here is his doing. */
@@ -89,7 +92,7 @@ fun computerScreenFinish(
     launch: ComputerScreenLaunch, ask: RequestThreadItem?, state: ActionState?, given: AnswerRequest?,
 ): ComputerScreenFinish? {
     val saidHere = launch.isDone(given)
-    if (saidHere && state?.isConfirmed(isSend = false) == true) return ComputerScreenFinish.Done(launch.doneLabel)
+    if (saidHere && state?.isConfirmed(isSend = false) == true) return ComputerScreenFinish.Done(launch.doneLabel, launch.doneWhy)
     if (ask == null || (ask.isOpen && ask.closed == null)) return null
     // Closed in a shape this app can't read: never told as solved.
     val closed = ask.closed ?: return ComputerScreenFinish.Elsewhere
@@ -98,7 +101,7 @@ fun computerScreenFinish(
     return when {
         // A read may bring his own Done before its call ends.
         closed.withdrawn?.ownMessage != null -> ComputerScreenFinish.Elsewhere
-        answer != null -> if (saidHere && launch.doneOptionId in answer.options) ComputerScreenFinish.Done(launch.doneLabel) else ComputerScreenFinish.Elsewhere
+        answer != null -> if (saidHere && launch.doneOptionId in answer.options) ComputerScreenFinish.Done(launch.doneLabel, launch.doneWhy) else ComputerScreenFinish.Elsewhere
         withdrawn?.replacedBy != null -> ComputerScreenFinish.Elsewhere
         withdrawn != null -> ComputerScreenFinish.Solved(withdrawn.why?.trim()?.takeIf { it.isNotEmpty() })
         else -> ComputerScreenFinish.Expired
@@ -176,14 +179,14 @@ internal class ComputerScreenCard(
     fun check() = host.checkCard(launch.ref)
 
     /** The whole card, in place of `page`. */
-    fun open(page: ComputerScreenPage) {
+    fun open(page: Page) {
         if (host.pages.top.page != page) return
         host.pages.back()
         host.pages.open(CardPage(launch.ref))
     }
 
     /** Leaves `page` once (guarded against tap + timeout + Back), and pops the card underneath when finished. */
-    fun moveOn(page: ComputerScreenPage, finish: ComputerScreenFinish) {
+    fun moveOn(page: Page, finish: ComputerScreenFinish) {
         if (!closeGate.take()) return
         if (finish == ComputerScreenFinish.Expired) {
             host.toasts.post(Toast("Expired", detail = launch.title), about = "computerCard")
@@ -197,17 +200,20 @@ internal class ComputerScreenCard(
     }
 }
 
-/** The card of `launch`, read again every 2 seconds while its screen is in front, so it ends here as it ends anywhere. */
+/** The card of `launch`, read again every 2 seconds while its screen is in front, so it ends here as it ends anywhere.
+ * Not [isFollowed], only his own answer here ends it: the page says by itself how it closed. */
 @Composable
-internal fun rememberComputerScreenCard(host: ComputerScreenCardHost, launch: ComputerScreenLaunch): ComputerScreenCard {
+internal fun rememberComputerScreenCard(
+    host: ComputerScreenCardHost, launch: ComputerScreenLaunch, isFollowed: Boolean = true,
+): ComputerScreenCard {
     val states = host.answers.states.collectAsStateWithLifecycle()
     val card = remember(launch, states) { ComputerScreenCard(host, launch, states) }
     val owner = LocalLifecycleOwner.current
     val haptics = LocalHapticFeedback.current
 
-    val ended = card.ended
+    val ended = card.ended.takeIf { isFollowed || it is ComputerScreenFinish.Done }
     LaunchedEffect(card, ended) { if (card.finish == null) card.finish = ended }
-    val isOpen = card.finish == null
+    val isOpen = isFollowed && card.finish == null
     LaunchedEffect(card, isOpen, owner) {
         if (!isOpen) return@LaunchedEffect
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {

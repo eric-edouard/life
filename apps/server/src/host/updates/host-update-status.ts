@@ -6,7 +6,7 @@ import { z } from "zod";
 import { DAY, MIN, realTime, SECOND } from "../../core/clock";
 import { readJson, whileBusy, writeJson } from "../../core/files";
 import { hostUpdateDirOf } from "../../core/host-update-dir";
-import { isUpdateChecksAllowed } from "../health/update-checks-policy";
+import { readUpdateChecksPermission } from "../health/update-checks-policy";
 
 const MAX_STATUS_BYTES = 16 * 1024;
 const MAX_NOTES = 2000;
@@ -226,10 +226,20 @@ const folder = hostUpdateDirOf();
 export function requestHostUpdate(
   dir = folder,
   now = realTime(),
-  enabled = isUpdateChecksAllowed()
+  permission = readUpdateChecksPermission()
 ) {
-  if (!enabled) {
-    return { error: "Update checks are turned off on this computer." };
+  if (permission === "disabled") {
+    return {
+      error:
+        "Checks for updates are off on this computer. In Life's Settings, open Updates and turn update checks on, then ask again.",
+    };
+  }
+  // Unread is not off: nothing is checked, and no switch is blamed.
+  if (permission === "unknown") {
+    return {
+      error:
+        "Life couldn't read this computer's update settings, so it didn't check for updates.",
+    };
   }
   const current = readHostUpdateStatus(dir, now)?.status;
   if (!current) {

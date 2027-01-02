@@ -106,8 +106,8 @@ class SiteSignInsTest {
         fun acted() = sent.toList().filter { "\"action\"" in it.second }
         assertEquals(
             listOf(
-                """{"kind":"press","generation":"a","x":10.0,"y":20.0}""",
-                """{"kind":"drag","generation":"a","fromX":15.0,"fromY":25.0,"toX":140.0,"toY":25.0}""",
+                """{"generation":"a","kind":"press","x":10.0,"y":20.0}""",
+                """{"generation":"a","kind":"drag","fromX":15.0,"fromY":25.0,"toX":140.0,"toY":25.0}""",
             ).map {
                 "/browser-turn" to """{"ref":"dec_1","cardVersion":"v1","action":$it}"""
             },

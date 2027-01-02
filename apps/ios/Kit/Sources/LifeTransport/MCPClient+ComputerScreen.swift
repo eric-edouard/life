@@ -29,7 +29,6 @@ extension MCPClient {
                     reading.withLock { $0.status = head.statusCode }
                     if head.statusCode == 200, let view = head.value(forHTTPHeaderField: "x-life-view") {
                         hear(.opened(view))
-                        if head.value(forHTTPHeaderField: "x-life-fills-card") == "1" { hear(.fillsCard) }
                     }
                 } body: { data in
                     let heard = reading.withLock { reading -> [ComputerScreen.Heard] in
@@ -128,14 +127,18 @@ extension MCPClient {
             })
     }
 
-    /// Types his card into the page on his computer's screen; the parts the page then holds. Asked again, it types over.
-    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
+    /// Types his card into the card's open checkout browser (`POST /browser-turn/card`, phone over Mac link only).
+    func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for target: PairingTarget) async throws
+        -> Set<BrowserTurn.CardPart.Kind>
+    {
         struct Filled: Decodable { let filled: [String] }
+        let pairing = try await session.pairing(for: target)
+        guard pairing.macLink != nil else { throw MCPError.failed(Self.cardLinkOnly) }
         let body = try JSONEncoder().encode(write)
         return try await files(
-            method: "POST", path: "computer-screen/card", type: "application/json",
-            timeout: Self.readTimeoutSeconds, of: try await session.pairing(),
-            words: { (_: Set<ComputerScreen.CardPart.Kind>) in "" },
+            method: "POST", path: "browser-turn/card", type: "application/json",
+            timeout: Self.readTimeoutSeconds, of: pairing,
+            words: { (_: Set<BrowserTurn.CardPart.Kind>) in "" },
             exchange: { request in
                 var request = request
                 request.httpBody = body
@@ -143,12 +146,12 @@ extension MCPClient {
                 switch answer.statusCode {
                 case 200:
                     let filled = try JSONDecoder().decode(Filled.self, from: data).filled
-                    return (Set(filled.compactMap(ComputerScreen.CardPart.Kind.init(rawValue:))), answer)
-                case 403: throw MCPError.failed(Self.linkOnly)
+                    return (Set(filled.compactMap(BrowserTurn.CardPart.Kind.init(rawValue:))), answer)
+                case 403: throw MCPError.failed(Self.cardLinkOnly)
                 case 404: throw MCPError.needsUpdate("Update Life on your computer to fill your card.")
                 case 409:
-                    throw MCPError.refused(
-                        Self.viewError(String(bytes: data, encoding: .utf8) ?? "", else: "Your card wasn’t filled."))
+                    let words = String(bytes: data, encoding: .utf8)?.trimmingCharacters(in: .whitespacesAndNewlines)
+                    throw MCPError.refused((words?.isEmpty == false ? words : nil) ?? "Your card wasn’t filled.")
                 default: throw MCPError.failed("Your card wasn’t filled.")
                 }
             })
@@ -218,5 +221,6 @@ extension MCPClient {
         return answer
     }
 
+    private static let cardLinkOnly = "Your computer fills your card only from an iPhone paired by its QR code."
     private static let linkOnly = "Your computer shows its screen only to an iPhone paired by its QR code."
 }

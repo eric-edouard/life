@@ -6,6 +6,7 @@ import com.ericedouard.life.browserturn.BrowserTurnAction
 import com.ericedouard.life.browserturn.BrowserTurnAnswer
 import com.ericedouard.life.browserturn.BrowserTurnView
 import com.ericedouard.life.browserturn.browserTurn
+import com.ericedouard.life.browserturn.endsBrowserTurn
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.signin.SiteSignInAnswer.Outcome
@@ -135,7 +136,7 @@ class SiteSignIns(
             val answer = life(flow.pairingId).browserTurn(ref, flow.cardVersion, action);
             { it.afterTurn(answer) }
         } catch (e: LifeError) {
-            { if (e.endsTurn) it.onStep(Step.Login, e.reason.replaceFirstChar(Char::uppercase)) else it.copy(said = e.reason) }
+            { if (e.endsBrowserTurn) it.onStep(Step.Login, e.reason.replaceFirstChar(Char::uppercase)) else it.copy(said = e.reason) }
         }
         slow.cancelAndJoin()
         // He started over, or paired again: what comes back late is not for this form.
@@ -229,6 +230,7 @@ class SiteSignIns(
             BrowserTurnAnswer.Outcome.ApprovalNeeded -> awaitApproval(answer.approval, null)
             BrowserTurnAnswer.Outcome.CodeNeeded -> onStep(Step.Code, null).copy(onePasswordOtp = answer.onePasswordOtp)
             BrowserTurnAnswer.Outcome.Waiting -> copy(step = Step.Captcha, said = null, view = answer.view ?: view)
+            BrowserTurnAnswer.Outcome.Closed, BrowserTurnAnswer.Outcome.TimedOut,
             BrowserTurnAnswer.Outcome.Failed, BrowserTurnAnswer.Outcome.Unknown -> onStep(Step.Login, why)
         }
     }
@@ -244,10 +246,6 @@ class SiteSignIns(
             actions = emptyList(),
             isChecking = false,
         )
-
-    /** His computer no longer holds the turn: a connection that dropped says nothing of it. */
-    private val LifeError.endsTurn
-        get() = !(this is LifeError.Unreachable || this is LifeError.StreamDropped || this is LifeError.TimedOut || this is LifeError.Failed && !hasGone)
 
     private fun Flow.after(error: LifeError): Flow = when {
         error == LifeError.Unreachable -> copy(said = "Your computer didn’t answer. If it did sign in, this card closes by itself.")

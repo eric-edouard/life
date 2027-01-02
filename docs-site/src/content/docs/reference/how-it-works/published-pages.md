@@ -3,9 +3,9 @@ title: "Published pages"
 description: "An agent makes a web page, the owner asks to publish it, and the owner's own computer serves it at a stable link."
 code:
   - docs/SECURITY.md
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/ArtifactPreviewWebKit.swift
+  - apps/ios/Kit/Sources/LifeWebPreview/ArtifactPreviewWebKit.swift
   - apps/ios/Life/Items/ArtifactPreviewPage.swift
-  - apps/ios/LifeWire/Sources/LifeWire/Models/ArtifactPreview.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/Memory/ArtifactPreview.swift
   - apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts
   - apps/server/src/agent-service/store/forwarded-ask-reads.ts
   - apps/server/src/host/artifacts/artifact-publication.ts

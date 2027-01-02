@@ -6,7 +6,7 @@ code:
   - apps/server/src/host/messaging/chat-filter-change.ts
   - apps/server/src/host/watcher/chat-filter-reader.ts
   - apps/server/src/records/chat-mark.ts
-  - apps/ios/Life/Settings/Areas/ChatFiltersPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/ChatFiltersPage.swift
   - apps/ios/Life/Settings/ChatFilterPage.swift
   - prompts/messaging-chat-filters.v*.md
 ---

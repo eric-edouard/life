@@ -13,8 +13,8 @@ code:
   - apps/server/src/host/messaging/message-notify.ts
   - apps/server/src/host/messaging/message-notify-decision.ts
   - apps/server/src/host/messaging/chat-notification-read.ts
-  - apps/ios/Life/Settings/Areas/InterruptionsPage.swift
-  - apps/ios/Life/Settings/Areas/MessageNotificationsPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/InterruptionsPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/MessageNotificationsPage.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/networks/MessageNotificationsPage.kt
   - apps/ios/NotificationService/NotificationService.swift
   - apps/ios/Shared/AppGroup+NotificationSounds.swift

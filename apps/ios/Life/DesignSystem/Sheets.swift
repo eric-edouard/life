@@ -1,7 +1,8 @@
 import LifeUI
 import SwiftUI
 
-/// A sheet's top: its name, and its Close.
+/// A sheet's top: its name, and its Close. On iPhone Duo poses with a right vertical sidebar (`hasTrailingSideBar`),
+/// `sheetBars` / `sheetScroll` place Close on the native right rail (`CloseItem`) and hide the inline close button.
 struct SheetHeader: View {
     /// `nil` for a sheet whose first line names itself (the pendant's big word is the state).
     var title: String?
@@ -9,31 +10,30 @@ struct SheetHeader: View {
     /// A sheet's heading; a screen shown in a sheet ("Settings") passes `.profileName`.
     var font: TypeStep = .profileName
     let close: () -> Void
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
-    /// One head row inside the sheet: the title at the left, Close at the right. The stack's bar (`sheetStack()`) is
-    /// hidden, so nothing sits above it.
+    /// One head row inside the sheet: the title at the left, and Close at the right when off the Duo's vertical rail.
     var body: some View {
         HStack {
             if let title { Text(title).font(font).foregroundStyle(color) }
             Spacer(minLength: 0)
-            clearClose(close)
+            if !hasTrailingSideBar { clearClose(close) }
         }
-        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
 extension View {
-    /// A sheet on the one-scroll rule (decision 97): this view is the one scroll's content, at the gutter; `head` (its
-    /// `SheetHeader`) sits in the top bar and `buttons` in the bottom bar (`sheetBars`), so nothing scrolls inside and
-    /// the content's end scrolls clear of the buttons.
-    func sheetScroll<Head: View, Buttons: View>(
-        @ViewBuilder head: () -> Head, @ViewBuilder buttons: () -> Buttons
+    /// A sheet on the one-scroll rule (decision 97): this view is the one scroll's content, at the gutter; `head`
+    /// (`SheetHeader`) sits in the top bar (or drives `CloseItem` on Duo's right rail) and `buttons` in the bottom bar
+    /// (`sheetBars`), so nothing scrolls inside and the content's end scrolls clear of the buttons.
+    func sheetScroll<Buttons: View>(
+        head: () -> SheetHeader?, @ViewBuilder buttons: @escaping () -> Buttons
     ) -> some View {
         sheetScrolled.sheetBars(head: head, buttons: buttons)
     }
 
     /// `sheetScroll` with no buttons.
-    func sheetScroll<Head: View>(@ViewBuilder head: () -> Head) -> some View {
+    func sheetScroll(head: () -> SheetHeader?) -> some View {
         sheetScrolled.sheetBars(head: head)
     }
 
@@ -51,27 +51,63 @@ extension View {
         .scrollDismissesKeyboard(.interactively)
     }
 
-    /// Every sheet's shell, the screens' own (decision 96): its head in the top bar and its buttons in the bottom bar,
-    /// the scroll under both (this view holds it) softened at both edges by iOS's soft
-    /// scroll edge, set on the sheet itself.
-    func sheetBars<Head: View, Buttons: View>(
-        @ViewBuilder head: () -> Head, @ViewBuilder buttons: () -> Buttons
+    /// Every sheet's shell, the screens' own (decision 96): its head in the top bar (or native right rail on iPhone Duo)
+    /// and its buttons in the bottom bar, both kept inside one `NavigationStack` (`ensuringNavigationStack()`) so the
+    /// scroll softens at both edges and Close always sits on the Duo's right sidebar.
+    func sheetBars<Buttons: View>(
+        head: () -> SheetHeader?, @ViewBuilder buttons: @escaping () -> Buttons
     ) -> some View {
-        let bottom = buttons().padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-        return sheetBars(head: head).safeAreaBar(edge: .bottom, spacing: 0) { bottom }
+        modifier(SheetChrome(header: head(), hasButtons: true, buttons: buttons))
     }
 
     /// `sheetBars` with no buttons.
-    func sheetBars<Head: View>(@ViewBuilder head: () -> Head) -> some View {
-        let top = head().padding(.horizontal, Metrics.gutter).padding(.vertical, Metrics.Spacing.l)
-        return safeAreaBar(edge: .top, spacing: 0) { top }
+    func sheetBars(head: () -> SheetHeader?) -> some View {
+        modifier(SheetChrome(header: head(), hasButtons: false, buttons: { EmptyView() }))
+    }
+}
+
+private struct SheetChrome<Buttons: View>: ViewModifier {
+    let header: SheetHeader?
+    let hasButtons: Bool
+    let buttons: () -> Buttons
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
+
+    private var showsTopBar: Bool {
+        guard let header else { return false }
+        return !hasTrailingSideBar || header.title != nil
+    }
+
+    func body(content: Content) -> some View {
+        content
             .scrollEdgeEffectStyle(.soft, for: .vertical)
+            .toolbar(hasTrailingSideBar && header != nil ? .visible : .hidden, for: .navigationBar)
+            .toolbar {
+                if hasTrailingSideBar, let header {
+                    CloseItem(close: header.close)
+                }
+            }
+            .safeAreaBar(edge: .top, spacing: 0) {
+                if showsTopBar, let header {
+                    header
+                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.vertical, Metrics.Spacing.l)
+                }
+            }
+            .safeAreaBar(edge: .bottom, spacing: 0) {
+                if hasButtons {
+                    buttons()
+                        .padding(.horizontal, Metrics.gutter)
+                        .padding(.vertical, Metrics.Spacing.l)
+                }
+            }
+            .ensuringNavigationStack()
     }
 }
 
 /// A bar's Close: a clear `clearClose` top-trailing on regular iPhones; on iPhone Duo's right-side vertical rail the system's
 /// own (`Button(role: .close)`), which the rail sizes itself.
 struct CloseItem: ToolbarContent {
+    var accessibilityID: String? = nil
     let close: () -> Void
     @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
@@ -82,12 +118,23 @@ struct CloseItem: ToolbarContent {
 
     var body: some ToolbarContent {
         if hasTrailingSideBar {
-            ToolbarItem(placement: Self.last) { Button(role: .close, action: close) }.prefersVerticalRail()
+            ToolbarItem(placement: Self.last) {
+                identified(Button(role: .close, action: close))
+            }
+            .prefersVerticalRail()
         } else {
             ToolbarItem(placement: Self.last) {
-                clearClose(close)
+                identified(clearClose(close))
             }
             .sharedBackgroundVisibility(.hidden)
+        }
+    }
+
+    @ViewBuilder private func identified(_ view: some View) -> some View {
+        if let accessibilityID {
+            view.accessibilityIdentifier(accessibilityID)
+        } else {
+            view
         }
     }
 }

@@ -314,9 +314,10 @@ private func signInCard() throws -> RequestForOwner {
 @Test func aCaptchaCardOffersToSolveItOrLeaveTheSite() throws {
     let card = try decoded(
         RequestForOwner.self,
-        #"{"ref":"dec_00000000ca9c","at":"2026-11-18T10:00:00.000Z","asker":"planner","kind":"agent question","group":"agent question","title":"example.com is showing a CAPTCHA","question":"Solve it?","recommended":"skip","cardVersion":"v1","isWaitingOnOwner":true,"clips":[],"likelyPeople":[],"links":[],"options":[{"id":"skip","label":"Skip this site"}],"needs":[{"kind":"captcha","browser":"web_0123456789abcdef","site":"example.com","line":"CAPTCHA on example.com"}]}"#
+        #"{"ref":"dec_00000000ca9c","at":"2026-11-18T10:00:00.000Z","asker":"planner","kind":"agent question","group":"agent question","title":"example.com is showing a CAPTCHA","question":"Solve it?","recommended":"skip","cardVersion":"v1","isWaitingOnOwner":true,"clips":[],"likelyPeople":[],"links":[],"options":[{"id":"skip","label":"Skip this site"}],"needs":[{"kind":"browser","mode":"captcha","browser":"web_0123456789abcdef","site":"example.com","line":"CAPTCHA on example.com"}]}"#
     )
     #expect(card.captchaSite == "example.com")
+    #expect(card.browserPageSite == nil)
     #expect(card.needParts.isEmpty)
     #expect(card.filledPick == nil)
     #expect(!card.takesSomethingElse)
@@ -326,4 +327,21 @@ private func signInCard() throws -> RequestForOwner {
     #expect(OwnerRequestNotification.onlyInLife(card) == nil)
     #expect(OwnerRequestNotification.answer(OwnerRequestNotification.later, typed: nil, to: card) == nil)
     #expect(OwnerRequestNotification.answer(OwnerRequestNotification.reply, typed: "ok", to: card) == nil)
+}
+
+/// A handed-over checkout card (`kind: "browser", mode: "page"`): keeps answers quiet (`Open checkout` is primary) and
+/// identifies the single plain completion option (`I paid`).
+@Test func aBrowserPageCardIdentifiesItsSiteAndPlainDoneOption() throws {
+    let card = try decoded(
+        RequestForOwner.self,
+        #"{"ref":"dec_00000000c0ec","at":"2026-11-18T10:00:00.000Z","asker":"planner","kind":"agent question","group":"agent question","title":"Pay €42 at shop.example","question":"Finish checkout?","recommended":"paid","cardVersion":"v1","isWaitingOnOwner":true,"clips":[],"likelyPeople":[],"links":[],"options":[{"id":"paid","label":"I paid"},{"id":"no","label":"Didn’t pay","plainNo":true},{"id":"see","label":"See my computer","showsComputer":true}],"needs":[{"kind":"browser","mode":"page","browser":"web_0123456789abcdef","site":"shop.example","line":"Checkout on shop.example"}]}"#
+    )
+    #expect(card.browserPageSite == "shop.example")
+    #expect(card.captchaSite == nil)
+    #expect(card.needParts.isEmpty)
+    #expect(card.filledPick == nil)
+    #expect(!card.takesLater)
+    let presentation = BrowserTurnPresentation(card: card, site: "shop.example")
+    #expect(presentation.done?.id == "paid")
+    #expect(presentation.doneTitle == "Marked as paid")
 }

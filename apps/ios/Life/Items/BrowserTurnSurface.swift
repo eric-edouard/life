@@ -58,6 +58,8 @@ struct BrowserTurnSurface: View {
                                 .stroke(
                                     Palette.ai.opacity(Metrics.Opacity.dim),
                                     style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            default:
+                                EmptyView()
                             }
                         }
                         if let liveDrag {

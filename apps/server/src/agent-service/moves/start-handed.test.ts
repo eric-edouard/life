@@ -148,33 +148,48 @@ const onCodex = () => {
 test("a start is handed at once, before its first turn begins", async () => {
   fake.holdBegun();
   const { receipt } = await handOn("Test: follow the oven");
+  const open = openAssignmentOfMatter(agentService.db, MATTER);
   expect(receipt).toMatchObject({
-    agent: older,
-    assignment: openAssignmentOfMatter(agentService.db, MATTER)?.id,
+    agent: open?.agent_id,
+    assignment: open?.id,
     state: "handed",
   });
+  expect(receipt.agent).not.toBeNull();
+  expect([older, newer]).not.toContain(receipt.agent);
   expect(receipt).toHaveProperty("next");
   expect("result" in receipt && receipt.result).toContain(
     "arrives in this conversation by itself"
   );
 });
 
-test("a free worker takes it over a busy older one; with every one busy it says it waits", async () => {
+test("a new worker takes an unowned matter even when others are busy; an explicit pick that is busy says it waits", async () => {
   busy(older);
-  expect((await handOn("Test: follow the oven")).receipt.agent).toBe(newer);
-  if (!openTurn(agentService.db, newer)) {
-    busy(newer);
+  const first = await handOn("Test: follow the oven");
+  expect(first.receipt.agent).not.toBeNull();
+  expect([older, newer]).not.toContain(first.receipt.agent);
+  expect("next" in first.receipt && first.receipt.next).not.toStartWith(
+    "waits:"
+  );
+  if (!openTurn(agentService.db, older)) {
+    busy(older);
   }
-  const { receipt } = await handOn("Test: follow the hedge", { step: OTHER });
+  const { receipt } = await handOn("Test: follow the hedge", {
+    agent: older,
+    step: OTHER,
+  });
   expect(receipt.agent).toBe(older);
   expect("next" in receipt && receipt.next).toStartWith("waits:");
 });
 
-test("two starts in a row go to two free workers, before either has begun", async () => {
+test("two starts in a row never share a worker, before either has begun", async () => {
   fake.holdBegun();
   const first = await handOn("Test: follow the oven");
   const second = await handOn("Test: follow the hedge", { step: OTHER });
-  expect([first.receipt.agent, second.receipt.agent]).toEqual([older, newer]);
+  expect(first.receipt.agent).not.toBeNull();
+  expect(second.receipt.agent).not.toBeNull();
+  expect(first.receipt.agent).not.toBe(second.receipt.agent);
+  expect([older, newer]).not.toContain(first.receipt.agent);
+  expect([older, newer]).not.toContain(second.receipt.agent);
 });
 
 test("his own pick wins over a free worker", async () => {
@@ -202,7 +217,9 @@ test("a matter's last worker keeps it while busy, not while its starts are refus
     cannotRunName(newer),
     JSON.stringify({ kind: "computer", last: at, reason: "test", since: at })
   );
-  expect((await handOn("Test: follow it again")).receipt.agent).toBe(older);
+  const again = await handOn("Test: follow it again");
+  expect(again.receipt.agent).not.toBeNull();
+  expect([older, newer]).not.toContain(again.receipt.agent);
 });
 
 test("a worker whose AI can't run is refused with its reason, and nothing is opened or told", async () => {
@@ -229,7 +246,7 @@ test("a worker whose folder is gone is refused", async () => {
   seeding(agentService.db).run("update agent set folder = ?", [
     join(folder, "gone"),
   ]);
-  const { receipt } = await handOn("Test: follow the oven");
+  const { receipt } = await handOn("Test: follow the oven", { agent: older });
   expect(receipt.state).toBe("not_started");
   expect("failed" in receipt && receipt.failed?.reason).toContain("folder");
 });
@@ -243,10 +260,8 @@ test("an old refusal on record stops nothing once its AI runs", async () => {
       JSON.stringify({ kind: "computer", last: at, reason: "test", since: at })
     );
   }
-  expect((await handOn("Test: follow the oven")).receipt).toMatchObject({
-    agent: older,
-    state: "handed",
-  });
+  const { receipt } = await handOn("Test: follow the oven", { agent: older });
+  expect(receipt).toMatchObject({ agent: older, state: "handed" });
 });
 
 /** The agent service ticking on with its intake, as after the call answered. */

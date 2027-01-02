@@ -69,7 +69,10 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
   const matter = "matter_00000000a1f1";
   await withMatters([matterView(matter, [step])], async () => {
     const given = await applied({ action: "start", matter, steps: [step] });
-    expect(given).toMatchObject({ agent_id: worker, error: null });
+    const matterWorker = given?.agent_id ?? "";
+    expect(given).toMatchObject({ error: null });
+    expect(matterWorker).not.toBe("");
+    expect(matterWorker).not.toBe(worker);
     const s = agentService.db
       .query<{ opened_by: string; said: string | null }, [string]>(
         "select opened_by, said from assignment where matter_id = ?"
@@ -80,17 +83,41 @@ test("his word on a matter gives it to the agent that takes it; a bad start is r
     // Again: the agent that holds it answers.
     expect(
       (await applied({ action: "start", matter, steps: [step] }))?.agent_id
-    ).toBe(worker);
-    // A matter the book does not hold has no agent to take it.
-    expect(
-      (
-        await applied({
-          action: "start",
-          matter: "matter_00000000a1fe",
-          steps: ["obs_00000000a1fe"],
-        })
-      )?.error
-    ).toStartWith("no agent takes this matter");
+    ).toBe(matterWorker);
+    // A matter whose scope refuses the default runtime with no allowed worker is refused.
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "claude", model: "test-model" },
+        scopes: { "area:restricted": { allowed: ["codex"] } },
+      },
+    });
+    try {
+      await withMatters(
+        [
+          {
+            ...matterView("matter_00000000a1fe", ["obs_00000000a1fe"]),
+            areas: ["restricted"],
+          },
+        ],
+        async () => {
+          expect(
+            (
+              await applied({
+                action: "start",
+                matter: "matter_00000000a1fe",
+                steps: ["obs_00000000a1fe"],
+              })
+            )?.error
+          ).toStartWith("no agent takes this matter");
+        }
+      );
+    } finally {
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "claude", model: "test-model" },
+        },
+      });
+    }
   });
   expect(
     (await applied({ action: "start", folder: "/nowhere", name: "Test x" }))

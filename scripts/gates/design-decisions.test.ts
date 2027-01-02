@@ -243,6 +243,11 @@ const checks: Record<string, () => void> = {
       ],
       [
         "Life/Onboarding/OnboardingFlowView",
+        "InlineBackButton(",
+        FROSTED_GLASS,
+      ],
+      [
+        "Life/DesignSystem/NavigationChrome",
         ".glassEffect(.bar.interactive(), in: .circle)",
         FROSTED_GLASS,
       ],
@@ -1015,5 +1020,59 @@ describe("composer", () => {
       "if sideBar != nil, abs(lifeTabTop - next) > 0.5"
     );
     expect(rootView).toContain("if abs(homeIndicatorRoom - next) > 0.5");
+  });
+
+  // Owner (2 Jan 2027): on iPhone Duo poses with a right vertical sidebar (`hasTrailingSideBar`), Back and Close must
+  // live in the native right sidebar via the shared abstraction in `DesignSystem/Sheets.swift` + `NavigationChrome.swift`,
+  // never on screen.
+  test("iPhone Duo sidebar owns Back and Close through the shared navigation chrome", () => {
+    const sheets = app("DesignSystem/Sheets");
+    const chrome = app("DesignSystem/NavigationChrome");
+    expect(sheets).toContain("ensuringNavigationStack()");
+    expect(sheets).toContain("CloseItem(close: header.close)");
+    expect(sheets).not.toMatch(/func sheet(?:Bars|Scroll)<Head:\s*View/);
+    expect(chrome).toContain("struct InlineBackButton: View");
+    expect(chrome).toContain("struct RailBackItem: ToolbarContent");
+    expect(chrome).toContain("func customHeaderBackNavigation(");
+
+    const pluginChat = app("Thread/PluginChatPage");
+    expect(pluginChat).toContain("@Environment(\\.hasTrailingSideBar)");
+    expect(pluginChat).toContain(".customHeaderBackNavigation(");
+    expect(pluginChat).not.toContain("private var hasTrailingSideBar: Bool");
+
+    const hiddenNavBar =
+      /\.toolbar\(\s*\.hidden\s*,\s*for:\s*\.navigationBar\s*\)|\.toolbarVisibility\(\s*\.hidden\s*,\s*for:\s*\.navigationBar\s*\)|\.navigationBarHidden\(|\.navigationBarBackButtonHidden\(/u;
+    const allowedHiddenNavBar = new Set([
+      "Life/DesignSystem/NavigationChrome.swift",
+      "Life/DesignSystem/Sheets.swift",
+      "Life/Root/Mac/MacShell.swift",
+    ]);
+    const allowedBackGlyph = new Set([
+      "Life/DesignSystem/NavigationChrome.swift",
+      "Life/Blocks/QuestionsBlock.swift",
+      "Life/Items/VoiceClipPager.swift",
+      "Life/ComputerScreen/BrowserTurnPage.swift",
+    ]);
+
+    const violations: string[] = [];
+    for (const file of readdirSync(join(root, ios, "Life"), {
+      encoding: "utf-8",
+      recursive: true,
+    })) {
+      if (!file.endsWith(".swift")) continue;
+      const rel = `Life/${file}`;
+      const code = phone(rel);
+      if (!allowedHiddenNavBar.has(rel) && hiddenNavBar.test(code)) {
+        violations.push(
+          `${rel}: hides navigationBar/back button directly instead of using DesignSystem/Sheets.swift`
+        );
+      }
+      if (!allowedBackGlyph.has(rel) && /Glyph\(\.back\b/u.test(code)) {
+        violations.push(
+          `${rel}: draws Glyph(.back) directly instead of InlineBackButton / RailBackItem`
+        );
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

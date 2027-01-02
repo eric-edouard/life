@@ -2,7 +2,7 @@
 title: History and imports
 description: Setting the history start date, importing ChatGPT and Claude exports and limiting AI usage.
 code:
-  - apps/ios/Life/Settings/Areas/HistorySheet.swift
+  - apps/ios/Life/Settings/Areas/General/HistorySheet.swift
   - apps/mac/Sources/LifeApp/SetupSteps/FarStep.swift
   - apps/server/src/host/commands/import-command.ts
   - apps/server/src/host/integrations/backfill-estimate.ts

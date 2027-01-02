@@ -7,14 +7,13 @@ import {
   agentOf,
   assignmentOf,
   isFull,
+  MAX_ACTIVE,
   newestWorkerOn,
   ownAssignmentOf,
   runtimeOf,
-  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
-import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { briefText } from "../../models/prompt-parts";
 import type { PrePromptRefusal } from "../../wire/main-session-wire";
 import {
@@ -66,21 +65,17 @@ export function standUp(
 }
 
 /**
- * Why no agent of `role` (or the default worker when `"worker"`) may be registered now, asked outside a transaction
+ * Why no agent of `role` (or a new worker when `"worker"`) may be registered now, asked outside a transaction
  * (it asks the runtime): the last one's first turn never began (`why_not_started`) and nothing new came since it ended
  * (`newestAt`, read only then: the newest of what waits, or his newest word); or its selection can't run
- * (`startBlockOf`). None when one stands (nothing to register).
+ * (`startBlockOf`). None when a standing role already has an agent (nothing to register).
  */
 export async function roleStartBlockOf(
   agentService: AgentService,
   role: AgentRole | "worker",
   newestAt: () => string
 ) {
-  if (
-    role === "worker"
-      ? defaultWorkerOf(agentService.db)
-      : standingAgentOf(agentService.db, role)
-  ) {
+  if (role !== "worker" && standingAgentOf(agentService.db, role)) {
     return;
   }
   const last =
@@ -122,22 +117,20 @@ function registerRoleAgent(
 }
 
 /**
- * Where work for `role` (or the default worker when `"worker"`) goes now (in the caller's transaction): its agent's
- * own open assignment (no anchors; or a fresh one when `separate` is set on an existing agent), one opened for an
- * active agent that holds none, or a new agent registered on `brief` (or the worker brief for `"worker"`; `blocked`,
- * from `roleStartBlockOf`, or a full agent service, stops that); a stopped role agent holds it back until he resumes
- * or replaces it.
+ * Where work for `role` (or a new worker when `"worker"`) goes now (in the caller's transaction): for a standing role,
+ * its agent's own open assignment, one opened for an active agent that holds
+ * none, or a new agent registered on `brief`; for `"worker"`, always a new worker (never an older worker's pool).
+ * `blocked` (from `roleStartBlockOf`) or a full agent service stops registration; a stopped role agent holds work back.
  */
 export function roleAssignmentOf(
   agentService: AgentService,
   role: AgentRole | "worker",
   brief: string | undefined,
-  blocked: string | undefined,
-  { separate = false }: { separate?: boolean } = {}
+  blocked: string | undefined
 ): { assignment: string } | { why: string } {
   const { db } = agentService;
-  const a = role === "worker" ? defaultWorkerOf(db) : standingAgentOf(db, role);
-  if (a && "status" in a && a.status === "stopped") {
+  const a = role === "worker" ? undefined : standingAgentOf(db, role);
+  if (a && a.status === "stopped") {
     return { why: `the ${role} agent ${a.id} is stopped` };
   }
   const runtime = runtimeOf(role === "worker" ? {} : { role });
@@ -149,7 +142,9 @@ export function roleAssignmentOf(
       return { why: NO_AGENT_CHOICE };
     }
     if (isFull(db)) {
-      return { why: "the agent service keeps 50 agents active at most" };
+      return {
+        why: `the agent service keeps ${MAX_ACTIVE} agents active at most`,
+      };
     }
     const id = registerRoleAgent(agentService, role, brief, runtime);
     return {
@@ -159,10 +154,9 @@ export function roleAssignmentOf(
     };
   }
   return {
-    assignment: separate
-      ? openAssignment(agentService, a.id, { openedBy: "owner" })
-      : (ownAssignmentOf(db, a.id) ??
-        openAssignment(agentService, a.id, { openedBy: "owner" })),
+    assignment:
+      ownAssignmentOf(db, a.id) ??
+      openAssignment(agentService, a.id, { openedBy: "owner" }),
   };
 }
 
@@ -214,7 +208,3 @@ export async function standingPlaceOf(
   }
   return { why: `the ${role} session is not registered` };
 }
-
-/** The default active worker registered agent (none with a standing role). */
-export const defaultWorkerOf = (db: AgentService["db"]) =>
-  selectWorkerOf(standingAgents(db))();

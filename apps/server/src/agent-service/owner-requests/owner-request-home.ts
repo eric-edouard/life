@@ -1,11 +1,13 @@
-import { agentForMatterInStore } from "../../agent-service-reads/agent-reads";
+import { lastActiveWorkerOnMatter } from "../../agent-service-reads/agent-reads";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
+  agentOf,
   assignmentOf,
   intentionOf,
   isOwnAssignmentOf,
   openAssignments,
 } from "../../agent-service-reads/agent-service-read";
+import { stoppedCarrierOf } from "../../agent-service-reads/matter-wake-reads";
 import { pinnedAssignmentsOf } from "../../agent-service-reads/move-read";
 import {
   isAwaitingHisWord,
@@ -40,13 +42,13 @@ function resolveGivenHome(
   db: AgentService["db"],
   s: AssignmentRow,
   given: string,
-  openBook: readonly MatterView[],
-  truth: Awaited<ReturnType<typeof readPeople>>["truth"]
+  openBook: readonly MatterView[]
 ) {
   const byId = new Map(openBook.map((w) => [w.id, w]));
   const find = matterFinderOf(openBook);
   const ofAssignment = (a: AssignmentRow) => assignmentMatterOf(a, find);
-  const mine = [s, ...openAssignments(db).filter((a) => a.id !== s.id)]
+  const allOpen = [s, ...openAssignments(db).filter((a) => a.id !== s.id)];
+  const mine = allOpen
     .filter((a) => a.agent_id === s.agent_id)
     .map((a) => ({ a, w: ofAssignment(a) }));
   const held = mine.find(
@@ -57,26 +59,44 @@ function resolveGivenHome(
   );
   const v = held?.w ?? byId.get(given) ?? find([given]);
   const own = mine.find((m) => isOwnAssignmentOf(db, m.a))?.a;
-  const agentFor = agentForMatterInStore(db, truth);
-  const isTakenBy = (w: MatterView) =>
-    !isMovedAwayOf(db, s.agent_id, (a) => ofAssignment(a)?.id === w.id) &&
-    agentFor(w) === s.agent_id;
+  const isHeldByOther = (w: MatterView) => {
+    const stopped = stoppedCarrierOf(db, w.id, (id) => id);
+    return (
+      (stopped !== undefined && stopped !== s.agent_id) ||
+      isMovedAwayOf(
+        db,
+        s.agent_id,
+        (a) => a.matter_id === w.id || ofAssignment(a)?.id === w.id
+      ) ||
+      allOpen.some(
+        (a) =>
+          a.agent_id !== s.agent_id &&
+          (a.matter_id === w.id || ofAssignment(a)?.id === w.id)
+      )
+    );
+  };
+  const agentProject = agentOf(db, s.agent_id)?.project ?? null;
+  const canTakeUnheld = (w: MatterView) =>
+    !isHeldByOther(w) &&
+    (s === own ||
+      lastActiveWorkerOnMatter(db, w.id) === s.agent_id ||
+      (agentProject !== null && w.projects.includes(agentProject)));
   const home =
     held?.a ??
-    (v && s === own && isTakenBy(v) ? own : undefined) ??
+    (v && canTakeUnheld(v) ? (own ?? s) : undefined) ??
     (!v && own === s ? s : undefined);
   if (!home) {
     throw new Error(
-      `Not done: ${given} is not on a matter you hold: a card's subject is a matter of one of your assignments, or one your agent takes.`
+      `Not done: ${given} is not on a matter you hold: a card's subject is a matter you hold, last worked on, or own through your project (from your own assignment, also one nobody holds).`
     );
   }
   return { home, matter: v?.id, subject: given };
 }
 
 /**
- * Where agent `s.agent_id`'s card on `given` goes (his rule of 21 Nov 2026: on any matter it holds): its open assignment
- * on the subject's matter (its `matter_id`), else, on one it takes (`agentForMatterOf`), its
- * own; none given, `s`, on its matter's id.
+ * Where agent `s.agent_id`'s card on `given` goes (his rule of 21 Nov 2026): its open assignment on the subject's
+ * matter, else a matter it last worked on, or owns through its project (from its own assignment, also one nobody holds),
+ * never one another agent holds; none given, `s`, on its matter's id.
  */
 export async function readOwnerRequestHome(
   db: AgentService["db"],
@@ -92,7 +112,7 @@ export async function readOwnerRequestHome(
     isAwaitingHisWord
   );
   if (given !== undefined) {
-    return resolveGivenHome(db, s, given, openBook, people.truth);
+    return resolveGivenHome(db, s, given, openBook);
   }
   // Its matter, or the matter holding its intention as a step.
   const ref = s.matter_id ?? intention;

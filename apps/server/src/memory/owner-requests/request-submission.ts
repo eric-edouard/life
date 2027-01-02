@@ -340,7 +340,7 @@ export const Ask = z
     /** What he needs in hand to do the step, in the order to show them (`needs.ts`). */
     needs: z.array(RequestNeed).min(1).max(8).optional(),
     onSilence: z.string().nullable().default(null),
-    /** At least two, but on a `captcha` card (`captchaProblemOf`). */
+    /** At least two, but on a `browser` CAPTCHA card (`browserProblemOf`). */
     options: z.array(Option).min(1).max(4),
     /** What happens after his yes, its steps in order (`fetch("ask/plan")`), on any card. */
     plan: z.array(PlanStep).min(1).max(12).optional(),

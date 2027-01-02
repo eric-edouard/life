@@ -9,7 +9,7 @@ import { notDone } from "../../core/refused";
 import { isOnlyWhatHeAsks } from "../../core/settings";
 import type { Cursor } from "../asks/draft";
 import { latestCursorOf } from "../asks/draft";
-import { captchaNeedOf } from "../asks/needs";
+import { browserNeedOf } from "../asks/needs";
 import type { StoredReviewFile } from "../asks/review-files";
 import { readRequestRefsProblem, readsOnce } from "../lookups/find-refs";
 import { effectOf } from "../matters/instructions";
@@ -74,7 +74,7 @@ import type {
 } from "./submit-owner-request-parts";
 import {
   askContestOf,
-  CAPTCHA_IS_A_WORKERS,
+  BROWSER_IS_A_WORKERS,
   faceIdDeliveryOf,
   holdOf,
   isPresent,
@@ -373,8 +373,8 @@ async function submitRequestForOwner(
   const task = { assignment, matter: matter?.id };
   refuseDeclinedSignIn(ask.needs, cards, task);
   refuseDeclinedAdmin(ask.needs, cards, task);
-  if (captchaNeedOf(ask.needs) !== undefined && task.assignment === undefined) {
-    throw notDone(CAPTCHA_IS_A_WORKERS);
+  if (browserNeedOf(ask.needs) !== undefined && task.assignment === undefined) {
+    throw notDone(BROWSER_IS_A_WORKERS);
   }
   const needs = await withAdminUses(ask.needs);
   const { instructions = [], sourceVersions } = await checkAgent(draft);

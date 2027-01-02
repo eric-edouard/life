@@ -2,7 +2,7 @@
 title: "Question answering"
 description: "Processes a typed or spoken question on the phone into an answer with validated components and source links."
 code:
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/RichVisualWebKit.swift
+  - apps/ios/Kit/Sources/LifeWebPreview/RichVisualWebKit.swift
   - apps/ios/Kit/Sources/LifeThreadState/Thread/LifeThread.swift
   - apps/ios/Life/Blocks/RichVisualView.swift
   - apps/ios/Life/Playback/RecordingPlayer.swift

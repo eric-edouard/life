@@ -1,6 +1,8 @@
 package com.ericedouard.life.browserturn
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
 import com.ericedouard.life.signin.OnePasswordOtp
@@ -26,16 +28,65 @@ data class BrowserTurnAnswer(
         @SerialName("signedIn") SignedIn,
         @SerialName("approvalNeeded") ApprovalNeeded,
         @SerialName("codeNeeded") CodeNeeded,
+        @SerialName("closed") Closed,
+        @SerialName("timedOut") TimedOut,
         @SerialName("failed") Failed,
         @SerialName("unknown") Unknown,
     }
 }
 
-/** The active browser picture on his computer: base64 JPEG and its logical size in points. In memory alone. */
+/** Requested mobile viewport size in logical CSS points (`scope: "page"`). */
 @Serializable
-data class BrowserTurnView(val generation: String, val width: Double, val height: Double, val picture: String)
+data class BrowserTurnViewport(val width: Int, val height: Int)
 
-/** One action the owner sends in the picture's own points (`press` or `drag`). */
+/** Bounding rectangle in viewport CSS points. */
+@Serializable
+data class BrowserTurnRect(val x: Double, val y: Double, val width: Double, val height: Double)
+
+/** Open headless JS dialog (`alert`, `confirm`, `prompt`, `beforeunload`). */
+@Serializable
+data class BrowserTurnDialog(val type: String, val message: String, val defaultPrompt: String? = null)
+
+/** One option inside a focused `<select>` element. */
+@Serializable
+data class BrowserTurnSelectOption(
+    val index: Int,
+    val label: String,
+    val isSelected: Boolean,
+    val isDisabled: Boolean,
+)
+
+/** Focused `<select>` details for a native picker sheet. */
+@Serializable
+data class BrowserTurnSelect(
+    val label: String,
+    val options: List<BrowserTurnSelectOption>,
+    val rect: BrowserTurnRect,
+)
+
+/** Focused text input details for raising the matching keyboard without a Type button. */
+@Serializable
+data class BrowserTurnFocusedField(val inputType: String, val rect: BrowserTurnRect)
+
+/** The active browser picture on his computer: base64 JPEG and live page metadata. In memory alone. */
+@Serializable
+data class BrowserTurnView(
+    val generation: String,
+    val width: Double,
+    val height: Double,
+    val picture: String,
+    val url: String? = null,
+    val host: String? = null,
+    val isSecure: Boolean? = null,
+    val canGoBack: Boolean? = null,
+    val isPopup: Boolean? = null,
+    val canFillCard: Boolean? = null,
+    val dialog: BrowserTurnDialog? = null,
+    val select: BrowserTurnSelect? = null,
+    val focusedField: BrowserTurnFocusedField? = null,
+)
+
+/** One action the owner sends to `POST /browser-turn`. */
 sealed interface BrowserTurnAction {
     val generation: String
 
@@ -48,35 +99,125 @@ sealed interface BrowserTurnAction {
         val toX: Double,
         val toY: Double,
     ) : BrowserTurnAction
+
+    data class Scroll(
+        override val generation: String,
+        val x: Double,
+        val y: Double,
+        val dx: Double,
+        val dy: Double,
+    ) : BrowserTurnAction
+
+    data class Text(override val generation: String, val text: String) : BrowserTurnAction
+
+    data class Key(override val generation: String, val key: String) : BrowserTurnAction
+
+    data class Select(override val generation: String, val index: Int) : BrowserTurnAction
+
+    data class Dialog(
+        override val generation: String,
+        val accept: Boolean,
+        val promptText: String? = null,
+    ) : BrowserTurnAction
+
+    data class Back(override val generation: String) : BrowserTurnAction
+
+    data class CloseTab(override val generation: String) : BrowserTurnAction
 }
 
+/** One part of his payment card, as `POST /browser-turn/card` takes it. [toString] never shows its value. */
+@Serializable
+class BrowserTurnCardPart(val part: Kind, val value: String) {
+    @Serializable
+    enum class Kind {
+        @SerialName("number") Number,
+        @SerialName("expiry") Expiry,
+        @SerialName("code") Code,
+        @SerialName("holder") Holder,
+    }
+
+    override fun toString(): String = "BrowserTurnCardPart($part)"
+}
+
+/** Request body for `POST /browser-turn/card`. */
+@Serializable
+class BrowserTurnCardWrite(
+    val ref: String,
+    val cardVersion: String,
+    val parts: List<BrowserTurnCardPart>,
+    val isTapped: Boolean? = null,
+)
+
+/** Response body from `POST /browser-turn/card`. */
+@Serializable
+class BrowserTurnCardFilled(val filled: List<BrowserTurnCardPart.Kind>)
+
 /** Sends one poll or action for an active browser turn (`POST /browser-turn`). */
-suspend fun LifeAPI.browserTurn(ref: String, cardVersion: String, action: BrowserTurnAction?): BrowserTurnAnswer =
+suspend fun LifeAPI.browserTurn(
+    ref: String,
+    cardVersion: String,
+    action: BrowserTurnAction?,
+    viewport: BrowserTurnViewport? = null,
+): BrowserTurnAnswer =
     readable(
         phoneOnly(
             "/browser-turn",
             buildJsonObject {
                 put("ref", ref)
                 put("cardVersion", cardVersion)
+                viewport?.let { vp ->
+                    put(
+                        "viewport",
+                        buildJsonObject {
+                            put("width", vp.width)
+                            put("height", vp.height)
+                        },
+                    )
+                }
                 action?.let { act ->
                     put(
                         "action",
                         buildJsonObject {
+                            put("generation", act.generation)
                             when (act) {
                                 is BrowserTurnAction.Press -> {
                                     put("kind", "press")
-                                    put("generation", act.generation)
                                     put("x", act.x)
                                     put("y", act.y)
                                 }
                                 is BrowserTurnAction.Drag -> {
                                     put("kind", "drag")
-                                    put("generation", act.generation)
                                     put("fromX", act.fromX)
                                     put("fromY", act.fromY)
                                     put("toX", act.toX)
                                     put("toY", act.toY)
                                 }
+                                is BrowserTurnAction.Scroll -> {
+                                    put("kind", "scroll")
+                                    put("x", act.x)
+                                    put("y", act.y)
+                                    put("dx", act.dx)
+                                    put("dy", act.dy)
+                                }
+                                is BrowserTurnAction.Text -> {
+                                    put("kind", "text")
+                                    put("text", act.text)
+                                }
+                                is BrowserTurnAction.Key -> {
+                                    put("kind", "key")
+                                    put("key", act.key)
+                                }
+                                is BrowserTurnAction.Select -> {
+                                    put("kind", "select")
+                                    put("index", act.index)
+                                }
+                                is BrowserTurnAction.Dialog -> {
+                                    put("kind", "dialog")
+                                    put("accept", act.accept)
+                                    act.promptText?.let { put("promptText", it) }
+                                }
+                                is BrowserTurnAction.Back -> put("kind", "back")
+                                is BrowserTurnAction.CloseTab -> put("kind", "closeTab")
                             }
                         },
                     )
@@ -87,4 +228,27 @@ suspend fun LifeAPI.browserTurn(ref: String, cardVersion: String, action: Browse
         ),
     )
 
+/** Types his card into the handed-over browser turn, over the Mac link alone (`POST /browser-turn/card`). */
+suspend fun LifeAPI.fillBrowserTurnCard(write: BrowserTurnCardWrite): Set<BrowserTurnCardPart.Kind> {
+    val reply = exchange(
+        "/browser-turn/card",
+        LifeAPI.json.encodeToString(write),
+        CARD_IDLE_SECONDS,
+        isSecret = true,
+        refusal = LINK_ONLY,
+    )
+    return when (reply.code) {
+        200 -> runCatching { LifeAPI.json.decodeFromString<BrowserTurnCardFilled>(reply.text).filled.toSet() }
+            .getOrElse { throw LifeError.Failed(CARD_NOT_FILLED) }
+        401 -> throw LifeError.Failed(MCPClient.NOT_SIGNED_IN, 401, hasGone = false)
+        403 -> throw LifeError.Failed(LINK_ONLY, 403)
+        404 -> throw LifeError.Failed("Update Life on your computer to fill your card.", 404, needsUpdate = true)
+        409 -> throw LifeError.Refused(reply.text.trim().ifEmpty { CARD_NOT_FILLED })
+        else -> throw LifeError.Failed(CARD_NOT_FILLED, reply.code)
+    }
+}
+
 private const val TURN_SECONDS = 120L
+private const val CARD_IDLE_SECONDS = 10L
+private const val CARD_NOT_FILLED = "Your card wasn’t filled."
+private const val LINK_ONLY = "Your computer fills your card only from a phone paired by its QR code."

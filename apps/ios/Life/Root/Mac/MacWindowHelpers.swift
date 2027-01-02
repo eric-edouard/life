@@ -87,9 +87,13 @@ extension View {
             }
         }
         .background {
-            Button("Close", action: close)
-                .keyboardShortcut(.cancelAction)
-                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            if case .browserTurn = route {
+                EmptyView()
+            } else {
+                Button("Close", action: close)
+                    .keyboardShortcut(.cancelAction)
+                    .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
+            }
         }
     }
 }

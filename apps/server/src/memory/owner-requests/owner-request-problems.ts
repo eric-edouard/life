@@ -20,7 +20,7 @@ import { lifeRefsOf } from "../refs/refs";
 import { draftPersonOf } from "./draft-ask";
 import {
   adminProblemOf,
-  captchaProblemOf,
+  browserProblemOf,
   eventProblemOf,
   loadProblemOf,
   lookProblemOf,
@@ -235,7 +235,7 @@ export function requestSubmissionProblemsOf(
     optionNeedProblemOf(ask, silence, "adds", "event", "is added"),
     eventProblemOf(ask),
     signInReadyProblemOf(ask),
-    captchaProblemOf(ask, now),
+    browserProblemOf(ask, now),
     optionNeedProblemOf(ask, silence, "runsAdmin", "admin", "runs"),
     adminProblemOf(ask),
     optionNeedProblemOf(ask, silence, "signsIn", "signin", "signs in"),

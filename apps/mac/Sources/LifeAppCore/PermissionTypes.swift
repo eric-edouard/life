@@ -212,6 +212,28 @@ public enum PermissionState: String, Equatable, Sendable {
     }
 }
 
+extension ComputerHandoff {
+    /// The permission steps this handoff still asks for, in order: its list, else its one action.
+    public var accessSteps: [Step] {
+        guard case .access(let check, let status) = action else { return [] }
+        if let steps, !steps.isEmpty { return steps }
+        return [Step(check: check, status: status, text: detail ?? title)]
+    }
+
+    /// The first step not done by what this Mac says now: the list is up to a minute old. A permission that couldn't be
+    /// read, and free space, keep the list's word. Nil when every step is done.
+    public func nextAccessCheck(_ now: PermissionsSnapshot) -> String? {
+        var live = now.states
+        live[.screenRecording] = now.freshScreenRecording
+        return accessSteps.first { step in
+            guard let state = PermissionID(wireName: step.check).flatMap({ live[$0] }), state != .fail else {
+                return step.status != "done"
+            }
+            return !state.isOn
+        }?.check
+    }
+}
+
 /// What the second Mac's Allow does for its screen. System Settings can show Life on while macOS refuses it: a yes given to
 /// a Life signed otherwise. Only clearing that entry makes macOS ask again, once per launch; System Settings is the rest.
 public enum ScreenAllowStep: Equatable, Sendable {
@@ -256,12 +278,17 @@ public struct PermissionsSnapshot: Equatable, Sendable {
     public var states: [PermissionID: PermissionState]
     public var isMacLocked: Bool
     public var mailNeverOpened: Bool
+    /// Screen Recording as a new process reads it, `fail` when unread: the one in `states` is macOS's first answer to this
+    /// process, kept until it quits.
+    public var freshScreenRecording: PermissionState
 
     public init(
         states: [PermissionID: PermissionState] = [:],
         isMacLocked: Bool = false,
-        mailNeverOpened: Bool = false
+        mailNeverOpened: Bool = false,
+        freshScreenRecording: PermissionState = .fail
     ) {
+        self.freshScreenRecording = freshScreenRecording
         self.states = states
         self.isMacLocked = isMacLocked
         self.mailNeverOpened = mailNeverOpened

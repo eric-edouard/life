@@ -1,0 +1,14 @@
+{
+  "asker": { "name": "owner", "told": "recorded" },
+  "changed": {
+    "options": ["paid"],
+    "requestForOwner": "dec_00000000c0ec",
+    "state": "answered"
+  },
+  "done": [],
+  "doneSeen": null,
+  "kind": "agent question",
+  "ref": "dec_00000000c0ec",
+  "send": null,
+  "start": null
+}

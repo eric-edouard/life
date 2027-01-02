@@ -331,7 +331,10 @@ private fun Answer(
                     QuietNote(if (kind == "visual") "Making picture…" else "Loading…")
                 }
             }
-            InlineFaceIDRow(live, app.store.answers::confirmInline)
+            InlineFaceIDRow(live, { ref, version ->
+                val check = live.faceID?.takeIf { it.ref == ref }
+                app.store.answers.confirmInline(ref, version) { check?.refused(it) }
+            })
         } else if (written == null && !entry.answer.isNullOrBlank()) {
             SettledWords(entry, app, isNewest, timeline, timelineIndex)
         } else if (written == null && entry.isPendantPaused && entry.phase != ThreadEntry.Phase.Failed && entry.phase != ThreadEntry.Phase.Stopped) {

@@ -27,9 +27,7 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     public init(
         items: any SavedLoginItems = SystemSavedLoginItems(),
-        hasPasscode: @escaping () -> Bool = {
-            LAContext().canEvaluatePolicy(.deviceOwnerAuthentication, error: nil)
-        }
+        hasPasscode: @escaping () -> Bool = { SavedLogins.deviceHasPasscode() }
     ) {
         (self.items, self.hasPasscode) = (items, hasPasscode)
     }
@@ -55,28 +53,37 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// Only an authenticated comparison can tell if matching labels are the same card.
-    public func add(_ cards: [PaymentCard]) async -> ImportBatchResult {
-        let failure = ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: cards.count)
-        guard !cards.isEmpty, hasPasscode(), let held = available() else { return failure }
+    /// `settled` hears the place in `cards` of each one now held here, written or already there.
+    public func add(_ cards: [PaymentCard], settled: (Int) -> Void = { _ in }) async -> ImportBatchResult {
+        func failure(_ refusal: VaultRefusal? = nil) -> ImportBatchResult {
+            ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: cards.count, refusal: refusal)
+        }
+        guard !cards.isEmpty else { return failure() }
+        guard hasPasscode() else { return failure(.noPasscode) }
+        guard let held = available() else { return failure() }
         var seen: [PaymentCard.Face: Set<String>] = [:]
         var positions: [PaymentCard.Face: Int] = [:]
         for saved in held where cards.contains(where: { $0.face == saved.face }) {
-            guard let existing = await card(saved, reason: "Check for a matching card", now: Date()) else {
-                return failure
-            }
+            var refusal: VaultRefusal?
+            guard
+                let existing = await card(
+                    saved, reason: "Check for a matching card", now: Date(), refused: { refusal = $0 })
+            else { return failure(refusal) }
             seen[saved.face, default: []].insert(existing.number)
             positions[saved.face] = max(positions[saved.face] ?? 0, saved.position)
         }
-        guard available() == held else { return failure }
+        guard available() == held else { return failure() }
         var (saved, skipped, failed) = (0, 0, 0)
-        for card in cards {
+        for (place, card) in cards.enumerated() {
             guard seen[card.face, default: []].insert(card.number).inserted else {
                 skipped += 1
+                settled(place)
                 continue
             }
             positions[card.face, default: 0] += 1
             if let item = Self.newItem(card, position: positions[card.face] ?? 1), items.add(item) == errSecSuccess {
                 saved += 1
+                settled(place)
             } else {
                 failed += 1
             }
@@ -84,14 +91,20 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
         return ImportBatchResult(saved: saved, updated: 0, skipped: skipped, failed: failed)
     }
 
-    /// One card whole, after Face ID or the passcode; nil if he cancels or it has expired since.
-    public func card(_ saved: SavedCard, reason: String, now: Date, context: LAContext? = nil) async -> PaymentCard? {
+    /// One card whole, after Face ID or the passcode; nil if he cancels, it can't be read or it has expired since.
+    /// `refused` hears why, when known.
+    public func card(
+        _ saved: SavedCard, reason: String, now: Date, context: LAContext? = nil,
+        refused: (VaultRefusal) -> Void = { _ in }
+    ) async -> PaymentCard? {
+        let status: OSStatus
         let bytes: Data?
         if let context {
-            bytes = Self.read(items, ref: saved.ref, reason: reason, context: context)
+            (status, bytes) = Self.read(items, ref: saved.ref, reason: reason, context: context)
         } else {
-            bytes = await Self.promptAndRead(items, ref: saved.ref, reason: reason)
+            (status, bytes) = await Self.promptAndRead(items, ref: saved.ref, reason: reason)
         }
+        if status == errSecUserCanceled { refused(.cancelled) }
         guard let data = bytes else { return nil }
         do {
             let secret = try JSONDecoder().decode(Secret.self, from: data)
@@ -103,13 +116,13 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     /// Off the main thread: the read waits on Face ID.
     @concurrent nonisolated private static func promptAndRead(
         _ items: any SavedLoginItems, ref: Data, reason: String
-    ) async -> Data? {
+    ) async -> (OSStatus, Data?) {
         read(items, ref: ref, reason: reason, context: nil)
     }
 
     nonisolated private static func read(
         _ items: any SavedLoginItems, ref: Data, reason: String, context: LAContext?
-    ) -> Data? {
+    ) -> (OSStatus, Data?) {
         let auth = context ?? LAContext()
         if context == nil { auth.localizedReason = reason }
         let (status, result) = items.copyMatching([
@@ -118,7 +131,7 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
             kSecUseAuthenticationContext as String: auth,
             kSecReturnData as String: true,
         ])
-        return status == errSecSuccess ? result as? Data : nil
+        return (status, status == errSecSuccess ? result as? Data : nil)
     }
 
     /// A matching face alone never identifies a card. Check the protected number and the reviewed details too.

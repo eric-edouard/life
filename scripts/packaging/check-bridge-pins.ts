@@ -1,8 +1,8 @@
+import { PICTURE_PDF_SOURCES } from "@life/server/src/core/pinned";
 // The weekly look at pins (`bridge-pins-weekly.yml`): fails, naming each, when a messaging bridge in `NETWORKS` lacks its
 // repository's newest release, or the PDF and picture tools (`PICTURE_PDF_SOURCES`) miss two versions of a part. Only public
 // version lists are read (GitHub's API, Fedora's release-monitoring.org); raising a pin stays a reviewed change.
 import { execOk } from "@life/server/src/core/proc";
-import { PICTURE_PDF_SOURCES } from "@life/server/src/core/pinned";
 import { NETWORKS } from "@life/server/src/sources/shared/networks";
 import { z } from "zod";
 

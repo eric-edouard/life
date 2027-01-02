@@ -288,14 +288,18 @@ internal fun ScreenInputBridge(
     isTyping: Boolean,
     onType: (String) -> Unit,
     onKey: (String) -> Unit,
+    /** The keyboard to bring up (`InputType`): letters for a whole screen, whatever one field asks for on a page. */
+    inputType: Int = SCREEN_INPUT,
+    /** What the other side calls a key; null: it is typed as it is. */
+    keyNameOf: (Int) -> String? = ::computerKeyOf,
 ) {
     AndroidView(
         modifier = Modifier.size(1.dp),
-        factory = { ctx -> ScreenInputView(ctx, onType, onKey) },
+        factory = { ctx -> ScreenInputView(ctx, onType, onKey, keyNameOf) },
         update = { inputView ->
             inputView.onType = onType
             inputView.onKey = onKey
-            inputView.setTyping(isTyping)
+            inputView.setTyping(isTyping, inputType)
         },
     )
 }
@@ -304,8 +308,10 @@ private class ScreenInputView(
     context: Context,
     var onType: (String) -> Unit,
     var onKey: (String) -> Unit,
+    private val keyNameOf: (Int) -> String?,
 ) : View(context) {
     private var wantsTyping = false
+    private var inputType = SCREEN_INPUT
 
     init {
         isFocusable = true
@@ -315,9 +321,7 @@ private class ScreenInputView(
     override fun onCheckIsTextEditor(): Boolean = true
 
     override fun onCreateInputConnection(outAttrs: EditorInfo): InputConnection {
-        outAttrs.inputType = InputType.TYPE_CLASS_TEXT or
-            InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or
-            InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+        outAttrs.inputType = inputType
         outAttrs.imeOptions = EditorInfo.IME_FLAG_NO_EXTRACT_UI or
             EditorInfo.IME_FLAG_NO_FULLSCREEN or
             EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING or
@@ -330,13 +334,15 @@ private class ScreenInputView(
             }
 
             override fun deleteSurroundingText(beforeLength: Int, afterLength: Int): Boolean {
-                if (beforeLength > 0) repeat(beforeLength.coerceAtMost(ComputerScreenView.MOST_INPUTS)) { onKey("delete") }
+                keyNameOf(KeyEvent.KEYCODE_DEL)?.let { delete ->
+                    repeat(beforeLength.coerceIn(0, ComputerScreenView.MOST_INPUTS)) { onKey(delete) }
+                }
                 return true
             }
 
             override fun sendKeyEvent(event: KeyEvent): Boolean {
                 if (event.action == KeyEvent.ACTION_DOWN) {
-                    val named = namedKeyOf(event.keyCode)
+                    val named = keyNameOf(event.keyCode)
                     if (named != null) {
                         onKey(named)
                         return true
@@ -353,7 +359,7 @@ private class ScreenInputView(
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
-        val named = namedKeyOf(keyCode)
+        val named = keyNameOf(keyCode)
         if (named != null) {
             onKey(named)
             return true
@@ -361,13 +367,16 @@ private class ScreenInputView(
         return super.onKeyDown(keyCode, event)
     }
 
-    fun setTyping(typing: Boolean) {
-        if (typing == wantsTyping) return
+    fun setTyping(typing: Boolean, type: Int) {
+        val isOtherKeyboard = type != inputType
+        if (typing == wantsTyping && !(typing && isOtherKeyboard)) return
         wantsTyping = typing
+        inputType = type
         val imm = context.getSystemService(InputMethodManager::class.java) ?: return
         post {
             if (wantsTyping) {
                 requestFocus()
+                if (isOtherKeyboard) imm.restartInput(this)
                 imm.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
             } else {
                 imm.hideSoftInputFromWindow(windowToken, 0)
@@ -375,16 +384,19 @@ private class ScreenInputView(
             }
         }
     }
+}
 
-    private fun namedKeyOf(keyCode: Int): String? = when (keyCode) {
-        KeyEvent.KEYCODE_DEL -> "delete"
-        KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "return"
-        KeyEvent.KEYCODE_TAB -> "tab"
-        KeyEvent.KEYCODE_ESCAPE -> "escape"
-        KeyEvent.KEYCODE_DPAD_LEFT -> "left"
-        KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
-        KeyEvent.KEYCODE_DPAD_UP -> "up"
-        KeyEvent.KEYCODE_DPAD_DOWN -> "down"
-        else -> null
-    }
+private const val SCREEN_INPUT =
+    InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+
+private fun computerKeyOf(keyCode: Int): String? = when (keyCode) {
+    KeyEvent.KEYCODE_DEL -> "delete"
+    KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> "return"
+    KeyEvent.KEYCODE_TAB -> "tab"
+    KeyEvent.KEYCODE_ESCAPE -> "escape"
+    KeyEvent.KEYCODE_DPAD_LEFT -> "left"
+    KeyEvent.KEYCODE_DPAD_RIGHT -> "right"
+    KeyEvent.KEYCODE_DPAD_UP -> "up"
+    KeyEvent.KEYCODE_DPAD_DOWN -> "down"
+    else -> null
 }

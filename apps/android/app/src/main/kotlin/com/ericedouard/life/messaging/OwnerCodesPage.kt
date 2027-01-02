@@ -3,10 +3,9 @@ package com.ericedouard.life.messaging
 import com.ericedouard.life.settings.*
 
 import android.app.KeyguardManager
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.key
+import com.ericedouard.life.cards.openSecuritySettings
 import com.ericedouard.life.ui.SecureWindow
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -58,7 +57,7 @@ internal fun OwnerCodesPage(codes: OwnerCodes, padding: PaddingValues, openMessa
         Said("What people sent you, kept locked.", isLarge = true)
         if (activity?.getSystemService(KeyguardManager::class.java)?.isDeviceSecure == false) {
             Said("Set a screen lock first. Life keeps codes only on a device that locks.")
-            action("Open security settings", true) { activity.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
+            action("Open security settings", true) { activity.openSecuritySettings() }
             return@SettingsColumn
         }
         codes.failure?.let { Said(it, isProblem = true) }

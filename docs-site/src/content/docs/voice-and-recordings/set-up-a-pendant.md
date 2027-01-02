@@ -15,7 +15,7 @@ code:
   - apps/ios/Life/Pendant/PairPendant.swift
   - apps/ios/Life/Pendant/PendantScreen.swift
   - apps/ios/Life/Pendant/ReplaceSheet.swift
-  - apps/ios/Life/Settings/Areas/PendantSettingsRows.swift
+  - apps/ios/Life/Settings/Areas/Pendant/PendantSettingsRows.swift
 ---
 
 Life connects over Bluetooth to a Limitless Pendant or an Omi from your iPhone or Android phone. Audio buffers on your phone and uploads to your computer when reachable.

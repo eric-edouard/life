@@ -4,6 +4,7 @@ import SwiftUI
 nonisolated enum DestinationCopy {
     static let device = "Mac"
     static let phone = device
+    static let setPasscode = "Set a password for your Mac user in System Settings, then try again."
     static let permissionsHolder = "this Mac"
     static let openSettings = "Open System Settings"
     static let settings = "System Settings"
