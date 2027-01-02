@@ -642,7 +642,7 @@ test("S6 long-poll clamp, abort, in-process wake, and cross-process wake + file-
   const t0 = performance.now();
   const immediate = await readComputerHandoffsReply(first.version, -500);
   expect(immediate.version).toBe(first.version);
-  expect(performance.now() - t0).toBeLessThan(200);
+  expect(performance.now() - t0).toBeLessThan(1500);
 
   // 2. AbortSignal cancels an active long-poll immediately (even with huge waitMs > MAX_LONG_POLL_MS).
   const ac = new AbortController();

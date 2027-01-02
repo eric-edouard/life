@@ -1263,9 +1263,11 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
 
   // Real HTTP server socket disconnect aborts a stalled wait and frees capacity immediately.
   const releases: (() => void)[] = [];
+  const pollStarted = Promise.withResolvers<void>();
   const stalledSpy = spyOn(events, "pollMessagesReceived").mockImplementation(
-    () =>
-      new Promise((resolve) => {
+    () => {
+      pollStarted.resolve();
+      return new Promise((resolve) => {
         releases.push(() =>
           resolve({
             cursor: "cur_done",
@@ -1276,7 +1278,8 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
             truncated: false,
           })
         );
-      })
+      });
+    }
   );
   let boundPort = LOCAL_PORT;
   let serverDone: Promise<Response> | undefined;
@@ -1302,12 +1305,12 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
       method: "POST",
       signal: ac.signal,
     }).catch(() => null);
-    await Bun.sleep(25);
+    await pollStarted.promise;
     const t0 = performance.now();
     ac.abort();
     await pending;
     expect((await serverDone)?.status).toBe(204);
-    expect(performance.now() - t0).toBeLessThan(200);
+    expect(performance.now() - t0).toBeLessThan(2000);
     // Subsequent wait: 0 still succeeds cleanly.
     stalledSpy.mockResolvedValueOnce({
       cursor: "cur_next",

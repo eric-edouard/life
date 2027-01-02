@@ -1,4 +1,4 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -36,6 +36,10 @@ const ANA = "person:test-ana";
 const CHAT = "33600000004@s.whatsapp.net";
 const HOME = "12 rue Neuve, 44000 Nantes, France (Home)";
 const SECOND_HOME = "7 rue Basse, France";
+
+afterEach(() => {
+  setSystemTime();
+});
 
 test("the phone's people reads: the list, a person's now and latest, an organization's now answer what Kit's models decode", async () => {
   // One WhatsApp exchange with her, indexed as the watcher indexes it.

@@ -1,7 +1,5 @@
 import {
-  afterAll,
   afterEach,
-  beforeAll,
   beforeEach,
   expect,
   mock,
@@ -157,8 +155,8 @@ const read = (asked: MessageDraft) =>
   } as StoredDraft);
 // The wire fixtures' event is on a fixed day (shared with the phone's tests): the clock stays before it, so the card's
 // deadline, two days on, never passes the event's start.
-beforeAll(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
-afterAll(() => setSystemTime());
+beforeEach(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
+afterEach(() => setSystemTime());
 
 const ask = (title: string, more: object, chat = read) =>
   submitOwnerRequest(

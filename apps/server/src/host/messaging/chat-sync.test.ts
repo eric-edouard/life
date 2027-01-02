@@ -296,9 +296,13 @@ describe("chat sync 3", (): void => {
 
   test("restart: next_batch is stored after each answer, and the next start's first /sync passes it", async (): Promise<void> => {
     const sinces: (string | undefined)[] = [];
+    const secondSync = Promise.withResolvers<void>();
+    const thirdSync = Promise.withResolvers<void>();
     let answered = false;
     const sync = (since: string | undefined) => {
       sinces.push(since);
+      if (sinces.length === 2) secondSync.resolve();
+      if (sinces.length === 3) thirdSync.resolve();
       if (answered) {
         return new Promise<undefined>(() => undefined);
       }
@@ -307,10 +311,10 @@ describe("chat sync 3", (): void => {
     };
     const m = made({ sync });
     stops.push(startChatSync(m.deps));
-    await Bun.sleep(50);
+    await secondSync.promise;
     stops.pop()?.();
     stops.push(startChatSync(m.deps));
-    await Bun.sleep(50);
+    await thirdSync.promise;
     expect(sinces).toStrictEqual([undefined, "batch-7", "batch-7"]);
   });
 });

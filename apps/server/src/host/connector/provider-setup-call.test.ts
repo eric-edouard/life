@@ -18,21 +18,24 @@ test("provider-setup-reply: a refusal did nothing; a 504, a dropped answer and a
     port: 0,
   });
   const url = `http://127.0.0.1:${server.port}/`;
-  expect(await callProviderSetup("done", url)).toEqual({
-    json: { usage: null },
-    kind: "done",
-  });
-  expect(await callProviderSetup("refused", url)).toEqual({
-    kind: "refused",
-    why: "None left.",
-  });
-  expect(await callProviderSetup("unsure", url)).toEqual({
-    kind: "unsure",
-    why: "May have.",
-  });
-  expect(await callProviderSetup("odd", url)).toMatchObject({ kind: "lost" });
-  expect(asked).toBe(4);
-  await server.stop(true);
+  try {
+    expect(await callProviderSetup("done", url)).toEqual({
+      json: { usage: null },
+      kind: "done",
+    });
+    expect(await callProviderSetup("refused", url)).toEqual({
+      kind: "refused",
+      why: "None left.",
+    });
+    expect(await callProviderSetup("unsure", url)).toEqual({
+      kind: "unsure",
+      why: "May have.",
+    });
+    expect(await callProviderSetup("odd", url)).toMatchObject({ kind: "lost" });
+    expect(asked).toBe(4);
+  } finally {
+    await server.stop(true);
+  }
   // Nothing listening: nothing was asked.
   expect(await callProviderSetup("done", url)).toMatchObject({
     kind: "refused",
