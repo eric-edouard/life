@@ -171,9 +171,9 @@ function appendFallbackPath(
 
 /**
  * Agents write Bash, and macOS gives them zsh, which refuses a whole command when a `*` in it matches nothing. This
- * makes zsh pass the pattern on, as Bash does, in Claude's shells alone; the person's own Terminal is untouched.
+ * makes zsh pass the pattern on, as Bash does, in Claude's shells alone; the person's own Terminal is untouched. Bash has no `unsetopt` and goes on.
  */
-const AGENT_SHELL_SETUP = '[ -z "${ZSH_VERSION-}" ] || unsetopt nomatch\n';
+const AGENT_SHELL_SETUP = "unsetopt nomatch 2>/dev/null || true\n";
 const AGENT_SHELL_SETUP_FILE = "agent-shell-setup.sh";
 
 /** Where `uv` and `ffmpeg` are for agents, last on their PATH: the person's own copy, often a fuller one, wins. */
