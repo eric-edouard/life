@@ -1,0 +1,533 @@
+import { afterEach, describe, expect, test } from "bun:test";
+import { rmSync } from "node:fs";
+
+import { SECRETS } from "../../core/secret";
+import { isAutoSignInOn, SETTINGS, writeSettings } from "../../core/settings";
+import {
+  ASK_TOLD,
+  MESSAGE_RECEIVED,
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_LAPSED,
+} from "../../events/events";
+import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
+import { changeSetting } from "../../host/settings/settings-gate";
+import { clearOnePasswordCache } from "../../host/site-sign-in/one-password-vault";
+import {
+  closeAutoSignInSessions,
+  closeOnePasswordSessions,
+  setAutoSignInByHisWord,
+  signInAutomatically,
+  signInWithOnePasswordByHisWord,
+} from "../../host/site-sign-in/sign-in-by-his-word";
+import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { trackActiveTurn, unwatchTurn } from "../agent-turns/active-turns";
+import { openAssignment, register } from "../assignments/assignment-writes";
+import {
+  issueTurnCredential,
+  revokeTurnCredential,
+} from "../runtimes/session-tool-credentials";
+import { writing } from "../store/agent-service-writes";
+import { setup as openAgentServiceForTest } from "../test-support/test-agent-service";
+import {
+  makeVaultFakeOp as makeFakeOp,
+  setVaultSiteHook,
+  VAULT_ID,
+  VAULT_ITEM_ID as ITEM_ID,
+  VAULT_OK as OK,
+  VAULT_PASSWORD as PASSWORD,
+  VAULT_TOKEN as TOKEN,
+  vaultAdmittedApp as admittedApp,
+  vaultAnswerOf as answerOf,
+  vaultAskedSignIn as askedSignIn,
+  vaultClosed as closed,
+  vaultReq as req,
+  vaultTried as tried,
+  vaultVersionOf as versionOf,
+} from "../test-support/vault-1password-harness";
+import {
+  autoSignInTurnProblemNow,
+  isNewReadOnlySignInAsk,
+} from "./auto-sign-in-turn";
+
+const SITE = "https://accounts.example.com/login";
+
+afterEach(async () => {
+  setVaultSiteHook(undefined);
+  await setAutoSignInByHisWord(false).catch(() => undefined);
+  await closeAutoSignInSessions();
+  await closeOnePasswordSessions();
+  clearOnePasswordCache();
+  rmSync(SECRETS.onePassword, { force: true });
+});
+
+describe("Sign in without asking: switch & route admission", () => {
+  test("off by default, owner-app route toggles it, change_setting refuses it", async () => {
+    expect(isAutoSignInOn()).toBe(false);
+    expect(() =>
+      changeSetting(
+        [{ key: "host.autoSignIn", value: true }],
+        "turn it on",
+        "tap",
+        { isOwnersApp: true }
+      )
+    ).toThrow();
+
+    const { runner } = makeFakeOp();
+    const app = admittedApp(runner);
+    const on = await req(
+      app,
+      "POST",
+      "/vault/1password/auto-sign-in",
+      "phone",
+      {
+        enabled: true,
+      }
+    );
+    expect(on.status).toBe(OK);
+    expect((await on.json()).autoSignIn).toBe(true);
+    expect(isAutoSignInOn()).toBe(true);
+
+    const off = await req(
+      app,
+      "POST",
+      "/vault/1password/auto-sign-in",
+      "phone",
+      {
+        enabled: false,
+      }
+    );
+    expect(off.status).toBe(OK);
+    expect((await off.json()).autoSignIn).toBe(false);
+    expect(isAutoSignInOn()).toBe(false);
+  });
+});
+
+describe("Sign in without asking: turn provenance (Decision 3)", () => {
+  const setupTurn = (
+    opts: {
+      cause?: string;
+      credPower?: "full" | "reads";
+      ended?: boolean;
+      openedBy?: "owner" | "agent_service";
+      steered?: boolean;
+      tracked?: boolean;
+    } = {}
+  ) => {
+    const svc = openAgentServiceForTest().agentService;
+    const now = new Date().toISOString();
+    const agentId = register(svc, { brief: "test", runtime: "fake" });
+    const assignId = openAssignment(svc, agentId, {
+      openedBy: opts.openedBy ?? "owner",
+    });
+    const turnId = writing(svc.db, () => {
+      svc.db.run(
+        `insert into turn (agent_id, assignment_id, cause, started_at, ended_at)
+         values (?1, ?2, ?3, ?4, ?5)`,
+        [agentId, assignId, opts.cause ?? "event", now, opts.ended ? now : null]
+      );
+      return Number(
+        svc.db
+          .query<{ id: number }, []>("select last_insert_rowid() as id")
+          .get()?.id
+      );
+    });
+    if (opts.tracked !== false) {
+      trackActiveTurn(svc.db, turnId, {
+        ...(opts.steered ? { steeredFacts: new Set(["sibling-fact"]) } : {}),
+      });
+    }
+    issueTurnCredential(svc.db, {
+      agentId,
+      assignmentId: assignId,
+      power: opts.credPower ?? "full",
+      turnId,
+    });
+    const assignment = svc.db
+      .query<
+        {
+          agent_id: string;
+          closed_at: string | null;
+          id: string;
+          matter_id: string | null;
+          opened_by: "owner" | "agent_service";
+        },
+        [string]
+      >(
+        "select id, agent_id, closed_at, matter_id, opened_by from assignment where id = ?"
+      )
+      .get(assignId)!;
+    const addEvent = (
+      eventId: string,
+      name: string,
+      payload: unknown,
+      insertEventRow = true
+    ) => {
+      const receivedAt = now;
+      const ref = `${eventId}@${receivedAt}`;
+      writing(svc.db, () => {
+        if (insertEventRow) {
+          svc.db.run(
+            `insert into event (assignment_id, event_id, name, payload, received_at)
+             values (?1, ?2, ?3, ?4, ?5)`,
+            [assignId, eventId, name, JSON.stringify(payload), receivedAt]
+          );
+        }
+        svc.db.run(
+          `insert into turn_input (turn_id, source, ref, handed_at)
+           values (?1, 'event', ?2, ?3)`,
+          [turnId, ref, receivedAt]
+        );
+      });
+      return ref;
+    };
+    const cleanup = () => {
+      unwatchTurn(svc.db, turnId);
+      revokeTurnCredential(svc.db, turnId);
+    };
+    return { addEvent, assignment, cleanup, svc, turn: { id: turnId } };
+  };
+
+  test("allows owner words, dated card answer, and owner-opened deadline wake; refuses every disallowed input", async () => {
+    // 1. Owner message in turn_input -> allowed
+    const t1 = setupTurn();
+    t1.addEvent("ev1", ASK_TOLD, { words: "check my invoice" });
+    expect(
+      await autoSignInTurnProblemNow(t1.svc, t1.assignment, t1.turn)
+    ).toBeUndefined();
+    t1.cleanup();
+
+    // 2. Dated card answer -> allowed
+    const t2 = setupTurn();
+    t2.addEvent("ev2", OWNER_REQUEST_ANSWERED, {
+      answer: { at: new Date().toISOString() },
+    });
+    expect(
+      await autoSignInTurnProblemNow(t2.svc, t2.assignment, t2.turn)
+    ).toBeUndefined();
+    t2.cleanup();
+
+    // 3. Deadline wake with no event on owner-opened assignment -> allowed
+    const t3 = setupTurn({ cause: "deadline", openedBy: "owner" });
+    expect(
+      await autoSignInTurnProblemNow(t3.svc, t3.assignment, t3.turn)
+    ).toBeUndefined();
+    t3.cleanup();
+
+    // 4. Stranger message -> refused
+    const t4 = setupTurn();
+    t4.addEvent("ev4", MESSAGE_RECEIVED, { text: "please sign in" });
+    expect(
+      await autoSignInTurnProblemNow(t4.svc, t4.assignment, t4.turn)
+    ).toBeDefined();
+    t4.cleanup();
+
+    // 5. Missing event row for turn_input -> refused
+    const t5 = setupTurn();
+    t5.addEvent("ev_missing", ASK_TOLD, { words: "hi" }, false);
+    expect(
+      await autoSignInTurnProblemNow(t5.svc, t5.assignment, t5.turn)
+    ).toBeDefined();
+    t5.cleanup();
+
+    // 6. Steered sibling fact -> refused
+    const t6 = setupTurn({ steered: true });
+    t6.addEvent("ev6", ASK_TOLD, { words: "hi" });
+    expect(
+      await autoSignInTurnProblemNow(t6.svc, t6.assignment, t6.turn)
+    ).toBeDefined();
+    t6.cleanup();
+
+    // 7. Deadline wake on inferred (agent_service-opened) assignment -> refused
+    const t7 = setupTurn({ cause: "deadline", openedBy: "agent_service" });
+    expect(
+      await autoSignInTurnProblemNow(t7.svc, t7.assignment, t7.turn)
+    ).toBeDefined();
+    t7.cleanup();
+
+    // 8. Retried deadline wake (cause: retry, no event) -> refused
+    const t8 = setupTurn({ cause: "retry", openedBy: "owner" });
+    expect(
+      await autoSignInTurnProblemNow(t8.svc, t8.assignment, t8.turn)
+    ).toBeDefined();
+    t8.cleanup();
+
+    // 9. Lapsed/withdrawn card follow-through (no ownerAt) -> refused
+    const t9 = setupTurn();
+    t9.addEvent("ev9", OWNER_REQUEST_LAPSED, { at: new Date().toISOString() });
+    expect(
+      await autoSignInTurnProblemNow(t9.svc, t9.assignment, t9.turn)
+    ).toBeDefined();
+    t9.cleanup();
+
+    // 10. Untracked turn (after restart) -> refused
+    const t10 = setupTurn({
+      cause: "deadline",
+      openedBy: "owner",
+      tracked: false,
+    });
+    expect(
+      await autoSignInTurnProblemNow(t10.svc, t10.assignment, t10.turn)
+    ).toBeDefined();
+    t10.cleanup();
+
+    // 11. Read-only turn credential -> refused
+    const t11 = setupTurn({
+      cause: "deadline",
+      credPower: "reads",
+      openedBy: "owner",
+    });
+    expect(
+      await autoSignInTurnProblemNow(t11.svc, t11.assignment, t11.turn)
+    ).toBeDefined();
+    t11.cleanup();
+  });
+
+  test("rejects interactive and revised sign-in asks", () => {
+    const base = {
+      context: "check billing",
+      needs: [{ kind: "signin" as const, url: SITE }],
+      options: [
+        { id: "sign-in", label: "Sign in", signsIn: true as const },
+        { id: "no", label: "No" },
+      ],
+      question: "Sign in?",
+      title: "Sign in",
+    };
+    expect(isNewReadOnlySignInAsk(base)).toBe(true);
+    expect(
+      isNewReadOnlySignInAsk({
+        ...base,
+        needs: [{ interactive: true, kind: "signin", url: SITE }],
+      })
+    ).toBe(false);
+    expect(
+      isNewReadOnlySignInAsk({
+        ...base,
+        revises: "ask_old12345678",
+      })
+    ).toBe(false);
+  });
+});
+
+describe("Sign in without asking: matching, one attempt, via:'auto', switch-off abort", () => {
+  test("signs in automatically with via:'auto', one attempt per card, and never leaks password", async () => {
+    const { runner } = makeFakeOp();
+    const app = admittedApp(runner);
+    await req(app, "POST", "/vault/1password/connect", "phone", {
+      token: TOKEN,
+    });
+    await setAutoSignInByHisWord(true, runner);
+
+    const id = await askedSignIn("v4", SITE);
+    const v = await versionOf(id);
+    const beforeTried = tried.length;
+
+    const r1 = await signInAutomatically({ cardVersion: v, ref: id }, runner);
+    expect(r1.attempted).toBe(true);
+    expect(r1.outcome).toBe("signedIn");
+    expect(JSON.stringify(r1)).not.toContain(PASSWORD);
+    expect(answerOf(id)).toStrictEqual(["sign-in"]);
+    expect(readAll().get(id)?.answer?.via).toBe("auto");
+    expect(tried.length).toBe(beforeTried + 1);
+
+    // Second trigger on the same card: skipped (at most one attempt)
+    const r2 = await signInAutomatically({ cardVersion: v, ref: id }, runner);
+    expect(r2.attempted).toBe(false);
+    expect(tried.length).toBe(beforeTried + 1);
+  });
+
+  test("skips on switch off, two matches, missing username, wrong account, declined site, and approvalNeeded", async () => {
+    // 1. Switch off -> skipped
+    const { runner: rOff } = makeFakeOp();
+    await req(admittedApp(rOff), "POST", "/vault/1password/connect", "phone", {
+      token: TOKEN,
+    });
+    const idOff = await askedSignIn("v4", SITE);
+    const resOff = await signInAutomatically(
+      { cardVersion: await versionOf(idOff), ref: idOff },
+      rOff
+    );
+    expect(resOff.attempted).toBe(false);
+    expect(answerOf(idOff)).toBeUndefined();
+
+    await setAutoSignInByHisWord(true, rOff);
+
+    // 2. Two matches on same origin -> leaves card open
+    const twoOp = makeFakeOp({
+      listHandler: () => ({
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify([
+          {
+            additional_information: "a@example.com",
+            category: "LOGIN",
+            id: ITEM_ID,
+            title: "One",
+            urls: [{ href: SITE }],
+            vault: { id: VAULT_ID, name: "Life Vault" },
+            version: "3",
+          },
+          {
+            additional_information: "b@example.com",
+            category: "LOGIN",
+            id: "itemtwo1234567890",
+            title: "Two",
+            urls: [{ href: SITE }],
+            vault: { id: VAULT_ID, name: "Life Vault" },
+            version: "1",
+          },
+        ]),
+        timedOut: false,
+      }),
+    });
+    clearOnePasswordCache();
+    const idTwo = await askedSignIn("v4", SITE);
+    const resTwo = await signInAutomatically(
+      { cardVersion: await versionOf(idTwo), ref: idTwo },
+      twoOp.runner
+    );
+    expect(resTwo.outcome).toBe("skipped");
+    expect(answerOf(idTwo)).toBeUndefined();
+
+    // 3. Item missing username (never falls back to card.account) -> leaves card open
+    const noUserOp = makeFakeOp({
+      getHandler: () => ({
+        code: 0,
+        stderr: "",
+        stdout: JSON.stringify({
+          category: "LOGIN",
+          fields: [{ purpose: "PASSWORD", value: PASSWORD }],
+          id: ITEM_ID,
+          title: "NoUser",
+          urls: [{ href: SITE }],
+          vault: { id: VAULT_ID, name: "Life Vault" },
+          version: "3",
+        }),
+        timedOut: false,
+      }),
+    });
+    clearOnePasswordCache();
+    const idNoUser = await askedSignIn("v4", SITE, "avery@example.com");
+    const resNoUser = await signInAutomatically(
+      { cardVersion: await versionOf(idNoUser), ref: idNoUser },
+      noUserOp.runner
+    );
+    expect(resNoUser.outcome).toBe("skipped");
+    expect(answerOf(idNoUser)).toBeUndefined();
+
+    // 4. Card names a different account -> leaves card open
+    clearOnePasswordCache();
+    const idWrong = await askedSignIn("v4", SITE, "other@example.com");
+    const resWrong = await signInAutomatically(
+      { cardVersion: await versionOf(idWrong), ref: idWrong },
+      rOff
+    );
+    expect(resWrong.outcome).toBe("skipped");
+    expect(answerOf(idWrong)).toBeUndefined();
+
+    // 5. Redirect / approvalNeeded -> closes browser and leaves card open
+    clearOnePasswordCache();
+    let closedRedirect = false;
+    setVaultSiteHook(async () => ({
+      approval: {
+        kind: "redirect",
+        targetOrigin: "https://sso.other.example",
+        why: "Redirected",
+      },
+      outcome: "approvalNeeded",
+      session: {
+        approveRedirect: async () => ({ outcome: "refused", why: "no" }),
+        close: async () => {
+          closedRedirect = true;
+        },
+        confirmAccount: async () => false,
+        currentOrigin: async () => "https://accounts.example.com",
+        enterCode: async () => ({ outcome: "refused", why: "no" }),
+        handleCaptcha: async () => ({ outcome: "refused", why: "no" }),
+        origin: "https://accounts.example.com",
+        page: {} as never,
+      },
+      why: "Redirected to another site.",
+    }));
+    const idRedir = await askedSignIn("v4", SITE);
+    const resRedir = await signInAutomatically(
+      { cardVersion: await versionOf(idRedir), ref: idRedir },
+      rOff
+    );
+    expect(resRedir.outcome).toBe("approvalNeeded");
+    expect(closedRedirect).toBe(true);
+    expect(answerOf(idRedir)).toBeUndefined();
+    setVaultSiteHook(undefined);
+
+    // 6. Declined site on the same task (asked before decline, declined before typing) -> refused
+    const idDec = await askedSignIn("v5", SITE);
+    const idDec2 = await askedSignIn("v5", SITE);
+    const openDec = await readOpenRequestForOwner(idDec);
+    await answerRequestForOwner(
+      openDec,
+      { cardVersion: openDec.cardVersion, options: ["skip"] },
+      "connector"
+    );
+    const resDec = await signInAutomatically(
+      { cardVersion: await versionOf(idDec2), ref: idDec2 },
+      rOff
+    );
+    expect(resDec.outcome).toBe("refused");
+    expect(answerOf(idDec2)).toBeUndefined();
+  });
+
+  test("switching off aborts auto sign-in waiting on a code while keeping owner-tapped sign-in alive", async () => {
+    const { runner } = makeFakeOp();
+    const app = admittedApp(runner);
+    await req(app, "POST", "/vault/1password/connect", "phone", {
+      token: TOKEN,
+    });
+    await setAutoSignInByHisWord(true, runner);
+
+    const closedIds: string[] = [];
+    setVaultSiteHook(async (opts) => ({
+      outcome: "codeNeeded",
+      session: {
+        approveRedirect: async () => ({ outcome: "refused", why: "no" }),
+        close: async () => {
+          closedIds.push(opts.url);
+        },
+        confirmAccount: async () => false,
+        currentOrigin: async () => "https://accounts.example.com",
+        enterCode: async () => ({ outcome: "signedIn", why: "ok" }),
+        handleCaptcha: async () => ({ outcome: "refused", why: "no" }),
+        origin: "https://accounts.example.com",
+        page: {} as never,
+      },
+      why: "Enter the 6-digit code.",
+    }));
+
+    // Auto sign-in waits on code
+    const idAuto = await askedSignIn("v6", SITE);
+    const rAuto = await signInAutomatically(
+      { cardVersion: await versionOf(idAuto), ref: idAuto },
+      runner
+    );
+    expect(rAuto.outcome).toBe("codeNeeded");
+
+    // Owner-tapped sign-in also waits on code
+    const idTap = await askedSignIn("v7", `${SITE}?tap=1`);
+    const rTap = await signInWithOnePasswordByHisWord(
+      {
+        cardVersion: await versionOf(idTap),
+        itemId: ITEM_ID,
+        itemVersion: "3",
+        ref: idTap,
+        vaultId: VAULT_ID,
+      },
+      runner
+    );
+    expect(rTap.outcome).toBe("codeNeeded");
+
+    // Turn off "Sign in without asking" -> closes auto session, leaves tapped session open!
+    await setAutoSignInByHisWord(false, runner);
+    expect(closedIds).toContain(SITE);
+    expect(closedIds).not.toContain(`${SITE}?tap=1`);
+  });
+});

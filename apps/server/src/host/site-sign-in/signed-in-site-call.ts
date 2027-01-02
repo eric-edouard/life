@@ -79,8 +79,50 @@ const SiteUseAnswer = z.union([
 ]);
 
 const USE_URL = `http://127.0.0.1:${LOCAL_PORT}/sign-in/use`;
+const AUTO_URL = `http://127.0.0.1:${LOCAL_PORT}/sign-in/auto`;
 /** A save reads 10 MiB back in chunks: allow it its time. */
 const USE_MS = 120_000;
+
+/** Request from the agent tool server to attempt one automatic 1Password sign-in for a new read-only `signin` card. */
+const AutoSignInCall = z
+  .object({
+    cardVersion: z.string().regex(/^[0-9a-f]{16}$/),
+    ref: SubmittedRequestId,
+  })
+  .strict();
+type AutoSignInCall = z.infer<typeof AutoSignInCall>;
+
+const AutoSignInAnswer = z.object({
+  attempted: z.boolean(),
+  outcome: z.string(),
+  why: z.string(),
+});
+
+/** Asks the gateway to attempt one automatic 1Password sign-in for `call`; returns skipped if the gateway is unreachable. */
+const callAutoSignIn = async (
+  call: AutoSignInCall
+): Promise<z.infer<typeof AutoSignInAnswer>> => {
+  const response = await fetch(AUTO_URL, {
+    body: JSON.stringify(call),
+    headers: new Headers([
+      ["authorization", `Bearer ${localKey()}`],
+      ["content-type", "application/json"],
+    ]),
+    method: "POST",
+    signal: AbortSignal.timeout(USE_MS),
+  });
+  const parsed = AutoSignInAnswer.safeParse(
+    await response.json().catch((): undefined => undefined)
+  );
+  if (!parsed.success) {
+    return {
+      attempted: false,
+      outcome: "skipped",
+      why: `the gateway refused automatic sign-in (HTTP ${response.status}).`,
+    };
+  }
+  return parsed.data;
+};
 
 /** Asks the gateway for `use` of a signed-in browser; its refusal comes back as the error's words. */
 const callSignedInSite = async (
@@ -110,4 +152,11 @@ const callSignedInSite = async (
   return answer.data.page;
 };
 
-export { callSignedInSite, Save, SiteActSchema, SiteUse };
+export {
+  AutoSignInCall,
+  callAutoSignIn,
+  callSignedInSite,
+  Save,
+  SiteActSchema,
+  SiteUse,
+};

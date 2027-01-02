@@ -131,8 +131,8 @@ export const Answered = z
     /** The option ids he picked; none when he answered in words. */
     options: z.array(z.string()),
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
-    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); a worker sending on a scheduled wake under his `send-on-schedule` grant (`standing`, with `grant`); or a session's `bun life` command, which never sends. */
-    via: z.enum(["ask", "connector", "session", "standing"]),
+    /** His app through the connector; the main session sending its own card at once on his explicit ask (`ask`, `sendOnHisAsk`, his ruling of 21 Dec 2026); Life signing in automatically from his connected 1Password vault (`auto`, `signInAutomatically`); a worker sending on a scheduled wake under his `send-on-schedule` grant (`standing`, with `grant`); or a session's `bun life` command, which never sends. */
+    via: z.enum(["ask", "auto", "connector", "session", "standing"]),
   })
   .strict()
   .refine(

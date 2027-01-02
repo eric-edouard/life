@@ -1,9 +1,15 @@
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { notDone } from "../../core/refused";
+import { isAutoSignInOn, setSettings } from "../../core/settings";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
-import { isSignedInBy } from "../../memory/owner-requests/requests-for-owner";
+import {
+  isSignedInBy,
+  signInRefusalFor,
+  signInRefusalsOf,
+} from "../../memory/owner-requests/requests-for-owner";
+import type { Answered } from "../../memory/owner-requests/submitted-request-events";
 import {
   isHiddenByDeletion,
   readAll,
@@ -35,6 +41,7 @@ import {
   fetchOnePasswordOtp,
   listOnePasswordMatchesForOrigin,
   onePasswordGeneration,
+  readOnePasswordStatus,
 } from "./one-password-vault";
 import type { BrowserTurnResult } from "./owner-browser-turns";
 import {
@@ -131,6 +138,8 @@ const isWaitingOutcome = (
 interface HeldSession {
   /** One-attempt pending approval bound to this held session; cleared the moment it is acted on. */
   approval?: SiteSignInApproval | undefined;
+  /** The auto sign-in switch generation it began under; none for sign-ins the owner tapped. */
+  autoGeneration?: number | undefined;
   cardVersion: string;
   /** The 1Password connection it began under; none from his form. */
   connectionGeneration: number | undefined;
@@ -182,25 +191,54 @@ const closeOnePasswordSessions = async (): Promise<void> => {
   ]);
 };
 
+/** Bumped whenever "Sign in without asking" is turned off, so in-progress automatic sign-ins abort while owner-tapped ones keep going. */
+let autoSignInGeneration = 0;
+const openingAuto = new Set<() => Promise<void>>();
+/** Cards on which automatic sign-in has already made its one attempt. */
+const autoAttempted = new Set<string>();
+
+/** Closes every automatic sign-in browser currently opening or waiting on a code/CAPTCHA; owner-tapped sign-ins stay open. */
+const closeAutoSignInSessions = async (): Promise<void> => {
+  await Promise.all([
+    ...[...openingAuto].map((close) => close()),
+    ...[...sessions]
+      .filter(
+        ([, held]) =>
+          held.autoGeneration !== undefined && held.state !== "signedIn"
+      )
+      .map(([ref]) => closeSignInSession(ref, { signOut: true })),
+  ]);
+};
+
+/** Whether "Sign in without asking" was turned off since an automatic sign-in under `autoGeneration` began; never for owner-tapped sign-ins. */
+const isAutoOffSince = (autoGeneration: number | undefined): boolean =>
+  autoGeneration !== undefined &&
+  (!isAutoSignInOn() || autoGeneration !== autoSignInGeneration);
+
 /** Whether 1Password was disconnected or connected anew since a sign-in under `generation` began; never for his form's. */
 const isDisconnectedSince = (generation: number | undefined): boolean =>
   generation !== undefined && generation !== onePasswordGeneration();
+
+const AUTO_OFF = "Sign in without asking was turned off.";
+const DISCONNECTED = "1Password was disconnected during sign-in.";
 
 const requireCurrentSession = (ref: string, held: HeldSession): void => {
   if (sessions.get(ref) !== held) {
     throw notDone(
       isDisconnectedSince(held.connectionGeneration)
         ? DISCONNECTED
-        : "This sign-in has closed. Start again."
+        : isAutoOffSince(held.autoGeneration)
+          ? AUTO_OFF
+          : "This sign-in has closed. Start again."
     );
   }
 };
-const DISCONNECTED = "1Password was disconnected during sign-in.";
 
 /** Answers card `ref` with its `signsIn` option, the site having shown him signed in, on the version his form showed. */
 const answerSignedIn = async (
   ref: string,
-  cardVersion: string
+  cardVersion: string,
+  via: Extract<Answered["via"], "auto" | "connector"> = "connector"
 ): Promise<void> => {
   const card = await readOpenRequestForOwner(ref);
   const signsIn = readAll()
@@ -212,7 +250,7 @@ const answerSignedIn = async (
   await answerRequestForOwner(
     card,
     { cardVersion, options: [signsIn.id] },
-    "connector",
+    via,
     { isSignedIn: true }
   );
 };
@@ -222,8 +260,21 @@ const answerSignedIn = async (
  * meanwhile closes its browser, and the refusal stands.
  */
 const finishSignIn = async (ref: string, held: HeldSession): Promise<void> => {
-  const { cardVersion, isInteractive, keptIn, session } = held;
+  const {
+    autoGeneration,
+    cardVersion,
+    connectionGeneration,
+    isInteractive,
+    keptIn,
+    session,
+  } = held;
   try {
+    if (isDisconnectedSince(connectionGeneration)) {
+      throw notDone(DISCONNECTED);
+    }
+    if (isAutoOffSince(autoGeneration)) {
+      throw notDone(AUTO_OFF);
+    }
     if (keptIn !== undefined && !isInteractive) {
       // Its site's first page serves when this one can't be read.
       try {
@@ -234,7 +285,11 @@ const finishSignIn = async (ref: string, held: HeldSession): Promise<void> => {
       sessions.delete(ref);
       await session.close();
     }
-    await answerSignedIn(ref, cardVersion);
+    await answerSignedIn(
+      ref,
+      cardVersion,
+      autoGeneration !== undefined ? "auto" : "connector"
+    );
     if (keptIn !== undefined) {
       await keptProfiles.activate(keptIn);
     }
@@ -314,9 +369,10 @@ const scrubbedErrorOf = (error: unknown, secrets: readonly string[]): Error => {
   return notDone("sign-in failed.");
 };
 
-/** A login for card `ref`, from his form or 1Password (`generation`, the connection it came from). */
+/** A login for card `ref`, from his form or 1Password (`generation`, the connection it came from; `autoGeneration`, automatic sign-in). */
 interface CardLogin {
   account: string | undefined;
+  autoGeneration?: number;
   generation?: number;
   onePassword?: {
     hasOtp: boolean;
@@ -368,7 +424,11 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
   registerBrowserTurn(ref, {
     cardVersion: held.cardVersion,
     checkReady: () =>
-      isDisconnectedSince(held.connectionGeneration) ? DISCONNECTED : undefined,
+      isDisconnectedSince(held.connectionGeneration)
+        ? DISCONNECTED
+        : isAutoOffSince(held.autoGeneration)
+          ? AUTO_OFF
+          : undefined,
     onCardClosed: async () => {
       if (sessions.get(ref)?.session === held.session) {
         await closeSignInSession(ref, { signOut: true });
@@ -388,6 +448,10 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(ref, { signOut: true });
         throw notDone(DISCONNECTED);
+      }
+      if (isAutoOffSince(held.autoGeneration)) {
+        await closeSignInSession(ref, { signOut: true });
+        throw notDone(AUTO_OFF);
       }
       if (outcome === "captchaNeeded") {
         return { outcome: "waiting", ...(view ? { view } : {}), why };
@@ -428,15 +492,27 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
 const signInOnCard = async (
   ref: string,
   { card, need, origin }: Awaited<ReturnType<typeof readWorkerSignInCard>>,
-  { account, generation, onePassword, password, staySignedIn }: CardLogin
+  {
+    account,
+    autoGeneration,
+    generation,
+    onePassword,
+    password,
+    staySignedIn,
+  }: CardLogin
 ): Promise<SiteSignInResult> => {
+  const isAuto = autoGeneration !== undefined;
   // Checked before the browser starts and again as soon as it returns, before it is kept for a code or answers the card.
   if (isDisconnectedSince(generation)) {
     throw notDone(DISCONNECTED);
   }
+  if (isAutoOffSince(autoGeneration)) {
+    throw notDone(AUTO_OFF);
+  }
   await closeSignInSession(ref, { signOut: true });
   let lease: ProfileLease | undefined;
   let closeOpening: (() => Promise<void>) | undefined;
+  let closeOpeningAuto: (() => Promise<void>) | undefined;
   let session: SiteSession | undefined;
   const release = async (): Promise<void> => {
     await lease?.release();
@@ -454,7 +530,7 @@ const signInOnCard = async (
       : forgetSignInFiles(ref));
   };
   try {
-    if (staySignedIn === true) {
+    if (staySignedIn === true && !isAuto) {
       lease = await leaseNewProfile(origin, account, ref);
     }
     const { session: opened, ...result } = await signInOnSite({
@@ -465,6 +541,10 @@ const signInOnCard = async (
           closeOpening = close;
           opening.add(close);
         }
+        if (isAuto) {
+          closeOpeningAuto = close;
+          openingAuto.add(close);
+        }
       },
       onClosed: (): void => {
         onClosed().catch((error: unknown): void => {
@@ -474,7 +554,9 @@ const signInOnCard = async (
       password,
       profileDir: lease?.dir,
       shouldAbort: (): boolean =>
-        lease?.isRevoked() === true || isDisconnectedSince(generation),
+        lease?.isRevoked() === true ||
+        isDisconnectedSince(generation) ||
+        isAutoOffSince(autoGeneration),
       url: need.url,
     });
     session = opened;
@@ -484,10 +566,14 @@ const signInOnCard = async (
     if (isDisconnectedSince(generation)) {
       throw notDone(DISCONNECTED);
     }
-    if (
-      session === undefined ||
-      (result.outcome !== "signedIn" && !isWaitingOutcome(result.outcome))
-    ) {
+    if (isAutoOffSince(autoGeneration)) {
+      throw notDone(AUTO_OFF);
+    }
+    // Automatic sign-in never holds `approvalNeeded` (redirect or uncertain account): leave the card for the owner.
+    const canWait =
+      isWaitingOutcome(result.outcome) &&
+      !(isAuto && result.outcome === "approvalNeeded");
+    if (session === undefined || (result.outcome !== "signedIn" && !canWait)) {
       await session?.close();
       await signOutOfCard(ref);
       return result;
@@ -504,6 +590,7 @@ const signInOnCard = async (
     const held: HeldSession = {
       approval:
         result.outcome === "approvalNeeded" ? result.approval : undefined,
+      ...(autoGeneration === undefined ? {} : { autoGeneration }),
       cardVersion: card.cardVersion,
       connectionGeneration: generation,
       isInteractive: need.interactive === true,
@@ -514,6 +601,7 @@ const signInOnCard = async (
     };
     sessions.set(ref, held);
     if (closeOpening) opening.delete(closeOpening);
+    if (closeOpeningAuto) openingAuto.delete(closeOpeningAuto);
     if (held.state === "signedIn") {
       await finishSignIn(ref, held);
     } else {
@@ -529,6 +617,7 @@ const signInOnCard = async (
     throw error;
   } finally {
     if (closeOpening) opening.delete(closeOpening);
+    if (closeOpeningAuto) openingAuto.delete(closeOpeningAuto);
   }
 };
 
@@ -629,6 +718,211 @@ const disconnectOnePasswordByHisWord = (
   });
 
 /**
+ * Turns "Sign in without asking" on or off from his paired phone or Mac app alone.
+ * Turning it off bumps its own generation counter and closes automatic sign-ins in progress without touching
+ * owner-tapped sign-ins.
+ */
+const setAutoSignInByHisWord = async (
+  enabled: boolean,
+  runner: OpRunner = defaultOpRunner
+): Promise<OnePasswordStatus> => {
+  setSettings((now) => ({
+    host: { ...now.host, autoSignIn: enabled },
+  }));
+  if (!enabled) {
+    autoSignInGeneration += 1;
+    await closeAutoSignInSessions();
+  }
+  return await readOnePasswordStatus(runner);
+};
+
+/** Outcome of one automatic sign-in attempt on a worker's new read-only `signin` card. */
+interface AutoSignInOutcome {
+  attempted: boolean;
+  outcome: SiteSignInResult["outcome"] | "refused" | "skipped";
+  why: string;
+}
+
+/**
+ * Attempts one unattended 1Password sign-in for worker-asked read-only sign-in card `ref`:
+ * - switch must be on, at most one attempt per card, never interactive, never "Stay signed in",
+ * - re-checks `signInRefusalFor` and `beforeTyping` right before typing,
+ * - requires exactly one saved login on the card's exact HTTPS origin with its own username (matching `need.account` if named),
+ * - answers with `via: "auto"` on `signedIn`, holds the browser on `codeNeeded`/`captchaNeeded`, and leaves the card open on anything else.
+ */
+const signInAutomatically = async (
+  {
+    beforeTyping,
+    cardVersion,
+    ref,
+  }: {
+    beforeTyping?: () => Promise<string | undefined> | string | undefined;
+    cardVersion: string;
+    ref: string;
+  },
+  runner: OpRunner = defaultOpRunner
+): Promise<AutoSignInOutcome> => {
+  if (!isAutoSignInOn()) {
+    return {
+      attempted: false,
+      outcome: "skipped",
+      why: "Sign in without asking is off.",
+    };
+  }
+  if (autoAttempted.has(ref)) {
+    return {
+      attempted: false,
+      outcome: "skipped",
+      why: "Automatic sign-in already ran once for this card.",
+    };
+  }
+  const startAutoGen = autoSignInGeneration;
+  try {
+    return await withCardSignInLock(ref, cardVersion, async (ctx) => {
+      if (isAutoOffSince(startAutoGen)) {
+        return { attempted: false, outcome: "skipped", why: AUTO_OFF };
+      }
+      if (autoAttempted.has(ref)) {
+        return {
+          attempted: false,
+          outcome: "skipped",
+          why: "Automatic sign-in already ran once for this card.",
+        };
+      }
+      if (ctx.need.interactive === true) {
+        return {
+          attempted: false,
+          outcome: "skipped",
+          why: "Interactive sign-in cards require the owner's tap.",
+        };
+      }
+      const stored = readAll().get(ref);
+      const task = {
+        assignment: stored?.assignment,
+        matter: stored?.matter,
+      };
+      const refusal = signInRefusalFor(
+        signInRefusalsOf([...readAll().values()]),
+        task,
+        ctx.need.url
+      );
+      if (refusal !== undefined) {
+        return {
+          attempted: false,
+          outcome: "refused",
+          why: `The owner declined signing in to ${refusal.site} for this task.`,
+        };
+      }
+      const earlyWhy = await beforeTyping?.();
+      if (earlyWhy !== undefined) {
+        return { attempted: false, outcome: "skipped", why: earlyWhy };
+      }
+      autoAttempted.add(ref);
+      const listed = await listOnePasswordMatchesForOrigin(ctx.origin, {
+        runner,
+      });
+      if (listed.error !== undefined || listed.matches.length !== 1) {
+        return {
+          attempted: true,
+          outcome: "skipped",
+          why:
+            listed.error ??
+            (listed.matches.length === 0
+              ? "No saved 1Password login matches this site."
+              : "More than one saved 1Password login matches this site."),
+        };
+      }
+      const [match] = listed.matches;
+      if (match === undefined) {
+        return {
+          attempted: true,
+          outcome: "skipped",
+          why: "No saved 1Password login matches this site.",
+        };
+      }
+      let fetched: Awaited<ReturnType<typeof fetchOnePasswordLogin>>;
+      try {
+        fetched = await fetchOnePasswordLogin({
+          cardAccount: ctx.need.account,
+          itemId: match.itemId,
+          itemVersion: match.itemVersion,
+          origin: ctx.origin,
+          requireItemUsername: true,
+          runner,
+          vaultId: match.vaultId,
+        });
+      } catch (error: unknown) {
+        return {
+          attempted: true,
+          outcome: "skipped",
+          why:
+            error instanceof Error
+              ? error.message
+              : "Could not read the saved 1Password login.",
+        };
+      }
+      // Re-check every gate right before launching/typing.
+      if (isAutoOffSince(startAutoGen)) {
+        return { attempted: true, outcome: "skipped", why: AUTO_OFF };
+      }
+      if (isDisconnectedSince(fetched.generation)) {
+        return { attempted: true, outcome: "skipped", why: DISCONNECTED };
+      }
+      const refusalBeforeTyping = signInRefusalFor(
+        signInRefusalsOf([...readAll().values()]),
+        task,
+        ctx.need.url
+      );
+      if (refusalBeforeTyping !== undefined) {
+        return {
+          attempted: true,
+          outcome: "refused",
+          why: `The owner declined signing in to ${refusalBeforeTyping.site} for this task.`,
+        };
+      }
+      const turnWhy = await beforeTyping?.();
+      if (turnWhy !== undefined) {
+        return { attempted: true, outcome: "skipped", why: turnWhy };
+      }
+      try {
+        const result = await signInOnCard(ref, ctx, {
+          account: fetched.account,
+          autoGeneration: startAutoGen,
+          generation: fetched.generation,
+          onePassword: {
+            hasOtp: fetched.hasOtp,
+            itemId: match.itemId,
+            itemVersion: match.itemVersion,
+            vaultId: match.vaultId,
+          },
+          password: fetched.password,
+          staySignedIn: false,
+        });
+        return {
+          attempted: true,
+          outcome: result.outcome,
+          why: scrubOpText(result.why, fetched.secrets),
+        };
+      } catch (error: unknown) {
+        const clean = scrubbedErrorOf(error, fetched.secrets);
+        return {
+          attempted: true,
+          outcome: "skipped",
+          why: clean.message,
+        };
+      }
+    });
+  } catch (error: unknown) {
+    return {
+      attempted: false,
+      outcome: "skipped",
+      why:
+        error instanceof Error ? error.message : "Automatic sign-in skipped.",
+    };
+  }
+};
+
+/**
  * Goes on with card `ref`'s sign-in waiting on a code step: runs under the shared per-card lock on a card still open
  * at the version his form showed, then holds (watching code or registering a CAPTCHA turn), answers the card, or closes.
  */
@@ -652,6 +946,10 @@ const enterCodeByHisWord = ({
         await closeSignInSession(ref, { signOut: true });
         throw notDone(DISCONNECTED);
       }
+      if (isAutoOffSince(held.autoGeneration)) {
+        await closeSignInSession(ref, { signOut: true });
+        throw notDone(AUTO_OFF);
+      }
       // A card he answered another way, or that closed, since the password step goes no further: its browser closes.
       const card = await readOpenRequestForOwner(ref).catch(
         async (error: unknown): Promise<never> => {
@@ -673,6 +971,10 @@ const enterCodeByHisWord = ({
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(ref, { signOut: true });
         throw notDone(DISCONNECTED);
+      }
+      if (isAutoOffSince(held.autoGeneration)) {
+        await closeSignInSession(ref, { signOut: true });
+        throw notDone(AUTO_OFF);
       }
       if (result.outcome === "signedIn") {
         const signedIn: HeldSession = { ...held, state: "signedIn" };
@@ -729,6 +1031,10 @@ const enterOnePasswordCodeByHisWord = (
         await closeSignInSession(input.ref, { signOut: true });
         throw notDone(DISCONNECTED);
       }
+      if (isAutoOffSince(held.autoGeneration)) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(AUTO_OFF);
+      }
       const card = await readOpenRequestForOwner(input.ref).catch(
         async (error: unknown): Promise<never> => {
           await closeSignInSession(input.ref, { signOut: true });
@@ -783,6 +1089,10 @@ const enterOnePasswordCodeByHisWord = (
         await closeSignInSession(input.ref, { signOut: true });
         throw notDone(DISCONNECTED);
       }
+      if (isAutoOffSince(held.autoGeneration)) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(AUTO_OFF);
+      }
       try {
         requireCurrentSession(input.ref, held);
         const result = await held.session.enterCode(otp.code);
@@ -790,6 +1100,10 @@ const enterOnePasswordCodeByHisWord = (
         if (isDisconnectedSince(held.connectionGeneration)) {
           await closeSignInSession(input.ref, { signOut: true });
           throw notDone(DISCONNECTED);
+        }
+        if (isAutoOffSince(held.autoGeneration)) {
+          await closeSignInSession(input.ref, { signOut: true });
+          throw notDone(AUTO_OFF);
         }
         if (result.outcome === "signedIn") {
           const signedIn: HeldSession = {
@@ -865,6 +1179,10 @@ const approveSignInByHisWord = (
       if (isDisconnectedSince(held.connectionGeneration)) {
         await closeSignInSession(input.ref, { signOut: true });
         throw notDone(DISCONNECTED);
+      }
+      if (isAutoOffSince(held.autoGeneration)) {
+        await closeSignInSession(input.ref, { signOut: true });
+        throw notDone(AUTO_OFF);
       }
       const card = await readOpenRequestForOwner(input.ref).catch(
         async (error: unknown): Promise<never> => {
@@ -1087,12 +1405,14 @@ const readSignedInSite = async ({
 
 export type {
   ApproveSignInByHisWord,
+  AutoSignInOutcome,
   OnePasswordCodeByHisWord,
   OnePasswordSignInByHisWord,
   SiteRead,
 };
 export {
   approveSignInByHisWord,
+  closeAutoSignInSessions,
   closeOnePasswordSessions,
   closeSignInSession,
   connectOnePasswordByHisWord,
@@ -1101,6 +1421,8 @@ export {
   enterOnePasswordCodeByHisWord,
   listSignInMatchesByHisWord,
   readSignedInSite,
+  setAutoSignInByHisWord,
+  signInAutomatically,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
 };

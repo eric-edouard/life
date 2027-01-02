@@ -165,6 +165,7 @@ export const closedCardOf = (
           at: d.answer.at,
           note: d.answer.note ?? null,
           options: d.answer.options,
+          via: d.answer.via,
         }
       : null,
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */

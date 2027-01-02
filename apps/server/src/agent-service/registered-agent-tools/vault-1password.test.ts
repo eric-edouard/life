@@ -56,6 +56,11 @@ describe("admission across all 5 Vault 3a routes", () => {
     }[] = [
       { method: "GET", path: "/vault/1password" },
       {
+        body: { enabled: true },
+        method: "POST",
+        path: "/vault/1password/auto-sign-in",
+      },
+      {
         body: { token: TOKEN },
         method: "POST",
         path: "/vault/1password/connect",
@@ -102,6 +107,7 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
       await req(missingApp, "GET", "/vault/1password", "phone")
     ).json();
     expect(stMissing).toStrictEqual({
+      autoSignIn: false,
       connected: false,
       opFound: false,
       opSupported: false,
@@ -123,6 +129,7 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
       await req(oldApp, "GET", "/vault/1password", "phone")
     ).json();
     expect(stOld).toStrictEqual({
+      autoSignIn: false,
       connected: false,
       opFound: true,
       opSupported: false,
@@ -216,6 +223,7 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
     expect(connected.status).toBe(OK);
     const connectedJson: unknown = await connected.json();
     expect(connectedJson).toStrictEqual({
+      autoSignIn: false,
       connected: true,
       opFound: true,
       opSupported: true,
@@ -236,6 +244,7 @@ describe("Connect, status, Disconnect and secret hygiene", () => {
     const disc = await req(app, "POST", "/vault/1password/disconnect", "phone");
     expect(disc.status).toBe(OK);
     expect(await disc.json()).toStrictEqual({
+      autoSignIn: false,
       connected: false,
       opFound: true,
       opSupported: true,

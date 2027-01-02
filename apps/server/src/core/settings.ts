@@ -479,6 +479,9 @@ export const isScreenOnPhone = () => settings().host?.screenOnPhone === true;
 /** Whether his phone may unlock this computer with the password it keeps: off until he sets it up there. */
 export const isUnlockOn = () => settings().host?.unlockFromPhone === true;
 
+/** Whether Life may sign in to a site without asking using the connected 1Password vault: off unless he turned it on in his paired app. */
+export const isAutoSignInOn = () => settings().host?.autoSignIn === true;
+
 /** His monthly amount as the file holds it now, read afresh: his `change_setting` reaches the agent service without a restart. */
 export const readMonthlyUsd = () => settings().budget?.monthlyUsd;
 

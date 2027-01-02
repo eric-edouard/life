@@ -469,8 +469,9 @@ const extractOnePasswordOtp = (stdout: string): string => {
 
 /**
  * Validates a revealed `op item get` answer against the requested id, vault, version, Login category, and exact card
- * origin, then reads password and username by `purpose` (falling back to `cardAccount` for username; refusing when
- * neither is present).
+ * origin, then reads password and username by `purpose` (falling back to `cardAccount` for username unless
+ * `requireItemUsername` is set; when `requireItemUsername` is set, the item must carry its own username and match
+ * `cardAccount` when the card names one).
  */
 const extractOnePasswordCredentials = (
   item: OpItemDetail,
@@ -480,7 +481,8 @@ const extractOnePasswordCredentials = (
     origin: string;
     vaultId: string;
   },
-  cardAccount?: string
+  cardAccount?: string,
+  options: { requireItemUsername?: boolean } = {}
 ): {
   account: string;
   hasOtp: boolean;
@@ -521,6 +523,20 @@ const extractOnePasswordCredentials = (
     )
     ?.value?.trim();
   const fallbackUser = cardAccount?.trim();
+  if (options.requireItemUsername === true) {
+    if (!itemUser) {
+      throw notDone("that 1Password login has no username.");
+    }
+    if (fallbackUser && itemUser !== fallbackUser) {
+      throw notDone("that 1Password login is for a different account.");
+    }
+    return {
+      account: itemUser,
+      hasOtp: hasUniqueOnePasswordOtp(item),
+      password,
+      secrets: fieldSecretsOf(item),
+    };
+  }
   const account =
     itemUser && itemUser.length > 0
       ? itemUser
