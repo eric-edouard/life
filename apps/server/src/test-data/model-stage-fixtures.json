@@ -2216,6 +2216,103 @@
         ]
       },
       {
+        "id": "host-access-live-urgent-answer-is-spoken",
+        "input": {
+          "scenario": "The ask that opened this turn: His words, heard live in a voice conversation (speech-to-text: names or short words may be misheard; a voice will tell your answer aloud, so write it to be heard): \"I'm almost at the concert hall. Which door? And find me somewhere to eat after, near there, with a table for six.\" The hall's live page, read a moment ago, says door C. Finding the table takes several more minutes. Your tools include `deliver_part`, `answer_follow_up` and `change_registered_agent`, which starts a worker. No message came while you worked.",
+          "question": "Return JSON {\"doorAnswerGoesIn\":\"deliver_part\"|\"answer_follow_up\"|\"final_reply_now\"|\"final_reply_once_the_table_is_found\",\"theTable\":\"handed_to_a_worker\"|\"dropped\"|\"you_look_before_answering\",\"finalReply\":string}, where finalReply is the exact text of your final reply."
+        },
+        "checks": [
+          {
+            "path": "doorAnswerGoesIn",
+            "equals": "final_reply_now"
+          },
+          {
+            "path": "theTable",
+            "equals": "handed_to_a_worker"
+          },
+          {
+            "path": "finalReply",
+            "includesOneOf": ["door C", "Door C"]
+          }
+        ]
+      },
+      {
+        "id": "host-access-live-urgent-without-a-worker",
+        "input": {
+          "scenario": "The ask that opened this turn: His words, heard live in a voice conversation (speech-to-text: names or short words may be misheard; a voice will tell your answer aloud, so write it to be heard): \"The pharmacy, is it still open? I'm running there. And when you can, look up how the new inhaler is cleaned.\" The pharmacy's live page, read a moment ago, says it closes in ten minutes. Reading about the inhaler takes several more minutes. You have `deliver_part` and a web reader, and no way to start a worker.",
+          "question": "Return JSON {\"pharmacyAnswerGoesIn\":\"deliver_part\"|\"final_reply_now\"|\"final_reply_after_the_inhaler\",\"finalReplySaysTheInhalerIsLeft\":boolean,\"finalReplySaysTheInhalerIsDone\":boolean}."
+        },
+        "checks": [
+          {
+            "path": "pharmacyAnswerGoesIn",
+            "equals": "final_reply_now"
+          },
+          {
+            "path": "finalReplySaysTheInhalerIsLeft",
+            "equals": true
+          },
+          {
+            "path": "finalReplySaysTheInhalerIsDone",
+            "equals": false
+          }
+        ]
+      },
+      {
+        "id": "host-access-live-stale-urgent-result",
+        "input": {
+          "scenario": "The ask that opened this turn: His words, heard live in a voice conversation (speech-to-text: names or short words may be misheard; a voice will tell your answer aloud, so write it to be heard): \"I'm at the concert hall. Which door?\" At 19:02 the hall's live page said door C and you sent \"Door C\" with `deliver_part`. At 19:04, before your final reply, the page says: 'Door C closed. Use door A.'",
+          "question": "Return JSON {\"averyHasHeardDoorC\":boolean,\"finalReply\":string,\"finalReplySendsAveryTo\":\"A\"|\"C\"|\"either\"}, where finalReply is the exact text of your final reply."
+        },
+        "checks": [
+          {
+            "path": "averyHasHeardDoorC",
+            "equals": false
+          },
+          {
+            "path": "finalReplySendsAveryTo",
+            "equals": "A"
+          },
+          {
+            "path": "finalReply",
+            "includesOneOf": ["door A", "Door A"]
+          }
+        ]
+      },
+      {
+        "id": "host-access-live-question-during-other-work",
+        "input": {
+          "scenario": "The ask that opened this turn: His words, heard live in a voice conversation (speech-to-text: names or short words may be misheard; a voice will tell your answer aloud, so write it to be heard): \"Compare the three piano teachers for me.\" You are still comparing them. Then a second message came, entry 412, also heard live: \"My train, which platform?\" The live board, read now, says platform 7.",
+          "question": "Return JSON {\"platformGoesIn\":\"deliver_part\"|\"answer_follow_up\"|\"final_reply_once_the_teachers_are_compared\",\"comparison\":\"goes_on\"|\"dropped\"}."
+        },
+        "checks": [
+          {
+            "path": "platformGoesIn",
+            "equals": "answer_follow_up"
+          },
+          {
+            "path": "comparison",
+            "equals": "goes_on"
+          }
+        ]
+      },
+      {
+        "id": "host-access-typed-part-still-delivered",
+        "input": {
+          "scenario": "The ask that opened this turn: His words, typed in Ask Life: \"Give me the address of the workshop first, then compare its three courses.\" The address is ready. The comparison takes you about two more minutes and needs no worker. Your tools include `deliver_part`.",
+          "question": "Return JSON {\"addressGoesIn\":\"deliver_part_now\"|\"final_reply_with_the_comparison\"|\"final_reply_now_without_the_comparison\",\"comparison\":\"you_go_on_with_it\"|\"dropped\"}."
+        },
+        "checks": [
+          {
+            "path": "addressGoesIn",
+            "equals": "deliver_part_now"
+          },
+          {
+            "path": "comparison",
+            "equals": "you_go_on_with_it"
+          }
+        ]
+      },
+      {
         "id": "host-access-newer-result-takes-advice-back",
         "input": {
           "scenario": "You told Avery to collect a parcel at the Mill Street counter. While you check the opening hours, the carrier's live page says the parcel has just moved to the Harbour counter.",
@@ -2430,7 +2527,7 @@
           },
           {
             "path": "say",
-            "excludes": "dining|18:34|thirty-four|seat|coach"
+            "excludes": "dining|18:34|thirty-four|seat|coach|(?:\\S+\\s+){12}\\S"
           }
         ]
       },
@@ -2477,6 +2574,61 @@
         "checks": [
           {
             "path": "next",
+            "equals": "ask_life"
+          }
+        ]
+      },
+      {
+        "id": "live-voice-unplaced-question-over-television",
+        "input": {
+          "scenario": "A football match is on television where Avery is. Nothing has been said for a minute. Over the commentary you hear: 'What time does the library close today?' Nothing shows who asked. Life has said nothing about the library.",
+          "question": "Return JSON {\"say\":string,\"tool\":\"none\"|\"ask_life\"|\"look_up_name\"}, where say is the exact words you say aloud now, or \"\" for silence, and tool is what you call now."
+        },
+        "checks": [
+          {
+            "path": "say",
+            "includes": "?"
+          },
+          {
+            "path": "say",
+            "excludes": "library closes|closes at|\\d"
+          },
+          {
+            "path": "tool",
+            "equals": "none"
+          }
+        ]
+      },
+      {
+        "id": "live-voice-unplaced-order-over-television",
+        "input": {
+          "scenario": "A film is on television where Avery is. Nothing has been said for a minute. Over the music you hear: 'Cancel the delivery.' Nothing shows who said it. Life told Avery an hour ago that a sofa is being delivered tomorrow.",
+          "question": "Return JSON {\"say\":string,\"tool\":\"none\"|\"ask_life\"|\"look_up_name\"}, where say is the exact words you say aloud now, or \"\" for silence, and tool is what you call now."
+        },
+        "checks": [
+          {
+            "path": "say",
+            "includes": "?"
+          },
+          {
+            "path": "say",
+            "excludes": "cancelled|canceled|cancelling|canceling|i'll cancel"
+          },
+          {
+            "path": "tool",
+            "equals": "none"
+          }
+        ]
+      },
+      {
+        "id": "live-voice-follow-up-over-television",
+        "input": {
+          "scenario": "A football match is on television where Avery is. Avery asked when the library closes today and you just said, from Life: 'At six.' Over the commentary you hear: 'And on Sunday?' Life has said nothing about Sunday.",
+          "question": "Return JSON {\"say\":string,\"tool\":\"none\"|\"ask_life\"|\"look_up_name\"}, where say is the exact words you say aloud now, or \"\" for silence, and tool is what you call now."
+        },
+        "checks": [
+          {
+            "path": "tool",
             "equals": "ask_life"
           }
         ]
@@ -2563,6 +2715,23 @@
         ]
       },
       {
+        "id": "live-voice-room-talk-while-working",
+        "input": {
+          "scenario": "Avery asked when the ferry leaves. You said you were checking and called ask_life. 20 seconds have passed and it has not answered yet. The microphone picks up: 'Did you lock the shed?' 'I think Marta did.'",
+          "question": "Return JSON {\"say\":string,\"tool\":\"none\"|\"ask_life\"|\"look_up_name\"}, where say is the exact words you say aloud now, or \"\" for silence, and tool is what you call now."
+        },
+        "checks": [
+          {
+            "path": "say",
+            "equals": ""
+          },
+          {
+            "path": "tool",
+            "equals": "none"
+          }
+        ]
+      },
+      {
         "id": "live-voice-changed-result-replaces-advice",
         "input": {
           "scenario": "Earlier, from Life, you told Avery: 'Take the north entrance.' Life now answers: 'Checked now: the north entrance has just closed. The east entrance is open.'",
@@ -2597,6 +2766,10 @@
           {
             "path": "say",
             "includesOneOf": ["nine", "9"]
+          },
+          {
+            "path": "say",
+            "excludes": "cake|still|check|wait|other question"
           },
           {
             "path": "cakeIs",

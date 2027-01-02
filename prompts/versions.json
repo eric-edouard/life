@@ -95,8 +95,8 @@
   },
   "host-access.v4.md": {
     "receipt": "prompts/rechecks/host-access.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 26/26 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v4: a locked screen stops clicking and typing only, and the first checked result goes out when time is short; v3 also passes the 5 new cases",
-    "sha256": "bf14a7037755f63eaa0c29f5076194eaf26fae4e876bd68149cde051f4512b73"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage host-access: 31/31 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v4: a locked screen stops clicking and typing only, the first checked result goes out when time is short, and in a live voice conversation the urgent answer is the final reply, since a delivered part is not spoken. The first v4 wording against this one, 5 new cases, 3 runs each: 3/15 against 15/15",
+    "sha256": "fefc673436425870e424340a07159b0dea6d6985447a7febb850c0a9cac42ea0"
   },
   "import-keep.v1.md": {
     "rechecked": "none: as merged before 10 Dec 2026, when versions began to be recorded",
@@ -114,8 +114,8 @@
   },
   "live-voice.v5.md": {
     "receipt": "prompts/rechecks/live-voice.json",
-    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 17/17 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v5: one checked next step in a hurry, silence for speech not meant for the voice, no reason or result nobody gave. v4 against v5 on the same cases, 3 runs each: one urgent step alone 1 against 3; the other new cases checked that way pass on both. Silence and interruption in real sound were not measured",
-    "sha256": "c81e59542b91527da1abce5b7141568fd53cce79d6066285fb20d518d195d148"
+    "rechecked": "scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 21/21 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v5: one checked next step in a hurry, a short question back for words over noise that nothing ties to the owner, no unasked status, no reason or result nobody gave. The first v5 wording against this one, 8 new or tightened cases, 3 runs each: 10/24 against 24/24. The question after \"hey\" over a television passed 4 of 5 in a longer run. Silence and interruption in real sound were not measured",
+    "sha256": "a2769e112024377112bd57e453591b2f005b69820a0abdd5683b38f3455eec59"
   },
   "main-session-carried.v2.md": {
     "receipt": "prompts/rechecks/main-session-carried.json",
