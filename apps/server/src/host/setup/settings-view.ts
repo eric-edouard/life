@@ -586,12 +586,13 @@ async function readSettingsViewBody(
   const listOn = isTodoListAvailable(todoList, windows);
   // A timed alarm rings in this zone.
   const zone = listOn && hasTimedAlarms(todoList) ? reminderZone() : undefined;
+  const hasZone = zone !== undefined && zone !== "";
   const access = destinationCaptionOf(destinationAccess?.state);
   const destinationCaptions = new Map([
     [
       "todoList",
       choicesNow.list +
-        (zone ? ` ${zone}.` : "") +
+        (hasZone ? ` ${zone}.` : "") +
         (listOn ? " " + access : ""),
     ],
     [
@@ -661,7 +662,7 @@ async function readSettingsViewBody(
         stepStatus !== undefined && {
           macStep: { id: d.macStep, status: stepStatus },
         }),
-      ...(zone && d.key === "todoList" ? { reminderZone: zone } : {}),
+      ...(hasZone && d.key === "todoList" ? { reminderZone: zone } : {}),
       ...(d.rules.length > 0 ? { rules: d.rules } : {}),
       section: d.section,
       ...(d.key === "phone.notificationSounds"
