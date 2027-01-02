@@ -60,6 +60,15 @@ class SetupLineTest {
         assertNull(SetupFix.of(fixCard("fix:broken/ai", isWaiting = false)))
     }
 
+    @Test fun aCardOpenedBeforeItWasReadGoesOnOnlyToAFixElsewhere() {
+        for (ref in listOf("fix:broken/ai", "fix:broken/backup", "fix:signed-out/whatsapp", "fix:broken/other")) {
+            assertEquals(ref, true, SetupFix.of(fixCard(ref))?.leavesCard)
+        }
+        // Its card is the fix, or it works again: the card stays.
+        assertEquals(false, SetupFix.of(fixCard("fix:broken/voice"))?.leavesCard)
+        assertNull(SetupFix.of(fixCard("fix:broken/backup", isWaiting = false))?.leavesCard)
+    }
+
     @Test fun oneSeveralAndFixedLinesMatchSwift() {
         val whatsapp = fixCard("fix:signed-out/whatsapp", title = "WhatsApp is signed out")
         val backup = fixCard("fix:broken/backup", title = "Backup stopped")

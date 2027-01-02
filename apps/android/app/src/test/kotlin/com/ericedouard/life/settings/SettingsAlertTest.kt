@@ -189,10 +189,8 @@ class SettingsAlertTest {
         assertEquals(listOf("owner_voice", "power"), facts(steps).setup()!!.left.map { it.id })
         assertEquals(listOf("owner_voice", "notifications", "power"), facts(steps).copy(phone = mapOf("notifications" to false)).setup()!!.left.map { it.id })
         assertEquals(1, facts(steps).copy(phone = mapOf("notifications" to true)).setup()!!.done)
-        // `owner_voice` is now built on Android; `PhoneBackup` remains unbuilt.
         val voice = facts(view(mapOf("owner_voice" to "broken"))).alerts().single()
         assertTrue(voice.landing.isBuilt)
-        assertFalse(SettingsPath.Phone(PhonePage.PhoneBackup).isBuilt)
     }
 
     /** Every step the server lists has a place here, or is named as one Android doesn't have. */

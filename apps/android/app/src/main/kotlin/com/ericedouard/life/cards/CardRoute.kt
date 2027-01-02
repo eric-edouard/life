@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.draftLandingPageOrNull
+import com.ericedouard.life.fixLeavesCard
 import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.rememberCardChatBridge
 import com.ericedouard.life.answers.ActionState
@@ -125,6 +126,13 @@ class CardPage(
             }
             if (!allowDirectComputerLaunch || checkedDirectLaunch || ask == null) return@LaunchedEffect
             checkedDirectLaunch = true
+            // Its notification, tapped before the thread was read, opens the fix as `App.openRef` does.
+            val broken = ask.card?.takeIf(::fixLeavesCard)
+            if (broken != null && app.pages.top.page === this@CardPage) {
+                app.pages.back()
+                app.openFix(broken)
+                return@LaunchedEffect
+            }
             val state = states[ask.ref]
             val isAnswered = state?.isRunning == true || state is ActionState.Succeeded ||
                 app.store.answers.queued.value.any { it.request.ref == ask.ref }

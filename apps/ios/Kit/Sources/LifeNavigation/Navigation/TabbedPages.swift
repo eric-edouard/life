@@ -21,6 +21,8 @@ public protocol TabbedPage {
     var isLanding: Bool { get }
     var modalNavigation: ModalNavigation? { get }
     var coversRoot: Bool { get }
+    /// "Try again" over the page that asked for it: he comes back to that page.
+    var isReconnect: Bool { get }
 }
 
 public enum ModalNavigation: Sendable { case settings, forward }
@@ -29,6 +31,16 @@ extension TabbedPage {
     public var modalNavigation: ModalNavigation? { nil }
     public var isLanding: Bool { false }
     public var coversRoot: Bool { false }
+    public var isReconnect: Bool { false }
+}
+
+/// Where he is while a link into Settings waits on its first screen for a read.
+public enum SettingsLinkStand: Equatable, Sendable {
+    case inFront
+    /// Trying his computer again, over that screen: the link waits for him to come back.
+    case reconnecting
+    /// On a page or a sheet of his own choice, or out of Settings.
+    case left
 }
 
 /// Which tabs the app shows: the system's (where its tabs are not a bar at the bottom: its side bar on the Duo unfolded
@@ -146,6 +158,16 @@ public final class TabbedPages<Page: TabbedPage> {
     public func isUncovered(_ path: SettingsPath) -> Bool {
         guard let top = modals.last else { return true }
         return top.what.modalNavigation == .settings && settingsPath.last?.page == path
+    }
+
+    /// - Parameter pagesOver: the pages over Settings' first screen where it is a page (the Mac); nil: its own sheet.
+    public func settingsLinkStand(pagesOver: Int? = nil) -> SettingsLinkStand {
+        let sheet = modals.lastIndex { $0.what.modalNavigation == .settings }
+        if pagesOver == nil, sheet == nil { return .left }
+        guard (pagesOver ?? settingsPath.count) == 0 else { return .left }
+        let over = pagesOver == nil ? modals.dropFirst((sheet ?? 0) + 1) : modals[...]
+        guard let first = over.first else { return .inFront }
+        return over.count == 1 && first.what.isReconnect ? .reconnecting : .left
     }
 
     /// Which page is in front: two reads are equal only while it is the very same one, a link's fresh copy of it included.
