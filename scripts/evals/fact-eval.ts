@@ -140,7 +140,7 @@ async function factCheckAnswersRun() {
     const seen = memoryLinesOn(part.flatMap((f) => f.units));
     for (const grade of await judge(part, seen, { dir, run })) {
       const key = keys.get(grade.fact);
-      if (key) {
+      if (key !== undefined && key !== "") {
         kept[grade.fact] = {
           cited: grade.memoryLines.map((id) => [id, said.get(id) ?? null]),
           grade,
@@ -158,7 +158,7 @@ async function factCheckAnswersRun() {
     Object.values(kept).map((k) => k.grade)
   );
   if (judged.length > 0) {
-    await appendJsonl(SCORES, EvalScore, [
+    appendJsonl(SCORES, EvalScore, [
       {
         ...t.counts,
         answered: judged.length,
@@ -188,8 +188,8 @@ async function judgeCasesRun(path: string) {
     }
   });
   const agreed = cases.filter((c) => got.get(c.id)?.grade === c.expect).length;
-  console.log(
-    [
+  process.stdout.write(
+    `${[
       `Judge ${judgedBy()}: ${agreed}/${cases.length} cases graded as the owner settled.`,
       "",
       "| case | expected | judge | why it should | judge's why |",
@@ -198,7 +198,7 @@ async function judgeCasesRun(path: string) {
         (c) =>
           `| ${c.id} | ${c.expect} | ${got.get(c.id)?.grade ?? "-"} | ${c.why} | ${got.get(c.id)?.why ?? ""} |`
       ),
-    ].join("\n")
+    ].join("\n")}\n`
   );
   return { agreed, cases: cases.length };
 }
@@ -206,15 +206,16 @@ async function judgeCasesRun(path: string) {
 /** `<facts.json> [memory-lines.jsonl]`: hand-checked facts against the window's memory lines, or a candidate pipeline's. */
 async function factsRun(factsPath: string, memoryLinesPath?: string) {
   const { facts, from, to } = Facts.parse(await Bun.file(factsPath).json());
-  const memoryLines = memoryLinesPath
-    ? (await Bun.file(memoryLinesPath).text())
-        .split("\n")
-        .filter(Boolean)
-        .map((l) => JudgeMemoryLine.parse(JSON.parse(l)))
-    : lines(
-        await memoryLinesNow({ from, to }),
-        (c) => c.date >= from && c.date <= to
-      );
+  const memoryLines =
+    memoryLinesPath !== undefined && memoryLinesPath !== ""
+      ? (await Bun.file(memoryLinesPath).text())
+          .split("\n")
+          .filter(Boolean)
+          .map((l) => JudgeMemoryLine.parse(JSON.parse(l)))
+      : lines(
+          await memoryLinesNow({ from, to }),
+          (c) => c.date >= from && c.date <= to
+        );
   return {
     facts,
     note: [],
@@ -235,7 +236,13 @@ const asJson = Boolean(parsed.values.json);
 const factCheckAnswers = Boolean(parsed.values["fact-check-answers"]);
 const judgeCases = parsed.values["judge-cases"];
 const [factsFile, memoryLinesFile] = parsed.positionals;
-if (!(factCheckAnswers || judgeCases || factsFile)) {
+if (
+  !(
+    factCheckAnswers ||
+    (judgeCases !== undefined && judgeCases !== "") ||
+    (factsFile !== undefined && factsFile !== "")
+  )
+) {
   throw new Error(
     "usage: bun scripts/evals/fact-eval.ts <facts.json> [memory-lines.jsonl] | --fact-check-answers | --judge-cases <cases.json>"
   );
@@ -251,7 +258,7 @@ const DIR = join(OUT, "evals", run);
 // The judge's calls, as `inBatches` runs them: in this run's folder, as many at once as its engine takes.
 const JUDGING = { dir: DIR, llm: llmFor("judge") };
 await ended(rec, async () => {
-  if (judgeCases) {
+  if (judgeCases !== undefined && judgeCases !== "") {
     return await judgeCasesRun(judgeCases);
   }
   const result = factCheckAnswers
@@ -265,17 +272,19 @@ await ended(rec, async () => {
     const g = t.grades.get(f.id);
     return `| ${f.id} | ${f.true ? "true" : "false"} | ${g?.grade ?? "-"} | ${t.marks.get(f.id)} | ${g?.memoryLines.join(" ") ?? ""} | ${g?.why ?? ""} |`;
   });
-  console.log(
-    asJson
-      ? JSON.stringify({ ...t.counts, judge: llmSpec(llmFor("judge")) })
-      : [
-          `${result.title}: ${t.counts.held}/${t.counts.trues} true facts held, ${t.counts.missed} missed, ${t.counts.contradicted} contradicted, ${t.counts.restated} false ones restated, ${t.counts.both} kept both (stated and contradicted), ${t.counts.ungraded} ungraded, ${t.counts.outdated} outdated (held, but Life never closed them).`,
-          ...result.note,
-          "",
-          "| fact | is | memory | result | memory lines | why |",
-          "|---|---|---|---|---|---|",
-          ...rows,
-        ].join("\n")
+  process.stdout.write(
+    `${
+      asJson
+        ? JSON.stringify({ ...t.counts, judge: llmSpec(llmFor("judge")) })
+        : [
+            `${result.title}: ${t.counts.held}/${t.counts.trues} true facts held, ${t.counts.missed} missed, ${t.counts.contradicted} contradicted, ${t.counts.restated} false ones restated, ${t.counts.both} kept both (stated and contradicted), ${t.counts.ungraded} ungraded, ${t.counts.outdated} outdated (held, but Life never closed them).`,
+            ...result.note,
+            "",
+            "| fact | is | memory | result | memory lines | why |",
+            "|---|---|---|---|---|---|",
+            ...rows,
+          ].join("\n")
+    }\n`
   );
   return t.counts;
 });

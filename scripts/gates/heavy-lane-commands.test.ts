@@ -27,8 +27,8 @@ test("heavy-history-bounded-across-lanes: trim keeps concurrent completions", as
   expect(
     rows
       .slice(-3)
-      .map((row) => row.lane)
-      .sort()
+      .map((row) => String(row.lane))
+      .sort((a, b) => a.localeCompare(b))
   ).toEqual(["light", "release", "sim"]);
 });
 

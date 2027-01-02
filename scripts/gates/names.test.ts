@@ -16,7 +16,7 @@ import {
   TEST_FILE,
 } from "./gate-source.test";
 
-const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+const listedTest = it.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const OLD_SWIFT_TYPE =
   /\b(?:struct|class|enum|actor|protocol|typealias)\s+((?:Thread)?Ask(?:s|Row|List|FullScreenView)|ThreadAsk)\b/g;
@@ -142,7 +142,7 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
         (node) =>
           (node.type === "FunctionDeclaration" && node.async === true) ||
           (node.type === "VariableDeclarator" &&
-            (node.init as SyntaxNode | null)?.async)
+            (node.init as SyntaxNode | null)?.async === true)
       )
       .map((node) => nameOf(node.id))
   );
@@ -154,13 +154,14 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
         .map((specifier) => nameOf(specifier.exported));
       const declaration = node.declaration as SyntaxNode | null;
       const declared =
-        declaration?.type === "FunctionDeclaration" && declaration.async
+        declaration?.type === "FunctionDeclaration" &&
+        declaration.async === true
           ? [nameOf(declaration.id)]
           : [];
       const variables = (
         (declaration?.declarations as SyntaxNode[] | undefined) ?? []
       )
-        .filter((item) => (item.init as SyntaxNode | null)?.async)
+        .filter((item) => (item.init as SyntaxNode | null)?.async === true)
         .map((item) => nameOf(item.id));
       return [...specifiers, ...declared, ...variables]
         .filter((name) => (name ?? "").endsWith("Of"))
@@ -224,7 +225,9 @@ function ioNamesOf(file: string, nodes: SyntaxNode[]) {
                 (item) => [nameOf(item.id), item.init as SyntaxNode] as const
               );
       return functions
-        .filter(([name, fn]) => (name ?? "").endsWith("Of") && !fn.async)
+        .filter(
+          ([name, fn]) => (name ?? "").endsWith("Of") && fn.async !== true
+        )
         .filter(([, fn]) =>
           nodesIn(fn).some(
             (n) =>
@@ -251,7 +254,12 @@ function callNamesOf(file: string, nodes: SyntaxNode[]) {
     .flatMap((node) => {
       const [firstNode] = node.arguments as SyntaxNode[];
       const first = canonical(firstNode);
-      if (canonical(node.callee) === "rowsOf" && first && LEDGERS.has(first)) {
+      if (
+        canonical(node.callee) === "rowsOf" &&
+        first !== undefined &&
+        first !== "" &&
+        LEDGERS.has(first)
+      ) {
         return [`rowsOf:${first}`];
       }
       if (
@@ -320,7 +328,7 @@ function decisionNamesOf(file: string, text: string, nodes: SyntaxNode[]) {
           !fieldPositions.has(node.start)
         )
     )
-    .map((node) => `decisionName:${node.name}`);
+    .map((node) => `decisionName:${String(node.name)}`);
 }
 function namesOf(file: string, text: string) {
   const found: Record<string, number> = {};

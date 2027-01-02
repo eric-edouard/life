@@ -31,7 +31,7 @@ export function parseDated<T extends { approved?: string; due: string }>(
   required: (keyof T)[]
 ): T[] {
   if (!Array.isArray(rows)) {
-    throw new Error(`${src}: expected a JSON array`);
+    throw new TypeError(`${src}: expected a JSON array`);
   }
   const seen = new Set<string>();
   return rows.map((raw, i) => {
@@ -44,7 +44,10 @@ export function parseDated<T extends { approved?: string; due: string }>(
     if (!ISO_DAY.test(row.due)) {
       throw new Error(`${src}[${i}]: due must be YYYY-MM-DD`);
     }
-    if (row.due > REBUILD_END && !row.approved) {
+    if (
+      row.due > REBUILD_END &&
+      (row.approved === undefined || row.approved === "")
+    ) {
       throw new Error(
         `${src}[${i}]: due ${row.due} is past the rebuild's end (${REBUILD_END}); only an owner ruling (\`approved\`) keeps it`
       );
@@ -59,7 +62,7 @@ export function parseDated<T extends { approved?: string; due: string }>(
 }
 
 export const exemptionKey = (row: Exemption) =>
-  `${row.gate} ${row.path}${row.match ? ` ${row.match}` : ""}`;
+  `${row.gate} ${row.path}${row.match !== undefined && row.match !== "" ? ` ${row.match}` : ""}`;
 
 export const parseExemptions = (
   raw: string,

@@ -622,11 +622,35 @@ export function syncCorrectionRefsInDb(db: Database, file = CORRECTIONS) {
     const refs = new Set(
       rows.flatMap((c) => refsOfCorrection(c).flatMap((r) => [r, refKeyOf(r)]))
     );
+    const shownEpisodes = new Set(
+      rows.flatMap((c) =>
+        c.kind === "deleted"
+          ? c.shown.flatMap((key) =>
+              key.startsWith("episode:") ? [key.slice("episode:".length)] : []
+            )
+          : []
+      )
+    );
+    const oldHashes = [
+      ...new Set(
+        rows.flatMap((c) => (c.kind === "deleted" ? c.oldHashes : []))
+      ),
+    ];
+    const hashObservations =
+      oldHashes.length > 0
+        ? idsOf(
+            db,
+            `select id from observation_lines where made_hash ${IN}`,
+            JSON.stringify(oldHashes)
+          )
+        : [];
     const ins = db.query("insert or ignore into correction_refs values (?)");
-    for (const r of refs) {
+    for (const r of [...refs, ...shownEpisodes, ...hashObservations]) {
       ins.run(r);
     }
     markDirty(db, "ref", refs);
+    markDirty(db, "episode", shownEpisodes);
+    markDirty(db, "observation", hashObservations);
   });
 }
 

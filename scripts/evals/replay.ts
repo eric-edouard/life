@@ -404,7 +404,7 @@ async function runReplay(
 ) {
   const run = clock().toISOString().replaceAll(":", "-");
   const dir = join(COPIES, run);
-  const last = await nightlyAt(c.to);
+  const last = nightlyAt(c.to);
   const units = await Promise.all(
     daysOf(c).map((d) =>
       exec([
@@ -422,7 +422,7 @@ async function runReplay(
       .join("\n")
       .split("\n")
       .flatMap((l) => (l ? [JSON.parse(l) as unknown] : []))
-  ).filter((e) => !until || e.at <= until);
+  ).filter((e) => until === undefined || until === "" || e.at <= until);
   // The run's end, after its last event: an agent that batches arrivals flushes there.
   const endAt = timeline.at(-1)?.at ?? c.to;
   const events: ReplayEvent[] = [...timeline, { at: endAt, kind: "end" }];
@@ -444,7 +444,7 @@ async function runReplay(
   try {
     makeCopy(dir, c.from);
     for (const e of events) {
-      const sha = await nightlyAt(e.at);
+      const sha = nightlyAt(e.at);
       if (sha !== unpacked) {
         connector?.child.kill();
         await connector?.child.exited;
@@ -487,19 +487,24 @@ async function runReplay(
       scores,
     });
     await writeDecisionLog(c, { dir, last, run }, events, intents);
-    console.table({ events: events.length, intents: intents.length });
-    console.table(Object.fromEntries(scores.map((s) => [s.agent, s.counts])));
-    console.table(
-      Object.fromEntries(
-        handle.map((h) => [
-          h.agent,
-          { ...h.counts, withdrawnForSlot: h.withdrawnForSlot },
-        ])
+    process.stdout.write(
+      Bun.inspect.table([{ events: events.length, intents: intents.length }])
+    );
+    process.stdout.write(
+      Bun.inspect.table(scores.map((s) => ({ agent: s.agent, ...s.counts })))
+    );
+    process.stdout.write(
+      Bun.inspect.table(
+        handle.map((h) => ({
+          agent: h.agent,
+          ...h.counts,
+          withdrawnForSlot: h.withdrawnForSlot,
+        }))
       )
     );
     for (const [name, n] of failed) {
-      console.error(
-        `${name} failed on ${n} of ${events.length} events (${dir}/${name}.log)`
+      process.stderr.write(
+        `${name} failed on ${n} of ${events.length} events (${dir}/${name}.log)\n`
       );
       process.exitCode = 1;
     }
@@ -531,8 +536,13 @@ export function answersScoreOf(
   const lines = c.rows.flatMap((r) =>
     r.life.matters.flatMap((m) => {
       const about = `matter:${matterNow(m.id)}`;
-      const when = r.answer.when && TIMING[r.answer.when];
-      return when ? [{ at: c.answeredAt, effect: { about, kind: when } }] : [];
+      const when =
+        r.answer.when !== undefined && r.answer.when !== ""
+          ? TIMING[r.answer.when]
+          : undefined;
+      return when !== undefined
+        ? [{ at: c.answeredAt, effect: { about, kind: when } }]
+        : [];
     })
   );
   const on = (id: string) => instructionsOn(lines, { matter: matterNow(id) });
@@ -544,7 +554,7 @@ export function answersScoreOf(
   };
   return {
     when: c.rows.flatMap((r) =>
-      r.answer.when
+      r.answer.when !== undefined && r.answer.when !== ""
         ? [
             {
               key: r.key,
@@ -584,20 +594,22 @@ export function ruleScoreOf(rows: readonly Row[], closed: readonly string[]) {
 async function runRules(c: ReplayCases, keep: boolean) {
   const run = clock().toISOString().replaceAll(":", "-");
   const answers = answersScoreOf(c, readMergedInto());
-  console.table({ when: countOf(answers.when.map((a) => a.outcome)) });
+  process.stdout.write(
+    Bun.inspect.table([countOf(answers.when.map((a) => a.outcome))])
+  );
   const rules = rowsOf(INSTRUCTIONS, OwnerInstruction).filter(
     (i) =>
       i.effect === undefined &&
       i.at > c.from &&
       i.at <= ([c.to, c.answeredAt].toSorted().at(-1) ?? c.to)
   );
-  const last = await nightlyAt(c.to);
+  const last = nightlyAt(c.to);
   const applied: { closed: string[]; rule: string; score: unknown }[] = [];
   for (const rule of rules) {
     const dir = join(COPIES, `${run}-${rule.id}`);
     try {
       makeCopy(dir, rule.at);
-      await unpackAt(dir, await nightlyAt(rule.at), last);
+      await unpackAt(dir, nightlyAt(rule.at), last);
       const out = await execOk(
         ["bun", "life", "memory", "rule-matches", JSON.stringify(rule)],
         { env: { ...process.env, ...envOf(dir) }, timeout: 5 * 60_000 }
@@ -608,12 +620,20 @@ async function runRules(c: ReplayCases, keep: boolean) {
         .map((m) => m.id);
       const score = ruleScoreOf(c.rows, closed);
       applied.push({ closed, rule: rule.id, score });
-      console.table({
-        closed: closed.length,
-        elsewhere: score.elsewhere,
-        rule: rule.id,
-      });
-      console.table(score.rows.map(({ closed: n, of }) => ({ closed: n, of })));
+      process.stdout.write(
+        Bun.inspect.table([
+          {
+            closed: closed.length,
+            elsewhere: score.elsewhere,
+            rule: rule.id,
+          },
+        ])
+      );
+      process.stdout.write(
+        Bun.inspect.table(
+          score.rows.map(({ closed: n, of }) => ({ closed: n, of }))
+        )
+      );
     } finally {
       if (!keep) {
         rmSync(dir, { force: true, recursive: true });
@@ -622,7 +642,7 @@ async function runRules(c: ReplayCases, keep: boolean) {
   }
   const out = join(RESULTS, `rules-${run}.json`);
   writeJson(out, { answers, applied });
-  console.log(out);
+  process.stdout.write(`${out}\n`);
 }
 
 if (import.meta.main) {
@@ -637,16 +657,16 @@ if (import.meta.main) {
     },
   });
   const cases = readReplayCases();
-  if (values.baseline) {
+  if (values.baseline === true) {
     const b = baselineOf(cases);
-    console.table({ acts: b.acts, rows: b.rows });
+    process.stdout.write(Bun.inspect.table([{ acts: b.acts, rows: b.rows }]));
     for (const k of ["coverage", "act", "when", "group"] as const) {
-      console.table(b[k]);
+      process.stdout.write(Bun.inspect.table([b[k]]));
     }
-  } else if (values.run) {
+  } else if (values.run === true) {
     const agents = (values.agent ?? []).map((a) => {
       const [name, ...command] = a.split("=");
-      if (!(name && command.length)) {
+      if (!(name !== undefined && name !== "" && command.length > 0)) {
         throw new Error(`not an agent: ${a} (name=command)`);
       }
       return { command: command.join("="), name };
@@ -657,11 +677,11 @@ if (import.meta.main) {
         until: values.until,
       })
     );
-  } else if (values.rules) {
+  } else if (values.rules === true) {
     await alone(() => runRules(cases, Boolean(values.keep)));
   } else {
-    console.log(
-      "--baseline, --rules [--keep], or --run --agent <name>=<command> … [--until <instant>] [--keep]"
+    process.stdout.write(
+      "--baseline, --rules [--keep], or --run --agent <name>=<command> … [--until <instant>] [--keep]\n"
     );
   }
 }

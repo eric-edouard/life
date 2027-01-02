@@ -26,12 +26,10 @@ function wireNamesOf(source: string, file = "made-up.test.ts") {
     code = `${code.slice(0, comment.start ?? 0)} ${code.slice(comment.end ?? 0)}`;
   }
   const names = [...code.matchAll(PRODUCER)].map((match) => `${match[1]}.json`);
-  if (CALL.test(code)) {
-    expect(
-      SKIPPED.test(code),
-      `${file}: wire producers cannot skip tests`
-    ).toBe(false);
-  }
+  expect(
+    CALL.test(code) && SKIPPED.test(code),
+    `${file}: wire producers cannot skip tests`
+  ).toBe(false);
   return names;
 }
 

@@ -49,7 +49,7 @@ export function parameterLinesOf(
         ...parameterLinesOf(
           child,
           key,
-          schema.required?.includes(name) ? "required" : "optional"
+          schema.required?.includes(name) === true ? "required" : "optional"
         )
       );
     }

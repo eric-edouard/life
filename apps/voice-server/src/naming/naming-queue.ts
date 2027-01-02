@@ -122,83 +122,86 @@ const changedVoices = (
 export function namingQueue(db: ReturnType<typeof connect>) {
   let kept: {
     items: ReturnType<typeof cardsOf>;
-    reader: ReturnType<typeof readSpeakerProfiles>;
-    clip: ReturnType<typeof readClip>;
+    profiles: ReturnType<typeof readSpeakerProfiles>["profiles"];
     ownerId: string;
     seen: number;
     voices: Map<string, ConversationVoices>;
     groups: Map<string, { members: Voice[]; cards: NamingCard[] }>;
     evidenceSeen: number;
   } | null = null;
+  // A failed build throws, keeps what was there, and is retried by the next read.
+  // Scratch `reader` (per-voice sample cache) and `clip` (decoded transcripts) stay local to each build.
+  function build(): {
+    clip?: ReturnType<typeof readClip>;
+    items: NamingCard[];
+    reader?: ReturnType<typeof readSpeakerProfiles>;
+  } {
+    const owner = readOwnerPerson(db);
+    if (!owner) {
+      kept = null;
+      return { items: [] };
+    }
+    const last = kept?.ownerId === owner.id ? kept : null;
+    const through = latestSeqOf(db, VOICE_CHANGE_KINDS);
+    if (last?.seen === through) {
+      return { items: last.items };
+    }
+    const evidenceSeen = latestSeqOf(db, [
+      "assignment",
+      "job",
+      "person",
+      "turn",
+    ]);
+    const voices = changedVoices(db, owner.id, { through, evidenceSeen }, last);
+    const profilesChanged = !last || profileInputsChanged(db, last.seen);
+    const reusable = profilesChanged ? null : last;
+    const reader = readSpeakerProfiles(db, reusable?.profiles);
+    const clip = readClip(db);
+    // One entry per current group, sharing the existing voices/cards; vanished groups leave immediately.
+    const groups = new Map(
+      [...Map.groupBy(orderedVoices(voices), (v) => v.group)].map(
+        ([id, members]) => {
+          const previous = reusable?.groups.get(id);
+          const unchanged =
+            previous &&
+            previous.members.length === members.length &&
+            members.every((v, i) => v === previous.members[i]);
+          return [
+            id,
+            unchanged
+              ? previous
+              : { cards: cardsOf(db, members, reader, clip), members },
+          ] as const;
+        }
+      )
+    );
+    kept = {
+      evidenceSeen,
+      groups,
+      items: [
+        ...groups.values().flatMap((group) => group.cards),
+        ...samePersonCards(db, reader.profiles),
+      ].sort(cardPriority),
+      ownerId: owner.id,
+      profiles: reader.profiles,
+      seen: through,
+      voices,
+    };
+    return { clip, items: kept.items, reader };
+  }
   return {
-    // A failed build throws, keeps what was there, and is retried by the next read.
     items() {
-      const owner = readOwnerPerson(db);
-      if (!owner) {
-        kept = null;
-        return [];
-      }
-      const last = kept?.ownerId === owner.id ? kept : null;
-      const through = latestSeqOf(db, VOICE_CHANGE_KINDS);
-      if (last?.seen === through) {
-        return last.items;
-      }
-      const evidenceSeen = latestSeqOf(db, [
-        "assignment",
-        "job",
-        "person",
-        "turn",
-      ]);
-      const voices = changedVoices(
-        db,
-        owner.id,
-        { through, evidenceSeen },
-        last
-      );
-      const profilesChanged = !last || profileInputsChanged(db, last.seen);
-      const reusable = profilesChanged ? null : last;
-      const reader =
-        last?.evidenceSeen === evidenceSeen
-          ? last.reader
-          : readSpeakerProfiles(db, reusable?.reader.profiles);
-      const clip = readClip(db);
-      // One entry per current group, sharing the existing voices/cards; vanished groups leave immediately.
-      const groups = new Map(
-        [...Map.groupBy(orderedVoices(voices), (v) => v.group)].map(
-          ([id, members]) => {
-            const previous = reusable?.groups.get(id);
-            const unchanged =
-              previous &&
-              previous.members.length === members.length &&
-              members.every((v, i) => v === previous.members[i]);
-            return [
-              id,
-              unchanged
-                ? previous
-                : { cards: cardsOf(db, members, reader, clip), members },
-            ] as const;
-          }
-        )
-      );
-      kept = {
-        clip,
-        evidenceSeen,
-        groups,
-        items: [
-          ...groups.values().flatMap((group) => group.cards),
-          ...samePersonCards(db, reader.profiles),
-        ].sort(cardPriority),
-        ownerId: owner.id,
-        reader,
-        seen: through,
-        voices,
-      };
-      return kept.items;
+      return build().items;
     },
-    // The worker calls this after items(), reusing that build's parsed samples and clips.
+    // The worker calls this for GET /speakers/map, reusing this build's scratch reader/clip without retaining them.
     projection() {
-      const items = this.items();
-      return readVoiceMap(db, items, kept?.reader, kept?.clip);
+      const { clip, items, reader } = build();
+      return readVoiceMap(
+        db,
+        items,
+        reader ?? (kept ? readSpeakerProfiles(db, kept.profiles) : undefined),
+        clip
+      );
     },
   };
 }

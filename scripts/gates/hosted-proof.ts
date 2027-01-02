@@ -92,7 +92,7 @@ const isCompatibleScope = (
     return true;
   }
   const scoped = SCOPED_TITLE_RE.exec(title)?.groups?.base;
-  if (!scoped || options?.isFull === true) {
+  if (scoped === undefined || scoped === "" || options?.isFull === true) {
     return false;
   }
   return Boolean(options?.baseRef?.startsWith(scoped));
@@ -122,7 +122,11 @@ const groupOfJob = (job: HostedJobRecord): [string, string[]] | undefined => {
   const match = labeledGroup ? undefined : HOSTED_JOB_RE.exec(job.name);
   const groupName = labeledGroup ?? match?.groups?.group;
   const runner = labeledGroup ? "xcode-27" : match?.groups?.runner;
-  if (!runner || (groupName === "apple" && runner !== "xcode-27")) {
+  if (
+    runner === undefined ||
+    runner === "" ||
+    (groupName === "apple" && runner !== "xcode-27")
+  ) {
     return undefined;
   }
   return Object.entries(hostedGroups).find(

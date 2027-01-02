@@ -1,6 +1,8 @@
 import { MIN } from "../../core/clock";
 import type { Episode } from "../../records/episode";
 import type { Unit } from "../../records/unit";
+import type { Store } from "../../voice-server/voice-store";
+import { turnsBetween } from "../../voice-server/voice-turns";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isCut, isGone, refKeyOf } from "../corrections/deletions";
@@ -103,6 +105,8 @@ const unitMatchesTurn = (
 };
 
 export interface VoiceTurnTarget {
+  /** Keep word-level cuts on the turn itself (`fetch` blanks them in place); whole-turn, unit and episode deletions still hide it. */
+  allowCuts?: boolean;
   at?: string | null;
   conversationId?: string;
   jobId?: string;
@@ -123,7 +127,9 @@ const directVoiceDeletionOf = (target: VoiceTurnTarget, d: Deletions) => {
       ? voiceUnitId(target.conversationId, localDate(target.at))
       : undefined;
   const isDeleted =
-    (turnRef !== undefined && (isGone(turnRef, d) || isCut(turnRef, d))) ||
+    (turnRef !== undefined &&
+      (isGone(turnRef, d) ||
+        (target.allowCuts !== true && isCut(turnRef, d)))) ||
     (dayUnit !== undefined && isGone(dayUnit, d));
   return { dayUnit, isDeleted, turnRef };
 };
@@ -205,5 +211,66 @@ export function isVoiceTurnDeleted(
       : Number.NaN;
   return resolved.deletedEpisodes.some((ep) =>
     episodeCoversTurnAt(ep, turnUnits, atMs, resolved.unitsById)
+  );
+}
+
+/**
+ * Whether recorded conversation `conv` has nothing visible left after deletions `d`:
+ * directly deleted (`conv.id`), every stored turn (or every turn of `personIds`, when given) deleted by
+ * `isVoiceTurnDeleted`, or (when it has no turns yet) its conversation-day or chapter unit/episode is deleted.
+ */
+export function isVoiceConversationDeleted(
+  store: Store,
+  conv: { id: string; personIds?: readonly string[]; startedAt?: string },
+  d: Deletions = deletionsNow(),
+  scope?: VoiceDeletionScope
+): boolean {
+  if (isGone(conv.id, d)) {
+    return true;
+  }
+  if (d.refs.size === 0) {
+    return false;
+  }
+  const resolvedScope = scope ?? voiceDeletionScopeOf(d);
+  const allTurns = turnsBetween(
+    store,
+    conv.id,
+    undefined,
+    undefined,
+    new Map()
+  );
+  const { personIds } = conv;
+  const turns =
+    personIds !== undefined && personIds.length > 0
+      ? allTurns.filter(
+          (t) => t.personId !== null && personIds.includes(t.personId)
+        )
+      : allTurns;
+  if (turns.length === 0) {
+    return (
+      isVoiceTurnDeleted(
+        { allowCuts: true, at: conv.startedAt, conversationId: conv.id },
+        d,
+        resolvedScope
+      ) ||
+      isVoiceTurnDeleted(
+        { allowCuts: true, conversationId: conv.id },
+        d,
+        resolvedScope
+      )
+    );
+  }
+  return turns.every((t) =>
+    isVoiceTurnDeleted(
+      {
+        allowCuts: true,
+        at: t.at,
+        conversationId: conv.id,
+        jobId: t.jobId,
+        turnIndex: t.turnIndex,
+      },
+      d,
+      resolvedScope
+    )
   );
 }

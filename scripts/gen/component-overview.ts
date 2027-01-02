@@ -97,7 +97,9 @@ export function readComponentOverview() {
       const signature = RENDER.exec(js)?.[1]?.replace(SPACE, " ").trim();
       const initializer = view && INIT.exec(view.source)?.[1];
       const fields = [...(view?.source ?? "").matchAll(FIELD)]
-        .filter((match) => !(match[2] ?? "").split("=")[0]?.includes("{"))
+        .filter(
+          (match) => (match[2] ?? "").split("=")[0]?.includes("{") !== true
+        )
         .map(([line]) => line.trim());
       return {
         about: about?.trim(),
@@ -107,7 +109,9 @@ export function readComponentOverview() {
         exceptions: [
           ...differences.filter(([, n]) => n === name).map((m) => m[2] ?? ""),
           ...exceptionsOf(name, view?.file ?? design),
-          ...(notInAppV4[name] ? [`App v4: ${notInAppV4[name]}`] : []),
+          ...(notInAppV4[name] !== undefined && notInAppV4[name] !== ""
+            ? [`App v4: ${notInAppV4[name]}`]
+            : []),
         ],
         name,
         swift: view?.file ?? null,
@@ -115,7 +119,11 @@ export function readComponentOverview() {
       };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
-  const designed = new Set(components.map((c) => c.swift && c.name));
+  const designed = new Set(
+    components.flatMap((c) =>
+      c.swift !== null && c.swift !== "" ? [c.name] : []
+    )
+  );
   const undesigned = views
     .filter((v) => !designed.has(v.name))
     .map(({ name, file }) => ({

@@ -321,17 +321,23 @@ const withRequiredOptionsOf = (
 /** Why Life withdraws a card whose step or words he deleted, as its asker reads it (`withdrawRequestsForDeletedSources`). */
 export const STEP_DELETED = "he deleted what it rests on";
 
-/** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, or the step it rests on. */
+/** Whether his deletion (`deletionsNow().refs`) hides card `d`: its own ref, its matter, or the step it rests on. */
 export const isHiddenByDeletion = (
   deleted: ReadonlySet<string>,
-  d: { id: string; subject?: string | undefined }
-) => deleted.has(d.id) || (d.subject !== undefined && deleted.has(d.subject));
+  d: { id: string; matter?: string | undefined; subject?: string | undefined }
+) =>
+  deleted.has(d.id) ||
+  (d.matter !== undefined && deleted.has(d.matter)) ||
+  (d.subject !== undefined && deleted.has(d.subject));
 
-/** The refs a card rests on besides its step: its context links and, unless owner-composed, the message its draft answers or replaces. */
+/** The refs a card rests on besides its step: its matter, its context links and, unless owner-composed, the message its draft answers or replaces. */
 export function cardRestsOnRefsOf(
-  d: Pick<SubmittedRequestForOwner, "context" | "draft" | "origin">
+  d: Pick<SubmittedRequestForOwner, "context" | "draft" | "matter" | "origin">
 ): string[] {
-  const refs = lifeRefsOf(d.context);
+  const refs = [
+    ...(d.matter === undefined ? [] : [d.matter]),
+    ...lifeRefsOf(d.context),
+  ];
   if (d.draft && !isOwnerComposedMessage(d)) {
     for (const id of [d.draft.onMessage, d.draft.replacesMessage]) {
       if (id !== undefined) {
