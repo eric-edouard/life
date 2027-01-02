@@ -3076,5 +3076,11 @@
     ],
     "key": "const:AUTH",
     "ruling": "The owner asked for setup help only when the cause is known (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027). #7011 removed the text match for Gmail authorization errors. A provider refusal needs evidence and an uncertain send stays closed."
+  },
+  {
+    "after": null,
+    "before": ["\"-1743\""],
+    "key": "const:NO_ACCESS",
+    "ruling": "Setup recovery (2 Jan 2027, #7045 / 5e729dd03b) moved macOS Automation error code -1743 detection into the shared platform helper so Messages and Mail share the same pre-send refusal check. No change to send authority."
   }
 ]
