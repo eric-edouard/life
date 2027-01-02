@@ -642,7 +642,7 @@ test("abort during a stalled read (before or after deadline) immediately resolve
     await Bun.sleep(35);
     const t1 = performance.now();
     c2.abort();
-    expect(await p2).toEqual({ cursor: "c0", events: [] });
+    expect(await p2).toMatchObject({ cursor: "c0", events: [] });
     expect(performance.now() - t1).toBeLessThan(200);
 
     // 3. Saturating MAX_HELD_POLLS (32) refuses the 33rd, and aborting one stalled hold frees a slot immediately.

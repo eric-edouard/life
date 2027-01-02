@@ -221,6 +221,15 @@ export async function pollEventsHeld(
 const MAX_HELD_POLLS = 32;
 let heldPolls = 0;
 
+const emptyPollOf = (cursor: string | null): Poll => ({
+  cursor,
+  events: [],
+  hasMore: false,
+  nextPollMs: 0,
+  resultType: "complete",
+  truncated: false,
+});
+
 /** `pollEventsHeld`'s hold of `wait` ms. */
 async function readHeldPoll(
   p: z.infer<typeof PollParams>,
@@ -240,7 +249,7 @@ async function readHeldPoll(
     return reading;
   };
   if (abort.aborted) {
-    return { cursor, events: [] };
+    return emptyPollOf(cursor);
   }
   return await new Promise<Poll>((answer, fail) => {
     let isSettled = false;
@@ -275,7 +284,7 @@ async function readHeldPoll(
             settle(() => fail(e instanceof Error ? e : new Error(String(e))))
         );
     };
-    const onAbort = () => settle(() => answer({ cursor, events: [] }));
+    const onAbort = () => settle(() => answer(emptyPollOf(cursor)));
     /** A signal heard while a read ran: read once more after it (two files' triggers may fire together). */
     const state = { again: false };
     const run = async () => {

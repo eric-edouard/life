@@ -1279,12 +1279,16 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
       })
   );
   let boundPort = LOCAL_PORT;
+  let serverDone: Promise<Response> | undefined;
   const srv = Bun.serve({
-    fetch: (r) =>
-      createStatusReads(keyRefusal(), {
+    fetch: (r) => {
+      const res = createStatusReads(keyRefusal(), {
         port: boundPort,
         readIntegrations: readFastIntegrations,
-      }).fetch(r),
+      }).fetch(r);
+      serverDone ??= Promise.resolve(res);
+      return res;
+    },
     hostname: "127.0.0.1",
     idleTimeout: 0,
     port: 0,
@@ -1299,9 +1303,11 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
       signal: ac.signal,
     }).catch(() => null);
     await Bun.sleep(25);
+    const t0 = performance.now();
     ac.abort();
     await pending;
-    await Bun.sleep(25);
+    expect((await serverDone)?.status).toBe(204);
+    expect(performance.now() - t0).toBeLessThan(200);
     // Subsequent wait: 0 still succeeds cleanly.
     stalledSpy.mockResolvedValueOnce({
       cursor: "cur_next",
