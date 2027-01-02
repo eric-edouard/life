@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -897,9 +898,8 @@ fun RequestCard(
                 }
             }
         }
-        failureLine?.let {
-            Line(it)
-            if ((state as? ActionState.Failed)?.failure?.missing != null) SecuritySettingsPill()
+        key(ask.ref, card.cardVersion) {
+            FailureRoom(failureLine, offersSettings = (state as? ActionState.Failed)?.failure?.missing != null)
         }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
@@ -1088,6 +1088,23 @@ internal fun ViewRequestHeader(title: String?, open: () -> Unit) {
 
 @Composable
 internal fun hisClock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
+
+/** What his last tap came to, under the answers. Each line that stood keeps its room as he tries again, so nothing moves. */
+@Composable
+private fun FailureRoom(line: CardLine?, offersSettings: Boolean) {
+    val stood = remember { mutableListOf<Pair<CardLine, Boolean>>() }
+    val shown = line?.let { it to offersSettings }
+    if (shown != null && shown !in stood) stood += shown
+    if (stood.isEmpty()) return
+    Box {
+        stood.forEach { said ->
+            Column(Modifier.keepsRoomOnly(said != shown), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Line(said.first)
+                if (said.second) SecuritySettingsPill()
+            }
+        }
+    }
+}
 
 @Composable
 private fun Line(line: CardLine) {

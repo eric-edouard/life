@@ -352,6 +352,8 @@ import XCTest
         // answer lands, as after a real one: a read that still had it open drops the answer, and its Done with it.
         holdSlowAnswers()
         confirm.tap()
+        // Its room stays, but it is not read out.
+        poll("the old reason gone while he tries again") { !failure.exists }
         step(1)
         letSlowAnswersLand()
         appears(saying("Done"), "Green Done after retry", within: 8)
