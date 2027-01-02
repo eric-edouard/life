@@ -295,7 +295,7 @@ const runOp = async (
   if (runner.findBinary() === undefined) {
     throw new OpError(
       "missing",
-      "1Password CLI (op) is not installed on this Mac."
+      "1Password CLI (op) is not installed on this computer."
     );
   }
   const configDir = await mkdtemp(join(tmpdir(), "life-op-"));
@@ -321,7 +321,7 @@ const classifyOpFailure = (
   if (result.code === -1) {
     return new OpError(
       "missing",
-      "1Password CLI (op) is not installed on this Mac."
+      "1Password CLI (op) is not installed on this computer."
     );
   }
   // Read stderr only: stdout can hold revealed fields on partial output.
@@ -393,7 +393,7 @@ const requireSupportedOp = async (
   if (!info.found) {
     throw new OpError(
       "missing",
-      "1Password CLI (op) is not installed on this Mac."
+      "1Password CLI (op) is not installed on this computer."
     );
   }
   if (!info.supported || info.version === undefined) {
