@@ -36,7 +36,10 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { oneMatter } from "../../memory/needs-owner/matter-list";
 import { readLaterUntil } from "../../memory/owner-requests/defer-owner-request";
-import { isPending } from "../../memory/owner-requests/draft-contest";
+import {
+  cardAgeOf,
+  isPending,
+} from "../../memory/owner-requests/draft-contest";
 import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import {
   askerStateOf,
@@ -284,10 +287,13 @@ export function readPendingTiming(
       d.handEditedAt !== undefined || d.changed?.includes("edit:hand") === true;
     return {
       id: d.id,
+      title: d.title,
       asked: d.at,
+      age: cardAgeOf(d.at, now),
       question: d.question,
       ...(isFullPower && d.context ? { context: d.context } : {}),
       deadline: d.deadline,
+      pastDeadline: Date.parse(d.deadline) <= now.getTime(),
       ...(d.state === "waiting" ? { state: d.state } : {}),
       laterUntil:
         d.state === "open" ? laterUntil?.(d.id, d.deadline) : undefined,

@@ -107,6 +107,7 @@
     "MainSessionFailureAction": [
       "open_agents_settings",
       "open_ai_accounts",
+      "set_up_ai",
       "sign_in_on_computer"
     ],
     "Matter.Closed.Ending": ["done", "dropped"],

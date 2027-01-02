@@ -76,21 +76,25 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
     /** Fills the page with the card `read` gives after his check. Answers what to tell him; null: the screen shows it. */
     suspend fun fill(read: suspend () -> PaymentCard?): String? {
         if (step == Step.Filling) return null
-        val before = step
+        letGo()
         val asked = round
         step = Step.Filling
         val opened = read()
         if (asked != round) return null
         if (opened == null) {
-            step = before
+            step = Step.Ready
             return "Card not filled"
         }
         val outcome = fill(opened.parts, false)
         if (asked != round) return null
         return when (outcome) {
             is ComputerScreenView.CardFillOutcome.Failed -> {
-                step = before
+                step = Step.Ready
                 outcome.why
+            }
+            ComputerScreenView.CardFillOutcome.NeedsUpdate -> {
+                step = Step.Ready
+                null
             }
             is ComputerScreenView.CardFillOutcome.Filled -> {
                 card = opened
@@ -113,6 +117,10 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
                 step = Step.ByHand
                 outcome.why
             }
+            ComputerScreenView.CardFillOutcome.NeedsUpdate -> {
+                step = Step.ByHand
+                null
+            }
             is ComputerScreenView.CardFillOutcome.Filled -> {
                 placed = placed + outcome.parts
                 val next = settle()
@@ -124,6 +132,7 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
     /** The screen is gone or away: the card goes with it. */
     fun letGo() {
         round++
+        placed = emptySet()
         card = null
         byHand = emptyList()
         if (step != Step.Filled) step = Step.Ready

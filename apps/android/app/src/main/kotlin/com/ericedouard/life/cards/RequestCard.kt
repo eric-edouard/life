@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,8 +81,10 @@ import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.deadlineLine
 import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.effect
+import com.ericedouard.life.answers.hasCalendar
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
+import com.ericedouard.life.answers.isMissingCalendar
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
@@ -90,6 +93,7 @@ import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.captchaSite
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
+import com.ericedouard.life.answers.needsCalendar
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.recipientName
@@ -101,6 +105,10 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.messaging.FadedDraft
 import com.ericedouard.life.messaging.AsideLine
 import com.ericedouard.life.messaging.DraftAside
+import com.ericedouard.life.messaging.HeldSend
+import com.ericedouard.life.messaging.HeldSendLine
+import com.ericedouard.life.messaging.SendRecovery
+import com.ericedouard.life.messaging.WayOutLine
 import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.browserturn.BrowserTurnSnapshot
 import com.ericedouard.life.browserturn.PageBrowserTurn
@@ -149,6 +157,7 @@ fun RequestCard(
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
     onOpenEncryption: (() -> Unit)? = null,
+    onChooseCalendar: (() -> Unit)? = null,
     onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
@@ -173,6 +182,11 @@ fun RequestCard(
     /** His own message is on its way, or went, in the draft's place: what its row says, and his words. */
     replacing: DraftAside? = null,
     own: OwnInPlace? = null,
+    /** What holds its Send that he can lift: this phone's pairing, or its network's sign-in. */
+    held: HeldSend? = null,
+    onRecover: (SendRecovery) -> Unit = {},
+    /** Signs in to the Google account that refused its Send, over the page; Send still waits for his tap. */
+    googleSignIn: (@Composable (address: String, close: () -> Unit) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -193,11 +207,12 @@ fun RequestCard(
     var tappedId by remember(ask.ref, card?.cardVersion) { mutableStateOf<String?>(null) }
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
+    var signingInTo by remember(ask.ref) { mutableStateOf<String?>(null) }
     val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
     LaunchedEffect(ask.ref, card?.cardVersion, ask.takesHandEdit) {
-        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit })
+        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit }, card?.hasCalendar == true)
     }
     var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
     val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
@@ -218,11 +233,13 @@ fun RequestCard(
         if (state is ActionState.Failed) tappedId = null
         if ((state as? ActionState.Failed)?.failure?.isDraftChanged == true) refusedCard = card else if (state != null) refusedCard = null
     }
-    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption) {
+    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption, signingInTo) {
         onLocalActivityChanged?.invoke(
-            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null,
+            isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null ||
+                signingInTo != null,
         )
     }
+    signingInTo?.let { address -> googleSignIn?.invoke(address) { signingInTo = null } }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -561,7 +578,7 @@ fun RequestCard(
         }
         val sendAt = aheadOrNull(card.sendAt)
         sendAt?.let { state?.result?.scheduledFor?.let { at -> clock.goes(at, now) } ?: clock.sendDayBefore(it, now) }?.let { Line(CardLine(it)) }
-        val isSendWaiting = isHoldingSend || block?.canSend == false
+        val isSendWaiting = isHoldingSend || block?.canSend == false || held != null
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
@@ -580,6 +597,7 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        if (held != null && state?.isRunning != true && doneTick == null && offered.any { it.outgoing }) HeldSendLine(held, onRecover = onRecover)
         fun openComposer(id: String?, label: String, naming: Boolean = false) {
             tappedId = null
             draftEdits?.openAnswer(CardAnswer(card.ref, card.cardVersion, id, label, ask.title ?: card.title, card.matter?.id, naming))
@@ -588,6 +606,11 @@ fun RequestCard(
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
+                    card.needsCalendar(option) -> {
+                        tappedId = null
+                        draftEdits?.choosesCalendar(card.ref, card.cardVersion)
+                        onChooseCalendar?.invoke()
+                    }
                     card.asker == "life" && option.id == "open_encryption" -> {
                         tappedId = null
                         onOpenEncryption?.invoke()
@@ -644,7 +667,7 @@ fun RequestCard(
             return@Column
         }
         fun label(option: Option): String =
-            card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
+            if (card.needsCalendar(option)) CHOOSE_CALENDAR else card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
                 .let { said -> if (option.outgoing && said == option.label) sendAt?.let { clock.sendLabel(said, it) } ?: said else said }
         val isAnyBusy = (state?.isRunning == true || (isRelaunchBusy && !isOutOfReach)) && activeTappedId != null
         val isAnyConfirmed = doneTick != null && activeTappedId != null
@@ -811,7 +834,7 @@ fun RequestCard(
                     SomethingElse()
                 }
             }
-        } else {
+        } else key(card.isMissingCalendar) { // A press begun on Choose calendar never ends on Add.
             val recommended = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs)?.takeIf { it in mainOptions }
             val others = mainOptions.filter { it != recommended }
             if (card.isReplyToALife) {
@@ -890,7 +913,12 @@ fun RequestCard(
                 }
             }
         }
-        failureLine?.let { Line(it) }
+        failureLine?.let { line ->
+            val address = card.googleAddressToSignIn(state, given, unsure)
+                ?.takeIf { googleSignIn != null && changedLine == null && block == null && offered.any { it.outgoing } }
+            if (address == null) Line(line)
+            else WayOutLine(line.words, line.isProblem, label = "Sign in") { signingInTo = address }
+        }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }
         val isAnswering = isAnyBusy || isAnyConfirmed
@@ -951,6 +979,9 @@ fun RequestCard(
         }
     }
 }
+
+/** What an event card's Add says while no calendar is set for it. */
+internal const val CHOOSE_CALENDAR = "Choose calendar"
 
 /** A round key beside a draft: his pencil, or the sparkle that asks Life. */
 @Composable

@@ -328,9 +328,12 @@ function requirementOf(
   reads: FactReads
 ): MetRequirement {
   const done = isDoneOf(r, name, reads);
-  return r.kind === "sign_in" && r.with === "google" && reads.googleUnread
-    ? { ...r, done, isUnread: true }
-    : { ...r, done };
+  const isUnread =
+    (r.kind === "sign_in" &&
+      r.with === "google" &&
+      reads.googleUnread === true) ||
+    (r.kind === "permission" && reads.fullDiskAccess === undefined);
+  return isUnread ? { ...r, done, isUnread: true } : { ...r, done };
 }
 
 interface BaseFacts {

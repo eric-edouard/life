@@ -4,7 +4,8 @@ import MacLink
 
 /// One HTTP exchange, its failures as `MCPError`. `URLSession` is the only thing a test replaces (a `URLProtocol`).
 struct LifeHTTP: Sendable {
-    /// Internal marker for a dropped connection (`URLError.networkConnectionLost`) on a call eligible for one retry.
+    /// Internal marker for a dropped connection (`URLError.networkConnectionLost`) on a call eligible for one retry, or
+    /// on a tap of his.
     struct ConnectionLost: Error {}
 
     let session: URLSession

@@ -9,6 +9,7 @@ import { EMBEDDER_URL } from "../../core/embedder";
 import { isThere } from "../../core/files";
 import { digest, sha256Hex, sha256Of } from "../../core/hash";
 import { IS_COMPILED_HELPER } from "../../core/helper-environment";
+import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
@@ -580,15 +581,31 @@ export const jobArgsOf = (
   `--launch=${voiceLaunchFingerprintOf(launch)}`,
 ];
 
+interface VoiceStartOptions {
+  keep: typeof keepRunning;
+  loaded: typeof isLoaded;
+  retryFailedSpeech?: (
+    inputs: VoiceInputs,
+    reload: () => Promise<void>
+  ) => Promise<boolean>;
+  stop: typeof stopRunning;
+}
+
 /**
- * Each child's launchd job written as it should run now: (re)started only when its plist changed, stopped when it is
+ * Each child's launchd job written as it should run now: (re)started when changed, missing or explicitly retried, stopped when it is
  * not wanted or can't run. Returns what each is: `running`, `restarted`, `off` or why it can't run. On Windows nothing
  * is written or removed: the host keeps `voice run server` and a child that can run is `running`.
  */
 async function prepareVoiceStart(
   at = voicePathsHere(),
-  o = { keep: keepRunning, loaded: isLoaded, stop: stopRunning }
+  options: Partial<VoiceStartOptions> = {}
 ): Promise<Partial<Record<VoiceChild, string>>> {
+  const o = {
+    keep: keepRunning,
+    loaded: isLoaded,
+    stop: stopRunning,
+    ...options,
+  };
   await removeRetiredVoiceJob(o.stop);
   if (
     existsSync(MOVE_PARKED_FILE) ||
@@ -611,27 +628,31 @@ async function prepareVoiceStart(
 /** Every child from what `readVoiceInputs` read: `inputs.windows` is the system, and the one place it is decided. */
 export async function startVoiceChildren(
   inputs: VoiceInputs,
-  o: {
-    keep: typeof keepRunning;
-    loaded: typeof isLoaded;
-    stop: typeof stopRunning;
-  }
+  o: VoiceStartOptions
 ): Promise<Partial<Record<VoiceChild, string>>> {
   mkdirSync(join(inputs.at.support, "audio"), { recursive: true });
   const states: Partial<Record<VoiceChild, string>> = {};
+  const platform = hostPlatformFor(inputs.windows);
   for (const child of VOICE_CHILDREN) {
+    const job = jobOf(child);
     const launch = VOICE_LAUNCHES[child](inputs);
     if (typeof launch !== "object") {
-      await hostPlatformFor(inputs.windows).stopVoice(jobOf(child), o.stop);
+      await platform.stopVoice(job, o.stop);
       states[child] = launch ?? "off";
       continue;
     }
-    states[child] = await hostPlatformFor(inputs.windows).startVoice(
-      jobOf(child),
-      inputs.at.support,
-      jobArgsOf(child, launch, inputs.build),
-      o
-    );
+    const args = jobArgsOf(child, launch, inputs.build);
+    const dir = inputs.at.support;
+    if (
+      child === "identity" &&
+      platform.keepsVoice === "launchd" &&
+      (await o.retryFailedSpeech?.(inputs, () => o.keep(job, dir, args))) ===
+        true
+    ) {
+      states[child] = "restarted";
+      continue;
+    }
+    states[child] = await platform.startVoice(job, dir, args, o);
   }
   return states;
 }
@@ -873,8 +894,15 @@ const voiceStartJob = supervisedJob({
   name: "voice.start",
   run: prepareVoiceStart,
 });
+// A supervised job skips overlapping runs. A retry must get its own turn, even after another start passed identity.
+const inVoiceStartTurn = oneAtATimeAcross(
+  join(LIFE_STATE_DIR, "voice-start.lock")
+);
 export async function voiceStart(
   ...args: Parameters<typeof prepareVoiceStart>
 ) {
-  return (await voiceStartJob.perform(...args)) ?? {};
+  return await inVoiceStartTurn(
+    async () => (await voiceStartJob.perform(...args)) ?? {},
+    AbortSignal.timeout(voiceStartJob.timeout)
+  );
 }

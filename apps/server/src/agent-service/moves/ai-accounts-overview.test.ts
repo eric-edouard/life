@@ -60,6 +60,23 @@ afterEach(() => {
   rmSync(MEMORY_QUOTA_STATE, { force: true });
 });
 
+test("Ask Life distinguishes an absent setup, a deliberate pause and a missing choice", async () => {
+  const overview = async () =>
+    (
+      await readSettingsView({ section: "ai" }, () =>
+        Promise.resolve(new Map<string, "done">())
+      )
+    ).aiOverview?.askLife;
+  setSettings({ agentService: null });
+  expect(await overview()).toMatchObject({ setup: "needed", source: "unset" });
+  setSettings({ agentService: { off: true } });
+  expect(await overview()).toMatchObject({ setup: "paused", source: "unset" });
+  setSettings({ agentService: {} });
+  const noChoice = await overview();
+  expect(noChoice?.setup).toBeUndefined();
+  expect(noChoice?.hasNoAccount).toBe(true);
+});
+
 test("case-3-effective-account-and-pending-or-failed-move: real DB transitions for Codex main session switched to Claude", async () => {
   const t = setup();
   const codex = fakeRuntime();
@@ -670,10 +687,14 @@ test("D4: independent memory-ok / agent-down and inverse memory-paused / agent-r
   });
   expect(memoryOkAgentDown.memory.provider).toBe("Claude");
   expect(memoryOkAgentDown.memory.isPausedReserve).toBeUndefined();
-  expect(memoryOkAgentDown.agents.status).toContain("Not ready on your agents");
-  expect(memoryOkAgentDown.askLife.status).toContain(
-    "Not ready on your agents"
-  );
+  // The list of ready accounts never says why one is missing: no sign-in is advised.
+  for (const { status } of [
+    memoryOkAgentDown.agents,
+    memoryOkAgentDown.askLife,
+  ]) {
+    expect(status).toContain("couldn’t confirm this account is ready");
+    expect(status).not.toMatch(/sign/i);
+  }
 
   // Inverse: Memory paused over reserve while Claude agent is ready in T3 catalog.
   const claudeQuotaSpy = spyOn(PROVIDERS.claude, "quota").mockResolvedValue({

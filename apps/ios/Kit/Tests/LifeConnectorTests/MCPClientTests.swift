@@ -952,14 +952,14 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
 }
 
 @Test func independentExclusionsAndMutationsNeverRetryOnDrop() async throws {
-    // Allowed tool with answerKey != nil
+    // Allowed tool with answerKey != nil: his tap, which may have left on the connection it lost
     do {
         let attempts = Mutex(0)
         let mcp = client(host: newHost()) { _ in
             attempts.withLock { $0 += 1 }
             return Reply(failure: .networkConnectionLost)
         }
-        await #expect(throws: MCPError.unreachable) {
+        await #expect(throws: MCPError.streamDropped) {
             try await mcp.call("read_life_conversation", answerKey: "tap-1")
         }
         #expect(attempts.withLock { $0 } == 1)
@@ -1138,5 +1138,24 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
     #expect(try await api.readCodeSaves(for: target) == nil)
     await #expect(throws: MCPError.failed("Encrypted saves are full")) {
         try await api.changeCodeSaves(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
+    }
+}
+
+@Test func vaultItemsUseOnlyThePairedOwnerRouteAndRequireConfirmation() async throws {
+    let host = newHost()
+    let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let api = client(host: host) { request in
+        guard request.url.path == "/vault/items", request.headers.values.contains("Bearer access-1") else {
+            return Reply(status: 404)
+        }
+        if request.method == "GET" { return .json("null") }
+        return .json(#"{"ok":false}"#)
+    }
+    #expect(try await api.readVaultItems(for: target) == nil)
+    await #expect(throws: MCPError.failed("Couldn’t confirm the change.")) {
+        try await api.changeVaultItems(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
+    }
+    await #expect(throws: (any Error).self) {
+        try await api.readVaultItems(for: .init(origin: target.origin, clientID: "another-client"))
     }
 }

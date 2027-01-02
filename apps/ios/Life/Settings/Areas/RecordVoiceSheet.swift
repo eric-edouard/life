@@ -1,5 +1,6 @@
 import FieldDictation
 import LifeNavigation
+import LifeOnboarding
 import LifeTransport
 import LifeUI
 import ServerAPI
@@ -140,8 +141,9 @@ struct RecordVoiceLook: View {
                 ) { /* its own spinner */  }
             case .refused:
                 stage(
-                    title: "Life can’t hear you", lead: "The microphone is off for Life in your iPhone’s settings.",
-                    button: "Open phone settings", act: openAppSettings)
+                    title: "Life can’t hear you", lead: DestinationCopy.microphoneOff,
+                    button: DestinationCopy.openSettings
+                ) { openAppSettings(at: .microphone) }
             case .unclear:
                 stage(
                     title: "That wasn’t clear enough",

@@ -16,6 +16,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import java.time.Instant
@@ -32,6 +33,7 @@ import com.ericedouard.life.settings.SettingsPlace
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.StepRow
 import com.ericedouard.life.settings.TryAgain
+import com.ericedouard.life.settings.UpdateNeeded
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.hasOpenRouterAccount
 import com.ericedouard.life.settings.inset
@@ -47,7 +49,7 @@ data object AiAccountsPage : SettingsPlace {
             val agentSetting = view.setting(SettingsMap.AGENT_AI)
             val acts = app.store.aiAccounts
             var askOpenRouter by remember { mutableStateOf(false) }
-            var openRouterNotice by remember { mutableStateOf<String?>(null) }
+            var isOpenRouterUnready by remember { mutableStateOf(false) }
             if (shares.isEmpty()) Said("Accounts unknown.", isLarge = true)
             shares.forEach { SettingsRow(it.name, it.summary) { app.pages.open(AiAccountPage(it.id)) } }
             if (agentSetting != null && !hasOpenRouterAccount(agentSetting.choices.orEmpty())) {
@@ -67,7 +69,7 @@ data object AiAccountsPage : SettingsPlace {
                 }
                 if (unsure != null) TryAgain(app, "Check again")
                 ActRefusal(app, acts.refusal(AiAccountAct.OPEN_ROUTER))
-                openRouterNotice?.let { Said(it, isProblem = true) }
+                if (isOpenRouterUnready) OpenRouterNotReady(app)
             }
             if (askOpenRouter) {
                 AreYouSure(
@@ -78,12 +80,10 @@ data object AiAccountsPage : SettingsPlace {
                 ) { isYes ->
                     askOpenRouter = false
                     if (isYes) {
-                        openRouterNotice = null
+                        isOpenRouterUnready = false
                         acts.turnOnOpenRouter(agentSetting?.readFrom, checkedAt = view.readAt) {
                             val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
-                            if (!hasOpenRouterAccount(updatedChoices)) {
-                                openRouterNotice = "OpenRouter isn’t ready yet. Set it up in Life on your computer."
-                            }
+                            isOpenRouterUnready = !hasOpenRouterAccount(updatedChoices)
                         }
                     }
                 }
@@ -218,6 +218,13 @@ data class AiAccountPage(val id: String) : SettingsPlace {
             pace?.let { PaceWords(it) }
         }
     }
+}
+
+/** Turned on, and still no account to use: the page on his computer that finishes it. */
+@Composable
+internal fun OpenRouterNotReady(app: App) {
+    Said("OpenRouter isn’t ready yet. Set it up in Life on your computer.", isProblem = true)
+    Pill("Open on your computer", primary = false, Modifier.inset.padding(vertical = 4.dp)) { app.openAccountsOnComputer() }
 }
 
 /** Why his last act on an account was not done, with the way on when his computer is too old for it. */

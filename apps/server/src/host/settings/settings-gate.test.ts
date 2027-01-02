@@ -39,6 +39,7 @@ import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import * as voice from "../processes/voice";
+import { retryFailedSpeech } from "../processes/voice-recognition";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
 import { clearDisplayProbes } from "./display-probes";
@@ -693,6 +694,31 @@ test("settings-backup-restarts-voice: pausing the backup and taking it up again 
   }
 });
 
+test("settings-speech-try-again: only his yes asks voice start to retry failed speech", async (): Promise<void> => {
+  const started = spyOn(voice, "voiceStart").mockResolvedValue({});
+  const jobs = spyOn(voice, "hasVoiceJobs").mockReturnValue(true);
+  try {
+    const save = (value: boolean) =>
+      changeSetting(
+        [{ key: "voice.speechModelsConsent", value }],
+        "test",
+        "tap",
+        { by: "tap" }
+      );
+    await save(true);
+    await save(true);
+    await save(false);
+    expect(started.mock.calls.map(([, o]) => o?.retryFailedSpeech)).toEqual([
+      retryFailedSpeech,
+      retryFailedSpeech,
+      undefined,
+    ]);
+  } finally {
+    started.mockRestore();
+    jobs.mockRestore();
+  }
+});
+
 test("settings-pair-is-one: when the second key of a pair is refused, neither is saved", async (): Promise<void> => {
   const before = readSettings();
   await expect(
@@ -852,23 +878,67 @@ test("list and calendar access are checked independently on both hosts, only on 
     (await import("../../todo-list/apple-reminders")).reminders,
     "lists"
   ).mockRejectedValue(new Error("access denied"));
-  const caption = async (key: string, windows: boolean) =>
+  const permission = spyOn(
+    await import("../platform/mac-access"),
+    "readRemindersPermission"
+  ).mockResolvedValue("refused");
+  const disk = spyOn(
+    await import("../../core/file-access"),
+    "hasFullDiskAccessFor"
+  ).mockReturnValue(true);
+  const row = async (key: string, windows: boolean) =>
     (
       await readSettingsView(
         { key },
         () => Promise.resolve(new Map<never, never>()),
         windows
       )
-    ).settings[0]?.caption;
+    ).settings[0];
+  const access = async (key: string, windows = false) => {
+    const found = await row(key, windows);
+    return found && "destinationAccess" in found
+      ? found.destinationAccess
+      : undefined;
+  };
+  const caption = async (key: string, windows: boolean) =>
+    (await row(key, windows))?.caption;
   try {
     setSettings({
       todoList: { backend: "reminders" },
       appointmentsCalendar: { calendar: "work", account: "test@example.test" },
     });
     expect(await caption("todoList", true)).toContain("unavailable on Windows");
+    expect(await access("todoList", true)).toEqual({ state: "unsupported" });
     expect(apple).not.toHaveBeenCalled();
-    expect(await caption("todoList", false)).toContain("Access denied");
+    expect(await access("todoList")).toEqual({ state: "unknown" });
     expect(apple).toHaveBeenCalledWith(2000);
+    apple.mockResolvedValue([]);
+    expect(await access("todoList")).toEqual({ state: "no_list" });
+    disk.mockReturnValue(false);
+    expect(await access("todoList")).toEqual({
+      state: "full_disk_access",
+      openStep: "permission:full_disk_access",
+    });
+    expect(apple).toHaveBeenCalledTimes(2);
+    expect(permission).not.toHaveBeenCalled();
+    disk.mockReturnValue(true);
+    apple.mockResolvedValue([{ id: "1", title: "Work" }]);
+    expect(await caption("todoList", false)).toContain("Access denied");
+    expect(await access("todoList")).toEqual({
+      state: "reminders_denied",
+      openStep: "permission:reminders",
+    });
+    permission.mockResolvedValue("missing");
+    expect(await access("todoList")).toEqual({
+      state: "reminders_missing",
+      openStep: "permission:reminders",
+    });
+    permission.mockResolvedValue("restricted");
+    expect(await access("todoList")).toEqual({ state: "reminders_restricted" });
+    permission.mockResolvedValue("done");
+    expect(await access("todoList")).toEqual({ state: "readable" });
+    permission.mockRejectedValue(new Error("helper unavailable"));
+    expect(await access("todoList")).toEqual({ state: "unknown" });
     setSettings({
       todoList: { backend: "google", account: "test@example.test" },
     });
@@ -876,7 +946,9 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(await caption("todoList", true)).toContain(
       "dates only, without alarms. Lists readable"
     );
-    google.mockRejectedValue(new Error("invalid_grant"));
+    google.mockRejectedValue(
+      new gog.GoogleAccessRefused("invalid_grant", "google_sign_in")
+    );
     expect(await caption("todoList", false)).toContain("Access denied");
     google.mockRejectedValue(new Error("network timeout"));
     expect(await caption("appointmentsCalendar", true)).toContain(
@@ -907,10 +979,76 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(await caption("appointmentsCalendar", true)).toBe(
       "Appointments calendar off."
     );
+    expect(await access("todoList")).toEqual({ state: "off" });
+    expect(await access("appointmentsCalendar", true)).toEqual({
+      state: "off",
+    });
     expect(google).toHaveBeenCalledTimes(5);
   } finally {
+    disk.mockRestore();
+    permission.mockRestore();
     google.mockRestore();
     apple.mockRestore();
+  }
+});
+
+test("destination checks stay with the selected Google account and usable results", async () => {
+  const tasks = "tasks@example.test";
+  const calendar = "calendar@example.test";
+  setSettings({
+    todoList: { backend: "google", account: tasks },
+    appointmentsCalendar: { account: calendar, calendar: "primary" },
+  });
+  const google = spyOn(gog, "gogJson").mockResolvedValue({});
+  const check = async (key: string, state: string) => {
+    const { settings } = await readSettingsView({ key });
+    expect(settings[0]).toMatchObject({
+      destinationAccess: { state },
+      value: { account: key === "todoList" ? tasks : calendar },
+    });
+    expect(google.mock.calls.at(-1)?.[1]).toBe(
+      key === "todoList" ? tasks : calendar
+    );
+  };
+  try {
+    const section = await readSettingsView({ section: "todosAndCalendar" });
+    expect(JSON.stringify(section)).not.toContain("destinationAccess");
+    expect(google).not.toHaveBeenCalled();
+    for (const key of ["todoList", "appointmentsCalendar"]) {
+      for (const reason of ["google_sign_in", "google_scope"] as const) {
+        google.mockRejectedValue(
+          new gog.GoogleAccessRefused("private", reason)
+        );
+        await check(key, reason);
+      }
+      google.mockRejectedValue(new Error("access denied invalid_grant"));
+      await check(key, "unknown");
+    }
+    google.mockResolvedValue({ tasklists: [] });
+    await check("todoList", "no_list");
+    for (const result of [
+      {},
+      { tasklists: [{}] },
+      { tasklists: [], nextPageToken: "another" },
+    ]) {
+      google.mockResolvedValue(result);
+      await check("todoList", "unknown");
+    }
+    const primary = { id: "main", primary: true };
+    for (const [accessRole, state] of [
+      ["reader", "calendar_read_only"],
+      ["owner", "calendar_editor"],
+      ["unrecognized", "unknown"],
+    ] as const) {
+      google.mockResolvedValue({ calendars: [{ ...primary, accessRole }] });
+      await check("appointmentsCalendar", state);
+    }
+    google.mockResolvedValue({
+      calendars: [{ id: "other", accessRole: "writer" }],
+    });
+    await check("appointmentsCalendar", "unknown");
+  } finally {
+    google.mockRestore();
   }
 });
 

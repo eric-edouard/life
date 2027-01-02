@@ -411,6 +411,7 @@ async function refusal(dir: string, m: Manifest, to: Install) {
   for (const file of [
     SETTINGS,
     codeSavesPath(),
+    codeSavesPath(undefined, "items"),
     ...Object.values(storeFiles()),
   ]) {
     const path = pathIn(LIFE_STATE_DIR, file);

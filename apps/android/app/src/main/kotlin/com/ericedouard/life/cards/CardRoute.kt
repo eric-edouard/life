@@ -70,7 +70,10 @@ import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.NotifiedDraft
+import com.ericedouard.life.messaging.SendRecovery
+import com.ericedouard.life.messaging.heldSendOf
 import com.ericedouard.life.messaging.isRemovedByHisOwn
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.messaging.target
@@ -80,6 +83,7 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -333,6 +337,7 @@ class CardPage(
                     is CardLoadPhase.Ask -> {
                         androidx.compose.runtime.LaunchedEffect(activeRef) { app.store.uiFailures.clear("card_action") }
                         val shown = ask ?: return@ScrollingColumn
+                        shown.card?.let { RechecksCalendar(it, app.pages, app.store.settingsModel, app.thread, app.matters, app::refresh) }
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
                             shown, app.store.answers,
@@ -352,6 +357,7 @@ class CardPage(
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                             onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                            onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                             },
@@ -361,6 +367,11 @@ class CardPage(
                             isFaded = isDraftFaded,
                             replacing = replacing,
                             own = app.ownInPlaceOf(activeRef),
+                            held = app.heldSendOf(shown.card)
+                                // His chat's composer stands on this page, with its own Pair again.
+                                ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },
+                            onRecover = app::openRecovery,
+                            googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

@@ -6,7 +6,7 @@ import Testing
 
 /// A made-up page: an ask, another field page, a file, a chat page (always Messaging's), or a modal.
 enum FakePage: TabbedPage {
-    case ask(UUID), matter, person, pendant, file, chat, landing, settings, forward
+    case ask(UUID), matter, person, pendant, file, chat, landing, settings, forward, recovery
 
     var coversRoot: Bool { if case .pendant = self { true } else { false } }
 
@@ -24,7 +24,12 @@ enum FakePage: TabbedPage {
         }
     }
     var isLanding: Bool { if case .landing = self { true } else { false } }
-    var isPushed: Bool { if case .settings = self { false } else if case .forward = self { false } else { true } }
+    var isPushed: Bool {
+        switch self {
+        case .settings, .forward, .recovery: false
+        default: true
+        }
+    }
     var isFieldPage: Bool { if case .file = self { false } else { true } }
     var askID: UUID? { if case .ask(let id) = self { id } else { nil } }
     var hidesTabs: Bool { if case .file = self { true } else { false } }
@@ -255,6 +260,10 @@ enum FakePage: TabbedPage {
     pages.settingsPath = [SettingsStep(.section("made-up-section"))]
     pages.open(.forward)
     pages.forwardPath = [ChatRef(source: "test", key: "made-up-chat")]
+    // What holds its Send opens over it: the chat he picked stands when that closes, and goes with another pairing.
+    pages.open(.recovery)
+    pages.closeModal(from: 2)
+    #expect(pages.forwardPath.count == 1)
     pages.closeModal(from: 1)
     #expect(pages.forwardPath.isEmpty)
     #expect(pages.settingsPath.count == 1)
@@ -560,21 +569,22 @@ func onlyTheSelectedRootCanStandBesideItsLastPage(besideRoot: Bool) {
     #expect(screen.drawn == .compact)
 }
 
-/// Updates opened from a sheet: over setup it keeps what he was doing under it, elsewhere nothing is left covering it.
-@MainActor @Test(arguments: [true, false]) func updatesIsNeverCovered(isInSetup: Bool) {
+/// Updates opened from a sheet: over setup or his computer's screen it keeps what he was
+/// doing under it, elsewhere nothing is left covering it.
+@MainActor @Test(arguments: [true, false]) func updatesIsNeverCovered(isOverCover: Bool) {
     let pages = Dropped().pages
-    #expect(pages.makeWayForUpdates(isInSetup: isInSetup) == isInSetup)
+    #expect(pages.makeWayForUpdates(isOverCover: isOverCover) == isOverCover)
 
     // A sign-in or a voice sample alone, with no Settings stack under it.
     pages.open(.forward)
     let sheet = pages.modals.map(\.id)
-    #expect(pages.makeWayForUpdates(isInSetup: isInSetup) == isInSetup)
-    #expect(pages.modals.map(\.id) == (isInSetup ? sheet : []))
+    #expect(pages.makeWayForUpdates(isOverCover: isOverCover) == isOverCover)
+    #expect(pages.modals.map(\.id) == (isOverCover ? sheet : []))
 
     // Over the Settings sheet: only what is above it closes, and Updates goes on its stack.
     pages.closeAll()
     pages.open(.settings)
     pages.open(.forward)
-    #expect(!pages.makeWayForUpdates(isInSetup: isInSetup))
+    #expect(!pages.makeWayForUpdates(isOverCover: isOverCover))
     #expect(pages.modals.map(\.what.modalNavigation) == [.settings])
 }

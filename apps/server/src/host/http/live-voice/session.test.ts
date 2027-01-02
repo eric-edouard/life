@@ -30,6 +30,7 @@ function opened(
     answer?: Promise<Record<string, unknown>>;
     answers?: boolean;
     report?: (report: LiveVoiceReport) => void;
+    setupReply?: Record<string, unknown>;
     timings?: LiveVoiceTimings;
   } = {}
 ) {
@@ -47,7 +48,7 @@ function opened(
         sent.push(text);
         if (options.answers === false) return;
         if (text.includes('"setup"') || text.includes("session.update")) {
-          ws.send(JSON.stringify(READY[provider]));
+          ws.send(JSON.stringify(options.setupReply ?? READY[provider]));
         }
       },
       open(ws) {
@@ -686,6 +687,55 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
         reason: "failed",
       },
     ]);
+  });
+
+  test("only the provider's structured key refusal ends setup or a running session for key repair", async () => {
+    const frame = (code: string) => {
+      const message = "Invalid API key test-key";
+      if (provider === "openai")
+        return { error: { code, message }, type: "error" };
+      return {
+        error: {
+          code: 400,
+          details: [
+            {
+              "@type": "type.googleapis.com/google.rpc.ErrorInfo",
+              domain: "googleapis.com",
+              metadata: { service: "generativelanguage.googleapis.com" },
+              reason: code,
+            },
+          ],
+          message,
+        },
+      };
+    };
+    const refused = frame(
+      provider === "openai" ? "invalid_api_key" : "API_KEY_INVALID"
+    );
+    const ended = [
+      { kind: "ended", reason: "failed", setup: "refused_key" } as const,
+    ];
+    const starting = opened(provider, { setupReply: refused });
+    await expect(starting.session.start()).rejects.toThrow("refused_key");
+    expect(starting.ended()).toEqual(ended);
+    const running = opened(provider);
+    await running.session.start();
+    await running.says(refused);
+    expect(running.ended()).toEqual(ended);
+
+    for (const code of [
+      "authentication_error",
+      "insufficient_quota",
+      "API_KEY_SERVICE_BLOCKED",
+      "",
+    ]) {
+      const live = opened(provider);
+      await live.session.start();
+      await live.says(frame(code));
+      expect(live.ended().some((r) => r.setup !== undefined)).toBe(false);
+      expect(JSON.stringify(live.ended())).not.toContain("test-key");
+      live.session.end();
+    }
   });
 
   test("a provider that never answers gives up", async () => {

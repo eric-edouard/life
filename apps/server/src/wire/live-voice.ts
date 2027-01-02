@@ -47,6 +47,8 @@ export const LIVE_VOICE_END_REASONS = [
 export const LiveVoiceEndReason = z.enum(LIVE_VOICE_END_REASONS);
 export type LiveVoiceEndReason = z.infer<typeof LiveVoiceEndReason>;
 
+const LiveVoiceProviderId = z.enum(["openai", "gemini"]);
+
 /** `GET /live-voice` (200 when a live voice is on; 204 otherwise). */
 export const LiveVoiceInfo = z.strictObject({
   appearance: IntegrationAppearanceSchema.optional(),
@@ -97,7 +99,9 @@ export const LiveVoiceEvent = z.discriminatedUnion("kind", [
   z.strictObject({
     kind: z.literal("ended"),
     message: z.string().min(1).max(1000).optional(),
+    provider: LiveVoiceProviderId.optional(),
     reason: LiveVoiceEndReason,
+    setup: z.enum(["off", "missing_key", "refused_key", "unpaired"]).optional(),
   }),
 ]);
 export type LiveVoiceEvent = z.infer<typeof LiveVoiceEvent>;
@@ -172,7 +176,7 @@ export const LiveVoiceProviderView = z.strictObject({
   /** Who hears him and bills his key, as he knows it. */
   company: z.string().min(1).max(40),
   hasKey: z.boolean(),
-  id: z.enum(["openai", "gemini"]),
+  id: LiveVoiceProviderId,
   isOn: z.boolean(),
   /** Where he makes a key. */
   keyPage: z.url(),

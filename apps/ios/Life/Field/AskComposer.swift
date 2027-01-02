@@ -1,4 +1,5 @@
 import Glance
+import LifeOnboarding
 import LifeThreadState
 import LifeTransport
 import FieldDictation
@@ -312,7 +313,8 @@ struct AskComposer<Plus: View>: View {
                                 .animation(Motion.standard, value: pendantStatusText(shown))
                                 .font(.line)
                                 .foregroundStyle(Palette.muted)
-                                .accessibleLineLimit()
+                                // Why his words wait for his tap is read whole.
+                                .accessibleLineLimit(shown.glyph == .ended ? 3 : 1)
                                 .truncationMode(.tail)
                         }
                         .padding(.leading, wordsLeadingInset)
@@ -381,9 +383,12 @@ struct AskComposer<Plus: View>: View {
         ComposerErrorCard {
             switch problem {
             case .micDenied:
-                ProblemLine(problem: .refused, fix: { openAppSettings() }, discard: dismissLiveVoiceProblem)
+                ProblemLine(
+                    problem: .refused, fix: { openAppSettings(at: .microphone) }, discard: dismissLiveVoiceProblem)
             case .ended(let message):
                 LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
+            case .needs(let step, let message):
+                LiveVoiceEndedLine(message: message, step: step, dismiss: dismissLiveVoiceProblem)
             }
         }
         .transition(.opacity.combined(with: .scale(scale: 0.96, anchor: .bottom)))

@@ -41,6 +41,18 @@ import XCTest
         keep("6 confirming")
     }
 
+    /// The recording never came: no spinner, the reason in plain words, his words kept with Send and Cancel.
+    internal func testWordsWaitForHisTap() {
+        launch("HL1", extraArguments: ["-e2eHeyLife", "YES"])
+        appears(field, "the thread")
+        step(5)
+        appears(text("Waiting for the recording…"), "the wait")
+        appears(text("Couldn’t confirm your voice."), "why it stopped waiting", within: 30)
+        settles(text("Hey Life, plan my week"), "his words")
+        Thread.sleep(forTimeInterval: 1)
+        keep("7 waits for his tap")
+    }
+
     private func send(in appearance: XCUIDevice.Appearance) {
         XCUIDevice.shared.appearance = appearance
         launch("HL1", extraArguments: ["-e2eHeyLife", "YES"])

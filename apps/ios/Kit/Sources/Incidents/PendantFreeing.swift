@@ -66,7 +66,8 @@ public enum PendantFreeing: Equatable, Sendable, CaseIterable {
         guard kind != .omi else { return false }
         switch failure {
         case .scanTimedOut, .nothingAnswered, .didNotPair, .busyElsewhere: return true
-        case .bluetoothOff, .bluetoothUnauthorized, .bluetoothUnsupported, .firmwareTooOld, nil: return false
+        case .bluetoothOff, .bluetoothUnauthorized, .bluetoothRestricted, .bluetoothUnsupported, .firmwareTooOld, nil:
+            return false
         }
     }
 }

@@ -57,6 +57,34 @@ private func card(code: String? = "123", holder: String = "Sam Made-Up") throws 
         #expect(await fill.put(.code, with: { _, _ in .filled([.code]) }) == nil)
     }
 
+    @Test func changingCardsDropsThePreviousManualFields() async throws {
+        let first = try card()
+        for cancel in [true, false] {
+            _ = await fill.fill({ first }, with: { _, _ in .filled([.number]) })
+            _ = await fill.fill({ cancel ? nil : first }, with: { _, _ in .failed("Offline") })
+            #expect(fill.step == .ready && fill.byHand.isEmpty)
+            _ = await fill.put(.code) { _, _ in
+                Issue.record("Used a previous card")
+                return .filled([])
+            }
+        }
+    }
+
+    /// The screen shows why, with Open Updates: nothing counts as filled, and only his tap fills again.
+    @Test func anOlderComputerLeavesTheCardUnfilled() async throws {
+        let made = try card()
+        var asked = 0
+        let older: ComputerScreenCardFill.Fill = { _, _ in
+            asked += 1
+            return .needsUpdate
+        }
+        #expect(await fill.fill({ made }, with: older) == nil)
+        #expect(fill.step == .ready && asked == 1)
+        #expect(await fill.fill({ made }, with: { _, _ in .filled([.number, .expiry]) }) == nil)
+        #expect(await fill.put(.code, with: older) == nil)
+        #expect(fill.step == .byHand && asked == 2)
+    }
+
     @Test func aCancelledFaceIDSendsNothing() async {
         let words = await fill.fill(
             { nil },

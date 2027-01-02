@@ -37,6 +37,9 @@ struct DraftAnswerBar: View {
     var notice: String?
     /// Why Send can't go now; nil: it can. Every other answer works all the same.
     let whyNotSend: String?
+    /// What holds it is his to lift, here: its line keeps a button's height, so the button read late moves nothing.
+    var keepsRecoveryRoom = false
+    var recovery: SendRecovery?
     /// The message that stopped his Send, where the chat isn't on screen: said over the row, the sparkle turning to
     /// "Update draft" and Send to "Send anyway".
     var blockedBy: BlockedBy?
@@ -84,6 +87,8 @@ struct DraftAnswerBar: View {
     private struct Line: Equatable {
         let words: String
         let isTrouble: Bool
+        /// What refused his last Send is his to lift, with Try again still there.
+        var recovery: SendRecovery?
     }
 
     /// Its time came while it was on screen: Send means now.
@@ -264,11 +269,17 @@ struct DraftAnswerBar: View {
                     .appears(Motion.fade)
             }
             if let line = isHeld ? stood?.line : line {
-                Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
-                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.askFailure(ref))
-                    .heldOutOfSight(isHeld)
-                    .appears(Motion.fade)
+                let holdsSend = keepsRecoveryRoom && !isHeld && row.controls.contains { $0.isSend }
+                let way = line.recovery ?? (holdsSend ? recovery : nil)
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
+                        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(AID.askFailure(ref))
+                    if let way { SendRecoveryButton(recovery: way).appears(Motion.fade) }
+                }
+                .frame(minHeight: holdsSend || way != nil ? Metrics.tapTarget : nil)
+                .heldOutOfSight(isHeld)
+                .appears(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)
@@ -333,7 +344,8 @@ struct DraftAnswerBar: View {
 
     private var line: Line? {
         switch state {
-        case .notSent(let why): Line(words: why, isTrouble: true)
+        case .notSent(let why, let address):
+            Line(words: why, isTrouble: true, recovery: address.map(SendRecovery.signInToGoogle))
         case .partlySent(let why, _): Line(words: why, isTrouble: true)
         case .open(let failure?): Line(words: failure, isTrouble: true)
         case .mayHaveGone:

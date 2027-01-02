@@ -32,6 +32,8 @@ public struct ActionFailure: Sendable, Equatable {
     public var kind = "failed"
     /// A send Life refused because someone wrote in the chat since the ask: Life's own word for it, never decided here.
     public var wrote: Wrote?
+    /// A send Google refused for this account, the draft's own sender: Life's own word for it, never read from `reason`.
+    public var googleAddress: String?
     /// A draft's messages that stopped partway (`AnswerResult.stopped`): some went; Try again answers its `remainder`.
     public var stopped: AnswerResult.Stopped?
 
@@ -44,6 +46,12 @@ public struct ActionFailure: Sendable, Equatable {
     /// Whether the screen offers the same action again: Life allows it and nothing may have happened. The one rule, for
     /// the result screen and the create sheet alike.
     public var canTryAgain: Bool { retry == .allowed && !mayHaveHappened }
+
+    /// No try of this tap reached Life: no connection was made, or the computer turned this phone away. One cut off
+    /// among them ends as dropped (`LifeActions`), never as this.
+    public var hasNeverLeft: Bool {
+        isSameTap && [MCPError.unreachable.kind, MCPError.unknownPhone.kind].contains(kind)
+    }
 
     public init(
         step: String? = nil, reason: String, retry: Retry, mayHaveHappened: Bool = false, isSameTap: Bool = false

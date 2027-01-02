@@ -28,6 +28,9 @@ export const MIN_CLEAN_SAMPLES = Math.round(
   RECOGNITION.minTurnSeconds * IDENTITY_SAMPLE_RATE
 );
 
+/** Minimum 16 kHz samples strictly for a wake-marked greeting turn (1.0 s, matching `excerpts.ts` `WAKE_EXCERPT`). */
+export const WAKE_MIN_CLEAN_SAMPLES = Math.round(1 * IDENTITY_SAMPLE_RATE);
+
 export interface CandidateSample {
   range: [number, number];
   turnIndex: number;

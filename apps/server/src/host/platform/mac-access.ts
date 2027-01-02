@@ -1,11 +1,11 @@
-import { statfsSync } from "node:fs";
+import { closeSync, openSync, statfsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
 
 import { forgetCached } from "../../core/cached";
 import { clock, MIN } from "../../core/clock";
-import { TCC_DB, unreadable } from "../../core/file-access";
+import { TCC_DB } from "../../core/file-access";
 import { writeJson } from "../../core/files";
 import type { readImessageAutomation } from "../../core/imessage-automation";
 import {
@@ -88,39 +88,50 @@ const helper = (): string => {
   return path;
 };
 
-/** Whether Full Disk Access is on: read from the one file only it opens, never by asking the helper. */
-export const readFullDiskAccess = (): z.infer<typeof AccessStatus> =>
-  unreadable(TCC_DB, "no") === undefined ? "done" : "missing";
-
-/**
- * Read-only bootstrap probe for `life app`: whether Full Disk Access is granted on macOS (`null` on Windows or when
- * unavailable). Calls neither `life-eventkit` nor `gateway` and returns no protected file contents.
- */
-export const readFullDiskAccessBootstrap = (
+/** Read-only bootstrap for `life app`: no helper, gateway or protected file contents. */
+export function readFullDiskAccessBootstrap(
   windows = isWindowsHost,
-  probe: () => ReturnType<typeof unreadable> = () => unreadable(TCC_DB, "no")
-): boolean | null => {
-  if (windows) {
-    return null;
-  }
+  probe: () => void = () => closeSync(openSync(TCC_DB, "r"))
+): boolean | null {
+  if (windows) return null;
   try {
-    return probe() === undefined;
-  } catch {
-    return null;
+    probe();
+    return true;
+  } catch (error) {
+    // Only permission errors establish a refusal. A missing probe or an I/O failure proves nothing.
+    return typeof error === "object" &&
+      error !== null &&
+      "code" in error &&
+      (error.code === "EACCES" || error.code === "EPERM")
+      ? false
+      : null;
   }
+}
+
+export const readFullDiskAccess = (): AccessStatus | undefined => {
+  const granted = readFullDiskAccessBootstrap();
+  return granted === null ? undefined : granted ? "done" : "missing";
 };
+
+const readHelperStatuses = async (timeout?: number) =>
+  HelperStatuses.parse(
+    JSON.parse(await execOk([helper(), "access", "status"], { timeout }))
+  );
+
+/** EventKit's current grant for edits. Never prompt, update the access cache or use an old answer. */
+export const readRemindersPermission = async () =>
+  (await readHelperStatuses(2000)).reminders;
 
 /** The Mac's statuses now, from the helper, the protected file and the disk, written whole to `ACCESS_STATUSES` when they changed (the open requests' key moves with it). */
 export async function readAccessNow(): Promise<AccessStatuses> {
-  const read = HelperStatuses.parse(
-    JSON.parse(await execOk([helper(), "access", "status"]))
-  );
+  const read = await readHelperStatuses();
   const disk = statfsSync(HOME);
+  const fullDiskAccess = readFullDiskAccess();
   const now: AccessStatuses = {
     freeGb: Math.floor((disk.bavail * disk.bsize) / GB),
     statuses: {
       ...read,
-      full_disk_access: readFullDiskAccess(),
+      ...(fullDiskAccess && { full_disk_access: fullDiskAccess }),
     },
   };
   const previous = readAccessStatuses();
@@ -160,6 +171,11 @@ export async function showAccessStepOnMac(
     );
     return;
   }
+  await openAccessPaneOnMac(check);
+}
+
+/** Navigation alone, even for a permission that could otherwise prompt or start a check. */
+export async function openAccessPaneOnMac(check: AccessCheck) {
   await execOk(["open", PANES[check]]);
 }
 

@@ -45,13 +45,15 @@ import kotlin.math.sin
 
 /**
  * Calm borderless Thread banner for an active spoken "Hey Life" ask (`Listening`, live words, `Transcribing`,
- * `Answering`, `#5380` `Stop` on accepted/sent turns, `×` cancel on unsent wakes, and `#5494` refusal lines).
+ * `Answering`, `#5380` `Stop` on accepted/sent turns, `×` cancel on unsent wakes, `Send` once his words show, and
+ * `#5494` refusal lines).
  */
 @Composable
 fun HeyLifeAskRow(
     state: SpokenAskState,
     isStopping: Boolean,
     onCancel: () -> Unit,
+    onSend: () -> Unit,
     onStop: (askId: String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -60,7 +62,7 @@ fun HeyLifeAskRow(
     val brand = Brand.current
     val label = when (phase) {
         SpokenAskState.Phase.Listening -> "Listening…"
-        SpokenAskState.Phase.Transcribing -> if (state.sent != null) "Sending…" else state.waitingOn?.title ?: "Writing it down…"
+        SpokenAskState.Phase.Transcribing -> if (state.sent != null) "Sending…" else state.waitLine ?: state.waitingOn?.title ?: "Writing it down…"
         is SpokenAskState.Phase.Answering -> phase.step?.takeIf { it.isNotBlank() } ?: "Answering…"
         is SpokenAskState.Phase.EntryEnded -> phase.line
         is SpokenAskState.Phase.Ended -> when (phase.reason) {
@@ -72,6 +74,7 @@ fun HeyLifeAskRow(
         is SpokenAskState.Phase.Answered -> return
     }
     val shownWords = state.sent ?: state.words
+    val isWaitingForTap = state.waitingOn == HeyLifeWait.NeedsSend
     val isStoppable = phase is SpokenAskState.Phase.Answering || (state.sent != null && !state.isFinal)
     val isError = when (phase) {
         is SpokenAskState.Phase.Ended -> phase.reason != HeyLifeEnd.SpokenCancelled
@@ -97,7 +100,12 @@ fun HeyLifeAskRow(
             if (phase == SpokenAskState.Phase.Listening || phase == SpokenAskState.Phase.Transcribing || phase is SpokenAskState.Phase.Answering) {
                 HeyLifeWaveformMark(
                     isListening = phase == SpokenAskState.Phase.Listening,
-                    color = if (phase == SpokenAskState.Phase.Listening) brand.ink else brand.ai,
+                    color = when {
+                        isWaitingForTap -> brand.muted
+                        phase == SpokenAskState.Phase.Listening -> brand.ink
+                        else -> brand.ai
+                    },
+                    isStill = isWaitingForTap,
                 )
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
@@ -133,13 +141,15 @@ fun HeyLifeAskRow(
                 }
             }
         }
+        // Under his words, so the × stays where it was when they appear.
+        if (state.canSend) Pill("Send", primary = true, Modifier.align(Alignment.End), onClick = onSend)
     }
 }
 
 /** Lightweight 5-bar Canvas waveform / breathing mark mirroring iOS `HeyLifeMark` (zero per-frame recompositions). */
 @Composable
-private fun HeyLifeWaveformMark(isListening: Boolean, color: Color, modifier: Modifier = Modifier) {
-    val reducedMotion = isReducedMotion
+private fun HeyLifeWaveformMark(isListening: Boolean, color: Color, isStill: Boolean, modifier: Modifier = Modifier) {
+    val reducedMotion = isReducedMotion || isStill
     val phase = if (reducedMotion) {
         null
     } else {
