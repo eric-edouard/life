@@ -42,18 +42,23 @@ import { wakeDue } from "./wakes/wake-due";
 /** What a cut step throws: the process dies there. */
 const CRASH = "Test: the agent service crashed at ";
 
-/** Each module a step lives in, its steps by exported name. */
-type StepModule = Record<string, unknown>;
+interface CrashSpy {
+  mock: { calls: unknown[] };
+  mockImplementationOnce: (fn: () => never) => CrashSpy;
+  mockRestore: () => void;
+}
 
-/** Each step a crash may cut, by the module that owns it and its exported name. */
-const STEPS: [string, StepModule, string][] = [
-  ["claim", turnWrites, "claimTurn"],
-  ["hand events", turnWrites, "recordTurnInputEvents"],
-  ["record session", agentServiceWrites, "recordSession"],
-  ["begin", turnWrites, "beginTurn"],
-  ["end assignment", agentServiceWrites, "closeOpenAssignment"],
-  ["withdraw cards", ownerRequestAsks, "withdrawOpenRequests"],
-  ["settle", turnWrites, "closeTurn"],
+/** Each step a crash may cut, named with its spy factory. */
+type CrashStep = [string, () => CrashSpy];
+
+const STEPS: CrashStep[] = [
+  ["claim", () => spyOn(turnWrites, "claimTurn")],
+  ["hand events", () => spyOn(turnWrites, "recordTurnInputEvents")],
+  ["record session", () => spyOn(agentServiceWrites, "recordSession")],
+  ["begin", () => spyOn(turnWrites, "beginTurn")],
+  ["end assignment", () => spyOn(agentServiceWrites, "closeOpenAssignment")],
+  ["withdraw cards", () => spyOn(ownerRequestAsks, "withdrawOpenRequests")],
+  ["settle", () => spyOn(turnWrites, "closeTurn")],
 ];
 
 const EVENT = "evt_kill";
@@ -220,15 +225,13 @@ const DONE = {
 /** Agent `id`'s first life, cut at `step` when one is named: whether the crash came. */
 const isCutInFirstLife = async (
   life: Omit<Life, "isCut">,
-  step: [string, StepModule, string] | undefined
+  step: CrashStep | undefined
 ): Promise<boolean> => {
-  const target = step?.[1] as Record<string, () => never> | undefined;
-  const crash =
-    step && target
-      ? spyOn(target, step[2]).mockImplementationOnce((): never => {
-          throw new Error(`${CRASH}${step[0]}`);
-        })
-      : undefined;
+  const crash = step
+    ? step[1]().mockImplementationOnce((): never => {
+        throw new Error(`${CRASH}${step[0]}`);
+      })
+    : undefined;
   const isCut = (): boolean => (crash?.mock.calls.length ?? 0) > 0;
   try {
     await live({ ...life, isCut });
@@ -259,7 +262,7 @@ const toItsEnd = async (
 
 /** Agent `id`'s life killed at `step`, restarted, and run to its end. */
 const killedAt = async (
-  step: [string, StepModule, string] | undefined
+  step: CrashStep | undefined
 ): Promise<{ isCrashed: boolean; outcome: Outcome }> => {
   const t = setup();
   // No model: the tick's model steps fail at once.
@@ -278,9 +281,9 @@ const killedAt = async (
 
 /** An uncut life watched at each of `named`'s steps: its outcome, and the steps it never reached. */
 const unreachedOf = async (
-  named: [string, StepModule, string][]
+  named: CrashStep[]
 ): Promise<{ outcome: Outcome; unreached: string[] }> => {
-  const spies = named.map(([, target, name]) => spyOn(target, name));
+  const spies = named.map(([, makeSpy]) => makeSpy());
   const { outcome } = await killedAt(undefined);
   const unreached = named
     .filter((_, i) => spies[i]?.mock.calls.length === 0)
@@ -296,7 +299,7 @@ describe("desk-kill-at-each-step", () => {
     // Rejecting fixture: a rollback, which an uncut life never runs, listed as a step.
     const { outcome, unreached } = await unreachedOf([
       ...STEPS,
-      ["rollback (fixture)", turnWrites, "rollbackUnbegunTurn"],
+      ["rollback (fixture)", () => spyOn(turnWrites, "rollbackUnbegunTurn")],
     ]);
     expect(outcome).toMatchObject({ ...DONE, eventConsumed: 1 });
     expect(unreached).toStrictEqual(["rollback (fixture)"]);

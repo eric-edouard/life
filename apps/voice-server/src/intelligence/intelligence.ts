@@ -55,11 +55,14 @@ function stamp(provider: ModelSession) {
   };
 }
 
+// Drizzle's `.update().returning().get()` omits `| undefined` from its static return type.
+const hasRow = (row: unknown): boolean => row !== undefined && row !== null;
+
 // A started run's work, which never rejects. Only a write can throw: the run waits, so the next
 // drain resumes it; if even that write fails, the next restart does (index.ts).
 function settling(db: Db, run: Run, work: Promise<Run>) {
   return work.catch((error: unknown) => {
-    console.error(`intelligence run ${run.id}: ${String(error)}`);
+    process.stderr.write(`intelligence run ${run.id}: ${String(error)}\n`);
     try {
       waitRunningRun(db, run.id, { state: "waiting" });
     } catch {
@@ -167,7 +170,7 @@ async function execute(
         state: "waiting",
       });
       record(db, "intelligence.waiting", { reason: error.message, run: runId });
-      if (!run) {
+      if (!hasRow(run)) {
         throw new Error(`intelligence run ${runId} vanished`, { cause: error });
       }
       return run;
@@ -191,7 +194,7 @@ async function execute(
     outputTokens,
     raw,
   });
-  if (!run) {
+  if (!hasRow(run)) {
     throw new Error(`intelligence run ${runId} vanished`);
   }
   if (run.state === "valid") {
@@ -256,9 +259,13 @@ type Valid = NonNullable<ReturnType<typeof latestValid>>;
 // How many first turns `previous` read that are still the conversation's first turns, in order
 // (late audio or a split changes them).
 function commonPrefix(previous: Pick<Valid, "turns">, refs: TurnRef[]) {
-  const same = (t: TurnRef, i: number) =>
-    refs[i] &&
-    turnKey(t.jobId, t.turnIndex) === turnKey(refs[i].jobId, refs[i].turnIndex);
+  const same = (t: TurnRef, i: number): boolean => {
+    const ref = refs[i];
+    return (
+      ref !== undefined &&
+      turnKey(t.jobId, t.turnIndex) === turnKey(ref.jobId, ref.turnIndex)
+    );
+  };
   const differs = previous.turns.findIndex((t, i) => !same(t, i));
   return differs === -1 ? previous.turns.length : differs;
 }
@@ -273,7 +280,7 @@ function carried(previous: Valid, input: Input, prefix: number) {
       const evidence = s.evidenceTurnIds.filter((id) => id < prefix);
       return {
         ...s,
-        evidenceTurnIds: s.name ? evidence : [],
+        evidenceTurnIds: s.name !== null && s.name !== "" ? evidence : [],
         name: evidence.length ? s.name : null,
       };
     });
@@ -287,9 +294,12 @@ function newest(old: Identity[], fresh: Identity[]) {
   const merged = new Map(old.map((s) => [voiceOf(s), s]));
   for (const s of fresh) {
     const before = merged.get(voiceOf(s));
+    const hasBeforeName =
+      before?.name !== undefined && before.name !== null && before.name !== "";
+    const hasFreshName = s.name !== null && s.name !== "";
     merged.set(
       voiceOf(s),
-      before?.name && !s.name
+      hasBeforeName && !hasFreshName
         ? {
             ...s,
             evidenceTurnIds: before.evidenceTurnIds,

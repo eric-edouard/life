@@ -109,12 +109,12 @@ export async function readPayments(
 ): Promise<{ facts: IntegrationFacts; terms: IntegrationTerms } | undefined> {
   const backend = payments();
   if (!backend) {
-    return;
+    return undefined;
   }
   const sync = await cached("payments sync", MIN, () =>
     safe(() => backend.readSync({ timeoutMs: 10_000 }))
   );
-  if (payments() !== backend) return;
+  if (payments() !== backend) return undefined;
   const facts: IntegrationFacts = {
     kind: "payments",
     now: now.getTime(),
@@ -161,7 +161,10 @@ export function howFarBackOf(o: {
 }): HowFarBack {
   const earliest = o.sources.reduce<string | undefined>(
     (at, s) =>
-      s.holding?.earliest && (!at || s.holding.earliest < at)
+      s.holding?.earliest !== undefined &&
+      s.holding.earliest !== null &&
+      s.holding.earliest !== "" &&
+      (at === undefined || at === "" || s.holding.earliest < at)
         ? s.holding.earliest
         : at,
     undefined
@@ -173,7 +176,9 @@ export function howFarBackOf(o: {
       label: "The last year",
       pick: true as const,
     },
-    ...(earliest ? [{ from: earliest.slice(0, 10), label: "Everything" }] : []),
+    ...(earliest !== undefined && earliest !== ""
+      ? [{ from: earliest.slice(0, 10), label: "Everything" }]
+      : []),
   ].map((c) => {
     const { hours, tokens, usd } = backfillEstimateOf(
       o.sources,
@@ -183,7 +188,10 @@ export function howFarBackOf(o: {
     );
     return { ...c, hours, tokens, ...(usd === undefined ? {} : { usd }) };
   });
-  return { choices, ...(o.picked ? { picked: o.picked } : {}) };
+  return {
+    choices,
+    ...(o.picked !== undefined && o.picked !== "" ? { picked: o.picked } : {}),
+  };
 }
 
 /** How long a first copy holds the ranges back. ponytail: one that takes longer is priced on what it holds by then. */
@@ -299,16 +307,16 @@ export const sourceIntegrationsOf = (
   } = () => ({}),
   sources: readonly Descriptor[] = SOURCES
 ) => {
-  const hasSatellite = readPairedApps().some((a) => a.isSatellite);
+  const hasSatellite = readPairedApps().some((a) => a.isSatellite === true);
   return (
     sources
-      .filter(
-        (d) =>
-          d.integration &&
-          !d.bridge &&
-          (appHere(d) || (d.photos !== undefined && hasSatellite))
+      .flatMap((d) =>
+        d.integration !== undefined &&
+        !d.bridge &&
+        (appHere(d) || (d.photos !== undefined && hasSatellite))
+          ? [{ d, lines: linesFor(d), terms: d.integration }]
+          : []
       )
-      .map((d) => ({ d, lines: linesFor(d) }))
       // A retired source shows only while on or while it still holds something of his.
       .filter(
         ({ d, lines }) =>
@@ -316,7 +324,7 @@ export const sourceIntegrationsOf = (
           reads.on.has(d.name) ||
           lines.holds !== undefined
       )
-      .map(({ d, lines }) =>
+      .map(({ d, lines, terms }) =>
         integrationOf({
           ...lines,
           ...(d.appearance ? { appearance: d.appearance } : {}),
@@ -327,7 +335,7 @@ export const sourceIntegrationsOf = (
           isHiddenInSetup: isHiddenInSetupOf(d, reads),
           name: d.label,
           source: d.name,
-          terms: d.integration as IntegrationTerms,
+          terms,
         })
       )
   );
@@ -346,8 +354,12 @@ export const networkIntegrationsOf = (
 ) =>
   NETWORKS.flatMap((n: Network) =>
     sources
-      .filter((d) => d.bridge === n && appHere(d))
-      .map((d) => {
+      .flatMap((d) =>
+        d.bridge === n && appHere(d) && d.integration !== undefined
+          ? [{ d, terms: d.integration }]
+          : []
+      )
+      .map(({ d, terms }) => {
         const lines = linesFor(d);
         const b = reads.bridges.get(n.name);
         const facts = integrationFactsOf(d, reads);
@@ -375,7 +387,7 @@ export const networkIntegrationsOf = (
             b?.needsSignIn && { needsSignIn: true }),
           setup,
           source: d.name,
-          terms: d.integration as IntegrationTerms,
+          terms,
         });
       })
   );
@@ -435,14 +447,14 @@ export async function integrationsNow(
   const { integration: aiTerms, label } = providerStatusOf(engine);
   const today = localDate(now.toISOString());
   const from = settings().backfillFrom;
-  const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =
+  const state = readBackfillState();
+  const [reads, engineCheck, portraitCheck, paused, paymentsRead, v] =
     await Promise.all([
       readIntegrationReads(now, deps.readBridges, deps.recheckGoogle),
       readEngineCheckFor(engine, deps),
       portraitEngine === engine
         ? undefined
         : readEngineCheckFor(portraitEngine, deps),
-      readBackfillState(),
       pausedImportsNow(),
       readPayments(now),
       readVoiceStatusFor(deps),

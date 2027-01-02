@@ -64,11 +64,11 @@ const heldMatchesOf = (
   r: FilterReading | undefined,
   filters: readonly ChatFilter[]
 ): FilterMatch[] =>
-  !r || r.letGo
+  !r || r.letGo === true
     ? []
     : r.matches.filter((m) => {
         const f = filters.find((x) => x.id === m.filter);
-        return f?.on && r.asked[f.id] === filterDigestOf(f);
+        return f?.on === true && r.asked[f.id] === filterDigestOf(f);
       });
 
 /** Whether a filter may keep the chat out at all: never one he archived, unarchived or pinned himself. */
@@ -118,11 +118,12 @@ export function filteringOf(args: {
     if (!r || matches.length === 0) {
       return;
     }
-    const isTouched = r.messages?.some(
-      (id) =>
-        mine?.hidden?.includes(id) ||
-        isChatMessageTouched(e.source, id, deletions)
-    );
+    const isTouched =
+      r.messages?.some(
+        (id) =>
+          mine?.hidden?.includes(id) === true ||
+          isChatMessageTouched(e.source, id, deletions)
+      ) === true;
     if (isTouched) {
       touched.add(e.ref);
       return;
@@ -194,8 +195,10 @@ export const recordFilterReadings = (
           now.getTime() - Date.parse(r.through.at) < FILTERED_FOR
       )
     );
-    const caught = flips.filter((f) => !f.before.length && f.now.length);
-    const back = flips.filter((f) => f.before.length && !f.now.length);
+    const caught = flips.filter(
+      (f) => f.before.length === 0 && f.now.length > 0
+    );
+    const back = flips.filter((f) => f.before.length > 0 && f.now.length === 0);
     if (caught.length + back.length > 0) {
       raiseChatMarks(
         marks,

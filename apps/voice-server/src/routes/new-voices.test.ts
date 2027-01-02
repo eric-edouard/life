@@ -23,11 +23,6 @@ import {
 } from "@voice/db/schema";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { oggOpusSeconds } from "../cut/audio";
-import { storeFragment } from "../cut/cutter";
-import { services } from "../services";
-import { loadRecordingChoices } from "../store/recording-choices";
 import {
   fakeSpeechService,
   pendantOgg,
@@ -35,7 +30,12 @@ import {
   spokenWord,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { oggOpusSeconds } from "../cut/audio";
+import { storeFragment } from "../cut/cutter";
+import { services } from "../services";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
 
 const PENDANT = "limitless-pendant-1";
 const T0 = Date.parse("2026-12-01T10:00:00Z");

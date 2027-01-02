@@ -196,13 +196,12 @@ const endingOf = ({ ending }: PacketStep) => {
  * its goal and next step, its people, how he writes to them and its steps; ids the tools take kept, picture ids, icons and
  * style digests left out.
  */
+const roleLabels = new Map<string, string>(Object.entries(ROLE_LABELS));
+
 function matterLinesOf(m: PacketMatter) {
   const next = m.nextStep;
   const people = Object.entries(m.people ?? {}).flatMap(([role, list]) =>
-    list.map(
-      (p) =>
-        `- ${ROLE_LABELS[role as keyof typeof ROLE_LABELS]}: ${partyLineOf(p)}`
-    )
+    list.map((p) => `- ${roleLabels.get(role) ?? role}: ${partyLineOf(p)}`)
   );
   const styles = m.communicationStyles
     .map((l) =>

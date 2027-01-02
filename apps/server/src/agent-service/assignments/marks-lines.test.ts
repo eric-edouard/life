@@ -3,7 +3,6 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { DAY } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
@@ -61,7 +60,7 @@ it("his mark on an assignment's card reaches its next turn once, and a mark take
       "insert into turn (id, agent_id, assignment_id, cause, started_at, ended_at) values (?, 'agt_0123456789ab', 'asg_a', 'test', ?, ?)",
       [n, ended.toISOString(), ended.toISOString()]
     );
-  const s = { agent_id: "agt_0123456789ab", id: "asg_a" } as AssignmentRow;
+  const s = { agent_id: "agt_0123456789ab", id: "asg_a" };
   turn(1, at(1));
   rateSubmittedRequest(id, "bad", at(2));
   const line = `His mark on your card ${id} ("Which day suits you?")`;

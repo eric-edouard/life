@@ -6,9 +6,12 @@ import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.connector.LifeTokens
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
@@ -54,6 +57,8 @@ class MadeUpLife(
     private val onTool: ((tool: String, body: String) -> Pair<String, Boolean>?)? = null,
     /** The calls it never answers: each is held until this closes. */
     private val holds: (tool: String, body: String) -> Boolean = { _, _ -> false },
+    /** While true, a proxy answers for a computer it cannot reach; false again, and it is back. */
+    private val isAway: () -> Boolean = { false },
 ) : AutoCloseable {
     /** The arguments of each answer he gave to a card. */
     val answers = CopyOnWriteArrayList<String>()
@@ -78,6 +83,7 @@ class MadeUpLife(
     private val server = MockWebServer().apply {
         dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
+                if (isAway()) return MockResponse(code = 503)
                 if (request.url.encodedPath == "/sign-in") signIns += request.body?.utf8().orEmpty()
                 val path = request.url.encodedPath
                 if (path == "/plugin-chat" || path.startsWith("/plugin-chat/")) {
@@ -196,6 +202,18 @@ class MadeUpLife(
         const val OLDER_MILLIS = 8_000L
         const val ARCHIVED_CHATS = "read_chat_list, archived"
         const val CHAT_CHANGES = "events/poll, chat.changed"
+
+        /** Ask Life on, on an account the computer can run. */
+        const val READY_AI = """{"effective":"Claude","instanceId":"claude"}"""
+
+        /** `read_settings` with Ask Life as `askLife` says and the accounts read. The shared fixture alone never had an AI set up. */
+        fun settings(askLife: String): String {
+            val read = Json.parseToJsonElement(fixture("read_settings")!!).jsonObject
+            val overview = Json.parseToJsonElement("""{"memory":{"provider":"Claude"},"askLife":$askLife,"agents":{"effective":"Claude"}}""")
+            val step = Json.parseToJsonElement("""{"id":"agents","label":"AI accounts","section":"agents","canOpen":true,"status":"done"}""")
+            val steps = read.getValue("macSteps").jsonArray.filter { it.jsonObject["id"] != JsonPrimitive("agents") } + step
+            return JsonObject(read + mapOf("aiOverview" to overview, "macSteps" to JsonArray(steps))).toString()
+        }
 
         fun fixture(name: String): String? = try {
             InstrumentationRegistry.getInstrumentation().context.assets.open("$name.json").use { it.readBytes().decodeToString() }

@@ -1,10 +1,10 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.PressWording
+
 import com.ericedouard.life.connector.AskedFrom
 
 import com.ericedouard.life.blocks.AnswerPart
-import com.ericedouard.life.press.PressWording
-import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import java.time.Instant
 import kotlinx.serialization.Serializable
 
@@ -85,7 +85,7 @@ object ThreadNotification {
             return Preview("thread.answered", entry.id, "Life", preview)
         }
         entry.error?.trim()?.takeIf { it.isNotEmpty() }?.let { error ->
-            if (entry.words.isNullOrBlank() && HeyLifeCueRouter.isCalmWakeDismissal(error)) {
+            if (entry.words.isNullOrBlank() && PressWording.isCalmWakeDismissal(error)) {
                 return Preview("thread.failed", entry.id, "Hey Life", error)
             }
             val (title, body) = failure(error)
@@ -264,7 +264,7 @@ data class Told(val entries: Set<String> = emptySet()) {
                 it.reminder == null &&
                     (it.words != null || it.follows != null || it.pressId != null) &&
                     it.ending != null &&
-                    !(it.words.isNullOrBlank() && it.error?.let(HeyLifeCueRouter::isCalmWakeDismissal) == true)
+                    !(it.words.isNullOrBlank() && it.error?.let(PressWording::isCalmWakeDismissal) == true)
             }
 
         private val ThreadPage.rings get() = entries.mapNotNull { entry -> entry.reminder?.let { entry to it } }

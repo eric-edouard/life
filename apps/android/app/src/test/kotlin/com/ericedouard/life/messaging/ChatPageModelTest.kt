@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.CodeSaves
+
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -55,7 +57,7 @@ class ChatPageModelTest {
         val journal = VaultCopies.enroll(recovery, copies, file)
         val message = VaultMessage(secret.id, secret.chat, secret.at, null, null, VaultMessage.Kind.Password, "syntheticviolet")
         val record = recovery.seal(message, Instant.now())
-        val host = CodeSaves(recovery.identity, listOf(CodeSaves.Record(record)), emptyList())
+        val host = CodeSaves(recovery.identity, listOf(record.toCodeSaveRecord()), emptyList())
         journal.reconcile(host, recovery)
         journal.write(file)
         val emptyHost = java.util.concurrent.atomic.AtomicBoolean()

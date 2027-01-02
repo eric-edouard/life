@@ -12,11 +12,6 @@ import {
 import { eq as is } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { rollingVoices } from "../intelligence/rolling";
-import { services } from "../services";
-import { fingerprint } from "../store/runs";
-import { setSwitches, switches } from "../store/switches";
 import {
   fakeAnswer,
   mapJob,
@@ -26,7 +21,12 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { rollingVoices } from "../intelligence/rolling";
+import { services } from "../services";
+import { fingerprint } from "../store/housekeeping/runs";
+import { setSwitches, switches } from "../store/housekeeping/switches";
 import { CALL_TIMEOUT_MS } from "./mac-llm";
 import type { ModelOutput, RunModelCall } from "./mac-types";
 import type { ModelCalls } from "./model-calls";

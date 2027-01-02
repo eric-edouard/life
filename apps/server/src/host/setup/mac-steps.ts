@@ -333,14 +333,18 @@ async function openPane(step: MacStep, access?: AccessStatuses) {
   refuseOutwardInCopy("opening a Mac step");
   const { body, title } = macStepNotificationOf(step);
   if (!TEST) {
-    exec(notifyArgs(title, body)).then(
-      (r) =>
-        r.code === 0 ||
-        log("run.error", {
-          ...errorOf(new Error(r.stderr.trim() || `exit ${r.code}`)),
-          step: "mac-step.notify",
-        })
-    );
+    void exec(notifyArgs(title, body))
+      .then((r) => {
+        if (r.code !== 0) {
+          log("run.error", {
+            ...errorOf(new Error(r.stderr.trim() || `exit ${r.code}`)),
+            step: "mac-step.notify",
+          });
+        }
+      })
+      .catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "mac-step.notify" });
+      });
   }
   await hostPlatform.openSetup(step, access);
 }

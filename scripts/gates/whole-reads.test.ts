@@ -202,13 +202,17 @@ const BASELINE: Record<string, Record<string, number>> = {
   "apps/server/src/memory/observations:readObservations": {
     "apps/server/src/memory/observations/observations-now.ts": 1,
   },
-  "apps/voice-server/src/store:voice-unfiltered-all": {
-    "apps/voice-server/src/store/assignments.ts": 1,
-    "apps/voice-server/src/store/people.ts": 2,
-    "apps/voice-server/src/store/profiles.ts": 2,
-    "apps/voice-server/src/store/push-tokens.ts": 1,
-    "apps/voice-server/src/store/recording-choices.ts": 1,
-    "apps/voice-server/src/store/vocabulary.ts": 2,
+  "apps/voice-server/src/store/audio:voice-unfiltered-all": {
+    "apps/voice-server/src/store/audio/recording-choices.ts": 1,
+  },
+  "apps/voice-server/src/store/housekeeping:voice-unfiltered-all": {
+    "apps/voice-server/src/store/housekeeping/push-tokens.ts": 1,
+  },
+  "apps/voice-server/src/store/people:voice-unfiltered-all": {
+    "apps/voice-server/src/store/people/assignments.ts": 1,
+    "apps/voice-server/src/store/people/people.ts": 2,
+    "apps/voice-server/src/store/people/profiles.ts": 2,
+    "apps/voice-server/src/store/people/vocabulary.ts": 2,
   },
 };
 /** The unranged reads first counted with B-MEMORY (their own table, so `BASELINE` never rose): only shrinks. */

@@ -34,17 +34,13 @@ import setupJs from "./setup/setup.js" with { type: "file" };
 
 import setupCss from "./setup/setup.css" with { type: "file" };
 
-/** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
- * icons' are. */
-const PAGE = setupHtml as unknown as string;
-
 /** Setup's page: its static files, embedded in the exe (`with { type: "file" }`) and served as they are. */
 export const SETUP_STATIC_FILES: Record<
   string,
   { file: string; type: string }
 > = {
   ...BRAND_STATIC_ASSETS,
-  "/": { file: PAGE, type: "text/html; charset=utf-8" },
+  "/": { file: setupHtml, type: "text/html; charset=utf-8" },
   "/marks/networks/google-drive.svg": {
     file: googleDriveMark,
     type: "image/svg+xml",

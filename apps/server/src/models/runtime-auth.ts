@@ -9,9 +9,7 @@ export {
 } from "./providers/api-engines";
 export {
   isolatedModelRefOf,
-  MAX_TOKENS,
   readIsolatedModelGateway,
-  readRouterKey,
   type RouterSpent,
   routingOf,
 } from "./providers/api-routes";
@@ -21,25 +19,18 @@ export {
   claudeProgram,
   readClaudeAuthStatus,
   readClaudeLoginDir,
-  readModelCliVersion,
 } from "./providers/claude";
 export {
-  CODEX_HOME,
   listManagedCodexModels,
-  readCodexReadiness,
   selectManagedCodexModel,
   signInCodex,
 } from "./providers/codex/codex";
 export {
-  CODEX_COMPONENT_ROOT,
   ensureManagedCodex,
   installCodex,
-  managedModelOf,
   removeManagedCodex,
-  resolveManagedCodex,
   updateManagedCodex,
 } from "./providers/codex/codex-component";
-export type { CodexReadiness } from "./providers/codex/codex-verify";
 export {
   DEFAULT_OPENROUTER_MODEL,
   ensureModelEndpoints,
@@ -55,5 +46,4 @@ export {
   isMemoryModelPaused,
   isModelPaused,
   rethrowModelPause,
-  pausedModelLine,
 } from "./providers/openrouter-catalog";

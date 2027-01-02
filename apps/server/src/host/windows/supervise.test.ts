@@ -629,7 +629,7 @@ test("quitting stops every child, and nothing starts again", async () => {
   await supervisor.minute();
   expect(started.length).toBe(2);
   await supervisor.stop();
-  expect(stopped.sort()).toEqual([1, 2]);
+  expect(stopped.toSorted((a, b) => a - b)).toEqual([1, 2]);
   children[0]?.ended();
   await later();
   await supervisor.minute();
@@ -645,7 +645,9 @@ test("quitting during a nightly stops the rest at once and lets the nightly end 
   // A clock that never comes: only the nightly's own end lets Quit finish.
   machine.wait = (ms) => {
     waited.push(ms);
-    return new Promise(() => undefined);
+    return new Promise(() => {
+      // Intentionally unsettled.
+    });
   };
   const supervisor = supervisorOf(machine);
   await supervisor.minute();
@@ -655,13 +657,13 @@ test("quitting during a nightly stops the rest at once and lets the nightly end 
     hasQuit = true;
   });
   // The archive and the watcher at once; the nightly (pid 3) never.
-  expect(stopped.sort()).toEqual([1, 2]);
+  expect(stopped.toSorted((a, b) => a - b)).toEqual([1, 2]);
   expect(waited).toEqual([QUIT_WAITS_FOR_NIGHTLY_MS]);
   await later();
   expect(hasQuit).toBe(false);
   children[2]?.ended();
   await quitting;
-  expect(stopped.sort()).toEqual([1, 2]);
+  expect(stopped.toSorted((a, b) => a - b)).toEqual([1, 2]);
 });
 
 test("a nightly still running past Quit's wait is stopped, and Quit ends", async () => {
@@ -673,7 +675,7 @@ test("a nightly still running past Quit's wait is stopped, and Quit ends", async
   expect(nightlies(started).length).toBe(1);
   // The fake clock's wait passes at once: the nightly never ended, so it is stopped.
   await supervisor.stop();
-  expect(stopped.sort()).toEqual([1, 2, 3]);
+  expect(stopped.toSorted((a, b) => a - b)).toEqual([1, 2, 3]);
   expect(supervisor.isNightlyRunning()).toBe(false);
 });
 
@@ -720,7 +722,7 @@ test("a second start decides by the page: a live one means a supervisor runs, a 
   const page = livePage();
   const gone = livePage();
   const { port } = gone;
-  gone.stop(true);
+  await gone.stop(true);
   try {
     // No file: the first supervisor, whatever a pid file of an older session said.
     expect(
@@ -746,7 +748,7 @@ test("a second start decides by the page: a live one means a supervisor runs, a 
       })
     ).toBe("takeover");
   } finally {
-    page.stop(true);
+    await page.stop(true);
     rmSync(dir, { force: true, recursive: true });
   }
 });
@@ -784,7 +786,9 @@ test("changing voice server launch fingerprint restarts only the voice child wit
   let voiceFp: string | undefined = "fp-initial";
   const { children, machine, started, stopped } = fakeMachine(answer);
   machine.fingerprints = () =>
-    Promise.resolve(voiceFp ? { "voice run server": voiceFp } : {});
+    Promise.resolve(
+      voiceFp !== undefined ? { "voice run server": voiceFp } : {}
+    );
   const supervisor = supervisorOf(machine);
 
   await supervisor.reconcile();
@@ -863,7 +867,10 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
     answerOf({ nightlyEveryMinutes: 1 })
   );
   // A clock that never comes: Quit waits on the nightly's own end.
-  machine.wait = () => new Promise(() => undefined);
+  machine.wait = () =>
+    new Promise(() => {
+      // Intentionally unsettled.
+    });
   const supervisor = supervisorOf(machine);
   await supervisor.minute();
   const dir = mkdtempSync(join(tmpdir(), "life-supervisor-"));
@@ -882,7 +889,7 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
     },
     release: () => {
       steps.push("release");
-      page.stop(true);
+      void page.stop(true);
       rmSync(file, { force: true });
     },
     stopChildren: () => supervisor.stop(),
@@ -909,7 +916,7 @@ test("Quit keeps the supervisor's page until its nightly ended: a start meanwhil
       })
     ).toBe("takeover");
   } finally {
-    page.stop(true);
+    await page.stop(true);
     rmSync(dir, { force: true, recursive: true });
   }
 });

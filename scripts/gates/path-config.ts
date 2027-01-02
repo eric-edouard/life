@@ -64,11 +64,11 @@ const PUBLIC_SURFACE = "scripts/gates/public-surface.json";
 const SERVER_SRC = "apps/server/src/";
 /** JSON records of what the repo once held, never read as configuration: they name retired files on purpose. */
 const HISTORY = new Set([
-  "scripts/gates/approved-drift.json",
   "scripts/gates/behaviour-baseline.json",
   "scripts/gates/behaviour-renames.json",
   "scripts/gates/inline-regression-cases.json",
 ]);
+const HISTORY_DIR = "scripts/gates/approved-drift/";
 const GATE_CODE = /^(?:scripts\/(?:doors|gates)\/.*|rules\/lint\/life)\.ts$/u;
 const LINT = "oxlint.config.ts";
 const SWIFT_RULE = /^rules\/swift\/[^/]+\.yml$/u;
@@ -445,7 +445,10 @@ export const configMatchersOf = (
     ...files
       .filter(
         (f) =>
-          f.startsWith(JSON_FOLDER) && f.endsWith(".json") && !HISTORY.has(f)
+          f.startsWith(JSON_FOLDER) &&
+          f.endsWith(".json") &&
+          !HISTORY.has(f) &&
+          !f.startsWith(HISTORY_DIR)
       )
       .flatMap((f) => jsonMatchersOf(f, read(f) ?? "null", topFolders)),
     ...files

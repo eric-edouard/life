@@ -32,7 +32,7 @@ import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 const steeredRefusal = () =>
   Object.assign(
     notDone(
-      "he spoke while you worked. Read what came in and take it up before you finish, wait or ask."
+      "he spoke while you worked. His follow-up is in the steered message above; read and address it, then retry in your next step (retrying succeeds once addressed)."
     ),
     { isSteered: true as const }
   );

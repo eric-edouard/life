@@ -70,7 +70,15 @@ const EXTENSIONS: Record<string, string> = {
   "video/quicktime": "mov",
 };
 
-const CONTROL = /[\u0000-\u001F]/g;
+const stripControl = (s: string): string => {
+  let out = "";
+  for (let i = 0; i < s.length; i += 1) {
+    if (s.charCodeAt(i) >= 0x20) {
+      out += s[i];
+    }
+  }
+  return out;
+};
 const LEADING_DOTS = /^\.+/;
 /** What a Windows file name never holds, and DEL: a mail names its files as it likes, and they go to any computer. */
 const REFUSED = /[<>:"|?*\u007F]/g;
@@ -90,8 +98,7 @@ function shortNameOf(name: string) {
 /** A name safe on disk that keeps his file's own: its last part, no control character, no leading dot, short enough, an extension from `type` when it has none (the send reads the type from it). */
 function safeNameOf(name: string, type: string) {
   const base =
-    basename(name.replaceAll("\\", "/"))
-      .replace(CONTROL, "")
+    stripControl(basename(name.replaceAll("\\", "/")))
       .replace(REFUSED, "_")
       .replace(LEADING_DOTS, "")
       .trim() || "file";
@@ -163,13 +170,17 @@ export async function withDraftFilesOf(
   agent: string | undefined
 ): Promise<MessageDraft | undefined> {
   if (!draft) {
-    return;
+    return undefined;
   }
   const { files, ...rest } = draft;
   if (!files) {
     return rest;
   }
-  if (agent && files.some((f) => typeof f !== "string")) {
+  if (
+    agent !== undefined &&
+    agent !== "" &&
+    files.some((f) => typeof f !== "string")
+  ) {
     throw new Error("Not asked: an uploaded file is his own app's to send.");
   }
   return {

@@ -8,7 +8,14 @@ export function withRequestChatFiles<C extends object>(
   token = chatFileTokenOf
 ): C & { draft?: StoredDraft | null } {
   const { draft } = requestForOwner;
-  if (!(draft?.channel && draft.chat)) {
+  if (
+    draft === undefined ||
+    draft === null ||
+    draft.channel === undefined ||
+    draft.channel === "" ||
+    draft.chat === undefined ||
+    draft.chat === ""
+  ) {
     return requestForOwner;
   }
   const source = draft.channel;

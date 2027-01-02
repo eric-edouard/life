@@ -8,7 +8,7 @@ import { OwnerChange } from "../../records/owner-change";
 import { runCommander } from "../commands/cli-output";
 import { buildDesignCommand } from "../commands/design-command";
 import { OWNER_CHANGES } from "../health/owner-changes";
-import { defaultBasics } from "./design-basics";
+import { defaultBasics, DesignRevision } from "./design-basics";
 import { designCatalogAt } from "./design-catalog-store";
 
 const authorization = {
@@ -136,12 +136,11 @@ test("designResetAllIsOneUndo: resetAll resets multiple changed basics in one hi
       .trim()
       .split("\n");
     expect(lines).toHaveLength(3);
-    const entry = JSON.parse(lines[2] ?? "{}") as {
-      kind: string;
-      previous: Record<string, string>;
-      values: Record<string, string>;
-    };
+    const entry = DesignRevision.parse(JSON.parse(lines[2] ?? "{}"));
     expect(entry.kind).toBe("resetAll");
+    if (entry.kind !== "resetAll") {
+      throw new Error("Expected resetAll revision");
+    }
     expect(Object.keys(entry.previous).sort()).toEqual([
       changedKey,
       "owner.background",
@@ -230,7 +229,7 @@ test("design-audit-state-isolation: a custom catalog keeps its audit in that sam
       { kind: "set", name: "answer.body.size", value: "23" },
       authorization
     );
-    const audit = JSON.parse(
+    const audit: unknown = JSON.parse(
       readFileSync(join(state, "owner-changes.jsonl"), "utf8")
     );
     expect(audit).toMatchObject({

@@ -1,11 +1,12 @@
-import { expect, test } from "bun:test";
+import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import type { Episode } from "../../records/episode";
 import { guessTestOf, latestInUseOf } from "../refs/ref-kinds";
 import { episodeGroup, episodeText, guessedOf } from "./doubts";
 
-/** This year: dates in it are said without the year. */
-const YEAR = new Date().getFullYear();
+afterEach(() => {
+  setSystemTime();
+});
 
 test("a line rests on a guess when who it's about is only inferred, each guessed person once, as read today", () => {
   const refOf = (r: string) => (r === "person:sam" ? "person:inf_sam" : r);
@@ -85,15 +86,16 @@ test("a line rests on a guess when who it's about is only inferred, each guessed
 });
 
 test("an episode is said as its title, time (a same-day end as a time only), place and the people it was with", () => {
+  setSystemTime(new Date("2026-06-15T12:00:00Z"));
   const m = {
-    end: `${YEAR}-09-07 22:30`,
+    end: "2026-09-07 22:30",
     people: [
       { ref: "person:zoe", role: "with" },
       { ref: "unknown:Bob", role: "with" },
       { ref: "person:dad", role: "told" },
     ],
     place: "Chez Paul",
-    start: `${YEAR}-09-07 20:00`,
+    start: "2026-09-07 20:00",
     title: "Dinner",
   } as Episode;
   const names = new Map([["person:zoe", "Zoé"]]);
@@ -105,7 +107,7 @@ test("an episode is said as its title, time (a same-day end as a time only), pla
     episodeText(
       {
         ...m,
-        end: `${YEAR}-09-08`,
+        end: "2026-09-08",
         people: [],
         place: null,
       },

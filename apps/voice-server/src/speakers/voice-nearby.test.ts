@@ -9,9 +9,9 @@ import {
 } from "@voice/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 
-import { expireVoiceSamples } from "../store/assignments";
-import { keepServerSamples } from "../store/samples";
-import { mapJob, seedTranscript, testDb } from "../test-support/testing";
+import { mapJob, seedTranscript, testDb } from "../../test-support/testing";
+import { expireVoiceSamples } from "../store/people/assignments";
+import { keepServerSamples } from "../store/people/samples";
 import { assign } from "./owner-actions";
 import { nearbyVoices, recognize } from "./recognize";
 import { regroup, sweep, voiceUpkeep } from "./upkeep";

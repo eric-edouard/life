@@ -37,14 +37,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
     throw new Error(asked.error);
   }
   expect(
-    refusalOf(
-      agentService,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    )?.message
+    refusalOf(agentService, ENDS_WORK, {}, null, null, s)?.message
   ).toContain("read it (`read_assignment_question`)");
   expect(() =>
     readAssignmentQuestion(agentService, { id: "asg_other" }, asked.id)
@@ -52,16 +45,7 @@ test("the main session's question wakes its agent at once; its turn ends only on
   expect(readAssignmentQuestion(agentService, s, asked.id)).toEqual({
     words: "Where are we with the plumber?",
   });
-  expect(
-    refusalOf(
-      agentService,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    )
-  ).toBeNull();
+  expect(refusalOf(agentService, ENDS_WORK, {}, null, null, s)).toBeNull();
   await answerAssignmentQuestion(
     agentService,
     s,
@@ -77,29 +61,13 @@ test("the main session's question wakes its agent at once; its turn ends only on
   expect(QUESTION_WAIT).toBe(0);
   advance(1000);
   expect(
-    refusalOf(
-      agentService,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    )?.message
+    refusalOf(agentService, ENDS_WORK, {}, null, null, s)?.message
   ).toContain("read it");
   seeding(agentService.db).run(
     "insert into turn (agent_id, assignment_id, cause, started_at, begun_at, ended_at, outcome) values (?1, ?2, 'main_question', ?3, ?3, ?3, 'waited')",
     [agent, s.id, new Date().toISOString()]
   );
-  expect(
-    refusalOf(
-      agentService,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    )
-  ).toBeNull();
+  expect(refusalOf(agentService, ENDS_WORK, {}, null, null, s)).toBeNull();
   expect(() => readAssignmentQuestion(agentService, s, late.id)).toThrow(
     "is no question"
   );
@@ -188,16 +156,9 @@ test("the main session's question outlives a restart of the agent service; its r
   );
   const restarted = { ...agentService, db: openAgentServiceStore(path) };
   endTurnsCutByRestart(restarted);
-  expect(
-    refusalOf(
-      restarted,
-      ENDS_WORK,
-      {},
-      { cause: "main_question" } as never,
-      null,
-      s
-    )?.message
-  ).toContain("read it");
+  expect(refusalOf(restarted, ENDS_WORK, {}, null, null, s)?.message).toContain(
+    "read it"
+  );
   expect(readAssignmentQuestion(restarted, s, asked.id)).toEqual({
     words: "And the roof?",
   });

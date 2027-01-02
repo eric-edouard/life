@@ -3,7 +3,7 @@ import { expect, mock, test } from "bun:test";
 import { events, rawPages } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { pageProcessingBench } from "../test-support/page-processing-bench";
+import { pageProcessingBench } from "../../test-support/page-processing-bench";
 import { pageLabeler } from "./page-labels";
 
 const bench = await pageProcessingBench();
@@ -88,7 +88,7 @@ test("a late page is labeled on its own, and its speech is cut", async () => {
 test("a span going on after a piece that caught up has no false unanalyzed seam", async () => {
   const { audio, pages } = setup();
   // 25 records end at 2.5 s and the batch is labeled whole; the next records' stamps jump 1.5 s.
-  const t0 = expected.pieces[0].start as number;
+  const t0 = expected.pieces[0].start;
   const records = restamped(t0, 25, 1500);
   await store(audio, 0, 25, records);
   await pages.run();

@@ -235,15 +235,15 @@ export const warnIfRecentOwnerMail = (
 
 /** Why a `signin` card asked outside a worker's assignment is refused, in words its asker can act on. */
 export const SIGN_IN_IS_A_WORKERS =
-  "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can use the site (`read_signed_in_site`, and `act_on_signed_in_site` when `interactive: true`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+  "a `signin` card is a worker's, asked on its own assignment: once he signs in, only that worker is woken and can use the site (`read_signed_in_site`, and `act_on_signed_in_site` when `interactive: true`). Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`, or start one with `change_registered_agent` `start`) and let it ask the card";
 
 /** Why an `admin` card asked outside a worker's assignment is refused. */
 export const ADMIN_IS_A_WORKERS =
-  "an `admin` card is a worker's, asked on its own assignment: only that worker is woken with how the command ended. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+  "an `admin` card is a worker's, asked on its own assignment: only that worker is woken with how the command ended. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`, or start one with `change_registered_agent` `start`) and let it ask the card";
 
 /** Why a `browser` card asked outside a worker's assignment is refused. */
 export const BROWSER_IS_A_WORKERS =
-  "a `browser` card is a worker's, asked on its own assignment: only that worker is woken and has the browser. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`) and let it ask the card";
+  "a `browser` card is a worker's, asked on its own assignment: only that worker is woken and has the browser. Hand the task to a registered agent (the main session: `forward_owner_ask_to_agent`, or start one with `change_registered_agent` `start`) and let it ask the card";
 
 /** Refuses an `admin` card his no on this task already answered, then any not asked on a worker's own assignment. */
 export const refuseDeclinedAdmin = (

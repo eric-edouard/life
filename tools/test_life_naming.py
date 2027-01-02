@@ -323,7 +323,7 @@ class DeskFamilyInventory(unittest.TestCase):
             "scripts/gates/fallow-policy-baseline.json": (
                 '{\n  "apps/server/src/agent-service/x.ts:policy_violations:desk-sql:db.query": 1\n}\n'
             ),
-            "scripts/gates/approved-drift.json": (
+            "scripts/gates/approved-drift/prompt.json": (
                 "[\n  {\n"
                 '    "after": ["sha256:9f8ef666971558fe"],\n'
                 '    "before": ["not migrated: the desk helper"],\n'
@@ -335,14 +335,14 @@ class DeskFamilyInventory(unittest.TestCase):
         res = self.scan_virtual(files)
         active = [(p, ln, tok) for p, ln, _, tok, _, _ in res["active"]]
         self.assertEqual(active, [
-            ("scripts/gates/approved-drift.json", 5, "desk-brief"),
+            ("scripts/gates/approved-drift/prompt.json", 5, "desk-brief"),
             ("scripts/gates/behaviour-renames.json", 3, "desk-brief"),
             ("scripts/gates/fallow-policy-baseline.json", 2, "desk-sql"),
         ])
         frozen = [(p, ln, tok, why) for p, ln, _, tok, why, _ in res["classified"]["immutable_evidence"]]
         self.assertEqual(frozen, [
-            ("scripts/gates/approved-drift.json", 4, "desk", "approved-drift-frozen-evidence"),
-            ("scripts/gates/approved-drift.json", 6, "desk", "approved-drift-frozen-evidence"),
+            ("scripts/gates/approved-drift/prompt.json", 4, "desk", "approved-drift-frozen-evidence"),
+            ("scripts/gates/approved-drift/prompt.json", 6, "desk", "approved-drift-frozen-evidence"),
             ("scripts/gates/behaviour-renames.json", 2, "DESK_AGENT", "behaviour-rename-frozen-key"),
             ("scripts/gates/behaviour-renames.json", 3, "desk-brief", "behaviour-rename-frozen-key"),
         ])
@@ -365,7 +365,7 @@ class DeskFamilyInventory(unittest.TestCase):
         self.assertIn("immutable_evidence", self.scan_virtual(tampered_key, expected=pinned)["changedEvidence"])
 
     def test_new_usage_in_real_migration_file_invalidates_review(self):
-        path = "apps/server/src/agent-service-reads/store-copies.ts"
+        path = "apps/server/src/host/backups/store-copies.ts"
         original = Path(path).read_text()
         self.assertTrue(script["reviewed_contracts"](path, original))
         extra = 'const activeReader = "seen-decisions.json";'

@@ -21,6 +21,8 @@ import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import { clock } from "../../core/clock";
 import { DEFAULT_RADIUS_M } from "../../core/distance";
 import { holder } from "../../core/lock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { callFilterOf } from "../../events/ended-calls";
 import type { EventChannel } from "../../events/event-channels";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -142,7 +144,10 @@ function chatOf(
   const app = apps?.length === 1 ? apps[0] : seen[key]?.source;
   return {
     app: app ?? null,
-    group: app ? (sourceOf(app)?.group?.(key) ?? null) : null,
+    group:
+      app !== undefined && app !== null && app !== ""
+        ? (sourceOf(app).group?.(key) ?? null)
+        : null,
     name: known?.name ?? seen[key]?.name ?? null,
   };
 }
@@ -157,15 +162,23 @@ const placeOf = ({ latitude, longitude, radius_m }: EventFilter) =>
 function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
   const { channels, people } = c;
   const apps = f.channels?.filter((n) => !channels.some((x) => x.name === n));
-  if (f.quantity || placeOf(f) || apps?.length === 0) {
+  if (
+    (f.quantity !== undefined && f.quantity !== "") ||
+    placeOf(f) !== undefined ||
+    apps?.length === 0
+  ) {
     return [];
   }
   return [
     {
-      ...(f.account ? { account: f.account } : {}),
+      ...(f.account !== undefined && f.account !== ""
+        ? { account: f.account }
+        : {}),
       ...(apps ? { apps } : {}),
       calls: callFilterOf(f) !== null,
-      ...(f.chat ? { chat: chatOf(f.chat, apps, c) } : {}),
+      ...(f.chat !== undefined && f.chat !== ""
+        ? { chat: chatOf(f.chat, apps, c) }
+        : {}),
       ...(f.from_me === undefined ? {} : { fromHim: f.from_me }),
       ...(f.is_group === undefined ? {} : { isGroup: f.is_group }),
       kind: "message",
@@ -176,17 +189,24 @@ function messageLineOf(f: EventFilter, c: WakesOnContext): ListenLine[] {
 
 /** What every line of `f` shows alike: who (`party`, as written, `broken` when no one), its words and its window. */
 function sharedOf(f: EventFilter, people: People) {
-  const known = f.person ? meant(f.person, people).known : undefined;
+  const person =
+    f.person !== undefined && f.person !== "" ? f.person : undefined;
+  const known = person !== undefined ? meant(person, people).known : undefined;
+  const hasKnown = known !== undefined && known !== "";
   return {
-    ...(f.after ? { after: f.after } : {}),
-    ...(f.before ? { before: f.before } : {}),
-    ...(f.person && !known ? { broken: "unknown_person" as const } : {}),
-    ...(known ? { party: people.partyOf(`person:${known}`) } : {}),
-    ...(f.person ? { personAsWritten: f.person } : {}),
+    ...(f.after !== undefined && f.after !== "" ? { after: f.after } : {}),
+    ...(f.before !== undefined && f.before !== "" ? { before: f.before } : {}),
+    ...(person !== undefined && !hasKnown
+      ? { broken: "unknown_person" as const }
+      : {}),
+    ...(hasKnown ? { party: people.partyOf(`person:${known}`) } : {}),
+    ...(person !== undefined ? { personAsWritten: person } : {}),
     ...(f.meaning !== undefined && f.meaning !== ""
       ? { meaning: f.meaning }
       : {}),
-    ...(f.text_matches ? { words: f.text_matches } : {}),
+    ...(f.text_matches !== undefined && f.text_matches !== ""
+      ? { words: f.text_matches }
+      : {}),
   };
 }
 
@@ -199,18 +219,25 @@ function eventLinesOf(
   if (hasMessageKeys(f)) {
     return [];
   }
+  const quantity =
+    f.quantity !== undefined && f.quantity !== "" ? f.quantity : undefined;
+  const hasPerson = f.person !== undefined && f.person !== "";
   return channels
     .filter(
       (x) =>
-        f.channels?.includes(x.name) &&
-        (!f.quantity || x.quantities.includes(f.quantity)) &&
+        f.channels?.includes(x.name) === true &&
+        (quantity === undefined || x.quantities.includes(quantity)) &&
         (!near || x.hasPoint) &&
-        (!f.person || x.hasPeople)
+        (!hasPerson || x.hasPeople)
     )
     .map((x) => ({
-      ...(f.quantity ? { quantity: f.quantity } : {}),
-      ...(f.quantity && f.above !== undefined ? { above: f.above } : {}),
-      ...(f.quantity && f.below !== undefined ? { below: f.below } : {}),
+      ...(quantity !== undefined ? { quantity } : {}),
+      ...(quantity !== undefined && f.above !== undefined
+        ? { above: f.above }
+        : {}),
+      ...(quantity !== undefined && f.below !== undefined
+        ? { below: f.below }
+        : {}),
       kind: x.name,
       ...(near ? { near } : {}),
       ...sharedOf(f, people),
@@ -356,11 +383,12 @@ export async function readRegisteredAgents(
   const people = given?.people ?? (await readPeople());
   const book =
     given?.book ??
-    (read.value.agents.some((a) => a.matterId)
+    (read.value.agents.some((a) => a.matterId !== null && a.matterId !== "")
       ? await readMatterBook(people, dayNow())
       : []);
   const find = matterFinderOf(book);
-  const matterOf = (id: string | null) => (id ? find([id], id) : undefined);
+  const matterOf = (id: string | null) =>
+    id !== null && id !== "" ? find([id], id) : undefined;
   const agents = withWakesOn(
     read.value,
     people,
@@ -415,10 +443,14 @@ function partsOf(
             `last turn ${last.outcome ?? "running"} ${localTime(last.endedAt ?? last.startedAt)}`,
           ]
         : []),
-      ...(a.outcome ? [`ended: ${a.outcome}`] : []),
-      ...(a.notStarted ? [`not started: ${a.notStarted}`] : []),
+      ...(a.outcome !== null && a.outcome !== ""
+        ? [`ended: ${a.outcome}`]
+        : []),
+      ...(a.notStarted !== null && a.notStarted !== ""
+        ? [`not started: ${a.notStarted}`]
+        : []),
       ...(a.notes ? [`notes: ${a.notes}`] : []),
-      ...(a.link ? [a.link] : []),
+      ...(a.link !== null && a.link !== "" ? [a.link] : []),
       ...(a.amber.length > 0 ? [`amber: ${a.amber.join(", ")}`] : []),
     ].join(" · "),
     name: `${a.id} [${a.status}] ${a.matter?.name ?? a.title}`,
@@ -453,7 +485,9 @@ export function readActiveAgentOf() {
     (db) => [
       ...liveMatterWorks(db).map((w) => [w.matter_id, w.agent_id] as const),
       ...openAssignments(db).flatMap((s) =>
-        s.matter_id ? ([[s.matter_id, s.agent_id]] as const) : []
+        s.matter_id !== null && s.matter_id !== ""
+          ? ([[s.matter_id, s.agent_id]] as const)
+          : []
       ),
     ],
     []
@@ -514,7 +548,10 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
   const people = await readPeople();
   // A book that cannot be read costs the oddities, coverage and number, never the agents' rows.
   const read = await readMatterBookAndRecords(people, dayNow()).catch(
-    () => undefined
+    (error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "registered_agents.book" });
+      return undefined;
+    }
   );
   const book = read?.book ?? [];
   const requestsForOwner = agentQuestionsNow();
@@ -540,7 +577,10 @@ export async function readAgentSection(since: string, lastNeedsYou?: number) {
       }),
       ...(lines.state === "ok" ? lines.value : []).map((l) => ({
         name: `${l.source} · ${l.day}`,
-        relation: [l.line, ...(l.link ? [l.link] : [])].join(" · "),
+        relation: [
+          l.line,
+          ...(l.link !== null && l.link !== "" ? [l.link] : []),
+        ].join(" · "),
       })),
       ...tokens,
       ...(health?.rows ?? []),
@@ -586,7 +626,9 @@ async function readPeopleRows(people: People, since: string) {
         counted && counted.built >= since
           ? (id) => {
               const last = lastAt(people.canon(`person:${id}`));
-              return last && localDate(last);
+              return last !== undefined && last !== ""
+                ? localDate(last)
+                : undefined;
             }
           : null,
       live: await readLiveUnits(),
@@ -607,7 +649,7 @@ async function readHealth(
   lastNeedsYou?: number
 ) {
   const { facts, matters } = await readMattersForAutomaticAssignment(
-    async () => ({ book: [...read.book], records: read.records }),
+    () => Promise.resolve({ book: [...read.book], records: read.records }),
     people
   );
   const agentService = readAgentServiceStore(
@@ -661,13 +703,13 @@ export function automaticAssignmentReportRowsOf(
       relation: `${automaticAssignments.length} started · ${automaticAssignments.filter((s) => cards.answered.has(s.id)).length} answered`,
     },
     ...automaticAssignments.flatMap((s) => {
-      const why =
-        s.why_not_started === null
-          ? s.closed_at !== null &&
-            !cards.everAsked.has(s.id) &&
-            "ended with no card"
-          : `never began: ${s.why_not_started}`;
-      return why
+      let why: string | undefined;
+      if (s.why_not_started !== null) {
+        why = `never began: ${s.why_not_started}`;
+      } else if (s.closed_at !== null && !cards.everAsked.has(s.id)) {
+        why = "ended with no card";
+      }
+      return why !== undefined
         ? [
             {
               name: `Hand-out · ${matterOf(s.id)?.name ?? "no matter"}`,
@@ -692,7 +734,9 @@ function readAgentServiceRows(
       // Each card by the assignment that asked it (`assignmentOfOwnerRequest`).
       cards: all.flatMap((d) => {
         const s = assignmentOfOwnerRequest(db, d);
-        return s ? [{ assignment: s, state: d.state }] : [];
+        return s !== null && s !== ""
+          ? [{ assignment: s, state: d.state }]
+          : [];
       }),
       handed,
       // A turn by the matter of the assignment it worked on; an automatic assignment by its own.

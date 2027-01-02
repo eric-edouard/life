@@ -153,7 +153,7 @@ function topOf(
 
 /** The month's matters by their turns' tokens. Unknown historical matters contribute only to overall totals. */
 async function readTops(turns: ReturnType<typeof turnsEndedIn>) {
-  const book = turns.some((t) => t.matter_id)
+  const book = turns.some((t) => t.matter_id !== null && t.matter_id !== "")
     ? await readMatterBook(await readPeople(), dayNow())
     : [];
   const names = new Map(book.map((m) => [m.id, m.name]));

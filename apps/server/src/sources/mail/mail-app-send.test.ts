@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -27,6 +27,14 @@ const mail = {
   to: "ana@example.com, leo@example.com",
 };
 
+const dbs: Database[] = [];
+
+afterEach(() => {
+  while (dbs.length > 0) {
+    dbs.pop()?.close();
+  }
+});
+
 /** A made-up Mail: its store, and an osascript that files each mail it is given in `box` (none: it files nothing). */
 function mailApp({
   answer = {},
@@ -48,6 +56,7 @@ function mailApp({
   const root = mkdtempSync(join(tmpdir(), "mail-app-"));
   mkdirSync(join(root, "MailData"));
   const db = new Database(join(root, "MailData", "Envelope Index"));
+  dbs.push(db);
   db.exec(MAIL_STORE_SCHEMA);
   const file = (
     url: string,

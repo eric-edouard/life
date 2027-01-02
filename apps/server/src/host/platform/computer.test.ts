@@ -114,18 +114,17 @@ test("Windows host computer shape maps no-battery to desktop (mini) and battery 
 });
 
 test("a Mac's `life computer` answer, as Life.app decodes it (its LifeAppWireTests read this fixture)", (): void => {
-  expectWire(
-    "life_computer",
-    macComputerOf(
-      {
-        chip_type: "Apple M2",
-        machine_name: "MacBook Air",
-        physical_memory: "16 GB",
-      },
-      true,
-      "212 GB"
-    )
+  const answer = macComputerOf(
+    {
+      chip_type: "Apple M2",
+      machine_name: "MacBook Air",
+      physical_memory: "16 GB",
+    },
+    true,
+    "212 GB"
   );
+  expect(answer.capable).toBe(true);
+  expectWire("life_computer", answer);
 });
 
 test("setup-language-mode-server-authority: setup names follow six-language local vs hybrid on capable and mai on incapable", (): void => {
@@ -168,7 +167,7 @@ describe("effectiveVoiceTranscriberOf", (): void => {
 });
 
 test("setup-language-mode-server-authority: the lightweight CLI takes names and the capability already read", async (): Promise<void> => {
-  const output = spyOn(console, "log").mockImplementation(() => undefined);
+  const output = spyOn(process.stdout, "write").mockReturnValue(true);
   try {
     expect(
       await runCommander(buildComputerCommand, [
@@ -178,7 +177,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "true",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"hybrid"');
+    expect(output).toHaveBeenLastCalledWith('"hybrid"\n');
     expect(
       await runCommander(buildComputerCommand, [
         "--languages",
@@ -187,7 +186,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "true",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"hybrid"');
+    expect(output).toHaveBeenLastCalledWith('"hybrid"\n');
     expect(
       await runCommander(buildComputerCommand, [
         "--languages",
@@ -196,7 +195,7 @@ test("setup-language-mode-server-authority: the lightweight CLI takes names and 
         "false",
       ])
     ).toBe(0);
-    expect(output).toHaveBeenLastCalledWith('"mai"');
+    expect(output).toHaveBeenLastCalledWith('"mai"\n');
   } finally {
     output.mockRestore();
   }

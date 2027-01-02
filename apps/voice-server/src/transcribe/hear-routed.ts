@@ -177,7 +177,7 @@ export async function hearRouted(
     return outcome;
   }
   const disallowed = maiDisallowed(config, required);
-  if (disallowed) {
+  if (disallowed !== null && disallowed !== "") {
     return routed.length > 0
       ? { error: disallowed, kind: "unsent" }
       : clipLocal(disallowed);

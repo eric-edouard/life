@@ -87,7 +87,7 @@ enum class NewPhoneStage(val title: String, val lead: String, val button: String
     val isOver get() = this == Paired || this == Replaced || this == WrongTries
 
     companion object {
-        const val NAME = "Move to a new phone"
+        const val NAME = com.ericedouard.life.settings.NEW_PHONE_TITLE
 
         /**
          * `ends`: when the code this phone asked for runs out; null when it asked for none. `isShowing`: the code itself is still

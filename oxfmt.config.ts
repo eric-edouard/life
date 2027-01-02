@@ -7,10 +7,10 @@ export default {
     ...ultracite.ignorePatterns,
     ".claude/**",
     "apps/ios/**",
-    "apps/voice-server/src/voices/plotly-4.0.0.min.js",
+    "apps/voice-server/assets/plotly-4.0.0.min.js",
     "docs/design/**",
-    // bun lint writes it; formatting it would make every prune a diff.
-    "scripts/gates/lint-suppressions.json",
+    // bun lint writes them; formatting them would make every prune a diff.
+    "scripts/gates/lint-suppressions/**",
     "**/*.{md,mdx,yml,yaml,html,toml}",
   ],
 };

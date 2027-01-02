@@ -69,12 +69,12 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 
 /** Floating toast overlay under the top bar, newest first: never pushes page content down, and a touch beside a toast
- * reaches the page. */
+ * reaches the page. `saidOnPage`: the subject the page in front says itself; what stands about it waits, undrawn, for another page. */
 @Composable
-fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier, standingNotice: @Composable () -> Unit = {}) {
+fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier, saidOnPage: String? = null, standingNotice: @Composable () -> Unit = {}) {
     val reducedMotion = isReducedMotion
     val slidePx = with(LocalDensity.current) { TOAST_TRAVEL.roundToPx() }
-    val active = toasts.stack.drawn
+    val active = toasts.stack.drawn.filterNot { it.millis == null && it.subject == saidOnPage }
     val states = remember { mutableStateMapOf<Int, MutableTransitionState<Boolean>>() }
     var entries by remember { mutableStateOf<List<ToastStack.Entry<Toast>>>(emptyList()) }
 

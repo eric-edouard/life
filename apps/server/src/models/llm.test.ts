@@ -1,4 +1,4 @@
-import { expect, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import {
   existsSync,
   mkdirSync,
@@ -233,6 +233,7 @@ test("an API engine: only his hosts, one at a time in his order, streamed; a hos
   );
   const old = process.env.OPENROUTER_API_KEY;
   process.env.OPENROUTER_API_KEY = "test-key";
+  setSystemTime(new Date("2026-12-16T12:00:00Z"));
   const ask = () =>
     askOnce({
       dir: mkdtempSync(join(tmpdir(), "life-chat-")),
@@ -585,7 +586,12 @@ const DISABLED_CODEX_TOOLS = [
   "multi_agent_v2",
 ];
 
+afterEach(() => {
+  setSystemTime();
+});
+
 test("a model call has no tools, no MCP, no settings, no secrets, and runs in an empty folder outside the repo and his data", async () => {
+  setSystemTime(new Date("2026-12-16T12:00:00Z"));
   const { dirs, runs } = await spawnBoth();
   expect(runs).toHaveLength(2);
   const [claude, codex] = runs as [Run, Run];
@@ -848,6 +854,8 @@ test("only Life's providers and voice start the model CLIs", async () => {
     "apps/server/src/models/providers/codex/codex-component.ts",
     "apps/server/src/models/providers/codex/codex.ts",
     "apps/server/src/models/voice-model-call.ts",
+    // Replays a past agent turn in a sandbox, on a copy (the owner's yes of 2 Jan 2027).
+    "scripts/evals/replay-turns.ts",
   ]);
 });
 

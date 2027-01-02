@@ -3,11 +3,12 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { countRows } from "@voice/db";
 import { changeLog } from "@voice/db/schema";
+import { z } from "zod";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
 
 const env = testDb();
 const config = {
@@ -34,12 +35,16 @@ const send = (measurements: unknown[]) =>
     },
     method: "POST",
   });
+const HealthPage = z.object({
+  measurements: z.array(z.looseObject({ id: z.string(), seq: z.number() })),
+});
+
 const page = async (after = 0, limit = 1000) => {
   const res = await app.request(`/apple-health?after=${after}&limit=${limit}`, {
     headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
   });
   expect(res.status).toBe(200);
-  return await res.json();
+  return HealthPage.parse(await res.json());
 };
 
 test("identical values keep their cursor; changed rows move after it; pages follow seq", async () => {
@@ -68,8 +73,13 @@ test("identical values keep their cursor; changed rows move after it; pages foll
   expect(await (await send([workout, walk, sleep])).json()).toEqual({
     stored: 3,
   });
-  const seqOf = async (after: number) =>
-    (await page(after, 1)).measurements[0].seq as number;
+  const seqOf = async (after: number) => {
+    const firstRow = (await page(after, 1)).measurements[0];
+    if (!firstRow) {
+      throw new Error("missing measurement");
+    }
+    return firstRow.seq;
+  };
   const first = await seqOf(0);
   const second = await seqOf(first);
   const cursor = await seqOf(second);
@@ -95,9 +105,12 @@ test("identical values keep their cursor; changed rows move after it; pages foll
     stored: 1,
   });
   const changed = (await page(cursor)).measurements;
-  expect(changed).toEqual([{ ...workout, kcal: 56, seq: changed[0].seq }]);
-  expect(changed[0].seq).toBeGreaterThan(cursor);
-  expect((await page()).measurements.map((m: { id: string }) => m.id)).toEqual([
+  const firstChanged = changed[0];
+  expect(changed).toEqual([
+    { ...workout, kcal: 56, seq: firstChanged?.seq ?? -1 },
+  ]);
+  expect(firstChanged?.seq).toBeGreaterThan(cursor);
+  expect((await page()).measurements.map((m) => m.id)).toEqual([
     walk.id,
     sleep.id,
     workout.id,
@@ -120,7 +133,7 @@ test("only sleep and workouts round trip; invalid unions, bounds and oversized b
   expect(await (await send(measurements)).json()).toEqual({ stored: 2 });
   const all = await page();
   for (const m of measurements) {
-    expect(all.measurements).toContainEqual(expect.objectContaining(m));
+    expect(all.measurements.find((row) => row.id === m.id)).toMatchObject(m);
   }
   const refused = await Promise.all(
     [
@@ -133,7 +146,7 @@ test("only sleep and workouts round trip; invalid unions, bounds and oversized b
         "resting_heart_rate",
         "heart_rate_variability",
       ].map((kind) => ({ endAt, id: "bad", kind, startAt, value: 1 })),
-    ].map((bad) => send([bad]))
+    ].map(async (bad) => await send([bad]))
   );
   for (const res of refused) {
     expect(res.status).toBe(400);
@@ -145,11 +158,12 @@ test("only sleep and workouts round trip; invalid unions, bounds and oversized b
 
 test("reader tokens cannot read or upload Apple Health", async () => {
   const refused = await Promise.all(
-    ["GET", "POST"].map((method) =>
-      app.request("/apple-health", {
-        headers: { Authorization: "Bearer reader-test" },
-        method,
-      })
+    ["GET", "POST"].map(
+      async (method) =>
+        await app.request("/apple-health", {
+          headers: { Authorization: "Bearer reader-test" },
+          method,
+        })
     )
   );
   for (const res of refused) {

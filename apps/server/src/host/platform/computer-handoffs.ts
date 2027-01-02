@@ -101,16 +101,16 @@ function watchHandoffsFile(onMaybeChanged: () => void): () => void {
   try {
     mkdirSync(dir, { recursive: true });
     watcher = watch(dir, (_event, name) => {
-      if (name === null || name === undefined || name === file) {
+      if (name === null || name === file) {
         onMaybeChanged();
       }
     });
-    watcher.unref?.();
+    watcher.unref();
   } catch {
     watcher = undefined;
   }
   const poll = setInterval(onMaybeChanged, CROSS_PROCESS_POLL_MS);
-  poll.unref?.();
+  poll.unref();
   return () => {
     clearInterval(poll);
     watcher?.close();
@@ -155,10 +155,10 @@ export function updateComputerHandoff(
 ): ComputerHandoff | undefined {
   return mutateHandoffs((current) => {
     const idx = current.findIndex((h) => h.id === id);
-    if (idx === -1) {
+    const existing = current[idx];
+    if (existing === undefined) {
       return { changed: false, next: current, result: undefined };
     }
-    const existing = current[idx] as ComputerHandoff;
     const nextDetail =
       patch.detail === undefined ? existing.detail : patch.detail || undefined;
     const nextSteps =

@@ -1,6 +1,6 @@
 package com.ericedouard.life.thread
 
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.answers.OwnerCheck

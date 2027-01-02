@@ -17,6 +17,8 @@ public struct BackupAI: Sendable, Equatable {
     /// As the computer decides it at each turn (`selectionForTurn`, `t3-runtime.ts`).
     public enum Unused: Sendable {
         /// Automatic work is off, Ask Life with it.
+        case paused
+        /// Ask Life is off for a reason this app doesn't know.
         case off
         case noAccount
         /// An AI of its own, which no backup replaces.
@@ -58,7 +60,12 @@ public struct BackupAI: Sendable, Equatable {
     }
 
     private static func unused(_ ask: AIAccountsOverview.AskLife, backup: String?) -> Unused? {
-        if ask.effective == "Off" { return .off }
+        switch ask.setup {
+        case .needed: return .noAccount
+        case .paused: return .paused
+        case .unknown: return .off
+        case nil: break
+        }
         guard let usual = ask.instanceId else { return .noAccount }
         if ask.source == .custom || ask.source == .handOver { return .ownAI }
         if usual == backup { return .sameAccount }
@@ -85,7 +92,8 @@ public struct BackupAI: Sendable, Equatable {
         let who = usual?.name ?? "your usual AI"
         let waits = "When \(who) is used up, Ask Life waits until it resets."
         switch unused {
-        case .off: return "Automatic work is off, so nobody takes over."
+        case .paused: return "Automatic work is off, so nobody takes over."
+        case .off: return "Ask Life is off, so nobody takes over."
         case .noAccount: return "Ask Life has no AI yet, so nobody takes over."
         case .ownAI: return "Ask Life has an AI of its own, so it waits when \(who) is used up."
         case .fromSetup where account != nil:

@@ -1,4 +1,4 @@
-import { afterAll, expect, setSystemTime, test } from "bun:test";
+import { afterEach, beforeEach, expect, setSystemTime, test } from "bun:test";
 
 import { HOUR, MIN } from "../../core/clock";
 import type { HealthFacts } from "./agent-health";
@@ -8,9 +8,9 @@ import { agentHealthOf, agentServiceHealthOf } from "./agent-health";
 
 const NOT_LISTENING = /^Not listening: /;
 const NOW = Date.UTC(2026, 10, 22, 12, 0);
-setSystemTime(new Date(NOW));
 const ago = (ms: number) => new Date(NOW - ms).toISOString();
-afterAll(() => setSystemTime());
+beforeEach(() => setSystemTime(new Date(NOW)));
+afterEach(() => setSystemTime());
 
 const fine: HealthFacts = {
   amber: [],
@@ -46,12 +46,13 @@ test("not listening, a blocked runtime, three failures: each said once, broken f
     NOW
   );
   expect(h.verdict).toBe("broken");
-  expect(h.why).toEqual([
-    "claude can't run: claude --version failed: 1",
-    "Its last 3 turns failed.",
-    expect.stringMatching(NOT_LISTENING),
-    "Its last turn ended without saying what it waits for.",
-  ]);
+  expect(h.why).toHaveLength(4);
+  expect(h.why[0]).toBe("claude can't run: claude --version failed: 1");
+  expect(h.why[1]).toBe("Its last 3 turns failed.");
+  expect(h.why[2]).toMatch(NOT_LISTENING);
+  expect(h.why[3]).toBe(
+    "Its last turn ended without saying what it waits for."
+  );
 });
 
 test("the agent service: off, a standing role missing", () => {

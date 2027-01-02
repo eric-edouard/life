@@ -32,7 +32,7 @@ public enum FailedAskSetupStep: Sendable, Equatable {
             case _ where Self.isPausedSince(ask, readiness: readiness, hasRead: hasRead): .automation
             case .setUpAI: readiness == .ready ? ask.again : .setUpAI
             case .openAgentsSettings: wasMissing && readiness == .ready ? ask.again ?? .aiUsage : .aiUsage
-            // An older computer says off for both, so only a known pause names its setting.
+            // Only a pause the computer declared names its setting.
             default: readiness == .paused ? .automation : ask.again
             }
         guard let step else { return nil }

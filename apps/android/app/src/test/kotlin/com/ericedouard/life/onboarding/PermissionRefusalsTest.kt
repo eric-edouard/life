@@ -1,5 +1,7 @@
 package com.ericedouard.life.onboarding
 
+import com.ericedouard.life.maclink.PermissionRefusals
+
 import com.ericedouard.life.FakePreferences
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

@@ -188,13 +188,11 @@ test("an export holds everything with its checksum and counts, and never a secre
     expect(paths.some((p) => p.startsWith("state/export-uploads"))).toBe(false);
     expect(paths).not.toContain("state/chat-filter-readings.json");
     expect(paths.some((p) => p.startsWith("state/imessage-cli/"))).toBe(false);
-    expect(paths).toEqual(
-      expect.arrayContaining(
-        [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS].map(
-          (f) => `state/${basename(f)}`
-        )
-      )
-    );
+    for (const expected of [CHAT_MARKS, CHAT_READ_THROUGH, PORTAL_JOINS].map(
+      (f) => `state/${basename(f)}`
+    )) {
+      expect(paths).toContain(expected);
+    }
     for (const f of m.files.slice(0, 20)) {
       expect(await sha256Of(join(dir, f.path))).toBe(f.sha256);
     }

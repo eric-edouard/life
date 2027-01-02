@@ -10,9 +10,6 @@ import { hostPlatform } from "./host-platform";
 // What this computer is, for setup's first step: its name, chip, memory and free space, and whether it can hear his
 // voice itself. The Mac app and a Windows host read it through `life computer`, so neither keeps its own copy.
 
-/** Voice's language modes, its `transcriber` switch (`apps/voice-server/openapi.json`, `Switches`). */
-export type LanguageMode = VoiceTranscriber;
-
 const LOCAL_CODES = new Set<string>(
   LOCAL_SPEECH_LANGUAGES.map(([code]) => code)
 );
@@ -26,7 +23,7 @@ const LOCAL_CODES = new Set<string>(
 export function effectiveVoiceTranscriberOf(
   transcriber: VoiceTranscriber | undefined,
   capable = hostPlatform.isCapableHere()
-): LanguageMode {
+): VoiceTranscriber {
   if (transcriber === "mai") {
     return "mai";
   }
@@ -54,7 +51,7 @@ export const isCloudVoiceAuthorized = (
 export function setupLanguageModeOf(
   names: readonly string[],
   capable: boolean
-): LanguageMode {
+): VoiceTranscriber {
   if (!capable) {
     return "mai";
   }

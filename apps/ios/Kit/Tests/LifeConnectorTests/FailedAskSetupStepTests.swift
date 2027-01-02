@@ -32,14 +32,21 @@ private func settings(_ askLife: String, agents: String? = "done", memory: Strin
 
 private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .ready, .unknown]
 
-@Test func askLifeIsReadyOnlyOnProofAndOffAloneIsUnknown() throws {
+@Test func askLifeReadinessComesFromDeclaredStateNeverFromWords() throws {
     let on = #""effective":"Claude","instanceId":"claude""#
     #expect(AskLifeReadiness(nil) == .unknown)
     #expect(AskLifeReadiness(try settings(#""effective":"Off","setup":"needed""#)) == .needsSetup)
     #expect(AskLifeReadiness(try settings(#""effective":"Off","setup":"paused""#)) == .paused)
     #expect(AskLifeReadiness(try settings(#""effective":"Off","setup":"later""#)) == .unknown)
-    // An older computer says Off for a pause and for a missing setup.
-    #expect(AskLifeReadiness(try settings(#""effective":"Off""#)) == .unknown)
+    // What it runs on is a label: its words declare nothing, memory AI missing or not.
+    for words in ["Off", "Not set", "No account"] {
+        for memory in ["Claude", "Not set up"] {
+            let unproven = try settings(#""effective":"\#(words)""#, memory: memory)
+            #expect(AskLifeReadiness(unproven) == .unknown)
+            #expect(MainSessionPillPresentation.offTitle(unproven) == nil)
+        }
+        #expect(AskLifeReadiness(try settings(#""effective":"\#(words)","instanceId":"claude""#)) == .ready)
+    }
     #expect(AskLifeReadiness(try settings(on + #","hasNoAccount":true"#)) == .needsAccount)
     #expect(AskLifeReadiness(try settings(on)) == .ready)
     #expect(AskLifeReadiness(try settings(on + #","isUnready":true"#)) == .unknown)
@@ -191,12 +198,15 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
     }
     // Memory AI was never set up either: still a pause.
     let paused = try settings(#""effective":"Off","setup":"paused""#, memory: "Not set up")
-    #expect(!MainSessionPillPresentation.needsAISetup(paused))
+    #expect(MainSessionPillPresentation.offTitle(paused) == "Automatic work is off")
     #expect(pill(paused) == "Automatic work is off")
     #expect(pill(paused, outOfReach: true) == "Offline")
     let needed = try settings(#""effective":"Off","setup":"needed""#)
     #expect(pill(needed) == "AI not set up")
-    for view in [paused, needed] {
+    // A reason only a newer computer knows is neither, and no model's name.
+    let later = try settings(#""effective":"Off","setup":"later""#)
+    #expect(pill(later) == "Model unavailable")
+    for view in [paused, needed, later] {
         #expect(!MainSessionPillPresentation.canStartFirstConversation(status: nil, settings: view))
     }
 }

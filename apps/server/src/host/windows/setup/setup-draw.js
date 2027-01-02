@@ -61,6 +61,7 @@ const escHtml = (text) =>
  *   },
  *   getHandlers: () => {
  *     answered: () => void,
+ *     cancelAnswer: () => void,
  *     fillProgress: () => void,
  *     readAgentSignIn: () => Promise<void>,
  *     tick: () => void,
@@ -243,7 +244,7 @@ export function createSetupDrawer(ctx) {
     /** @type {HTMLButtonElement} */
     const goButton = document.querySelector("#go");
     const label = answer();
-    goButton.hidden = !(label || S.busy);
+    goButton.hidden = (label === null || label === "") && S.busy === null;
     goButton.disabled = isAnswerOff() || quietStep()?.answers().isOff === true;
     if (S.busy) {
       // Built once per answer: a poll that rebuilt it would blank the clock and restart the spinner.
@@ -362,7 +363,7 @@ export function createSetupDrawer(ctx) {
    * @param {string} label
    * @param {(signal?: AbortSignal) => Promise<void>} run */
   async function busy(label, run, cancellable = false) {
-    if (S.busy) {
+    if (S.busy !== null) {
       return;
     }
     const abort = cancellable ? new AbortController() : null;
@@ -384,7 +385,7 @@ export function createSetupDrawer(ctx) {
     document.addEventListener("click", (event) => {
       const button =
         event.target instanceof Element ? event.target.closest("button") : null;
-      if (button === null || button.hidden || button.disabled) {
+      if (button === null || button.hidden !== false || button.disabled) {
         return;
       }
       if (

@@ -85,7 +85,7 @@ export const createClaudeLines = ({ command, draw }) => {
         },
         controller.signal
       );
-      if (controller.signal.aborted || out.aborted) {
+      if (controller.signal.aborted || out.aborted === true) {
         return { ok: false, why: CANCELLED };
       }
       const { error } = /** @type {{ error?: string }} */ (out);
@@ -127,7 +127,7 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
       return false;
     }
     const why = (failed ?? "") === "" && isCancelled() ? CANCELLED : failed;
-    if (why) {
+    if (why !== undefined && why !== "") {
       flow.why = why;
       flow.running = false;
       draw();
@@ -169,8 +169,8 @@ export async function runFlowSteps(flow, { before, draw, onStartLine }) {
  * @param {{ id: string, state: string }[]} list
  * @param {Record<string, boolean | undefined>} picked */
 export function sourcesAnswerOf(list, picked) {
-  const on = list.filter((x) => picked[x.id] && x.state === "off");
-  const ticked = list.filter((x) => picked[x.id] || x.state !== "off");
+  const on = list.filter((x) => picked[x.id] === true && x.state === "off");
+  const ticked = list.filter((x) => picked[x.id] === true || x.state !== "off");
   if (ticked.length === 0) {
     return "Skip for now";
   }
@@ -231,7 +231,10 @@ export const cloudOnlyLanguagesOf = (rawState) => {
     /** @type {{ computer?: { localLanguages?: string[] } | false | null, langs: Record<string, boolean | undefined> }} */ (
       rawState
     );
-  const local = (computer || undefined)?.localLanguages ?? [];
+  const local =
+    computer !== false && computer !== null && computer !== undefined
+      ? (computer.localLanguages ?? [])
+      : [];
   return Object.keys(langs).filter(
     (name) => langs[name] === true && !local.includes(name)
   );
@@ -246,7 +249,14 @@ export const speechScopeOf = (rawState) => {
     /** @type {{ computer?: { speech?: unknown } | false | null, isCloudForOthers?: boolean, speechChoice: string }} */ (
       rawState
     );
-  if (!(computer || undefined)?.speech || speechChoice === "mai") {
+  const hasSpeech =
+    computer !== false &&
+    computer !== null &&
+    computer !== undefined &&
+    computer.speech !== false &&
+    computer.speech !== null &&
+    computer.speech !== undefined;
+  if (!hasSpeech || speechChoice === "mai") {
     return "mai";
   }
   return isCloudForOthers === true && cloudOnlyLanguagesOf(rawState).length > 0
@@ -279,7 +289,9 @@ const langsAnswerOf = (S) => {
   if (
     S.computer !== false &&
     S.computer !== null &&
+    S.computer !== undefined &&
     S.computer.speech !== false &&
+    S.computer.speech !== null &&
     S.computer.speech !== undefined &&
     S.speechChoice !== "mai"
   ) {
@@ -330,6 +342,16 @@ const computerAnswerOf = (rawState) => {
     : "Start";
 };
 
+/**
+ * @typedef {{
+ *   FAR: string[],
+ *   S: SetupPageState,
+ *   aiIntegration: typeof import("./setup-state.js").aiIntegration,
+ *   hasEnabledSources: () => boolean,
+ *   picked: typeof import("./setup-state.js").picked
+ * }} StepAnswerCtx
+ * @type {Record<string, ((ctx: StepAnswerCtx) => string | null) | undefined>}
+ */
 const STEP_ANSWERS = {
   address: ({ S }) =>
     addressAnswerOf(/** @type {Parameters<typeof addressAnswerOf>[0]} */ (S)),
@@ -343,12 +365,15 @@ const STEP_ANSWERS = {
   identity: () => "That’s me",
 };
 
-/** The one cream answer at the foot for `id`, or null while the step has nothing to answer (sources handled in setup-steps.js). */
+/** The one cream answer at the foot for `id`, or null while the step has nothing to answer (sources handled in setup-steps.js).
+ * @param {string} id
+ * @param {StepAnswerCtx} ctx
+ * @returns {string | null} */
 export function nonSourcesStepAnswerOf(id, ctx) {
   if ((id === "pair" || id === "agents") && ctx.S.app?.started === false) {
     return "Set up Life…";
   }
-  if (id === "agents" && ctx.S.flows?.ai?.running === true) {
+  if (id === "agents" && ctx.S.flows.ai?.running === true) {
     return null;
   }
   return STEP_ANSWERS[id]?.(ctx) ?? null;
@@ -380,12 +405,16 @@ export function elapsedOf(ms) {
   return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
 }
 
-/** A clock the page ticks every second (`setup.js`), counting from `since`. */
+/** A clock the page ticks every second (`setup.js`), counting from `since`.
+ * @param {number | undefined} since */
 export const elapsedClock = (since) =>
-  since ? `<span class="clock" data-since="${Number(since)}"></span>` : "";
+  since !== undefined && since > 0
+    ? `<span class="clock" data-since="${Number(since)}"></span>`
+    : "";
 
 /** A long step's progress: its frame is fixed for the whole run, and `setup.js` fills the label and the bar from each
- * line in place, so a new line never redraws the block or restarts its bar. */
+ * line in place, so a new line never redraws the block or restarts its bar.
+ * @param {number | undefined} since */
 export const progressBlock = (since) =>
   `<div class="tile progress" id="progress" role="status" aria-live="polite"><div class="plabel"></div><div class="bar indet"><i></i></div><div class="pmeta"><span class="ppct"></span>${elapsedClock(since)}</div></div>`;
 
@@ -402,8 +431,10 @@ export function speechStatusOf(job) {
   return `<div class="say">${esc(job.line ?? "")}</div>${job.state === "installed" ? "" : '<button type="button" class="chip" data-cancel="retry-speech">Retry speech setup</button>'}`;
 }
 
-/** A source's state as the row shows it. */
+/** A source's state as the row shows it.
+ * @param {{ state: string }} x */
 export function srcState(x) {
+  /** @type {Record<string, string | undefined>} */
   const dots = { broken: "!", connecting: "spin", working: "✓" };
   const dot = dots[x.state];
   if (dot === "✓") {
@@ -432,7 +463,7 @@ const flowLineHtml = (flow, id, line, i) => {
     now &&
     !flow.why &&
     flow.cancelled !== true &&
-    (line.controller || flow.cancellable)
+    (line.controller !== undefined || flow.cancellable === true)
       ? `<button type="button" class="chip sm" data-cancel="${id}">Cancel</button>`
       : "";
   const right =
@@ -441,33 +472,38 @@ const flowLineHtml = (flow, id, line, i) => {
       : "";
   const why =
     now && flow.why
-      ? `<span class="why">${esc(flow.why)}${line.fix ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
+      ? `<span class="why">${esc(flow.why)}${line.fix !== undefined && line.fix !== "" ? `<button type="button" class="chip sm" data-retry="${id}">${esc(line.fix)}</button>` : ""}</span>`
       : "";
   const help =
-    now && line.controller && line.help
+    now &&
+    line.controller !== undefined &&
+    line.help !== undefined &&
+    line.help !== ""
       ? `<span class="priv">${esc(line.help)}</span>`
       : "";
   return `<li class="${cls}">${esc(line.t)}${right}${help}${why}</li>`;
 };
 
 /** A step's lines that tick themselves: what it runs, the one running, and, when one failed, its why and fix.
+ * @param {unknown} S
  * @param {string} id */
 export function flowLines(S, id) {
-  const { flows } = /** @type {{ flows: Record<string, Flow | undefined> }} */ (
-    /** @type {unknown} */ (S)
-  );
+  const { flows, openedUrl, popupBlocked } =
+    /** @type {{ flows: Record<string, Flow | undefined>, openedUrl?: string, popupBlocked?: boolean }} */ (
+      /** @type {unknown} */ (S)
+    );
   const flow = flows[id];
   if (!flow) {
     return "";
   }
   const lines = flow.lines.map((line, i) => flowLineHtml(flow, id, line, i));
   const openedText =
-    S.popupBlocked === true
+    popupBlocked === true
       ? "Your browser blocked the sign-in tab."
       : "Opened in your browser.";
   const opened =
-    flow.running && S.openedUrl
-      ? `<div class="opened">${openedText} <a href="${esc(S.openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
+    flow.running && typeof openedUrl === "string" && openedUrl !== ""
+      ? `<div class="opened">${openedText} <a href="${esc(openedUrl)}" target="_blank" rel="noreferrer">Open it again</a></div>`
       : "";
   return `<ol class="steps">${lines.join("")}</ol>${opened}`;
 }
@@ -573,10 +609,11 @@ export const aiCardsHtml = (cards) =>
 /** An option card: a radio (but on an AI card), optional provider/storage mark, its name, one line of facts and what it costs.
  * @param {{ chosen?: string, data: string, fig?: string, figSmall?: string, iconUrl?: string, isInUse?: boolean, pick?: boolean, providerId?: string, text: string, title: string, words?: string }} o */
 export function optionCard(o) {
-  const fig = o.fig
-    ? `<span class="fig">${esc(o.fig)}${o.figSmall ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
-    : "";
-  const pick = o.pick ? " <em>Life's pick</em>" : "";
+  const fig =
+    o.fig !== undefined && o.fig !== ""
+      ? `<span class="fig">${esc(o.fig)}${o.figSmall !== undefined && o.figSmall !== "" ? `<small>${esc(o.figSmall)}</small>` : ""}</span>`
+      : "";
+  const pick = o.pick === true ? " <em>Life's pick</em>" : "";
   const { iconUrl, providerId } = o;
   const marks =
     typeof providerId === "string" && providerId !== ""

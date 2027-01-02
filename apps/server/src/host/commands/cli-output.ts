@@ -5,7 +5,7 @@ import { CommanderError } from "commander";
 
 /** Prints `value` as formatted JSON and returns exit code 0. */
 export const printJson = (value: unknown) => {
-  console.log(JSON.stringify(value, undefined, 2));
+  process.stdout.write(`${JSON.stringify(value, undefined, 2)}\n`);
   return 0;
 };
 
@@ -14,7 +14,7 @@ export async function refusingCommand(run: () => number | Promise<number>) {
   try {
     return await run();
   } catch (e) {
-    console.error((e as Error).message);
+    process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
     return 2;
   }
 }
@@ -25,23 +25,21 @@ export interface ExitSlot {
 }
 
 /** Wraps an async action returning an exit code into a Commander action handler writing `slot.code`. */
-export function setExit(
+export function setExit<A extends readonly unknown[]>(
   slot: ExitSlot,
-  run: (...args: never[]) => number | Promise<number>
+  run: (...args: A) => number | Promise<number>
 ) {
-  return async (...args: unknown[]) => {
-    slot.code = await (run as (...a: unknown[]) => number | Promise<number>)(
-      ...args
-    );
+  return async (...args: A) => {
+    slot.code = await run(...args);
   };
 }
 
 /** Registers a subcommand on `parent` with optional flags and a numeric-exit action handler. */
-export function addSub(
+export function addSub<A extends readonly unknown[]>(
   parent: Command,
   spec: string,
   slot: ExitSlot,
-  run: (...args: never[]) => number | Promise<number>,
+  run: (...args: A) => number | Promise<number>,
   o: {
     cmd?: CommandOptions;
     options?: readonly string[];

@@ -2,13 +2,13 @@ import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
-import { ASK_TOLD } from "../../events/events";
 import {
   forwardedAskReceiptOf,
   handedEntryOfAsk,
   screenOf,
   threadEntryScreenOf,
-} from "../store/forwarded-ask-reads";
+} from "../../agent-service-reads/forwarded-ask-reads";
+import { ASK_TOLD } from "../../events/events";
 import { forwardedWordsOf } from "./forwarded-ask";
 
 test("screenOf parses valid screen JSON and omits absent values", () => {

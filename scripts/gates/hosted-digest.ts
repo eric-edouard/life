@@ -9,7 +9,8 @@ import {
   SWIFT_DIR,
 } from "./check-scope";
 import { readSwiftTestReads } from "./check-swift-targets";
-import type { HostedGroup } from "./hosted-plan";
+
+type HostedGroup = "apple" | "application" | "static" | "voice";
 
 const SHARED_INPUT_FILES = new Set([
   ".github/workflows/portable.yml",
@@ -165,7 +166,7 @@ const readHostedGroupDigests = (
   };
 };
 
-export type { TreeEntry };
+export type { HostedGroup, TreeEntry };
 export {
   digestEntriesForGroup,
   doesAffectHostedGroup,

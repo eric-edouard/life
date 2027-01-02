@@ -135,7 +135,13 @@ async function post(
       ? answerOf(await response.json())
       : refusalOf(response.status);
   } catch (cause) {
-    const code = String((cause as { code?: unknown } | null)?.code ?? "");
+    const code =
+      typeof cause === "object" &&
+      cause !== null &&
+      "code" in cause &&
+      typeof cause.code === "string"
+        ? cause.code
+        : "";
     return NEVER_SENT.has(code)
       ? { error: "OpenRouter connection unavailable", kind: "later" }
       : { error: "MAI response unavailable, possibly billed", kind: "unknown" };

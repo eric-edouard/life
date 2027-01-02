@@ -80,6 +80,8 @@ const MODEL_CALL_FILES = [
   "apps/server/src/models/providers/mock-completion.ts",
   // The outside replay proxy permits the single chat path after checking the route.
   "scripts/evals/replay-outside.ts",
+  // Replays a past turn in a sandbox, on a copy.
+  "scripts/evals/replay-turns.ts",
 ];
 // Files over 800 lines, each at its line count: 8 Nov 2026 debt audit (search.ts reached 1592 lines). Legacy total-line caps only shrink; a file leaves once it reaches 800 lines.
 const CAPS: Record<string, number> = {};
@@ -645,12 +647,19 @@ listedTest(
 );
 // The agent service is the top layer (.claude/rules/one-way.md): nothing of Life imports it, so the night, the watcher and the connector run the same with it stopped (the agent service spec's W19). Fallow's zones cover the server; this covers the scripts too.
 const AGENT_SERVICE = "agent-service";
+/** The turn replay harness runs the agent service's own tools and packets on a sealed copy, so only these files may import it (the owner's yes of 2 Jan 2027). */
+const TURN_REPLAY_FILES = new Set([
+  "scripts/evals/replay-turns.ts",
+  "scripts/evals/turn-replay-mcp.test.ts",
+  "scripts/evals/turn-replay-mcp.ts",
+]);
 const outsideAgentServiceImportersOf = (files: Iterable<[string, string]>) =>
   [...files]
     .filter(
       ([f, text]) =>
         (f.startsWith("apps/server/src/") || f.startsWith("scripts/")) &&
         !f.startsWith("apps/server/src/agent-service/") &&
+        !TURN_REPLAY_FILES.has(f) &&
         AGENT_SERVICE_IMPORT.test(text)
     )
     .map(([f]) => f);

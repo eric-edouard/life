@@ -436,7 +436,7 @@ jobs:
           if ((Get-AuthenticodeSignature $binary).Status -ne 'Valid') { throw 'Untrusted installed Codex' }
           Write-Host "Verified installed Life selected Codex $($selection.active.version)"
           bun -e '
-            import { readCodexReadiness } from "./apps/server/src/models/runtime-auth";
+            import { readCodexReadiness } from "./apps/server/src/models/providers/codex/codex";
             const result = await readCodexReadiness();
             if (!result.verified || result.failure !== "signed_out") {
               throw new Error(`Managed signed-out check failed (installed=${result.installed} trusted=${result.trusted} verified=${result.verified} signedIn=${result.signedIn} failure=${result.failure ?? "none"})`);

@@ -23,18 +23,18 @@ import * as macLink from "../connector/mac-link";
 import * as lifeThread from "../life-thread/life-thread";
 import { isLiveVoiceRunning } from "../status/live-voice-running";
 import type { Admitted } from "./auth";
+import { liveVoiceRoutes } from "./live-voice-routes";
+import type {
+  LiveVoiceIO,
+  LiveVoiceSessionParams,
+} from "./live-voice/contract";
 import {
   liveVoiceNewsReader,
   lookUpNameForVoice,
   readThreadForVoice,
   readLiveVoiceContext,
   speechWordsOf,
-} from "./live-voice-context";
-import { liveVoiceRoutes } from "./live-voice-routes";
-import type {
-  LiveVoiceIO,
-  LiveVoiceSessionParams,
-} from "./live-voice/contract";
+} from "./live-voice/live-voice-context";
 import { createLiveVoiceManager } from "./live-voice/live-voice-conversation";
 import type { LiveVoiceDeps } from "./live-voice/live-voice-conversation";
 
@@ -1206,10 +1206,16 @@ describe("live-voice routes and conversation manager", () => {
       });
       return res.status;
     };
+    const postEnd = (body: Record<string, string>) =>
+      appOf("phone-1").request("/live-voice/end", {
+        body: JSON.stringify(body),
+        method: "POST",
+      });
     return {
       manager,
       open,
       openReady,
+      postEnd,
       postInput,
       say,
       signInFor: (seconds: number) => {
@@ -1245,7 +1251,7 @@ describe("live-voice routes and conversation manager", () => {
     expect(await readNdjsonEvents(third.res, (e) => e.length === 1)).toEqual([
       { kind: "said", text: "Echo: back" },
     ]);
-    manager.end("phone-1", first.id);
+    manager.end("phone-1", { conversation: first.id });
   });
 
   test("silence detaches a conversation, then ends it; back too late, a new one starts", async () => {
@@ -1292,7 +1298,7 @@ describe("live-voice routes and conversation manager", () => {
     phone.lose();
     const mac = await moved.open("", "mac-1");
     if (mac.first?.kind !== "ready") throw new Error("expected ready");
-    moved.manager.end("mac-1", mac.first.conversation);
+    moved.manager.end("mac-1", { conversation: mac.first.conversation });
     expect((await moved.open(`?resume=${phone.id}`)).first).toEqual({
       kind: "ended",
       reason: "replaced",
@@ -1341,7 +1347,7 @@ describe("live-voice routes and conversation manager", () => {
         "live-voice.resumed",
         { conversation: back.id, from: first.id },
       ]);
-      manager.end("phone-1", back.id);
+      manager.end("phone-1", { conversation: back.id });
     } finally {
       lines.mockRestore();
     }
@@ -1465,7 +1471,7 @@ describe("live-voice routes and conversation manager", () => {
     expect((await voice.open(`?resume=${said.id}`)).first).toEqual(goodbye);
 
     const cut = await voice.openReady();
-    voice.manager.end("phone-1", cut.id);
+    voice.manager.end("phone-1", { conversation: cut.id });
     expect(voice.say(cut.id, 1, "on its way")).toBe("ended");
     expect((await voice.open(`?resume=${cut.id}`)).first).toEqual({
       kind: "ended",
@@ -1528,7 +1534,7 @@ describe("live-voice routes and conversation manager", () => {
       ]);
     } finally {
       lines.mockRestore();
-      voice.manager.end("phone-1", call.id);
+      voice.manager.end("phone-1", { conversation: call.id });
     }
   });
 
@@ -1544,9 +1550,16 @@ describe("live-voice routes and conversation manager", () => {
     try {
       const voice = heldVoice({ checkMs: 20, provenMs: 0 });
       const ended = await voice.openReady();
-      voice.manager.end("phone-1", ended.id);
+      voice.manager.end("phone-1", { conversation: ended.id });
       expect(await causeOf(ended.id)).toMatchObject({
         cause: "end-button",
+        reason: "owner",
+      });
+
+      const cutOff = await voice.openReady();
+      await voice.postEnd({ by: "device", conversation: cutOff.id });
+      expect(await causeOf(cutOff.id)).toMatchObject({
+        cause: "device-sound",
         reason: "owner",
       });
 
@@ -1571,7 +1584,7 @@ describe("live-voice routes and conversation manager", () => {
 
       const spent = await voice.openReady();
       voice.say(spent.id, 1, "SPENDS");
-      voice.manager.end("phone-1", spent.id);
+      voice.manager.end("phone-1", { conversation: spent.id });
       expect(
         lines.mock.calls.filter(([kind]) => kind === "live-voice.spent")
       ).toEqual([
@@ -1656,7 +1669,7 @@ describe("live-voice routes and conversation manager", () => {
       return { ...voice, id };
     };
     const ended = await lostOne();
-    ended.manager.end("phone-1", ended.id);
+    ended.manager.end("phone-1", { conversation: ended.id });
     expect(ended.say(ended.id, 2, "x")).toBe("ended");
 
     const signedOut = await lostOne();
@@ -1716,7 +1729,7 @@ describe("live-voice routes and conversation manager", () => {
     expect(unread.length).toBeLessThan(1200);
     expect(manager.open({ clientId: "phone-1" }, false, id).id).toBe(id);
     expect(isLiveVoiceRunning()).toBe(true);
-    manager.end("phone-1", id);
+    manager.end("phone-1", { conversation: id });
     expect(isLiveVoiceRunning()).toBe(false);
   });
 });

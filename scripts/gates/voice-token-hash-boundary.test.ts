@@ -6,7 +6,7 @@ import { services } from "../../apps/voice-server/src/services";
 import {
   testConfig,
   testDb,
-} from "../../apps/voice-server/src/test-support/testing";
+} from "../../apps/voice-server/test-support/testing";
 
 test("voice-token-hash-boundary: the voice server authenticates the host's device token hash", async () => {
   const token = "fixture-host-device-token";

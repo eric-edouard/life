@@ -1,7 +1,7 @@
 // The archive check reads most of the archive: here, on its own read-only connection, the server answers meanwhile.
 import { connect } from "@voice/db";
 
-import { closeArchive } from "../store/archive";
+import { closeArchive } from "../store/housekeeping/archive";
 import { archiveHealth } from "./archive-health";
 
 declare const self: Worker;

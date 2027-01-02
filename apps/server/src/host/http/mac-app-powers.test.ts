@@ -5,11 +5,7 @@ import { join } from "node:path";
 import { importJWK, SignJWT } from "jose";
 import { z } from "zod";
 
-import {
-  forgetRingingPhone,
-  isPhoneRinging,
-  recordRinging,
-} from "../../agent-service-reads/reminder-ringing";
+import { isPhoneRinging } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY } from "../../core/clock";
 import { OWNER_ASKER } from "../../core/life-names";
 import {
@@ -39,6 +35,10 @@ import {
   updateOAuthState,
 } from "../connector/oauth-store";
 import type { Stored } from "../connector/oauth-store";
+import {
+  forgetRingingPhone,
+  recordRinging,
+} from "../connector/reminder-ringing-writes";
 import { readOpenRequestForOwner } from "../open-requests/open-requests";
 import {
   faceIdOutcomeOf,

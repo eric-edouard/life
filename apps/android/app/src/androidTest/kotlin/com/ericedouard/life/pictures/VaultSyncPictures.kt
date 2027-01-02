@@ -1,6 +1,6 @@
 package com.ericedouard.life.pictures
 
-import com.ericedouard.life.messaging.CodeSaves
+import com.ericedouard.life.connector.CodeSaves
 import com.ericedouard.life.signin.VaultItem
 import com.ericedouard.life.signin.VaultItemsKey
 import kotlinx.serialization.json.Json

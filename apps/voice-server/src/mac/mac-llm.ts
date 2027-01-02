@@ -21,10 +21,10 @@ export type MacAnswer =
   | ({ ok: true } & ModelReply)
   | { detail: string; ok: false; reason: MacFailure };
 
-const record = (value: unknown) =>
-  typeof value === "object" && value !== null
-    ? (value as Record<string, unknown>)
-    : null;
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null;
+const record = (value: unknown): Record<string, unknown> | null =>
+  isRecord(value) ? value : null;
 const parse = (text: string) => {
   try {
     return record(JSON.parse(text));
@@ -72,7 +72,9 @@ const NEWLINE = /\r?\n/;
 const KEY = /\bsk-[A-Za-z0-9_-]{16,}/g;
 // One line of at most 200 characters, with anything shaped like a key removed.
 function short(message: string) {
-  const line = message.trim().split(NEWLINE)[0] || "no output";
+  const firstLine = message.trim().split(NEWLINE)[0];
+  const line =
+    firstLine !== undefined && firstLine !== "" ? firstLine : "no output";
   return line.replace(KEY, "[redacted]").slice(0, 200);
 }
 
@@ -155,7 +157,7 @@ function codex(
         CODEX_EVENTS[str(event?.type, "")]?.(sofar, event ?? {}) ?? sofar,
       start
     );
-  const answered = run.completed && !run.failed && run.text;
+  const answered = run.completed && !run.failed && run.text !== "";
   if (status === 0 && answered) {
     const { inputTokens, outputTokens, text } = run;
     return { inputTokens, ok: true, outputTokens, text };

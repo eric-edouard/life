@@ -3,7 +3,7 @@ package com.ericedouard.life.thread
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OutOfReachReason
-import com.ericedouard.life.spokenask.HeyLifeCueRouter
+import com.ericedouard.life.connector.PressWording
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -50,11 +50,13 @@ internal suspend fun ThreadModel.doRefresh(): Boolean {
         read(api.pairingId, newest)
         doSendWaiting(api)
         return true
-    } catch (e: LifeError) {
+    } catch (error: LifeError) {
         if (holds(api)) {
+            // A proxy's answer for a computer it cannot reach, as the iPhone reads it (`MCPClient.check`).
+            val e = if (error is LifeError.Failed && error.isGateways) LifeError.Unreachable else error
             problem = e.reason
             failuresInARow++
-            // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
+            // On every failure: one that is not silence still came over a network this phone may have again.
             when (e) {
                 LifeError.Unreachable -> {
                     val reason = if (!hasNetwork()) OutOfReachReason.Offline else OutOfReachReason.NotAnswering
@@ -156,7 +158,7 @@ private fun ThreadModel.adopt(newest: ThreadPage) {
                 // One this launch never tried is history, not news.
                 if (ask.key !in tried) continue
                 if (record.error == LIFE_STOPPED) continue
-                if (record.error != null && !(record.words.isNullOrBlank() && HeyLifeCueRouter.isCalmWakeDismissal(record.error))) asksFailed++
+                if (record.error != null && !(record.words.isNullOrBlank() && PressWording.isCalmWakeDismissal(record.error))) asksFailed++
                 else if (record.replyEntry == null) {
                     if (!hadBegun) answersBegun++
                     answersLanded++

@@ -2,6 +2,7 @@ import AuthenticationServices
 import Foundation
 import LocalAuthentication
 import Security
+import Synchronization
 import Testing
 
 @testable import MacLink

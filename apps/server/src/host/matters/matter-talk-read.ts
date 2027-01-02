@@ -161,8 +161,12 @@ const matterWireOf = (m: MatterNow, work: MatterWork) => ({
   ...(m.watch && {
     watch: {
       expects: m.watch.expects,
-      ...(m.watch.who && { who: m.watch.who }),
-      ...(m.watch.until && { until: m.watch.until }),
+      ...(m.watch.who !== undefined && m.watch.who !== ""
+        ? { who: m.watch.who }
+        : {}),
+      ...(m.watch.until !== undefined && m.watch.until !== ""
+        ? { until: m.watch.until }
+        : {}),
     },
   }),
 });

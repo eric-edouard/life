@@ -15,7 +15,7 @@ import {
   seedConversation,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
 import { rebuildTurns } from "./turns";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -60,7 +60,7 @@ const twoMinutes = (from: number): [number, number][] => [
 
 function transcribed(sha?: string) {
   const jobId = seedTranscript(env.db, spoken, words);
-  if (sha) {
+  if (sha !== undefined && sha !== "") {
     env.db
       .update(transcriptionJobs)
       .set({ audioSha256: sha })

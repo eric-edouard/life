@@ -10,11 +10,10 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.net.Uri
 import android.os.Build
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.press.PressWording
+import com.ericedouard.life.connector.PressWording
 import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.spokenask.HeyLifeEnd
 import com.ericedouard.life.spokenask.HeyLifeWait
@@ -479,7 +478,7 @@ class AndroidLiveNotificationSink(private val context: Context) : LiveNotificati
                 setShowBadge(false)
             },
         )
-        val openIntent = Intent(Intent.ACTION_VIEW, snapshot.deepLink.toUri(), context, MainActivity::class.java)
+        val openIntent = MainScreenIntent.view(context, snapshot.deepLink)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val dismissUri = Uri.Builder()
             .scheme(DISMISS_SCHEME)

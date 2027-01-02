@@ -273,16 +273,17 @@ const ESTIMATE_FROM = 5;
  */
 export function estimateOf(db: Database, kind: HandedKind) {
   const took = db
-    .query<{ ms: number }, [string, number]>(
+    .query<{ ms: number | null }, [string, number]>(
       `select (julianday(${HANDED_END}) - julianday(h.handed_at)) * 86400000 as ms
         from (select * from handed_work where kind = ? order by handed_at desc limit ?) h ${HANDED_END_JOINS} group by h.ask`
     )
     .all(kind, ESTIMATE_OF_LAST)
     .flatMap((r) => (r.ms === null ? [] : [r.ms]))
     .sort((a, b) => a - b);
-  return took.length < ESTIMATE_FROM
+  const median = took[Math.floor(took.length / 2)];
+  return took.length < ESTIMATE_FROM || median === undefined
     ? HANDED_GUESS_MS[kind]
-    : Math.round(took[Math.floor(took.length / 2)] as number);
+    : Math.round(median);
 }
 
 /** Each of assignments `ids`' last `n` turns, newest first, in one windowed read (`turn_by_assignment`). */

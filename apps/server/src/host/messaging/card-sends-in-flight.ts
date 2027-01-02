@@ -34,7 +34,13 @@ export const noteCardPartSent = (
   ids: readonly string[],
   by?: symbol
 ): void => {
-  if (!(draft.channel && draft.chat && ids.length > 0)) {
+  if (
+    draft.channel === undefined ||
+    draft.channel === "" ||
+    draft.chat === undefined ||
+    draft.chat === "" ||
+    ids.length === 0
+  ) {
     return;
   }
   // Another answer's parts are not this one's: a newer answer starts its own list.

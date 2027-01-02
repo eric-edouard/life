@@ -1332,14 +1332,14 @@ const cardCheckOf = (
   };
 };
 
-/** Runs `use` on card `ref`'s held browser; a page found off the card's site closes it. */
+/** Runs `run` on card `ref`'s held browser; a page found off the card's site closes it. */
 const onHeldPage = async <T>(
   ref: string,
   held: HeldSession,
-  use: () => Promise<T>
+  run: () => Promise<T>
 ): Promise<T> => {
   try {
-    return await use();
+    return await run();
   } catch (error: unknown) {
     if (error instanceof OffSite) {
       await closeSignInSession(ref);

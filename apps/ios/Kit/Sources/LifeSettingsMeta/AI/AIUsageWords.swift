@@ -90,11 +90,22 @@ extension AccountShare {
     }
 }
 
+extension AIAccountsOverview {
+    /// Why Ask Life and his agents run on nothing, as the computer declares it, whatever accounts he has; nil while
+    /// they are on (Android's `AiOverview.offWords`).
+    public var offWords: String? {
+        switch askLife.setup {
+        case nil: nil
+        case .needed: "Not set up yet"
+        case .paused: "Automatic work is off"
+        case .unknown: "Off"
+        }
+    }
+}
+
 extension AIAccountsOverview.Agents {
-    /// "Claude, Opus", or why his agents run on nothing. Life answers "Off" while automatic work is off, whatever
-    /// accounts he has.
+    /// "Claude, Opus", or why his agents have no account yet.
     public var effectiveWords: String {
-        if effective == "Off" { return "Automatic work is off" }
         guard hasNoAccount == true else { return effective.replacing(" · ", with: ", ") }
         return effective == "No account" ? "No account yet" : "Not chosen yet"
     }
@@ -103,7 +114,6 @@ extension AIAccountsOverview.Agents {
 extension AIAccountsOverview.AskLife {
     /// "Claude, Opus 4.7, High", or why Ask Life has no account yet.
     public var effectiveWords: String {
-        if effective == "Off" { return "Automatic work is off" }
         guard hasNoAccount == true else { return effective.replacing(" · ", with: ", ") }
         return effective == "No account" ? "No account yet" : "Not chosen yet"
     }
@@ -145,7 +155,7 @@ public struct AgentModelSummary: Equatable, Sendable {
             return parts.joined(separator: ", ")
         }()
 
-        let overviewAsk = overview?.askLife.effectiveWords
+        let overviewAsk = overview.map { $0.offWords ?? $0.askLife.effectiveWords }
         self.askLifeResolved =
             liveAskLife
             ?? (overviewAsk?.isEmpty == false ? overviewAsk : nil)
@@ -153,7 +163,7 @@ public struct AgentModelSummary: Equatable, Sendable {
             ?? agentSelection?.words(in: choices)
             ?? "Unknown"
 
-        let overviewAgents = overview?.agents.effectiveWords
+        let overviewAgents = overview.map { $0.offWords ?? $0.agents.effectiveWords }
         self.agentsResolved =
             (overviewAgents?.isEmpty == false ? overviewAgents : nil)
             ?? agentSelection?.words(in: choices)

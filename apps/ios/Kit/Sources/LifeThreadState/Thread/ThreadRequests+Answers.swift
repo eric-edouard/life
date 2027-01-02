@@ -91,6 +91,8 @@ extension ThreadRequests {
         guard pairing == self.pairing else { return }
         inFlightQueuedRefs.remove(shown.ref)
         localRemainders.removeValue(forKey: shown.ref)
+        // Answered: words still being written never wait there for his Undo, which opens the same version.
+        calendarMoves[shown.ref] = nil
         let answered = shown.answered(request, at: at)
         // A matter-only check settles on its matter: a matter id in `answeredAsks` would route as an ask.
         if ask(shown.ref) == nil,

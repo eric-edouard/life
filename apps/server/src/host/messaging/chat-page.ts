@@ -54,7 +54,7 @@ function mergeNewestFirst(lists: Read[][]): Read[] {
   const heads = lists.map(() => 0);
   const headOf = (i: number) => lists[i]?.[heads[i] ?? 0];
   const out: Read[] = [];
-  while (true) {
+  for (;;) {
     let best = -1;
     for (let i = 0; i < lists.length; i += 1) {
       const r = headOf(i);
@@ -82,9 +82,12 @@ function cursorOfPage(
     return undefined;
   }
   const c = decode(cursor, PageCursor);
-  return "at" in c && typeof c.at === "string"
-    ? () => c as ChatCursor
-    : (key) => (c as Record<string, ChatCursor>)[key];
+  const single = ChatCursor.safeParse(c);
+  if (single.success) {
+    return () => single.data;
+  }
+  const byStream = z.record(z.string(), ChatCursor).parse(c);
+  return (key) => byStream[key];
 }
 
 /** A call as its chat page shows it: a call line. */
@@ -152,13 +155,15 @@ function callStream(
 const contactKeyOfChat = (
   e: ChatEntry | undefined,
   s: MessagingSourceOf
-): string | undefined =>
-  e && !e.summary.isGroup && e.summary.members.length === 1
-    ? writtenContactKeyOf(
-        e.summary.members[0] as string,
-        Boolean(s.hasPhoneHandles)
-      )
+): string | undefined => {
+  const handle = e?.summary.members[0];
+  return e &&
+    !e.summary.isGroup &&
+    e.summary.members.length === 1 &&
+    handle !== undefined
+    ? writtenContactKeyOf(handle, Boolean(s.hasPhoneHandles))
     : undefined;
+};
 
 /**
  * A page over several streams, keyset per stream (`cursorOf`): before (newest first, the default) or after a cursor. The
@@ -179,41 +184,32 @@ function pageOver(
   const full = chatRows.filter((x) => x.rows.length >= limit);
   const plus1 = (iso: string) => new Date(Date.parse(iso) + 1);
   const cursors = chats.flatMap((s) => cursorOf?.(s.key) ?? []);
+  const cursorAts = cursors.map((c) => c.at).sort(byInstant);
+  const latestCursorAt = cursorAts.at(-1);
+  const earliestCursorAt = cursorAts[0];
+  const oldestFullAt = full
+    .flatMap((x) => {
+      const lastAt = x.rows.at(-1)?.at;
+      return lastAt === undefined ? [] : [lastAt];
+    })
+    .sort(byInstant)
+    .at(-1);
+  const newestFullAt = full
+    .flatMap((x) => {
+      const firstAt = x.rows[0]?.at;
+      return firstAt === undefined ? [] : [firstAt];
+    })
+    .sort(byInstant)[0];
   const range =
     direction === "before"
       ? {
-          before:
-            cursors.length > 0
-              ? plus1(
-                  cursors
-                    .map((c) => c.at)
-                    .sort(byInstant)
-                    .at(-1) as string
-                )
-              : FAR,
-          since:
-            full.length > 0
-              ? new Date(
-                  full
-                    .map((x) => x.rows.at(-1)?.at as string)
-                    .sort(byInstant)
-                    .at(-1) as string
-                )
-              : EPOCH,
+          before: latestCursorAt !== undefined ? plus1(latestCursorAt) : FAR,
+          since: oldestFullAt !== undefined ? new Date(oldestFullAt) : EPOCH,
         }
       : {
-          before:
-            full.length > 0
-              ? plus1(
-                  full
-                    .map((x) => x.rows[0]?.at as string)
-                    .sort(byInstant)[0] as string
-                )
-              : FAR,
+          before: newestFullAt !== undefined ? plus1(newestFullAt) : FAR,
           since:
-            cursors.length > 0
-              ? new Date(cursors.map((c) => c.at).sort(byInstant)[0] as string)
-              : EPOCH,
+            earliestCursorAt !== undefined ? new Date(earliestCursorAt) : EPOCH,
         };
   const callStreams = calls(range);
   const all = mergeNewestFirst([

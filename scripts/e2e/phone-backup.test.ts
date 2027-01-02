@@ -10,12 +10,12 @@ import { pairedAccessTokenOf } from "@life/server/src/test-data/connector/paired
 
 import { createApp } from "../../apps/voice-server/src/app";
 import { services } from "../../apps/voice-server/src/services";
-import { diskAudioStore } from "../../apps/voice-server/src/store/audio-store";
+import { diskAudioStore } from "../../apps/voice-server/src/store/audio/audio-store";
 import {
   OWNER_TOKEN,
   testConfig,
   testDb,
-} from "../../apps/voice-server/src/test-support/testing";
+} from "../../apps/voice-server/test-support/testing";
 import { backupFiles } from "../../packages/voice-db/src/schema";
 
 test("source snapshots stream through the phone origin and restore beyond pack size", async () => {

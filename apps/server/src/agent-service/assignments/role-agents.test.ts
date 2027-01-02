@@ -276,7 +276,7 @@ test("a fresh install with no agent choice: no main session stands and a start i
   expect(
     roleAssignmentOf(agentService, "main", "answer his words", undefined)
   ).toMatchObject({
-    why: expect.stringContaining("no agent choice is set"),
+    why: expect.stringContaining("no agent choice is set") as unknown,
   });
   expect(await startBlockOf(agentService, {})).toContain(
     "no agent choice is set"

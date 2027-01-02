@@ -27,9 +27,6 @@ export const PROVIDER_FAILURE = {
   validation_error:
     "The AI provider rejected this request. Check the model in Settings › AI usage or rephrase the request.",
 };
-/** What entries stored before 2 Jan 2027 say for `permission_error`: still that failure, still offering Continue. */
-const STORED_PERMISSION_ERROR =
-  "The AI provider denied access. Check your sign-in and permissions under AI accounts on your computer.";
 export const RUN_FAILURE = {
   ...PROVIDER_FAILURE,
   stream:
@@ -38,6 +35,24 @@ export const RUN_FAILURE = {
 };
 /** What he sees when a restart cut the turn on his ask: never asked again on its own, its acts could run twice. */
 export const CUT_BY_RESTART = "Life restarted before it finished this.";
+
+/** A request from before the owner’s requests-only boundary. */
+const TOO_OLD = "That request was too old. Say it again if you still want it.";
+
+/** Every reason an ask refused for his voice ends with (`isVoiceRefusalAsk`): the intake stores one, the thread shows it. */
+export const VOICE_REFUSAL = {
+  notRecognized:
+    "Life didn’t recognize your voice. Say “Hey Life” to try again.",
+  notSetUp: "Life didn’t know your voice yet, so it did nothing.",
+  tooOld: TOO_OLD,
+  unchecked: "Life couldn’t check your voice. Say “Hey Life” to try again.",
+} as const;
+export type VoiceRefusal = (typeof VOICE_REFUSAL)[keyof typeof VOICE_REFUSAL];
+
+/** The reason stored on an ask the ledger says was refused for his voice. Any other words prove no reason: unchecked. */
+export const voiceRefusalOf = (stored: string | null): VoiceRefusal =>
+  Object.values(VOICE_REFUSAL).find((reason) => reason === stored) ??
+  VOICE_REFUSAL.unchecked;
 
 export type UsageWindowKind = "session" | "weekly" | "monthly" | "other";
 
@@ -330,10 +345,7 @@ export function presentThreadFailureWithFormatter(
     return {
       canContinue: isInterrupted(raw),
       isBlocked: false,
-      text:
-        raw === STORED_PERMISSION_ERROR
-          ? PROVIDER_FAILURE.permission_error
-          : raw,
+      text: raw,
     };
   }
   if (stored.failure === "pre_prompt_refusal") {
@@ -466,8 +478,7 @@ export const isProviderFailure = (error: string | null | undefined): boolean =>
   error !== null &&
   error !== undefined &&
   error !== "" &&
-  (error === STORED_PERMISSION_ERROR ||
-    Object.values(PROVIDER_FAILURE).includes(error) ||
+  (Object.values(PROVIDER_FAILURE).includes(error) ||
     parseStoredFailure(error) !== undefined);
 
 /** Whether an ask that ended with `error` was interrupted while it worked: his phone offers Continue (`MainSessionAsk.continues`), never the same words again. */
@@ -488,7 +499,6 @@ export const isInterrupted = (error: string | null | undefined): boolean => {
     error === COULD_NOT_FINISH ||
     error === CUT_BY_RESTART ||
     error === NO_ANSWER ||
-    error === STORED_PERMISSION_ERROR ||
     Object.values(RUN_FAILURE).includes(error)
   );
 };

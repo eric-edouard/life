@@ -8,7 +8,10 @@ import {
 } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
+import type { AgentServiceRead } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";
 import {
   DRAFT_CONTESTED,
@@ -102,11 +105,14 @@ test("a waiting request wakes its holder once, at once, with facts only; the hol
     id: w.id,
     until: ahead(CONTEST_WAIT),
   });
+  if (!contested) {
+    throw new Error("missing contested event");
+  }
   expect(
     nextWakeOf(
       on(agentService, holder),
       [],
-      [{ ...contested, received_at: ahead(0) } as never]
+      [{ ...contested, received_at: ahead(0) }]
     )
   ).toMatchObject({
     cause: "answer",
@@ -146,7 +152,10 @@ test("a waiting request wakes its holder once, at once, with facts only; the hol
   });
   await pollAnswers(agentService);
   expect(
-    eventsOf(agentService, asker).map((e) => [e.name, JSON.parse(e.payload)])
+    eventsOf(agentService, asker).map((e): [string, unknown] => [
+      e.name,
+      z.unknown().parse(JSON.parse(e.payload)),
+    ])
   ).toEqual([[DRAFT_KEPT, { held: held.id, id: w.id }]]);
   expect(
     readContestedRequest(agentService, on(agentService, asker), w.id).kept
@@ -160,7 +169,10 @@ const waitingRequestIds = async (
   const read = spyOn(
     agentServiceRead,
     "readAgentServiceStore"
-  ).mockImplementation((r) => ({ state: "ok", value: r(db) }) as never);
+  ).mockImplementation(<T>(r: (d: typeof db) => T): AgentServiceRead<T> => ({
+    state: "ok",
+    value: r(db),
+  }));
   const { agents } = await readRegisteredAgents();
   read.mockRestore();
   return agents
@@ -240,6 +252,12 @@ const pairedHears = (from: Date) =>
     e.data.onSilence,
     e.data.answer?.options,
   ]);
+const AnsweredPayload = z.object({
+  answer: z.object({ options: z.array(z.string()).optional() }).optional(),
+  onSilence: z.string().nullable().optional(),
+  question: z.string().optional(),
+});
+
 const answersOf = (
   agentService: ReturnType<typeof setup>["agentService"],
   agent: string
@@ -247,7 +265,7 @@ const answersOf = (
   eventsOf(agentService, agent)
     .filter((e) => e.name === OWNER_REQUEST_ANSWERED)
     .map((e) => {
-      const p = JSON.parse(e.payload);
+      const p = AnsweredPayload.parse(JSON.parse(e.payload));
       return [e.event_id, p.question, p.onSilence, p.answer?.options];
     });
 

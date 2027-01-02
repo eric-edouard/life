@@ -10,8 +10,10 @@ data class CardAnswer(
     val ref: String, val cardVersion: String?, val option: String?, val label: String, val title: String,
     val matter: String?, val naming: Boolean = false,
 ) {
-    val target = "answer:$ref:${cardVersion?.length}:$cardVersion:${option?.length}:$option"
+    val target = answerPrefix(ref, cardVersion) + "${option?.length}:$option"
 }
+
+private fun answerPrefix(ref: String, version: String?) = "answer:$ref:${version?.length}:$version:"
 
 /** Metadata for a draft hand edit (`DraftEdit`, `DraftEdit.swift`). */
 data class DraftEdit(
@@ -69,6 +71,8 @@ class DraftEditStore(
     private val lease: MatterHoldLease? = null,
     private val pairing: () -> String? = { null },
     private val onDropAnswerTargets: ((String) -> Boolean) -> Unit = {},
+    /** Every answer target starting with the first is now the same one starting with the second. */
+    private val onMoveAnswerTargets: (from: String, to: String) -> Unit = { _, _ -> },
 ) {
     var answer by mutableStateOf<CardAnswer?>(null)
         private set
@@ -92,16 +96,35 @@ class DraftEditStore(
     /** `hasCalendar`: its event has one now. Any other change while he was choosing keeps his words with the old version. */
     fun cardVersionChanged(ref: String, version: String?, hasCalendar: Boolean = false) {
         answer?.let { if (it.ref == ref && (version == null || it.cardVersion != version)) closeAnswer() }
+        if (version == null) return
+        if (calendarMoves[ref]?.second != answerPrefix(ref, version)) calendarMoves.remove(ref)
         val left = calendarSteps[ref] ?: return
-        if (version == null || version == left) return
+        if (version == left) return
         calendarSteps.remove(ref)
         if (!hasCalendar) return
-        val old = "answer:$ref:${left.length}:$left:"
+        val (old, new) = answerPrefix(ref, left) to answerPrefix(ref, version)
         answerWords.keys.filter { it.startsWith(old) }.forEach { key ->
-            answerWords.remove(key)?.let { answerWords["answer:$ref:${version.length}:$version:" + key.removePrefix(old)] = it }
+            answerWords.remove(key)?.let { answerWords[new + key.removePrefix(old)] = it }
         }
-        onDropAnswerTargets { it.startsWith(old) }
+        onMoveAnswerTargets(old, new)
+        calendarMoves[ref] = old to new
     }
+
+    /** Where words said for `target` go now: a dictation may be written after the calendar's choice changed the card. */
+    fun currentAnswerTarget(target: String): String =
+        calendarMoves.values.firstOrNull { target.startsWith(it.first) }?.let { it.second + target.removePrefix(it.first) } ?: target
+
+    /** The target `target` had before its calendar's choice: a recording that failed then waits under it. */
+    fun earlierAnswerTarget(target: String): String? =
+        calendarMoves.values.firstOrNull { target.startsWith(it.second) }?.let { it.first + target.removePrefix(it.second) }
+
+    /** Once Life took his answer, words still being written never wait there for his Undo, which opens the same version. */
+    fun answerEnded(request: AnswerRequest, state: ActionState) {
+        if (!request.leavesOpen && state.isConfirmed(isSend = false)) calendarMoves.remove(request.ref)
+    }
+
+    /** What a calendar's choice moved, by card, until the card is answered or changes again. */
+    private val calendarMoves = mutableMapOf<String, Pair<String, String>>()
 
     /** The version of each card he left to choose its calendar: his words for it follow to the next one. */
     private val calendarSteps = mutableMapOf<String, String>()
@@ -332,6 +355,7 @@ class DraftEditStore(
         if (answer?.ref == ref) closeAnswer()
         if (changingRef == ref) closeChange()
         changeWords.remove(ref)
+        calendarMoves.remove(ref)
         val prefix = "answer:$ref:"
         answerWords.keys.removeAll { it.startsWith(prefix) }
         onDropAnswerTargets { it.startsWith(prefix) }
@@ -399,6 +423,8 @@ class DraftEditStore(
         closeChange()
         changeWords.clear()
         answerWords.clear()
+        calendarSteps.clear()
+        calendarMoves.clear()
         onDropAnswerTargets { true }
         activeRef = null
         sessions.clear()

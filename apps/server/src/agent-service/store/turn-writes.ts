@@ -237,7 +237,7 @@ export function closeTurn(
     const settles =
       t.outcome === "waited" || t.outcome === "finished"
         ? "consumed_at = ?1 where true"
-        : `dropped_at = ?1 where ${handedCountOf("event")} >= ${t.maxHanded}`;
+        : `dropped_at = ?1 where ${handedCountOf("event", true)} >= ${t.maxHanded}`;
     runWrite(
       db,
       `update event set ${settles} and assignment_id = ?2 and consumed_at is null and dropped_at is null and ${eventRefOf("event")} in (select ref from turn_input where turn_id = ?3 and source = 'event' and applied_at is not null and (?4 is null or applied_at < ?4))`,

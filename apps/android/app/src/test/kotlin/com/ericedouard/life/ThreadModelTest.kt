@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.ReadCache
+
 import com.ericedouard.life.connector.OutOfReachReason
 
 import androidx.compose.runtime.snapshots.Snapshot
@@ -328,7 +330,7 @@ class ThreadModelTest {
         runBlocking {
             val model = model(this)
             model.refresh()
-            life.mcp = { exchange, _ -> exchange.answer(502) }
+            life.mcp = { exchange, _ -> exchange.answer(500) }
             model.refresh()
             assertNull(model.staleBecause)
             model.refresh()
@@ -337,6 +339,38 @@ class ThreadModelTest {
             life.mcp = null
             model.refresh()
             assertNull(model.staleBecause)
+        }
+    }
+
+    /** A proxy's or tunnel's answer for a computer it cannot reach: out of reach like silence, with what was read kept. */
+    @Test fun aGatewayForAComputerGoneIsOutOfReach() {
+        for (code in listOf(502, 503, 504, 530)) runBlocking {
+            life.mcp = null
+            life.answer = { fixture("read_life_conversation_draft.json") }
+            val model = model(this)
+            assertTrue(model.refresh())
+            val page = model.page!!
+            val entries = model.entries
+            life.mcp = { exchange, _ -> exchange.answer(code) }
+            assertFalse(model.refresh())
+            assertEquals("$code", OutOfReachReason.NotAnswering, model.outOfReachReason)
+            assertTrue("no send is offered on a doubt", model.answers.isOutOfReach.value)
+            assertNull("one miss is not said yet", model.outOfReachSince)
+            assertFalse(model.refresh())
+            val since = model.outOfReachSince
+            assertNotNull("$code", since)
+            assertFalse(model.refresh())
+            assertEquals(since, model.outOfReachSince)
+            assertNull(model.staleBecause)
+            assertEquals(page, model.page)
+            assertEquals(entries, model.entries)
+            life.mcp = null
+            assertTrue(model.refresh())
+            assertNull(model.outOfReachSince)
+            assertNull(model.outOfReachReason)
+            assertNull(model.problem)
+            assertFalse(model.answers.isOutOfReach.value)
+            assertEquals(page, model.page)
         }
     }
 

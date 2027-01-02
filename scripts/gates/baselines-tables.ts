@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/android-layers.test.ts": [
     "CONNECTOR_FEATURE_EXCEPTIONS",
+    "PACKAGE_DAG_CAPS",
     "ROOT_IMPORT_CAPS",
     "UI_FORBIDDEN_EXCEPTIONS",
   ],
@@ -48,6 +49,7 @@ const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
     "ESCAPES",
     "APPLE_TARGET_LIMITS",
     "CACHE_TARGET_LIMITS",
+    "EXTRACTED_TARGET_LIMITS",
     "MAC_EXCEPTIONS",
   ],
   "scripts/gates/test-only-exports.test.ts": ["KNOWN_TEST_ONLY_EXPORTS"],
@@ -96,7 +98,6 @@ export const JSON_TABLES = [
   "scripts/gates/gallery-exceptions.json",
   "scripts/gates/line-caps.json",
   "scripts/gates/lint-allowances.json",
-  "scripts/gates/lint-suppressions.json",
   "scripts/gates/periphery-baseline.json",
   "scripts/gates/permanent-allowances.json",
   "scripts/gates/swift-ast-baseline.json",

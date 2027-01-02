@@ -122,14 +122,14 @@ type Envs = ReadonlyMap<number, string>;
 /** Process `p`'s environment as read, none when its pid now runs another command (it exited, the pid reused). */
 const envOf = (p: Proc, envs: Envs) => {
   const env = envs.get(p.pid);
-  return env?.startsWith(p.cmd) ? env.slice(p.cmd.length) : undefined;
+  return env?.startsWith(p.cmd) === true ? env.slice(p.cmd.length) : undefined;
 };
 
 const ruleOf = (p: Proc, envs: Envs): string | undefined => {
   const bridge = p.cmd.startsWith(BRIDGE_COMMAND)
     ? envOf(p, envs)?.match(BRIDGE)?.[1]
     : undefined;
-  if (bridge && BRIDGES.has(bridge)) {
+  if (bridge !== undefined && bridge !== "" && BRIDGES.has(bridge)) {
     return `bridge.${bridge}`;
   }
   const { cmd } = p;
@@ -158,7 +158,9 @@ function groupsOf(procs: Proc[], envs: Envs) {
       p && p.ppid > 1 && depth < 64 ? groupOf(p.ppid, depth + 1) : undefined;
     // The agents' server is the agent service's child running T3's node; everything under it is the agents', whatever it says.
     const isAgents =
-      above === "life.agent-service" && p && EMBEDDED_T3.test(p.cmd);
+      above === "life.agent-service" &&
+      p !== undefined &&
+      EMBEDDED_T3.test(p.cmd);
     const group =
       above === "agents" || isAgents
         ? "agents"
@@ -182,7 +184,7 @@ export function resourceGroupsOf(procs: Proc[], envs: Envs = new Map()) {
   const sums: Record<string, [number, number]> = {};
   for (const p of procs) {
     const g = groups.get(p.pid);
-    if (g) {
+    if (g !== undefined && g !== "") {
       const [cpu, rss] = sums[g] ?? [0, 0];
       sums[g] = [cpu + p.cpu, rss + p.rssKb / 1024];
     }
@@ -287,7 +289,11 @@ export function systemOf(o: {
     power: o.batt === null ? null : POWER[String(o.batt.includes("AC Power"))],
     swapMb: swap === null ? null : Math.round(swap),
     thermal:
-      o.therm === null ? null : warning ? `warning ${warning}` : "nominal",
+      o.therm === null
+        ? null
+        : warning !== null && warning !== 0
+          ? `warning ${warning}`
+          : "nominal",
   };
 }
 

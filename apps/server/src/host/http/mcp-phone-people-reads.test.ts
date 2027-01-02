@@ -1,4 +1,4 @@
-import { expect, setSystemTime, spyOn, test } from "bun:test";
+import { afterEach, expect, setSystemTime, spyOn, test } from "bun:test";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 
@@ -36,6 +36,10 @@ const ANA = "person:test-ana";
 const CHAT = "33600000004@s.whatsapp.net";
 const HOME = "12 rue Neuve, 44000 Nantes, France (Home)";
 const SECOND_HOME = "7 rue Basse, France";
+
+afterEach(() => {
+  setSystemTime();
+});
 
 test("the phone's people reads: the list, a person's now and latest, an organization's now answer what Kit's models decode", async () => {
   // One WhatsApp exchange with her, indexed as the watcher indexes it.
@@ -172,10 +176,11 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
     at: `2026-11-17T09:1${minute}:00.000Z`,
     chat: CHAT,
     chatName: "Ana B",
+    files: [],
     fromMe,
     id: `whatsapp:${CHAT}/${minute}`,
     sender: fromMe ? "me" : "Test Ana",
-    source: "whatsapp",
+    source: "whatsapp" as const,
     text,
   });
   // An open ask about her on no matter, made by Life's own builder (`requestsForOwnerOf`) over a made-up kept line.
@@ -206,16 +211,13 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
   };
   const real = sources.sourceOf;
   const spies = [
-    spyOn(sources, "sourceOf").mockImplementation(
-      (name) =>
-        ({
-          ...real(name),
-          read: () => [
-            said(4, false, "Bread for Sunday?"),
-            said(5, true, "Two loaves, thanks"),
-          ],
-        }) as never
-    ),
+    spyOn(sources, "sourceOf").mockImplementation((name) => ({
+      ...real(name),
+      read: () => [
+        said(4, false, "Bread for Sunday?"),
+        said(5, true, "Two loaves, thanks"),
+      ],
+    })),
     // Her Contacts card: a home whose city he filled in, and one without.
     spyOn(details, "readCards").mockReturnValue((ref) =>
       ref === ANA
@@ -242,8 +244,8 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
         { id: "00000000000000000000000000000a02", source: "whatsapp" },
       ],
     }),
-    spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(
-      async () => ({
+    spyOn(requestsForOwner, "ownerRequestsAndKeyNow").mockImplementation(() =>
+      Promise.resolve({
         generation: 0,
         requestsForOwner: requestsForOwner.openRequestsForOwnerOf(
           requestsForOwner
@@ -255,20 +257,28 @@ test("the phone's people reads: the list, a person's now and latest, an organiza
       })
     ),
   ];
+  const ToolReply = z.object({
+    result: z.object({
+      content: z.array(z.object({ text: z.string() })).min(1),
+      isError: z.boolean(),
+    }),
+  });
   try {
     const read = async (
       name: string,
       args: object = {},
       claims: object = { phone: true }
     ) => {
-      const { json, res } = await rpc(
+      const response = await rpc(
         await token({ agent: undefined, client_id: "phone", ...claims }),
         "tools/call",
         { arguments: args, name }
       );
-      expect(res.status).toBe(200);
-      expect(json.result.isError, JSON.stringify(json.result)).toBe(false);
-      return json.result.content[0].text as string;
+      const raw: unknown = response.json;
+      expect(response.res.status).toBe(200);
+      const { result } = ToolReply.parse(raw);
+      expect(result.isError, JSON.stringify(result)).toBe(false);
+      return result.content[0]?.text ?? "";
     };
     expectWire(
       "read_people_and_organizations",

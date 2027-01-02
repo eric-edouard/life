@@ -1,11 +1,8 @@
 package com.ericedouard.life.settings.ai
 
-import com.ericedouard.life.settings.AccountShare
 import com.ericedouard.life.settings.AiAccount
 import com.ericedouard.life.settings.AiOverview
-import com.ericedouard.life.settings.ModelsInUse
 import com.ericedouard.life.settings.UsagePace
-import com.ericedouard.life.settings.priceOf
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -22,7 +19,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
-import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.hisClock
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill

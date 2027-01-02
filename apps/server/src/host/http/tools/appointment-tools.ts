@@ -92,7 +92,9 @@ export const APPOINTMENT_TOOLS = [
         throw new Refused("not_done", "No such appointment.");
       }
       const deepLink = deepLinkOf(found.appointment);
-      return deepLink ? { ...found, deepLink } : found;
+      return deepLink !== null && deepLink !== ""
+        ? { ...found, deepLink }
+        : found;
     },
     says: [
       "One appointment Life added to the owner's calendar (marked `(Life)`), by its push's `pushId` or its `apt_…` id: its title, times, place, link, source message, Matter, and whether {{owner}} removed it (`remove_or_restore_life_appointment`, on {{owner}}'s tap or words).",

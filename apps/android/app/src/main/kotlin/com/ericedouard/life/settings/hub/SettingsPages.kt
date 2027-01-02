@@ -14,7 +14,18 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.App
+import com.ericedouard.life.shell.LocalAskField
+import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ChatFaceView
 import com.ericedouard.life.OwnerCodesContent
 import com.ericedouard.life.livesScene
@@ -47,7 +58,6 @@ import com.ericedouard.life.settings.networks.ChatFiltersContent
 import com.ericedouard.life.settings.networks.ChatFiltersRow
 import com.ericedouard.life.settings.phone.ComputerArea
 import com.ericedouard.life.settings.phone.COMPUTER_SCREEN_STEP
-import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.NewVoicesContent
 import com.ericedouard.life.settings.phone.RecordingPrivacyRows
 import com.ericedouard.life.settings.phone.RememberedScreenContent
@@ -90,8 +100,8 @@ import com.ericedouard.life.settings.phone.TEXT_AND_SPACING
 import com.ericedouard.life.settings.phone.TextAndSpacingContent
 import com.ericedouard.life.settings.phone.TextPart
 import com.ericedouard.life.settings.phone.VoiceRecognitionRows
-import com.ericedouard.life.settings.phone.connectionWord
-import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.connectionWord
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.settings.ai.limitsSummary
 import com.ericedouard.life.settings.phone.NewPhone
 import com.ericedouard.life.settings.phone.NewPhoneStage
@@ -104,7 +114,10 @@ import java.util.Date
 internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Area(SettingsArea.Pendant) -> com.ericedouard.life.pendant.PendantPage.Content(app)
     SettingsPath.Area(SettingsArea.Computer) -> ComputerArea(app) { AreaRows(app, it, SettingsArea.Computer) }
-    SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(app) { AreaRows(app, it, SettingsArea.Interruptions) }
+    SettingsPath.Area(SettingsArea.Interruptions) -> InterruptionsArea(
+        app,
+        blockedChannels = { view -> BlockedChannelRows(INTERRUPTING_CHANNELS, view, app.store.sounds, app.store.reminderRingerStore) },
+    ) { AreaRows(app, it, SettingsArea.Interruptions) }
     SettingsPath.Area(SettingsArea.Automation) -> AutomationArea(app)
     SettingsPath.Area(SettingsArea.Security) -> SecurityArea(app)
     SettingsPath.Area(SettingsArea.AiUsage) -> AiUsageArea(app)
@@ -197,7 +210,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, "Remember the screen", "Find anything you saw on your computer.", SettingsAsk.of(SettingsArea.Computer)) {
             RememberedScreenContent(
                 it, app.store.settingsModel, app.store.screenToday,
-                system = ComputerSystem.of(app.hostUpdates.status?.platform),
+                system = app.computerSystem,
                 isOff = app.isLifeReached == false,
                 isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
                 outOfReachReason = app.thread.outOfReachReason,
@@ -433,7 +446,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
             RememberedScreenRow(
-                view, model, app.store.screenToday, ComputerSystem.of(app.hostUpdates.status?.platform),
+                view, model, app.store.screenToday, app.computerSystem,
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
             view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
@@ -594,5 +607,39 @@ data object EncryptionPage : SettingsPlace {
         val target = remember { app.store.pairing.load() }
         EncryptionContent(view, app.store.adminRuns, target?.endpoint?.macLink?.mac, target?.pairingId,
             { app.store.api() }, app::refreshSettings)
+    }
+}
+
+/** Any change, in his words: they go to Life as an ordinary ask with the page he was on, and the answer shows in the
+ * thread. Typing also finds settings by any of their names. */
+data class SettingsAskPage(val ask: SettingsAsk) : SettingsPlace {
+    @Composable override fun Content(app: App) {
+        val draft = app.draft(ask.screen)
+        PageFrame(
+            app, ask.title,
+            field = { LocalAskField.current(app, ask.askedFrom, ask.prompt, false, null, null) { app.pages.closeAll(Tab.Life) } },
+        ) { padding ->
+            SettingsColumn(padding) {
+                val view = app.store.settingsModel.view
+                val typed = draft.text.trim().toString()
+                if (typed.isEmpty()) {
+                    ask.lead?.let { Said(it, isLarge = true) }
+                    ask.examples.forEach { example ->
+                        BasicText(
+                            example,
+                            Modifier.fillMaxWidth()
+                                .clickable(onClickLabel = "Put these words in the field") { draft.setTextAndPlaceCursorAtEnd(example) }
+                                .inset.padding(vertical = 14.dp),
+                            style = body(Brand.current.ink),
+                        )
+                    }
+                    if (ask.findsSettings) SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
+                } else if (ask.findsSettings) {
+                    val place = com.ericedouard.life.pendant.pendantPlace(app)
+                    val found = remember(view, typed, place) { SettingsFind.matching(typed, view, place) }
+                    if (found.isNotEmpty()) Found(app, view, found)
+                }
+            }
+        }
     }
 }

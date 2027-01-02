@@ -11,15 +11,15 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { logChange } from "../store/change-log";
 import {
   OWNER_TOKEN,
   seedConversation,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { logChange } from "../store/housekeeping/change-log";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { queueCache } from "./naming-cache";
 
@@ -38,7 +38,7 @@ afterEach(async () => {
 async function until<T>(read: () => T | null | undefined) {
   for (let i = 0; i < 1000; i += 1) {
     const value = read();
-    if (value) {
+    if (value !== null && value !== undefined) {
       return value;
     }
     await Bun.sleep(5);
@@ -48,7 +48,7 @@ async function until<T>(read: () => T | null | undefined) {
 const ready = () =>
   until(() => {
     const map = queue.map();
-    return map && !map.building ? map : null;
+    return map !== null && map.building !== true ? map : null;
   });
 const headers = {
   Authorization: "Bearer made-up-map-token",

@@ -1,5 +1,11 @@
 package com.ericedouard.life.ui
 
+import android.app.Activity
+import android.content.pm.PackageManager
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -37,4 +43,20 @@ fun QrCode(squares: BitMatrix, says: String, modifier: Modifier = Modifier) {
         BitmapPainter(bitmap.asImageBitmap(), filterQuality = FilterQuality.None)
     }
     Image(painter, contentDescription = says, modifier.widthIn(max = 280.dp).fillMaxWidth().aspectRatio(1f))
+}
+
+/** Google's scanner, once, for any QR code of Life's. */
+internal fun scanQrCode(activity: Activity, found: (String) -> Unit, failed: () -> Unit) {
+    if (isPlayServicesOff(activity)) return failed()
+    val options = GmsBarcodeScannerOptions.Builder().setBarcodeFormats(Barcode.FORMAT_QR_CODE).build()
+    GmsBarcodeScanning.getClient(activity, options).startScan()
+        .addOnSuccessListener { found(it.rawValue.orEmpty()) }
+        .addOnFailureListener { failed() }
+}
+
+/** Installed but switched off: Google's scanner then waits for them for good and says nothing. Missing, it fails by itself. */
+private fun isPlayServicesOff(activity: Activity) = try {
+    !activity.packageManager.getApplicationInfo("com.google.android.gms", 0).enabled
+} catch (_: PackageManager.NameNotFoundException) {
+    false
 }

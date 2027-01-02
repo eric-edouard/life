@@ -21,7 +21,7 @@ import {
   noReads,
   pushed,
   readNightAppointments,
-  useAppointmentCalendar,
+  useAppointmentCalendar as setupAppointmentCalendar,
   writeNightAppointments,
 } from "../../test-data/appointments-calendar-test-harness";
 import {
@@ -31,7 +31,7 @@ import {
   syncAppointments,
 } from "./appointments-calendar";
 
-useAppointmentCalendar();
+setupAppointmentCalendar();
 
 test("arrival-ids-without-legacy-recipe: an arrival keeps the one id `arrivalIdOf` gives it through the sync and the sheet, before and after a zone change", async () => {
   const saved = readFileSync(ZONES, "utf8");
@@ -201,7 +201,7 @@ test.each([
       });
       expect(events.get("ev2")).toMatchObject({
         from: `${day}T00:00:00.000Z`,
-        props: { lifeAppointment: other?.id },
+        props: { lifeAppointment: other.id },
       });
       expect(pushed).toHaveBeenCalledTimes(2);
     } finally {
@@ -276,7 +276,12 @@ test.each([
     await syncAppointments(NOW);
     const other = events.get("ev1")?.props.lifeAppointment;
     const paris = events.get("ev2")?.props.lifeAppointment;
-    if (!(other && paris)) {
+    if (
+      other === undefined ||
+      other === "" ||
+      paris === undefined ||
+      paris === ""
+    ) {
       throw new Error("missing all-day arrivals");
     }
     const night = zones.toReversed().map((zone, i) => ({
@@ -348,14 +353,16 @@ test.each(["unlisted", "refused", "recent refusal"] as const)(
       agreed(`${day} 09:00`, ["whatsapp|m1"]);
       await syncAppointments(NOW);
       const original = events.get("ev1");
-      if (!original?.props.lifeAppointment) {
+      const id = original?.props.lifeAppointment;
+      if (!original || id === undefined || id === "") {
         throw new Error("missing Paris event");
       }
-      const id = original.props.lifeAppointment;
       original.props.lifeConfirmed = "yes";
-      if (state !== "unlisted") {
-        expect(await removeAppointment(id, NOW)).toEqual({ result: "removed" });
-      }
+      const removal =
+        state === "unlisted" ? null : await removeAppointment(id, NOW);
+      expect(removal).toEqual(
+        state === "unlisted" ? null : { result: "removed" }
+      );
       noteZones([{ from: "2031-03-11T00:00:00Z", tz: "Africa/Lagos" }]);
       const readings = [null, "Europe/Paris"].map((zone, i) => ({
         allDay: false,
@@ -365,17 +372,32 @@ test.each(["unlisted", "refused", "recent refusal"] as const)(
         title: zone ?? "Lagos",
         zone,
       }));
+      let unlistedCheck: {
+        badId: unknown[];
+        eventsSize: number;
+        inputs: string | undefined;
+        offline: unknown[];
+      } | null = null;
       if (state === "unlisted") {
         // Neither a transient read nor a provider ID carrying a different Life id proves an occurrence.
         await writeNightAppointments([]);
         lookup.mockRejectedValueOnce(new Error("temporarily offline"));
-        expect(await readNightAppointments(later, readings)).toEqual([]);
+        const offline = await readNightAppointments(later, readings);
         original.props.lifeAppointment = "apt_0000000000ff";
-        expect(await readNightAppointments(later, readings)).toEqual([]);
+        const badId = await readNightAppointments(later, readings);
         original.props.lifeAppointment = id;
-        expect(readStoredAppointments()?.inputs).toBe("i");
-        expect(events.size).toBe(1);
+        unlistedCheck = {
+          badId,
+          eventsSize: events.size,
+          inputs: readStoredAppointments()?.inputs,
+          offline,
+        };
       }
+      expect(unlistedCheck).toEqual(
+        state === "unlisted"
+          ? { badId: [], eventsSize: 1, inputs: "i", offline: [] }
+          : null
+      );
       // The night never creates one (his answer 4): the Lagos meeting is one Life holds.
       await writeNightAppointments([
         {
@@ -415,12 +437,24 @@ test.each(["unlisted", "refused", "recent refusal"] as const)(
         removed: 0,
         updated: 0,
       });
-      if (state === "unlisted") {
-        expect(events.get("ev1")).toMatchObject({
-          props: { lifeAppointment: id, lifeConfirmed: "yes" },
-          summary: "Europe/Paris",
-        });
-      }
+      const finalEvent = events.get("ev1");
+      expect(
+        state === "unlisted"
+          ? {
+              lifeAppointment: finalEvent?.props.lifeAppointment,
+              lifeConfirmed: finalEvent?.props.lifeConfirmed,
+              summary: finalEvent?.summary,
+            }
+          : null
+      ).toEqual(
+        state === "unlisted"
+          ? {
+              lifeAppointment: id,
+              lifeConfirmed: "yes",
+              summary: "Europe/Paris",
+            }
+          : null
+      );
     } finally {
       lookup.mockRestore();
       writeWhole(ZONES, saved);

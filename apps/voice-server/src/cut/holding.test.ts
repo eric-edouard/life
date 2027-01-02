@@ -23,13 +23,13 @@ import { dirname, join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { heldPages, speechFragments } from "@voice/db/schema";
 
-import { memoryAudioStore } from "../store/audio-store";
-import { heldAudio, heldRecordings } from "../store/held-recordings";
-import { recoverHolding, settleHeld } from "../store/holding";
-import { withHeldAudio } from "../store/holding-sweep";
-import { sourcePages } from "../store/jobs";
-import { loadRecordingChoices } from "../store/recording-choices";
-import { testDb } from "../test-support/testing";
+import { testDb } from "../../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
+import { heldAudio, heldRecordings } from "../store/jobs/held-recordings";
+import { recoverHolding, settleHeld } from "../store/jobs/holding";
+import { withHeldAudio } from "../store/jobs/holding-sweep";
+import { sourcePages } from "../store/jobs/jobs";
 import { storeFragment } from "./cutter";
 
 const PENDANT = "limitless-pendant-1";

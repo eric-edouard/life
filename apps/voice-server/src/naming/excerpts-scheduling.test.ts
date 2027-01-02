@@ -15,10 +15,6 @@ import {
 } from "@voice/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 
-import { assign } from "../speakers/owner-actions";
-import { memoryAudioStore } from "../store/audio-store";
-import { recordJobWake } from "../store/jobs";
-import { keepServerSamples } from "../store/samples";
 import {
   fakeSpeechService,
   mapJob,
@@ -26,7 +22,11 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { assign } from "../speakers/owner-actions";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { recordJobWake } from "../store/jobs/jobs";
+import { keepServerSamples } from "../store/people/samples";
 import { withDictationPriority } from "../transcribe/speech-service";
 import { excerptSampler } from "./excerpts";
 import type { ExcerptSamplerOptions } from "./excerpts";

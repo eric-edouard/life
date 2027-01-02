@@ -239,7 +239,7 @@ fun RequestCard(
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var reviewReloadAttempt by remember(ask.ref) { mutableStateOf(0) }
-    val activeLoadedReviewIDs: Set<String>? = if (card?.reviewFiles.isNullOrEmpty()) emptySet() else loadedReviewFileIDs
+    val activeLoadedReviewIDs: Set<String> = if (card?.reviewFiles.isNullOrEmpty()) emptySet() else loadedReviewFileIDs
     val containerModifier = if (framed) {
         Modifier.fillMaxWidth().background(brand.card, RoundedCornerShape(Brand.block)).padding(16.dp)
     } else {

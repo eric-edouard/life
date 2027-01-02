@@ -22,19 +22,19 @@ import {
 } from "@voice/db/schema";
 import { asc, eq } from "drizzle-orm";
 
-import { groupSource } from "../cut/grouping";
-import { MacGone } from "../mac/mac-types";
-import type { ModelCall } from "../mac/providers";
-import { logChange } from "../store/change-log";
-import { dueConversations, fingerprint } from "../store/runs";
-import { markDirty } from "../store/sources";
-import { setSwitches } from "../store/switches";
 import {
   fakeAnswer,
   fakeModel,
   rangeOf,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { groupSource } from "../cut/grouping";
+import { MacGone } from "../mac/mac-types";
+import type { ModelCall } from "../mac/providers";
+import { markDirty } from "../store/audio/sources";
+import { logChange } from "../store/housekeeping/change-log";
+import { dueConversations, fingerprint } from "../store/housekeeping/runs";
+import { setSwitches } from "../store/housekeeping/switches";
 import { PARSER_VERSION } from "../transcribe/provider-transcript";
 import { rebuildTurns } from "../transcribe/turns";
 import { rollingVoices } from "./rolling";
@@ -451,7 +451,9 @@ test("voice-a-polish-backpressure: startup walks every bounded batch and yields 
   const first = rolling.due();
   expect(first).toHaveLength(50);
   // This callback represents an ingest/ACK continuation, between SQL batches without a timer.
-  await new Promise<void>((resolve) => setImmediate(resolve));
+  await new Promise<void>((resolve) => {
+    setImmediate(resolve);
+  });
   expect(rolling.due().length).toBeGreaterThan(50);
   await drain;
   expect(new Set(rolling.due())).toEqual(new Set(rows.map((row) => row.id)));

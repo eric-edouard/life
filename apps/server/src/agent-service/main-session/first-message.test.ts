@@ -237,6 +237,7 @@ beforeEach(() => {
   ];
 });
 afterEach(() => {
+  setSystemTime();
   for (const s of spies) {
     s.mockRestore();
   }

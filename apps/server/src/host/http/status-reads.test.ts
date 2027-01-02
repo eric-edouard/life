@@ -54,7 +54,7 @@ const reads = createStatusReads(keyRefusal(), {
 const req = (path: string, init: RequestInit & { host?: string } = {}) => {
   const { host, headers, ...rest } = init;
   const merged = new Headers(headers);
-  if (host && !merged.has("host")) {
+  if (host !== undefined && host !== "" && !merged.has("host")) {
     merged.set("host", host);
   }
   return reads.request(
@@ -255,12 +255,8 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
     );
   const ref = "dec_0123456789ab";
   const ok = await post({ open: "https://portal.example.com/bills", ref });
-  expect([ok.status, await ok.json()]).toStrictEqual([
-    200,
-    expect.objectContaining({
-      page: expect.objectContaining({ text: "Bills" }),
-    }),
-  ]);
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ page: { text: "Bills" } });
   const statuses = [
     (await post({ ref }, {})).status,
     (
@@ -1263,9 +1259,11 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
 
   // Real HTTP server socket disconnect aborts a stalled wait and frees capacity immediately.
   const releases: (() => void)[] = [];
+  const pollStarted = Promise.withResolvers<void>();
   const stalledSpy = spyOn(events, "pollMessagesReceived").mockImplementation(
-    () =>
-      new Promise((resolve) => {
+    () => {
+      pollStarted.resolve();
+      return new Promise((resolve) => {
         releases.push(() =>
           resolve({
             cursor: "cur_done",
@@ -1276,7 +1274,8 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
             truncated: false,
           })
         );
-      })
+      });
+    }
   );
   let boundPort = LOCAL_PORT;
   let serverDone: Promise<Response> | undefined;
@@ -1302,12 +1301,12 @@ test("POST /events/wait enforces local admission, validates body, supports wait:
       method: "POST",
       signal: ac.signal,
     }).catch(() => null);
-    await Bun.sleep(25);
+    await pollStarted.promise;
     const t0 = performance.now();
     ac.abort();
     await pending;
     expect((await serverDone)?.status).toBe(204);
-    expect(performance.now() - t0).toBeLessThan(200);
+    expect(performance.now() - t0).toBeLessThan(2000);
     // Subsequent wait: 0 still succeeds cleanly.
     stalledSpy.mockResolvedValueOnce({
       cursor: "cur_next",

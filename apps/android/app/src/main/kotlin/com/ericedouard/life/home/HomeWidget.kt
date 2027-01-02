@@ -21,7 +21,7 @@ import android.text.format.DateFormat
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.answers.HisClock
@@ -490,7 +490,7 @@ class HomeWidget : AppWidgetProvider() {
         }
 
         private fun openLink(context: Context, link: String): PendingIntent {
-            val intent = Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
+            val intent = MainScreenIntent.view(context, link)
                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             return PendingIntent.getActivity(
                 context,

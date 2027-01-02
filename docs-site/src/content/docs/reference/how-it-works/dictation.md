@@ -23,7 +23,7 @@ code:
   - apps/server/src/host/processes/voice.ts
   - apps/voice-identity/app.py
   - apps/voice-server/src/routes/field-dictation.ts
-  - apps/voice-server/src/store/vocabulary.ts
+  - apps/voice-server/src/store/people/vocabulary.ts
   - apps/voice-server/src/transcribe/config.ts
   - apps/voice-server/src/transcribe/field-dictation.ts
   - apps/voice-server/src/transcribe/hear-routed.ts

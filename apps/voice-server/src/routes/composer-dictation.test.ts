@@ -1,7 +1,5 @@
 import { describe, expect, it } from "bun:test";
 
-import { createApp } from "../app";
-import { setSwitches } from "../store/index";
 import {
   fakeMai,
   fakeSpeechService,
@@ -12,7 +10,9 @@ import {
   spokenPhrase,
   spokenWord,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { setSwitches } from "../store/index";
 
 const SHORT_SECONDS = 3;
 const LONG_SECONDS = 67;

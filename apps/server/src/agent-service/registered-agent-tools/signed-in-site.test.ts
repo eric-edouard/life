@@ -227,7 +227,7 @@ const VIEWS = [
   "withdrawn",
   "stranger",
   "codes",
-].map((k: string): unknown => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
+].map((k: string) => matterView(`mat_site_${k}`, [`obs_site_${k}`]));
 
 interface Asked {
   agentService: AgentService;

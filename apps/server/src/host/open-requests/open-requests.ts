@@ -71,12 +71,18 @@ export const requestHoldersOf = (
   const owners = requestOwnersOf(db, open);
   return open.flatMap((d) => {
     const holder = owners[d.id]?.holder ?? d.agent;
-    const agent = holder ? agentOf(db, holder) : null;
+    const agent =
+      holder !== undefined && holder !== "" ? agentOf(db, holder) : null;
     return agent
       ? [
           [
             d.id,
-            { agent: agent.id, ...(agent.link ? { session: agent.link } : {}) },
+            {
+              agent: agent.id,
+              ...(agent.link !== null && agent.link !== ""
+                ? { session: agent.link }
+                : {}),
+            },
           ] as const,
         ]
       : [];
@@ -217,17 +223,21 @@ export function requestWithEventZones<C extends Partial<RequestForOwner>>(
 ): C {
   const stamped = <T extends { at: string | null }>(value: T) => {
     const timeZone = readEventZone(value.at);
-    return timeZone ? { ...value, timeZone } : value;
+    return timeZone !== undefined && timeZone !== ""
+      ? { ...value, timeZone }
+      : value;
   };
   const draftOf = (draft: NonNullable<RequestForOwner["draft"]>) =>
     draft.recent ? { ...draft, recent: draft.recent.map(stamped) } : draft;
   return {
     ...c,
-    ...(c.clips?.length && { clips: c.clips.map(stamped) }),
+    ...((c.clips?.length ?? 0) > 0 && { clips: c.clips?.map(stamped) }),
     ...(c.said && { said: stamped(c.said) }),
     ...(c.since && { since: stamped(c.since) }),
     ...(c.draft && { draft: draftOf(c.draft) }),
-    ...(c.confirm?.length && { confirm: c.confirm.map(requestWithEventZones) }),
+    ...((c.confirm?.length ?? 0) > 0 && {
+      confirm: c.confirm?.map(requestWithEventZones),
+    }),
   };
 }
 
@@ -243,7 +253,9 @@ export const unchangedOf = (version: string) => ({
 /** Attaches each connector request card's `deepLink` (`life://open?kind=requestForOwner&ref=…`), never on `read_life_conversation`. */
 const withRequestDeepLink = <C extends Partial<RequestForOwner>>(c: C) => {
   const shown = withRequestChatFiles(c);
-  return shown.ref ? { ...shown, deepLink: askDeepLinkOf(shown.ref) } : shown;
+  return shown.ref !== undefined && shown.ref !== ""
+    ? { ...shown, deepLink: askDeepLinkOf(shown.ref) }
+    : shown;
 };
 
 /**
@@ -279,8 +291,9 @@ export async function readPendingOwnerRequests(
       shown = shown.filter((c) => !visibility.isRequestHidden(c));
     }
   }
-  const from = o.after ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
-  if (from === 0 && o.after) {
+  const hasAfter = o.after !== undefined && o.after !== "";
+  const from = hasAfter ? shown.findIndex((c) => c.ref === o.after) + 1 : 0;
+  if (from === 0 && hasAfter) {
     throw new Error(
       `No open request ${o.after}: the open requests changed, read it from the start.`
     );
@@ -300,9 +313,10 @@ export async function readPendingOwnerRequests(
   if (o.ifNot === version) {
     return unchangedOf(version);
   }
-  const page = o.pushId
-    ? shown.filter((c) => c.pushId === o.pushId)
-    : shown.slice(from, from + limit);
+  const page =
+    o.pushId !== undefined && o.pushId !== ""
+      ? shown.filter((c) => c.pushId === o.pushId)
+      : shown.slice(from, from + limit);
   return {
     requestsForOwner: page.map(withRequestDeepLink),
     ...counts,
@@ -315,7 +329,7 @@ function readStepSourceText(step: string) {
   const source = readObservationSource(step);
   const found =
     source && readMessageById({ message: source.ref, source: source.channel });
-  return found?.found && !found.event.deleted
+  return found?.found === true && found.event.deleted !== true
     ? showFiles([found.event], readFiles())[0]?.text
     : undefined;
 }

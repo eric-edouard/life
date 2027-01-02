@@ -51,7 +51,6 @@ import com.ericedouard.life.answers.namingSuggestions
 import com.ericedouard.life.answers.peopleToPick
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
-import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
@@ -411,12 +410,12 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
 
         PageFrame(app, current.counter, field = {
             if (app.draftEdits.answer?.ref == activeRef) {
-                LocalAskField.current(app, AskedFrom(open = activeRef), "Ask Life anything", false, null, {})
+                LocalAskField.current(app, AskedFrom(open = activeRef), "Ask Life anything", false, null, null, {})
             }
         }) { padding ->
             ScrollingColumn(padding) {
                 if (ask != null && ask.isAnswerable) {
-                    ask.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
+                    ask.card?.networkIdentity?.let { LocalNetworkIdentityRow.current(app, it) }
                     RequestCard(
                         ask,
                         app.store.answers,
@@ -437,7 +436,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         adminRuns = app.store.adminRuns,
                         onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                         onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
-                        onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
+                        onOpenEncryption = { app.openEncryption() },
                         onSignInNetwork = { net ->
                             app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                         },

@@ -154,7 +154,7 @@ class ConnectionCheckTest {
             assertTrue(thread.refresh())
             launch { changesOfReach(thread, network).collect { asked++ } }
             delay(50)
-            // A public address that answers for a computer gone: the app never calls that out of reach.
+            // A public address that answers for a computer gone: asked once, however many reads miss.
             val answering = kit.life.mcp
             kit.life.mcp = { exchange, _ -> exchange.answer(502) }
             repeat(3) { thread.refresh() }

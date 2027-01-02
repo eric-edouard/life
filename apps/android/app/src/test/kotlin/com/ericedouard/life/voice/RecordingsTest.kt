@@ -690,8 +690,8 @@ class RecordingsTest {
         val turnRef = "$job:2@2026-10-14T10:06:00.000Z"
         assertTrue(pageOf(turnRef) is EvidencePage)
         assertTrue(pageOf(convId) is EvidencePage)
-        assertEquals(turnRef, recordOf("life:$turnRef"))
-        assertEquals(convId, recordOf("life:$convId"))
+        assertEquals(turnRef, recordOf("life:$turnRef") { com.ericedouard.life.pageOf(it) is com.ericedouard.life.evidence.EvidencePage })
+        assertEquals(convId, recordOf("life:$convId") { com.ericedouard.life.pageOf(it) is com.ericedouard.life.evidence.EvidencePage })
         assertTrue(RecordingRef.parse(turnRef) is RecordingRef.Turn)
         assertTrue(RecordingRef.parse(convId) is RecordingRef.Conversation)
         assertNull(RecordingRef.parse("obs_0123456789ab"))

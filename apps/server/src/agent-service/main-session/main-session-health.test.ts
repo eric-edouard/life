@@ -96,6 +96,17 @@ test("background evidence reaches ordinary asks, voice and steers as data only, 
   const ask = { words: "Please update Life" };
   const clean = messageOf(db, ask).text;
   expect(clean).not.toContain("life_health");
+  // Unconnected sources alone belong in mainSessionDigest, never injecting main-session-health.v3 into messageOf/steeredOf.
+  {
+    using _missing = spyOn(connections, "notConnected").mockReturnValue([
+      {
+        connectAt: "life://open?screen=settings/appointmentsCalendar",
+        what: "calendar",
+      },
+    ]);
+    expect(messageOf(db, ask).text).not.toContain("life_health");
+    expect(steeredOf(db, ask, 1).text).not.toContain("life_health");
+  }
   let calls = 0;
   const account = {
     instanceId: "private",

@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { expect, test } from "bun:test";
+import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdtempSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -16,12 +16,20 @@ import { messagesAppSend, readImessageTyping } from "./imessage-app";
 import { proveAutomation } from "./imessage-automation-proof";
 
 const GOOD = { code: 0, killed: null, stderr: "" };
+const dbs: Database[] = [];
+
+afterEach(() => {
+  while (dbs.length > 0) {
+    dbs.pop()?.close();
+  }
+});
 
 /** A chat.db of made-up chats: two services share the handle +15550100, and the SMS one has the newer message. */
 function fixture() {
   const dir = mkdtempSync(join(tmpdir(), "imessage-app-"));
   const path = join(dir, "chat.db");
   const db = new Database(path);
+  dbs.push(db);
   db.run(`create table message (ROWID integer primary key, guid text, date integer, is_from_me integer, text text,
     attributedBody blob, error integer default 0, is_sent integer default 0)`);
   db.run(

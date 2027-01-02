@@ -9,6 +9,7 @@ import com.ericedouard.life.files.CHAT_FILE_TOKEN
 import com.ericedouard.life.files.ChatFileForm
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.sha256Hex
 import com.ericedouard.life.files.readChatFile
 import com.ericedouard.life.files.readChatFileBytes
 import com.ericedouard.life.files.FileIntake
@@ -16,7 +17,6 @@ import com.ericedouard.life.files.ThreadFile
 import java.io.File
 import java.io.IOException
 import java.nio.ByteBuffer
-import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -27,9 +27,6 @@ internal const val CHAT_FILES_DIR = "chat-files"
 
 /** Stable disk key for a chat target's temporary media folder. */
 internal fun chatTempKey(target: ChatTarget): String = target.chat?.let { "chat:$it" } ?: "person:${target.person.orEmpty()}"
-
-private fun sha256Hex(value: String): String =
-    MessageDigest.getInstance("SHA-256").digest(value.toByteArray(Charsets.UTF_8)).joinToString("") { "%02x".format(it) }
 
 /**
  * In-memory thumbnails and page-scoped temporary files for Messaging (`ChatPageStore.swift` + `PageTempFiles`). Everything

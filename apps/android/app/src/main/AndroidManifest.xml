@@ -121,15 +121,15 @@
         </activity-alias>
 
         <!-- "Sync now" and pendant recording controls on the app's icon (`Shortcuts`): they show nothing. -->
-        <activity android:name=".shell.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+        <activity android:name=".pendant.SyncNowActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
-        <activity android:name=".shell.RecordingShortcutActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
+        <activity android:name=".pendant.RecordingShortcutActivity" android:exported="false" android:excludeFromRecents="true" android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
 
         <!-- The buttons of a card's notification. -->
         <receiver android:name=".cards.CardTapReceiver" android:exported="false" />
         <!-- The buttons of an incoming message notification (Reply, Mark as read, Mute, Unmute). -->
-        <receiver android:name=".ChatNoticeActionReceiver" android:exported="false" />
+        <receiver android:name=".messaging.ChatNoticeActionReceiver" android:exported="false" />
         <!-- The buttons of a reminder's notification, local ring alarms, Stop/Remove actions, and the words he types on one of the thread's: never another app's to call. -->
         <receiver android:name=".thread.ReminderTapReceiver" android:exported="false" />
         <receiver android:name=".thread.ThreadActionReceiver" android:exported="false" />

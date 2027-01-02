@@ -61,10 +61,13 @@ function isEngineDoneOf(
         ? !e.online && e.keys.every((k) => k.set)
         : e.credits > 0;
     }
-    default: {
+    case "device":
+    case "key":
+    case "permission": {
       return true;
     }
   }
+  return true;
 }
 
 /** Voice's terms: it has no registry entry of its own. */
@@ -96,14 +99,15 @@ const FINAL_S = /s$/;
 
 /** A source's holding as one line: "48,000 messages since 2014", a count of one singular. Nothing when it holds nothing. */
 export function holdsLineOf(holding: Holding | null) {
-  if (!holding?.count) {
-    return;
+  if (holding === null || holding.count === 0) {
+    return undefined;
   }
   const noun =
     holding.count === 1 ? holding.noun.replace(FINAL_S, "") : holding.noun;
-  const since = holding.earliest
-    ? ` since ${holding.earliest.slice(0, 4)}`
-    : "";
+  const since =
+    holding.earliest !== null && holding.earliest !== ""
+      ? ` since ${holding.earliest.slice(0, 4)}`
+      : "";
   return `${COUNT.format(holding.count)} ${noun}${since}`;
 }
 
@@ -134,7 +138,10 @@ const readyBackfillSourcesOf = (o: {
         s.holding.earliest < o.today
     );
   }
-  return o.holding?.earliest && o.holding.earliest < o.today
+  return o.holding?.earliest !== undefined &&
+    o.holding.earliest !== null &&
+    o.holding.earliest !== "" &&
+    o.holding.earliest < o.today
     ? [{ holding: o.holding, name: o.name }]
     : [];
 };
@@ -158,15 +165,15 @@ export function backfillLineOf(o: {
     return PAUSED_LINE;
   }
   const ready = readyBackfillSourcesOf(o);
-  if (!(o.on && o.from && ready.length > 0)) {
-    return;
+  if (!(o.on && o.from !== undefined && o.from !== "" && ready.length > 0)) {
+    return undefined;
   }
   const progress = backfillProgressOf(o.state, o.from, o.today);
   if (
     progress.hoursLeft === 0 &&
     progress.doneWeeks + progress.skippedWeeks === progress.totalWeeks
   ) {
-    return;
+    return undefined;
   }
   const left = Math.max(
     1,
@@ -312,7 +319,9 @@ export function integrationOf(
   return {
     ...setupRouteOf(o, h, setupPage),
     ...(o.appearance ? { appearance: o.appearance } : {}),
-    ...(o.backfill ? { backfill: o.backfill } : {}),
+    ...(o.backfill !== undefined && o.backfill !== ""
+      ? { backfill: o.backfill }
+      : {}),
     ...(o.bridgeLinked === undefined ? {} : { bridgeLinked: o.bridgeLinked }),
     ...(o.canAddFromPhone ? { canAddFromPhone: true } : {}),
     ...(o.canRemove ? { canRemove: true } : {}),
@@ -320,11 +329,11 @@ export function integrationOf(
       ? { canReconnectFromPhone: true }
       : {}),
     group: o.group,
-    ...(o.holds ? { holds: o.holds } : {}),
+    ...(o.holds !== undefined && o.holds !== "" ? { holds: o.holds } : {}),
     ...(o.howFarBack ? { howFarBack: o.howFarBack } : {}),
     icon: o.icon,
     id: o.id,
-    ...(o.isHiddenInSetup ? { isHiddenInSetup: true } : {}),
+    ...(o.isHiddenInSetup === true ? { isHiddenInSetup: true } : {}),
     ...(o.isHomeserverMissing ? { isHomeserverMissing: true } : {}),
     ...(h.isUnread === true && { isUnread: true as const }),
     name: o.name,
@@ -338,6 +347,6 @@ export function integrationOf(
       ? { storeAbsent: true as const }
       : {}),
     value: o.terms.value,
-    ...(h.why ? { why: h.why } : {}),
+    ...(h.why !== undefined && h.why !== "" ? { why: h.why } : {}),
   };
 }

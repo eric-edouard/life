@@ -137,7 +137,7 @@ class ChatSendWireTest {
         val page = api.readChatPage(ChatTarget(chat = ben.description))
         val card = page.drafts.single()
         assertEquals("dec_000000000001", card.requestForOwner)
-        assertEquals("0104321d383d0c65", card.cardVersion)
+        assertEquals("d6637a771dcab6fc", card.cardVersion)
         assertEquals(listOf("Perfect, see you there"), card.draft?.bubbleWords)
         assertEquals(listOf("Send", "Don't send"), card.options.map { it.label })
         assertEquals("mat_000000000001", card.matter)

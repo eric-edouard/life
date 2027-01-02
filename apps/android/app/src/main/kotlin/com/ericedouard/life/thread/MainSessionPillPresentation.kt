@@ -113,29 +113,19 @@ data class MainSessionPillPresentation(
             )
         }
 
-        fun needsAISetup(settings: SettingsView?): Boolean {
-            val overview = settings?.aiOverview ?: return false
-            overview.askLife.setup?.let { return it == "needed" }
-            return overview.askLife.effective == "Off" && overview.memory.configuredProvider == null
-        }
-
         /** What stands in place of a model while Ask Life is known to be off; null otherwise. */
-        fun offTitle(settings: SettingsView?): String? = when {
-            needsAISetup(settings) -> "AI not set up"
-            AskLifeReadiness.of(settings) == AskLifeReadiness.Paused -> "Automatic work is off"
-            else -> null
+        fun offTitle(settings: SettingsView?): String? = when (AskLifeReadiness.of(settings)) {
+            AskLifeReadiness.NeedsSetup -> "AI not set up"
+            AskLifeReadiness.Paused -> "Automatic work is off"
+            AskLifeReadiness.NeedsAccount, AskLifeReadiness.Ready, AskLifeReadiness.Unknown -> null
         }
 
         private fun modelName(status: MainSessionStatus?, settings: SettingsView?): String? {
             status?.model?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
             val user = settings?.aiOverview?.askLife ?: return null
-            if (user.hasNoAccount == true) return null
+            if (user.setup != null || user.hasNoAccount == true) return null
             val parts = user.effective.split(" · ")
-            val name = (parts.getOrNull(1) ?: parts.first()).trim()
-            return when (name) {
-                "", "Off", "No account", "Not set", "Not set up" -> null
-                else -> name
-            }
+            return (parts.getOrNull(1) ?: parts.first()).trim().ifEmpty { null }
         }
 
         fun canStartFirstConversation(

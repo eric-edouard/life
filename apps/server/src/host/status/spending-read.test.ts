@@ -5,6 +5,7 @@ import { join } from "node:path";
 
 import { writeJson } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
+import type { MatterView } from "../../memory/matters/matters";
 import type { Spend } from "../../memory/runs/spends";
 import { dayNow } from "../../memory/time/zone-store";
 import { expectWire } from "../../test-data/connector/wire-fixture";
@@ -28,7 +29,7 @@ const mockTurns = async (value: readonly Record<string, unknown>[]) => {
   return spyOn(agentService, "readAgentServiceStore").mockReturnValue({
     state: "ok",
     value,
-  } as never);
+  });
 };
 
 it("read_model_spending: a past month's days as held, billed and equivalent apart by provider and kind, today live, unsettled Voice work counted, the top matters by tokens and id, a pi turn billed apart", async () => {
@@ -124,14 +125,34 @@ it("read_model_spending: a past month's days as held, billed and equivalent apar
       tokens_out: 100,
     },
   ]);
-  const matters = spyOn(book, "readMatterBook").mockResolvedValue([
-    {
-      id: "matter_000000000001",
-      name: "Test shop fit-out",
-      steps: [{ ref: "obs_000000000001" }],
-    },
-  ] as never);
-  const people = spyOn(who, "readPeople").mockResolvedValue({} as never);
+  const testMatter: MatterView = {
+    areas: [],
+    hasOwnOpenStep: false,
+    id: "matter_000000000001",
+    important: false,
+    lifecycle: "open",
+    name: "Test shop fit-out",
+    openSteps: [],
+    owedTo: [],
+    projects: [],
+    status: "moving",
+    steps: [
+      {
+        at: "2020-02-01T10:00:00.000Z",
+        day: "2020-02-01",
+        kind: "to_do",
+        quote: "",
+        ref: "obs_000000000001",
+        text: "Test shop fit-out",
+      },
+    ],
+    waitingOn: [],
+    with: [],
+  };
+  const matters = spyOn(book, "readMatterBook").mockResolvedValue([testMatter]);
+  const people = spyOn(who, "readPeople").mockResolvedValue(
+    await who.readPeople()
+  );
   try {
     const answer = await readModelSpending("2020-02");
     expect(answer.days.map((d) => d.day)).toEqual(["2020-02-01", "2020-02-03"]);

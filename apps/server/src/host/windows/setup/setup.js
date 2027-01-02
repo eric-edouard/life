@@ -172,8 +172,10 @@ async function readState(quick = false) {
     readSettings(),
     !quick &&
       readJson("/integrations", SLOW_READ_TIMEOUT_MS).then((integrations) => {
-        if (integrations) {
-          S.ints = integrations;
+        if (Array.isArray(integrations)) {
+          S.ints = /** @type {SetupIntegration[]} */ (
+            /** @type {unknown} */ (integrations)
+          );
         }
       }),
   ]);
@@ -322,7 +324,9 @@ const computerScreen = createComputerScreen({
 });
 const whatsapp = whatsappSetup(draw);
 const messaging = messagingStep({
-  apps: /** @type {any} */ (messagingApps),
+  apps: /** @type {() => import("./setup-messaging.js").App[]} */ (
+    /** @type {unknown} */ (messagingApps)
+  ),
   command,
   draw,
   hasMessaging: () =>
@@ -401,12 +405,12 @@ function patch(body, html, entering) {
         panels[i].className === el.className;
     }
   }
-  if (entering) {
+  if (entering === true) {
     clearTimeout(enterTimer);
     body.classList.toggle("enter", !document.hidden);
     enterTimer = setTimeout(() => body.classList.remove("enter"), 700);
   }
-  if (entering || next.length !== body.children.length) {
+  if (entering === true || next.length !== body.children.length) {
     body.replaceChildren(...next);
   } else {
     for (const [i, el] of next.entries()) {
@@ -452,7 +456,7 @@ function snapshot() {
       typeof value === "function" ||
       value instanceof AbortController
         ? undefined
-        : value
+        : /** @type {unknown} */ (value)
   );
 }
 
@@ -498,7 +502,11 @@ function applyComputerProbe(computer, drawnMark) {
     return false;
   }
   S.markSvg = drawnMark;
-  S.computer = computer.code === 0 ? (json(computer.out) ?? false) : false;
+  const parsed = computer.code === 0 ? json(computer.out) : null;
+  S.computer =
+    typeof parsed === "object" && parsed !== null
+      ? /** @type {SetupPageState["computer"]} */ (parsed)
+      : false;
   if (
     !S.name &&
     S.computer !== false &&
@@ -570,7 +578,9 @@ async function leavePairing() {
     finish();
     return;
   }
-  await busy("Getting your recovery key…", actions.stopWaitingForPhone);
+  await busy("Getting your recovery key…", async () => {
+    await actions.stopWaitingForPhone();
+  });
   // Paired meanwhile: that phone keeps the key, and the next look ends setup.
   if (S.app.phonePaired === true) return;
   if (S.app.backupKeyUnsaved !== true) {
@@ -751,4 +761,6 @@ S.key = sessionStorage.getItem("key") ?? "";
 S.current = savedStepOf(sessionStorage.getItem("step")) ?? "computer";
 S.explicitStep = savedStepOf(sessionStorage.getItem("explicitStep")) ?? "";
 S.langs[memoryLanguage()] = true;
-boot.start();
+void boot.start();
+
+export default null;

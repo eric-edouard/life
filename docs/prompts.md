@@ -1599,7 +1599,7 @@ Reply with one JSON object and nothing else:
 | File | [prompts/memory-history-month.v1.md](../prompts/memory-history-month.v1.md), v1 |
 | Used when | Night step `histories`, with the `histories` add-on; also `life memory histories --force`. `inPerson` is on when the month holds in-person summaries. |
 | Re-checked | none: as merged before 10 Dec 2026, when versions began to be recorded (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/personal/histories.ts](../apps/server/src/personal/histories.ts) |
+| Called from | [apps/server/src/personal/histories.ts](../apps/server/src/personal/histories.ts), [apps/server/src/personal/history-work.ts](../apps/server/src/personal/history-work.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: one `month`'s exchanges, or in-person summaries, with one person (`lines`, `with`), its `part` of `parts`. |
 | Parts | `inPerson`, `mayKeep` |
@@ -2223,7 +2223,7 @@ Everything you state is in the material. Dates and numbers are exactly as it giv
 | File | [prompts/life-first-message.v6.md](../prompts/life-first-message.v6.md), v6 |
 | Used when | Last in the day pass and the night, step `first message`: when nothing is prepared, what is prepared no longer holds, a matter, card or owed record or its deadline is new, or what the call is shown changed and two hours passed (`prepareFirstMessage`, `host/life-thread/first-message.ts`); also `life memory first-message`, a dry run. |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage life-first-message: 22/22 passed (live openrouter/deepseek-v4.1-flash-1214 on DeepInfra, fabricated inputs, 26 Dec 2026). v6: drop 'with hours still to go, put it there' (#5300/#5908); first-message-hour-only-in-the-text accepts surfacing obs_0000000000f1 in either message or tell.message (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/host/life-thread/first-message.ts](../apps/server/src/host/life-thread/first-message.ts) |
+| Called from | [apps/server/src/host/life-thread/first-message-records.ts](../apps/server/src/host/life-thread/first-message-records.ts) |
 | Frame | [A model call](#ask-frame) |
 | Shown | Input: `now` with its weekday, `today`, his `situation`, the open `matters`, his agents' open cards (`waitingForAnswer`: `firstMessage` in `DRAFT_READERS`, none on a sensitive subject), what he owes on none (`owed`), what was `noted` since yesterday on none of these, what Life `said` first before and what he did next, his last `asks` and today's, his standing `instructions`, his `interruptions` level, the `moment`, open `reminders`, which open cards `notified` his phone and which reminders `rang` today, what Life `told` him now before, and `mayWrite`. Context: `me`, `areas`, Life's `voice`. |
 | Parts | none |
@@ -2948,7 +2948,7 @@ Reply with ONLY: {"grades":[{"fact":"<the fact's id>","grade":"stated|contradict
 | [first-turn](#first-turn) | v8 | An assignment's first turn, in its packet (`firstTurnOf`, `agent-service/assignments/first-turns.ts`). |
 | [host-access](#host-access) | v4 | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | [life-voice](#life-voice) | v2 | Every agent request uses the current preference or the corresponding default once (`lifeVoice`, `readInForce`). |
-| [live-voice](#live-voice) | v5 | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
+| [live-voice](#live-voice) | v5 | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice/live-voice-context.ts`). |
 | [main-session](#main-session) | v47 | The main session’s environment, tool acquisition, authority, phone components and continuity options (Ask Life), read at each open and dispatch (`readMainBrief`, `agent-service/assignments/agent-packet.ts`). |
 | [main-session-carried](#main-session-carried) | v2 | A fresh main session's first message, before his ask (`carriedOf`, `agent-service/main-session/main-session-fresh.ts`). |
 | [main-session-health](#main-session-health) | v3 | On a main-session ask or steer with fresh problems observed by background checks. |
@@ -3143,7 +3143,7 @@ A message in a chat app or mail: who wrote it, where and when, never its text (r
 | File | [prompts/host-access.v4.md](../prompts/host-access.v4.md), v4 |
 | Used when | On the owner's own Life, in the instructions of every full turn, main session and workers alike, never a read-only one (`instructionsOf`, `agent-service/runtimes/t3/t3-runtime.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage host-access: 31/31 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v4: a locked screen stops clicking and typing only, the first checked result goes out when time is short, and in a live voice conversation the urgent answer is the final reply, since a delivered part is not spoken. The first v4 wording against this one, 5 new cases, 3 runs each: 3/15 against 15/15 (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/agent-service/runtimes/t3/t3-runtime.ts](../apps/server/src/agent-service/runtimes/t3/t3-runtime.ts) |
+| Called from | [apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts](../apps/server/src/agent-service/runtimes/t3/t3-thread-pool.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the `host` (macOS or Windows). |
 | Parts | none |
@@ -3205,9 +3205,9 @@ Answer in {{owner}}'s language. Lead with what matters, keep simple answers shor
 | | |
 |---|---|
 | File | [prompts/live-voice.v5.md](../prompts/live-voice.v5.md), v5 |
-| Used when | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice-context.ts`). |
+| Used when | When a live voice conversation opens (`readLiveVoiceContext`, `host/http/live-voice/live-voice-context.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage live-voice: 21/21 passed (live claude/haiku, fabricated inputs, 2 Jan 2027). v5: one checked next step in a hurry, a short question back for words over noise that nothing ties to the owner, no unasked status, no reason or result nobody gave. The first v5 wording against this one, 8 new or tightened cases, 3 runs each: 10/24 against 24/24. The question after "hey" over a television passed 4 of 5 in a longer run. Silence and interruption in real sound were not measured (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/host/http/live-voice-context.ts](../apps/server/src/host/http/live-voice-context.ts) |
+| Called from | [apps/server/src/host/http/live-voice/live-voice-context.ts](../apps/server/src/host/http/live-voice/live-voice-context.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Input: `instructions` (`LIVE_VOICE_PROMPT`, the last 6 exchanges from `readLifeConversation`); no names: the voice looks one up as it hears it (`lookUpNameForVoice`). |
 | Parts | none |
@@ -3818,7 +3818,7 @@ Return JSON only: `{"visual": null}` or `{"visual": {"html": "...", "fallback": 
 | File | [prompts/event-revision-asked.v3.md](../prompts/event-revision-asked.v3.md), v3 |
 | Used when | An agent's card he asked to change: the `requestForOwner.revision_asked` event's line (`OWNER_REQUEST_EVENT_OF`, `events/events.ts`). |
 | Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage event-revision-asked: event-revision-asked-owner-contract, event-revision-asked-rejects-unapproved-act; 2/2 passed (live claude/haiku, fabricated inputs, 28 Dec 2026); refreshed after events.ts change (#5832) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
-| Called from | [apps/server/src/events/events.ts](../apps/server/src/events/events.ts) |
+| Called from | [apps/server/src/events/owner-request-events.ts](../apps/server/src/events/owner-request-events.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Parts | none |
 | Params | `{{owner}}` |

@@ -32,20 +32,6 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 
-import { joinOggOpus, oggOpusSeconds } from "../cut/audio";
-import { cut, storeFragment } from "../cut/cutter";
-import { services } from "../services";
-import { latestSeq } from "../store/change-log";
-import { readConversationFacts } from "../store/conversation-state";
-import {
-  heldAudio,
-  heldBlocks,
-  heldRecordings,
-} from "../store/held-recordings";
-import { recoverHolding, releaseHeld, settleHeld } from "../store/holding";
-import { recordPress, settlePendingPresses } from "../store/presses";
-import { loadRecordingChoices } from "../store/recording-choices";
-import { setSwitches } from "../store/switches";
 import {
   fakeSpeechService,
   pendantOgg,
@@ -53,7 +39,21 @@ import {
   spokenWord,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { joinOggOpus, oggOpusSeconds } from "../cut/audio";
+import { cut, storeFragment } from "../cut/cutter";
+import { services } from "../services";
+import { recordPress, settlePendingPresses } from "../store/audio/presses";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
+import { readConversationFacts } from "../store/conversations/conversation-state";
+import { latestSeq } from "../store/housekeeping/change-log";
+import { setSwitches } from "../store/housekeeping/switches";
+import {
+  heldAudio,
+  heldBlocks,
+  heldRecordings,
+} from "../store/jobs/held-recordings";
+import { recoverHolding, releaseHeld, settleHeld } from "../store/jobs/holding";
 
 const PENDANT = "limitless-pendant-1";
 const T0 = Date.parse("2026-12-01T10:00:00Z");

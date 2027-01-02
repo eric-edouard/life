@@ -13,10 +13,12 @@ import { join } from "node:path";
 import { clock, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { settings, setSettings } from "../../core/settings";
+import { loadTruth } from "../../memory/identity/read-truth";
 import { isLocked } from "../../memory/store/memory-lock";
 import { OUT } from "../../memory/store/memory-paths";
 import type { Evidence } from "../../memory/units/gather";
 import type { Holding, HoldingNoun } from "../../sources/shared/contract";
+import { unit as unitRecord } from "../../test-data/record-fixtures";
 import type {
   BackfillState,
   HoldingSource,
@@ -176,6 +178,35 @@ afterAll(() => {
   setSettings({ backfillFrom: null });
 });
 
+const emptyTruth = await loadTruth();
+const emptyEvidence = (built: Evidence["built"] = []): Evidence => ({
+  at: new Date("2024-01-03T00:00:00.000Z"),
+  built,
+  conversations: [],
+  engine: undefined,
+  events: [],
+  failed: [],
+  fileEvents: [],
+  fileLines: new Map(),
+  files: {
+    calls: 0,
+    copied: 0,
+    described: 0,
+    failed: 0,
+    failedRefs: [],
+    missing: [],
+    model: "test",
+    ms: 0,
+    read: 0,
+    run: "r1",
+    waiting: 0,
+  },
+  read: {},
+  skipped: [],
+  truth: emptyTruth,
+  window: { from: "2024-01-01", to: "2024-01-03" },
+});
+
 /** Made-up steps: nothing read or written, and each week a step was called for is kept, in order. */
 function madeUp(over: Partial<BackfillSteps> = {}) {
   const heard: string[] = [];
@@ -184,12 +215,7 @@ function madeUp(over: Partial<BackfillSteps> = {}) {
     canStart: () => Promise.resolve("unknown" as const),
     collect: () => Promise.resolve({ deferred: [], failed: 0 }),
     episodes: () => Promise.resolve({ failed: 0 }),
-    evidence: () =>
-      Promise.resolve({
-        built: [],
-        events: [],
-        failed: [],
-      } as unknown) as Promise<Evidence>,
+    evidence: () => Promise.resolve(emptyEvidence()),
     extract: () => Promise.resolve({ failed: 0 }),
     hear: (window) => {
       heard.push(window.from);
@@ -224,7 +250,7 @@ it("phase A reads the weeks newest month first, each recorded with its seconds; 
 it("a turn stops at the reserve or the month's amount, and once its twenty minutes are spent", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
-  const poor = madeUp({ canStart: async () => false });
+  const poor = madeUp({ canStart: () => Promise.resolve(false) });
   await backfill(NOW, poor.steps);
   expect(poor.heard).toStrictEqual([]);
   // A week that takes 25 of the turn's 20 minutes: the next one waits for the tick.
@@ -262,7 +288,7 @@ it("backfill-failure-surfaces: a failing week fails its job (logged, thrown to i
   rmSync(STATE, { force: true });
   const logs = await import("../../core/log");
   const logged = spyOn(logs, "log").mockImplementation(() => undefined);
-  const failing = madeUp({ episodes: async () => ({ failed: 1 }) });
+  const failing = madeUp({ episodes: () => Promise.resolve({ failed: 1 }) });
   try {
     await expect(backfill(NOW, failing.steps)).rejects.toThrow();
     expect(logged.mock.calls[0]?.[1]).toMatchObject({ step: "backfill" });
@@ -325,7 +351,11 @@ it("the zones are derived under the memory lock, and the range's end is fixed at
 it("a deferred day's units are neither collected nor read by the episodes or the extract", async (): Promise<void> => {
   setSettings({ backfillFrom: FROM });
   rmSync(STATE, { force: true });
-  const unit = (date: string) => ({ unit: { date } });
+  const builtUnit = (date: string): Evidence["built"][number] => ({
+    messages: [],
+    text: "",
+    unit: unitRecord({ date }),
+  });
   const read: string[][] = [];
   const run = madeUp({
     collect: () => Promise.resolve({ deferred: ["2024-01-04"], failed: 0 }),
@@ -334,11 +364,9 @@ it("a deferred day's units are neither collected nor read by the episodes or the
       return Promise.resolve({ failed: 0 });
     },
     evidence: () =>
-      Promise.resolve({
-        built: [unit("2024-01-03"), unit("2024-01-04")],
-        events: [],
-        failed: [],
-      } as unknown as Evidence),
+      Promise.resolve(
+        emptyEvidence([builtUnit("2024-01-03"), builtUnit("2024-01-04")])
+      ),
   });
   await backfill(NOW, run.steps);
   expect(read[0]).toStrictEqual(["2024-01-03"]);

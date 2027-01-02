@@ -257,14 +257,6 @@ export function startMacLinkOnceKeyed() {
   }
 }
 
-/** The Mac link's endpoint, once it is bound (`startMacLinkOnceKeyed` or `ensureMacLinkStarted`). */
-export function macLinkEndpoint(): Promise<IrohEndpoint> {
-  if (!bound) {
-    throw new Error("the Mac link is not started: pair a phone or peer first");
-  }
-  return bound;
-}
-
 /** Ensures the Mac link is keyed and bound immediately (e.g. for peer pairing before a phone is paired). */
 export function ensureMacLinkStarted(): Promise<IrohEndpoint> {
   if (!existsSync(SECRETS.macLinkKey)) {
@@ -296,6 +288,15 @@ async function startMacLink(
 export const REBIND_FIRST_MS = 1000;
 /** The longest wait between two binds. */
 export const REBIND_MAX_MS = 60_000;
+
+/** Awaits connection or stream teardown whose rejection only means the peer already closed it. */
+async function ignorePeerClosed(work: Promise<unknown>): Promise<void> {
+  try {
+    await work;
+  } catch {
+    // Peer already disconnected or closed the stream.
+  }
+}
 
 /** What `keepMacLinkBound` needs of an endpoint: its next caller, and closing it. */
 export interface AcceptingEndpoint<I> {
@@ -336,9 +337,8 @@ export async function keepMacLinkBound<I, E extends AcceptingEndpoint<I>>({
       ) {
         // Only an endpoint that carried a caller resets the wait: one that dies at once keeps backing off.
         delay = REBIND_FIRST_MS;
-        carry(incoming).catch(() => {
-          // The phone left mid-handshake or closed its connection: nothing to do.
-        });
+        // The phone left mid-handshake or closed its connection: nothing to do.
+        void ignorePeerClosed(carry(incoming));
       }
       log("run.error", {
         error: "the endpoint closed",
@@ -405,8 +405,12 @@ async function carryConnection(incoming: Incoming) {
 /**
  * What the gate needs of a connection, as the binding's `Connection` is typed: enough to test it without iroh.
  */
+export interface MacLinkStream extends PipeStream {
+  recv: Pick<RecvStream, "read" | "readToEnd" | "stop">;
+}
+
 export interface MacLinkConnection {
-  acceptBi: () => Promise<{ recv: RecvStream; send: SendStream }>;
+  acceptBi: () => Promise<MacLinkStream>;
   alpn: () => number[];
   close: (errorCode: bigint, reason: number[]) => void;
   closed: () => Promise<string>;
@@ -439,10 +443,12 @@ export async function handleConnection(
       return;
     }
     const isWeb = alpn.equals(Buffer.from(WEB_ALPN));
-    while (true) {
+    for (;;) {
       const stream = await connection.acceptBi();
       (isWeb ? pipeTo(stream, WEB_PORT) : answerAcme(stream)).catch(
-        () => undefined
+        (error: unknown) => {
+          log("run.error", { ...errorOf(error), step: "mac-link.web" });
+        }
       );
     }
   }
@@ -528,7 +534,7 @@ export async function handleConnection(
       const stream = await connection.acceptBi();
       recheck();
       if (status.closed) return;
-      pipeTo(stream, PUBLIC_PORT, undefined, isDirect, false, isHere);
+      void pipeTo(stream, PUBLIC_PORT, undefined, isDirect, false, isHere);
     }
   } finally {
     clearInterval(timer);
@@ -569,8 +575,8 @@ export async function answerAcme({
   recv,
   send,
 }: {
-  recv: RecvStream;
-  send: SendStream;
+  recv: Pick<RecvStream, "readToEnd">;
+  send: Pick<SendStream, "finish" | "writeAll">;
 }) {
   const [, token = ""] = Buffer.from(await recv.readToEnd(ACME_BYTES))
     .toString("utf8")
@@ -583,7 +589,7 @@ export async function answerAcme({
 async function waitForPhoneGone(connection: MacLinkConnection) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    connection.closed().catch(() => undefined),
+    ignorePeerClosed(connection.closed()),
     new Promise<void>((resolve) => {
       timer = setTimeout(resolve, PAIR_WAIT_MS);
     }),
@@ -727,7 +733,11 @@ export async function pipe(
       });
     try {
       for await (const chunk of socket) {
-        await send.writeAll([...(chunk as Buffer)]).catch((e: unknown) => {
+        const bytes =
+          chunk instanceof Uint8Array
+            ? chunk
+            : Buffer.from(typeof chunk === "string" ? chunk : "");
+        await send.writeAll([...bytes]).catch((e: unknown) => {
           phone.isLost = true;
           throw e;
         });
@@ -744,11 +754,13 @@ export async function pipe(
     }
     await send.finish();
     // Answered: whatever the peer still sends is not read.
-    await recv.stop(0n).catch(() => undefined);
+    if (!phone.isBodyWhole) {
+      await ignorePeerClosed(recv.stop(0n));
+    }
   } catch {
     await Promise.all([
-      send.reset(0n).catch(() => undefined),
-      recv.stop(0n).catch(() => undefined),
+      ignorePeerClosed(send.reset(0n)),
+      phone.isBodyWhole ? Promise.resolve() : ignorePeerClosed(recv.stop(0n)),
     ]);
   } finally {
     if (carried !== undefined) {
@@ -770,7 +782,7 @@ async function toPort(
   socket: Duplex,
   isHalfClosed: boolean
 ): Promise<boolean> {
-  while (true) {
+  for (;;) {
     const chunk = await recv.read(CHUNK);
     if (chunk.length === 0) {
       if (isHalfClosed) {
@@ -778,11 +790,11 @@ async function toPort(
       }
       return true;
     }
-    const isTaken = await new Promise<boolean>((resolve) =>
+    const isTaken = await new Promise<boolean>((resolve) => {
       socket.write(Uint8Array.from(chunk), (e) => {
         resolve(!e);
-      })
-    );
+      });
+    });
     if (!isTaken) {
       return false;
     }

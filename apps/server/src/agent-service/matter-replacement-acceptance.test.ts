@@ -3,6 +3,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import {
   agentOf,
   assignmentOf,
@@ -47,6 +49,7 @@ import {
   revokeTurnCredential,
   verifyTurnCredential,
 } from "./runtimes/session-tool-credentials";
+import type { AgentService } from "./store/agent-service-writes";
 import { openAgentServiceStore, writing } from "./store/agent-service-writes";
 import { enable } from "./test-support/requested-controls-fixture";
 import { advance, on, seeding, setup } from "./test-support/test-agent-service";
@@ -106,11 +109,22 @@ interface McpToolCallResult {
   isError: boolean;
 }
 
+const McpToolCallResultSchema = z.object({
+  content: z.array(z.object({ text: z.string() })),
+  isError: z.boolean(),
+});
+
 const parseMcpResult = (body: string): McpToolCallResult | undefined => {
   const data = body.split("\n").find((l) => l.startsWith("data:"));
-  const parsed: { result?: McpToolCallResult } = JSON.parse(
-    typeof data === "string" && data !== "" ? data.slice(DATA_PREFIX_LEN) : body
-  );
+  const parsed = z
+    .object({ result: McpToolCallResultSchema.optional() })
+    .parse(
+      JSON.parse(
+        typeof data === "string" && data !== ""
+          ? data.slice(DATA_PREFIX_LEN)
+          : body
+      )
+    );
   return parsed.result;
 };
 
@@ -526,7 +540,7 @@ describe("matter and agent replacement acceptance", () => {
           [agt, dir, AT]
         );
       });
-      const service = { db } as never;
+      const service: AgentService = { db, runtimes: {} };
       const asg = openAssignment(service, agt, {
         matter: "matter_00000000ac02",
         openedBy: "owner",

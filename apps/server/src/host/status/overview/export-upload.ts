@@ -5,15 +5,12 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import {
-  isDiskFull,
-  writeUpload,
-} from "../../../agent-service-reads/ask-files";
 import { MIN } from "../../../core/clock";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { EXPORT_UPLOADS_DIR } from "../../../core/paths";
 import { ImportPreview } from "../../../wire/overview";
+import { isDiskFull, writeUpload } from "../../connector/upload-stream";
 import type { SetupRunner } from "../../platform/host-platform-contract";
 
 // An assistant's export given to Life's window, on a Mac or a PC: a browser gives the page its bytes, never its path, so they are streamed into a file

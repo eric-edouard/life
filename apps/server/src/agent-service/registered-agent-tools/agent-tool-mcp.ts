@@ -1,5 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/server";
-import type { z } from "zod";
+import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
@@ -16,6 +16,7 @@ import type {
 } from "../../host/http/tools/shared-write";
 import { ACTS_ON_HIS_WORDS, inputAt } from "../../host/http/tools/shared-write";
 import { SHARED_WRITES } from "../../host/http/tools/shared-writes";
+import { canSignInNow } from "../../memory/asks/access";
 import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { readSpokenEvidence } from "../main-session/spoken-evidence";
 import { isReadingThisLife } from "../runtimes/connector-reads";
@@ -114,11 +115,11 @@ export function readsServerOf(
   ].filter(
     (t) => t.allowedAgentRoles.includes(role) && t.isOffered?.() !== false
   );
-  if (!allowed.some((tool) => tool.name === "read_signed_in_site")) {
+  if (role !== "worker" || !canSignInNow()) {
     server.pages.set(
       "signin",
       role === "main"
-        ? "Only a worker with website sign-in tools can ask for a sign-in. Use `forward_owner_ask_to_agent` to hand the task to a worker. Never ask for a password or recovery key."
+        ? "Only a worker with website sign-in tools can ask for a sign-in. Use `forward_owner_ask_to_agent` (or `change_registered_agent` `start` when no worker is active) to hand the task to a worker. Never ask for a password or recovery key."
         : "Website sign-in is unavailable in this role or on this computer. Report the missing access. Never ask for a password or recovery key."
     );
   }
@@ -259,7 +260,11 @@ export function registeredAgentToolServer(
           }
         : w.agentTool;
     const input = inputAt(w.input, surface);
-    const roleLine = roleLineOf(w.allowedAgentRoles, role, input.shape.said);
+    const rawSaid = new Map<string, unknown>(Object.entries(input.shape)).get(
+      "said"
+    );
+    const saidSchema = rawSaid instanceof z.ZodType ? rawSaid : undefined;
+    const roleLine = roleLineOf(w.allowedAgentRoles, role, saidSchema);
     const [line, page] = saysOf(w.says);
     return agentTool({
       access: "write",

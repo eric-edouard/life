@@ -1,0 +1,398 @@
+[
+  {
+    "after": ["sha256:999202c5627ff688"],
+    "before": ["sha256:33da24f2f67e8ac0"],
+    "key": "tool:read_life_status",
+    "ruling": "The owner asked on 23 Dec 2026 (plan/2026-12-23-lighter-ask-context.md) for Ask Life to stop carrying what it has no use for: the status read names only what needs a look, and `full` returns the whole. The short help was trimmed to fit the 16,000-character budget of all descriptions; help text only."
+  },
+  {
+    "after": ["sha256:ad17633d4b4bb530"],
+    "before": ["sha256:c05f37081180ec99"],
+    "key": "tool:answer_request_for_owner",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's nuke of Apify (19 Dec 2026): no option starts a paid run. The owner, 23 Dec 2026, \"all great, go\" to the draft controls (plan/2026-12-23-chat-redesign.md, \"The draft's controls\"): Stop while Life changes a draft keeps its old words (`stopRevise`). The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer to start; help text only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:2a81e5a484332b75"],
+    "before": ["sha256:d9e811998921de10"],
+    "key": "tool:answer_assignment_question",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20) Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:cfc42660ddecbdb5"],
+    "before": ["sha256:ea5da7dc0a50872c"],
+    "key": "tool:change_setting",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): `automationLevel` sets how much Life does unasked, under the same rules as its four settings. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": null,
+    "before": ["sha256:90d816a89eb0080b"],
+    "key": "tool:follow_life_work",
+    "ruling": "Owner chose a fresh T3 thread by model and automatic delivery notices, 2026-12-14"
+  },
+  {
+    "after": ["sha256:453cbcf9821903dd"],
+    "before": ["sha256:7c5bfbd0b9cf5b9b"],
+    "key": "tool:read_assignment",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PR #5415): show recorded waits with triggers and deadlines, note that Matter watches may outlive an assignment and that holds/disabled sources can block delivery; trimmed to fit the 8,770-character main-session tool description budget (help text only). Then 27 Dec 2026 (plan/2026-12-27-unfinished-asks.md; PR #6172): document pickup state, block reason, unreadOwnerAsk and lastTurn in read_assignment help text (help text only)."
+  },
+  {
+    "after": ["sha256:70a33fc3e0e0cc53"],
+    "before": ["sha256:d317b64fa64b8c2f"],
+    "key": "tool:read_instructions",
+    "ruling": "Owner approved editable voice defaults and shared delivery on 24 Dec 2026. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 30 Dec 2026 (plan/2026-12-30-approvals-preference.md): the preferences it lists include when agents ask first, the owner's \"it should be a user preference\"."
+  },
+  {
+    "after": ["sha256:1958937e6043276c"],
+    "before": ["sha256:733d26b1dbb9681b"],
+    "key": "tool:apply_owner_instruction",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): send on his ask, with his `send-on-ask` / `ask-before-send` instruction pair (\"Send when I ask\" / \"Always ask before sending\") enforced in code. Owner's \"make plan for all, neon review, full send\" of 22 Dec 2026, as recorded in plan/2026-12-22-asked-messages-and-standing-asks.md (section B): the help says `direct` is also \"get on it whenever they ask\". The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): `understood`, how the model read his words, for him to check; `quiet` says it covers Life's notifications only. plan/2026-12-22-quiet-attention.md, PR 3 (#4754): the help says a rule on what Life follows takes its topic as scope, never everything; help text only. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. The owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read (#5227): messages already read are not read again, and the help says to `search` them when his words call for it. Owner approved on 24 Dec 2026 changing Dec 7 `direct` semantics: start immediately, let Life judge when to notify unless he also sets `interrupt`. #4220: note that `ask-before-send` on a person reaches their 1:1 chat, not groups containing them; help text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner actions (`isOwnersApp`), updating `via: tap` help text to paired phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 31 Dec 2026 (#6867, owner ruling on recurring tasks sending by themselves): adds `send-on-schedule` and `into` for a standing scheduled send grant on one matter and chat."
+  },
+  {
+    "after": ["sha256:c008fe42b6a06610"],
+    "before": ["sha256:23ab59a65427799d"],
+    "key": "tool:read_matter",
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): an agent reads a matter's body and steps once each, and the help says what it leaves out. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offer on a matter. The owner, 25 Dec 2026: \"yes to both, build iPhone and Android together full send\" (plan/2026-12-25-matter-page-levels.md; PR #5721): his own read, never an agent's, carries `matterBriefing` and its drawing. Then 25 Dec 2026 (PR #5817 / #5844): align Hide in Life and tool description clarity; help text only. Then 28 Dec 2026: an agent's read gives steps, history and told words newest first and pages its steps, so a cut keeps where the Matter stands; the owner's \"go\" in chat. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner's approval of 2 Jan 2027 (\"yes to all, to everything\"; plan/2027-01-02-ask-life-one-owner.md, lane C, PR #7065): `read_matter` defaults to the newest 5 steps for an agent and names `limit`/`cursor` and `fetch(\"<id>/thread\")` for older history."
+  },
+  {
+    "after": ["sha256:96b417fe4dc53687"],
+    "before": ["sha256:f434193b30d825f6"],
+    "key": "tool:read_matters",
+    "ruling": "Owner approved one request vocabulary across clients, tools, dismissal records and prompts, 2026-12-13, D28–D30. The owner approved the five fixes of plan/2026-12-22-agent-context.md on 22 Dec 2026 (\"ALL YES\"; PR #4650): `lastStep` is new, and an agent gets people as `ref` and `name`, without what only a screen draws.; owner approved 22 Dec 2026 in chat: follow less, and how asleep and let go are stored and read (plan/2026-12-22-quiet-attention.md); help text only (#4931): what `lastStep` and `lastStepAt` tell. The owner, 23 Dec 2026, on the finding that `lastStep` told things that had not happened: \"are you fixing it ? If no, whats the plan ?\" The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The count is of requests that wait on him, not the inbox's part. Steps on no matter are asked for with `read_day`'s section `open` (plan/2026-12-22-quiet-attention.md: ruled 22 Dec, and \"His own steps: no card, the rest when he asks\" approved 23 Dec). Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then #6660 (bd3b96a78c, plan/2026-12-30-matter-collections.md): adds read-only `view: \"compact\"`, `mainSessionHelp`, and short-help wording for complete visible matter lists."
+  },
+  {
+    "after": ["sha256:f293d8830e276783"],
+    "before": ["sha256:3aa2c835ab21b216"],
+    "key": "tool:read_events_since_cursor",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:4815f341a92c7693"],
+    "before": ["sha256:795d205f717952e9"],
+    "key": "tool:read_observation",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
+  },
+  {
+    "after": ["sha256:125888a0dc3bb3d4"],
+    "before": ["sha256:c1f8f8b0b179a8d1"],
+    "key": "tool:read_people_and_organizations",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then 25 Dec 2026 (PR #5930): tell outside clients that `name: \"me\"` returns the owner's current `situation`; help text only, no behaviour change. Then 26 Dec 2026 (owner chose Option B in T3 thread 6b190a4a-e232-4b07-b9bf-73c4e6d7f65b; plan/2026-12-26-read-current-situation.md): point outside clients to the dedicated `read_current_situation` tool instead of `name: \"me\"`; help text only, no behaviour change. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": [
+      "Party pictures by `picture.id` (JSON, max ${MAX_IDS}): `pictures` (`id`, `mime`, base64 216 px JPEG `data`) and `missing` (re-read the party)."
+    ],
+    "before": ["sha256:8f12bb54e0d29b1f"],
+    "key": "tool:read_people_and_organization_pictures",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change."
+  },
+  {
+    "after": ["sha256:344f7f6ee064dd8d"],
+    "before": ["sha256:7f15bafada14a556"],
+    "key": "tool:read_assignment_question",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:4bbef50dcc751f80"],
+    "before": ["sha256:66c7447d44e9cc5e"],
+    "key": "tool:read_life_conversation",
+    "ruling": "Owner-approved naming switch, 2026-12-12 (D16–D20). Owner go 18 Dec 2026 (docs/design/reviews/2026-12-18-vertical-1 BUILD-PLAN \"owner's go, 18 Dec\", group 1 Home thread; its design draws \"All clear: Hi and one line\", #3588): the all-clear greeting comes as `greeting` plus an optional `subtitle`. The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No opening screen: the first page holds every open request. Then #3522 (#5264): for any caller but his phone a page is held to about 80,000 characters, since the whole page was past agents' tool-result limits; `earlier` pages back, so nothing is lost. A bug fix. Owner approved 24 Dec 2026 (plan/2026-12-24-life-improvements-v2.md, V10 visibility-only scope approved for implementation, #5468): optional `includeHidden` parameter for temporary reveal of hidden items. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner apps (`isOwnersApp`), so the 80,000-character page cap applies only to callers other than his phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; the main session reads this conversation too, on its reads server."
+  },
+  {
+    "after": ["sha256:14958612b7a5400f"],
+    "before": ["sha256:2433b13b82f6158c"],
+    "key": "tool:forward_owner_ask_to_agent",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): the tool says a matter of a scope with an agent choice goes to an agent on it. Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated forward_owner_ask_to_agent tool schema/description. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. Owner ruling 23 Dec 2026 (\"make sure that, you know, agents know that they can do that too\", on waiting for things said in recordings): the help names every wait an agent can hold. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. Owner approved 23 Dec 2026 (\"Yes, let's do all of that telling the main life now, letting it wait by itself\", plan/2026-12-23-reminders.md): \"remind me\" when something happens is Life's own too. Owner approved on 24 Dec 2026 (plan/2026-12-24-outcome-continuity.md; PRs #5414 and #5415): match a Matter by goal rather than shared person/chat, keep independent asks separate, and scope task-specific stops to `to` (stopping the agent affects all its work). Then 25 Dec 2026 (PR #5765 / #5844): clarify worker thread delivery and tool descriptions; help text only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then #6717 (09317d1a34): `kind: \"question\"` defaults `wait_seconds` to 0 for async reply delivery on the owner's thread (explicit `wait_seconds` up to 120 still waits inline); tool and parameter help text updated accordingly."
+  },
+  {
+    "after": ["sha256:896770e418ba4205"],
+    "before": ["sha256:8c3c2ce42044775d"],
+    "key": "tool:change_registered_agent",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner's \"go\" of 29 Dec 2026 (plan/2026-12-29-main-session-chief-of-staff.md, change 1): a start on an ask answers `handed` at once."
+  },
+  {
+    "after": ["sha256:285ddfdf009bca95"],
+    "before": ["sha256:55b2a322b26fb57c"],
+    "key": "tool:read_action_log",
+    "ruling": "Owner-approved service, tool and request terminology (D02, D14). Owner's nuke of Apify (19 Dec 2026): no `apify run` act. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:debcd4876d344437"],
+    "before": ["sha256:76576be0497a90dc"],
+    "key": "tool:read_contested_request",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change."
+  },
+  {
+    "after": ["sha256:4a792460a158ccc5"],
+    "before": ["sha256:9c7d9410809f5ecf"],
+    "key": "tool:read_agent_turn_context",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Track 4D-Fix unhobble harness pass: clarify turn-1 inclusion in description."
+  },
+  {
+    "key": "tool:read_model_spending",
+    "before": ["sha256:c5fa73f92ef21853"],
+    "after": ["sha256:30e675089cec5e4e"],
+    "ruling": "Owner speech decision 2026-12-14. Switch cloud speech to synchronous MAI through OpenRouter and retire the previous API, webhook and balance checks. Owner's nuke of Apify (19 Dec 2026): no `apify` kind. The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2; #4702): the help lists the facts the AI usage picture reads. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Owner request of 29 Dec 2026 removes the secondary API provider from the spending description."
+  },
+  {
+    "after": ["sha256:daade25172d8b34f"],
+    "before": ["sha256:6ceb8cd99c7ec341"],
+    "key": "tool:set_assignment_wake_conditions",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): limits agents added without his ruling dropped, agent-made numbers become his preferences. Owner requested discoverable transcript waits (20 Dec 2026). Show Voice availability and explain the Matter wake and fallback. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). Owner, 23 Dec 2026, to the proactive Life thread: \"Yes, let's do all of that ... it matches the words, not the meaning, but we could do both, right?\" (plan/2026-12-23-reminders.md, \"Meaning as well as words\"; #5286): a registered agent's wait may carry `meaning`. Then 25 Dec 2026 (PR #5765 / #5818 / #5844): document recurring schedules, peer-reply wake, and tool description clarity; help text only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:ed9960c07454ee23"],
+    "before": [
+      "Replace your notes on this turn's matter: what you did, what you wait on, why. They open your next packet and every wake on it. ${QUIET_LINE}"
+    ],
+    "key": "tool:replace_matter_work_notes",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change"
+  },
+  {
+    "key": "tool:read_voice_note_transcript",
+    "before": ["sha256:c21695f766c5f959"],
+    "after": ["sha256:3342d36ec656e916"],
+    "ruling": "Owner speech decision 2026-12-14. Describe the MAI cloud route and reuse prior text without rebilling older notes that lack word timings. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 31 Dec 2026 (#6820, 9051f1e473): clarified tool description from \"zero data retention\" to \"zero data retention requested\"."
+  },
+  {
+    "after": [
+      "The design catalog (JSON): its `basics` (thread text, spacing and the owner bubble) and `version`."
+    ],
+    "before": ["sha256:d63c66b88ae5e641"],
+    "key": "tool:read_design_catalog",
+    "ruling": "Owner pick 2026-12-05 (native-answer-blocks) and 2026-12-14 debt burndown (#2267): drop dead A2UI components/draft/blocks from read_design_catalog while keeping basics and change_design."
+  },
+  {
+    "after": null,
+    "before": ["sha256:0e1cd987c6cace94"],
+    "key": "tool:hand_life_work",
+    "ruling": "Owner-approved nuke of hardcoded T3, lifeWork and agentPostRepos plumbing (15 Dec 2026)"
+  },
+  {
+    "after": ["sha256:c92c9affaaf9a737"],
+    "before": ["sha256:e0fc1d6ab3763b06"],
+    "key": "tool:read_settings",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Omitted control metadata on reads without key in read_settings (PR #4398, noted in coordinator update 9). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 2 and PR 7; #4702 and #4717): the help lists the facts the settings pictures read. Owner, 23 Dec 2026, 06:59 UTC, the Settings thread (e00b8bcb): \"I think there should be a global thing like finish your setup if they haven't finished their setup\" (#4915): the help names `setupSteps`, what setup still lacks. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): `pairedApps` includes `isMacApp?` and `yesterday` is available to his phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner's recording privacy settings of 28 Dec 2026 (docs/plans/2026-12-28-recording-privacy.md, D1, D11, D14; \"yes, add them, get the plan re-reviewed then start step 2\"): the choice's route, the New voices routes, and what a computer lacks for My conversations. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 adds `messaging.messageNotifications` and `messaging.groupNotifications`. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. Help text only. The same setup recovery request covers the selected calendar and to-do list. Describe the fresh read, its specific account and any verified permission step. No write permission added."
+  },
+  {
+    "after": ["sha256:8c6b1219a213617a"],
+    "before": ["sha256:16526c6fa4de4faf"],
+    "key": "tool:ask_life",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Owner ruling 21 Dec 2026 (\"Yeah, let's make use judgment the default and ship it\"): Ask Life may send a message he explicitly asks it to send, unless he set Always ask before sending there. Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Updated ask_life tool schema/description. On 21 Dec 2026 the owner delegated the release decision for #4442. The paired phone may include the start of captured speech separately from the wake time when submitting a tapped Hey Life ask. Owner ruling 22 Dec 2026 (\"As long as we have like you know nice progress bars for all of these things then we it's not a problem, right? People own their own machine. We shouldn't we shouldn't have no say about like deterministic arbitrary values\", plan/2026-12-22-any-size-files.md): an ask takes any number of files. The owner said yes on 23 Dec 2026, 02:43 (\"Yes to all six decisions\"): his phone may say it opened the app, `opened` (#4751). `closed` (#4729) was not in that question: the coordinating agent (T3 thread THE UNBLOCKER) decided it under the owner's mandate of 23 Dec 2026, 02:43 (\"Feel free to make recommended decisions on my behalf\"), because it only makes Life hold a message it would otherwise have sent. Owner ruling 23 Dec 2026 (plan/2026-12-23-reminders.md): \"remind me\" stays in Life, which keeps and rings it. He approved its design on 23 Dec 2026 (docs/design/2026-12-23-reminders): his tap may also be Stop or Undo. Then the owner's \"go\" of 23 Dec 2026 (21:56 UTC) to the pictures of answering from a notification: `fromNotification` marks an answer tapped on one, so its ending is always pushed and a closed question refuses it (#5219, the Mac's half). Then 25 Dec 2026 (PR #5844): unhobble tool descriptions and clarify phone-only/cancel semantics; help text only. Then 25 Dec 2026 (PR #5899, closing #1415): add `handed: { entry, kind }` stop/undo wire for handed work on the under-way row from the owner-approved v4 prototype (#1414). Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps can answer reminders with Done, Later, or Stop while Undo remains phone-only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (docs/plans/2026-12-28-pendant-press-fast-ask.md, His decisions and P02): describe his paired phone asking by a keyed pendant press with speaker turns and optional screen. Then 29 Dec 2026 (PR #6496, plan/2026-12-29-live-voice-thread.md): omit gateway-only `reading` from `ask_life` tool input schema. Then 29 Dec 2026 (PR #6528, plan/2026-12-29-small-fixes.md): the Mac app may undo a reminder's answer too. Then 29 Dec 2026 (PR #6537, plan/2026-12-29-late-asks.md): describe what his Stop answers (`ended`), that one sent ahead of its ask keeps that ask from running, and its optional `wroteAt`; no new power. Then 30 Dec 2026 (PR #6748, owner ruling 30 Dec 2026): add `confirmVoice` on `ask_life`, phone only and alone, his \"That was me\" on a \"Hey Life\" refused for its voice."
+  },
+  {
+    "after": ["sha256:3dcc421da21ac7af"],
+    "before": ["sha256:553ddeba6a96924f"],
+    "key": "tool:correct_memory",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" The open requests replace the inbox in the help; no behaviour change. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": null,
+    "before": ["sha256:c2ae4071c25630df"],
+    "key": "tool:read_complaint",
+    "ruling": "Owner ruling 15 Dec 2026 (ship a): retire the standing caretaker role and complaint pipeline under v8 Matters; main session handles memory fixes and anonymized feedback drafts directly, and watch.paused-imports emits paused-import shape-report cards deterministically."
+  },
+  {
+    "after": ["sha256:5e014733dfe7e9d7"],
+    "before": ["sha256:90b9178216403f0a"],
+    "key": "tool:read_pending_owner_requests",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" No new matter offers or opening screen; broken setup, and `waiting` as the badge. Then faces on notifications (owner, 23 Dec 2026: \"the avatars like the images of the users if a reply or draft or a matter concerns them directly\", #5016): the page names three added fields, `onlyParty`, `mailParty` and `isPartyGuessed` Then 25 Dec 2026 (PR #5844): fix tool description contradictions; help text only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:d5460bb2d454c85f"],
+    "before": ["sha256:22f14a88b87fc0c4"],
+    "key": "tool:read_registered_agents",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner's direction of 19 Dec 2026 (Life writes no instance; agents run on T3's own provider instances and his picks from T3's catalog, no fallback; hard one-time migrations, no compatibility aliases; .claude/rules/agent-service.md, #3705): the tool's text names an agent's T3 selection, not a runtime. Then the owner's ruling of 19 Dec 2026 in chat: Siri asks are his asks of the main session on an unlocked iPhone; the `siri` role and its read-only session are retired. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:b0350b78b830abe4"],
+    "before": ["sha256:ad19158e459a0daa"],
+    "key": "tool:submit_request_for_owner",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; its sign-in need page states a Drop closes the whole site for the task (ask-sign-in-page v2, owner-approved 19 Dec 2026) Then the owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\"; the description no longer lists a paid web run. Then the owner's decision of 19 Dec 2026 after the limits inventory (\"All as recommended\"): the card hold names his `cardMaxHoldHours` preference (#3704), worded within 600 characters (#3718). Then the owner's agent choices by scope (19 Dec 2026: \"anything that relates to work, should be through Claude, anything that relates to personal should be through Codex\"): its settings block lists the new `agentService.scopes` key. 22 Dec 2026, plan/2026-12-22-asked-messages-and-standing-asks.md A (\"make plan for all, neon review, full send\"): a message he asks for is the main session's own card, waiting on no other. The eight pacing numbers are constants of their rules: the owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6). The owner's plan of 22 Dec 2026 (plan/2026-12-22-visual-settings.md, PR 6): an agent's card names its `push`; to ask once something happens, wait for it first, then ask. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the same rules in fewer words, within 600 characters (#4797). Then: The owner approved setup's page \"Let your computer reach you\" and \"See my computer\" on a card on 23 Dec 2026 (plan/2026-12-22-computer-reaches-you.md, C2): one line offers `showsComputer` when only his hands can go on. Owner, 23 Dec 2026 (#4983): \"Let agents propose edits on a card. Require my approval for every edit.\" The tool now explains the message ID and mandatory phone approval. Then 25 Dec 2026 (owner-approved plan/2026-12-25-focused-computer-screen-captcha.md, PR #5742): documents optional `computerFocus` bounds on `showsComputer` and `withdraw` once solved (wording-only third-person adjustment \"once you see it clear\" -> \"once it clears\" to keep prompt-source-contracts at 2). Then 25 Dec 2026 (PR #5811 / #5844): keep SUBMIT_REQUEST_FOR_OWNER description third-person and clear; help text only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner's approval of 2 Jan 2027 (\"yes to all, to everything\"; plan/2027-01-02-ask-life-one-owner.md, lane D, PR #7064): adds the `read_life_status` check before asking {{owner}} to try or confirm a fix or release on a device."
+  },
+  {
+    "after": ["sha256:b1708a30cfd4aca9"],
+    "before": ["sha256:b40f22a67722973c"],
+    "key": "tool:create_matter",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's decision of 19 Dec 2026 on the unhobble inventory (\"All as recommended\"): slim the agents' scripted prompts, measured first; repeated rules, guard-enforced limits and tool detail cut or moved to `ask/` pages, no behaviour change. Then the owner's \"yes\" of 23 Dec 2026 to deleting the month-long re-read, with the agent searching old messages when his words call for it (#5227): one ask found that way may need several Matters, so a repeat is the same ask and `name` (a fix from that PR's review). Then 25 Dec 2026 (PR #5765 / #5844): unhobble own-matter and tool description clarity; help text only. Then 27 Dec 2026 (plan/2026-12-27-unfinished-asks.md; PR #6172): clarify goal wording to distinguish finding out how from following through; help text only. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then #6718 (7a41894ea6): clarifies that `attach: true` on a Matter task opens a separate assignment on this worker without changing focus; shortened slightly to stay within the 10,330-char main tool description budget."
+  },
+  {
+    "after": null,
+    "before": ["sha256:2f4819ed543564df"],
+    "key": "tool:read_quick_suggestions",
+    "ruling": "Owner approved 16 Dec 2026 (plan/2026-12-16-replies-as-matters.md): read_quick_suggestions connector tool removed."
+  },
+  {
+    "after": ["sha256:3f9b22b89a242077"],
+    "before": ["sha256:8716fbdf0e910031"],
+    "key": "tool:read_day",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change The owner, 23 Dec 2026: \"I don't use my inbox by the way. The inbox is two days old and it's gonna be nuked.\" Steps on no matter are asked for with `read_day`'s section `open` (plan/2026-12-22-quiet-attention.md: ruled 22 Dec, and \"His own steps: no card, the rest when he asks\" approved 23 Dec). Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:2f4462ef2cd574cb"],
+    "before": ["sha256:ed8480cdf7deb057"],
+    "key": "tool:change_local_chat_state",
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the tool takes one change of his chat filters (`filter`) in place of archiveKinds. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then 28 Dec 2026 (#6396, 6b30d240b): Messaging notifications & settings M1 exposes per-chat notification controls to CLI and agents. Then 29 Dec 2026 (#6443, abd59c5566): workers acting on quoted owner words get full local chat state controls. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): notification sounds join chat, person and network marks."
+  },
+  {
+    "after": ["sha256:9b325b961f63bc69"],
+    "before": ["sha256:eb25e5d692fde9a7"],
+    "key": "tool:read_chat_list",
+    "ruling": "Owner, 17 Dec 2026, on #3316's business filter: \"good default is probably not hide business, it's hide ADS\" and \"We should have good defaults but allow user to do what they want\"; asked about the chat filter reader, answered \"Yes, on by default (Recommended)\": the list answer carries his chat filters and why each caught chat is out, in place of archiveKinds, and `filter` lists what one keeps out. Owner, 23 Dec 2026, 06:13 UTC, thread \"Chat UI overhaul\" (63233384): \"when people react to our messages, how is that surfaced? only on the chat list row, like XXX? Uh, reacted this emoji to your message?\" (#4882): the help names the row's new `reaction`. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:62287a216dbd2a87"],
+    "before": ["sha256:6ffbcb425c659bfa"],
+    "key": "tool:change_directory_entry",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change; then #5096 (PR #5110, asked by the Android orchestrator, strict review): a reworded goal keeps its projects, `projects` sets or drops them, and `goalsShown` refuses a change made for a goal that moved His \"All four\" of 31 Dec 2026 (plan/2026-12-31-four-more-everyday-powers.md): a phone or email he gives for a person also goes into the Mac's Contacts, and the text says so. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:75b9869f6c4af076"],
+    "before": ["sha256:346c6acae35ae41e"],
+    "key": "tool:read_messaging_chat_page",
+    "ruling": "Owner's ask of 18 Dec 2026 (plan/2026-12-18-unified-draft.md, decision 10, PR A): the chat page also gives every open draft whole (`drafts`) beside its newest (`draft`), so one draft is the same everywhere. Its PR C (wire overlap F) then removes the flat `draft` (AGENTS.md Development phase: no compatibility paths for old builds), leaving `drafts` alone."
+  },
+  {
+    "after": ["sha256:b5f64cdb5057ac5b"],
+    "before": ["sha256:2a4402a4cc002d50"],
+    "key": "tool:read_integrations",
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. Shorter setup summary for the tool list. The full page and permissions are unchanged. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the credits requirement names `isUnread`, a balance that couldn’t be read (#4778). Approved by the Unblocker (thread 3e4de0be) under the owner's delegation of 23 Dec 2026 (\"Feel free to make recommended decisions on my behalf\"), not the owner's own ruling (#4930): `howFarBack` choices show no price while a source just turned on is still counted. Undo: restore the old help text and drop this part. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. The tool now names the two existing ways to open that setup, fixAt and openStep. Help text only, trimmed back under the 17,000-character total description cap."
+  },
+  {
+    "after": ["sha256:4f878c30efa2dc8e"],
+    "before": ["sha256:0d60ea57c62de869"],
+    "key": "tool:read_memory_changes",
+    "ruling": "Owner authorized the reviewed #4458 repair on 21 Dec 2026. The tool list shows a shorter summary and the full page retains the original description. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:d1e782ac971695cf"],
+    "before": ["sha256:b98a63e0b2a7ddfc"],
+    "key": "tool:read_system_resource_samples",
+    "ruling": "Owner ruling 18 Dec 2026 (.claude/rules/agent-service.md, no legacy): the tool text says agents' processes are grouped under the one embedded T3 server. Owner authorized the reviewed #4458 repair on 21 Dec 2026. The tool list summary is shorter and the full resource description is unchanged. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": [""],
+    "before": ["sha256:5228b54a9de82fa4"],
+    "key": "tool:change_todo_item",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Split change_todo_item description to a tool page (PR #4396)."
+  },
+  {
+    "after": ["sha256:d2a3f6b5a470a4d7"],
+    "before": ["sha256:566076198d2a39dc"],
+    "key": "tool:adapt_message_to_chat_language",
+    "ruling": "Owner go 19 Dec 2026 on the ponytail and unhobble audits (T3 thread \"Map Code Areas for Ponytail Audits\"): he read the audit reports and answered \"Do all parallel\", then \"Is there more parallel to be done?\", which started the leftovers wave naming \"translation stalling for up to 60 s and then refusing\". That is #3637 (audit 07 #7, unhobble): adapt_message_to_chat_language no longer polls up to 60 s for the chat's style and refuses; it translates from the chat's recent messages and answers withoutChatStyle: true. He was told of #3637 and kept its gate change the same day. Then: Owner, 23 Dec 2026, on the composer's translation panel: \"I'm not sure if we really do need like live translation preview\", \"the send button turns into like a review thing\", \"your message translated in Thai and translated back to your language ... so then we confirm that the meaning is still preserved\", \"a nice checkmark or like a warning\"; then \"with like the default main session model basically. And probably that it should have a little bit of the context also\". It answers the translation, what it says back, and what changed. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:b93b72713304d5f3"],
+    "before": ["sha256:c47bcaaac9f5c155"],
+    "key": "tool:act_in_chat",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. Then 28 Dec 2026 (Mac Catalyst M07b, PR #6200): paired Mac apps join owner chat acts (`isOwnersApp`), updating help text from phone's Life app to phone or Mac app. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:edb64cadafe26fb3"],
+    "before": ["sha256:c2298b91ee8ae013"],
+    "key": "tool:open_mac_setup_step",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes. Then the owner, 1 Jan 2027, asking for the pairing code from a phone: \"You can get me the QR code and show it to me here\" (plan/2027-01-01-permissions-early-and-known.md): the help says a step's window may be shown to the owner as a picture the agent doesn't look at; text only, minting unchanged. The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. Help text only."
+  },
+  {
+    "after": ["sha256:27bd270767c10a63"],
+    "before": ["sha256:8f1c23d19aef9fbd"],
+    "key": "tool:read_area_page_by_area_or_project",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:aa0a348c5823959b"],
+    "before": ["sha256:3f6f56b8c84ff706"],
+    "key": "tool:read_chat_history",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md) and #5321 (plan/2026-12-24-one-chat-shared-context.md): description wording aligned with communication-style-read (\"as the thread now stands\", \"the latest messages, 200 at most\"); short help trimmed in #5677 to stay under the 16,000-character MCP descriptions budget; help text only, no behaviour change. 31 Dec 2026, the owner's request to fix what works for him and not for a new user (plan/2026-12-31-works-for-every-user.md): the tool also lists his mail with `chat: \"mail\"`, a read Life already gave through `search`; the wording is the agent's. Shortened in #6842 to fit the descriptions budget; same meaning."
+  },
+  {
+    "after": ["sha256:f3f2d10ea653183b"],
+    "before": ["sha256:98fd18bf5ae17236"],
+    "key": "tool:read_forwarded_owner_ask",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change. 23 Dec 2026, his words that day on long asks and `/unhobble`: the worker also reads the files he attached and Life's own `context` for it, kept apart from his words. Same day, the same facts in under 300 characters so the tool-text limit holds: decided by THE UNBLOCKER (T3 thread), not the owner, as a reversible default; undo: #5142's wording. Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:c2764fbc5f5c9dc4"],
+    "before": ["sha256:d60ebc56be4b606b"],
+    "key": "tool:read_life_calendar_appointment",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:a2a12c45457fc6b4"],
+    "before": ["sha256:8612b3a8fe8d9576"],
+    "key": "tool:read_payments",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:f21c222248537a71"],
+    "before": ["sha256:7fa111217842ea88"],
+    "key": "tool:read_open_todo_items",
+    "ruling": "tool clarity pass (owner, 19 Dec 2026: \"the same audit should be green everywhere\"; plan/2026-12-19-life-tool-clarity.md): description and tool page text only, no behaviour change Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": null,
+    "before": ["sha256:96fcafb71c14f192"],
+    "key": "tool:find_apify_actors",
+    "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed."
+  },
+  {
+    "after": null,
+    "before": ["sha256:029800774cea0b8c"],
+    "key": "tool:read_apify_run",
+    "ruling": "Owner's nuke of Apify (19 Dec 2026): \"apify nuke, this is opiniontated, agents should anturally suggest if need\". The integration, its card need, `runs` option, tools and spend are removed."
+  },
+  {
+    "after": ["sha256:c16423f5c3906dcf"],
+    "before": ["sha256:d201db76cc0beb76"],
+    "key": "tool:delete_from_memory",
+    "ruling": "Owner's standing audit-loop authorization (10 Dec 2026: \"yes to all that makes the codebase cleaner\"); #3926 (whole-repo quality audit, reviewed by Opus 5.5 and GPT-6.3 Astra): delete_from_memory's description rewritten for the new door (only on his explicit request, search first, preview then the exact request with its confirm, retained matches stay visible, never claim unresolved copies were erased). Then the owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:d58fdc77c5a2b63a"],
+    "before": ["sha256:33838934607fde53"],
+    "key": "tool:remove_or_restore_life_appointment",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:bf06754995764a16"],
+    "before": ["sha256:75127a55cfe52681"],
+    "key": "tool:change_design",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:007897fb0112171d"],
+    "before": ["sha256:5c4d9976d4c00286"],
+    "key": "tool:read_assignment_origin_conversation",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:19d1f107e29a85e0"],
+    "before": ["sha256:a0835580eec3aadb"],
+    "key": "tool:read_places_visited",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:b223e5890cb7982c"],
+    "before": ["sha256:24db1b5680ff837b"],
+    "key": "tool:read_processing_runs",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:8469dfd79ecb41d9"],
+    "before": ["sha256:ec515e5921fefc40"],
+    "key": "tool:revoke_paired_app",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  },
+  {
+    "after": ["sha256:9f0d8cdf2e199d23"],
+    "before": ["sha256:5e369b6449e7bc0f"],
+    "key": "tool:search_chat_messages",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): his registered agents search exact words in chats too, never deleted or hidden ones."
+  },
+  {
+    "after": ["sha256:68c99181c3205de1"],
+    "before": ["sha256:2767394bbff6f898"],
+    "key": "tool:save_owner_words_to_memory",
+    "ruling": "The owner's \"go\" of 28 Dec 2026 to the agent tools audit (plan/2026-12-28-agent-tools.md): tool texts name the owner, short help is told in the line, wrong instructions fixed; no permission changes."
+  }
+]

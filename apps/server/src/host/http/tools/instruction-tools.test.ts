@@ -119,8 +119,10 @@ const matterOf = (title: string): MatterSeed => ({
 
 const his = () => token({ agent: undefined, client_id: "phone", phone: true });
 const call = async (bearer: string, name: string, args: object) => {
-  const { json } = await rpc(bearer, "tools/call", { arguments: args, name });
-  const { result } = RpcToolResult.parse(json);
+  const raw: unknown = (
+    await rpc(bearer, "tools/call", { arguments: args, name })
+  ).json;
+  const { result } = RpcToolResult.parse(raw);
   const first = result.content[0];
   if (first === undefined) {
     throw new Error("expected tool content");
@@ -136,11 +138,11 @@ const read = async (args: object = {}) =>
 async function cli(
   ...args: string[]
 ): Promise<{ code: number; json: unknown }> {
-  const out = spyOn(console, "log").mockImplementation(() => undefined);
-  const err = spyOn(console, "error").mockImplementation(() => undefined);
+  const out = spyOn(process.stdout, "write").mockReturnValue(true);
+  const err = spyOn(process.stderr, "write").mockReturnValue(true);
   try {
     const code = await runCommander(buildInstructionsCommand, args);
-    const printed = out.mock.calls.map((c) => String(c[0])).join("\n");
+    const printed = out.mock.calls.map((c) => String(c[0])).join("");
     return { code, json: printed ? parseJson(printed) : undefined };
   } finally {
     out.mockRestore();
@@ -451,9 +453,7 @@ it("case instruction-delete-by-ref: an instruction is deleted by its id, a previ
   const preview = DeletePreview.parse(
     (await cli("delete", id, "--said", "Delete that one")).json
   );
-  expect(preview.refs).toEqual([
-    expect.objectContaining({ id, kind: "instruction" }),
-  ]);
+  expect(preview.refs).toMatchObject([{ id, kind: "instruction" }]);
   expect(instructionsNow().map((i) => i.id)).toEqual([id]);
   const done = DeleteDone.parse(
     (
@@ -602,12 +602,13 @@ it("instruction-tap-requires-phone: an external owner token cannot claim a scree
     text: "Keep quiet",
     via: "tap",
   };
-  expect(
-    await call(external, "apply_owner_instruction", request)
-  ).toMatchObject({
-    isError: true,
-    text: expect.stringContaining("only his phone"),
-  });
+  const externalReply = await call(
+    external,
+    "apply_owner_instruction",
+    request
+  );
+  expect(externalReply.isError).toBe(true);
+  expect(externalReply.text).toContain("only his phone");
   expect(instructionsNow().length).toBe(0);
   expect(
     (await call(await his(), "apply_owner_instruction", request)).isError
@@ -763,9 +764,11 @@ it("Settings and sessions resolve one voice revision without changing unrelated 
   expect((await write(amended)).isError).toBe(true);
   const view = await read({ history: true });
   expect(view.preferences[0]?.current).toBe(amended.text);
-  expect(view.history).toContainEqual(
-    expect.objectContaining({ id, said: change.said, text: change.text })
-  );
+  expect(view.history?.find((entry) => entry.id === id)).toMatchObject({
+    id,
+    said: change.said,
+    text: change.text,
+  });
   expect(
     (await write({ ...amended, replaces: next, until: "now" })).isError
   ).toBe(false);

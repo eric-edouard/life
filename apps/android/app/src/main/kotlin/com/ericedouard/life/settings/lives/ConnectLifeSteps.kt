@@ -43,7 +43,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.Party
-import com.ericedouard.life.pairing.scanQrCode
+import com.ericedouard.life.ui.scanQrCode
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingField

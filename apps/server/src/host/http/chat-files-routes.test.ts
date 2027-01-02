@@ -35,7 +35,7 @@ const CHAT = "33600000001@s.whatsapp.net";
 const dir = mkdtempSync(join(tmpdir(), "chat-files-"));
 const cache = join(dir, "cache");
 const at = (name: string) => join(dir, name);
-const hasTools = Boolean(Bun.which("ffmpeg") && Bun.which("sips"));
+const hasTools = Bun.which("ffmpeg") !== null && Bun.which("sips") !== null;
 
 /** A zip of `entries` (deflated), as a `.was` holds a Lottie. */
 function zipOf(entries: [name: string, bytes: Buffer][]) {
@@ -107,7 +107,7 @@ writeFileSync(
 );
 chmodSync(at("big-ffmpeg"), 0o755);
 writeFileSync(at("big.ogg"), Buffer.alloc(4096));
-if (Bun.which("ffmpeg")) {
+if (Bun.which("ffmpeg") !== null) {
   const ff = (args: string) =>
     Bun.$`ffmpeg -loglevel error -y ${{ raw: args }}`.quiet();
   await ff(
@@ -209,7 +209,7 @@ async function get(
   over: Record<string, unknown> = { agent: undefined }
 ) {
   const res = await admittedPort(chatFileRoutes(deps), verify).request(
-    `/chat-files/${t}${form ? `?form=${form}` : ""}`,
+    `/chat-files/${t}${form !== undefined && form !== "" ? `?form=${form}` : ""}`,
     {
       headers: { authorization: `Bearer ${await token(over)}` },
     }
@@ -251,7 +251,9 @@ test.if(hasTools)(
     expect(thumb.res.headers.get("cache-control")).toBe(
       "private, max-age=604800, immutable"
     );
-    const out = join(cache, readdirSync(cache)[0] as string);
+    const [cached] = readdirSync(cache);
+    expect(cached).toBeDefined();
+    const out = join(cache, cached ?? "");
     const size = (await Bun.$`sips -g pixelWidth -g pixelHeight ${out}`.text())
       .match(/(?<=pixel(?:Width|Height): )\d+/g)
       ?.map(Number);
@@ -419,11 +421,11 @@ test("gone: a message deleted from memory, a file deleted on its own, a file gon
         `msg:whatsapp|${idOf("cut")}`,
         [
           {
-            digest: "0",
+            digest: "0000000000000000",
             from: 0,
             ref: `msg:whatsapp|${idOf("cut")}`,
             to: 1,
-          } as never,
+          },
         ],
       ],
     ]),

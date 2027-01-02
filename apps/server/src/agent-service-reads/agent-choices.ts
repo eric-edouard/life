@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-import {
-  AGENT_PROVIDERS,
-  agentProviderByDriver,
-  providerNameOfDriver,
-} from "../core/agent-providers";
+import { AGENT_PROVIDERS, providerNameOfDriver } from "../core/agent-providers";
 import { clock, MIN } from "../core/clock";
 import { readJson } from "../core/files";
 import type { SelectionOption } from "../core/model-selection";
@@ -176,11 +172,6 @@ const ACCOUNT_ID_RE = new RegExp(
   "iu"
 );
 
-/** The program T3's own instance `instanceId` runs, when T3's catalog gives it no name; none for any other instance. */
-export const builtInProgramNameOf = (
-  instanceId: string | undefined
-): string | undefined => agentProviderByDriver(instanceId)?.name;
-
 /** T3's own name for an account, else its id in words: `claude_2` is "Claude, second account", `codex_0b8f3c2e1d4a` is "Codex, another account". */
 export const accountNameOf = ({
   displayName,
@@ -324,7 +315,7 @@ export function selectionChoicesOf(choices: AgentChoices | undefined): {
             }
           : {}),
       };
-      return reasoning?.values?.length
+      return reasoning?.values !== undefined && reasoning.values.length > 0
         ? reasoning.values.map((v) => ({
             agent: { ...agent, effort: v.label },
             label: `${label} · ${v.label}`,
@@ -350,11 +341,11 @@ export function withReasoningOf<
     choices?.instances.find((i) => i.instanceId === s.instanceId)?.models ?? [];
   const model =
     s.model === null
-      ? (models.find((m) => m.isDefault) ?? models[0])
+      ? (models.find((m) => m.isDefault === true) ?? models[0])
       : models.find((m) => m.id === s.model);
   const reasoning = model?.options.find((o) => o.role === "reasoning");
-  return reasoning?.values?.some((v) => v.id === value) &&
-    !s.options?.some((o) => o.id === reasoning.id)
+  return reasoning?.values?.some((v) => v.id === value) === true &&
+    s.options?.some((o) => o.id === reasoning.id) !== true
     ? { ...s, options: [...(s.options ?? []), { id: reasoning.id, value }] }
     : s;
 }

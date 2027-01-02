@@ -7,7 +7,7 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.maclink.LifePairing
 import com.ericedouard.life.maclink.PairLink
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.connector.voiceHttp
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.maclink.addressWords
 import com.ericedouard.life.connector.LifeError

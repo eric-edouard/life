@@ -31,7 +31,6 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -40,17 +39,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.AskedFrom
-import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.pendant.pendantInShort
-import com.ericedouard.life.pendant.ReportedPendant
-import com.ericedouard.life.pendant.pendantPlace
 import com.ericedouard.life.dictation.SaysFootRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -65,8 +58,14 @@ val LocalAskField = staticCompositionLocalOf<@Composable (
     prompt: String,
     isSendBlocked: Boolean,
     onAnswerSubmitted: (() -> Unit)?,
+    onOverrideSend: ((String) -> Boolean)?,
     sent: () -> Unit,
 ) -> Unit> { error("MainActivity provides LocalAskField") }
+
+/** Provided by `MainActivity` so `PageFrame` renders the root Pendant/Settings actions without importing `pendant/`. */
+val LocalPhoneActions = staticCompositionLocalOf<@Composable (App) -> Unit> {
+    error("MainActivity provides LocalPhoneActions")
+}
 
 /**
  * Every page of the app: its title with the way back (a tab's root: Pendant and Settings), its content, and the field
@@ -105,7 +104,7 @@ fun PageFrame(
                 },
                 actions = {
                     actionsLeading?.invoke(this)
-                    if (isRoot) PhoneActions(app)
+                    if (isRoot) LocalPhoneActions.current(app)
                     actions?.invoke(this)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = brand.page, scrolledContainerColor = brand.page),
@@ -149,41 +148,6 @@ fun PageFrame(
                 )
             }
         }
-    }
-}
-
-/** The pendant once one is paired here or held by another paired phone, and Settings, one tap from every tab. */
-@Composable
-private fun PhoneActions(app: App) {
-    val brand = Brand.current
-    val place = pendantPlace(app)
-    if (place !is ReportedPendant.Place.None) {
-        val tone: Color
-        val words: String
-        when (place) {
-            is ReportedPendant.Place.Elsewhere -> {
-                val reportedState by app.store.reportedPendant.state.collectAsStateWithLifecycle()
-                val now = System.currentTimeMillis()
-                val facts = place.reported.facts(
-                    now,
-                    isHostAway = reportedState.isHostAway || app.thread.outOfReachReason != null,
-                )
-                tone = if (facts.isRecording == true) brand.ok else brand.muted
-                words = ReportedPendant.stateLine(facts, now)
-            }
-            ReportedPendant.Place.Here -> {
-                val pendant = pendantInShort(app)
-                tone = if (pendant.needsHim) brand.flag else if (pendant.isOn) brand.ok else brand.muted
-                words = pendant.words
-            }
-            ReportedPendant.Place.None -> return
-        }
-        IconButton({ app.pages.open(PendantPage) }, Modifier.semantics { stateDescription = words }) {
-            Icon(painterResource(R.drawable.ic_pendant), contentDescription = "Pendant", tint = tone)
-        }
-    }
-    IconButton({ app.openSettingsHome() }) {
-        Icon(painterResource(R.drawable.ic_settings), contentDescription = "Settings", tint = brand.ink)
     }
 }
 

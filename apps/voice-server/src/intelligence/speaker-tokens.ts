@@ -28,7 +28,8 @@ export function renderSpeakers(text: string, names: Record<string, string>) {
   for (const match of text.matchAll(TOKEN)) {
     const [whole, token = "", possessive] = match;
     const name = names[token] ?? "a speaker";
-    const word = possessive ? `${name}'s` : name;
+    const word =
+      possessive !== undefined && possessive !== "" ? `${name}'s` : name;
     out += text.slice(at, match.index);
     out += SENTENCE_START.test(out) ? capitalized(word) : word;
     at = match.index + whole.length;
@@ -70,7 +71,7 @@ export function tokenNames(
       names[token] = person.name;
     } else if (rowsOf.some((r) => r.status === "media")) {
       names[token] = "a video";
-    } else if (transcript) {
+    } else if (transcript !== undefined && transcript !== "") {
       names[token] = transcript;
     } else {
       next += 1;

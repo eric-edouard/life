@@ -35,7 +35,7 @@ internal enum class FailedAskSetupStep {
             return when (ask.action) {
                 FailureAction.SET_UP_AI -> if (isReady) again else SetUpAi
                 FailureAction.AGENTS_SETTINGS -> again.takeIf { isReady && wasMissing } ?: AiUsage
-                // An older computer says off for both, so only a known pause names its setting.
+                // Only a pause the computer declared names its setting.
                 else -> if (readiness == AskLifeReadiness.Paused) Automation else again
             }
         }

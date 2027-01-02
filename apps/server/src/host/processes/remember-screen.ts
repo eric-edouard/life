@@ -16,10 +16,10 @@ import {
   isLeftOut,
   keepScreenWords,
 } from "../../sources/screen/screen-words";
-import { isScreenStreamActive } from "../connector/computer-screen";
 import type { MissingSetup } from "../health/job-status";
 import { MissingSetupError, supervisedJob } from "../health/job-status";
 import { hostPlatform } from "../platform/host-platform";
+import { isScreenStreamActive } from "../remote-control/computer-screen";
 
 // The words of the owner's screen (docs/glossary.md, "screen words"), kept so he can find them again. Off until he turns
 // `screen.remembersWords` on: until then no helper starts. On, `life-screen words` (apps/mac/Sources/LifeScreen, on Windows

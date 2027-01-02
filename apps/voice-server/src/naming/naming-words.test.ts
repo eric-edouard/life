@@ -9,12 +9,12 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 
-import { PROMPT_VERSION } from "../intelligence/voices-call";
 import {
   seedConversation,
   storedResult,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { PROMPT_VERSION } from "../intelligence/voices-call";
 import { namingQueue } from "./naming-queue";
 
 const env = testDb();

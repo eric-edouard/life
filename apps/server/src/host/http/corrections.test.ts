@@ -61,10 +61,36 @@ test("correct names what is missing and sends a merge as lifelog takes it", asyn
 test("connector-dismiss-check: his token dismisses one of Life's own questions as Ask Life does; an agent may not", async () => {
   const open = spyOn(openRequests, "readOpenRequestForOwner").mockResolvedValue(
     {
+      about: [],
+      asker: "life",
+      at: null,
+      cardVersion: "v1",
+      clips: [],
+      confirm: [],
+      context: null,
+      deadline: null,
+      draft: null,
+      goal: null,
       group: "guessed person",
-      kind: "guessed person",
+      isWaitingOnOwner: false,
+      kind: "person",
+      lifeLinks: [],
+      likelyPeople: [],
+      links: [],
+      matter: null,
+      notSent: null,
+      onMatters: [],
+      onSilence: null,
+      options: [],
+      pushId: "0".repeat(16),
+      question: "Who is Kit?",
       ref: "person:inf_kit",
-    } as never
+      ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+      said: null,
+      since: null,
+      subject: null,
+      title: "Kit",
+    }
   );
   try {
     const correction = {

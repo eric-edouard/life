@@ -158,6 +158,12 @@ internal fun App.startObservers(application: Application) {
             }
         }
     }
+    viewModelScope.launch {
+        store.answers.settled.collect { ref ->
+            val (request, state) = (store.answers.answerGiven(ref) ?: return@collect) to (store.answers.states.value[ref] ?: return@collect)
+            draftEdits.answerEnded(request, state)
+        }
+    }
     viewModelScope.launch { store.reply.collect { if (it != null && store.reply.compareAndSet(it, null)) replied(it) } }
     // A link nobody said yes to goes as its page closes. One he did goes on, and says how it ended.
     viewModelScope.launch {

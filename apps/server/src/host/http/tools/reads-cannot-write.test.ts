@@ -167,8 +167,7 @@ const stubExternalProbes = async (): Promise<{
   const realExec = proc.exec;
   const realReadProgram = proc.readProgram;
   const realFetch = globalThis.fetch;
-  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
-    JSON.parse("null");
+  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] = null;
   const counts = { auth: 0, launchctl: 0, reachability: 0, voiceHealth: 0 };
   const programSpy = spyOn(proc, "readProgram").mockImplementation(
     (name: string): string =>

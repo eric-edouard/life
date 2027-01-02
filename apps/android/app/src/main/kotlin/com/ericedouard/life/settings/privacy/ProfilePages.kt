@@ -3,6 +3,8 @@ package com.ericedouard.life.settings.privacy
 import com.ericedouard.life.settings.Profile
 import com.ericedouard.life.settings.ProfileChange
 import com.ericedouard.life.settings.ProfileChanges
+import com.ericedouard.life.settings.ProfilePart
+import com.ericedouard.life.settings.languageName
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -29,7 +31,6 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.ui.Pill
-import java.util.Locale
 import kotlinx.serialization.json.JsonObject
 import com.ericedouard.life.settings.About
 import com.ericedouard.life.settings.PlainRow
@@ -51,24 +52,6 @@ import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.text
-
-/** One part of his profile, on a page of its own. */
-enum class ProfilePart(val title: String) {
-    Called("What Life calls you"), About("Who you are"), Goals("Goals"), MayKeep("What Life may keep"), Languages("Languages");
-
-    /** Its value on About you's row. */
-    fun summary(profile: Profile): String = when (this) {
-        Called -> profile.called
-        About -> profile.about
-        MayKeep -> profile.mayKeep
-        Goals -> profile.goals.size.takeIf { it > 0 }?.let { if (it == 1) "1 goal" else "$it goals" }
-        Languages -> profile.languages.joinToString(transform = ::languageName).ifEmpty { null }
-    } ?: Setting.NOT_SET
-}
-
-/** "French" for `fr`; the code itself when this phone has no name for it. */
-internal fun languageName(code: String): String =
-    Locale.forLanguageTag(code).getDisplayName(Locale.ENGLISH).ifEmpty { code }
 
 /** Who he told Life he is, then what Life writes about him and his people. */
 @Composable

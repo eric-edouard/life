@@ -206,11 +206,12 @@ function withAgentChangeOutcomes(
   if (asks.length === 0) {
     return acts;
   }
+  const emptyChanges: ReturnType<typeof agentChangesOf> = new Map();
   const read = readAgentServiceStore(
     (db) => agentChangesOf(db, asks),
-    new Map()
+    emptyChanges
   );
-  const agentService = read.state === "ok" ? read.value : new Map();
+  const agentService = read.state === "ok" ? read.value : emptyChanges;
   return acts.map((a) => {
     const change = pendingChanges.get(a);
     if (!change) {
@@ -221,7 +222,10 @@ function withAgentChangeOutcomes(
     const row = agentService.get(a.ref);
     let outcome = "not applied yet";
     if (row) {
-      outcome = row.error ? `refused: ${row.error}` : "done";
+      outcome =
+        row.error !== null && row.error !== ""
+          ? `refused: ${row.error}`
+          : "done";
     }
     return {
       ...a,
@@ -277,7 +281,7 @@ function* agentActsGen(
       const batch: AgentAct[] = [];
       while (batch.length < batchSize) {
         const step = groups.next();
-        if (step.done) {
+        if (step.done === true) {
           isDone = true;
           break;
         }
@@ -293,8 +297,8 @@ function* agentActsGen(
       if (read.state !== "ok" || read.value.length === 0) {
         return;
       }
-      for (let i = 0; i < batch.length; i += 1) {
-        const act = agentActOf(batch[i] as AgentAct, read.value[i], deleted);
+      for (const [i, item] of batch.entries()) {
+        const act = agentActOf(item, read.value[i], deleted);
         if (act) {
           yield act;
         }
@@ -344,7 +348,8 @@ function* cardActsGen(
   limit: number
 ): Generator<Act> {
   let after: CardActRow | undefined;
-  while (true) {
+  let hasMore = true;
+  while (hasMore) {
     const { acts, more, next } = readCardActs(
       { after, before, limit: limit + 1 },
       deleted
@@ -354,7 +359,9 @@ function* cardActsGen(
         d.answer?.options.map(
           (id) => d.options.find((o) => o.id === id)?.label ?? id
         ) ?? [];
-      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer?.note ? `: ${d.answer.note}` : ""}`;
+      const note = d.answer?.note;
+      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${note !== undefined && note !== "" ? `: ${note}` : ""}`;
+      const body = d.draft ? bubblesOf(d.draft).join(" ") : "";
       yield {
         act: ({ added: "calendar event", sent: "sent" } as const)[act],
         allowedBy: clip(allowedBy, MAX_WHAT),
@@ -362,16 +369,17 @@ function* cardActsGen(
         ref: d.id,
         what: clip(
           act === "sent"
-            ? `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`
+            ? `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${body.length > 0 ? body : "(a file)"}`
             : d.title,
           MAX_WHAT
         ),
       };
     }
-    if (!(more && next)) {
-      return;
+    if (more && next) {
+      after = next;
+    } else {
+      hasMore = false;
     }
-    after = next;
   }
 }
 
@@ -537,16 +545,20 @@ function* appointmentActsGen(
 
 const nextOf = (gen: Generator<Act>) => {
   const step = gen.next();
-  return step.done ? undefined : step.value;
+  return step.done === true ? undefined : step.value;
 };
 
 /** The index of the newest head (ties broken by generator rank); -1 when every cursor ran out. */
 const newestOf = (heads: readonly (Act | undefined)[]): number => {
   let best = -1;
-  for (let i = 0; i < heads.length; i += 1) {
-    const h = heads[i];
-    if (h && (best < 0 || (heads[best] as Act).at.localeCompare(h.at) < 0)) {
+  let bestAt: string | undefined;
+  for (const [i, h] of heads.entries()) {
+    if (
+      h !== undefined &&
+      (bestAt === undefined || bestAt.localeCompare(h.at) < 0)
+    ) {
       best = i;
+      bestAt = h.at;
     }
   }
   return best;
@@ -561,12 +573,16 @@ function mergeCursors(cursors: readonly Generator<Act>[], limit: number) {
   const acts: Act[] = [];
   let best = newestOf(heads);
   while (best >= 0) {
-    const head = heads[best] as Act;
+    const head = heads[best];
+    const cursor = cursors[best];
+    if (head === undefined || cursor === undefined) {
+      break;
+    }
     if (acts.length >= limit && head.at !== acts.at(-1)?.at) {
       return { acts, more: true };
     }
     acts.push(head);
-    heads[best] = nextOf(cursors[best] as Generator<Act>);
+    heads[best] = nextOf(cursor);
     best = newestOf(heads);
   }
   return { acts, more: false };

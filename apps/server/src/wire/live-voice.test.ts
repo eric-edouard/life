@@ -65,6 +65,10 @@ test("live-voice wire schemas match the phone fixtures", () => {
   expect(LiveVoiceEndRequest.parse({ conversation: "lv_1" })).toEqual({
     conversation: "lv_1",
   });
+  expect(
+    LiveVoiceEndRequest.safeParse({ by: "someone", conversation: "lv_1" })
+      .success
+  ).toBe(false);
 
   const voices = LiveVoiceVoicesResponse.parse({
     voices: [

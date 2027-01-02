@@ -110,18 +110,29 @@ private func overview(
     #expect(unread.takesOver && unread.room == "Life can’t see how much is left on ChatGPT.")
 }
 
-@Test func withAutomaticWorkOffNobodyTakesOver() throws {
-    func backup(_ effective: String) throws -> BackupAI {
-        let json = """
-            {"at":"2026-12-21T12:00:00Z","memory":{"provider":"OpenRouter"},"backup":"ChatGPT · Small",
-             "backupInstanceId":"b","askLife":{"effective":"\(effective)","configured":"","source":"unset"},
-             "agents":{"effective":"\(effective)","configured":""}}
-            """
-        return BackupAI(try JSONDecoder.wire.decode(AIAccountsOverview.self, from: Data(json.utf8)))
-    }
-    #expect(try backup("Off").sentence == "Automatic work is off, so nobody takes over.")
-    #expect(try backup("Not set").sentence == "Ask Life has no AI yet, so nobody takes over.")
-    #expect(try !backup("Off").takesOver)
+/// What stands for his AIs while they are off comes from `setup` alone, never from the word "Off".
+@Test(
+    arguments: [
+        (#""setup":"needed","#, "Not set up yet", "Ask Life has no AI yet, so nobody takes over."),
+        (#""setup":"paused","#, "Automatic work is off", "Automatic work is off, so nobody takes over."),
+        (#""setup":"later","#, "Off", "Ask Life is off, so nobody takes over."),
+        ("", nil, "Ask Life has no AI yet, so nobody takes over."),
+    ] as [(String, String?, String)])
+func anAIThatIsOffSaysOnlyWhyTheComputerDeclared(setup: String, words: String?, sentence: String) throws {
+    let json = """
+        {"sections":[],"settings":[],"macSteps":[],"aiOverview":{
+         "at":"2026-12-21T12:00:00Z","memory":{"provider":"OpenRouter"},"backup":"ChatGPT · Small",
+         "backupInstanceId":"b","askLife":{"effective":"Off","configured":"",\(setup)"source":"unset"},
+         "agents":{"effective":"Off","configured":""}}}
+        """
+    let view = try JSONDecoder.wire.decode(SettingsView.self, from: Data(json.utf8))
+    let overview = try #require(view.aiOverview)
+    #expect(overview.offWords == words)
+    let summary = AgentModelSummary(settings: view)
+    #expect(summary.agentsResolved == words ?? "Off" && summary.askLifeResolved == words ?? "Off")
+    #expect(summary.rowSummary == words ?? "Off")
+    let backup = BackupAI(overview)
+    #expect(backup.sentence == sentence && !backup.takesOver && backup.unused != nil)
 }
 
 @Test func anOlderComputerNamesItsBackupAlone() throws {
@@ -139,7 +150,6 @@ private func overview(
     func words(_ json: String) throws -> String {
         try JSONDecoder.wire.decode(AIAccountsOverview.Agents.self, from: Data(json.utf8)).effectiveWords
     }
-    #expect(try words(#"{"effective":"Off","configured":"Agents are turned off"}"#) == "Automatic work is off")
     #expect(try words(#"{"effective":"No account","configured":"","hasNoAccount":true}"#) == "No account yet")
     #expect(try words(#"{"effective":"Not set","configured":"","hasNoAccount":true}"#) == "Not chosen yet")
     #expect(try words(#"{"effective":"Claude · Big","configured":""}"#) == "Claude, Big")

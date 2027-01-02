@@ -2,8 +2,8 @@ import { expect, test } from "bun:test";
 
 import { sources, speechFragments } from "@voice/db/schema";
 
-import { ingestState } from "../store/pages";
-import { pageProcessingBench } from "../test-support/page-processing-bench";
+import { pageProcessingBench } from "../../test-support/page-processing-bench";
+import { ingestState } from "../store/conversations/pages";
 
 const bench = await pageProcessingBench();
 const {
@@ -37,7 +37,7 @@ test("an Omi source's pages are labeled as Kit labels them, and cut into Kit's f
   await expectKitFragment(audio);
   // Heard through the labeled audio less 3 s; the speech after the fragment waits.
   expect(source()?.heardThrough?.getTime()).toBe(expected.heardThrough);
-  expect(source()?.sentThrough?.getTime()).toBe(expected.kept.at(-1)[0]);
+  expect(source()?.sentThrough?.getTime()).toBe(expected.kept.at(-1)?.[0]);
   expect(source()?.pagesCutFrom).toBe(kit.last + 1);
 });
 

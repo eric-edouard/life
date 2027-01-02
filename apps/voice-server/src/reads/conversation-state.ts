@@ -202,7 +202,22 @@ export function conversationStates(db: Db, inputs: Inputs) {
     if (ids.length === 0) {
       return;
     }
-    const rows = readConversationFacts<Record<keyof Facts, unknown>>(
+    interface RawFactsRow {
+      busy: number;
+      due: number | null;
+      failed: number;
+      for_credits: number;
+      id: string;
+      imported: number;
+      open: number;
+      reason: Reason | null;
+      sent: number;
+      stalled: number;
+      state: ConversationState;
+      summarized: number;
+      words: number;
+    }
+    const rows = readConversationFacts<RawFactsRow>(
       db,
       now.getTime() - STALLED_MS,
       ids
@@ -214,16 +229,22 @@ export function conversationStates(db: Db, inputs: Inputs) {
       recording,
       transcription: on.transcription,
     };
-    // SQLite answers its flags as 0 and 1; every number here is one.
-    const facts = rows.map(
-      (r) =>
-        Object.fromEntries(
-          Object.entries(r).map(([k, v]) => [
-            k,
-            typeof v === "number" ? v !== 0 : v,
-          ])
-        ) as unknown as Facts
-    );
+    // SQLite answers its flags as 0, 1, or null (three-valued logic on `due`).
+    const facts: Facts[] = rows.map((r) => ({
+      busy: r.busy === 1,
+      due: r.due === 1,
+      failed: r.failed === 1,
+      for_credits: r.for_credits === 1,
+      id: r.id,
+      imported: r.imported === 1,
+      open: r.open === 1,
+      reason: r.reason,
+      sent: r.sent === 1,
+      stalled: r.stalled === 1,
+      state: r.state,
+      summarized: r.summarized === 1,
+      words: r.words === 1,
+    }));
     const changed = facts.flatMap((f) => {
       const [state, reason] = [stateOf(f), waitingOf(f, world)];
       return state === f.state && reason === f.reason

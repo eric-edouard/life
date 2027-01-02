@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 
+import { expectedPagesSchema } from "../../test-support/page-processing-bench";
 import type { Interval } from "../shared/intervals";
 import { subtracting, unioned } from "../shared/intervals";
 import { VAD_WORKER_URL } from "../worker-urls";
@@ -25,7 +26,9 @@ const dir = new URL("../../../../fixtures/pages/", import.meta.url);
 const bin = new Uint8Array(
   await Bun.file(new URL("omi.bin", dir)).arrayBuffer()
 );
-const expected = await Bun.file(new URL("expected.json", dir)).json();
+const expected = expectedPagesSchema.parse(
+  await Bun.file(new URL("expected.json", dir)).json()
+);
 const records = Array.from({ length: bin.length / 444 }, (_, i) => {
   const record = omiRecord(bin.subarray(i * 444, (i + 1) * 444));
   if (!record) {
@@ -70,6 +73,9 @@ test("parity: Silero in the worker labels each piece as Kit's Core ML model does
   expect(labeled.length).toBe(expected.pieces.length);
   for (const [i, { p, probabilities }] of labeled.entries()) {
     const kit = expected.pieces[i];
+    if (!kit) {
+      throw new Error(`missing fixture piece ${i}`);
+    }
     expect([p.first, p.last, p.start, p.end]).toEqual([
       kit.first,
       kit.last,
@@ -78,9 +84,7 @@ test("parity: Silero in the worker labels each piece as Kit's Core ML model does
     ]);
     expect(probabilities.length).toBe(kit.probabilities.length);
     const worst = Math.max(
-      ...kit.probabilities.map((k: number, f: number) =>
-        Math.abs(k - (probabilities[f] ?? 0))
-      )
+      ...kit.probabilities.map((k, f) => Math.abs(k - (probabilities[f] ?? 0)))
     );
     expect(worst).toBeLessThan(0.05);
     expect(sileroSpeech(probabilities, p.start, p.end - p.start)).toEqual(
@@ -90,23 +94,23 @@ test("parity: Silero in the worker labels each piece as Kit's Core ML model does
 });
 
 test("parity: kept audio and fragments are Kit's, exactly", () => {
-  const speech = unioned(
-    expected.pieces.flatMap((p: { speech: Interval[] }) => p.speech)
-  );
-  const audio = spans.map((s): Interval => [
-    s.runs[0]?.start ?? 0,
-    runEnd(s.runs.at(-1) as PlacedRun),
-  ]);
-  const analyzed = expected.pieces.map(
-    (p: { start: number; end: number }): Interval => [p.start, p.end]
-  );
+  const speech = unioned(expected.pieces.flatMap((p) => p.speech));
+  const audio = spans.map((s): Interval => {
+    const lastRun = s.runs.at(-1);
+    if (!lastRun) {
+      throw new Error("empty span");
+    }
+    return [s.runs[0]?.start ?? 0, runEnd(lastRun)];
+  });
+  const analyzed = expected.pieces.map((p): Interval => [p.start, p.end]);
   const kept = keptAudio(audio, speech, analyzed, expected.quiet);
   expect(kept).toEqual(expected.kept);
   const runs = spans.flatMap((s) => s.runs);
   const fragments: Fragment[] = [];
   let cursor = 0;
   for (;;) {
-    const free = unheld(kept, runs, (page) => page < cursor);
+    const cutoff = cursor;
+    const free = unheld(kept, runs, (page) => page < cutoff);
     const fragment = nextFragment(
       free.kept,
       free.runs,

@@ -162,7 +162,7 @@ const cleanState = async (): Promise<void> => {
 };
 
 const resetEnv = async (
-  spies: ReturnType<typeof spyOn>[],
+  spies: { mockRestore: () => void }[],
   prevSources: ReturnType<typeof readSettings>["sources"]
 ): Promise<void> => {
   for (const spy of spies.toReversed()) {
@@ -173,7 +173,7 @@ const resetEnv = async (
 };
 
 const withEnv = async (
-  body: (spies: ReturnType<typeof spyOn>[]) => Promise<void>
+  body: (spies: { mockRestore: () => void }[]) => Promise<void>
 ): Promise<void> => {
   await cleanState();
   const prevSources = readSettings().sources;
@@ -186,7 +186,7 @@ const withEnv = async (
     text: `Coral Test Co. account ${LIVE_ACCOUNT}\nIBAN ${LIVE_IBAN}\n${LIVE_QR}`,
     type: WA_TYPE_TEXT,
   });
-  const spies: ReturnType<typeof spyOn>[] = [];
+  const spies: { mockRestore: () => void }[] = [];
   try {
     await body(spies);
   } finally {
@@ -255,7 +255,7 @@ const readCardPresence = async (
 };
 
 const gateDeletedPendingCard = async (
-  spies: ReturnType<typeof spyOn>[]
+  spies: { mockRestore: () => void }[]
 ): Promise<string> => {
   const { id } = await submitLivePaymentCard();
   deleteMsg("M_LIVE");
@@ -342,42 +342,49 @@ const seedIndexedIbanObs = async (
 
 const setupYourMoveIbanCard = async (
   obsId: string,
-  spies: ReturnType<typeof spyOn>[]
+  spies: { mockRestore: () => void }[]
 ): Promise<OpenRequestForOwner> => {
   await seedIndexedIbanObs(obsId, "unit_0000000000aa");
-  const card: OpenRequestForOwner = JSON.parse(
-    JSON.stringify({
-      about: [],
-      asker: "life",
-      cardVersion: "0000000000000000",
-      clips: [],
-      context: "Pay Coral 4500 EUR",
-      group: "your move",
-      kind: "your move",
-      likelyPeople: [],
-      links: [],
-      needs: [
-        {
-          currency: "EUR",
-          kind: "amount",
-          line: "4,500 EUR",
-          value: AMOUNT_THB,
-        },
-      ],
-      onMatters: [],
-      isWaitingOnOwner: true,
-      options: [{ id: "done", label: "Done" }],
-      pushId: "0000000000000001",
-      question: "Done?",
-      ref: obsId,
-      ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
-      subject: obsId,
-      title: "Pay Coral 4500 EUR",
-    }).replace(
-      `"title":"Pay Coral 4500 EUR"`,
-      `"at":null,"contactsCard":null,"deadline":null,"draft":null,"goal":null,"matter":null,"notSent":null,"onSilence":null,"said":null,"since":null,"title":"Pay Coral 4500 EUR"`
-    )
-  );
+  const card: OpenRequestForOwner = {
+    about: [],
+    asker: "life",
+    at: null,
+    cardVersion: "0000000000000000",
+    clips: [],
+    confirm: [],
+    contactsCard: null,
+    context: "Pay Coral 4500 EUR",
+    deadline: null,
+    draft: null,
+    goal: null,
+    group: "your move",
+    isWaitingOnOwner: true,
+    kind: "your move",
+    lifeLinks: [],
+    likelyPeople: [],
+    links: [],
+    matter: null,
+    needs: [
+      {
+        currency: "EUR",
+        kind: "amount",
+        line: "4,500 EUR",
+        value: AMOUNT_THB,
+      },
+    ],
+    notSent: null,
+    onMatters: [],
+    onSilence: null,
+    options: [{ id: "done", label: "Done", takes: null }],
+    pushId: "0000000000000001",
+    question: "Done?",
+    ref: obsId,
+    ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+    said: null,
+    since: null,
+    subject: obsId,
+    title: "Pay Coral 4500 EUR",
+  };
   spies.push(
     spyOn(requestModel, "ownerRequestsAndKeyNow").mockResolvedValue({
       generation: 0,

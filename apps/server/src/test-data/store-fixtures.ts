@@ -100,6 +100,7 @@ export function whatsappFixture() {
   contacts.run(
     "insert into ZWAADDRESSBOOKCONTACT values ('777@lid', '+66 60 000 0001')"
   );
+  contacts.close();
   const now = clock().getTime();
   /** A message `agoS` seconds before `now`, with a file in WhatsApp's store at `media` (under Message/). */
   const add = (

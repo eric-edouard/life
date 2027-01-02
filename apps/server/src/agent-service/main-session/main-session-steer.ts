@@ -1,3 +1,4 @@
+import { isAssistantEntry } from "../../agent-service-reads/forwarded-ask-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -15,7 +16,6 @@ import {
 import type { Runtime } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import {
   linkThreadEntryTurn,
   unlinkThreadEntryTurn,
@@ -23,6 +23,10 @@ import {
 import type { ActiveAsk } from "./ask-registry";
 import { currentAskOf, owePushIfAway } from "./ask-registry";
 import { isIsolatedAccess } from "./main-session-fresh";
+import type {
+  openItemsDigestOf,
+  ToldOpenItems,
+} from "./main-session-open-items";
 import type { Ask, SteeredTurnEntry } from "./main-session-prompt";
 import { steeredOf } from "./main-session-prompt";
 import type { FollowUp, TurnState } from "./main-session-turn-state";
@@ -251,6 +255,15 @@ export const openTurnEntriesOf = (
   return open;
 };
 
+export interface SteerOpenItems {
+  beginSteer: () => void;
+  openItems: () => ToldOpenItems | undefined;
+  recordOpenItems: (
+    holds: ReturnType<typeof openItemsDigestOf>["holds"]
+  ) => void;
+  restateOpenItems: () => void;
+}
+
 /**
  * How turn `turn`'s run `ref` takes his next ask: its words count as this turn's (`hisWordsIn`) from before the turn can
  * act on them, and its entry is this turn's, so a restart refuses to replay it (`storedAnswerOf`), as it does this ask.
@@ -264,7 +277,7 @@ export const steerOf =
     state: TurnState,
     turn: number,
     accessMode: "full" | "isolated",
-    restateOpenItems: () => void
+    openState: SteerOpenItems
   ) =>
   async (next: Ask, nextEntry: number, say: (l: MainSessionLine) => void) => {
     if (accessMode !== (isIsolatedAccess() ? "isolated" : "full")) {
@@ -288,17 +301,21 @@ export const steerOf =
       db,
       next,
       nextEntry,
-      openTurnEntriesOf(db, state, nextEntry)
+      openTurnEntriesOf(db, state, nextEntry),
+      openState.openItems()
     );
     recordTold(db, nextEntry, steered.told);
-    // Before it goes, for it may arrive whatever it answers.
-    restateOpenItems();
+    openState.beginSteer();
     // A steer that threw may have reached the model: kept as taken, never given twice. It ends with the turn.
-    const isTaken = await runtime.steer(ref, steered.text).catch(() => {
+    let isTaken: boolean;
+    try {
+      isTaken = await runtime.steer(ref, steered.text);
+    } catch {
       followUp.isUnsure = true;
-      return true;
-    });
+      isTaken = true;
+    }
     if (!isTaken) {
+      openState.restateOpenItems();
       // Untold too: an ask the turn never took told no card (`postedSinceOf`).
       unlinkThreadEntryTurn(db, nextEntry);
       state.words.splice(state.words.indexOf(words), 1);
@@ -313,6 +330,11 @@ export const steerOf =
       (settled === undefined || settled.answer.kind === "reply")
     ) {
       followUp.isUnsure = true;
+    }
+    if (followUp.isUnsure || state.isSettling === true) {
+      openState.restateOpenItems();
+    } else {
+      openState.recordOpenItems(steered.openHolds);
     }
     if (settled) {
       const end = endOfMessage(nextEntry, settled.answer, followUp, NOTHING);

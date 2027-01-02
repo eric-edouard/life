@@ -300,28 +300,26 @@ describe("canonical multi-wait and read-to-listen gap", () => {
     expect(r.sqlWaitUntil).toBeNull();
     expect(r.bothWaits).toStrictEqual(["wait-place", "wait-reply"]);
     expect(r.survivingWaits).toStrictEqual(["wait-place"]);
-    expect(r.wakes).toStrictEqual([
-      expect.objectContaining({
-        fallbackReason: "Only arrival or noon deadline confirms pickup",
-        matter: r.matterId,
-        waitId: "wait-place",
-        why: "watch",
-      }),
-    ]);
+    expect(r.wakes).toHaveLength(1);
+    expect(r.wakes[0]).toMatchObject({
+      fallbackReason: "Only arrival or noon deadline confirms pickup",
+      matter: r.matterId,
+      waitId: "wait-place",
+      why: "watch",
+    });
   });
 
   it("catches an intervening reply during the read-to-listen gap after cursor advanced", async () => {
     const r = await runReadToListenGapScenario();
-    expect(r.wakes).toStrictEqual([
-      expect.objectContaining({
-        matter: r.matterId,
-        source: expect.objectContaining({
-          sourceRef: "msg:whatsapp|whatsapp:gap-reply-1",
-        }),
-        waitId: "gap-step",
-        why: "watch",
-      }),
-    ]);
+    expect(r.wakes).toHaveLength(1);
+    expect(r.wakes[0]).toMatchObject({
+      matter: r.matterId,
+      source: {
+        sourceRef: "msg:whatsapp|whatsapp:gap-reply-1",
+      },
+      waitId: "gap-step",
+      why: "watch",
+    });
   });
 });
 
@@ -649,15 +647,14 @@ describe("zero default Matter renewal and subject isolation", () => {
 
   it("does not skip reply #505 on missing-cursor fallback replay", async () => {
     const r = await runMissingCursorOverPageScenario();
-    expect(r.wakes).toStrictEqual([
-      expect.objectContaining({
-        matter: r.matterId,
-        source: expect.objectContaining({
-          sourceRef: "msg:whatsapp|whatsapp:msg-504",
-        }),
-        waitId: "wait-505",
-      }),
-    ]);
+    expect(r.wakes).toHaveLength(1);
+    expect(r.wakes[0]).toMatchObject({
+      matter: r.matterId,
+      source: {
+        sourceRef: "msg:whatsapp|whatsapp:msg-504",
+      },
+      waitId: "wait-505",
+    });
   });
 });
 

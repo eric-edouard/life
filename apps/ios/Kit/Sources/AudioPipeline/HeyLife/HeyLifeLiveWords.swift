@@ -433,9 +433,9 @@ public final class HeyLifeLiveWords: Sendable {
             // Ignore single-packet clock jitter, refuse speech losses past 200 ms, and trim trailing-silence gaps past `speechEnd`.
             if let speechEndMs {
                 switch SpokenAskLiveAudio.trimTrailingSilenceGaps(packets, speechEndMs: speechEndMs) {
-                case .success(let trimmed):
+                case .kept(let trimmed):
                     packets = trimmed
-                case .failure(let gapReason):
+                case .failed(let gapReason):
                     return .failure(.init(gapReason))
                 }
             } else if let gapReason = SpokenAskLiveAudio.gapFailureReason(in: packets) {

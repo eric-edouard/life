@@ -60,12 +60,14 @@ function isConnectorWrite(tool: string) {
 }
 
 /** A shell call's command, or nothing: the one text a rule reads. */
-const commandOf = (c: GuardedCall) => {
-  const input = c.tool_input as { command?: unknown } | undefined;
-  return c.tool_name === "Bash" && typeof input?.command === "string"
-    ? input.command
+const commandOf = (c: GuardedCall) =>
+  c.tool_name === "Bash" &&
+  typeof c.tool_input === "object" &&
+  c.tool_input !== null &&
+  "command" in c.tool_input &&
+  typeof c.tool_input.command === "string"
+    ? c.tool_input.command
     : "";
-};
 
 /**
  * Life's embedded T3's own MCP servers, as every runtime names their tools (`mcp__t3-code__…`, `mcp__t3_code_direct__…`):

@@ -120,9 +120,98 @@ func withoutLifesTypedWordAddStaysAdd(missing: String) throws {
     cards.setDraftEditWords("Ask the coach first")
     cards.choosesCalendar("dec_row", cardVersion: "v1")
     for card in [other, chosen] {
-        let version = try #require(card.cardVersion)
+        let version = card.cardVersion
         cards.cardVersionChanged("dec_row", cardVersion: version, hasCalendar: card.hasCalendar)
         cards.beginDraftEdit(edit(version))
         #expect(cards.draftEditWords().isEmpty)
     }
+}
+
+/// He dictates "Something else", then taps Choose calendar before the words are written (Android's `HiddenAnswerDictationTest`).
+@MainActor @Test(arguments: [true, false])
+func wordsStillBeingWrittenFollowTheCalendarChoice(landFirst: Bool) {
+    func edit(_ version: String) -> DraftEdit {
+        DraftEdit(
+            ref: "dec_row", title: "Rowing class", matter: nil,
+            kind: .answeringCard(option: nil, label: "Something else"), cardVersion: version)
+    }
+    let cards = ThreadRequests(cache: nil)
+    cards.beginDraftEdit(edit("v1"))
+    cards.setDraftEditWords("Not yet.")
+    cards.choosesCalendar("dec_row", cardVersion: "v1")
+    cards.cancelDraftEdit()
+
+    if landFirst { cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey) }
+    cards.cardVersionChanged("dec_row", cardVersion: "version-2", hasCalendar: true)
+    if !landFirst { cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey) }
+    #expect(cards.draftEdit() == nil)
+    cards.beginDraftEdit(edit("version-2"))
+    #expect(cards.draftEditWords() == "Not yet. Ask the coach first")
+}
+
+@MainActor @Test func lateWordsReachOnlyTheVersionTheCalendarMade() {
+    func edit(_ version: String) -> DraftEdit {
+        DraftEdit(
+            ref: "dec_row", title: "Rowing class", matter: nil,
+            kind: .answeringCard(option: nil, label: "Something else"), cardVersion: version)
+    }
+    func chosen() -> ThreadRequests {
+        let cards = ThreadRequests(cache: nil)
+        cards.choosesCalendar("dec_row", cardVersion: "v1")
+        cards.cardVersionChanged("dec_row", cardVersion: "version-2", hasCalendar: true)
+        return cards
+    }
+    // He opened the answer again first: they join what it holds.
+    let open = chosen()
+    open.beginDraftEdit(edit("version-2"))
+    open.setDraftEditWords("Not yet.")
+    open.holdTranscript("Ask the coach first", for: edit("v1").composerKey)
+    #expect(open.draftEditWords() == "Not yet. Ask the coach first")
+
+    // Another change, a discard or a new pairing ends it.
+    let ends: [(ThreadRequests) -> Void] = [
+        { $0.cardVersionChanged("dec_row", cardVersion: "v3", hasCalendar: true) },
+        { $0.forgetDraftEdit("dec_row") },
+        { $0.startOver() },
+    ]
+    for end in ends {
+        let cards = chosen()
+        end(cards)
+        cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey)
+        for version in ["version-2", "v3"] {
+            cards.beginDraftEdit(edit(version))
+            #expect(cards.draftEditWords().isEmpty)
+        }
+    }
+}
+
+/// His Undo opens the same version again: only what he left there before answering is still in it.
+@MainActor @Test func wordsLandingOnceAnsweredAreNotThereAfterUndo() throws {
+    func edit(_ version: String, _ option: String? = nil) -> DraftEdit {
+        DraftEdit(
+            ref: "dec_row", title: "Rowing class", matter: nil,
+            kind: .answeringCard(option: option, label: "Something else"), cardVersion: version)
+    }
+    let cards = ThreadRequests(cache: nil)
+    cards.beginDraftEdit(edit("v1"))
+    cards.setDraftEditWords("Not yet.")
+    cards.choosesCalendar("dec_row", cardVersion: "v1")
+    cards.cardVersionChanged("dec_row", cardVersion: "version-2", hasCalendar: true)
+
+    // Until then, a recording that failed is found under the version it was said for, for that answer alone.
+    #expect(cards.earlierAnswerKey(edit("version-2").composerKey) == edit("v1").composerKey)
+    #expect(cards.earlierAnswerKey(edit("version-2", "ask").composerKey) == edit("v1", "ask").composerKey)
+    #expect(cards.earlierAnswerKey(edit("v3").composerKey) == nil)
+    // No longer answerable is not answered yet: his answer may be on its way, then refused.
+    cards.cardVersionChanged("dec_row", cardVersion: nil)
+    #expect(cards.earlierAnswerKey(edit("version-2").composerKey) != nil)
+
+    let shown = RequestThreadItem(requestForOwner: try eventCard(version: "version-2"))
+    let no = AnswerRequest(ref: "dec_row", options: ["no"], cardVersion: "version-2")
+    cards.keepAnswered(shown, by: no, at: .now, pairing: cards.pairing)
+    cards.holdTranscript("Ask the coach first", for: edit("v1").composerKey)
+    cards.unsettle("dec_row")
+    #expect(cards.earlierAnswerKey(edit("version-2").composerKey) == nil)
+    cards.beginDraftEdit(edit("version-2"))
+    #expect(cards.draftEditWords() == "Not yet.")
 }

@@ -160,7 +160,14 @@ export function resticFor(
     RESTIC_PASSWORD,
     RESTIC_REPOSITORY,
   } = config;
-  if (!(RESTIC_BINARY && RESTIC_PASSWORD && RESTIC_REPOSITORY)) {
+  if (
+    RESTIC_BINARY === undefined ||
+    RESTIC_BINARY === "" ||
+    RESTIC_PASSWORD === undefined ||
+    RESTIC_PASSWORD === "" ||
+    RESTIC_REPOSITORY === undefined ||
+    RESTIC_REPOSITORY === ""
+  ) {
     return null;
   }
   const env: NodeJS.ProcessEnv = {
@@ -492,7 +499,7 @@ export function resticFor(
           await rm(`${staging}.date`, { force: true });
           return true;
         } catch (error) {
-          lastError = (error as Error).message;
+          lastError = error instanceof Error ? error.message : String(error);
           if (lastError !== TAKEN_OVER_ERROR) {
             try {
               writeVoiceBackupStatus({ error: lastError });
@@ -500,7 +507,7 @@ export function resticFor(
               // A full disk must not mask the backup error already held in memory.
             }
           }
-          console.error(`restic: ${lastError}`);
+          process.stderr.write(`restic: ${lastError}\n`);
           return false;
         }
       }, false);

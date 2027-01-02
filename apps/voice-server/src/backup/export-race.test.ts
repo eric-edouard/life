@@ -9,9 +9,10 @@ import { join } from "node:path";
 
 import { speechFragments, transcriptionJobs } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
+import { seedTranscript, testDb } from "../../test-support/testing";
 import { readReferencedAudioKeys } from "../store/index";
-import { seedTranscript, testDb } from "../test-support/testing";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { exportArchive } from "./export";
 
@@ -167,7 +168,9 @@ describe("an export whose copied audio is gone before hashing", () => {
       );
       expect(snapshots).toBe(2);
       expect(result.missingAudio).toBe(1);
-      const manifest = await Bun.file(join(folder, "manifest.json")).json();
+      const manifest = z
+        .looseObject({ files: z.record(z.string(), z.unknown()) })
+        .parse(await Bun.file(join(folder, "manifest.json")).json());
       expect(Object.keys(manifest.files)).toContain(`audio/${FRAGMENT_KEY}`);
     });
   });

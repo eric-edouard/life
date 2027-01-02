@@ -1,5 +1,7 @@
 package com.ericedouard.life.spokenask
 
+import com.ericedouard.life.connector.PressWording
+
 /**
  * Pure decision and deduplication router for eyes-free Hey Life cues (`#5390` + `#5494`).
  * Mirrors `HeyLifeCueRouter.swift`: 4 distinct cues, at most once per `(askId, kind)`, main-thread haptics only,
@@ -78,13 +80,10 @@ class HeyLifeCueRouter {
     }
 
     companion object {
-        const val SPOKEN_CANCELLED_LINE = "Hey Life was heard, but you cancelled it."
-        const val SPOKEN_NO_REQUEST_LINE = "Hey Life was heard, with no request for Life."
+        const val SPOKEN_CANCELLED_LINE = PressWording.SPOKEN_CANCELLED_LINE
+        const val SPOKEN_NO_REQUEST_LINE = PressWording.SPOKEN_NO_REQUEST_LINE
 
-        fun isCalmWakeDismissal(line: String): Boolean {
-            val trimmed = line.trim()
-            return trimmed == SPOKEN_CANCELLED_LINE || trimmed == SPOKEN_NO_REQUEST_LINE
-        }
+        fun isCalmWakeDismissal(line: String): Boolean = PressWording.isCalmWakeDismissal(line)
 
         private val NON_FAILURE_SEND_HELD_LINES = setOf(
             "waiting for a connection",
@@ -98,7 +97,6 @@ class HeyLifeCueRouter {
             "you stopped this.",
             "that wasn’t your voice, so life did nothing.",
             "life didn’t recognize your voice. say \"hey life\" to try again.",
-            "life doesn’t know your voice yet. teach it in life’s setup on your computer, or in settings › pendant › voices and words › voice recognition on iphone.",
             "life didn’t know your voice yet, so it did nothing.",
             "life couldn’t check your voice. say \"hey life\" to try again.",
             "someone else was talking when you pressed. say it again if you meant life.",

@@ -1,6 +1,8 @@
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import type { Send } from "../platform/browser-pipe";
 import { fetchElsewhere } from "./file-elsewhere";
 import type { FetchedFile, ShownPage } from "./shown-page";
@@ -501,9 +503,9 @@ const fetchOnSite = async (
     }
     return { bytes: new Uint8Array(Buffer.concat(parts)), type: fetched.type };
   } finally {
-    await evaluate(p, "delete window.__lifeSaved").catch(
-      (): undefined => undefined
-    );
+    await evaluate(p, "delete window.__lifeSaved").catch((error: unknown) => {
+      log("run.error", { ...errorOf(error), step: "site-sign-in.cleanup" });
+    });
   }
 };
 

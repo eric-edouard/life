@@ -238,7 +238,7 @@ export const isQuietLineDeleted = (line: {
 /** Assignment `id`'s quiet line (docs/glossary.md): what its agent last said it does now and when it expects the work done; none before it gave one, or once a deletion named it. */
 export function quietLineOf(db: Database, id: string) {
   if (!hasTable(db, "quiet_line")) {
-    return;
+    return undefined;
   }
   const line = db
     .query<

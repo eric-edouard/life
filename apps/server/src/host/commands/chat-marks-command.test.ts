@@ -54,9 +54,10 @@ it("chat-marks-show: prints current chat marks, notify overrides, and default fi
     "Quiet WhatsApp drafts",
   ]);
   const out: string[] = [];
-  const logSpy = spyOn(console, "log").mockImplementation(
-    (...a: unknown[]): void => {
-      out.push(a.map(String).join(" "));
+  const logSpy = spyOn(process.stdout, "write").mockImplementation(
+    (chunk: string | Uint8Array): boolean => {
+      out.push(String(chunk));
+      return true;
     }
   );
   try {
@@ -69,7 +70,7 @@ it("chat-marks-show: prints current chat marks, notify overrides, and default fi
       filters: z.array(z.unknown()),
       sources: z.record(z.string(), z.unknown()),
     })
-    .parse(JSON.parse(out.join("\n")));
+    .parse(JSON.parse(out.join("")));
   expect(parsed.sources).toEqual({ whatsapp: { notify: "quiet" } });
   expect(parsed.filters).toEqual([
     { id: "cf_ads", on: true, words: "Ads, promotions and marketing" },

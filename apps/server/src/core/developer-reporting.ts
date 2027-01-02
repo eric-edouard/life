@@ -35,18 +35,14 @@ import { Reporting } from "./reporting-consent";
 
 export {
   countBucketOf,
-  DiagnosticContext,
   durationBucketOf,
   HostUpdateFailureCause,
-  InstallActiveEvent,
   type ProviderDiagnostic,
   providerDiagnosticOf,
-  RepeatBucket,
   repeatBucketOf,
   runFailureOf,
   type SettingToggledKey,
   UiFailureEvent,
-  UiSurface,
   VoiceStage,
 } from "./developer-reporting-events";
 export { Consent, Reporting } from "./reporting-consent";

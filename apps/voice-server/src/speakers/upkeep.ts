@@ -56,7 +56,7 @@ export async function sweep(db: Db, sliceMs = SWEEP_SLICE_MS) {
     const done = inTransaction(db, (tx) =>
       recognizeJob(tx, jobId, state.profiles, state.nearby)
     );
-    changed += done ? 1 : 0;
+    changed += done === true ? 1 : 0;
   }
   return { changed, jobs: jobs.length, regrouped: await regroup(db) };
 }
@@ -161,7 +161,9 @@ export function voiceUpkeep(db: Db) {
     },
     soon() {
       clearTimeout(timer);
-      timer = setTimeout(() => run(() => sweep(db)), AFTER_CORRECTION_MS);
+      timer = setTimeout(() => {
+        void run(() => sweep(db));
+      }, AFTER_CORRECTION_MS);
     },
   };
 }

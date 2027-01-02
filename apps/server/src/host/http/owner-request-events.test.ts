@@ -22,7 +22,9 @@ import { pollEvents } from "./event-poll";
 
 /** The reader a poll's grant names: the agent, else a plain app. */
 const readerOf = (agent?: string): Reader =>
-  agent ? { id: agent, kind: "agent" } : { clientId: "test", kind: "app" };
+  agent !== undefined && agent !== ""
+    ? { id: agent, kind: "agent" }
+    : { clientId: "test", kind: "app" };
 
 test("a request that lapsed wakes its own asker once, with what it said it takes on silence; another agent or a plain app gets nothing", async () => {
   rmSync(OWNER_REQUESTS, { force: true });

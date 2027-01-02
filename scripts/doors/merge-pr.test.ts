@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -13,6 +13,7 @@ import {
   isStaticGateReadOnly,
   isStrictPath,
   mergeArgs,
+  parseRestPrJson,
   readLockedPublicationBase,
   reviewEvidenceOf,
 } from "./merge-pr";
@@ -676,6 +677,81 @@ describe("post-wait PR precondition re-check", () => {
       ).toBeUndefined();
     } finally {
       rmSync(dir, { force: true, recursive: true });
+    }
+  });
+});
+
+describe("REST PR parsing and zero GraphQL calls on merge door", () => {
+  const restPr = (overrides: Record<string, unknown> = {}): string =>
+    JSON.stringify({
+      base: { ref: "main", repo: { full_name: "acme/life" }, sha: BASE },
+      body: "Summary",
+      draft: false,
+      head: { ref: "feat/test", repo: { full_name: "acme/life" }, sha: HEAD },
+      html_url: "https://github.com/acme/life/pull/42",
+      mergeable: true,
+      merged: false,
+      number: 42,
+      state: "open",
+      title: "Test PR",
+      user: { login: "alice" },
+      ...overrides,
+    });
+
+  it("maps REST fields, mergeable states, PR states and cross-repo safety", () => {
+    const open = parseRestPrJson(restPr());
+    expect(open).toEqual({
+      author: { login: "alice" },
+      baseRefName: "main",
+      body: "Summary",
+      headRefName: "feat/test",
+      headRefOid: HEAD,
+      headRepository: { nameWithOwner: "acme/life" },
+      isCrossRepository: false,
+      isDraft: false,
+      mergeable: "MERGEABLE",
+      number: 42,
+      state: "OPEN",
+      title: "Test PR",
+      url: "https://github.com/acme/life/pull/42",
+    });
+
+    expect(
+      parseRestPrJson(restPr({ merged: true, state: "closed" }))?.state
+    ).toBe("MERGED");
+    expect(
+      parseRestPrJson(restPr({ merged: false, state: "closed" }))?.state
+    ).toBe("CLOSED");
+    expect(parseRestPrJson(restPr({ mergeable: false }))?.mergeable).toBe(
+      "CONFLICTING"
+    );
+    expect(parseRestPrJson(restPr({ mergeable: null }))?.mergeable).toBe(
+      "UNKNOWN"
+    );
+    expect(parseRestPrJson(restPr({ mergeable: undefined }))?.mergeable).toBe(
+      "UNKNOWN"
+    );
+    expect(parseRestPrJson(restPr({ draft: true }))?.isDraft).toBe(true);
+    expect(parseRestPrJson(restPr({ body: null }))?.body).toBe("");
+    expect(
+      parseRestPrJson(
+        restPr({
+          head: { ref: "feat", repo: { full_name: "fork/life" }, sha: HEAD },
+        })
+      )?.isCrossRepository
+    ).toBe(true);
+    expect(
+      parseRestPrJson(restPr({ head: { ref: "feat", repo: null, sha: HEAD } }))
+        ?.isCrossRepository
+    ).toBe(true);
+    expect(parseRestPrJson("not json")).toBeUndefined();
+  });
+
+  it("issues zero gh pr view or gh repo view GraphQL calls in merge door sources", () => {
+    for (const file of ["merge-pr.ts", "publication.py", "door-helpers.ts"]) {
+      const src = readFileSync(join(import.meta.dir, file), "utf8");
+      expect(src).not.toMatch(/["']pr["']\s*,\s*["']view["']/u);
+      expect(src).not.toMatch(/["']repo["']\s*,\s*["']view["']/u);
     }
   });
 });

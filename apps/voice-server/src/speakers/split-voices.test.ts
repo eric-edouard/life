@@ -9,9 +9,9 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { ofItsSpeaker, readOwnTurns } from "../store/assignments";
-import { turnKey } from "../store/change-log";
-import { seedConversation, testDb } from "../test-support/testing";
+import { seedConversation, testDb } from "../../test-support/testing";
+import { turnKey } from "../store/housekeeping/change-log";
+import { ofItsSpeaker, readOwnTurns } from "../store/people/assignments";
 import { assign } from "./owner-actions";
 import { recognize } from "./recognize";
 import { regroup } from "./upkeep";

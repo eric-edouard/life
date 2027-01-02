@@ -34,6 +34,7 @@ import {
   hasWinFlag,
   isPathInsideDir,
   readStorageEncryptionStatus,
+  recordInability,
   runWindowsStorageEncryption,
   storageEncryptionEligibilityOf,
   storageEncryptionStatusFileOf,
@@ -528,6 +529,19 @@ function listFilesRecursively(
   }
   return out;
 }
+
+test.skipIf(WINDOWS)(
+  "recordInability is a safe no-op on non-Windows when ops is omitted",
+  () => {
+    const dir = makeTempDir("non-win-inability");
+    try {
+      expect(() => recordInability(dir)).not.toThrow();
+      expect(existsSync(storageEncryptionStatusFileOf(dir))).toBe(false);
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
+  }
+);
 
 describe.skipIf(!WINDOWS)("Windows NTFS EFS integration", () => {
   test("encrypts synthetic Life folder, excludes Logs/tray, proves open-file handling, survives crash/resume, sweeps moved-in files, and keeps restic backups portable", async () => {

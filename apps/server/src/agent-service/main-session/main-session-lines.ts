@@ -263,8 +263,11 @@ async function readBlockCheck(
   const visual = visualOf(b);
   const contact = contactOf(b);
   let block: AnswerBlock = b;
-  if (isList) {
-    const kept = (b.body as string[]).filter((_, i) => bad[i] !== true);
+  if (b.kind === "items" || b.kind === "pictures") {
+    const rawBody = Array.isArray(b.body)
+      ? b.body.filter((x): x is string => typeof x === "string")
+      : [];
+    const kept = rawBody.filter((_, i) => bad[i] !== true);
     const isPictures = b.kind === "pictures";
     block = {
       ...b,
@@ -650,7 +653,13 @@ export function hearAnswer(
           parts = [];
           refs = [];
         }
-        const step = stepOf(u.title, (u.args ?? {}) as Record<string, unknown>);
+        const stepArgs =
+          typeof u.args === "object" &&
+          u.args !== null &&
+          !Array.isArray(u.args)
+            ? Object.fromEntries(Object.entries(u.args))
+            : {};
+        const step = stepOf(u.title, stepArgs);
         active.set(u.id, step);
         show(step);
       }

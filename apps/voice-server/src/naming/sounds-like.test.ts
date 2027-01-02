@@ -13,20 +13,20 @@ import { people, speakerAssignments, voiceSamples } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
 import { evaluate, exportVoices } from "../../scripts/eval-voices";
+import {
+  OWNER_TOKEN,
+  seedConversation,
+  testConfig,
+  testDb,
+} from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
 import { profilesWithout, soundsLikeOf } from "../speakers/decide";
 import { assign } from "../speakers/owner-actions";
 import { weighProfiles } from "../speakers/profiles";
 import { recognize } from "../speakers/recognize";
-import { setOwnerTimeZone } from "../store/owner-clock";
-import { keepServerSamples } from "../store/samples";
-import {
-  OWNER_TOKEN,
-  seedConversation,
-  testConfig,
-  testDb,
-} from "../test-support/testing";
+import { setOwnerTimeZone } from "../store/housekeeping/owner-clock";
+import { keepServerSamples } from "../store/people/samples";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { queueCache } from "./naming-cache";
 import { answerVoices } from "./naming-queue";
@@ -156,7 +156,7 @@ function voice(personId: string | null, vectors: number[][]) {
       turnIndex,
     }))
   );
-  if (personId) {
+  if (personId !== null && personId !== "") {
     assign(env.db, {
       jobId: held.jobId,
       speakerLabel: "voice",

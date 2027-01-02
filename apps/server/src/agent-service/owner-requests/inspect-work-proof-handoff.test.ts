@@ -22,7 +22,6 @@ import { z } from "zod";
 import {
   ASK_FILES_DIR,
   askFilePathOf,
-  sweepAskFiles,
 } from "../../agent-service-reads/ask-files";
 import { clock, DAY, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
@@ -60,6 +59,7 @@ import { Correction } from "../../records/correction";
 import { token, verify } from "../../test-data/connector/mcp-test-harness";
 import { endAssignment, register } from "../assignments/assignment-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { sweepAskFiles } from "../store/ask-file-sweep";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ahead,

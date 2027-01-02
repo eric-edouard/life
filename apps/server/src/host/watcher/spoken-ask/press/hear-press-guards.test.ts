@@ -482,7 +482,7 @@ const registerThenContinue = async (
   });
   const previous = speech(1, "00:12", end);
   const initial = [speech(0, "00:00", "00:04")];
-  if (covered) {
+  if (covered === true) {
     initial.push(previous);
   }
   const store = seedStore(
@@ -499,9 +499,9 @@ const registerThenContinue = async (
     pageFixture({
       jobs: [jobRow("job-1", "pendant-1", "2026-10-19T10:01:35.000Z")],
       turns: [
-        ...(covered ? [] : [previous]),
+        ...(covered === true ? [] : [previous]),
         speech(2, start, finish),
-        ...(correction ? [speech(EDIT_TURN, "01:16", "01:20")] : []),
+        ...(correction === true ? [speech(EDIT_TURN, "01:16", "01:20")] : []),
       ],
     }),
     "2026-10-19T10:01:35.000Z"

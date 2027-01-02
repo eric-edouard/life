@@ -25,13 +25,17 @@ class PluginChatPictures : Pictures() {
     @Test fun pillOpen() = picture(
         "plugin-chat-pill",
         "Life chat pill open with Side chat",
-        "Expanded session pill showing Life, Change and Side chat underneath.",
+        "The session pill open: Life, its button to more model settings, and Side chat underneath.",
         Light,
         Dark,
         life = { withPluginChat(emptyState()) },
     ) {
         tapSpoken(MAIN_MODEL)
-        seeSpoken("Change model")
+        tapIcon("More model settings")
+        see("Which AI runs Life?")
+        back()
+        tapSpoken(MAIN_MODEL)
+        seeIcon("More model settings")
         see(PLUGIN_NAME)
     }
 
@@ -314,7 +318,7 @@ class PluginChatPictures : Pictures() {
             }
         }
         return MadeUpLife(
-            says = mapOf("read_life_conversation" to threadWithMainSession()),
+            says = mapOf("read_life_conversation" to threadWithMainSession(), "read_settings" to MadeUpLife.settings(MadeUpLife.READY_AI)),
             pluginChat = { request ->
                 when {
                     request.url.encodedPath == "/plugin-chat" -> MockResponse.Builder()

@@ -1,7 +1,11 @@
 import { describe, expect, test as it } from "bun:test";
 
-import { setSwitches } from "../store/switches";
-import { fakeMai, providerTranscript, testDb } from "../test-support/testing";
+import {
+  fakeMai,
+  providerTranscript,
+  testDb,
+} from "../../test-support/testing";
+import { setSwitches } from "../store/housekeeping/switches";
 import { submit, transcribeNow } from "./mai";
 import { MAI_MODEL } from "./mai-pricing";
 import { parseTranscript, textOf } from "./provider-transcript";
@@ -142,7 +146,7 @@ function endpoint(scope: "mai" | "hybrid") {
     fake,
     send: () => submit(config, { settings }, audio),
     [Symbol.dispose]() {
-      server.stop(true);
+      void server.stop(true);
       env.drop();
     },
   };

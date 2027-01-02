@@ -97,13 +97,13 @@ export function writeAuthorizationOf(
       );
     }
     return {
-      confirmed: confirmed ? { by: "tap" as const } : undefined,
+      confirmed: confirmed === true ? { by: "tap" as const } : undefined,
       from: "tap" as const,
       isPhoneTap: caller.isHisPhone === true,
       words: "his tap in his app",
     };
   }
-  if (confirmed && !isOwnersApp(caller)) {
+  if (confirmed === true && !isOwnersApp(caller)) {
     throw notDone("only his phone or Mac app may claim a confirmation.");
   }
   const words = caller.hisWords(said).trim();
@@ -141,7 +141,7 @@ export interface TurnRules {
 export const ACTS_ON_HIS_WORDS: TurnRules = { isActOf: () => true };
 /** Asks a card, an act on his words unless it withdraws or keeps one (`submit_request_for_owner`). */
 export const SUBMITS_OWNER_REQUEST: TurnRules = {
-  isActOf: (args) => !(args.withdraw || args.keep),
+  isActOf: (args) => !(Boolean(args.withdraw) || Boolean(args.keep)),
 };
 /** Asks a Face ID card, an act on his words unless resuming an existing `ref` (`request_owner_face_id`, `ask_owner_to_unlock_host`). */
 export const REQUESTS_FACE_ID: TurnRules = {
@@ -187,7 +187,9 @@ export const inputAt = (input: z.ZodObject, at?: SurfaceInput) =>
         ...input.def,
         shape: {
           ...Object.fromEntries(
-            Object.entries(input.shape).filter(([k]) => !at.omit?.includes(k))
+            Object.entries(input.shape).filter(
+              ([k]) => at.omit?.includes(k) !== true
+            )
           ),
           ...at.fields,
         },

@@ -160,10 +160,9 @@ const LET_THROUGH: [string, GuardedCall][] = [
 describe("send restrictions", () => {
   it("every write to Life as him is refused, with a reason", () => {
     for (const [what, call] of REFUSED) {
-      expect([what, sendRefusalOf(call, facts)]).toEqual([
-        what,
-        expect.stringContaining("Life's send guard refused this"),
-      ]);
+      expect(sendRefusalOf(call, facts), what).toContain(
+        "Life's send guard refused this"
+      );
     }
   });
 

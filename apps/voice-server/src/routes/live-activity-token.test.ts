@@ -2,10 +2,10 @@ import { afterAll, expect, test } from "bun:test";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 
+import { testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
 import { owedTokensOf } from "../store/index";
-import { testConfig, testDb } from "../test-support/testing";
 
 const env = testDb();
 afterAll(env.drop);

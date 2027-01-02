@@ -1,6 +1,5 @@
 import { basename } from "node:path";
 
-import { sweepAskFiles } from "../agent-service-reads/ask-files";
 import { clock, SECOND } from "../core/clock";
 import { onFileChange } from "../core/file-trigger";
 import { checkHostTakeover } from "../core/host-lease";
@@ -48,6 +47,7 @@ import { checkPendingOwnerRequests } from "./owner-requests/gate";
 import { recordArrivalHome } from "./owner-requests/later-home";
 import { drainPeerInbox } from "./peer-inbox";
 import type { AgentService } from "./store/agent-service-writes";
+import { sweepAskFiles } from "./store/ask-file-sweep";
 import {
   pollCalls,
   pollChannels,

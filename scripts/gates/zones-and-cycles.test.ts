@@ -321,9 +321,18 @@ const AGENT_SERVICE_DDL_FILES = new Set([
   "apps/server/src/agent-service-reads/agent-service-schema.ts",
   "apps/server/src/agent-service/store/store-step.ts",
 ]);
-const RESTORE_COPY = "apps/server/src/agent-service-reads/store-copies.ts";
+const RESTORE_COPY = "apps/server/src/host/backups/store-copies.ts";
 const RESTORE_WRITER =
   /export function rehomeRestoredAgentServiceNotes\([\s\S]*?\n\}\n/u;
+/** What the turn replay harness may do with agent service SQL, each on a copy or read-only (the owner's yes of 2 Jan 2027). */
+const TURN_REPLAY_SQL = new Set([
+  "scripts/evals/replay-turns.ts: read",
+  "scripts/evals/replay-turns.ts: write",
+  "scripts/evals/simulate-staffing.ts: read",
+  "scripts/evals/turn-replay-mcp.ts: read",
+  "scripts/evals/turn-replay-mcp.ts: write",
+  "scripts/evals/turn-replay-session.ts: read",
+]);
 
 const literalsOf = (text: string): string[] => text.match(STRING_LITERAL) ?? [];
 const hasLiteral = (text: string, sql: RegExp): boolean =>
@@ -340,19 +349,21 @@ const isStrayWrite = (f: string, text: string): boolean =>
       AGENT_SERVICE_DB_WRITE.test(text)));
 
 /** What file `f` holds that breaks the agent service store's ownership: a write, DDL, `query_only` or a read where it may not. */
-const agentServiceSqlBreaksOf = (f: string, text: string): string[] =>
-  [
+const agentServiceSqlBreaksOf = (f: string, text: string): string[] => {
+  const checked = f === RESTORE_COPY ? text.replace(RESTORE_WRITER, "") : text;
+  return [
     isStrayWrite(f, text) && "write",
     !AGENT_SERVICE_DDL_FILES.has(f) &&
       hasLiteral(text, AGENT_SERVICE_DDL) &&
       "ddl",
     f !== QUERY_ONLY_FILE && text.includes(QUERY_ONLY) && "query_only",
     !AGENT_SERVICE_READ_ZONE.test(f) &&
-      hasLiteral(text, AGENT_SERVICE_SQL) &&
+      hasLiteral(checked, AGENT_SERVICE_SQL) &&
       "read",
   ].flatMap((b: string | false): string[] =>
-    b === false ? [] : [`${f}: ${b}`]
+    b === false || TURN_REPLAY_SQL.has(`${f}: ${b}`) ? [] : [`${f}: ${b}`]
   );
+};
 
 /** Every production file of the server and the scripts, with its text. */
 const codeNow = async (): Promise<[string, string][]> =>
@@ -428,6 +439,7 @@ describe("the agent service store's SQL", () => {
       "apps/server/src/host/x.ts: query_only",
       "apps/server/src/host/x.ts: read",
       `${RESTORE_COPY}: write`,
+      `${RESTORE_COPY}: read`,
     ]);
     expect(
       (await codeNow()).flatMap(([f, text]: [string, string]): string[] =>

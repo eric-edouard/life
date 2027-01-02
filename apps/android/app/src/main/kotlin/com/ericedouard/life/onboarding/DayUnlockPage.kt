@@ -6,8 +6,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import com.ericedouard.life.settings.phone.ComputerState
-import com.ericedouard.life.settings.phone.LaptopPicture
+import com.ericedouard.life.settings.ComputerState
+import com.ericedouard.life.settings.LaptopPicture
 import com.ericedouard.life.ui.Pill
 
 /**

@@ -98,7 +98,9 @@ export function initialChangesOf(
     ...(choice !== "later" && before.agentService === undefined
       ? [{ key: "messaging.agentReplies", value: opts?.draftReplies ?? true }]
       : []),
-    ...(language ? [{ key: "memoryLanguage", value: language }] : []),
+    ...(language !== undefined && language !== ""
+      ? [{ key: "memoryLanguage", value: language }]
+      : []),
     ...(neverSleep === undefined
       ? []
       : [{ key: "host.neverSleep", value: neverSleep }]),

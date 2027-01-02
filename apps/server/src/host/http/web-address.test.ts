@@ -53,7 +53,10 @@ test("the phone's proof route takes his phone's token only, never an agent's, a 
   const app = admittedPort(webAddressRoutes(), verify);
   const ask = (authorization?: string) =>
     app.request("/web-address/proof", {
-      headers: authorization ? { authorization } : {},
+      headers:
+        authorization !== undefined && authorization !== ""
+          ? { authorization }
+          : {},
       method: "POST",
     });
   expect((await ask()).status).toBe(401);
@@ -82,7 +85,9 @@ test("setup's asks are read strictly on the local port: an unknown op or a long 
 
 test("a setup caller that hangs up mid-answer stops only the lines: nothing is left to throw unhandled", async () => {
   const unhandled: unknown[] = [];
-  const onUnhandled = (e: unknown) => unhandled.push(e);
+  const onUnhandled = (e: unknown): void => {
+    unhandled.push(e);
+  };
   process.on("unhandledRejection", onUnhandled);
   try {
     // A check, with no Mac link started here: the ask fails after the caller left.
@@ -90,7 +95,11 @@ test("a setup caller that hangs up mid-answer stops only the lines: nothing is l
     await res.body?.cancel();
     // The failed ask's line lands after the cancel; a turn of the event loop lets any rejection surface.
     for (const _turn of [1, 2, 3, 4, 5]) {
-      await new Promise((resolve) => setImmediate(resolve));
+      await new Promise<void>((resolve) => {
+        setImmediate(() => {
+          resolve();
+        });
+      });
     }
     expect(unhandled).toEqual([]);
   } finally {
@@ -517,7 +526,9 @@ describe("web-address-signup-and-startup-regressions", () => {
 
   it("startWebAddress does not throw synchronously when state.json is malformed and still installs the hourly timer", async () => {
     const saved = readWebAddressState();
-    using errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    using errSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true
+    );
     let timer: ReturnType<typeof startWebAddress> | undefined;
     try {
       writePrivate(statePath, "{ broken json");
@@ -608,7 +619,9 @@ describe("web-address-corrupt-cert-and-startup-regressions", () => {
 
   it("startWebAddress does not throw synchronously when cert.pem exists and state.json is malformed", async () => {
     const saved = readWebAddressState();
-    using errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    using errSpy = spyOn(process.stderr, "write").mockImplementation(
+      () => true
+    );
     writePrivate(statePath, "{ broken json");
     writePrivate(certPath, "not a pem certificate");
     const timer = startWebAddress(() => undefined);
@@ -1054,7 +1067,7 @@ describe("claimPendingTransfer", () => {
     }
   });
 
-  test("older relay malformed request drops pendingTransfer cleanly without setting refused", async () => {
+  test("malformed request from relay records refused and clears pendingTransfer", async () => {
     const saved = readWebAddressState();
     try {
       writePrivate(
@@ -1068,10 +1081,10 @@ describe("claimPendingTransfer", () => {
         await claimPendingTransfer(() =>
           Promise.resolve({ error: "malformed request" })
         )
-      ).toEqual({ fallback: true });
+      ).toEqual({ refused: "malformed request" });
       const after = readWebAddressState();
       expect(after.pendingTransfer).toBeUndefined();
-      expect(after.refused).toBeUndefined();
+      expect(after.refused).toBe("malformed request");
     } finally {
       await restoreAddress(saved);
     }

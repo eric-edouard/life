@@ -1,5 +1,7 @@
 import { afterAll, expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { setSettings } from "../../core/settings";
 import type { MainSessionLine } from "../../wire/main-session-wire";
 import { localKey } from "../connector/local-key";
@@ -8,6 +10,10 @@ import { askLifeMainSession } from "./tools/agent-tools";
 // `ask_life`'s relay against a made-up agent service on a port of its own (never the live agent tool server): the key it shows, each
 // streamed line reported, the answer returned, presence (or Stop, or a reaction) as JSON, an agent service gone or silent answering an error.
 
+const AskBody = z
+  .object({ key: z.string().optional(), words: z.string().optional() })
+  .loose();
+
 const asks: unknown[] = [];
 let releaseBrokenStream: (() => void) | undefined;
 const agentService = Bun.serve({
@@ -15,9 +21,10 @@ const agentService = Bun.serve({
     if (req.headers.get("authorization") !== `Bearer ${localKey()}`) {
       return new Response("local only", { status: 401 });
     }
-    const ask = (await req.json()) as { key?: string; words?: string };
+    const raw: unknown = await req.json();
+    const ask = AskBody.parse(raw);
     asks.push(ask);
-    if (!ask.words) {
+    if (ask.words === undefined || ask.words === "") {
       if (ask.key === "bad-json") {
         return new Response("not-json", { status: 200 });
       }
@@ -96,7 +103,7 @@ const agentService = Bun.serve({
 const url = `http://127.0.0.1:${agentService.port}/main-session`;
 setSettings({ agentService: {} });
 afterAll(() => {
-  agentService.stop(true);
+  void agentService.stop(true);
   setSettings({ agentService: null });
 });
 
@@ -108,7 +115,9 @@ test("his words go to the agent service with his key and screen; each streamed l
       screen: { tab: "messaging" },
       words: "Where is my passport?",
     },
-    (l) => reported.push(l),
+    (l) => {
+      reported.push(l);
+    },
     url
   );
   expect(answer).toMatchObject({ kind: "reply", text: "In the drawer." });
@@ -147,7 +156,7 @@ test("no words is his presence; an agent service that is off, ends with no answe
     code: "agent_service_unreachable",
     kind: "error",
   });
-  expect((gone as { what: string }).what).toStartWith(
+  expect("kind" in gone && gone.kind === "error" ? gone.what : "").toStartWith(
     "Life’s agent service can't be reached"
   );
 });

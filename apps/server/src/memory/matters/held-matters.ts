@@ -85,7 +85,7 @@ const isWorkerProfile = (a: Pick<StandingAgent, "role">) => a.role === null;
 /**
  * Unified worker selection over active registered agents (`standing`, oldest first):
  * 1. Owner's per-matter pick (`ownerPick`), if active.
- * 2. Matter's last worker (`lastWorker`), if active and allowed by its scope (`runsOn`, `allowed`).
+ * 2. Matter's last worker (`lastWorker`), if active, allowed by its scope (`runsOn`, `allowed`) and not the owner of a project the matter left.
  * 3. Matter's project owner, if the matter is tagged with exactly one actively owned project and its scope allows that owner.
  * 4. Otherwise, a new worker on the scope's runtime (`runsOn ?? defaultRuntime`), subject to `allowed` and `atCap`.
  *    Whenever a new worker cannot be made (cap reached, no runtime chosen, or scope refuses that runtime),
@@ -106,13 +106,19 @@ export const selectWorkerOf =
       (need.runsOn === undefined || a.runtime === need.runsOn) &&
       (need.allowed === undefined || need.allowed.includes(a.runtime ?? ""));
     const taken = workers.filter(isScopeTaken);
+    const projectSet = new Set(need.projects);
     if (need.lastWorker !== undefined && need.lastWorker !== "") {
       const prev = taken.find((a) => a.id === need.lastWorker);
-      if (prev) {
+      // A matter that moved to another project leaves its old project's owner.
+      const isAnotherProjects =
+        projectSet.size > 0 &&
+        prev?.project !== undefined &&
+        prev.project !== null &&
+        !projectSet.has(prev.project);
+      if (prev && !isAnotherProjects) {
         return { agent: prev, kind: "existing" };
       }
     }
-    const projectSet = new Set(need.projects);
     if (projectSet.size > 0) {
       const owners = workers.filter(
         (a) =>

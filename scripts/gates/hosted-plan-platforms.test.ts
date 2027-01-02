@@ -36,7 +36,7 @@ describe("Windows install proof planning", () => {
       "apps/server/src/host/platform/host-platform-windows.ts",
       "apps/server/src/host/updates/startup-admission.ts",
       "apps/server/src/models/providers/codex/codex-package.ts",
-      "apps/server/src/host/connector/computer-screen.ts",
+      "apps/server/src/host/remote-control/computer-screen.ts",
       "apps/windows-screen/src/main.rs",
       "scripts/e2e/windows-setup.ts",
       "scripts/e2e/windows-install.ps1",

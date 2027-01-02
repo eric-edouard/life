@@ -66,11 +66,12 @@ export function previewOf(m: ChatMessage) {
   if (m.call) {
     return m.call.missed ? "Missed call" : "Call";
   }
+  const stickerAlt = m.sticker?.alt ?? "";
   const words: Partial<Record<ChatMessage["kind"], string>> = {
     file: "File",
     gif: "GIF",
     photo: "Photo",
-    sticker: m.sticker?.alt ? `${m.sticker.alt} Sticker` : "Sticker",
+    sticker: stickerAlt !== "" ? `${stickerAlt} Sticker` : "Sticker",
     video: "Video",
     voice: "Voice message",
   };
@@ -131,10 +132,14 @@ export type RowPicture = { id: string } | { more?: number; stack: string[] };
 export const personOfChat = (
   e: Pick<ChatEntry, "source" | "summary">,
   people: Pick<ChatPeople, "resolve">
-) =>
-  !e.summary.isGroup && e.summary.members.length === 1
-    ? people.resolve(e.summary.members[0] as string, e.source)
+) => {
+  const [handle] = e.summary.members;
+  return !e.summary.isGroup &&
+    e.summary.members.length === 1 &&
+    handle !== undefined
+    ? people.resolve(handle, e.source)
     : null;
+};
 
 /**
  * A chat's Life-only marks as they hold now: its own, with `archived` whether it is archived in Life: his own mark, else
@@ -161,16 +166,17 @@ export function chatOpenLinkOf(
     handles: summary.members,
     isGroup: summary.isGroup,
   });
-  if (exact) {
+  const hasAppOpenUrl = d.appOpenUrl !== undefined && d.appOpenUrl !== "";
+  if (exact !== undefined && exact !== "") {
     return {
       label: `Open in ${d.label}`,
       url: exact,
-      ...(exact.startsWith("https:") && d.appOpenUrl
+      ...(exact.startsWith("https:") && hasAppOpenUrl
         ? { fallback: d.appOpenUrl }
         : {}),
     };
   }
-  return d.appOpenUrl ? { label: `Open ${d.label}`, url: d.appOpenUrl } : null;
+  return hasAppOpenUrl ? { label: `Open ${d.label}`, url: d.appOpenUrl } : null;
 }
 
 /** A 1:1's member's handle picture (glossary): what its row shows while Life places that member nowhere. */
@@ -191,19 +197,24 @@ export function chatPictureOf(
 ): RowPicture | null {
   const person = personOfChat(e, fold.people);
   if (!e.summary.isGroup) {
-    const placed = person ? fold.people.partyOf(person).picture : undefined;
+    const placed =
+      person !== null && person !== ""
+        ? fold.people.partyOf(person).picture
+        : undefined;
     const unplaced = handlePictureOf(e, fold.handlePictures);
     return placed ?? (unplaced === undefined ? null : { id: unplaced });
   }
   const own = fold.pictures[e.ref];
-  if (own) {
+  if (own !== undefined && own !== "") {
     return { id: own };
   }
   const ids = [
     ...new Set(
       e.summary.members.flatMap((h) => {
         const ref = fold.people.resolve(h, e.source);
-        return ref ? (fold.people.partyOf(ref).picture?.id ?? []) : [];
+        return ref !== null && ref !== ""
+          ? (fold.people.partyOf(ref).picture?.id ?? [])
+          : [];
       })
     ),
   ].slice(0, STACK_MAX);
@@ -226,7 +237,7 @@ export function partyKindOf(
 /** A chat's name: a 1:1's person as Life knows them, else the network's name, else its members' handles. */
 export function chatRowNameOf(e: ChatEntry, people: ChatPeople) {
   const person = personOfChat(e, people);
-  return person
+  return person !== null && person !== ""
     ? people.partyOf(person).name
     : (e.summary.name ?? (e.summary.members.join(", ") || e.summary.chat));
 }
@@ -360,10 +371,10 @@ const sharedTakes = new WeakMap<
 export function rowSendTakesOf(fold: ChatFoldNow, e: ChatEntry) {
   const send = fold.sources.find((s) => s.name === e.source)?.send;
   if (!send) {
-    return;
+    return undefined;
   }
   // Chat-independent capabilities may change without a chat entry changing.
-  if (send.hasChatIndependentTakes) {
+  if (send.hasChatIndependentTakes === true) {
     let sources = sharedTakes.get(fold);
     if (!sources) {
       sources = new Map();
@@ -440,7 +451,10 @@ function mergedRowOf(
   members: RowMember[]
 ): ChatRow {
   const sorted = members.toSorted((a, b) => byInstant(b.last.at, a.last.at));
-  const newest = sorted[0] as RowMember;
+  const [newest] = sorted;
+  if (!newest) {
+    throw new Error("mergedRowOf requires at least one member");
+  }
   const party = fold.people.partyOf(person);
   const incoming = sorted
     .flatMap((m) => incomingOf(m.entry) ?? [])
@@ -575,7 +589,7 @@ export function chatRowsOf(
   const rows: ChatRow[] = [];
   for (const m of members) {
     const person = personOfChat(m.entry, fold.people);
-    if (person) {
+    if (person !== null && person !== "") {
       byPerson.set(person, [...(byPerson.get(person) ?? []), m]);
     } else {
       const row = rowOfEntry(fold, m.entry);

@@ -223,11 +223,11 @@ test("cli-subcommand-usage-exit-2: subcommand usage error exits 2 cleanly", asyn
 });
 
 test("Mac setup can read the switch through the helper without starting a report", async () => {
-  const output = spyOn(console, "log").mockImplementation(() => {});
+  const output = spyOn(process.stdout, "write").mockReturnValue(true);
   try {
     const { code } = await runInProcess(["settings", "setup-report", "status"]);
     expect(code).toBe(0);
-    expect(output).toHaveBeenCalledWith('"off"');
+    expect(output).toHaveBeenCalledWith('"off"\n');
   } finally {
     output.mockRestore();
   }

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
+import { isAssistantEntry } from "../../agent-service-reads/forwarded-ask-reads";
 import { DAY } from "../../core/clock";
 import * as outputs from "../../core/outputs";
 import { isPendingDeletion } from "../../host/acts/pending-deletions";
@@ -26,7 +27,6 @@ import {
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import {
   advance,
   callAgentToolOf,

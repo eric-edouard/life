@@ -1,36 +1,12 @@
 package com.ericedouard.life.pendant
 
-import android.Manifest
-import android.content.Intent
-import android.content.pm.PackageManager
-import androidx.activity.ComponentActivity
-import androidx.activity.result.ActivityResultLauncher
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import com.ericedouard.life.Store
-import com.ericedouard.life.location.mayLocate
+import com.ericedouard.life.connector.SyncSettingBridge
+import com.ericedouard.life.connector.SyncSettingRefresh
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-
-/** Result of refreshing Life's `phone.androidSyncOn` setting. */
-sealed interface SyncSettingRefresh {
-    data object Failed : SyncSettingRefresh
-    data class Loaded(val isOn: Boolean?) : SyncSettingRefresh
-}
-
-/** Narrow settings bridge for `SyncSwitch` so `pendant/` stays decoupled from `settings/`. */
-interface SyncSettingBridge {
-    fun carryOutAndroidSync(onChange: (Boolean) -> Unit): () -> Unit
-    fun isAndroidSyncBusy(): Boolean
-    suspend fun refreshAndroidSync(): SyncSettingRefresh
-    fun shownAndroidSyncOn(): Boolean?
-    suspend fun saveAndroidSyncOn(on: Boolean): Boolean
-}
 
 /** His sync switch: the service and its permissions here, its value in Life. What he sets holds on this phone at once,
  * and is owed to Life (`PendantStore.syncOwed`) until Life has it: no read undoes it before. */
@@ -138,72 +114,5 @@ class SyncSwitch(
 
     private suspend fun tellLife(on: Boolean) {
         if (settings.saveAndroidSyncOn(on)) pendant.syncKept(on)
-    }
-
-    companion object {
-        /** Android asks and answers for both at once: one stands for the two. */
-        private const val ASKED = Manifest.permission.BLUETOOTH_CONNECT
-        private val nearbyDevices = arrayOf(Manifest.permission.BLUETOOTH_SCAN, Manifest.permission.BLUETOOTH_CONNECT)
-
-        /** For `activity`, made in its `onCreate`: a permission request is registered before the activity starts. */
-        fun of(activity: ComponentActivity, store: Store): SyncSwitch {
-            var wasExplained = false
-            lateinit var permissions: ActivityResultLauncher<Array<String>>
-            val sync = SyncSwitch(
-                store.pendant, store.settingsModel, store.scope,
-                start = {
-                    SyncService.start(activity)
-                    UploadWorker.start(activity, now = true)
-                },
-                stop = {
-                    if (SyncService.mayLocateInService(activity)) {
-                        SyncService.start(activity)
-                    } else {
-                        activity.stopService(Intent(activity, SyncService::class.java))
-                    }
-                    UploadWorker.stop(activity)
-                    store.pendantAlerts.syncOff()
-                    store.reach.forget()
-                },
-                isGranted = { nearbyDevices.all { activity.checkSelfPermission(it) == PackageManager.PERMISSION_GRANTED } },
-                askPermissions = {
-                    // Notifications are setup's to ask (`NotificationsStep`): the service runs without its own showing.
-                    wasExplained = activity.shouldShowRequestPermissionRationale(ASKED)
-                    store.refusals.asking(ASKED, wasExplained)
-                    permissions.launch(nearbyDevices)
-                },
-                forgotPendant = { store.pendantAlerts.forget() },
-            )
-            permissions = activity.registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
-                val isGranted = nearbyDevices.all { name -> it[name] == true }
-                val isExplained = activity.shouldShowRequestPermissionRationale(ASKED)
-                val isForGood = store.refusals.isForGood(ASKED, isGranted, isExplained)
-                // Each refusal changes what Android would explain; a question he closed changes nothing.
-                sync.answered(isGranted, isForGood, isClosed = !isGranted && !isForGood && isExplained == wasExplained)
-            }
-            activity.lifecycle.addObserver(LifecycleEventObserver { _, event ->
-                if (event == Lifecycle.Event.ON_START) cameForward(activity, store)
-                if (event == Lifecycle.Event.ON_RESUME) sync.cameBack()
-                if (event == Lifecycle.Event.ON_DESTROY) sync.release()
-            })
-            return sync
-        }
-
-        /** Android may have ended the service, or held an upload back: the app in front is the surest moment for both. What
-         * waits is counted from the files: with sync off, nothing else does. An alert he just acted on goes too. */
-        private fun cameForward(activity: ComponentActivity, store: Store) {
-            SyncService.start(activity)
-            UploadWorker.start(activity, now = true)
-            store.scope.launch(Dispatchers.IO) {
-                if (!activity.mayLocate()) store.fixes.clear()
-                store.pendant.change { it.copy(queued = store.outbox.count, phoneFree = activity.filesDir.usableSpace) }
-                if (!SyncService.maySyncPendant(activity)) {
-                    store.pendantAlerts.phoneLetGo()
-                    store.reach.forget()
-                }
-                store.pendantAlerts.phoneStorage(activity.filesDir.usableSpace)
-                if (store.outbox.hasRoom()) store.pendantAlerts.saved(true)
-            }
-        }
     }
 }

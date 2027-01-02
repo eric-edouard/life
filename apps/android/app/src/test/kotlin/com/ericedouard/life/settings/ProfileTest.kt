@@ -21,7 +21,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.privacy.ProfilePart
 
 /** What each change of his profile sends to a made-up Life, by the iPhone's cases (`SettingsPartsTests.swift`), and when it sends nothing. */
 class ProfileTest {

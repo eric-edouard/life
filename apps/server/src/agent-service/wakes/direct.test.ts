@@ -59,19 +59,33 @@ it("settle-default-60: the default settle is 60 seconds", () => {
   expect(DEFAULT_SETTLE_MS).toBe(60_000);
 });
 
+const stubMatter = (id: string, over: Partial<MatterNow> = {}): MatterNow => ({
+  control: "life",
+  goal: "",
+  id,
+  lastEventAt: at,
+  lifecycle: "open",
+  origin: "inferred",
+  people: [],
+  primary: { at, ref: `msg:whatsapp|${id}` },
+  projects: [],
+  revision: 1,
+  splitInto: [],
+  steps: [],
+  ...over,
+});
+
 it("direct-matter-interrupts: direct reads as offer and high impact without implicit interrupt; explicit interrupt still overrides quiet", () => {
   const onKit = [line("direct", "person:test-kit")];
   expect(isDirectOn(onKit)).toBe(true);
   expect(effectOf(onKit, "interrupt", "quiet")).toBeUndefined();
-  const m = {
+  const m = stubMatter("matter_000000000001", {
     delivery: "private",
-    id: "matter_000000000001",
     impact: "low",
     people: ["person:test-kit"],
     primary: { at, channel: "gmail", ref: "msg:gmail|direct-fixture" },
-    projects: [],
     sources: [],
-  } as never;
+  });
   expect(withOverridesOf(m, onKit)).toMatchObject({
     delivery: "offer",
     impact: "high",
@@ -189,14 +203,7 @@ it("direct-skips-turn-gap-but-settles-bursts: a direct person's message skips th
 
 it("direct-watch: a direct matter respects its own wait filters (no blind person expansion) and never closes by code", async () => {
   const m = (id: string, over: Partial<MatterNow> = {}) =>
-    ({
-      control: "life",
-      id,
-      lastEventAt: at,
-      lifecycle: "open",
-      people: ["person:test-ana"],
-      ...over,
-    }) as unknown as MatterNow;
+    stubMatter(id, { people: ["person:test-ana"], ...over });
   const ending: NonNullable<MatterNow["watch"]> = {
     ends: true,
     expects: "the key",
@@ -309,15 +316,7 @@ it("direct-watch: one without people still never closes by code; one he holds wa
     since: at,
     triggers: [{ chat: "Test Ana", from_me: false, text_matches: "key" }],
   };
-  const m = (id: string, over: Partial<MatterNow>) =>
-    ({
-      control: "life",
-      id,
-      lastEventAt: at,
-      lifecycle: "open",
-      people: [],
-      ...over,
-    }) as unknown as MatterNow;
+  const m = (id: string, over: Partial<MatterNow>) => stubMatter(id, over);
   const [nobody] = openWatchesOf(
     [m("matter_000000000004", { watch: ending })],
     people,
@@ -339,7 +338,7 @@ it("direct-watch: one without people still never closes by code; one he holds wa
     },
   });
   const both = [message("a1", 1), message("a2", 2)];
-  const watching = (control: string) =>
+  const watching = (control: MatterNow["control"]) =>
     openWatchesOf(
       [
         m("matter_000000000005", {
@@ -351,7 +350,7 @@ it("direct-watch: one without people still never closes by code; one he holds wa
             since: at,
             triggers: [{ person: "person:test-ana" }],
           },
-        } as never),
+        }),
       ],
       people,
       () => true
@@ -407,12 +406,9 @@ it("direct-watch: one without people still never closes by code; one he holds wa
 });
 
 it("direct-channel: a direct chat or app holds on a matter in it, through the matter's own subject", () => {
-  const m = {
-    id: "matter_000000000006",
-    people: [],
+  const m = stubMatter("matter_000000000006", {
     primary: { at, channel: "whatsapp", ref: "msg:whatsapp|p1" },
-    projects: [],
-  } as unknown as MatterNow;
+  });
   expect(
     isDirectOn(
       instructionsOn([line("direct", "channel:whatsapp")], matterSubjectOf(m))

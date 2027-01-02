@@ -1,7 +1,7 @@
 package com.ericedouard.life.files
 
 import java.io.File
-import java.security.MessageDigest
+import java.net.URLEncoder
 import kotlinx.serialization.Serializable
 import okhttp3.MediaType
 import okhttp3.MediaType.Companion.toMediaType
@@ -12,6 +12,7 @@ import okio.sink
 import okio.source
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.sha256Hex
 
 /** A photo or file of his thread: `id` is what Life's upload answered, the same bytes always the same one; each ask
  * keeps the name and type he gave. `size` null: Life no longer holds it, or this phone does not know. */
@@ -97,8 +98,7 @@ suspend fun LifeAPI.readReviewFileBytes(card: String, index: Int, expectedSha256
 
 internal fun sha256Matches(bytes: ByteArray, expectedHex: String): Boolean {
     if (!ThreadFile.isSha256Hex(expectedHex)) return false
-    val digest = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
-    return digest.equals(expectedHex, ignoreCase = true)
+    return sha256Hex(bytes).equals(expectedHex, ignoreCase = true)
 }
 
 /** The form a chat message's file is served in (`GET /chat-files/<token>?form=`, `chat-files-routes.ts`). */
@@ -146,4 +146,23 @@ private class FileBody(private val file: File, private val type: MediaType, priv
     }
 
     private companion object { const val PIECE = 64L * 1024 }
+}
+
+/** `GET /plugin-chat/files/:id`: downloads one file of the current side chat to `to`, whole or not at all. */
+suspend fun LifeAPI.readPluginChatFile(id: String, to: File) {
+    val safeId = id.trim()
+    if (safeId.isEmpty() || safeId.contains('/') || safeId.contains('\\') || safeId.contains("..")) {
+        throw LifeError.Failed("Life couldn’t open this file.")
+    }
+    val encoded = URLEncoder.encode(safeId, "UTF-8").replace("+", "%20")
+    to.parentFile?.mkdirs()
+    val part = File(to.path + ".part")
+    try {
+        exchange("/plugin-chat/files/$encoded", { get() }) { answer ->
+            part.sink().buffer().use { it.writeAll(answer.body.source()) }
+        }
+        if (!part.renameTo(to)) throw LifeError.Failed("This phone could not keep the file.")
+    } finally {
+        part.delete()
+    }
 }

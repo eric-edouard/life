@@ -168,7 +168,7 @@ const loginStepSchema: z.ZodType<LoginStep> = z.looseObject({
   instructions: opt(z.string()),
   login_id: z.string(),
   step_id: z.string(),
-  type: z.enum(["complete", "cookies", "display_and_wait", "user_input"]),
+  type: z.string(),
   user_input: opt(
     z.looseObject({
       fields: opt(
@@ -245,7 +245,7 @@ export interface LoginStep {
   instructions?: string;
   login_id: string;
   step_id: string;
-  type: "complete" | "cookies" | "display_and_wait" | "user_input";
+  type: string;
   user_input?: {
     fields?: {
       description?: string;

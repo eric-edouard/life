@@ -94,7 +94,8 @@ export function unsettledAddOf(
       l.kind === "add" &&
       l.result === "intent" &&
       !settled.has(l.id) &&
-      nameKey(String(l.after.title ?? "")) === nameKey(title) &&
+      nameKey(typeof l.after.title === "string" ? l.after.title : "") ===
+        nameKey(title) &&
       Date.parse(now) - Date.parse(l.at) < UNSETTLED_ADD_HOLD_MS
   );
 }
@@ -139,12 +140,12 @@ export async function changeTodoItem(
       }
     }
   }
-  if (c.kind !== "add" && !c.target) {
+  if (c.kind !== "add" && (c.target === undefined || c.target === "")) {
     throw new Error(
       `a ${c.kind} needs the to-do item's id (\`target\`, from read_open_todo_items)`
     );
   }
-  if (c.kind === "restore" && !c.list) {
+  if (c.kind === "restore" && (c.list === undefined || c.list === "")) {
     throw new Error(
       "a restore needs the to-do item id and the list to put it in"
     );
@@ -160,7 +161,7 @@ export async function changeTodoItem(
     const ledger = c.kind === "add" ? actions : [];
     const open = openTodoItemsOf(ledger, b.prefix).map((it) => ({
       target: it.target,
-      title: String(it.fields.title ?? ""),
+      title: typeof it.fields.title === "string" ? it.fields.title : "",
     }));
     const same = duplicateOf(c, open);
     const ref = (item: string | number) => `${b.prefix}:${item}`;
@@ -176,9 +177,10 @@ export async function changeTodoItem(
       why: a.why,
     });
     const tried = { after: intended(c), target: ref(c.target ?? "new") };
-    const unsure = same
-      ? undefined
-      : unsettledAddOf(ledger, c.title, clock().toISOString());
+    const unsure =
+      same !== undefined && same !== ""
+        ? undefined
+        : unsettledAddOf(ledger, c.title, clock().toISOString());
     if (unsure) {
       const until = new Date(
         Date.parse(unsure.at) + UNSETTLED_ADD_HOLD_MS
@@ -187,7 +189,7 @@ export async function changeTodoItem(
         `“${c.title}” may already be on the list: its add at ${unsure.at} never got an answer. Check read_open_todo_items; add it again only if it is still missing after ${until}.`
       );
     }
-    if (same) {
+    if (same !== undefined && same !== "") {
       const dup = line(
         { after: { title: c.title }, target: same },
         "duplicate"
@@ -227,7 +229,7 @@ export async function attempt(
     if (error instanceof TimedOut || error instanceof UnconfirmedAdd) {
       return { ...intent, error: error.message };
     }
-    done = { ...intent, error: (error as Error).message, result: "failed" };
+    done = { ...intent, error: errorOf(error).error, result: "failed" };
   }
   done.at = clock().toISOString();
   appendJsonl(LEDGER, LedgerEntry, [done]);
@@ -253,7 +255,8 @@ export function endStepsOfTodoLines(lines: readonly LedgerEntry[]) {
           ? [
               {
                 at: it.closedAt ?? l.at,
-                dropped: Boolean(it.fields.deleted && !it.fields.completed),
+                dropped:
+                  it.fields.deleted === true && it.fields.completed !== true,
                 // The tick or removal itself: it proves a matter over that the item's own line raised.
                 ...(isTickOrRemoval(l) &&
                   l.id !== it.key && { proofRef: l.id }),
@@ -315,12 +318,13 @@ export async function changeMatterTodoItems(
   kind: keyof typeof MATTER_CHANGE,
   onChanged?: (done: number, of: number, key: string) => void
 ) {
-  const items = [...todoItemsOf(await readLedger()).values()].filter(
+  const items = [...todoItemsOf(readLedger()).values()].filter(
     (it) =>
       keys.includes(it.key) &&
-      !it.fields.lost &&
-      (kind !== "undone" || (it.fields.completed && !it.fields.deleted)) &&
-      (kind !== "restore" || it.fields.deleted)
+      it.fields.lost !== true &&
+      (kind !== "undone" ||
+        (it.fields.completed === true && it.fields.deleted !== true)) &&
+      (kind !== "restore" || it.fields.deleted === true)
   );
   if (items.length === 0) {
     return [];
@@ -332,11 +336,13 @@ export async function changeMatterTodoItems(
   }
   const changed: LedgerEntry[] = [];
   for (const it of items) {
-    const title = String(it.fields.title ?? "");
+    const title = typeof it.fields.title === "string" ? it.fields.title : "";
     const change = await changeAskedTodoItem(
       {
         kind: MATTER_CHANGE[kind].change,
-        ...(kind === "restore" ? { list: String(it.fields.list ?? "") } : {}),
+        ...(kind === "restore"
+          ? { list: typeof it.fields.list === "string" ? it.fields.list : "" }
+          : {}),
         said,
         target: it.target.slice(b.prefix.length + 1),
         title,
@@ -452,7 +458,7 @@ export function autoAddRefusal(g: {
 }
 
 /** Turns the auto-add permission on (his words in a Claude session) or off (his "stop", also through the agent: off only takes authority away), his `autoAdd` setting through the gate (`changeSetting`, never the registered agent: `OWNER_WRITES`): one ledger line, the latest standing. */
-export async function setAutoAdd(on: boolean, said: string) {
+export function setAutoAdd(on: boolean, said: string): Promise<LedgerEntry> {
   const instruction = requested("session", said);
   const line: LedgerEntry = {
     after: { on },
@@ -466,8 +472,8 @@ export async function setAutoAdd(on: boolean, said: string) {
     via: "session",
     why: "the owner's words",
   };
-  await appendJsonl(LEDGER, LedgerEntry, [line]);
-  return line;
+  appendJsonl(LEDGER, LedgerEntry, [line]);
+  return Promise.resolve(line);
 }
 
 /** What the auto-add permission may set: an add's title, list (always named: its sharing is checked), due and section, nothing else. */

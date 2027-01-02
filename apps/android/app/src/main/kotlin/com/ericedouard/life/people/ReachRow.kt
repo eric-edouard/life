@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.hisClock
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.files.FileIntake
 import com.ericedouard.life.files.FilePage
@@ -55,7 +55,6 @@ import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.ChatTile
 import com.ericedouard.life.ui.NetworkMark
-import com.ericedouard.life.messaging.rowTime
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Face

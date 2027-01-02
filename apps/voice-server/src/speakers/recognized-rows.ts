@@ -45,7 +45,7 @@ export function keepOwnerWhole(
   ownerId: string | undefined
 ) {
   for (const r of results) {
-    if (r.personId && r.personId === ownerId) {
+    if (r.personId !== null && r.personId !== "" && r.personId === ownerId) {
       r.turns = [];
     }
   }
@@ -90,14 +90,18 @@ export function recognizedRows(
 
 // A named voice or a stranger is in no unnamed group.
 const groupOf = (r: Recognition) =>
-  r.personId || r.isStranger ? null : r.candidateId;
+  (r.personId !== null && r.personId !== "") || r.isStranger
+    ? null
+    : r.candidateId;
 
 const statusOf = (r: Recognition) => {
-  if (r.personId) {
+  if (r.personId !== null && r.personId !== "") {
     return "person" as const;
   }
   if (r.isStranger) {
     return "stranger" as const;
   }
-  return r.candidateId ? ("candidate" as const) : ("unknown" as const);
+  return r.candidateId !== null && r.candidateId !== ""
+    ? ("candidate" as const)
+    : ("unknown" as const);
 };

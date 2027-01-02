@@ -438,9 +438,12 @@ const setupMultiMatterWorkers = (
 
 it("a card goes on any matter its agent holds, filed under the assignment holding it; another is refused", async () => {
   const { agentService } = setup();
-  const [a, b, c, d] = ["a", "b", "c", "d"].map(
-    (x) => `obs_00000000f0${x}${x}`
-  ) as [string, string, string, string];
+  const [a, b, c, d] = [
+    "obs_00000000f0aa",
+    "obs_00000000f0bb",
+    "obs_00000000f0cc",
+    "obs_00000000f0dd",
+  ] as const;
   await withBook(
     [
       toDo(a, "I'll tune the piano"),

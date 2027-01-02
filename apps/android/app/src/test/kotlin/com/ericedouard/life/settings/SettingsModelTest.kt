@@ -1,20 +1,30 @@
 package com.ericedouard.life.settings
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
+import com.ericedouard.life.App
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
+import com.ericedouard.life.settings.hub.SettingsPage
+import com.ericedouard.life.shell.Page
+import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toasts
 import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -92,6 +102,52 @@ class SettingsModelTest {
         val http = LifeOAuth.defaultHttp.newBuilder().connectionPool(ConnectionPool(0, 1, TimeUnit.SECONDS)).build()
         val client = MCPClient(store, http = { http })
         return SettingsModel({ store.held?.let { LifeAPI(client, it.pairingId) } }, this, followed::add, onReportingPick = picked, onReportingAnswer = answered)
+    }
+
+    private data object Elsewhere : Page {
+        @Composable override fun Content(app: App) = Unit
+    }
+
+    /** A link followed while Life is down, the first read failed, over Settings' home. */
+    private suspend fun CoroutineScope.linkWhileDown(model: SettingsModel, link: String, pages: TabbedPages): Deferred<SettingsLinkEnd> {
+        isDown = true
+        pages.open(SettingsPage)
+        val end = async(start = CoroutineStart.UNDISPATCHED) { model.endOfLink(link, pages) }
+        model.refresh()
+        Snapshot.sendApplyNotifications()
+        yield()
+        assertTrue(end.isActive)
+        isDown = false
+        return end
+    }
+
+    @Test fun aLinkOpensOnTheFirstReadThatLandsHoweverManyFailed() = runBlocking<Unit> {
+        val model = model()
+        val end = linkWhileDown(model, "look", TabbedPages())
+        model.refresh()
+        Snapshot.sendApplyNotifications()
+        assertEquals(SettingsLinkEnd.Opens(SettingsMap.openingOfLink("look", model.view)!!), withTimeout(5_000) { end.await() })
+    }
+
+    @Test fun aLinkHeLeftNeverOpens() = runBlocking<Unit> {
+        for (leave in listOf<(TabbedPages) -> Unit>({ it.back() }, { it.open(Elsewhere) }, { it.back(); it.open(SettingsPage) })) {
+            val (model, pages) = model() to TabbedPages()
+            val end = linkWhileDown(model, "look", pages)
+            leave(pages)
+            model.refresh()
+            Snapshot.sendApplyNotifications()
+            assertEquals(SettingsLinkEnd.Left, withTimeout(5_000) { end.await() })
+        }
+    }
+
+    @Test fun onlyALifeThatAnsweredSaysASettingIsNowhere() = runBlocking<Unit> {
+        val model = model()
+        // What is kept from before is not this answer.
+        model.refresh()
+        val end = linkWhileDown(model, "notASetting", TabbedPages())
+        model.refresh()
+        Snapshot.sendApplyNotifications()
+        assertEquals(SettingsLinkEnd.IsNowhere, withTimeout(5_000) { end.await() })
     }
 
     @Test fun reportingStopsBeforeALostReplyAndFailedRead() = runBlocking<Unit> {

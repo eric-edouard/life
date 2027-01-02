@@ -313,13 +313,14 @@ test("setup runs these commands and no others", () => {
   }
 });
 
-test("the shell receives the full pairing fragment as data and shows a launch error locally", async () => {
+test("the shell receives the full pairing fragment as data and exits non-zero without blocking on a modal dialog", async () => {
   const url = "http://127.0.0.1:1/#private-key&step=pair";
   const opened: string[] = [];
   const launch = (args: string[], input: string) => {
     expect(args.join(" ")).not.toContain("private-key");
     expect(args.at(-1)).toContain("UseShellExecute = $true");
-    expect(args.at(-1)).toContain("MessageBox");
+    expect(args.at(-1)).not.toContain("MessageBox");
+    expect(args.at(-1)).toContain("exit 1");
     opened.push(input);
     return Promise.resolve(0);
   };
