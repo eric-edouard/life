@@ -218,18 +218,36 @@ export function evaluatePreToolUse(
   };
 }
 
+/** Bundles this hook with its dependencies into `runDir`: inside the sandbox nothing else of the repo is readable. */
+export async function bundleHook(runDir: string): Promise<string> {
+  const built = await Bun.build({
+    entrypoints: [join(import.meta.dir, "turn-replay-hook.ts")],
+    target: "bun",
+  });
+  const [bundle] = built.outputs;
+  if (!built.success || bundle === undefined) {
+    throw new Error("turn-replay hook did not bundle");
+  }
+  const hookPath = join(runDir, "hook.js");
+  writeFileSync(hookPath, await bundle.text(), "utf8");
+  return hookPath;
+}
+
+/** The shell command of the hook. Exit 2 is Claude Code's "block this tool", so a hook that crashes blocks. */
+export const hookCommandOf = (hookPath: string, statePath: string) =>
+  `bun ${shellQuote(hookPath)} ${shellQuote(statePath)} || exit 2`;
+
 /** Builds the Claude `--settings` JSON object wiring this hook for a replay run. */
-export function buildHookSettings(statePath: string): Record<string, unknown> {
-  const hookScript = join(import.meta.dir, "turn-replay-hook.ts");
+export function buildHookSettings(
+  hookPath: string,
+  statePath: string
+): Record<string, unknown> {
   return {
     hooks: {
       PreToolUse: [
         {
           hooks: [
-            {
-              command: `bun ${shellQuote(hookScript)} ${shellQuote(statePath)}`,
-              type: "command",
-            },
+            { command: hookCommandOf(hookPath, statePath), type: "command" },
           ],
           matcher: "*",
         },

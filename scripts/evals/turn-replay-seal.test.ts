@@ -9,17 +9,20 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import { refuseOutwardInCopy } from "@life/server/src/core/replay";
 import { z } from "zod";
 
 import {
   buildHookSettings,
+  bundleHook,
   evaluatePreToolUse,
+  hookCommandOf,
   UNAVAILABLE,
 } from "./turn-replay-hook";
 import {
+  assertHookSwaps,
   runInSandbox,
   sandboxProfileOf,
   startModelProxy,
@@ -46,12 +49,15 @@ afterEach(() => {
 });
 
 describe("turn-replay seal", () => {
-  test("profile denies outbound network except localhost and never allows local ip", () => {
+  test("profile denies outbound network except the run's own loopback ports", () => {
     const runDir = makeTemp("seal-prof-");
     const homeDir = makeTemp("seal-home-");
-    const sb = sandboxProfileOf({ homeDir, runDir });
+    const sb = sandboxProfileOf({ homeDir, loopbackPorts: [4321], runDir });
     expect(sb).toContain("(deny network-outbound)");
-    expect(sb).toContain('(allow network-outbound (remote ip "localhost:*"))');
+    expect(sb).toContain(
+      '(allow network-outbound (remote ip "localhost:4321"))'
+    );
+    expect(sb).not.toContain("localhost:*");
     expect(sb).not.toContain("local ip");
     expect(sb).toContain(`(deny file-read-data (subpath "${homeDir}"))`);
     expect(sb).toContain("(deny file-write*)");
@@ -107,7 +113,12 @@ describe("turn-replay seal", () => {
       writeFileSync(fakeLiveFile, "FAKE-LIVE-SECRET", "utf8");
 
       const runDir = makeTemp("seal-run-");
-      const profilePath = writeSandboxProfile({ homeDir: fakeHome, runDir });
+      const proxy = await startModelProxy(["api.anthropic.com"]);
+      const profilePath = writeSandboxProfile({
+        homeDir: fakeHome,
+        loopbackPorts: [proxy.port],
+        runDir,
+      });
 
       // 1. Write to live folder is refused.
       const writeAttempt = await runInSandbox({
@@ -155,7 +166,6 @@ describe("turn-replay seal", () => {
       expect(netAttempt.code).not.toBe(0);
 
       // 5. Proxied request to a disallowed host is refused by the loopback proxy.
-      const proxy = await startModelProxy(["api.anthropic.com"]);
       try {
         const proxyDenied = await runInSandbox({
           command: [
@@ -177,6 +187,67 @@ describe("turn-replay seal", () => {
       } finally {
         await proxy.close();
       }
+
+      // 6. Any other loopback port (Life's own servers) is refused.
+      const other = Bun.serve({ fetch: () => new Response("live"), port: 0 });
+      try {
+        const loopback = await runInSandbox({
+          command: [
+            "/usr/bin/curl",
+            "-sS",
+            "--max-time",
+            "3",
+            `http://127.0.0.1:${other.port}`,
+          ],
+          cwd: runDir,
+          profilePath,
+        });
+        expect(loopback.code).not.toBe(0);
+        expect(loopback.stdout).not.toContain("live");
+      } finally {
+        await other.stop(true);
+      }
+
+      // 7. A signal to a process outside the run is refused.
+      const signal = await runInSandbox({
+        command: ["/bin/kill", "-0", String(process.pid)],
+        cwd: runDir,
+        profilePath,
+      });
+      expect(signal.code).not.toBe(0);
+    }
+  );
+
+  test.if(IS_MAC)(
+    "the hook runs inside the sandbox, and one that crashes blocks the tool",
+    async () => {
+      const runDir = makeTemp("seal-hook-run-");
+      const env = {
+        HOME: homedir(),
+        PATH: `${dirname(process.execPath)}:/usr/bin:/bin`,
+        TMPDIR: runDir,
+      };
+      const profilePath = writeSandboxProfile({
+        extraReadSubpaths: [dirname(realpathSync(process.execPath))],
+        homeDir: homedir(),
+        loopbackPorts: [],
+        runDir,
+      });
+      const hookPath = await bundleHook(runDir);
+      await assertHookSwaps({ env, hookPath, profilePath, runDir });
+
+      const broken = join(runDir, "broken.js");
+      writeFileSync(broken, 'import "no-such-package";', "utf8");
+      const res = await runInSandbox({
+        command: ["/bin/sh", "-c", hookCommandOf(broken, "state.json")],
+        cwd: runDir,
+        env,
+        profilePath,
+      });
+      expect(res.code).toBe(2);
+      await expect(
+        assertHookSwaps({ env, hookPath: broken, profilePath, runDir })
+      ).rejects.toThrow("does not hold inside the sandbox");
     }
   );
 
@@ -302,14 +373,14 @@ describe("turn-replay seal", () => {
       const settingsPath = join(runDir, "settings.json");
       writeFileSync(
         settingsPath,
-        JSON.stringify(buildHookSettings(statePath)),
+        JSON.stringify(buildHookSettings(await bundleHook(runDir), statePath)),
         "utf8"
       );
 
       const proxy = await startModelProxy(["api.anthropic.com"]);
       const profilePath = writeSandboxProfile({
-        extraReadSubpaths: [realpathSync(import.meta.dir)],
         homeDir: homedir(),
+        loopbackPorts: [proxy.port],
         runDir,
       });
       try {

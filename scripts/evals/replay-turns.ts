@@ -38,7 +38,11 @@ import { z } from "zod";
 import { firstScriptLine, startScriptProcess } from "../shared/script-cli";
 import { alone, COPIES } from "./measured-copy";
 import { envOf, makeCopy, nightlyAt, unpackAt } from "./replay";
-import { buildHookSettings, type RecordedToolCall } from "./turn-replay-hook";
+import {
+  buildHookSettings,
+  bundleHook,
+  type RecordedToolCall,
+} from "./turn-replay-hook";
 import {
   ActMatcherSchema,
   MAX_MODEL_CALLS,
@@ -51,6 +55,7 @@ import {
   type TurnScore,
 } from "./turn-replay-score";
 import {
+  assertHookSwaps,
   runInSandbox,
   startModelProxy,
   writeSandboxProfile,
@@ -433,7 +438,6 @@ async function executeSingleTurn(opts: {
   persistSession: boolean;
   power: AgentPower;
   priorMessageCount: number;
-  profilePath: string;
   prompt: string;
   proxyUrl: string;
   recorded: RecordedToolCall[];
@@ -445,6 +449,7 @@ async function executeSingleTurn(opts: {
   toolsLoadedBeforeCut: string[];
   turnNumber: number;
   wasCompactedBeforeCut: boolean;
+  writesClaudeProjectDir: boolean;
 }): Promise<RunTelemetry> {
   const suffix = `t${opts.turnNumber}`;
   const hookLogPath = join(opts.runDir, `hook-${suffix}.jsonl`);
@@ -464,9 +469,10 @@ async function executeSingleTurn(opts: {
     }),
     "utf8"
   );
+  const hookPath = await bundleHook(opts.runDir);
   writeFileSync(
     settingsPath,
-    JSON.stringify(buildHookSettings(hookStatePath)),
+    JSON.stringify(buildHookSettings(hookPath, hookStatePath)),
     "utf8"
   );
   writeFileSync(
@@ -534,6 +540,27 @@ async function executeSingleTurn(opts: {
       "utf8"
     );
 
+    const env = {
+      HOME: homedir(),
+      HTTP_PROXY: opts.proxyUrl,
+      HTTPS_PROXY: opts.proxyUrl,
+      LOGNAME: process.env.LOGNAME,
+      NO_PROXY: "127.0.0.1,localhost",
+      PATH: `${join(homedir(), ".local", "bin")}:${join(homedir(), ".bun", "bin")}:/usr/bin:/bin`,
+      TMPDIR: opts.tmpSub,
+      USER: process.env.USER,
+    };
+    const profilePath = writeSandboxProfile({
+      allowWriteClaudeProjectDir: opts.writesClaudeProjectDir,
+      claudeProjectDir: opts.claudeProjectDir,
+      homeDir: homedir(),
+      loopbackPorts: [opts.proxyUrl, mcp.agentServiceUrl, mcp.readsUrl].map(
+        (url) => Number(new URL(url).port)
+      ),
+      runDir: opts.runDir,
+    });
+    await assertHookSwaps({ env, hookPath, profilePath, runDir: opts.runDir });
+
     const disallowed = disallowedToolsForRole(opts.c.role);
     const res = await runInSandbox({
       command: [
@@ -547,8 +574,9 @@ async function executeSingleTurn(opts: {
         opts.instructions,
         "--model",
         opts.model,
+        // Explicit: the hook allows each call; whatever it did not see is refused.
         "--permission-mode",
-        "bypassPermissions",
+        "default",
         "--max-turns",
         String(MAX_MODEL_CALLS),
         "--disallowedTools",
@@ -564,17 +592,8 @@ async function executeSingleTurn(opts: {
         "json",
       ],
       cwd: opts.runDir,
-      env: {
-        HOME: homedir(),
-        HTTP_PROXY: opts.proxyUrl,
-        HTTPS_PROXY: opts.proxyUrl,
-        LOGNAME: process.env.LOGNAME,
-        NO_PROXY: "127.0.0.1,localhost",
-        PATH: `${join(homedir(), ".local", "bin")}:${join(homedir(), ".bun", "bin")}:/usr/bin:/bin`,
-        TMPDIR: opts.tmpSub,
-        USER: process.env.USER,
-      },
-      profilePath: opts.profilePath,
+      env,
+      profilePath,
       timeoutMs: TURN_TIMEOUT_MS,
     });
 
@@ -707,14 +726,6 @@ export async function runOneReplayCase(opts: {
     return await withCutSessionCopy(
       { cut, workCwd: runDir },
       async (_copiedPath, claudeProjectDir) => {
-        const profilePath = writeSandboxProfile({
-          allowWriteClaudeProjectDir: wantTwoTurns,
-          claudeProjectDir,
-          extraReadSubpaths: [realpathSync(import.meta.dir)],
-          homeDir: homedir(),
-          runDir,
-        });
-
         const stderrDir = join(opts.outDir, "stderr");
         const run1 = await executeSingleTurn({
           agentDbPath,
@@ -729,7 +740,6 @@ export async function runOneReplayCase(opts: {
           persistSession: wantTwoTurns,
           power,
           priorMessageCount: cut.priorMessageCount,
-          profilePath,
           prompt: turn1Prompt,
           proxyUrl: proxy.url,
           recorded: cut.recordedToolCalls,
@@ -745,6 +755,7 @@ export async function runOneReplayCase(opts: {
           toolsLoadedBeforeCut: cut.toolsLoadedBeforeCut,
           turnNumber: 1,
           wasCompactedBeforeCut: cut.wasCompactedBeforeCut,
+          writesClaudeProjectDir: wantTwoTurns,
         });
         const score1 = scoreTurnRun(opts.c, run1);
         const results: { run: RunTelemetry; score: TurnScore }[] = [
@@ -810,7 +821,6 @@ export async function runOneReplayCase(opts: {
               persistSession: false,
               power,
               priorMessageCount: cut.priorMessageCount + 2,
-              profilePath,
               prompt: cut.nextTurn.recordedUserPrompt,
               proxyUrl: proxy.url,
               recorded: cut.nextTurn.recordedToolCalls,
@@ -825,6 +835,7 @@ export async function runOneReplayCase(opts: {
               toolsLoadedBeforeCut: cut.toolsLoadedBeforeCut,
               turnNumber: 2,
               wasCompactedBeforeCut: cut.wasCompactedBeforeCut,
+              writesClaudeProjectDir: wantTwoTurns,
             });
             const score2 = scoreTurnRun(
               { ...t2Expect, recordedWasRight: opts.c.recordedWasRight },

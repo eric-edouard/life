@@ -1,12 +1,15 @@
-import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { createConnection, createServer, type Socket } from "node:net";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { hookCommandOf } from "./turn-replay-hook";
+
 // Two-layer seal for turn replays:
 // 1. macOS sandbox-exec profile: denies outside writes, denies reading owner files under $HOME
 //    except what the Claude CLI needs to start and sign in, and denies all outbound network
-//    except loopback (where the local pass-through proxy allows only the model provider).
+//    except the loopback ports named for the run (the proxy below and the run's own MCP server).
+//    It also refuses Apple events, opening apps, launchd jobs and signals to other processes.
 // 2. Local HTTP CONNECT pass-through proxy on 127.0.0.1 that allows only `allowedHosts`
 //    (default: api.anthropic.com) and records every attempted host.
 
@@ -29,13 +32,15 @@ export interface SandboxProfileOptions {
   extraReadSubpaths?: readonly string[];
   /** Home directory to lock down (defaults to `homedir()`). */
   homeDir?: string;
+  /** The only loopback ports the run may reach: its model proxy and its own MCP server. */
+  loopbackPorts: readonly number[];
   /** The run's scratch directory: the only writable folder besides `/dev`. */
   runDir: string;
 }
 
 /**
  * Builds a macOS Seatbelt (`.sb`) profile for a sealed replay run.
- * Uses `(deny network-outbound)` with `(remote ip "localhost:*")` ONLY (never `local ip`).
+ * Uses `(deny network-outbound)` with `(remote ip "localhost:<port>")` ONLY (never `local ip`).
  */
 export function sandboxProfileOf(opts: SandboxProfileOptions): string {
   const home = realpathSync(opts.homeDir ?? homedir());
@@ -63,7 +68,14 @@ export function sandboxProfileOf(opts: SandboxProfileOptions): string {
     "(version 1)",
     "(allow default)",
     "(deny network-outbound)",
-    '(allow network-outbound (remote ip "localhost:*"))',
+    ...opts.loopbackPorts.map(
+      (port) => `(allow network-outbound (remote ip "localhost:${port}"))`
+    ),
+    "(deny appleevent-send)",
+    "(deny lsopen)",
+    "(deny job-creation)",
+    "(deny signal)",
+    "(allow signal (target same-sandbox))",
     "(deny file-write*)",
     `(allow file-write* (subpath "${sbQuote(runDir)}"))`,
     `(allow file-write* (subpath "${sbQuote(claudeBashTmp)}"))`,
@@ -255,4 +267,54 @@ export function writeSandboxProfile(opts: SandboxProfileOptions): string {
   const profilePath = join(opts.runDir, "replay.sb");
   writeFileSync(profilePath, sandboxProfileOf(opts), "utf8");
   return profilePath;
+}
+
+/**
+ * Proves before any model call that the hook runs inside this sandbox and swaps a shell command.
+ * Throws when it doesn't: without the hook, Claude would run real commands.
+ */
+export async function assertHookSwaps(opts: {
+  env: Record<string, string | undefined>;
+  hookPath: string;
+  profilePath: string;
+  runDir: string;
+}): Promise<void> {
+  const marker = join(opts.runDir, "canary-ran");
+  const command = `touch ${marker}`;
+  const statePath = join(opts.runDir, "canary-state.json");
+  const eventPath = join(opts.runDir, "canary-event.json");
+  writeFileSync(
+    statePath,
+    JSON.stringify({
+      logPath: join(opts.runDir, "canary-log.jsonl"),
+      mockReadsDir: join(opts.runDir, "canary-files"),
+      recorded: [{ input: { command }, output: "CANARY", tool: "Bash" }],
+      usedIndicesPath: join(opts.runDir, "canary-used.json"),
+    }),
+    "utf8"
+  );
+  writeFileSync(
+    eventPath,
+    JSON.stringify({ tool_input: { command }, tool_name: "Bash" }),
+    "utf8"
+  );
+  const res = await runInSandbox({
+    command: [
+      "/bin/sh",
+      "-c",
+      `(${hookCommandOf(opts.hookPath, statePath)}) < '${eventPath}'`,
+    ],
+    cwd: opts.runDir,
+    env: opts.env,
+    profilePath: opts.profilePath,
+  });
+  if (
+    res.code !== 0 ||
+    !res.stdout.includes("printf '%s' 'CANARY'") ||
+    existsSync(marker)
+  ) {
+    throw new Error(
+      `the tool hook does not hold inside the sandbox (exit ${res.code}): ${res.stderr.slice(0, 500)}`
+    );
+  }
 }
