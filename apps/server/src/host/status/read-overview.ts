@@ -339,10 +339,10 @@ export function createOverview(
           .map((s) => s.name)
       )
     );
-    const unreadyAgent =
+    const unreadyAgents =
       work?.state === "on"
-        ? unreadyAgentOf(accounts, isAgentCliInstalled)
-        : undefined;
+        ? unreadyAgentsOf(accounts, isAgentCliInstalled)
+        : [];
     const paymentsIntegration = integrations?.find((i) => i.id === "payments");
     const helperNodes = helperNodesOf({
       payments: paymentsHelperOf(paymentsIntegration),
@@ -358,7 +358,7 @@ export function createOverview(
       memoryNodeOf(memoryRead),
       agentsNodeOf({
         browserReadiness: browser ?? "unknown",
-        ...(unreadyAgent !== undefined && { unreadyAgent }),
+        unreadyAgents,
         tools: tools ?? "unknown",
         ...(agentAI !== undefined && work?.state === "on" && { agentAI }),
         now,
@@ -597,28 +597,30 @@ export function createOverview(
   };
 }
 
-/** Attributes an unready agent/Ask Life provider from structured readiness state and distinguishes missing CLI from unsigned-in/unready. */
-export function unreadyAgentOf(
+/** The accounts Ask Life and agents aren't shown ready on, each under its own name: one entry when both run on the same. */
+export function unreadyAgentsOf(
   accounts: AIAccountsOverview | undefined,
   isCliInstalled: (instanceId: string | undefined) => boolean
-): UnreadyAgent | undefined {
-  if (accounts === undefined) {
-    return undefined;
+): UnreadyAgent[] {
+  const entryOf = (
+    { effective, instanceId }: { effective: string; instanceId?: string },
+    scope: UnreadyAgent["scope"]
+  ): UnreadyAgent => ({
+    kind: isCliInstalled(instanceId) ? "not_ready" : "missing_cli",
+    provider: effective,
+    scope,
+  });
+  const agents =
+    accounts?.agents.isUnready === true ? accounts.agents : undefined;
+  const askLife =
+    accounts?.askLife.isUnready === true ? accounts.askLife : undefined;
+  if (agents && askLife && agents.instanceId === askLife.instanceId) {
+    return [entryOf(agents, "both")];
   }
-  const agentsUnready = accounts.agents.isUnready === true;
-  const askLifeUnready = accounts.askLife.isUnready === true;
-  if (!agentsUnready && !askLifeUnready) {
-    return undefined;
-  }
-  const primary = agentsUnready ? accounts.agents : accounts.askLife;
-  const scope: UnreadyAgent["scope"] =
-    agentsUnready && askLifeUnready
-      ? "both"
-      : agentsUnready
-        ? "agents"
-        : "ask_life";
-  const kind = isCliInstalled(primary.instanceId) ? "not_ready" : "missing_cli";
-  return { kind, provider: primary.effective, scope };
+  return [
+    ...(askLife ? [entryOf(askLife, "ask_life")] : []),
+    ...(agents ? [entryOf(agents, "agents")] : []),
+  ];
 }
 
 export function paymentsHelperOf(

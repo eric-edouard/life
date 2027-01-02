@@ -342,7 +342,10 @@ async function readAgentWork(): Promise<AgentsRead["work"]> {
     { ended: [], working: 0 }
   );
   if (read.state === "off") {
-    return { state: "off" };
+    return {
+      isPaused: settings().agentService?.off === true,
+      state: "off",
+    };
   }
   if (isAgentServiceStopped()) {
     return { state: "stopped" };

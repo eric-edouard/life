@@ -91,6 +91,25 @@ test("agents: at work, done, ready, off, stopped and unreadable", () => {
   ]);
 });
 
+test("agents he paused stay paused, and agents never set up keep their setup step", () => {
+  const unreadyAgents = [
+    { kind: "not_ready", provider: "Codex", scope: "both" },
+  ] as const;
+  const paused = agentsNodeOf({
+    now,
+    unreadyAgents,
+    work: { isPaused: true, state: "off" },
+  });
+  expect(looks(paused)).toEqual(["off", "Off", null]);
+  expect(paused.status).toContain("You turned agents off");
+  const unset = agentsNodeOf({
+    now,
+    unreadyAgents,
+    work: { isPaused: false, state: "off" },
+  });
+  expect(unset.action?.does).toEqual({ kind: "page", page: "ai" });
+});
+
 test("neither Recent list shows a number or an address written in a title", () => {
   const title = "Call +33600000000 or sam@example.com";
   const plain = "Call a number or an address";
@@ -341,11 +360,9 @@ test("agents: missing CLI executable, unsigned-in provider, and disconnected Chr
   const missingCli = agentsNodeOf({
     now,
     tools: "ok",
-    unreadyAgent: {
-      kind: "missing_cli",
-      provider: "Claude Code",
-      scope: "both",
-    },
+    unreadyAgents: [
+      { kind: "missing_cli", provider: "Claude Code", scope: "both" },
+    ],
     work: onWork,
   });
   expect(looks(missingCli)).toEqual(["broken", "CLI missing", "page"]);
@@ -354,16 +371,33 @@ test("agents: missing CLI executable, unsigned-in provider, and disconnected Chr
   const notReady = agentsNodeOf({
     now,
     tools: "ok",
-    unreadyAgent: {
-      kind: "not_ready",
-      provider: "Codex",
-      scope: "ask_life",
-    },
+    unreadyAgents: [
+      { kind: "not_ready", provider: "Codex", scope: "ask_life" },
+    ],
     work: onWork,
   });
   expect(looks(notReady)).toEqual(["broken", "Not ready", "page"]);
   expect(notReady.status).toContain("Codex");
   expect(notReady.status).toContain("Ask Life");
+  expect(notReady.status).not.toMatch(/sign/i);
+  // The agents' accounts, so memory left for later never stands in the way.
+  for (const node of [missingCli, notReady]) {
+    expect(node.action?.does).toEqual({ kind: "page", page: "agents" });
+  }
+
+  const each = agentsNodeOf({
+    now,
+    tools: "ok",
+    unreadyAgents: [
+      { kind: "missing_cli", provider: "Codex", scope: "ask_life" },
+      { kind: "not_ready", provider: "Claude Code", scope: "agents" },
+    ],
+    work: onWork,
+  });
+  expect(each.line).toBe("Not ready");
+  expect(each.status).toBe(
+    "Codex isn’t installed for Ask Life. Life couldn’t confirm that Claude Code is ready for Agents."
+  );
 
   const idleBrowser = agentsNodeOf({
     browserReadiness: "idle",

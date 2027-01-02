@@ -206,8 +206,8 @@ export interface UnreadyAgent {
 export interface AgentsRead {
   /** Readiness of Life's isolated Stagehand browser (idle is normal). */
   browserReadiness?: BrowserReadiness;
-  /** Structured unready agent/Ask Life provider, distinguishing missing CLI binary from unsigned-in/unready provider. */
-  unreadyAgent?: UnreadyAgent;
+  /** The accounts Ask Life and agents can't be shown ready on, one entry per account. */
+  unreadyAgents?: readonly UnreadyAgent[];
   tools?: ToolHealth;
   /** What they run on, by the name he knows. */
   agentAI?: string;
@@ -216,7 +216,8 @@ export interface AgentsRead {
   waiting?: number;
   /** Absent when the agents' store could not be read. */
   work?:
-    | { state: "off" }
+    /** `isPaused`: he turned it off himself; absent, it was never set up. */
+    | { isPaused?: boolean; state: "off" }
     | { state: "stopped" }
     | {
         ended: readonly {
@@ -240,6 +241,18 @@ const AGENTS = {
   name: "Agents",
 };
 
+const UNREADY_SCOPES = {
+  agents: "Agents",
+  ask_life: "Ask Life",
+  both: "Ask Life and Agents",
+};
+
+/** Only a missing program is proven: T3's list of ready accounts never says why one isn't on it. */
+const unreadyLineOf = ({ kind, provider, scope }: UnreadyAgent) =>
+  kind === "missing_cli"
+    ? `${provider} isn’t installed for ${UNREADY_SCOPES[scope]}.`
+    : `Life couldn’t confirm that ${provider} is ready for ${UNREADY_SCOPES[scope]}.`;
+
 const toolProblems = {
   desktop: "Life can’t control apps on this computer.",
   project: "Some tools for building projects aren’t working.",
@@ -252,28 +265,17 @@ export function agentsNodeOf(r: AgentsRead): OverviewNode {
   if (r.work?.state === "stopped") {
     return node;
   }
-  if (r.work?.state === "on" && r.unreadyAgent !== undefined) {
-    const target =
-      r.unreadyAgent.scope === "ask_life"
-        ? "Ask Life"
-        : r.unreadyAgent.scope === "agents"
-          ? "Agents"
-          : "Ask Life and Agents";
-    if (r.unreadyAgent.kind === "missing_cli") {
-      return {
-        ...node,
-        action: page("Change AI", "ai"),
-        health: "broken",
-        line: "CLI missing",
-        status: `${r.unreadyAgent.provider} isn’t installed for ${target}.`,
-      };
-    }
+  const unready = r.unreadyAgents ?? [];
+  if (r.work?.state === "on" && unready.length > 0) {
     return {
       ...node,
-      action: page("Open AI accounts", "ai"),
+      // The agents' own accounts, never `ai`: that one sets up memory, which he may have left for later.
+      action: page("Open AI accounts", "agents"),
       health: "broken",
-      line: "Not ready",
-      status: `${r.unreadyAgent.provider} isn’t signed in or ready for ${target}.`,
+      line: unready.every((u) => u.kind === "missing_cli")
+        ? "CLI missing"
+        : "Not ready",
+      status: unready.map(unreadyLineOf).join(" "),
     };
   }
   if (r.tools && r.tools !== "ok") {
@@ -327,6 +329,17 @@ function agentWorkNodeOf(r: AgentsRead): OverviewNode {
       health: "unknown",
       line: "Not checked",
       status: "Life couldn’t check your agents just now.",
+    });
+  }
+  if (work.state === "off" && work.isPaused === true) {
+    return overviewNodeOf({
+      ...AGENTS,
+      // No setup page undoes his own pause.
+      action: null,
+      health: "off",
+      line: "Off",
+      status:
+        "You turned agents off. To turn them on, open Settings › Automation in the Life app.",
     });
   }
   if (work.state === "off") {
