@@ -94,6 +94,13 @@ struct DraftCard: View {
 
     private var taps: DraftTaps { .shared }
 
+    /// What this card last showed, to say what changed once a new version takes its place.
+    private struct Seen: Equatable {
+        let cardVersion: String
+        let draft: RequestForOwner.Draft?
+        let sendAt: Date?
+    }
+
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
             if let draft = shownDraft, !isDiscarded { content(draft).appears(Motion.fade) }
@@ -108,11 +115,19 @@ struct DraftCard: View {
             let announcement = new >= total ? GlanceCopy.sent : "\(new) of \(total) sent"
             UIAccessibility.post(notification: .announcement, argument: announcement)
         }
-        .onChange(of: card.cardVersion, initial: true) { old, new in
-            takeSweep()
+        .onChange(
+            of: Seen(cardVersion: card.cardVersion, draft: card.draft, sendAt: card.sendAt), initial: true
+        ) { old, new in
+            let isNewVersion = old.cardVersion != new.cardVersion
+            if isNewVersion || old == new { takeSweep() }
             // A new version (his edit anywhere, a redraft): what failed was the one before.
-            guard old != new, case .failed = life.state(of: .answer(ref: card.ref)) else { return }
+            guard isNewVersion, case .failed(let failure, _) = life.state(of: .answer(ref: card.ref)) else { return }
             life.forget(.answer(ref: card.ref))
+            // His Send was refused for it: this version says what changed.
+            guard failure.reason == ActionFailure.draftChanged else { return }
+            taps.refused(
+                card.ref, cardVersion: new.cardVersion,
+                why: DraftChanged.line(from: old.draft, to: new.draft, isTimeChanged: old.sendAt != new.sendAt))
         }
         // This page's version changed, or an edit opened on it (one Life did not take, too): only the page he sees speaks.
         .onChange(of: [card.cardVersion, editSession, isTopLayer ? "top" : ""], initial: true) {

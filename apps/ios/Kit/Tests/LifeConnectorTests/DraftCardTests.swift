@@ -562,7 +562,34 @@ private func option(_ json: String) throws -> RequestForOwner.Option {
 /// Life's refusal of a tap on an older version names no card: it is his draft that changed.
 @Test func aStaleTapIsSaidInHisWords() {
     let failure = ActionFailure(MCPError.refused("Not done: this card changed since you saw it; read it again."))
-    #expect(failure.reason == "This draft changed. Look at it again." && !failure.canTryAgain)
+    #expect(failure.reason == ActionFailure.draftChanged && !failure.canTryAgain)
+    // Never a Try again that cannot work: every answer stays, with why.
+    let bar = DraftBarState.of(
+        action: .failed(failure, steps: []), tapped: "send", send: "send", isRedrafting: false)
+    #expect(bar == .open(failure: ActionFailure.draftChanged) && !bar.controls.contains(.tryAgain))
+}
+
+/// Once Life's read has the draft that changed, its line says what did.
+@Test func aChangedDraftSaysWhatChanged() throws {
+    func draft(_ fields: String) throws -> RequestForOwner.Draft {
+        try JSONDecoder.wire.decode(RequestForOwner.Draft.self, from: Data("{\(fields)}".utf8))
+    }
+    let old = try draft(#""to":"Lena","channel":"whatsapp","text":"At six""#)
+    func line(_ fields: String, isTimeChanged: Bool = false) throws -> String {
+        DraftChanged.line(from: old, to: try draft(fields), isTimeChanged: isTimeChanged)
+    }
+    let same = #""to":"Lena","channel":"whatsapp","text":"At six""#
+    #expect(
+        try line(#""to":"Lena","channel":"whatsapp","text":"At seven""#) == "The message changed. Check it, then send.")
+    #expect(
+        try line(same + #","files":[{"name":"menu.pdf","size":3}]"#) == "The files changed. Check it, then send.")
+    #expect(
+        try line(#""to":"Ben","channel":"whatsapp","text":"At six""#) == "The recipient changed. Check it, then send.")
+    #expect(try line(same, isTimeChanged: true) == "The time changed. Check it, then send.")
+    #expect(
+        try line(#""to":"Ben","channel":"whatsapp","text":"At seven""#) == "This draft changed. Check it, then send.")
+    // Nothing he can see moved: never said to have changed.
+    #expect(try line(same) == "Check this draft, then send.")
 }
 
 /// Pre-send failures (cancelled Face ID, out of reach, refused start) use `performAnswer(..., tap: nil)`:

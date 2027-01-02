@@ -168,7 +168,7 @@ test("owner-requests-lock-answer-vs-edit: his answer waits while another process
         sends.push(draft);
         return Promise.resolve(["$ev"]);
       },
-      version: { named: read, shown: read },
+      version: { named: read },
       via: "connector",
     })
   );
@@ -192,7 +192,7 @@ test("owner-requests-lock-edit-vs-answer: an edit from another process after his
       sent.push(draft.text ?? "");
       return ["$ev"];
     },
-    version: { named: read, shown: read },
+    version: { named: read },
     via: "connector",
   });
   const other = secondProcess("edit", id);
@@ -356,7 +356,7 @@ test("owner-requests-lock-undo-then-send: a send whose answer was undone and ans
   const read = versionOf(id);
   await answerSubmittedRequest(id, ["send"], undefined, {
     deliver,
-    version: { named: read, shown: read },
+    version: { named: read },
     via: "connector",
   });
   // The first send's turn comes late, carrying the undone answer: refused, nothing written, nothing sent.

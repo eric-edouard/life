@@ -42,7 +42,9 @@ import {
 } from "../owner-requests/later-time";
 import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
 import {
+  isDraftAloneAnswer,
   isLaterOptions,
+  isStaleVersion,
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import type {
@@ -660,7 +662,7 @@ async function answerAgentQuestion(
   return {
     answer: a,
     check,
-    // The entry checks the version his answer names against the card as shown (`card_moved`), before any write.
+    // The turn that writes checks the version his answer names again (`card_moved`), against the card as stored then.
     done: await answerSubmittedRequest(ref, a.options, a.note, {
       add,
       answerKey,
@@ -683,7 +685,6 @@ async function answerAgentQuestion(
             version: {
               closures: await readVersionClosuresOfCard(ref),
               named: a.cardVersion,
-              shown: check.cardVersion,
             },
           }
         : {}),
@@ -751,7 +752,14 @@ export async function answerRequestForOwner(
     };
   }
   const isActing = !isLaterOptions(a.options, check.group);
-  if (isActing && a.cardVersion !== check.cardVersion) {
+  if (
+    isActing &&
+    isStaleVersion(
+      a.cardVersion,
+      check.cardVersion,
+      isDraftAloneAnswer(check, a.options, a.note)
+    )
+  ) {
     throw cardMoved(STALE_WORDS);
   }
   // Checked after `cardVersion` so an answer tapped after a shown `askAgainAt` passed returns `card_moved` (re-show) instead of a past-time error.

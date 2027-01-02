@@ -278,6 +278,7 @@ export { effectiveAskAgainAtOf } from "./later-time";
 export { sinceOf } from "./submitted-request-state";
 export { ownerRequestsText } from "./owner-request-text";
 export {
+  isStaleVersion,
   OwnerAnswerFields,
   OwnerAnswerInput,
   STALE_WORDS,

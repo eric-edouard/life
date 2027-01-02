@@ -410,13 +410,13 @@ test("amended two-sided design: keep_file + direct attachment, atomic revision, 
     // 4. Cross-device stale actions: Device B tapping old v1 OR tapping v2 with v1's cardVersion is rejected!
     await expect(
       answerSubmittedRequest(v1.id, ["approve"], undefined, {
-        version: { named: v1CardVersion, shown: v1CardVersion },
+        version: { named: v1CardVersion },
         via: "connector",
       })
     ).rejects.toThrow("withdrawn");
     await expect(
       answerSubmittedRequest(v2.id, ["approve"], undefined, {
-        version: { named: v1CardVersion, shown: v2CardVersion },
+        version: { named: v1CardVersion },
         via: "connector",
       })
     ).rejects.toThrow(STALE_OWNER_REQUEST);
@@ -428,7 +428,7 @@ test("amended two-sided design: keep_file + direct attachment, atomic revision, 
       ["approve"],
       undefined,
       {
-        version: { named: v2CardVersion, shown: v2CardVersion },
+        version: { named: v2CardVersion },
         via: "connector",
       }
     );
@@ -571,7 +571,7 @@ test("revised multi-page PDF agreement: survives worker finish + cleanup, reject
     ).toBe(404);
     await expect(
       answerSubmittedRequest(v2.id, ["sign"], undefined, {
-        version: { named: v2Version, shown: v2Version },
+        version: { named: v2Version },
         via: "connector",
       })
     ).rejects.toThrow("required proof");
@@ -586,7 +586,7 @@ test("revised multi-page PDF agreement: survives worker finish + cleanup, reject
     ).toBe(false);
     await expect(
       answerSubmittedRequest(v2.id, ["sign"], undefined, {
-        version: { named: v2Version, shown: v2Version },
+        version: { named: v2Version },
         via: "connector",
       })
     ).rejects.toThrow("required proof");
@@ -598,7 +598,7 @@ test("revised multi-page PDF agreement: survives worker finish + cleanup, reject
     ).toBe(200);
     // Asking for a correction in own words works even if a file is broken: verify on a fresh card below.
     const signed = await answerSubmittedRequest(v2.id, ["sign"], undefined, {
-      version: { named: v2Version, shown: v2Version },
+      version: { named: v2Version },
       via: "connector",
     });
     expect(signed[0]).toMatchObject({ kind: "answered", options: ["sign"] });
@@ -633,7 +633,7 @@ test("deleted proof card denies download and cleans bytes; correction note and d
   rmSync(askFilePathOf(fileId), { force: true });
   await expect(
     answerSubmittedRequest(card.id, ["approve"], undefined, {
-      version: { named: version, shown: version },
+      version: { named: version },
       via: "connector",
     })
   ).rejects.toThrow("required proof");
@@ -643,7 +643,7 @@ test("deleted proof card denies download and cleans bytes; correction note and d
     [],
     "Please re-attach the NDA PDF so I can read it.",
     {
-      version: { named: version, shown: version },
+      version: { named: version },
       via: "connector",
     }
   );
@@ -917,7 +917,7 @@ test("option artwork variants bind per-option proof independently; unrelated fil
   rmSync(askFilePathOf(optAFileId), { force: true });
   await expect(
     answerSubmittedRequest(variants.id, ["opt_a"], undefined, {
-      version: { named: version, shown: version },
+      version: { named: version },
       via: "connector",
     })
   ).rejects.toThrow("required proof");
@@ -926,7 +926,7 @@ test("option artwork variants bind per-option proof independently; unrelated fil
     ["opt_b"],
     undefined,
     {
-      version: { named: version, shown: version },
+      version: { named: version },
       via: "connector",
     }
   );
@@ -961,7 +961,7 @@ test("option artwork variants bind per-option proof independently; unrelated fil
     ["eight"],
     undefined,
     {
-      version: { named: plainVersion, shown: plainVersion },
+      version: { named: plainVersion },
       via: "connector",
     }
   );
@@ -1105,7 +1105,7 @@ test("proof-bound drafts stay off chat inline surface, revise atomically on chan
   expect(v2Version).not.toBe(v1Version);
   await expect(
     answerSubmittedRequest(v2.id, ["send"], undefined, {
-      version: { named: v1Version, shown: v2Version },
+      version: { named: v1Version },
       via: "connector",
     })
   ).rejects.toThrow(STALE_OWNER_REQUEST);
@@ -1374,7 +1374,7 @@ test("proof-mark-ignores-names: an asker's id, label or plan decline never lifts
   rmSync(askFilePathOf(fileId), { force: true });
   const answer = (id: string) =>
     answerSubmittedRequest(card.id, [id], undefined, {
-      version: { named: version, shown: version },
+      version: { named: version },
       via: "connector",
     });
   await expect(answer("wait")).rejects.toThrow("required proof");
