@@ -25,8 +25,8 @@
   {"count": 1, "detail": "\"exclamationmark\"", "file": "apps/ios/Life/Playback/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "isPlaying ? \"pause.fill\" : \"play.fill\"", "file": "apps/ios/Life/Playback/ReadAlong.swift", "rule": "system symbol", "view": "ReadAlong"},
   {"count": 1, "detail": "check.phase == .verified ? \"checkmark\" : (method ?? .faceID", "file": "apps/ios/Life/Thread/InlineFaceIDRow.swift", "rule": "system symbol", "view": "InlineFaceIDCheckRow"},
-  {"count": 1, "detail": "file.glyph", "file": "apps/ios/LifeUI/DraftView.swift", "rule": "system symbol", "view": "DraftView"},
-  {"count": 1, "detail": "glyph", "file": "apps/ios/LifeUI/DraftView.swift", "rule": "system symbol", "view": "DraftView"},
+  {"count": 1, "detail": "file.glyph", "file": "apps/ios/LifeUI/DraftView+MailAndParts.swift", "rule": "system symbol", "view": "DraftView"},
+  {"count": 1, "detail": "glyph", "file": "apps/ios/LifeUI/DraftView+MailAndParts.swift", "rule": "system symbol", "view": "DraftView"},
   {"count": 1, "detail": "\"bell\"", "file": "apps/ios/LifeUI/EventBox.swift", "rule": "system symbol", "view": "EventBox"},
   {"count": 1, "detail": "symbol(row.glyph)", "file": "apps/ios/LifeUI/NeedRows.swift", "rule": "system symbol", "view": "NeedRows"}
 ]

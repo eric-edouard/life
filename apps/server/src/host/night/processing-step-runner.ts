@@ -138,7 +138,12 @@ export async function runNightStep(
   }
   try {
     const result = await (step.metered
-      ? tracker.step(label, () => step.run(ctx) as Promise<{ failed: number }>)
+      ? tracker.step(label, async () => {
+          const out = await step.run(ctx);
+          return "failed" in out && typeof out.failed === "number"
+            ? out
+            : { failed: 0 };
+        })
       : step.run(ctx));
     return {
       result,

@@ -33,12 +33,12 @@ export const voidedBy = (
   d: Omit<SubmittedRequestForOwner, "state">,
   l: SendFailed | DoneSeen | AnswerWithdrawn
 ) => {
-  const outcomes = {
-    "answer-withdrawn": undefined,
-    "done-seen": { doneSeen: l as DoneSeen },
-    "send-failed": { notSent: l as SendFailed },
-  };
-  const outcome = outcomes[l.kind];
+  const outcome =
+    l.kind === "done-seen"
+      ? { doneSeen: l }
+      : l.kind === "send-failed"
+        ? { notSent: l }
+        : undefined;
   return {
     ...d,
     ...outcome,
