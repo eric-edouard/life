@@ -77,7 +77,8 @@ the unsaved mark: macOS can't say whether iCloud Keychain is on, so the Mac's ow
 Two questions are one today and must be split, or "Start backup" would answer the key and never start one
 (`startFromPhone` in `backup-routes.ts`):
 
-- *Has a phone kept the key?* The mark alone, with or without a backup: `readUnsavedKey`, `GET /backup`, `storage-encryption-gate.ts`.
+- *Has a phone kept the key?* The mark alone, with or without a backup: `readUnsavedKey`, `storage-encryption-gate.ts`.
+  `GET /backup` keeps the other question until the handoff: both phones would say "Save recovery key" over a button that starts a backup.
 - *Must setup show the key page?* Only with a backup on, the mark still there and no phone paired: `app-answer.ts` (the Mac's and Windows'
   setup), `shared-setup-facts.ts`, `overview-page.ts`.
 

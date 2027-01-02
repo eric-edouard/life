@@ -182,8 +182,9 @@ function startBackup(
     throw new Error("backup: a backup is already set");
   }
   mkdirSync(MACHINE_DIR, { recursive: true });
-  writeFileSync(KEY_UNSAVED, "");
+  // The key first: one that can't be read leaves no mark behind.
   const key = recoveryKeyOf();
+  writeFileSync(KEY_UNSAVED, "");
   setSettings({ backup: backupSettingsOf(dir) });
   recordOwnerChange({
     act: "setting",
