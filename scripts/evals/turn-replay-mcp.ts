@@ -430,6 +430,7 @@ export async function startReplayMcpServer(
     key: `trn_${randomBytes(12).toString("hex")}`,
     power: config.power,
     subjectId: config.matterId ?? undefined,
+    traceId: "trace_replay",
     turnId: config.turnId,
   };
 

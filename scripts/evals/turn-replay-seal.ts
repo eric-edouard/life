@@ -252,7 +252,7 @@ export async function runInSandbox(opts: {
   timeoutMs?: number;
 }): Promise<SandboxRunResult> {
   const proc = Bun.spawn(
-    ["sandbox-exec", "-f", opts.profilePath, ...opts.command],
+    ["/usr/bin/sandbox-exec", "-f", opts.profilePath, ...opts.command],
     {
       cwd: opts.cwd,
       env: opts.env,
@@ -322,7 +322,7 @@ export function sealedReadServerOf(opts: {
     "read-server"
   );
   return {
-    command: ["sandbox-exec", "-f", profilePath, ...opts.command],
+    command: ["/usr/bin/sandbox-exec", "-f", profilePath, ...opts.command],
     env: {
       ...opts.copyEnv,
       HOME: home,
