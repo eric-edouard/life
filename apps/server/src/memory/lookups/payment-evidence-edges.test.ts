@@ -528,10 +528,14 @@ describe("payment-deleted-whatsapp-account-blocked: plan, gathered, edits and ex
         edits: [`Use ${OLD_ACCOUNT}`],
         gathered: { text: `From chat: Kasikorn ${OLD_ACCOUNT}` },
         needs: [
-          { kind: "link", url: "https://example.com", vendor: OLD_ACCOUNT },
+          {
+            kind: "link" as const,
+            url: "https://example.com",
+            vendor: OLD_ACCOUNT,
+          },
           {
             holderLocalScript: `บัญชี ${OLD_ACCOUNT}`,
-            kind: "account",
+            kind: "account" as const,
             number: NEW_ACCOUNT,
           },
         ],
@@ -572,12 +576,16 @@ describe("payment-deleted-whatsapp-account-blocked: account bic", () => {
       const bicCard = {
         context: `Pay supplier ([msg](life:${liveRef})).`,
         doneSeenBy: "payment",
-        needs: [{ bic: "9876543210", kind: "account", number: NEW_ACCOUNT }],
+        needs: [
+          { bic: "9876543210", kind: "account" as const, number: NEW_ACCOUNT },
+        ],
       };
       const validBicCard = {
         context: `Pay supplier ([msg](life:${liveRef})).`,
         doneSeenBy: "payment",
-        needs: [{ bic: "KASITHBK", kind: "account", number: NEW_ACCOUNT }],
+        needs: [
+          { bic: "KASITHBK", kind: "account" as const, number: NEW_ACCOUNT },
+        ],
       };
       expect({
         bicSanitizedNeeds: withoutUnsafePaymentDetails(bicCard).needs.length,
@@ -587,6 +595,36 @@ describe("payment-deleted-whatsapp-account-blocked: account bic", () => {
         validBicProblem: undefined,
       });
       expect(readPaymentEvidenceProblem(bicCard)).toContain("9876543210");
+    });
+  });
+
+  it("blocks and strips unverified bank details across exhaustive RequestNeed prose fields (admin, call, signin)", async () => {
+    await withEnv(() => {
+      const liveRef = seedMsg("M_EXH_LIVE", `Account ${NEW_ACCOUNT}`);
+      const card = {
+        context: `Pay supplier ([msg](life:${liveRef})).`,
+        doneSeenBy: "payment",
+        needs: [
+          {
+            affects: `Transfer to ${OLD_ACCOUNT}`,
+            command: ["/usr/bin/true"],
+            kind: "admin" as const,
+          },
+          {
+            kind: "call" as const,
+            name: "Vendor",
+            number: "+66812345678",
+            source: `Account ${OLD_ACCOUNT}`,
+          },
+          {
+            account: `acct-${OLD_ACCOUNT}`,
+            kind: "signin" as const,
+            url: "https://bank.example.com/login",
+          },
+        ],
+      };
+      expect(readPaymentEvidenceProblem(card)).toContain(OLD_ACCOUNT);
+      expect(withoutUnsafePaymentDetails(card).needs).toStrictEqual([]);
     });
   });
 });

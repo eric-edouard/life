@@ -1,4 +1,5 @@
 import type { Database } from "bun:sqlite";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -6,6 +7,7 @@ import { z } from "zod";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import type { Deletions } from "../corrections/deletions";
+import type { ScreenWordsSpan } from "../refs/refs";
 import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
 import type { DualFtsSpec } from "./fts-dual-table";
 import {
@@ -216,6 +218,26 @@ function parseSavedState(
   }
 }
 
+/** Whether a screen-word row falls inside a deletion/fetch span (numeric instant comparison, case-insensitive app). */
+export const isRowInScreenSpan = (
+  row: Pick<IndexedScreenRow, "app" | "at">,
+  span: ScreenWordsSpan
+): boolean => {
+  const rowAt = Date.parse(row.at);
+  return (
+    rowAt >= Date.parse(span.from) &&
+    rowAt < Date.parse(span.to) &&
+    (span.app === undefined || span.app.toLowerCase() === row.app.toLowerCase())
+  );
+};
+
+/** Parsed screen-word deletion spans in `d.refs`, hoisted once per read or batch. */
+export const screenDeletionSpansOf = (d: Deletions): ScreenWordsSpan[] =>
+  [...d.refs].flatMap((ref) => {
+    const named = parseScreenWordsRef(ref);
+    return named && "span" in named ? [named.span] : [];
+  });
+
 function removeDeletedRef(db: Database, ref: string) {
   const parsed = parseScreenWordsRef(ref);
   if (!parsed || "error" in parsed) {
@@ -225,15 +247,14 @@ function removeDeletedRef(db: Database, ref: string) {
     deleteRowFromIndex(db, parsed.id);
     return;
   }
-  const { app, from, to } = parsed.span;
+  const { span } = parsed;
   const rows = db
-    .query<{ app: string; id: number }, [string, string]>(
-      "select id, app from docs where at >= ? and at < ?"
+    .query<{ app: string; at: string; id: number }, [string, string]>(
+      "select id, at, app from docs where at >= ? and at < ?"
     )
-    .all(from, to);
-  const appLower = app?.toLowerCase();
+    .all(span.from, span.to);
   for (const row of rows) {
-    if (appLower === undefined || row.app.toLowerCase() === appLower) {
+    if (isRowInScreenSpan(row, span)) {
       deleteRowFromIndex(db, row.id);
     }
   }
@@ -273,13 +294,9 @@ function restoreRemovedRef(
     }
     return;
   }
-  const { app, from, to } = parsed.span;
-  const appLower = app?.toLowerCase();
-  options.readRows({ from, to }, (row) => {
-    if (
-      row.id <= indexedLastId &&
-      (appLower === undefined || row.app.toLowerCase() === appLower)
-    ) {
+  const { span } = parsed;
+  options.readRows({ from: span.from, to: span.to }, (row) => {
+    if (row.id <= indexedLastId && isRowInScreenSpan(row, span)) {
       deleteRowFromIndex(db, row.id);
       const shown = options.transformRow(row);
       if (shown) {
@@ -343,7 +360,7 @@ function applyDeletionDelta(
   }
 }
 
-export function syncIndex(
+function syncIndex(
   db: Database,
   {
     deletions,
@@ -438,4 +455,40 @@ export function syncIndex(
     db.run("vacuum");
   }
   return hasRows;
+}
+
+/** Whether any archive row or existing index file exists, so callers skip empty archives before opening SQLite or embedding. */
+export function hasScreenIndexOrRows({
+  path = SCREEN_WORDS_SEARCH,
+  readRows,
+}: Pick<ScreenIndexSearchOptions, "path" | "readRows">): boolean {
+  let first: IndexedScreenRow | undefined;
+  readRows({ afterId: 0 }, (row) => {
+    first = row;
+    return "stop";
+  });
+  return first !== undefined || existsSync(path);
+}
+
+/** Opens and syncs the derived screen-words index, or returns `undefined` when empty (closing on empty or error). */
+export function openSyncedScreenIndex(
+  options: Pick<
+    ScreenIndexSearchOptions,
+    "deletions" | "path" | "readRows" | "transformRow"
+  >
+): Database | undefined {
+  if (!hasScreenIndexOrRows(options)) {
+    return undefined;
+  }
+  const db = openIndex(options.path ?? SCREEN_WORDS_SEARCH);
+  try {
+    if (syncIndex(db, options)) {
+      return db;
+    }
+  } catch (error) {
+    db.close();
+    throw error;
+  }
+  db.close();
+  return undefined;
 }

@@ -1,5 +1,4 @@
 import type { Database } from "bun:sqlite";
-import { existsSync } from "node:fs";
 
 import type { Embedder } from "../../core/embedder";
 import {
@@ -13,20 +12,24 @@ import { redact } from "../../core/redact";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import { isGone } from "../corrections/deletions";
-import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
+import type { ScreenWordsSpan } from "../refs/refs";
+import { screenWordsRefOf } from "../refs/refs";
 import type {
   IndexedScreenRow,
   ScreenIndexSearchOptions,
 } from "./screen-words-store";
 import {
   deletionsStateOf,
+  hasScreenIndexOrRows,
   indexRow,
+  isRowInScreenSpan,
   metaGet,
   metaSet,
   openIndex,
+  openSyncedScreenIndex,
   rangeClauseOf,
   SCREEN_WORDS_SEARCH,
-  syncIndex,
+  screenDeletionSpansOf,
 } from "./screen-words-store";
 import { embedderNow } from "./vectors";
 
@@ -153,27 +156,17 @@ function storeVectorsInTx(
   }).immediate();
 }
 
-const isDeletedOrCut = (row: IndexedScreenRow, d: Deletions): boolean => {
+const isDeletedOrCut = (
+  row: IndexedScreenRow,
+  d: Deletions,
+  spans: readonly ScreenWordsSpan[]
+): boolean => {
   const ref = screenWordsRefOf(row.id);
-  if (isGone(ref, d) || d.cuts.has(ref)) {
-    return true;
-  }
-  const rowAt = Date.parse(row.at);
-  for (const deletedRef of d.refs) {
-    const parsed = parseScreenWordsRef(deletedRef);
-    if (!parsed || !("span" in parsed)) {
-      continue;
-    }
-    const { app, from, to } = parsed.span;
-    if (
-      rowAt >= Date.parse(from) &&
-      rowAt < Date.parse(to) &&
-      (app === undefined || app.toLowerCase() === row.app.toLowerCase())
-    ) {
-      return true;
-    }
-  }
-  return false;
+  return (
+    isGone(ref, d) ||
+    d.cuts.has(ref) ||
+    spans.some((span) => isRowInScreenSpan(row, span))
+  );
 };
 
 /**
@@ -225,6 +218,7 @@ export async function indexScreenWordRowsInBackground(
   // Re-read deletions after the async embed call so rows deleted or cut mid-flight are never written back.
   const currentDeletions = deletions ?? deletionsNow();
   const curr = deletionsStateOf(currentDeletions);
+  const deletionSpans = screenDeletionSpansOf(currentDeletions);
 
   const db = openIndex(path);
   try {
@@ -243,7 +237,7 @@ export async function indexScreenWordRowsInBackground(
         if (!row) {
           continue;
         }
-        const blocked = isDeletedOrCut(row, currentDeletions);
+        const blocked = isDeletedOrCut(row, currentDeletions, deletionSpans);
         if (blocked) {
           // Leave cut rows before `last_id` so the next `syncIndex` indexes their surviving words via `transformRow`.
           if (
@@ -392,13 +386,7 @@ export async function searchScreenWordsSemantic(
     return [];
   }
 
-  const indexPath = options.path ?? SCREEN_WORDS_SEARCH;
-  let first: IndexedScreenRow | undefined;
-  options.readRows({ afterId: 0 }, (row) => {
-    first = row;
-    return "stop";
-  });
-  if (!first && !existsSync(indexPath)) {
+  if (!hasScreenIndexOrRows(options)) {
     return [];
   }
 
@@ -416,12 +404,11 @@ export async function searchScreenWordsSemantic(
     return [];
   }
 
-  const db = openIndex(indexPath);
+  const db = openSyncedScreenIndex(options);
+  if (!db) {
+    return [];
+  }
   try {
-    const hasRows = syncIndex(db, options);
-    if (!hasRows) {
-      return [];
-    }
     db.query("delete from stint_vectors where model != ?").run(emb.model);
     await catchUpMissingVectors(
       db,

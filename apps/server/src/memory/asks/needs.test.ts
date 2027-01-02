@@ -3,6 +3,7 @@ import { describe, expect, it } from "bun:test";
 import { z } from "zod";
 
 import {
+  isPaymentCard,
   MAX_CHECKOUT_URL_CHARS,
   needsShownOf,
   parseAmount,
@@ -184,5 +185,26 @@ describe("owner request needs", (): void => {
     expect(
       z.toJSONSchema(RequestNeed, { io: "input", unrepresentable: "any" })
     ).toBeTruthy();
+  });
+
+  it("isPaymentCard recognizes payment doneSeenBy and amount, account, or qr needs", (): void => {
+    expect(isPaymentCard({ doneSeenBy: "payment" })).toBe(true);
+    expect(
+      isPaymentCard({
+        needs: [{ currency: "THB", kind: "amount", value: 100 }],
+      })
+    ).toBe(true);
+    expect(
+      isPaymentCard({ needs: [{ kind: "account", number: "1234567890" }] })
+    ).toBe(true);
+    expect(
+      isPaymentCard({ needs: [{ kind: "qr", source: "Invoice QR" }] })
+    ).toBe(true);
+    expect(
+      isPaymentCard({
+        doneSeenBy: "tap",
+        needs: [{ kind: "place", name: "Office" }],
+      })
+    ).toBe(false);
   });
 });

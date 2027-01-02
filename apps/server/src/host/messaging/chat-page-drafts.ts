@@ -1,5 +1,4 @@
 import { clock } from "../../core/clock";
-import { isPaymentOf } from "../../memory/asks/needs";
 import { isRevisableOf } from "../../memory/needs-owner/answer-owner-request";
 import {
   readSubmittedRequestVersionAndClosures,
@@ -64,8 +63,11 @@ export const pageDraftsOf = (fold: ChatFoldNow, members: { ref: string }[]) => {
         edits: card.edits ?? null,
         // Whether his change can go to its asker (`revise`): the server's own rule, so the page never offers one it refuses.
         isRevisable: isRevisableOf(card),
-        // A payment's Drop says the debt stays owed, as on its card (`isPaymentOf`).
-        isPayment: isPaymentOf(card.needs),
+        // A payment's Drop says the debt stays owed, matching iOS/Android `RequestForOwner.isPayment` (`amount` or `account`).
+        isPayment:
+          card.needs?.some(
+            (n) => n.kind === "amount" || n.kind === "account"
+          ) === true,
         // Life only guesses who it goes to: the page shows "~ " before the name, as the card and matter pages do.
         isRecipientGuessed: card.draft
           ? isDraftRecipientGuessOf(fold.people, card.draft)
