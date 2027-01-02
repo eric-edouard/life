@@ -96,8 +96,12 @@ struct ActivityConfirmationRow: View {
                 text:
                     "On your computer, click the L in the taskbar, then Pair an app, then Lock Screen updates. Click Show code."
             )
-            Button(camera.title(step == .expired ? "Scan again" : "Scan")) { camera.tap(start: startScanning) }
-                .buttonStyle(.pill(.filled))
+            Button {
+                camera.tap(start: startScanning)
+            } label: {
+                camera.label(step == .expired ? "Scan again" : "Scan")
+            }
+            .buttonStyle(.pill(.filled))
         case .scanning:
             InlineQRPreview(
                 isActive: true,
@@ -144,7 +148,12 @@ struct ActivityConfirmationRow: View {
         case .failed:
             SettingsGroupTitle(title: "Couldn’t confirm")
             Button(PhoneCopy.tryAgain) { step = .working }.buttonStyle(.pill(.filled))
-            Button(camera.title("Scan again")) { camera.tap(start: startScanning) }.buttonStyle(.pill(.quiet))
+            Button {
+                camera.tap(start: startScanning)
+            } label: {
+                camera.label("Scan again")
+            }
+            .buttonStyle(.pill(.quiet))
         case .ready:
             SettingsGroupTitle(title: "iPhone confirmed")
             SettingsAside(text: "Your pairing hasn’t changed.")

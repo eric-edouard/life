@@ -238,7 +238,7 @@ struct PairingCard: View {
                             InlineQRPreview(isActive: true, onCode: scanned)
                                 .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: Metrics.Radius.block))
                         } else {
-                            Button(camera.title("Scan QR code")) { scan() }.buttonStyle(.pill(.filled))
+                            Button(action: scan) { camera.label("Scan QR code") }.buttonStyle(.pill(.filled))
                         }
                     }
                     LocalPairButton(life: life, refusal: $refusal)
@@ -356,7 +356,7 @@ struct PairingPage: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, Metrics.Spacing.s)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button(camera.title("Scan")) { scan() }.buttonStyle(.pill(.filled))
+                        Button(action: scan) { camera.label("Scan") }.buttonStyle(.pill(.filled))
                     }
                     Button("Paste a link instead") { pasteLink() }.buttonStyle(.pill(.quiet))
                     SettingsFailure(text: refusal ?? camera.refusal).multilineTextAlignment(.center)

@@ -6,14 +6,17 @@ public enum CameraAccess: Sendable {
 }
 
 /// The camera behind one Scan button. A tap asks at most once; refused, the next tap opens Settings, and coming back
-/// from there scans once if he allowed it. It lives with its screen alone, so nothing resumes after the screen goes or
-/// the app is closed (iOS closes it when he changes the camera).
+/// from there to the same page scans once if he allowed it. It lives with its screen alone, so nothing resumes after the
+/// screen goes or the app is closed (iOS closes it when he changes the camera).
 @MainActor @Observable
 public final class ScannerCamera {
     /// Why the last tap did not scan.
     public private(set) var problem: CameraAccess?
     @ObservationIgnored private var asking: Task<Void, Never>?
-    @ObservationIgnored private var resumesOnReturn = false
+    /// The page in front as Settings opened; nil: nothing resumes.
+    @ObservationIgnored private var leftFrom: AnyHashable?
+    /// The page in front now. A link or a notification can change it while he is in Settings.
+    @ObservationIgnored public var front: @MainActor () -> AnyHashable = { AnyHashable(0) }
     private let read: @MainActor () -> CameraAccess
     private let ask: @MainActor () async -> CameraAccess
     private let openSettings: @MainActor () -> Void
@@ -28,15 +31,17 @@ public final class ScannerCamera {
 
     public func tap(start: @escaping @MainActor () -> Void) {
         if problem == .denied, read() == .denied {
-            resumesOnReturn = true
+            leftFrom = front()
             openSettings()
             return
         }
         guard asking == nil else { return }
+        let from = front()
         asking = Task {
             let access = await ask()
             guard !Task.isCancelled else { return }
             asking = nil
+            guard front() == from else { return }
             // Asked and still not answered: nothing is known, and it is no refusal.
             problem = access == .allowed ? nil : access == .notAsked ? .unknown : access
             if access == .allowed { start() }
@@ -46,8 +51,8 @@ public final class ScannerCamera {
     /// The app is in front again: reads, never asks.
     public func returned(start: @MainActor () -> Void) {
         guard problem != nil else { return }
-        let resumes = resumesOnReturn
-        resumesOnReturn = false
+        let resumes = leftFrom == front()
+        leftFrom = nil
         let access = read()
         problem = access == .allowed || access == .notAsked ? nil : access
         if resumes, access == .allowed { start() }
@@ -57,7 +62,7 @@ public final class ScannerCamera {
     public func leave() {
         asking?.cancel()
         asking = nil
-        resumesOnReturn = false
+        leftFrom = nil
         problem = nil
     }
 }

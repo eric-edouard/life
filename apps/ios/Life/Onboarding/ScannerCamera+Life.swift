@@ -13,8 +13,14 @@ extension ScannerCamera {
             openSettings: openAppSettings)
     }
 
+    private static let settings = "Open iPhone Settings"
+
     /// The same button, in the same place: Settings once he refused.
-    func title(_ scan: String) -> String { problem == .denied ? "Open iPhone Settings" : scan }
+    func title(_ scan: String) -> String { problem == .denied ? Self.settings : scan }
+
+    /// `title`, as high as the higher of its two: in large text one wraps, and the button under it would move.
+    func label(_ scan: String) -> some View { SteadyLabel(words: title(scan), others: titles(scan)) }
+    func titles(_ scan: String) -> [String] { [scan, Self.settings] }
 
     var refusal: String? {
         switch problem {
@@ -40,21 +46,41 @@ extension CameraAccess {
     }
 }
 
+/// A button's words that change, as high as the highest of them.
+struct SteadyLabel: View {
+    let words: String
+    let others: [String]
+
+    var body: some View {
+        ZStack {
+            ForEach(others, id: \.self) { Text($0).hidden() }
+            Text(words)
+        }
+    }
+}
+
 extension View {
-    /// Checks `camera` again when the app comes back, and ends its scan with this view.
-    func resumesScan(_ camera: ScannerCamera, start: @escaping () -> Void) -> some View {
+    /// Checks `camera` again when the app comes back, and ends its scan with this view. It resumes only on the
+    /// page he left from.
+    func resumesScan(_ camera: ScannerCamera, start: @escaping @MainActor () -> Void) -> some View {
         modifier(ResumesScan(camera: camera, start: start))
     }
 }
 
 private struct ResumesScan: ViewModifier {
     let camera: ScannerCamera
-    let start: () -> Void
+    let start: @MainActor () -> Void
+    /// None in a preview.
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.scenePhase) private var scenePhase
 
     func body(content: Content) -> some View {
         content
-            .onChange(of: scenePhase) { if scenePhase == .active { camera.returned(start: start) } }
+            .onAppear { camera.front = { [door] in AnyHashable(door?.front) } }
+            // A task, so after `RootView` has taken the link or notification that brought him back, and picked the tab.
+            .task(id: scenePhase) {
+                if scenePhase == .active, !Task.isCancelled { camera.returned(start: start) }
+            }
             .onDisappear { camera.leave() }
     }
 }

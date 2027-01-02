@@ -314,12 +314,13 @@ private struct LifeInviteEntry: View {
             }
             SetupStage(
                 title: "Use their code", lead: "Ask them to open an invite in Life, then scan it or paste it here.",
+                // Above the buttons: the sheet grows upward from its foot, so neither moves.
+                failure: refusal ?? camera.refusal,
                 button: isScanning || !InlineQRPreview.isAvailable ? nil : camera.title("Scan the code"),
+                buttonAlsoSays: camera.titles("Scan the code"),
                 id: AID.lifeNext, act: scan,
                 picture: { if !isScanning { LifePicture(name: nil, line: .connecting(.apart)) } })
             PasteKey(isLarge: true, onPaste: read)
-            // Under both ways in, so neither moves when it comes.
-            SettingsFailure(text: refusal ?? camera.refusal).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
         .resumesScan(camera, start: startScanning)
