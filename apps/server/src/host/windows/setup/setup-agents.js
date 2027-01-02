@@ -394,7 +394,8 @@ const aiOverviewOf = (rawState) => {
  * @param {{ why?: string, state?: string } | undefined} aiInt
  * @param {{ done?: boolean, why?: string } | undefined} flow
  * @param {boolean} needsAI the pick isn't saved yet, so `aiInt` is still the AI before it
- * @param {boolean} isClosing */
+ * @param {boolean} isClosing
+ * @returns {{ detail?: string, isQuotaPaused?: boolean, kind: string, label: string }} */
 const memoryReadinessOf = (
   engine,
   overview,
@@ -447,7 +448,8 @@ const CATALOG_FRESH_MS = 5 * 60_000;
 /** Ready only on what was read: T3's own row for the account Ask Life runs on, else T3's catalog while it is fresh
  * (`choicesAt`), which lists ready accounts alone.
  * @param {string} engine
- * @param {AIOverview | undefined} overview */
+ * @param {AIOverview | undefined} overview
+ * @returns {{ detail?: string, kind: string, label: string, needsSetup?: boolean }} */
 const agentsReadinessOf = (engine, overview) => {
   /** @param {string} detail @param {boolean} [needsSetup] */
   const notReady = (detail, needsSetup = false) => ({

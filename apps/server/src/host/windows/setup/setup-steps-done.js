@@ -91,7 +91,7 @@ function closingAiActionOf({
   if (
     !askLifePaused &&
     (readiness.agents.kind === "memory_only" ||
-      ("needsSetup" in readiness.agents && readiness.agents.needsSetup === true))
+      readiness.agents.needsSetup === true)
   ) {
     return act(
       "Set up",
