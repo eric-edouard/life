@@ -2,7 +2,7 @@
   "agent-service-brief.v34.md": {
     "receipt": "prompts/rechecks/agent-service-brief.json",
     "rechecked": "pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): unified send rule, reads part without full-power contract, verify before claiming due/confirmed/open/done, worker asks cards itself and report_work_result is handed-work only, withdraw stale own cards, check read_life_status before device test asks",
-    "sha256": "f4044c1ef202b4e5a3aa85a2124f654beae842649869590195b10240c7e74dc8"
+    "sha256": "f607b8f7809a7c365d169a78bc947d68fd406814d6f51158060e293fa545cb28"
   },
   "answer-first.v3.md": {
     "receipt": "prompts/rechecks/answer-first.json",
@@ -135,7 +135,7 @@
   "main-session.v48.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): unified send rule, quick-vs-hand-on trade-off replacing noun list, invisible one-owner staffing, verify before claiming due/confirmed/open/done, never offer to tell owner when handed work finishes",
-    "sha256": "53ab40f7e229b27dd134f2a2e3825ba5136f73a971243232e0793134086db1c7"
+    "sha256": "f89cab9ef198f2aac1847baecf80df8b91994485a3c10be8e1ba8d13d6622ba4"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",
