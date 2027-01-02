@@ -2,25 +2,29 @@
 title: "Website sign-in"
 description: "The owner signs in to a website for one task. The agent can then read that site and is never given the password."
 code:
+  - apps/ios/Kit/Sources/LifeTransport/BrowserTurn.swift
   - apps/ios/Kit/Sources/LifeTransport/SiteSignIn.swift
   - apps/ios/Kit/Sources/MacLink/SavedLogins.swift
   - apps/ios/Life/Connector/LifeStore+SignIn.swift
   - apps/ios/Life/Items/AskActionsSection.swift
+  - apps/ios/Life/Items/BrowserTurnStep.swift
+  - apps/ios/Life/Items/BrowserTurnSurface.swift
   - apps/ios/Life/Items/SignInForm.swift
   - apps/ios/Life/Settings/Areas/VaultPage.swift
   - apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/server/src/core/chrome.ts
   - apps/server/src/host/gateway.ts
+  - apps/server/src/host/http/browser-turn-routes.ts
   - apps/server/src/host/http/sign-in-routes.ts
   - apps/server/src/host/owner-requests/answer-undo.ts
   - apps/server/src/host/platform/browser-pipe.ts
   - apps/server/src/host/platform/browser-profiles.ts
-  - apps/server/src/host/platform/captcha.ts
+  - apps/server/src/host/platform/browser-view.ts
   - apps/server/src/host/site-sign-in/kept-sign-ins.ts
   - apps/server/src/host/site-sign-in/one-password-op.ts
   - apps/server/src/host/site-sign-in/one-password-vault.ts
-  - apps/server/src/host/site-sign-in/page-captcha.ts
+  - apps/server/src/host/site-sign-in/owner-browser-turns.ts
   - apps/server/src/host/site-sign-in/sign-in-by-his-word.ts
   - apps/server/src/host/site-sign-in/sign-in-files.ts
   - apps/server/src/host/site-sign-in/signed-in-page.ts

@@ -170,6 +170,14 @@ private fun BrowserTurnSurface(
                     val start = down.position
                     var last = start
                     var isDragging = false
+                    val clampRoom: (Offset) -> Offset = { offset ->
+                        Offset(
+                            offset.x.coerceIn(0f, size.width.toFloat()),
+                            offset.y.coerceIn(0f, size.height.toFloat()),
+                        )
+                    }
+                    val maxX = (width - 0.01).coerceAtLeast(0.0)
+                    val maxY = (height - 0.01).coerceAtLeast(0.0)
                     while (true) {
                         val event = awaitPointerEvent()
                         val change = event.changes.firstOrNull { it.id == down.id } ?: break
@@ -178,22 +186,24 @@ private fun BrowserTurnSurface(
                             isDragging = true
                         }
                         if (isDragging) {
-                            liveDrag = start to last
+                            liveDrag = clampRoom(start) to clampRoom(last)
                             change.consume()
                         }
                         if (!change.pressed) break
                     }
                     liveDrag = null
                     val scaleToView = width / size.width
+                    val clampX: (Float) -> Double = { (it * scaleToView).coerceIn(0.0, maxX) }
+                    val clampY: (Float) -> Double = { (it * scaleToView).coerceIn(0.0, maxY) }
                     if (isDragging) {
                         dragged(
-                            start.x * scaleToView,
-                            start.y * scaleToView,
-                            last.x * scaleToView,
-                            last.y * scaleToView,
+                            clampX(start.x),
+                            clampY(start.y),
+                            clampX(last.x),
+                            clampY(last.y),
                         )
                     } else {
-                        pressed(last.x * scaleToView, last.y * scaleToView)
+                        pressed(clampX(last.x), clampY(last.y))
                     }
                 }
             }

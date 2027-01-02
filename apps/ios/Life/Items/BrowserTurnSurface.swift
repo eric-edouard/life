@@ -29,6 +29,19 @@ struct BrowserTurnSurface: View {
             .overlay {
                 GeometryReader { room in
                     let scale = room.size.width / max(size.width, 1)
+                    let maxX = max(0, size.width - 0.01)
+                    let maxY = max(0, size.height - 0.01)
+                    let clampView: (CGPoint) -> (Double, Double) = { point in
+                        (
+                            min(max(0, Double(point.x / scale)), maxX),
+                            min(max(0, Double(point.y / scale)), maxY),
+                        )
+                    }
+                    let clampRoom: (CGPoint) -> CGPoint = { point in
+                        CGPoint(
+                            x: min(max(0, point.x), room.size.width),
+                            y: min(max(0, point.y), room.size.height))
+                    }
                     ZStack {
                         if let image { Image(uiImage: image).resizable().accessibilityHidden(true) }
                         ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -61,22 +74,25 @@ struct BrowserTurnSurface: View {
                     .gesture(
                         DragGesture(minimumDistance: 0)
                             .onChanged { value in
+                                guard !isWaiting else { return }
                                 let dx = value.location.x - value.startLocation.x
                                 let dy = value.location.y - value.startLocation.y
                                 if hypot(dx, dy) >= Self.dragThreshold {
-                                    liveDrag = (value.startLocation, value.location)
+                                    liveDrag = (clampRoom(value.startLocation), clampRoom(value.location))
                                 }
                             }
                             .onEnded { value in
                                 liveDrag = nil
+                                guard !isWaiting else { return }
                                 let dx = value.location.x - value.startLocation.x
                                 let dy = value.location.y - value.startLocation.y
                                 if hypot(dx, dy) >= Self.dragThreshold {
-                                    onDrag(
-                                        value.startLocation.x / scale, value.startLocation.y / scale,
-                                        value.location.x / scale, value.location.y / scale)
+                                    let from = clampView(value.startLocation)
+                                    let to = clampView(value.location)
+                                    onDrag(from.0, from.1, to.0, to.1)
                                 } else {
-                                    onPress(value.location.x / scale, value.location.y / scale)
+                                    let at = clampView(value.location)
+                                    onPress(at.0, at.1)
                                 }
                             })
                 }
