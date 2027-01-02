@@ -1,0 +1,21 @@
+{
+  "name": "A dictation the computer has no speech service for, then has one",
+  "origins": {
+    "a": "ABC234"
+  },
+  "steps": [
+    {
+      "reads": {
+        "read_life_conversation": "e2e/handed.json",
+        "read_settings": "e2e/read_settings_speech_missing.json"
+      }
+    },
+    {
+      "reads": {
+        "read_settings": "e2e/read_settings_speech_ready.json"
+      }
+    }
+  ],
+  "answers": [],
+  "items": []
+}

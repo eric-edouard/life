@@ -43,6 +43,8 @@ struct Dictating: ViewModifier {
     @Environment(LifeThread.self) private var thread: LifeThread?
     @Environment(SyncStore.self) private var sync
     @Environment(\.reportDictation) private var report
+    /// What this field said as a sheet covered it, such as the setup its own line opened.
+    @State private var covered: (problem: Dictation.Problem, key: String)?
 
     /// Only the active top-layer composer owns a shared `FieldDictationRun`, so a root composer hidden under a
     /// pushed Request/Matter/Profile page never duplicates configure/suspend/land side effects.
@@ -52,6 +54,9 @@ struct Dictating: ViewModifier {
     private var routingKey: String {
         "\(reachability?.pairedOrigin?.absoluteString ?? "")\u{1F}\(reachability?.pairedClientID ?? "")\u{1F}\(sync.pairedServerID ?? "")"
     }
+
+    /// This field as it stands: another computer, page or destination is another one.
+    private var fieldKey: String { [routingKey, resetKey, recoveryTargetKey ?? ""].joined(separator: "\u{1F}") }
 
     /// Scopes dictation recovery to the exact destination (Ask Life, overlay, draft edit, chat, or ordinary text field).
     private var recoveryTargetKey: String? { recoveryTarget }
@@ -75,7 +80,7 @@ struct Dictating: ViewModifier {
                 if listens { run.start(text: text, isFocused: focused?.wrappedValue ?? false) }
             }
             .onChange(of: ownsRun) { _, active in
-                if active { takeRun() }
+                if active { takeRun() } else { covered = dictation.problem.map { ($0, fieldKey) } }
             }
             .onChange(of: ObjectIdentifier(run)) { if ownsRun { takeRun() } }
             .onDisappear {
@@ -125,6 +130,12 @@ struct Dictating: ViewModifier {
         let isContinuing = isSharedRun && dictation.isUnfinished
         // Nothing about it changed: what Life heard ahead of its end still serves.
         if isContinuing, dictation.recoveryTarget == recoveryTargetKey { return }
+        // Back from a sheet, its failed recording still waits for him: only this copy may exist (`recoveryTarget` nil).
+        if isSharedRun, let covered, covered.key == fieldKey, covered.problem.hasSavedAudio,
+            dictation.problem == covered.problem
+        {
+            return
+        }
         configure(suspending: !isContinuing)
         if !isContinuing { restorePendingRecovery() }
     }
