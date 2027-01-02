@@ -226,6 +226,7 @@ export function createT3ProcessHost(
         syncedSettings: {
           autoUpdateProviders: prepared.autoUpdateProviders ?? false,
           backgroundCompaction: prepared.backgroundCompaction ?? true,
+          hostMaxRuntimeMode: prepared.hostMaxRuntimeMode ?? null,
           keepAwake: prepared.keepAwake ?? true,
           promptSuggestions: prepared.promptSuggestions ?? true,
         },
