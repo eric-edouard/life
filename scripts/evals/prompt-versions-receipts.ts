@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
 import { missingFirstRouteKeyOf } from "@life/server/src/models/runtime-auth";
 import { blockSplitter, parseBlock } from "@life/server/src/wire/answer-blocks";
 import { z } from "zod";
@@ -32,11 +33,21 @@ export const VERSIONED = /\.v\d+\.md$/;
 export const MD_END = /\.md$/;
 export const stageOf = (file: string) => file.replace(VERSIONED, "");
 
+const PromptVersionSchema = z.object({
+  receipt: z.string().optional(),
+  rechecked: z.string().optional(),
+  sha256: z.string().optional(),
+});
+
 /** Each prompt file's record: an edit is a new version file, never a change to a recorded one. */
 export const readPromptVersions = (): Record<string, PromptVersion> =>
-  JSON.parse(
-    readFileSync(join(LIFE_CODE_DIR, "prompts", "versions.json"), "utf-8")
-  );
+  z
+    .record(z.string(), PromptVersionSchema)
+    .parse(
+      JSON.parse(
+        readFileSync(join(LIFE_CODE_DIR, "prompts", "versions.json"), "utf-8")
+      )
+    );
 
 export const CaseCallSchema = z
   .object({
@@ -167,14 +178,22 @@ export function casePasses(fixture: StageCase, output: unknown): boolean {
           );
           continue;
         }
-        if (
-          value === null ||
-          typeof value !== "object" ||
-          !Object.hasOwn(value, key)
-        ) {
+        if (Array.isArray(value)) {
+          if (key === "length") {
+            value = value.length;
+            continue;
+          }
+          if (!Object.hasOwn(value, key)) {
+            return check.not !== undefined;
+          }
+          const list: unknown[] = value;
+          value = list[Number(key)];
+          continue;
+        }
+        if (!isObject(value) || !Object.hasOwn(value, key)) {
           return check.not !== undefined;
         }
-        value = (value as Record<string, unknown>)[key];
+        value = value[key];
       }
       return (
         (value !== undefined || check.not !== undefined) &&

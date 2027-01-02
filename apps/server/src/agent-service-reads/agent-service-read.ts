@@ -38,6 +38,14 @@ export {
 // unreadable never breaks a read, the report or the status. Only the agent service writes it (`agent-service/store/agent-service-writes.ts`). Readers are
 // bounded: active agents (200 at most), a window of days, or one agent's rows.
 
+/** Whether turn `turnId` is still open (`ended_at is null`). */
+export const isOpenTurnById = (db: Database, turnId: number): boolean =>
+  db
+    .query<{ id: number }, [number]>(
+      "select id from turn where id = ? and ended_at is null"
+    )
+    .get(turnId) !== null;
+
 /** A registered agent's row: an identity and a session. `status` `active` is running while an agent service turn is open, else waiting. */
 export interface AgentRow {
   brief: string;

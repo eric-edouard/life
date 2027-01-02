@@ -23,6 +23,7 @@ import {
   newZoneOriginsOf,
   renamedControlViewsOf,
   risesOf,
+  SWIFT_AST_BASELINE,
   tableOf,
   UNAUDITED,
   withoutNewSwiftRules,
@@ -201,15 +202,18 @@ export function baselineRisesOf(
   for (const file of JSON_TABLES) {
     const sides = both(read, file);
     if (sides) {
+      const head: unknown = JSON.parse(sides.head);
       problems.push(
         ...risesOf(
           baseInventoryOf(file, sides.base),
-          withoutNewSwiftRules(
-            file,
-            JSON.parse(sides.head),
-            existedAtBase,
-            (path) => headFiles().includes(path)
-          ),
+          file === SWIFT_AST_BASELINE
+            ? withoutNewSwiftRules(
+                file,
+                z.record(z.string(), z.number()).parse(head),
+                existedAtBase,
+                (path) => headFiles().includes(path)
+              )
+            : head,
           file,
           existedAtBase
         )
@@ -220,14 +224,17 @@ export function baselineRisesOf(
   const controlsPath = "docs/design/control-exceptions.json";
   const controls = both(read, controlsPath);
   if (controls) {
+    const ControlCountSchema = z.array(
+      z.object({
+        count: z.number(),
+        detail: z.string(),
+        rule: z.string(),
+        view: z.string(),
+      })
+    );
     const counts = (text: string) => {
       const out: Record<string, number> = {};
-      for (const row of JSON.parse(text) as {
-        count: number;
-        detail: string;
-        rule: string;
-        view: string;
-      }[]) {
+      for (const row of ControlCountSchema.parse(JSON.parse(text))) {
         const key = JSON.stringify([row.rule, row.view, row.detail]);
         out[key] = (out[key] ?? 0) + row.count;
       }
@@ -245,9 +252,10 @@ export function baselineRisesOf(
   // A line cap's key removed while its files remain uncaps them (the other tables are exact: a key goes at zero).
   const caps = both(read, LINE_CAPS);
   if (caps) {
-    const head = JSON.parse(caps.head) as Record<string, number>;
+    const NumberRecord = z.record(z.string(), z.number());
+    const head = NumberRecord.parse(JSON.parse(caps.head));
     problems.push(
-      ...Object.keys(JSON.parse(caps.base) as Record<string, number>)
+      ...Object.keys(NumberRecord.parse(JSON.parse(caps.base)))
         .filter(
           (prefix) =>
             !(prefix in head) && headFiles().some((f) => f.startsWith(prefix))
@@ -261,7 +269,16 @@ export function baselineRisesOf(
   const retiring = both(read, RETIRING);
   if (retiring) {
     // The base is read loosely: an entry from before `due` existed still has its `max`.
-    const baseList = JSON.parse(retiring.base) as RetiringEntry[];
+    const LooseRetiringEntry = z.object({
+      args: z.array(z.string()),
+      due: z.string().default(""),
+      issue: z.number().optional(),
+      max: z.number(),
+      until: z.string().default(""),
+    });
+    const baseList: RetiringEntry[] = LooseRetiringEntry.array().parse(
+      JSON.parse(retiring.base)
+    );
     const headList = parseRetiringList(retiring.head);
     // Keyed by optional issue and pattern, not pathspec: a moved file keeps its entry; entries sharing a pattern sum.
     const keyOf = retiringPatternKey;
@@ -415,15 +432,35 @@ export function datedProblemsOf(read: ReadAt, today: string): DatedProblems {
   const retiring = parseRetiringList(read("head", RETIRING) ?? "[]").filter(
     (e) => e.max > 0
   );
+  const LooseExemptionSchema = z.object({
+    approved: z.string().optional(),
+    due: z.string().default(""),
+    gate: z.string(),
+    issue: z.number().optional(),
+    match: z.string().optional(),
+    path: z.string(),
+    reason: z.string().default(""),
+  });
+  const LooseRetiringSchema = z.object({
+    args: z.array(z.string()),
+    due: z.string().default(""),
+    issue: z.number().optional(),
+    max: z.number(),
+    until: z.string().default(""),
+  });
   const baseExRaw = read("base", EXEMPTIONS);
   const parsedBaseEx: Exemption[] | undefined =
-    baseExRaw === undefined ? undefined : JSON.parse(baseExRaw);
+    baseExRaw === undefined
+      ? undefined
+      : LooseExemptionSchema.array().parse(JSON.parse(baseExRaw));
   const baseExKeys = parsedBaseEx
     ? new Set(parsedBaseEx.map(exemptionKey))
     : undefined;
   const baseRetRaw = read("base", RETIRING);
   const baseRetList: RetiringEntry[] | undefined =
-    baseRetRaw === undefined ? undefined : JSON.parse(baseRetRaw);
+    baseRetRaw === undefined
+      ? undefined
+      : LooseRetiringSchema.array().parse(JSON.parse(baseRetRaw));
   const baseRetKeys = baseRetList
     ? new Set(baseRetList.map(retiringKey))
     : undefined;

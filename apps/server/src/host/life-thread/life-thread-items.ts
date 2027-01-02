@@ -174,6 +174,10 @@ export const closedCardOf = (
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),
+    ...(d.runtimeApproval === undefined
+      ? {}
+      : { runtimeApproval: d.runtimeApproval }),
+    ...(d.continuedAt === undefined ? {} : { continuedAt: d.continuedAt }),
     ...(stoppedOf(d) ? { stopped: stoppedOf(d) } : {}),
     undo: undoOf(d),
     withdrawn: closedWhyOf(d, ownMessages),

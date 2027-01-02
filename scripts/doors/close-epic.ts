@@ -1,5 +1,7 @@
 import process from "node:process";
 
+import { z } from "zod";
+
 import type { GrepResult, RetiringEntry } from "../gates/retiring";
 import {
   parseRetiringList,
@@ -77,9 +79,13 @@ function main() {
     process.exit(2);
   }
   runOrExit(baseFetchOf("main"));
-  const { body = "", url } = JSON.parse(
-    runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
-  ) as { body?: string; url?: string };
+  const { body = "", url } = z
+    .object({ body: z.string().optional(), url: z.string().optional() })
+    .parse(
+      JSON.parse(
+        runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
+      )
+    );
   const issueLabel = url !== undefined && url !== "" ? url : `#${issue}`;
   let retiringEntries: RetiringEntry[];
   try {

@@ -4,12 +4,24 @@
 // A prefix keeps only events whose name starts with it ("apns").
 
 import { clock } from "@life/server/src/core/clock";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 import { serverFetch } from "./server";
 
-const UNITS = { d: 86_400_000, h: 3_600_000, m: 60_000, s: 1000 } as const;
+const UNITS = new Map<string, number>([
+  ["d", 86_400_000],
+  ["h", 3_600_000],
+  ["m", 60_000],
+  ["s", 1000],
+]);
 const SPAN = /^(\d+)([smhd])$/;
+const EventSchema = z.object({
+  at: z.string(),
+  fields: z.record(z.string(), z.unknown()),
+  name: z.string(),
+  source: z.string(),
+});
 
 const { positionals: prefixes, values } = parseScriptArgs({
   allowPositionals: true,
@@ -18,12 +30,11 @@ const { positionals: prefixes, values } = parseScriptArgs({
   },
 });
 const match = SPAN.exec(values.since);
-if (!match) {
+const unitMs = match?.[2] === undefined ? undefined : UNITS.get(match[2]);
+if (!match || unitMs === undefined) {
   throw new Error("usage: bun run events [--since 10m|2h|1d] [prefix ...]");
 }
-const since = new Date(
-  clock().getTime() - Number(match[1]) * UNITS[match[2] as keyof typeof UNITS]
-);
+const since = new Date(clock().getTime() - Number(match[1]) * unitMs);
 
 interface Line {
   at: Date;
@@ -35,12 +46,7 @@ interface Line {
 const res = await serverFetch(
   `/events?${new URLSearchParams({ limit: "5000", since: since.toISOString() })}`
 );
-const events = (await res.json()) as {
-  at: string;
-  fields: Record<string, unknown>;
-  name: string;
-  source: string;
-}[];
+const events = EventSchema.array().parse(await res.json());
 const lines: Line[] = events.map((e) => ({
   at: new Date(e.at),
   name: e.name,

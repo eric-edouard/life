@@ -192,10 +192,15 @@ describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
     expect(def.rules).toEqual([]);
     expect(def.choices).toEqual([
       { label: "Full Access", value: "full" },
+      { label: "Ask me first", value: "ask" },
       { label: "Isolated", value: "isolated" },
     ]);
 
     expect(settingValueOf(def, {})).toBe("full");
+    const ask = settingsWithOf({}, def, "ask");
+    expect(ask).toEqual({ agentAccess: "ask" });
+    expect(settingValueOf(def, ask)).toBe("ask");
+
     const isolated = settingsWithOf({}, def, "isolated");
     expect(isolated).toEqual({ agentAccess: "isolated" });
     expect(settingValueOf(def, isolated)).toBe("isolated");
@@ -240,6 +245,7 @@ describe("D06a agentAccess schema, wire row, and downgrade safety", () => {
     expect(row.label).toBe("Access for new agent work");
     expect(row.rules).toBeUndefined();
     expect(row.info.effect).toContain("Full Access");
+    expect(row.info.effect).toContain("Ask me first");
     expect(row.info.effect).toContain("Isolated");
     expect(row.caption).toContain("new work only");
     expect(row.caption).toContain("another computer");
@@ -334,8 +340,8 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
       )
     ).rejects.toThrow(/phone or Mac/i);
 
-    // Direct changeSettingOf from CLI / setup / overview (no isPairedOwnerTap)
-    for (const from of ["tap", "typed", "spoken", "agent", "setup"] as const) {
+    // Direct changeSettingOf from CLI / overview / agent (no isPairedOwnerTap)
+    for (const from of ["tap", "typed", "spoken", "agent"] as const) {
       await expect(
         changeSettingOf(
           [{ key: "agentAccess", value: "isolated" }],
@@ -343,6 +349,11 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
           from,
           { by: "tap" }
         )
+      ).rejects.toThrow(/phone or Mac/i);
+      await expect(
+        changeSettingOf([{ key: "agentAccess", value: "ask" }], "test", from, {
+          by: "tap",
+        })
       ).rejects.toThrow(/phone or Mac/i);
       await expect(
         changeSettingOf([{ key: "agentAccess", value: "full" }], "test", from, {
@@ -355,6 +366,49 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
         })
       ).rejects.toThrow(/phone or Mac/i);
     }
+
+    // Setup may choose full or ask (even bundled with initial settings), never isolated, reset, or duplicate agentAccess entries.
+    await expect(
+      changeSettingOf(
+        [
+          { key: "agentAccess", value: "ask" },
+          { key: "agentAccess", value: "isolated" },
+        ],
+        "test",
+        "setup",
+        { by: "tap" }
+      )
+    ).rejects.toThrow(/phone or Mac/i);
+    await expect(
+      changeSettingOf(
+        [{ key: "agentAccess", value: "isolated" }],
+        "test",
+        "setup",
+        { by: "tap" }
+      )
+    ).rejects.toThrow(/phone or Mac/i);
+    await expect(
+      changeSettingOf([{ key: "agentAccess", value: null }], "test", "setup", {
+        by: "tap",
+      })
+    ).rejects.toThrow(/phone or Mac/i);
+    await changeSettingOf(
+      [
+        { key: "agentAccess", value: "ask" },
+        { key: "phone.haptics", value: false },
+      ],
+      "setup",
+      "setup",
+      { by: "tap" }
+    );
+    expect(settings().agentAccess).toBe("ask");
+    await changeSettingOf(
+      [{ key: "agentAccess", value: "full" }],
+      "setup",
+      "setup",
+      { by: "tap" }
+    );
+    expect(settings().agentAccess).toBeUndefined();
 
     // Bulk mixed change (built-in + built-in)
     await expect(

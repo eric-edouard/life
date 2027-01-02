@@ -10,6 +10,7 @@ import {
   lifeSkillFileOf,
 } from "../../../core/paths";
 import { WINDOWS, isMac, isOwnLife } from "../../../core/platform";
+import { settings } from "../../../core/settings";
 import { briefText } from "../../../models/prompt-parts";
 import { payments } from "../../../payments/backend";
 import type { Agent, Runtime, Update } from "../../contracts/contract";
@@ -96,7 +97,7 @@ export const projectIdOf = (folder: string) =>
   `life-${sha256Hex(folder).slice(0, 16)}`;
 
 export const currentToolState = (): string =>
-  `${JSON.stringify(readJsonIfThere(join(LIFE_STATE_DIR, "plugins", "state.json")) ?? null)}|${payments() ? "1" : "0"}`;
+  `${JSON.stringify(readJsonIfThere(join(LIFE_STATE_DIR, "plugins", "state.json")) ?? null)}|${payments() ? "1" : "0"}|${settings().agentAccess ?? "full"}`;
 
 /** Only the first assistant text can label this run. Keep at most a tag's worth across stream chunks. */
 export const planKeeperOf = (

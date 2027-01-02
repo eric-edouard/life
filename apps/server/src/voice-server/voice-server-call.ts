@@ -60,7 +60,9 @@ export class VoiceServerConfigError extends Error {
 
   constructor(missing: VoiceServerConfigError["missing"], cause: unknown) {
     super(
-      missing === "token" ? VOICE_SERVER_NOT_READY : VOICE_SERVER_SECRETS_UNREADABLE,
+      missing === "token"
+        ? VOICE_SERVER_NOT_READY
+        : VOICE_SERVER_SECRETS_UNREADABLE,
       { cause }
     );
     this.name = "VoiceServerConfigError";

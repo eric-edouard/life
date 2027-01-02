@@ -48,6 +48,7 @@ import {
 } from "../owner-requests/purchase-attempts";
 import { Keep, Withdrawal } from "../owner-requests/request-submission";
 import type {
+  RuntimeApproval,
   SubmittedRequestDetails,
   SubmittedRequestForOwner,
 } from "../owner-requests/submitted-request-events";
@@ -72,7 +73,6 @@ import {
   readOpenSubmittedRequest,
 } from "../owner-requests/submitted-requests";
 import { dayNow } from "../time/zone-store";
-import { agentQuestionVersionOf } from "./submitted-request-summary";
 import type {
   AgentChecks,
   CardsSeen,
@@ -94,6 +94,7 @@ import {
   warnIfRecentOwnerMail,
   withAdminUses,
 } from "./submit-owner-request-parts";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 export {
   type AgentChecks,
@@ -303,6 +304,7 @@ async function submitRequestForOwner(
     prefer,
     resolveReviewFiles,
     requestId,
+    runtimeApproval,
     seen = cardsSeenNow(),
     seenUpTo,
     silent,
@@ -531,6 +533,7 @@ async function submitRequestForOwner(
         ...(contests !== undefined && contests !== "" ? { contests } : {}),
         ...(draft ? { draft } : {}),
         ...(plugin ? { plugin } : {}),
+        ...(runtimeApproval ? { runtimeApproval } : {}),
         ...(reviewFiles !== undefined && reviewFiles.length > 0
           ? { reviewFiles }
           : {}),
@@ -605,6 +608,49 @@ async function submitRequestForOwner(
 
 /** The cards as stored now, kept as read: a writer hands it to `refuseChangedSince` in its turn. */
 export const cardsSeenNow = (): CardsSeen => new Map(readAll());
+
+/** Records that the owner tapped "Continue task" on an expired or withdrawn runtime approval card (idempotent). */
+export function markRuntimeApprovalContinued(
+  id: string,
+  now = clock()
+): Promise<{
+  alreadyContinued: boolean;
+  card: Omit<SubmittedRequestForOwner, "state">;
+  runtimeApproval: RuntimeApproval;
+}> {
+  return inOwnerRequestsTurn(() => {
+    const card = readAll().get(id);
+    if (!card || card.runtimeApproval === undefined) {
+      throw notDone("This card is not a runtime approval request.");
+    }
+    const isWithdrawn = card.withdrawn !== undefined;
+    const isPastDeadline =
+      card.answer === undefined && Date.parse(card.deadline) <= now.getTime();
+    if (!isWithdrawn && !isPastDeadline) {
+      throw notDone("This approval request is not expired.");
+    }
+    if (card.continuedAt !== undefined) {
+      return {
+        alreadyContinued: true,
+        card,
+        runtimeApproval: card.runtimeApproval,
+      };
+    }
+    appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+      {
+        at: now.toISOString(),
+        id,
+        kind: "runtime-approval-continued",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      },
+    ]);
+    return {
+      alreadyContinued: false,
+      card: { ...card, continuedAt: now.toISOString() },
+      runtimeApproval: card.runtimeApproval,
+    };
+  });
+}
 
 /** What makes a card another card than the one read: its draft's words, an answer, a withdrawal, a send begun or ended. A gate's delivery or a rating is no change. */
 const cardStampOf = (d: Omit<SubmittedRequestForOwner, "state"> | undefined) =>

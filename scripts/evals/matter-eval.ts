@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 
+import { isObject } from "@life/server/src/core/settings";
 import { spendGuard } from "@life/server/src/host/health/spending";
 import type { MatterBatchItem } from "@life/server/src/memory/matters/matter-candidates";
 import {
@@ -21,6 +22,7 @@ import {
   matterKeyOf,
   sourcesOfMatter,
 } from "@life/server/src/records/matter-event";
+import { z } from "zod";
 
 import { Engine } from "../../apps/server/src/core/engine";
 import type { ProjectShown } from "../../apps/server/src/records/project";
@@ -112,8 +114,61 @@ export const isFixtureUnderBarOf = (m: MatterPopulationMetrics) =>
   m.hits < m.expected ||
   m.closureHits < m.closureExpected;
 
-export const readMatterFixture = (file: string) =>
-  JSON.parse(readFileSync(file, "utf8")) as MatterEvalFixture;
+const ExpectedMatterSchema = z.object({
+  critical: z.boolean().optional(),
+  id: z.string(),
+  matterKey: z.string().optional(),
+  refs: z.array(z.string()),
+  shouldOffer: z.boolean().optional(),
+});
+
+const MatterEvalFixtureSchema = z.object({
+  batches: z.array(z.array(z.custom<MatterBatchItem>(isObject))),
+  expectedClosures: z
+    .array(
+      z.object({
+        clearProof: z.boolean().optional(),
+        matterId: z.string(),
+      })
+    )
+    .optional(),
+  expectedMatters: z.array(ExpectedMatterSchema).optional(),
+  forbiddenRefs: z.array(z.string()).optional(),
+  id: z.string(),
+  initialMatters: z.array(z.custom<MatterNow>(isObject)).optional(),
+  name: z.string(),
+  now: z.string(),
+  readers: z
+    .object({
+      appointments: z.array(z.object({ id: z.string() }).loose()).optional(),
+      payments: z
+        .array(
+          z
+            .object({
+              id: z.string(),
+              merchant: z.string(),
+              note: z.string().optional(),
+            })
+            .loose()
+        )
+        .optional(),
+      projects: z.array(z.custom<ProjectShown>(isObject)).optional(),
+      search: z.record(z.string(), z.string()).optional(),
+      units: z
+        .record(
+          z.string(),
+          z.object({
+            refs: z.record(z.string(), z.string()).optional(),
+            text: z.string(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
+export const readMatterFixture = (file: string): MatterEvalFixture =>
+  MatterEvalFixtureSchema.parse(JSON.parse(readFileSync(file, "utf8")));
 
 const okRead = (
   request: ReadRequest,
@@ -265,13 +320,15 @@ export async function runMatterFixture(
     criticalMissed,
     duplicates,
     expected: expected.length,
-    falseCloses: (fixture.initialMatters ?? []).filter(
-      (i) =>
+    falseCloses: (fixture.initialMatters ?? []).filter((i) => {
+      const current = byId.get(i.id);
+      return (
         isOpenMatter(i) &&
         !expClosed.has(i.id) &&
-        byId.has(i.id) &&
-        !isOpenMatter(byId.get(i.id) as MatterNow)
-    ).length,
+        current !== undefined &&
+        !isOpenMatter(current)
+      );
+    }).length,
     fixtureId: fixture.id,
     hits,
     produced: active.filter(
@@ -375,7 +432,8 @@ export async function evaluateMatterFiles(
         runState.stopped ||= opts.check;
       }
     } catch (error) {
-      const { message, name } = error as Error;
+      const message = error instanceof Error ? error.message : String(error);
+      const name = error instanceof Error ? error.name : "Error";
       status = "skipped";
       skipped.push({ failure: name, id: fixture.id });
       if (
@@ -402,7 +460,10 @@ export async function evaluateMatterFiles(
           }
           const i = next;
           next += 1;
-          await evalOne(files[i] as string, i);
+          const file = files[i];
+          if (file !== undefined) {
+            await evalOne(file, i);
+          }
         }
       }
     )

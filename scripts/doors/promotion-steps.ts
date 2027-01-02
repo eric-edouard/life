@@ -2,6 +2,8 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { ApprovalScope } from "./promotion-approval";
 import {
   approvalBriefOf,
@@ -75,12 +77,17 @@ export const PUBLICATION_RECORDS: Record<string, string> = {
   production: "life-publication-production.json",
 };
 
+const WriteRecordSchema = z.object({
+  attempt: z.string().optional(),
+  target: z.string().optional(),
+});
+
 /** The blocked write's identity: its branch and its record's attempt id, never the error text, which can vary. */
 export const writeKeyOf = async (io: Io, target: string): Promise<string> => {
   const file = Bun.file(join(io.common, PUBLICATION_RECORDS[target] ?? ""));
-  const record: { attempt?: string; target?: string } = await file
-    .json()
-    .catch((): object => ({}));
+  const raw: unknown = await file.json().catch((): object => ({}));
+  const parsed = WriteRecordSchema.safeParse(raw);
+  const record = parsed.success ? parsed.data : {};
   return `${target} ${record.attempt ?? record.target ?? "unreadable record"}`;
 };
 

@@ -186,6 +186,79 @@ await child.exited;`,
   expect(output).not.toContain("sleep 60");
 }, 20_000);
 
+const EMPTY_RESOURCE_USAGE: Bun.ResourceUsage = {
+  contextSwitches: { involuntary: 0, voluntary: 0 },
+  cpuTime: { system: 0n, total: 0n, user: 0n },
+  maxRSS: 0,
+  messages: { received: 0, sent: 0 },
+  ops: { in: 0, out: 0 },
+  shmSize: 0,
+  signalCount: 0,
+  swapCount: 0,
+};
+
+const fakeSyncSubprocess = (
+  stdout: Buffer
+): ReturnType<typeof Bun.spawnSync> => ({
+  exitCode: 0,
+  pid: 0,
+  resourceUsage: EMPTY_RESOURCE_USAGE,
+  stderr: Buffer.alloc(0),
+  stdout,
+  success: true,
+});
+
+const fakeSubprocess = (opts: {
+  exited: Promise<number>;
+  getExitCode?: () => number | null;
+  pid: number;
+  stdout?: ReadableStream<Uint8Array<ArrayBuffer>>;
+}): ReturnType<typeof Bun.spawn> => {
+  const stdout = opts.stdout ?? new Blob([]).stream();
+  return {
+    [Symbol.asyncDispose]: () => Promise.resolve(),
+    disconnect: () => undefined,
+    get exitCode(): number | null {
+      return opts.getExitCode ? opts.getExitCode() : null;
+    },
+    exited: opts.exited,
+    kill: () => undefined,
+    killed: false,
+    pid: opts.pid,
+    readable: stdout,
+    ref: () => undefined,
+    resourceUsage: () => undefined,
+    send: () => undefined,
+    signalCode: null,
+    stderr: new Blob([]).stream(),
+    stdin: undefined,
+    stdio: [null, null, null],
+    stdout,
+    terminal: undefined,
+    unref: () => undefined,
+  };
+};
+
+const isSubprocessLike = (
+  v: unknown
+): v is { exited: Promise<number>; pid: number } =>
+  typeof v === "object" &&
+  v !== null &&
+  "pid" in v &&
+  typeof v.pid === "number" &&
+  "exited" in v &&
+  v.exited instanceof Promise;
+
+const spawnedStepOf = (
+  spawn: ReturnType<typeof spyOn<typeof Bun, "spawn">>
+): { exited: Promise<number>; pid: number } => {
+  const value: unknown = spawn.mock.results[0]?.value;
+  if (!isSubprocessLike(value)) {
+    throw new TypeError("expected spawned subprocess");
+  }
+  return value;
+};
+
 test("a worker that never signals readiness is killed at the fallback deadline", async () => {
   using dir = testWorkspace();
   const spawn = spyOn(Bun, "spawn");
@@ -193,7 +266,7 @@ test("a worker that never signals readiness is killed at the fallback deadline",
     expect(
       (await runToLimit(["sleep", "60"], dir.path, SHORT_LIMIT_MS)).code
     ).toBe(TIMED_OUT);
-    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    const step = spawnedStepOf(spawn);
     expect(await untilGone(step.pid)).toBe(true);
   } finally {
     spawn.mockRestore();
@@ -208,7 +281,7 @@ test("without `ps` a step past its limit is still killed", async () => {
   try {
     const { result } = startStep(["sleep", "60"], SHORT_LIMIT_MS, tmpdir());
     expect((await result).code).toBe(TIMED_OUT);
-    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    const step = spawnedStepOf(spawn);
     await step.exited;
     expect(() => process.kill(step.pid, 0)).toThrow();
   } finally {
@@ -268,12 +341,13 @@ test("check-streams-step-output-before-exit", async () => {
     append(...args);
     logged.resolve();
   });
-  const spawned = spyOn(Bun, "spawn").mockReturnValue({
-    exited: exited.promise,
-    pid: 999_999,
-    stderr: new Blob([]).stream(),
-    stdout: new Blob(["live output\n"]).stream(),
-  } as unknown as ReturnType<typeof Bun.spawn>);
+  const spawned = spyOn(Bun, "spawn").mockReturnValue(
+    fakeSubprocess({
+      exited: exited.promise,
+      pid: 999_999,
+      stdout: new Blob(["live output\n"]).stream(),
+    })
+  );
   try {
     const { result } = startStep(
       ["synthetic"],
@@ -318,7 +392,7 @@ interface SyntheticPsHarness {
   restore: () => void;
   signal: ReturnType<typeof spyOn<typeof process, "kill">>;
   state: {
-    exitCode: number | undefined;
+    exitCode: number | null;
     now: number;
     poll: () => undefined;
     sample: string;
@@ -329,39 +403,37 @@ const createSyntheticPsHarness = (
   initialSample: string
 ): SyntheticPsHarness => {
   const exited = Promise.withResolvers<number>();
-  const state = {
-    exitCode: undefined as number | undefined,
+  const state: SyntheticPsHarness["state"] = {
+    exitCode: null,
     now: 0,
     poll: (): undefined => undefined,
     sample: initialSample,
   };
-  const fakeProc = {
-    get exitCode(): number | undefined {
-      return state.exitCode;
-    },
+  const fakeProc = fakeSubprocess({
     exited: exited.promise,
+    getExitCode: () => state.exitCode,
     pid: SYNTHETIC_LEADER_PID,
-    stderr: new Blob([]).stream(),
-    stdout: new Blob([]).stream(),
-  };
+  });
   const clock = spyOn(Date, "now").mockImplementation(() => state.now);
-  const ps = spyOn(Bun, "spawnSync").mockImplementation(
-    (cmd) =>
-      ({
-        exitCode: 0,
-        stdout: Buffer.from(isPsCommand(cmd) ? state.sample : ""),
-      }) as ReturnType<typeof Bun.spawnSync>
+  const ps = spyOn(Bun, "spawnSync").mockImplementation((cmd) =>
+    fakeSyncSubprocess(Buffer.from(isPsCommand(cmd) ? state.sample : ""))
   );
   const signal = spyOn(process, "kill").mockReturnValue(true);
-  const interval = spyOn(globalThis, "setInterval").mockImplementation(
-    (...args: unknown[]) => {
-      state.poll = args[0] as () => undefined;
-      return undefined as never;
+  const isVoidCallback = (v: unknown): v is () => void =>
+    typeof v === "function";
+  const stoppedTimer = setTimeout(() => undefined, 0);
+  clearTimeout(stoppedTimer);
+  const interval = spyOn(globalThis, "setInterval").mockReturnValue(
+    stoppedTimer
+  );
+  state.poll = (): undefined => {
+    const tick: unknown = interval.mock.calls[0]?.[0];
+    if (isVoidCallback(tick)) {
+      tick();
     }
-  );
-  const spawned = spyOn(Bun, "spawn").mockReturnValue(
-    fakeProc as ReturnType<typeof Bun.spawn>
-  );
+    return undefined;
+  };
+  const spawned = spyOn(Bun, "spawn").mockReturnValue(fakeProc);
   const restore = (): void => {
     exited.resolve(0);
     spawned.mockRestore();
@@ -453,13 +525,11 @@ test("stall-counts-descendant-cpu: orphan progress survives the window; an idle 
   expect(end.output).toContain(
     "worker 700 stalled 1 s running busy-worker.test.ts"
   );
-  expect(psCalls[0]).toStrictEqual([
-    [...PS_COMMAND],
-    expect.objectContaining({
-      env: expect.objectContaining(Object.fromEntries([["LC_ALL", "C"]])),
-      timeout: PS_TIMEOUT_MS,
-    }),
-  ]);
+  expect(psCalls[0]?.[0]).toStrictEqual([...PS_COMMAND]);
+  expect(psCalls[0]?.[1]).toMatchObject({
+    env: { LC_ALL: "C" },
+    timeout: PS_TIMEOUT_MS,
+  });
 });
 
 test("stall-without-ps: a live worker still fails by file age when the sandbox refuses ps", async () => {
@@ -473,7 +543,7 @@ test("stall-without-ps: a live worker still fails by file age when the sandbox r
       maxMs: SHORT_LIMIT_MS,
       pollMs: 10,
     });
-    const step = spawn.mock.results[0]?.value as Bun.Subprocess;
+    const step = spawnedStepOf(spawn);
     writeFileSync(join(dir.path, String(step.pid)), "sandboxed.test.ts");
     const end = await result;
     expect(end.code).toBe(TIMED_OUT);

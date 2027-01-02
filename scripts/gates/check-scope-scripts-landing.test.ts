@@ -3,6 +3,7 @@ import { dirname, join, relative } from "node:path";
 
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
 import { testWorkspace } from "../shared/test-workspace";
 import {
@@ -28,12 +29,16 @@ interface ScopeMirror {
   strict: string[];
 }
 
-const readScopeMirror = async (): Promise<ScopeMirror> => {
-  const raw: ScopeMirror = await Bun.file(
-    join(LIFE_CODE_DIR, ".work-on-code.json")
-  ).json();
-  return raw;
-};
+const ScopeMirrorSchema = z.object({
+  directToMain: z.array(z.string()),
+  production: z.array(z.string()),
+  strict: z.array(z.string()),
+});
+
+const readScopeMirror = async (): Promise<ScopeMirror> =>
+  ScopeMirrorSchema.parse(
+    await Bun.file(join(LIFE_CODE_DIR, ".work-on-code.json")).json()
+  );
 
 const isMirrorMatch = (patterns: string[], path: string): boolean => {
   const last = patterns.findLast((pattern: string): boolean =>

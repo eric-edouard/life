@@ -133,7 +133,9 @@ test("missing voice-server token gives plain recovery copy with operator cause, 
   try {
     const err = await call("/status/live").catch((error: unknown) => error);
     expect(err).not.toBeInstanceOf(VoiceServerConfigError);
-    expect(thrownErrorOf(err).message).toBe("voice server GET /status/live: 500");
+    expect(thrownErrorOf(err).message).toBe(
+      "voice server GET /status/live: 500"
+    );
   } finally {
     failed.mockRestore();
     server.close();

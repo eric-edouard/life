@@ -313,6 +313,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       suggestionAborts.get(threadId)?.();
       const r = await host.up();
+      await syncLiveSettings(r);
       await unloading.get(threadId);
       const effectiveAgent: Agent = input.modelSelection
         ? { ...agent, selection: input.modelSelection }

@@ -20,7 +20,8 @@ test("a swap waits on a turn running and on his ask however long it works, never
   db.run(
     "insert into agent values ('agt_on', 'active'), ('agt_off', 'stopped')"
   );
-  const waits = () => Object.values(db.query(WAIT).get() ?? {})[0];
+  const waits = () =>
+    Object.values(db.query<Record<string, number>, []>(WAIT).get() ?? {})[0];
   const turn = (
     agent: string,
     at: string,

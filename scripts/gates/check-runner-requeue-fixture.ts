@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { Fixture } from "./check-runner-fixture";
 import {
   check,
@@ -82,7 +84,10 @@ export const runInvalidatedCheck = async (
     return (await readFile(join(f.state, "history.jsonl"), "utf8"))
       .trim()
       .split("\n")
-      .map((line: string): string => JSON.parse(line).lane);
+      .map(
+        (line: string): string =>
+          z.object({ lane: z.string() }).parse(JSON.parse(line)).lane
+      );
   } finally {
     await rm(f.root, { force: true, recursive: true });
   }

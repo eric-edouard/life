@@ -26,9 +26,9 @@ const EXTERNAL_LINK = /^[a-z]+:|^#/iu;
 const BUN_RUN = /^bun run ([\w:][\w:-]*)/u;
 
 const scriptsOf = (file: string): Record<string, string> => {
-  const parsed: { scripts?: Record<string, string> } = JSON.parse(
-    readFileSync(file, "utf8")
-  );
+  const parsed = z
+    .object({ scripts: z.record(z.string(), z.string()).optional() })
+    .parse(JSON.parse(readFileSync(file, "utf8")));
   return parsed.scripts ?? {};
 };
 
@@ -185,7 +185,14 @@ describe("instructions-paths 5", () => {
     ];
     const doc = readFileSync("docs/architecture.md", "utf8");
     expect(apps.filter((app) => !doc.includes(`\`${app}\``))).toStrictEqual([]);
-    const { boundaries } = JSON.parse(readFileSync(".fallowrc.json", "utf8"));
+    const { boundaries } = z
+      .object({
+        boundaries: z.object({
+          rules: z.array(z.unknown()),
+          zones: z.array(z.unknown()),
+        }),
+      })
+      .parse(JSON.parse(readFileSync(".fallowrc.json", "utf8")));
     expect(boundaries.zones).toContainEqual({
       name: "design",
       patterns: ["apps/design/**"],
@@ -197,7 +204,14 @@ describe("instructions-paths 5", () => {
 /** Every rule frontmatter glob must match at least one tracked file. */
 const RulePaths = z.array(z.string()).min(1);
 const unmatchedRuleGlobs = (text: string, files: string[]): string[] => {
-  const paths = RulePaths.safeParse(parseFrontmatter(text)?.data?.paths);
+  const fm: unknown = parseFrontmatter(text);
+  const data =
+    typeof fm === "object" && fm !== null && "data" in fm ? fm.data : undefined;
+  const rawPaths =
+    typeof data === "object" && data !== null && "paths" in data
+      ? data.paths
+      : undefined;
+  const paths = RulePaths.safeParse(rawPaths);
   if (!paths.success) {
     return ["missing or invalid paths"];
   }

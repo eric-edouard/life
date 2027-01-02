@@ -9,7 +9,6 @@ import { z } from "zod";
 import { otaLandingHtml, versionInPage } from "./ota-page";
 import type { OtaBuild, OtaEvent } from "./ota-server";
 import { otaHandlerOf, statusOf } from "./ota-server";
-import type { PageStatus } from "./ota-view";
 
 const MINUTE_MS = 60_000;
 const SECOND_MS = 1000;
@@ -172,7 +171,10 @@ describe("ota-server routes", (): void => {
     const kinds = (await Bun.file(eventsPath).text())
       .trim()
       .split("\n")
-      .map((line: string): string => JSON.parse(line).kind);
+      .map(
+        (line: string): string =>
+          z.object({ kind: z.string() }).parse(JSON.parse(line)).kind
+      );
     expect(kinds).toStrictEqual(["asked", "downloading", "downloaded"]);
     const status = z
       .object({
@@ -188,8 +190,14 @@ describe("ota-server routes", (): void => {
 describe("ota-server and the build being made", (): void => {
   it("status.json names the served page and the build being made, while its job lives", async (): Promise<void> => {
     const { dir, req } = await setupHandlerFixture();
-    const read = async (): Promise<PageStatus> =>
-      await (await req("/status.json")).json();
+    const StatusSchema = z
+      .object({
+        making: z.object({ isRunning: z.boolean() }).loose().optional(),
+        page: z.string().optional(),
+      })
+      .loose();
+    const read = async () =>
+      StatusSchema.parse(await (await req("/status.json")).json());
     expect(await read()).not.toHaveProperty("making");
     const step = {
       startedAt: new Date().toISOString(),

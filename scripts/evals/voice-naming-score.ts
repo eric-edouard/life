@@ -11,6 +11,7 @@ import { resolve } from "node:path";
 import { clock } from "@life/server/src/core/clock";
 import { pathInside } from "@life/server/src/core/path-inside";
 import { OWNER_DATA_DIR, real } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
 import { spendGuard } from "@life/server/src/host/health/spending";
 import { shownClipsOf } from "@life/server/src/memory/needs-owner/voice-owner-requests";
 import { readConversationSummaryWork } from "@life/server/src/memory/people/conversation-summaries";
@@ -185,16 +186,16 @@ export function scoreOf(all: Guessed[]) {
   const levels = (
     list: Guessed[],
     keep: (g: Guessed) => boolean = () => true
-  ) =>
-    Object.fromEntries(
-      LEVELS.map((c) => [
-        c,
-        rate(
-          list.filter((g) => namesOther(g) && g.confidence === c && keep(g)),
-          wrong
-        ),
-      ])
-    );
+  ) => ({
+    likely: rate(
+      list.filter((g) => namesOther(g) && g.confidence === "likely" && keep(g)),
+      wrong
+    ),
+    sure: rate(
+      list.filter((g) => namesOther(g) && g.confidence === "sure" && keep(g)),
+      wrong
+    ),
+  });
   const doubted = newestPerVoice(
     kept.filter((g) => g.recognized !== null && g.recognized !== "")
   );
@@ -294,7 +295,7 @@ export function reportOf(s: ReturnType<typeof scoreOf>) {
   const row = (r: { n: number; per100: number | null; wrong: number }) =>
     `${r.wrong} wrong of ${r.n} (${r.per100 ?? "-"} per 100)`;
   const at = (name: string, by: typeof s.byVoice) =>
-    LEVELS.map((c) => `${name} ${c}: ${row(by[c] as never)}`);
+    LEVELS.map((c) => `${name} ${c}: ${row(by[c])}`);
   return [
     `answered person voices: ${s.voices}`,
     ...at("by voice", s.byVoice),
@@ -540,9 +541,16 @@ async function gather(lines: ModelAnalysisResult[], isSound = false) {
   return { guessed, unplaced: unplaced.size };
 }
 
+const isNamingInput = (v: unknown): v is NamingInput =>
+  isObject(v) && Array.isArray(v.people) && Array.isArray(v.voices);
+
 /** What one call of the naming shows. */
-const inputOf = (a: { call: { input: unknown } }) =>
-  a.call.input as NamingInput;
+const inputOf = (a: { call: { input: unknown } }): NamingInput => {
+  if (!isNamingInput(a.call.input)) {
+    throw new TypeError("Invalid voice naming input");
+  }
+  return a.call.input;
+};
 
 /** The parts of each person a sound trial asks, unless told otherwise (`--most`). */
 const SOUND_MOST = 15;

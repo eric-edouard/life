@@ -13,14 +13,17 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
   issueActivityConfirmation,
   readActivityConfirmations,
 } from "../connector/activity-confirmation";
 import {
+  AGENT_TOOL_PORT,
   connectorOrigin,
   phonePairProblemOf,
+  RUNTIME_APPROVAL_CONTINUE_PATH,
   text,
 } from "../connector/connector-http";
 import {
@@ -33,6 +36,7 @@ import {
 import { PAIRING_MS } from "../connector/oauth-store";
 import { BRAND_INLINE_ASSETS } from "../design/web-brand-assets";
 import { integrationsNow } from "../integrations/integrations";
+import { answerWithResult } from "../owner-requests/answer-result";
 import type { SetupRunner } from "../platform/children";
 import {
   openInBrowser,
@@ -491,6 +495,8 @@ export function serveSetup(
     .on(
       "POST",
       [
+        "/approvals/:id/answer",
+        "/approvals/:id/continue",
         "/run",
         "/event",
         "/setup-cursor",
@@ -553,6 +559,89 @@ export function serveSetup(
       }
     })
     .get("/settings", () => Response.json(settings()))
+    .get("/approvals", () => {
+      const now = clock().getTime();
+      const approvals = [...readAll().values()]
+        .filter((d) => d.runtimeApproval !== undefined)
+        .map((d) => ({
+          context: d.context,
+          continuedAt: d.continuedAt,
+          deadline: d.deadline,
+          id: d.id,
+          options: d.options.map((o) => ({ id: o.id, label: o.label })),
+          question: d.question,
+          runtimeApproval: d.runtimeApproval,
+          state:
+            d.withdrawn !== undefined
+              ? "withdrawn"
+              : d.answer !== undefined
+                ? "answered"
+                : Date.parse(d.deadline) <= now
+                  ? "lapsed"
+                  : "open",
+        }));
+      return Response.json({ approvals });
+    })
+    .post("/approvals/:id/answer", async (c) => {
+      const body: unknown = await c.req.json().catch(() => null);
+      const option =
+        isObject(body) && typeof body.option === "string"
+          ? body.option
+          : undefined;
+      if (
+        option === undefined ||
+        !["allow", "allow_task", "deny"].includes(option)
+      ) {
+        return text("invalid approval option", 400);
+      }
+      const id = c.req.param("id");
+      if (readAll().get(id)?.runtimeApproval === undefined) {
+        return text("approval request not found", 404);
+      }
+      try {
+        const result = await answerWithResult(
+          id,
+          { options: [option] },
+          {
+            isMacApp: true,
+            reader: { kind: "owner" },
+            report: () => undefined,
+          }
+        );
+        return Response.json({ done: true, result });
+      } catch (error) {
+        return text(
+          error instanceof Error ? error.message : "approval failed",
+          400
+        );
+      }
+    })
+    .post("/approvals/:id/continue", async (c) => {
+      const id = c.req.param("id");
+      try {
+        const res = await fetch(
+          `http://127.0.0.1:${AGENT_TOOL_PORT}${RUNTIME_APPROVAL_CONTINUE_PATH}`,
+          {
+            body: JSON.stringify({ id }),
+            headers: {
+              authorization: `Bearer ${localKey()}`,
+              "content-type": "application/json",
+            },
+            method: "POST",
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        return new Response(await res.text(), {
+          headers: {
+            "content-type":
+              res.headers.get("content-type") ?? "application/json",
+          },
+          status: res.status,
+        });
+      } catch {
+        return text("Agent service is unavailable right now.", 503);
+      }
+    })
     .get("/setup-cursor", () =>
       Response.json({ step: readSetupCursor(cursorDir) })
     )

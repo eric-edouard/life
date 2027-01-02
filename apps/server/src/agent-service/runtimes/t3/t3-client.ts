@@ -6,7 +6,11 @@ import { localHttp } from "../../../core/local-http";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import { bootstrapTokenOf } from "./t3-server";
-import type { T3PromptSuggestion, T3StreamItem } from "./t3-wire";
+import type {
+  T3PromptSuggestion,
+  T3RuntimeRequestDecision,
+  T3StreamItem,
+} from "./t3-wire";
 import {
   streamItemOf,
   T3_METHODS,
@@ -170,6 +174,17 @@ export interface T3Client {
    * holds a later one.
    */
   setInstructions: (instructions: T3Instructions) => Promise<void>;
+  /** Sets thread `threadId`'s runtime mode (`thread.runtime-mode.set`). */
+  setRuntimeMode?: (
+    threadId: string,
+    runtimeMode: "approval-required" | "full-access"
+  ) => Promise<void>;
+  /** Responds to a pending runtime approval request (`runtime-request.respond`). */
+  respondRuntimeRequest?: (
+    threadId: string,
+    requestId: string,
+    decision: T3RuntimeRequestDecision
+  ) => Promise<void>;
   /** Life's patch 0015: arms host-managed loopback MCP doors for `threadId` for one turn. */
   armMcpDoors?: (input: {
     armedRuns?: string[];
@@ -644,6 +659,23 @@ export function t3ClientOf(
         subject,
         text,
         threadId,
+      });
+    },
+    async setRuntimeMode(threadId, runtimeMode) {
+      await call(T3_METHODS.dispatchCommand, {
+        commandId: randomUUID(),
+        runtimeMode,
+        threadId,
+        type: "thread.runtime-mode.set",
+      });
+    },
+    async respondRuntimeRequest(threadId, requestId, decision) {
+      await call(T3_METHODS.dispatchCommand, {
+        commandId: randomUUID(),
+        decision,
+        requestId,
+        threadId,
+        type: "runtime-request.respond",
       });
     },
     async armMcpDoors(input) {

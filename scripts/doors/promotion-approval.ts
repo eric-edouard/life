@@ -69,11 +69,11 @@ const isTrustPath = (file: string): boolean =>
 /** The verifier files a range changes. Pure over the file list. */
 const trustChangesOf = (files: string[]): string[] => files.filter(isTrustPath);
 
-interface ApprovalEntry {
-  candidate?: string;
-  receipt?: string;
-  reviewer?: string;
-}
+const ApprovalEntrySchema = z.object({
+  candidate: z.string().optional(),
+  receipt: z.string().optional(),
+  reviewer: z.string().optional(),
+});
 
 /**
  * Approved: a receipt for C, the sha256 of the one-time token only the launched approver's brief held. The state keeps
@@ -97,7 +97,7 @@ const isApproved = async (
     .split("\n")
     .filter(Boolean)
     .some((line: string): boolean => {
-      const entry: ApprovalEntry = JSON.parse(line);
+      const entry = ApprovalEntrySchema.parse(JSON.parse(line));
       return (
         entry.candidate === expected.candidate &&
         Boolean(entry.reviewer) &&

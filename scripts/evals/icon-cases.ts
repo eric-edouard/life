@@ -3,7 +3,6 @@
 // the model (`pickIcons`, which appends to the copy's memory) and prints right, wrong (a wrong icon is worse than none)
 // and none, then each step's line, to read: key words first, at most 60 characters, the step's language.
 import type { IconItem } from "../../apps/server/src/memory/ledger/icon-picks";
-import type { MatterView } from "../../apps/server/src/memory/matters/matters";
 import { LifeIconKey } from "../../apps/server/src/wire/life-icons";
 import { parseScriptArgs } from "../shared/script-cli";
 
@@ -146,17 +145,14 @@ export const runIconCasesCli = async (
     await import("../../apps/server/src/memory/ledger/icon-picks");
   const { pickIcons } =
     await import("../../apps/server/src/memory/ledger/pick-icons");
-  const views = CASES.map(
-    ([name, goal], i) =>
-      ({
-        goal:
-          goal !== undefined && goal !== ""
-            ? { at: "", by: "life", text: goal }
-            : undefined,
-        id: `matter_case${i}`,
-        name,
-      }) as MatterView
-  );
+  const views = CASES.map(([name, goal], i) => ({
+    goal:
+      goal !== undefined && goal !== ""
+        ? { at: "", by: "life", text: goal }
+        : undefined,
+    id: `matter_case${i}`,
+    name,
+  }));
   const steps: IconItem[] = STEP_CASES.map(([words]) => ({
     isStep: true,
     kind: "ask",

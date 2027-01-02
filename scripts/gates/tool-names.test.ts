@@ -2,17 +2,20 @@ import { describe, expect, it, test } from "bun:test";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
 import { CONNECTOR_TOOLS } from "@life/server/src/host/http/mcp";
 import { SETUP_STEPS } from "@life/server/src/wire/settings/setup-step-catalog";
 
-import type { SyntaxNode } from "./gate-source.test";
 import {
   isNode,
   nameOf,
+  nodeAt,
+  nodesAt,
   nodesIn,
   nodesOf,
   ROOT,
   readCode,
+  strAt,
   swiftCodeOf,
   textOf,
 } from "./gate-source.test";
@@ -81,7 +84,7 @@ function toolDefinitionsOf(text: string) {
   return nodes
     .filter((node) => node.type === "ObjectExpression")
     .flatMap((node) => {
-      const props = node.properties as SyntaxNode[];
+      const props = nodesAt(node, "properties");
       if (
         !props.some((prop) =>
           ["run", "execute"].includes(nameOf(prop.key) ?? "")
@@ -133,7 +136,10 @@ const proseOf = (text: string) =>
   });
 const toolReferencesOf = (text: string, knownNames: Set<string>) =>
   [...text.matchAll(BACKTICKED_NAME)].flatMap((match) => {
-    const name = match[1] as string;
+    const name = match[1];
+    if (name === undefined) {
+      return [];
+    }
     const isTool =
       knownNames.has(name) ||
       (TOOL_VERB.test(name) && !VALUES.has(name)) ||
@@ -147,25 +153,33 @@ function phoneIdsOf(text: string) {
   const options = new Set<string>();
   const steps = new Set<string>();
   for (const match of code.matchAll(PHONE_ID_COMPARE)) {
+    const id = match[2];
+    if (id === undefined) {
+      continue;
+    }
     const context = code.slice(Math.max(0, match.index - 140), match.index);
     const target =
       STEP_NAME.test(match[1] ?? "") || STEP_COLLECTION.test(context)
         ? steps
         : options;
-    target.add(match[2] as string);
+    target.add(id);
   }
   for (const match of code.matchAll(SWIFT_SWITCH)) {
-    if (!OPTION_SWITCH.test(match[1] as string)) {
+    const head = match[1] ?? "";
+    const body = match[2] ?? "";
+    if (!OPTION_SWITCH.test(head)) {
       continue;
     }
-    for (const item of (match[2] as string).matchAll(SWIFT_CASE_ID)) {
-      (STEP_NAME.test(match[1] as string) ? steps : options).add(
-        item[1] as string
-      );
+    for (const item of body.matchAll(SWIFT_CASE_ID)) {
+      if (item[1] !== undefined) {
+        (STEP_NAME.test(head) ? steps : options).add(item[1]);
+      }
     }
   }
   for (const match of code.matchAll(ANSWER_ID)) {
-    options.add(match[1] as string);
+    if (match[1] !== undefined) {
+      options.add(match[1]);
+    }
   }
   return {
     options: [...options],
@@ -176,15 +190,13 @@ function optionIdsOf(value: unknown): string[] {
   if (Array.isArray(value)) {
     return value.flatMap(optionIdsOf);
   }
-  if (value === null || typeof value !== "object") {
+  if (!isObject(value)) {
     return [];
   }
   return Object.entries(value).flatMap(([key, item]) =>
     key === "options" && Array.isArray(item)
-      ? item.flatMap((option) =>
-          typeof option === "object" && option !== null && "id" in option
-            ? [String(option.id)]
-            : []
+      ? item.flatMap((option: unknown) =>
+          isObject(option) && "id" in option ? [String(option.id)] : []
         )
       : optionIdsOf(item)
   );
@@ -196,23 +208,26 @@ const stringsInDefinition = (file: string, definitions: string[]) => {
     .flatMap((node) => nodesIn(node))
     .flatMap((node) => {
       if (node.type === "ArrayExpression") {
-        return (node.elements as (SyntaxNode | null)[])
-          .filter(
-            (item): item is SyntaxNode =>
-              item !== null && item.type === "StringLiteral"
-          )
-          .map((item) => item.value as string);
+        return nodesAt(node, "elements").flatMap((item) => {
+          const v =
+            item.type === "StringLiteral" ? strAt(item, "value") : undefined;
+          return v === undefined ? [] : [v];
+        });
       }
-      if (
-        node.type === "ObjectProperty" &&
-        (node.value as SyntaxNode).type === "StringLiteral"
-      ) {
-        return [(node.value as SyntaxNode).value as string];
+      if (node.type === "ObjectProperty") {
+        const val = nodeAt(node, "value");
+        const v =
+          val?.type === "StringLiteral" ? strAt(val, "value") : undefined;
+        return v === undefined ? [] : [v];
       }
       if (node.type === "ConditionalExpression") {
-        return [node.consequent, node.alternate]
-          .filter((item) => (item as SyntaxNode).type === "StringLiteral")
-          .map((item) => (item as SyntaxNode).value as string);
+        return [nodeAt(node, "consequent"), nodeAt(node, "alternate")].flatMap(
+          (item) => {
+            const v =
+              item?.type === "StringLiteral" ? strAt(item, "value") : undefined;
+            return v === undefined ? [] : [v];
+          }
+        );
       }
       return [];
     });

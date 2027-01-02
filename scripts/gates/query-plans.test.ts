@@ -63,12 +63,14 @@ test("architecture-query-plan-ratchet: DML run, aliases and correlated scalar/li
       db.run("pragma user_version = 1");
     });
     expect(queries).toHaveLength(2);
-    expect(
-      planProblemsOf(queries[0] as (typeof queries)[number], ["big"])
-    ).toEqual(["SCAN big"]);
-    expect(
-      planProblemsOf(queries[1] as (typeof queries)[number], ["big"])
-    ).toContain("CORRELATED SCALAR SUBQUERY 1");
+    const [firstQuery, secondQuery] = queries;
+    if (!(firstQuery && secondQuery)) {
+      throw new Error("expected two explained queries");
+    }
+    expect(planProblemsOf(firstQuery, ["big"])).toEqual(["SCAN big"]);
+    expect(planProblemsOf(secondQuery, ["big"])).toContain(
+      "CORRELATED SCALAR SUBQUERY 1"
+    );
     expect(
       planProblemsOf(
         {

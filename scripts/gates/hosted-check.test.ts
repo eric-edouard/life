@@ -657,12 +657,17 @@ describe("hosted workflow", () => {
   it("runs planned synthetic groups read-only on dispatch and main's Swift refresh, never on PRs, without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));
-    expect(workflow.on).toMatchObject({
-      push: {
-        branches: ["main"],
-        paths: expect.arrayContaining(["apps/ios/**"]),
-      },
-    });
+    const on = z
+      .object({
+        push: z.object({
+          branches: z.array(z.string()),
+          paths: z.array(z.string()),
+        }),
+      })
+      .loose()
+      .parse(workflow.on);
+    expect(on.push.branches).toStrictEqual(["main"]);
+    expect(on.push.paths).toContain("apps/ios/**");
     expect(workflow.on).not.toHaveProperty("pull_request");
     expect(workflow.permissions).toStrictEqual({ contents: "read" });
     expect(source).not.toMatch(unsafeConfig);

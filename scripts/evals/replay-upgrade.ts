@@ -51,9 +51,11 @@ const VOICE_RULES: Record<string, (r: Row) => Row> = {
 /** One line of memory file or folder `name` with the voice source by its new name; any other line byte for byte. Pure. */
 export function voiceLineOf(name: string, line: string) {
   const rule = VOICE_RULES[name];
-  return rule && line.includes(OLD_VOICE)
-    ? JSON.stringify(rule(JSON.parse(line) as Row))
-    : line;
+  if (!(rule && line.includes(OLD_VOICE))) {
+    return line;
+  }
+  const parsed: unknown = JSON.parse(line);
+  return isRow(parsed) ? JSON.stringify(rule(parsed)) : line;
 }
 
 /** `file` with each line through `lineOf`, rewritten whole only where one changed. */

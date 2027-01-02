@@ -36,6 +36,7 @@ import { publishUnits } from "@life/server/src/memory/units/unit-writer";
 import { add, NONE } from "@life/server/src/models/contract/model-call";
 import { llmFor, llmSpec } from "@life/server/src/models/llm";
 import { newestTurn } from "@life/server/src/voice-server/voice-store";
+import { z } from "zod";
 
 import type { timelineScore } from "../evals/timeline";
 import { TruthSet } from "../evals/timeline";
@@ -67,27 +68,71 @@ const SEED = [
 ];
 const ERROR_LINE = /^error: .*$/mu;
 
+const CountsSchema = z.object({
+  both: z.number(),
+  contradicted: z.number(),
+  held: z.number(),
+  judge: z.string().optional(),
+  missed: z.number(),
+  outdated: z.number(),
+  restated: z.number(),
+  trues: z.number(),
+  ungraded: z.number(),
+});
+const CheckCountSchema = z.object({ checked: z.number(), ok: z.number() });
+const TimelineCountsSchema = z.object({
+  duplicates: z.number(),
+  end: CheckCountSchema,
+  extra: z.number(),
+  found: z.number(),
+  merged: z.number(),
+  missed: z.number(),
+  place: CheckCountSchema,
+  start: CheckCountSchema,
+  truth: z.number(),
+});
+const ReadDaysResultSchema = z.object({
+  calls: z.number(),
+  cost: z.string(),
+  failed: z.number(),
+  memoryLines: z.number(),
+  model: z.string(),
+});
+
 /** What eval.ts --json prints: the counts and the judge that gave them. */
 type Counts = ReturnType<typeof tally>["counts"] & { judge?: string };
 type TimelineCounts = ReturnType<typeof timelineScore>["counts"];
 const wrong = (c: Counts) => c.contradicted + c.restated;
-/** Counts of several days as one: numbers added, at any depth; anything else (the judge) kept from the first. */
-function summed<T>(all: T[]): T {
-  return all.reduce((a, b) => {
-    if (typeof a === "number") {
-      return (a + (b as number)) as T;
-    }
-    if (a === null || typeof a !== "object") {
-      return a;
-    }
-    return Object.fromEntries(
-      Object.entries(a).map(([k, v]) => [
-        k,
-        summed([v, (b as Record<string, unknown>)[k]]),
-      ])
-    ) as T;
-  });
-}
+const sumCounts = (all: Counts[]): Counts =>
+  all.reduce((a, b) => ({
+    both: a.both + b.both,
+    contradicted: a.contradicted + b.contradicted,
+    held: a.held + b.held,
+    ...(a.judge !== undefined ? { judge: a.judge } : {}),
+    missed: a.missed + b.missed,
+    outdated: a.outdated + b.outdated,
+    restated: a.restated + b.restated,
+    trues: a.trues + b.trues,
+    ungraded: a.ungraded + b.ungraded,
+  }));
+const sumTimelines = (all: TimelineCounts[]): TimelineCounts =>
+  all.reduce((a, b) => ({
+    duplicates: a.duplicates + b.duplicates,
+    end: { checked: a.end.checked + b.end.checked, ok: a.end.ok + b.end.ok },
+    extra: a.extra + b.extra,
+    found: a.found + b.found,
+    merged: a.merged + b.merged,
+    missed: a.missed + b.missed,
+    place: {
+      checked: a.place.checked + b.place.checked,
+      ok: a.place.ok + b.place.ok,
+    },
+    start: {
+      checked: a.start.checked + b.start.checked,
+      ok: a.start.ok + b.start.ok,
+    },
+    truth: a.truth + b.truth,
+  }));
 
 /** In a copy (`LIFE_OWNER_DATA_DIR`, `LIFE_LLM` set): episodes then extract over each truth file's window (the files are passed in: the copy has no docs), its memory lines to memory-lines.jsonl. */
 async function readDays(files: string[]) {
@@ -180,7 +225,8 @@ async function run(
     const why = ERROR_LINE.exec(r.stderr)?.[0] ?? r.stderr.trim().slice(-300);
     throw new Error(`${why} (${args[0]} ${args[1]} exited ${r.code})`);
   }
-  return JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "");
+  const parsed: unknown = JSON.parse(r.stdout.trim().split("\n").at(-1) ?? "");
+  return parsed;
 }
 
 /** The main checkout (this repo's first worktree): its .env. */
@@ -263,7 +309,10 @@ async function bench(models: string[], runs: number, judge?: string) {
       const facts = (
         await Promise.all(
           files.map(
-            async (f) => (await Bun.file(f).json()).facts.length as number
+            async (f) =>
+              z
+                .object({ facts: z.array(z.unknown()) })
+                .parse(await Bun.file(f).json()).facts.length
           )
         )
       ).reduce((a, b) => a + b, 0);
@@ -287,20 +336,24 @@ async function bench(models: string[], runs: number, judge?: string) {
           try {
             await checkout(code, ["watch", "settings.json"]);
             cpSync(base, data, { recursive: true });
-            const read = await run(code, data, p.llm, [
-              "scripts/bench/bench.ts",
-              "--read-days",
-              ...files,
-            ]);
+            const read = ReadDaysResultSchema.parse(
+              await run(code, data, p.llm, [
+                "scripts/bench/bench.ts",
+                "--read-days",
+                ...files,
+              ])
+            );
             const minutes = Math.round((performance.now() - started) / MIN);
             const memoryLines = join(data, "memory-lines.jsonl");
-            const graded = (file: string) =>
-              run(code, data, judge, [
-                "scripts/evals/fact-eval.ts",
-                file,
-                memoryLines,
-                "--json",
-              ]) as Promise<Counts>;
+            const graded = async (file: string): Promise<Counts> =>
+              CountsSchema.parse(
+                await run(code, data, judge, [
+                  "scripts/evals/fact-eval.ts",
+                  file,
+                  memoryLines,
+                  "--json",
+                ])
+              );
             // One after the other: an eval's run folder is named by the millisecond it starts.
             const held: Counts[] = [];
             for (const f of files) {
@@ -308,29 +361,33 @@ async function bench(models: string[], runs: number, judge?: string) {
             }
             const stated = await graded(answersFile);
             const timeline = await Promise.all(
-              files.map(
-                (f) =>
-                  run(code, data, undefined, [
+              files.map(async (f): Promise<TimelineCounts> =>
+                TimelineCountsSchema.parse(
+                  await run(code, data, undefined, [
                     "scripts/evals/timeline.ts",
                     f,
                     "--json",
-                  ]) as Promise<TimelineCounts>
+                  ])
+                )
               )
             );
             return {
               ...p,
-              calls: read.calls as number,
-              cost: read.cost as string,
-              failed: read.failed as number,
-              held: summed(held),
-              llm: read.model as string,
-              memoryLines: read.memoryLines as number,
+              calls: read.calls,
+              cost: read.cost,
+              failed: read.failed,
+              held: sumCounts(held),
+              llm: read.model,
+              memoryLines: read.memoryLines,
               minutes,
               stated,
-              timeline: summed(timeline),
+              timeline: sumTimelines(timeline),
             };
           } catch (error) {
-            return { ...p, error: (error as Error).message };
+            return {
+              ...p,
+              error: error instanceof Error ? error.message : String(error),
+            };
           }
         })
       );
