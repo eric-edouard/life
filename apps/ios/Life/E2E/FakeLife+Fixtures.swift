@@ -26,7 +26,7 @@ import SwiftUI
     /// scripted drops, unreachable steps, repeats of an answer served as Life's `answerWithResult` does, Messaging's held
     /// poll quiet), and a card's or a chat's file.
     /// Nothing here is in a Release build.
-    extension FakeLife {
+    nonisolated extension FakeLife {
         static func read(_ stream: InputStream) -> Data {
             var data = Data()
             stream.open()

@@ -122,6 +122,34 @@ final class CaptureStore {
     @ObservationIgnored var run: Task<Void, Never>?
     /// Crashes the app if the capture freezes (`FreezeWatch`); held for as long as the capture runs.
     @ObservationIgnored var freezeWatch: (any DispatchSourceTimer)?
+    /// Called whenever a sync settles, so new audio is processed while the app is open, not only at the next launch.
+    @ObservationIgnored var onAudioSaved: (() -> Void)?
+    /// Called when a pendant finishes pairing so `OnboardingStore` clears `noPendant` and refreshes widgets/controls.
+    @ObservationIgnored var onPendantPaired: (() -> Void)?
+    /// Called when a pendant is forgotten so `OnboardingStore` transitions widgets/controls to `Undecided`.
+    @ObservationIgnored var onPendantForgotten: (() -> Void)?
+    /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
+    @ObservationIgnored var onShortPress: ((PressEvent) -> Void)?
+    /// Called when fresh recording-mode evidence arrives (`.paused` or `.recording`), resolving pending unknown presses.
+    @ObservationIgnored var onRecordingModeEvidence: ((PressMode) -> Void)?
+    /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
+    /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`SpokenAsks.interrupted`).
+    @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
+    @ObservationIgnored let pressAudio = PressAudio()
+    @ObservationIgnored let wakePresses = WakePresses(
+        file: URL.applicationSupportDirectory.appending(path: "lifelog/wake-presses.plist"),
+        onWriteError: { _ = report($0) })
+    @ObservationIgnored var transcribesPresses = false {
+        didSet { updatePressAudio() }
+    }
+    @ObservationIgnored let heyLifeDetector = HeyLifeDetector()
+    @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)
+    @ObservationIgnored var serverClient: (@Sendable () -> ServerClient?)?
+    #if DEBUG
+        var scenario: FakeScenario?
+        @ObservationIgnored var fake: FakePendantTransport?
+        @ObservationIgnored var fakeKnownPeripheral: UUID?
+    #endif
     /// The last battery reading stored this launch.
     @ObservationIgnored var lastBatteryReading: BatteryReading?
     @ObservationIgnored let wakeLogURL: URL

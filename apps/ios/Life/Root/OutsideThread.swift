@@ -528,7 +528,7 @@ extension View {
     }
 }
 
-private struct ModalLevel: ViewModifier {
+struct ModalLevel: ViewModifier {
     let level: Int
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.pageZoom) private var zoom

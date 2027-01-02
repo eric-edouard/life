@@ -279,7 +279,7 @@ public final class ChatPageStore {
     /// How many reactions landed on a message of his in his sight: a light tap each.
     public private(set) var reactionsInSight = 0
     /// The newest one that landed out of his sight, until he sees its message.
-    public private(set) var reactionOutOfSight: LandedReaction?
+    public internal(set) var reactionOutOfSight: LandedReaction?
     /// Past this many at once he was away: they are simply there.
     static let arrivesOneByOne = 3
 

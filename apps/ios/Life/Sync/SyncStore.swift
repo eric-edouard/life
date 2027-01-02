@@ -42,7 +42,7 @@ final class SyncStore {
     /// Bumped whenever the cache, the uploads or the outbox changed while the app is in front, and when it comes
     /// forward: screens read again. Never in the background, where nothing shows them and the reloads cost about a
     /// third of the app's CPU (Oct 20).
-    private(set) var generation = 0
+    var generation = 0
     /// A dictation has this phone's microphone: what the pendant hears meanwhile goes to no ask.
     var isDictating: Bool { dictation != nil }
     /// Non-blocking snapshot of `isDictating` for background live audio paths.

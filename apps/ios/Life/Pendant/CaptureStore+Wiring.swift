@@ -86,16 +86,6 @@ extension CaptureStore {
         }
     }
 
-    /// Called whenever a sync settles, so new audio is processed while the app is open, not only at the next launch.
-    @ObservationIgnored var onAudioSaved: (() -> Void)?
-    /// Called when a pendant finishes pairing so `OnboardingStore` clears `noPendant` and refreshes widgets/controls.
-    @ObservationIgnored var onPendantPaired: (() -> Void)?
-    /// Called when a pendant is forgotten so `OnboardingStore` transitions widgets/controls to `Undecided`.
-    @ObservationIgnored var onPendantForgotten: (() -> Void)?
-    /// Called on every accepted live short press so sync accelerates audio and submits the press immediately.
-    @ObservationIgnored var onShortPress: ((PressEvent) -> Void)?
-    /// Called when fresh recording-mode evidence arrives (`.paused` or `.recording`), resolving pending unknown presses.
-    @ObservationIgnored var onRecordingModeEvidence: ((PressMode) -> Void)?
     /// Whether the pendant records, once it is known.
     var knownRecordingMode: PressMode? {
         switch status.recording {
@@ -106,25 +96,11 @@ extension CaptureStore {
     }
     /// Asks the connected Limitless pendant a numbered status query right at a press to prove silence.
     func checkPressSilence() async -> UInt64? { await coordinator?.checkPressSilence() }
-    /// What carries his live words stopped: the pendant's link dropped (`pendantDropped`), or the Omi's live audio
-    /// ended on a link still up (`liveLost`). A "Hey Life" ask still listening then ends (`SpokenAsks.interrupted`).
-    @ObservationIgnored var onLiveWordsLost: ((HeyLifeEnd) -> Void)?
-    @ObservationIgnored let pressAudio = PressAudio()
-    @ObservationIgnored let wakePresses = WakePresses(
-        file: URL.applicationSupportDirectory.appending(path: "lifelog/wake-presses.plist"),
-        onWriteError: { _ = report($0) })
-    @ObservationIgnored var transcribesPresses = false {
-        didSet { updatePressAudio() }
-    }
 
-    private func updatePressAudio() {
+    func updatePressAudio() {
         let recording = if case .recording = status.recording { true } else { status.isOmiLive }
         pressAudio.setEnabled(transcribesPresses && recording && !omiUpdate.state.isRunning)
     }
-
-    @ObservationIgnored let heyLifeDetector = HeyLifeDetector()
-    @ObservationIgnored let heyLifeLiveWords = HeyLifeLiveWords(enabled: false)
-    @ObservationIgnored var serverClient: (@Sendable () -> ServerClient?)?
 
     private func receive(_ new: CaptureStatus, persistKnownDevice: Bool) {
         // Runs for every page the Pendant seals while it hears sound. MetricKit measures the process over the
@@ -379,9 +355,6 @@ extension CaptureStore {
     }
 
     #if DEBUG
-        private(set) var scenario: FakeScenario?
-        @ObservationIgnored private(set) var fake: FakePendantTransport?
-        @ObservationIgnored var fakeKnownPeripheral: UUID?
         static var fakePairedKind: DeviceKind?
 
         /// Previews: nothing live. `scenario` boots a simulated Pendant with a throwaway source store.

@@ -108,6 +108,7 @@ public struct DraftView: View {
     @Environment(\.draftFileOpening) var opening
     @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @State private var zoomScope = UUID()
+    var zoomScopeID: UUID { zoomScope }
 
     /// A draft from its parts: the chat page's (`ChatPage.DraftCard`) and any other.
     public init(
@@ -640,6 +641,7 @@ private struct ChatHead: View {
     @Environment(\.openURL) private var openURL
     @Environment(\.draftFileOpening) private var opening
     @State private var zoomScope = UUID()
+    var zoomScopeID: UUID { zoomScope }
     /// The system took no app for the chat's link: said under the head.
     @State private var isUnopened = false
 

@@ -43,7 +43,7 @@ extension DraftView {
             gallery: draftPhotos,
             thumbnails: thumbnails,
             namespace: opening?.namespace,
-            zoomPrefix: "\(zoomScope)/gallery",
+            zoomPrefix: "\(zoomScopeID)/gallery",
             onOpen: opening.map { opening in
                 { items, initialIndex, zoomID in
                     let photoItems = items.compactMap { item -> DraftPhotoItem? in
@@ -84,7 +84,7 @@ extension DraftView {
                 AnyView(fileRow(file.name, size: file.size, glyph: file.kind.glyph))
             }
         if let token = file.token, let opening, let open = opening.openChat {
-            let id = "\(zoomScope)/\(token)"
+            let id = "\(zoomScopeID)/\(token)"
             Button {
                 open(token, file.name, id)
             } label: {
@@ -100,7 +100,7 @@ extension DraftView {
         _ index: Int, _ file: RequestForOwner.Draft.File, @ViewBuilder _ content: () -> some View
     ) -> some View {
         if let opening, !card.isEmpty {
-            let id = "\(zoomScope)/file\(index)"
+            let id = "\(zoomScopeID)/file\(index)"
             Button {
                 if file.isPhoto, let openPhotos = opening.openPhotos {
                     let photos = (draft.files ?? []).enumerated().compactMap { offset, candidate -> DraftPhotoItem? in

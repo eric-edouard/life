@@ -1,3 +1,4 @@
+import AudioPipeline
 import BackgroundTasks
 import Glance
 import HeyLife
@@ -9,6 +10,7 @@ import LifeWire
 import OwnerSettings
 import ServerAPI
 import SwiftUI
+import Timeline
 import UIKit
 
 extension AppDelegate {

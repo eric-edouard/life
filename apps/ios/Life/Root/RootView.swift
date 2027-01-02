@@ -636,7 +636,7 @@ struct RootView: View {
         state.door.closeOverlays()
     }
 
-    func openNotificationCard(pushId: String, card: RequestForOwner?, origin: String?, client: String?) {
+    func openNotificationCard(pushId: String, card: String?, origin: String?, client: String?) {
         state.door.replace(with: .ask(.notification(pushId: pushId, kept: card, origin: origin, client: client)))
     }
 }

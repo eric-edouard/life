@@ -116,7 +116,7 @@ extension SyncStore {
 
     // MARK: Running
 
-    private func runOnce() async {
+    func runOnce() async {
         lastRunStart = .now
         guard let driver = setUp() else { await readState(); return }
         // A run that failed may have changed something before it stopped.

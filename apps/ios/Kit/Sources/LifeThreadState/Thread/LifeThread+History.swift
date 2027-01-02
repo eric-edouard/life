@@ -263,7 +263,7 @@ extension LifeThread {
         return rowIDs[number] ?? UUID(uuidString: "00000000-0000-0000-0000-\(tail)") ?? UUID()
     }
 
-    private func entry(of w: ThreadWireEntry) -> ThreadEntry {
+    func entry(of w: ThreadWireEntry) -> ThreadEntry {
         let phase: ThreadEntry.Phase =
             if w.error == Self.serverStoppedMessage {
                 .stopped
