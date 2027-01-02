@@ -8,7 +8,7 @@
       "asker": "Orbit",
       "at": "2026-10-13T09:00:00.000Z",
       "blockedBy": null,
-      "cardVersion": "aae070aee26cc9bc",
+      "cardVersion": "687ccd297211a774",
       "clips": [],
       "context": "He asked for it by Friday: [his message](life:msg:whatsapp|whatsapp:155@s.whatsapp.net/M1).",
       "deadline": "2099-01-01T09:00:00.000Z",
@@ -186,7 +186,7 @@
           "subject": null,
           "title": "Know who someone is",
           "lifeLinks": [],
-          "cardVersion": "a92b33a2ed67b568",
+          "cardVersion": "8be123f14fac86d8",
           "matter": null,
           "confirm": [],
           "networkIdentity": {
@@ -316,7 +316,7 @@
           "ref": "msg:whatsapp|m5"
         }
       ],
-      "cardVersion": "c10cc13612183bca",
+      "cardVersion": "4a790db17301478e",
       "matter": {
         "id": "matter_aaaaaaaaaaaa",
         "important": true,
@@ -385,7 +385,7 @@
       "subject": null,
       "title": "Link someone to an organization",
       "lifeLinks": [],
-      "cardVersion": "95b5f55dd281bf4f",
+      "cardVersion": "54afc2912a6e54d1",
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
@@ -456,7 +456,7 @@
       "subject": null,
       "title": "Know who someone is",
       "lifeLinks": [],
-      "cardVersion": "a92b33a2ed67b568",
+      "cardVersion": "8be123f14fac86d8",
       "matter": null,
       "confirm": [],
       "networkIdentity": {
@@ -537,7 +537,7 @@
       "subject": null,
       "title": "Join one person",
       "lifeLinks": [],
-      "cardVersion": "d55907e1f9be5684",
+      "cardVersion": "4abb08e38f0366c9",
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
@@ -553,7 +553,7 @@
       "asker": "Orbit",
       "at": "2026-10-13T09:30:00.000Z",
       "blockedBy": null,
-      "cardVersion": "def002023819d4de",
+      "cardVersion": "200b081a0990b7ac",
       "clips": [],
       "context": null,
       "deadline": "2099-01-01T09:00:00.000Z",
@@ -677,7 +677,7 @@
           "subject": null,
           "title": "Know who someone is",
           "lifeLinks": [],
-          "cardVersion": "a92b33a2ed67b568",
+          "cardVersion": "8be123f14fac86d8",
           "matter": null,
           "confirm": [],
           "networkIdentity": {
@@ -731,7 +731,7 @@
       "asker": "Orbit",
       "at": "2026-10-14T09:00:00.000Z",
       "blockedBy": null,
-      "cardVersion": "a442a5e6bfa3629d",
+      "cardVersion": "92e4bcc85efda346",
       "clips": [],
       "context": null,
       "deadline": "2099-01-02T09:00:00.000Z",
@@ -840,7 +840,7 @@
       "asker": "Orbit",
       "at": "2026-10-14T10:00:00.000Z",
       "blockedBy": null,
-      "cardVersion": "9a4ed307acd7979f",
+      "cardVersion": "bbd7d3b4468072e3",
       "clips": [],
       "context": "What I read: [Kit's quote](life:unit_000000000001).",
       "deadline": "2099-01-02T09:00:00.000Z",
@@ -1033,7 +1033,7 @@
           "ref": "obs_000000000010"
         }
       ],
-      "cardVersion": "5c2839e67dc70793",
+      "cardVersion": "0361bf3f232c8bb3",
       "matter": {
         "id": "matter_bbbbbbbbbbbb",
         "name": "Renew the lease"
@@ -1141,7 +1141,7 @@
           "ref": "unit_000000000001"
         }
       ],
-      "cardVersion": "2ab6764944fdb633",
+      "cardVersion": "c229d598842db65a",
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
@@ -1205,7 +1205,7 @@
       "subject": null,
       "title": "Place a Contacts card",
       "lifeLinks": [],
-      "cardVersion": "947b5e18c5b21d8e",
+      "cardVersion": "29cded194d5672a9",
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
@@ -1302,7 +1302,7 @@
       "title": "Name a voice",
       "voiceGuesses": [],
       "lifeLinks": [],
-      "cardVersion": "bd75840584dc4bf6",
+      "cardVersion": "e6cf41ed6bf7cf1b",
       "matter": null,
       "confirm": [],
       "networkIdentity": null,
@@ -1326,5 +1326,5 @@
   "deadlinesToday": 0,
   "total": 12,
   "waiting": 4,
-  "version": "6079fbc37864041f"
+  "version": "483e74191873e621"
 }
