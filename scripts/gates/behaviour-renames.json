@@ -13,7 +13,7 @@
   "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${s.label}: give the id `search` cites for that mail, after `msg:${s.name}|` (`read_chats` reads no mail).": "refusal:Not done: `onMessage` ${draft.onMessage} isn't a message of ${s.label}: give the id `search` cites for that mail, after `msg:${s.name}|` (`read_chat_history` reads no mail).",
   "refusal:Not done: he asked you a question through Ask Life: read it (`read_question`) and answer it (`answer_question`) first.": "refusal:Not done: he asked you a question through Ask Life: read it (`read_assignment_question`) and answer it (`answer_assignment_question`) first.",
   "refusal:Not done: he said more since this turn began. End this turn with `set_wait`: his words wake your next one at once.": "refusal:Not done: he said more since this turn began. End this turn with `set_assignment_wake_conditions`: his words wake your next one at once.",
-  "refusal:Not done: no chat of ${draft.to} on ${s.name} that it can send into: give a chat key from `read_chats` or a person's name${send.opensHint ? `, or ${send.opensHint}` : \"\"}.": "refusal:Not done: no chat of ${to} on ${sourceName} that it can send into: give a chat key from `read_chat_history` or a person's name${opensHint ? `, or ${opensHint}` : \"\"}.",
+  "refusal:Not done: no chat of ${draft.to} on ${s.name} that it can send into: give a chat key from `read_chats` or a person's name${send.opensHint ? `, or ${send.opensHint}` : \"\"}.": "refusal:Not done: no chat of ${to} on ${sourceName} that it can send into: give a chat key from `read_chat_history` or a person's name${typeof opensHint === \"string\" && opensHint !== \"\" ? `, or ${opensHint}` : \"\"}.",
   "tool:answer_decision": "tool:answer_request_for_owner",
   "tool:answer_question": "tool:answer_assignment_question",
   "tool:ask_main_session": "tool:ask_life",
@@ -48,7 +48,6 @@
   "prompt:prompts/spending-stop-waiting.v1.md": "prompt:prompts/spending-stop-waiting.v2.md",
   "const:DOOR_TOOL": "const:AGENT_TOOL_PREFIX",
   "const:LIFE_DECISIONS": "const:LIFE_OWNER_REQUESTS",
-  "refusal:Not done: the desk keeps 50 agents active at most.": "refusal:Not done: the agent service keeps 50 agents active at most.",
   "refusal:Not done: ${id} is in no contest with a decision of ${s.id}.": "refusal:Not done: ${id} is not in a contest with a request from assignment ${s.id}.",
   "refusal:Not done: ${keep} waits on no decision of ${s.id}.": "refusal:Not done: ${keep} is not waiting on a request from assignment ${s.id}.",
   "refusal:Not done: ${merging} is no decision of ${home.id}.": "refusal:Not done: ${merging} is not a request from assignment ${home.id}.",
@@ -72,5 +71,8 @@
   "prompt:prompts/memory-voice-naming.v4.md": "prompt:prompts/memory-voice-naming.v5.md",
   "const:MAX_REJECTED_TRIES": "const:MAX_FAILED_TRIES",
   "const:DAY": "const:DAY_RE",
-  "const:MATRIX_SYNC": "const:MATRIX_SYNC_CURSOR"
+  "const:MATRIX_SYNC": "const:MATRIX_SYNC_CURSOR",
+  "refusal:Not done: ${why}": "refusal:Not done: why",
+  "refusal:Not done: `onMessage` ${found.id} was ${found.deleted ? \"deleted for everyone\" : \"sent after this card\"}: pick a message still in ${name}.": "refusal:Not done: `onMessage` ${found.id} was ${found.deleted === true ? \"deleted for everyone\" : \"sent after this card\"}: pick a message still in ${name}.",
+  "refusal:Not done: no matter ${matter}; give a matter's id.": "refusal:Not done: no matter ${label}; give a matter's id."
 }
