@@ -132,6 +132,44 @@ class SettingsMapTest {
         )
     }
 
+    @Serializable private data class LinkNames(val pages: List<String>, val listed: List<String>)
+
+    /** The names Life's agents are given. One added there opens here, or is listed below as missing. */
+    @Test fun everyPageAnAgentCanLinkToOpensBeforeSettingsLoad() {
+        val names: LinkNames = LifeAPI.json.decodeFromString(File("../../server/src/wire/settings/settings-links.json").readText())
+        val missing = setOf(
+            "phone/chat-filters/new", "privacy/about-you/about", "privacy/about-you/called", "privacy/about-you/goals",
+            "privacy/about-you/languages", "privacy/about-you/mayKeep",
+        )
+        assertEquals(missing, names.pages.filter { SettingsMap.openingOfLink(it, null) == null }.toSet())
+        val notDrawn = names.pages.filter { name -> SettingsMap.openingOfLink(name, null)?.path?.all { it.isBuilt } == false }
+        assertEquals(listOf("phone-backup"), notDrawn)
+        assertEquals(listOf("phone/messaging-networks"), names.listed.filter { SettingsMap.openingOfLink("$it/line", null) != null })
+        // A page's name never hides a setting.
+        assertEquals(emptySet<String>(), names.pages.intersect(rows.map { it.key }.toSet()))
+    }
+
+    @Test fun aSetupLinkOpensItsOwnStep() {
+        fun path(raw: String) = SettingsMap.openingOfLink(raw, null)?.path
+        val networks = listOf(Area(SettingsArea.Phone), More(SettingsArea.Phone), MessagingNetworks)
+        assertEquals(networks + SettingsPath.MessagingNetwork("line"), path("phone/messaging-networks/line"))
+        assertEquals(listOf(Area(SettingsArea.AiUsage), Ai(AiPage.Memory)), path("ai-usage/memory"))
+        assertEquals(listOf(Area(SettingsArea.AiUsage), Ai(AiPage.Agents)), path("ai-usage/agents"))
+        assertEquals(listOf(Area(SettingsArea.Pendant), SpeechToText), path("pendant/speech-to-text"))
+        assertEquals(
+            listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), SettingsPath.OtherSources), path("privacy/other-sources"),
+        )
+    }
+
+    @Test fun aMalformedLinkOpensNothing() {
+        val broken = listOf(
+            "", "/", "phone/messaging-networks/", "phone/messaging-networks//", "phone/messaging-networks/line/reconnect",
+            "phone/messaging-networks/Your account is locked", "phone/messaging-networks/line\n", "phone/messaging-networksline",
+            "ai-usage/memory/", "ai-usage/unknown", "AI-usage/memory", " ai-usage/memory",
+        )
+        for (raw in broken) for (view in listOf(null, view())) assertNull(raw, SettingsMap.openingOfLink(raw, view))
+    }
+
     @Test fun everyLiveVoiceSettingOpensItsOnePage() {
         val keys = listOf(SettingsMap.LIVE_VOICE_PROVIDER, "liveVoice.openai.voice", "liveVoice.gemini.softTicks")
         val view = view(*keys.map { it to "pendant" }.toTypedArray())

@@ -75,9 +75,19 @@ class MessagingPictures : Pictures() {
         see("Padel on Sundays")
     }
 
-    @Test fun noNetwork() = picture("chats-no-network", "Messaging", "No network connected yet.", life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!) }) {
+    @Test fun noNetwork() = picture("chats-no-network", "Messaging", "No network connected yet.", Light, Dark, LargeText, life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!) }) {
         tap("Messaging")
-        see("Connect your chats")
+        see("Choose an app")
+    }
+
+    @Test fun connectFirst() = picture(
+        "chats-connect-first", "Messaging, connecting the first app", "From the empty list to the app's own page, its sign-in one tap away.",
+        life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED) },
+    ) {
+        tap("Messaging")
+        tap("Choose an app")
+        tap("LINE")
+        see("Connect")
     }
 
     @Test fun outOfReach() = picture("chats-out-of-reach", "Messaging", "The computer went out of reach: the chats read last stay.", life = ::withChats) {
@@ -347,6 +357,8 @@ class MessagingPictures : Pictures() {
 }
 
 private const val PAGE = "read_messaging_chat_page"
+private const val OFFERED =
+    """[{"id":"network:line","name":"LINE","group":"messaging","requirements":[],"state":"off","setup":"offered","canAddFromPhone":true}]"""
 
 /** Nobody here exists. */
 internal object MadeUpChats {

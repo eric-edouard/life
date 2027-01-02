@@ -82,7 +82,10 @@ data class MessagingNetwork(val source: String, val label: String, val reach: Ne
             else -> reach?.state == NetworkReach.State.SignedOut || reach?.state == NetworkReach.State.Down && !reach.reads
         }
 
-    val canSignInHere: Boolean get() = integration?.canReconnectFromPhone == true && !integration.needsFullDiskAccess
+    /** This phone can sign in to it again, or add it. */
+    val canSignInHere: Boolean
+        get() = integration != null && !integration.needsFullDiskAccess &&
+            (integration.canReconnectFromPhone == true || integration.canAddFromPhone == true)
 
     /** Why it stopped or what it waits for, else what Life holds of it. */
     val note: String?

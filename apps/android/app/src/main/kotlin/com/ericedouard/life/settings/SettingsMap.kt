@@ -4,6 +4,7 @@ import com.ericedouard.life.settings.SettingsPath.Ai
 import com.ericedouard.life.settings.SettingsPath.Area
 import com.ericedouard.life.settings.SettingsPath.ComputerSleep
 import com.ericedouard.life.settings.SettingsPath.RememberedScreen
+import com.ericedouard.life.settings.SettingsPath.Defaults
 import com.ericedouard.life.settings.SettingsPath.Developer
 import com.ericedouard.life.settings.SettingsPath.GoogleAccounts
 import com.ericedouard.life.settings.SettingsPath.MessageNotifications
@@ -406,29 +407,74 @@ object SettingsMap {
         return if (isOnPageAlone) SettingsOpening(path) else openingOf(setting)
     }
 
+    /** The pages a link names, each with the pages above it: the iPhone's `SettingsLinks.pages`, where this app draws them. */
+    private val links: Map<String, List<SettingsPath>> = buildMap {
+        for (area in SettingsArea.entries) {
+            put(area.id, listOf(Area(area)))
+            if (area == SettingsArea.Security) {
+                put("${area.id}/defaults", listOf(Area(area), Defaults(area)))
+            } else {
+                put("${area.id}/more", listOf(Area(area), More(area)))
+                put("${area.id}/defaults", listOf(Area(area), More(area), Defaults(area)))
+            }
+        }
+        fun under(area: SettingsArea, name: String, vararg pages: SettingsPath) = put("${area.id}/$name", listOf(Area(area), *pages))
+        fun underMore(area: SettingsArea, name: String, vararg pages: SettingsPath) = under(area, name, More(area), *pages)
+        PhonePage.entries.forEach { put(it.id, listOf(Phone(it))) }
+        put("all-settings", listOf(SettingsPath.All))
+        put("developer", listOf(Developer))
+        put("plugins", listOf(SettingsPath.Plugins))
+        under(SettingsArea.AiUsage, "memory", Ai(AiPage.Memory))
+        under(SettingsArea.AiUsage, "agents", Ai(AiPage.Agents))
+        under(SettingsArea.AiUsage, "spending-limit", Ai(AiPage.SpendingLimit))
+        underMore(SettingsArea.AiUsage, "limits", Ai(AiPage.Limits))
+        underMore(SettingsArea.AiUsage, "models", Ai(AiPage.Models))
+        underMore(SettingsArea.Automation, "agents", SettingsPath.Agents)
+        underMore(SettingsArea.Automation, "earlier-instructions", SettingsPath.History)
+        under(SettingsArea.Computer, "screen", RememberedScreen)
+        under(SettingsArea.Computer, "setup", SettingsPath.ComputerSetup)
+        under(SettingsArea.Computer, "sleep", ComputerSleep)
+        under(SettingsArea.Computer, "updates", Updates)
+        under(SettingsArea.Interruptions, "message-notifications", MessageNotifications)
+        under(SettingsArea.Interruptions, "sounds", NotificationSounds)
+        under(SettingsArea.Pendant, "hey-life-practice", SettingsPath.VoiceRecognition, SettingsPath.OwnerVoice)
+        under(SettingsArea.Pendant, "light", PendantLight)
+        under(SettingsArea.Pendant, "live-voice", LiveVoice)
+        under(SettingsArea.Pendant, "new-voices", NewVoices)
+        under(SettingsArea.Pendant, "recording-privacy", RecordingPrivacy)
+        under(SettingsArea.Pendant, "speech-to-text", SpeechToText)
+        under(SettingsArea.Pendant, "voice-recognition", SettingsPath.VoiceRecognition)
+        underMore(SettingsArea.Phone, "chat-filters", SettingsPath.ChatFilters)
+        underMore(SettingsArea.Phone, "messaging-networks", MessagingNetworks)
+        underMore(SettingsArea.Phone, "text-size", SettingsPath.TextAndSpacing)
+        under(SettingsArea.Privacy, "about-you", Privacy(PrivacyPage.AboutYou))
+        under(SettingsArea.Privacy, "diagnostics", Privacy(PrivacyPage.Diagnostics))
+        under(SettingsArea.Privacy, "google-accounts", Privacy(PrivacyPage.Sources), GoogleAccounts)
+        under(SettingsArea.Privacy, "hidden", Privacy(PrivacyPage.Hidden))
+        under(SettingsArea.Privacy, "other-sources", Privacy(PrivacyPage.Sources), SettingsPath.OtherSources)
+        under(SettingsArea.Privacy, "receipts", Privacy(PrivacyPage.Receipts))
+        under(SettingsArea.Privacy, "sources", Privacy(PrivacyPage.Sources))
+        // Android lists these two under Security.
+        put("privacy/connected-apps", listOf(Area(SettingsArea.Security), Privacy(PrivacyPage.ConnectedApps)))
+        put("privacy/saved-logins", listOf(Area(SettingsArea.Security), SettingsPath.Vault))
+    }
+
+    /** A network's name in a link becomes its page's title, and any app may send a link: a plain name, never words. */
+    private val networkName = Regex("[a-z0-9_-]+")
+
     /** Links that do not depend on Life's loaded `SettingsView` (matching iOS `SettingsLinks.swift`), so cold-start or
      * offline deep links still open their destination instead of stopping on Settings home. */
     fun openingOfStaticLink(raw: String): SettingsOpening? {
-        if (raw == "computer/screen") return SettingsOpening(listOf(Area(SettingsArea.Computer), RememberedScreen))
-        if (raw == "computer/updates") return SettingsOpening(listOf(Area(SettingsArea.Computer), Updates))
-        if (raw == "computer/setup") return SettingsOpening(listOf(Area(SettingsArea.Computer), SettingsPath.ComputerSetup))
-        if (raw == "phone/messaging-networks") return SettingsOpening(listOf(Area(SettingsArea.Phone), More(SettingsArea.Phone), MessagingNetworks))
-        if (raw == "privacy/hidden") return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Hidden)))
-        if (raw == "privacy/google-accounts") {
-            return SettingsOpening(listOf(Area(SettingsArea.Privacy), Privacy(PrivacyPage.Sources), GoogleAccounts))
-        }
-        if (raw == "pendant/recording-privacy") return SettingsOpening(listOf(Area(SettingsArea.Pendant), RecordingPrivacy))
-        if (raw == "pendant/light") return SettingsOpening(listOf(Area(SettingsArea.Pendant), PendantLight))
-        if (raw == "pendant/live-voice") return SettingsOpening(listOf(Area(SettingsArea.Pendant), LiveVoice))
-        if (raw == "pendant/new-voices") return SettingsOpening(listOf(Area(SettingsArea.Pendant), NewVoices))
-        if (raw == "interruptions/message-notifications") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), MessageNotifications))
-        if (raw == "interruptions/sounds") return SettingsOpening(listOf(Area(SettingsArea.Interruptions), NotificationSounds))
-        if (raw == "plugins") return SettingsOpening(listOf(SettingsPath.Plugins))
+        links[raw]?.let { return SettingsOpening(it) }
         if (raw.startsWith("plugins/")) {
             val id = raw.removePrefix("plugins/").trim()
             if (id.isNotEmpty()) return SettingsOpening(listOf(SettingsPath.Plugins, SettingsPath.Plugin(id)))
         }
-        PhonePage.entries.firstOrNull { it.id == raw }?.let { return SettingsOpening(listOf(Phone(it))) }
+        val networks = "phone/messaging-networks"
+        val network = raw.removePrefix("$networks/")
+        if (network != raw && networkName.matches(network)) {
+            return SettingsOpening(links.getValue(networks) + SettingsPath.MessagingNetwork(network))
+        }
         return null
     }
 

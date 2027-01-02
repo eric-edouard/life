@@ -155,6 +155,18 @@ class MessagingNetworksTest {
         assertEquals("Unknown" to false, said(null, line(null)))
     }
 
+    @Test fun aNetworkIsSignedInToHereOnlyWhereThePhoneCan() {
+        fun canSignIn(line: Integration?) = MessagingNetwork("line", "LINE", integration = line).canSignInHere
+        val offered = line(Integration.Setup.Offered, state = Integration.State.Off).copy(canAddFromPhone = true)
+        assertTrue("never added", canSignIn(offered))
+        assertTrue("signed out", canSignIn(line(Integration.Setup.SignInAgain, needsSignIn = true).copy(canReconnectFromPhone = true)))
+        assertFalse("its keys are the computer's", canSignIn(line(Integration.Setup.NeedsKeys, needsSignIn = true)))
+        assertFalse("turned off", canSignIn(line(Integration.Setup.Off)))
+        assertFalse("not read", canSignIn(null))
+        val blocked = Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)
+        assertFalse("access comes first", canSignIn(offered.copy(requirements = listOf(blocked))))
+    }
+
     @Test fun oneHeTurnedOffIsNoProblemOfSettings() {
         val view = SettingsView(sections = emptyList(), settings = emptyList())
         fun alerts(setup: Integration.Setup) = SettingsAlert.inOrder(

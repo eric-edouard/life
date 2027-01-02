@@ -89,11 +89,17 @@ internal fun MessagingNetworksContent(app: App) {
 @Composable
 private fun NetworksNotRead(app: App, isEmpty: Boolean) {
     val model = app.store.networks
-    val problem = model.problem
-    if (problem != null && model.reaches == null) {
+    val settings = app.store.settingsModel
+    // With none to show, the ones he could add matter too: unread is never "none".
+    val isUnread = isEmpty && settings.integrations == null
+    val problem = if (model.reaches == null) model.problem else settings.integrationsFailure?.reason?.takeIf { isUnread }
+    if (problem != null) {
         Said(problem, isProblem = true)
-        Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp), onClick = model::readAgain)
-    } else if (isEmpty && model.reaches == null) {
+        Pill("Try again", primary = false, Modifier.inset.padding(vertical = 4.dp)) {
+            model.readAgain()
+            app.refreshSettings()
+        }
+    } else if (isUnread || isEmpty && model.reaches == null) {
         Said("One moment")
     }
 }
@@ -106,7 +112,7 @@ data class MessagingNetworkPage(val source: String, val label: String) : Setting
             val network = app.messagingNetworks.firstOrNull { it.source == source }
             NetworksNotRead(app, isEmpty = network == null)
             if (network == null) {
-                if (app.store.networks.reaches != null) Said("Not connected", isLarge = true)
+                if (app.store.networks.reaches != null && app.store.settingsModel.integrations != null) Said("Not connected", isLarge = true)
                 return@SettingsFrame
             }
             PlainRow("Sign-in", network.connection, isFlagged = network.isFlagged)
