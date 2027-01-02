@@ -16,7 +16,7 @@ import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { settings } from "../../core/settings";
 import { lap } from "../../core/trace";
 import { readAccessStatuses } from "../../memory/asks/access";
-import { isListedRequest } from "../../memory/asks/needs";
+import { isListedRequest } from "../../memory/asks/what-waits";
 import {
   deletionsNow,
   readCorrections,

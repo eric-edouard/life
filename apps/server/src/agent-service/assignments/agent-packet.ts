@@ -32,7 +32,7 @@ import {
 } from "../../memory/matters/matter-index-reads";
 import { readPacketMatter } from "../../memory/needs-owner/matter-list";
 import { RECIPIENT_RULE } from "../../memory/owner-requests/requests-for-owner";
-import { notConnected } from "../../memory/units/sources";
+import { notConnected } from "../../memory/units/not-connected";
 import { clip } from "../../memory/units/units";
 import { briefText } from "../../models/prompt-parts";
 import { BLOCKS } from "../../wire/answer-blocks";

@@ -3,7 +3,7 @@ import {
   HOW_ASKED,
   isListedRequest,
   waitingCountOf,
-} from "../../memory/asks/needs";
+} from "../../memory/asks/what-waits";
 import { readMailStyleNow } from "../../memory/communication-styles/record-style-wants";
 import { hiddenSourcesNow } from "../../memory/corrections/hidden-sources";
 import { needsYouOf, openMatters } from "../../memory/needs-owner/matter-list";

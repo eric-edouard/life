@@ -13,7 +13,7 @@ import { AGENT_SERVICE_MAIN_TOLD } from "../../core/paths";
 import { setSettings } from "../../core/settings";
 import type { LatestMessages } from "../../host/matters/running-matters-call";
 import { RunningMatter } from "../../memory/needs-owner/matter-list";
-import * as connections from "../../memory/units/sources";
+import * as connections from "../../memory/units/not-connected";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import type { RunEnd } from "../contracts/contract";
 import type { TestAgentService } from "../test-support/test-agent-service";

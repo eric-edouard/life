@@ -15,7 +15,7 @@ import {
   isListedRequest,
   requestCountsOf,
   waitingCountOf,
-} from "../../memory/asks/needs";
+} from "../../memory/asks/what-waits";
 import {
   readDraftShown,
   readObservationSource,

@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 
 import { SETTING_DEFINITIONS } from "../../wire/settings/setting-definitions";
 import SETTINGS_LINKS from "../../wire/settings/settings-links.json" with { type: "json" };
-import { notConnected, SOURCES } from "./sources";
+import { notConnected } from "./not-connected";
+import { SOURCES } from "./sources";
 
 test("a new user's agent hears each thing not connected, with a page that exists", () => {
   const missing = notConnected({ sources: [] });

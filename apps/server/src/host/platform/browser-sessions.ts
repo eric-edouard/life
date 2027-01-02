@@ -17,7 +17,7 @@ import type { KeptPage, PageTree } from "./browser-session-acts";
 import {
   actOnPage,
   frontPageOf,
-  lineOf,
+  browserRefLineOf,
   readTree,
   viewOfPage,
 } from "./browser-session-acts";
@@ -953,8 +953,9 @@ export async function inspectPurchase(
             page.pageId !== b.shopping.frameId ||
             session.shown === undefined ||
             now.document !== session.shown.document ||
-            lineOf(now.tree, ref) === undefined ||
-            lineOf(now.tree, ref) !== lineOf(session.shown.tree, ref)
+            browserRefLineOf(now.tree, ref) === undefined ||
+            browserRefLineOf(now.tree, ref) !==
+              browserRefLineOf(session.shown.tree, ref)
           ) {
             throw notDone("Look at this checkout again.");
           }
