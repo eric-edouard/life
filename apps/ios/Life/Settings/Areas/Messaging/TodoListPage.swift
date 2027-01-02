@@ -72,7 +72,7 @@ struct TodoListPage: View {
                         googlePicker(setting: setting)
                     }
                     if currentBackend != nil {
-                        accessRow(setting: setting)
+                        DestinationAccessRow(setting: setting)
                         SettingsRowButton(title: "Turn off", detail: "Life stops adding or ticking off to-dos") {
                             isPickingGoogle = false
                             write(.null, setting: setting)
@@ -138,31 +138,6 @@ struct TodoListPage: View {
                 .disabled(googleAccount.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty || isSaving)
         }
         .padding(.top, Metrics.Spacing.s)
-    }
-
-    @ViewBuilder private func accessRow(setting: Setting) -> some View {
-        let caption = setting.caption ?? ""
-        let isDenied =
-            caption.localizedCaseInsensitiveContains("denied") || caption.localizedCaseInsensitiveContains("No list")
-        let isWriteVerified = caption.localizedCaseInsensitiveContains("allows edits")
-        let isReadOnlyChecked = caption.localizedCaseInsensitiveContains("Lists readable")
-        if isDenied {
-            SettingsFactRow(title: "Life can’t add to it", detail: caption, isFlagged: true) {
-                StateGlyph.flag
-            }
-        } else if isWriteVerified {
-            SettingsFactRow(title: "Life can add to it", detail: "Verified", isFlagged: false) {
-                Glyph(.tick, size: Metrics.Settings.nameMark).foregroundStyle(Palette.ok)
-            }
-        } else if isReadOnlyChecked {
-            SettingsFactRow(title: "Lists readable", detail: "Write access not checked", isFlagged: false) {
-                EmptyView()
-            }
-        } else {
-            SettingsFactRow(title: "To-do list access", detail: "Not checked yet", isFlagged: false) {
-                EmptyView()
-            }
-        }
     }
 
     private func saveGoogle(_ raw: String, setting: Setting) {

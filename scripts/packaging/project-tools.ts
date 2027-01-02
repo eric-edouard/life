@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -12,12 +13,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WINDOWS, WINDOWS_SYSTEM } from "@life/server/src/core/platform";
-import { execOk } from "@life/server/src/core/proc";
+import { exec, execOk } from "@life/server/src/core/proc";
 
 import {
   smokeIsolatedRuntime,
   stageIsolatedRuntime,
 } from "./isolated-pi/isolated-package";
+import { STRANGERS_POLICY } from "./picture-pdf-tools";
 
 const scripts = {
   bun: "",
@@ -55,7 +57,7 @@ export async function writeLaunchers(bin: string, windows: boolean) {
   }
 }
 
-/** `uv` and `ffmpeg` as Life ships them, in a folder of their own that comes last on the agents' PATH (`t3LaunchOf`). */
+/** The programs Life ships that a person may have a fuller copy of, in a folder of their own that comes last on the agents' PATH (`t3LaunchOf`). */
 export async function writeFallbackLaunchers(dir: string, windows: boolean) {
   const bin = join(dir, "fallback-bin");
   await mkdir(bin, { recursive: true });
@@ -64,17 +66,30 @@ export async function writeFallbackLaunchers(dir: string, windows: boolean) {
   for (const [name, at] of [
     ["uv", "uv"],
     ["ffmpeg", "tools/bin/ffmpeg"],
+    ["magick", windows ? "tools/ImageMagick/magick" : "tools/bin/magick"],
+    ["pdfinfo", "tools/bin/pdfinfo"],
+    ["pdftoppm", "tools/bin/pdftoppm"],
+    ["pdftotext", "tools/bin/pdftotext"],
   ] as const) {
     const target = `${helpers}/${at}${ext}`;
+    const shellLimits =
+      windows && name === "magick"
+        ? `export XDG_CONFIG_HOME="$(CDPATH= cd "\${0%/*}/../../tools" && pwd -W)"\n`
+        : "";
     await writeFile(
       join(bin, name),
-      `#!/bin/sh\nexec "\${0%/*}/${target}" "$@"\n`,
+      `#!/bin/sh\n${shellLimits}exec "\${0%/*}/${target}" "$@"\n`,
       { mode: 0o755 }
     );
     if (windows) {
+      // Life's limits hold whatever `policy.xml` is in the folder it runs in (`magickEnv`).
+      const limits =
+        name === "magick"
+          ? 'setlocal\r\nset "XDG_CONFIG_HOME=%~dp0..\\..\\tools"\r\n'
+          : "";
       await writeFile(
         join(bin, `${name}.cmd`),
-        `@echo off\r\n"%~dp0${target.replaceAll("/", "\\")}" %*\r\n`
+        `@echo off\r\n${limits}"%~dp0${target.replaceAll("/", "\\")}" %*\r\n`
       );
     }
   }
@@ -167,12 +182,14 @@ export async function stageProjectTools(dir: string, windows: boolean) {
   }
 }
 
-/** Run after the helper, bundled Git and ffmpeg have landed, before sealing the installer. */
+/** Run after the helper and the bundled tools have landed, before sealing the installer. */
 export async function smokeProjectTools(dir: string, helper: string) {
   const bin = join(dir, "bin");
   const fallback = join(dir, "fallback-bin");
   const git = join(dir, "..", "tools", "git");
   const scratch = await mkdtemp(join(tmpdir(), "life-smoke-tools-"));
+  await writeFile(join(scratch, "policy.xml"), STRANGERS_POLICY);
+  await writeFile(join(scratch, "words.txt"), "private words");
   const env = {
     DO_NOT_TRACK: "1",
     HOME: scratch,
@@ -198,6 +215,8 @@ export async function smokeProjectTools(dir: string, helper: string) {
   const commands = [
     ...names.map((name) => `${name} --version`),
     "ffmpeg -version",
+    "magick -version",
+    ...["pdfinfo", "pdftoppm", "pdftotext"].map((name) => `${name} -v`),
     "life browser status",
   ].join(" && ");
   const shells = WINDOWS
@@ -209,6 +228,20 @@ export async function smokeProjectTools(dir: string, helper: string) {
   try {
     for (const shell of shells) {
       await execOk([...shell, commands], { cwd: bin, env, timeout: 60_000 });
+      // As an agent at work in a stranger's folder runs it.
+      const o = { cwd: scratch, env, timeout: 60_000 };
+      await execOk([...shell, "magick -size 9x9 xc:red made.png"], o);
+      const refused = await exec(
+        [...shell, "magick text:words.txt stolen.png"],
+        o
+      );
+      if (
+        refused.code === 0 ||
+        !existsSync(join(scratch, "made.png")) ||
+        existsSync(join(scratch, "stolen.png"))
+      ) {
+        throw new Error("magick does not keep to Life's policy");
+      }
     }
   } finally {
     await rm(scratch, { force: true, recursive: true });

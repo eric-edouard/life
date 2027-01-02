@@ -59,6 +59,8 @@ public protocol LifeAPI: Sendable {
     func readHeyLifeRequestEnd(lines: [String]) async throws -> HeyLifeRequestEndReply
     /// His settings (`read_settings`), as `SettingsView`.
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
+    /// One setting read alone: what Life checks only when asked for it (`destinationAccess`) comes with it.
+    func readSetting(_ key: String) async throws -> Setting?
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
     /// Structured tiered search for the owner's phone (`search_phone`: `fast` Life turns, `deep` pendant transcripts).

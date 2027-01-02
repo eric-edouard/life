@@ -569,7 +569,7 @@ private fun Ending(
             )
         } else if (entry.spokenTurn != null || entry.isVoiceUnverified) {
             BasicText(entry.failure, style = body(Brand.current.ink))
-        } else if (entry.action != FailureAction.SIGN_IN) {
+        } else if (entry.action != FailureAction.SIGN_IN && !(isLatest && FailedAskSetupStep.isFor(entry, isLatest))) {
             Failure(entry.failure)
         }
         when {
@@ -668,9 +668,10 @@ private fun AskAgain(app: App, entry: ThreadEntry) {
         null -> {}
     }
 }
-/** What he can do now in place of why Life refused (`why`), whose room is kept: a late read moves nothing. */
+/** What he can do now in place of why Life refused (`why`). Its room and that of any words to come `later` are kept: a
+ * late read moves nothing. */
 @Composable
-private fun StepWords(now: String?, why: String, color: Color) = Box {
-    BasicText(why, Modifier.keepsRoomOnly(true), style = body(color))
+internal fun StepWords(now: String?, why: String, color: Color, later: Set<String> = emptySet()) = Box {
+    for (words in later + why) BasicText(words, Modifier.keepsRoomOnly(true), style = body(color))
     BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(color))
 }

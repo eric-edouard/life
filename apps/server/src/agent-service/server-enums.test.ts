@@ -33,6 +33,7 @@ import {
   AI_OVERVIEW_SOURCES,
   AI_OVERVIEW_SWITCH_STATUSES,
 } from "../host/settings/ai-accounts-overview";
+import type { DestinationAccessState } from "../host/setup/destination-access";
 import type { RequestNeed } from "../memory/asks/needs";
 import { NEED_KINDS } from "../memory/asks/needs";
 import { Party } from "../memory/identity/party";
@@ -166,6 +167,21 @@ const ENUMS: Record<string, readonly string[]> = {
   "ChatMessage.Kind": ChatMessageKind.options,
   ChatNotify: ChatNotify.options,
   ClosenessLevel: ClosenessLevel.options,
+  "DestinationAccess.State": valuesOf<DestinationAccessState>({
+    calendar_editor: true,
+    calendar_read_only: true,
+    full_disk_access: true,
+    google_scope: true,
+    google_sign_in: true,
+    no_list: true,
+    off: true,
+    readable: true,
+    reminders_denied: true,
+    reminders_missing: true,
+    reminders_restricted: true,
+    unknown: true,
+    unsupported: true,
+  }),
   FileKind: valuesOf<FileKind>({
     audio: true,
     document: true,

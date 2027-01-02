@@ -292,7 +292,7 @@ public final class UnlockStore {
         case .trouble(let found):
             trouble = found
             device.feel(false)
-            return .failed(found.title)
+            return found == .alreadyOpen ? .alreadyOpen : .failed(found.title)
         case .allowTyping:
             gate = result.shows
             return .failed("Let Life type on your computer, then tap Unlock again.")

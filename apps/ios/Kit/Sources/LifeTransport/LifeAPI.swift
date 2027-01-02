@@ -102,6 +102,9 @@ public struct MCPLifeAPI: LifeAPI {
         try await VersionedReadResponse.decoded(
             try await client.call("read_settings", ReadPageRequest(ifNot: ifNot)), parse: SettingsView.parsed)
     }
+    public func readSetting(_ key: String) async throws -> Setting? {
+        try SettingsView.parsed(try await client.call("read_settings", ["key": key])).setting(key)
+    }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
     }
@@ -131,8 +134,7 @@ public struct MCPLifeAPI: LifeAPI {
             try await client.call("search_chat_messages", ChatSearchRequest(q: q, limit: limit)))
     }
     public func readSkippedSetupSteps() async throws -> SettingValue {
-        let read = try SettingsView.parsed(try await client.call("read_settings", ["key": "setupSkipped"]))
-        guard let skipped = read.setting("setupSkipped") else { throw URLError(.cannotParseResponse) }
+        guard let skipped = try await readSetting("setupSkipped") else { throw URLError(.cannotParseResponse) }
         return skipped.value
     }
     public func readAIAccounts() async throws -> AIAccountsOverview? {

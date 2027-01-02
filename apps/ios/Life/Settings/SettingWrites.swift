@@ -47,7 +47,9 @@ struct LiveSettingEditor: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 SettingName(title: setting.label, info: setting.info) { door?.open(.settingInfo($0), zoom: .system) }
-                if let caption = setting.caption { Text(caption).font(.line).foregroundStyle(Palette.muted) }
+                if let lead = DestinationAccessLine.lead(setting) {
+                    Text(lead).font(.line).foregroundStyle(Palette.muted)
+                }
                 DefaultLine(word: setting.words(setting.default) ?? SettingRow.notSet, differs: setting.isChanged) {
                     change(.null)
                 }

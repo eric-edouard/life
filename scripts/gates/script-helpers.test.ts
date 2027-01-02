@@ -392,7 +392,7 @@ describe("release-cache-boundary", () => {
       "{{ hashFiles('scripts/packaging/embedded-t3-pin.json', 'scripts/packaging/embedded-t3-pin.ts', 'scripts/packaging/embedded-t3-build.ts', 'scripts/packaging/embedded-t3-patches/**', 'scripts/packaging/windows-t3.ts', 'package.json') }}";
     const windowsPkgKey =
       "release-windows-pkg-$" +
-      "{{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}";
+      "{{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/picture-pdf-tools.ts', 'scripts/packaging/poppler.patch', 'scripts/packaging/picture-pdf-build-tools.txt', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}";
     // Regression case: release-cache-any-mac (31 Dec 2026): keyed on the commit, every promotion rebuilt the same cache
     // for 30 minutes on a Mac the signing run was waiting for. The day refreshes it when a runner image changes.
     expect(macKeys).toMatch(
