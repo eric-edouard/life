@@ -1,4 +1,4 @@
-# A card shows only the buttons its app can carry out [IMPLEMENTING]
+# A card shows only the buttons its app can carry out [DONE]
 
 Created: 2027-01-02
 Updated: 2027-01-02
@@ -86,4 +86,4 @@ its next build.
 - [x] Server, tests, docs · S01
 - [x] iPhone, Mac and Android say what they can do · A01
 - [x] Older iPhone checked against the new computer · V01
-- [ ] Landed · L01
+- [x] Landed in #6961 and #6963 · L01
