@@ -4,7 +4,8 @@ import SwiftUI
 
 /// Interactive picture surface for a browser turn on the owner's computer (`BrowserTurnStep`): shows the latest JPEG
 /// at its natural aspect ratio without layout shifts, forwards both taps and drags (for slider CAPTCHAs) in the
-/// picture's own points, and displays immediate local feedback until the next frame lands.
+/// picture's own points, and marks each at once. Only the first picture is waited for: he goes on tapping while his
+/// computer still answers.
 struct BrowserTurnSurface: View {
     let view: BrowserTurn.View?
     let image: UIImage?
@@ -14,6 +15,7 @@ struct BrowserTurnSurface: View {
     let onDrag: (Double, Double, Double, Double) -> Void
 
     @State private var liveDrag: (start: CGPoint, current: CGPoint)?
+    @State private var lastTap: (order: Int, at: CGPoint)?
 
     /// Reserved aspect box kept until the first picture lands so the card never jumps.
     private static let firstSize = CGSize(width: 304, height: 78)
@@ -23,7 +25,7 @@ struct BrowserTurnSurface: View {
 
     var body: some View {
         let size = view.map { CGSize(width: $0.width, height: $0.height) } ?? Self.firstSize
-        let isWaiting = image == nil || isChecking
+        let isWaiting = image == nil
         Color.clear
             .aspectRatio(size.width / max(size.height, 1), contentMode: .fit)
             .overlay {
@@ -58,7 +60,12 @@ struct BrowserTurnSurface: View {
                                 .stroke(
                                     Palette.ai.opacity(Metrics.Opacity.dim),
                                     style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            default:
+                                EmptyView()
                             }
+                        }
+                        if let lastTap {
+                            TapPulse(side: Self.markSize).id(lastTap.order).position(lastTap.at)
                         }
                         if let liveDrag {
                             Path { path in
@@ -84,6 +91,7 @@ struct BrowserTurnSurface: View {
                             .onEnded { value in
                                 liveDrag = nil
                                 guard !isWaiting else { return }
+                                Haptics.play(.light)
                                 let dx = value.location.x - value.startLocation.x
                                 let dy = value.location.y - value.startLocation.y
                                 if hypot(dx, dy) >= Self.dragThreshold {
@@ -91,6 +99,7 @@ struct BrowserTurnSurface: View {
                                     let to = clampView(value.location)
                                     onDrag(from.0, from.1, to.0, to.1)
                                 } else {
+                                    lastTap = ((lastTap?.order ?? 0) + 1, clampRoom(value.location))
                                     let at = clampView(value.location)
                                     onPress(at.0, at.1)
                                 }
@@ -100,17 +109,46 @@ struct BrowserTurnSurface: View {
             .overlay {
                 if isWaiting {
                     ZStack {
-                        Palette.tile.opacity(image == nil ? 1 : Metrics.Opacity.dim)
+                        Palette.tile
                         Spinner().foregroundStyle(Palette.fg)
                     }
                     .transition(Motion.fade)
                 }
             }
+            .overlay(alignment: .topTrailing) {
+                if isChecking, !isWaiting {
+                    Spinner(size: .small).foregroundStyle(Palette.fg)
+                        .padding(Metrics.Spacing.compact)
+                        // Solid: the picture under it is the site's own, often white.
+                        .background(Palette.sheet, in: .circle)
+                        .padding(Metrics.Spacing.xs)
+                        .allowsHitTesting(false)
+                        .transition(Motion.fade)
+                }
+            }
             .motion(Motion.standard, value: isWaiting)
+            .motion(Motion.standard, value: isChecking)
             .clipShape(.rect(cornerRadius: Metrics.Radius.control, style: .continuous))
             .frame(maxWidth: size.width)
             .accessibilityElement(children: .ignore)
             // VoiceOver lets his touches through: where he presses or drags is the answer.
             .accessibilityAddTraits([.isImage, .allowsDirectInteraction])
+            .accessibilityValue(isChecking ? "Your computer is still answering" : "")
+    }
+}
+
+/// A tap taken, seen past his finger as it lifts, however soon his computer answers: one mark that opens and fades. Under
+/// Reduce Motion only the tap's still mark shows.
+private struct TapPulse: View {
+    let side: CGFloat
+    @State private var isOver = false
+
+    var body: some View {
+        Circle().fill(Palette.ai.opacity(Metrics.Opacity.dim))
+            .frame(width: side, height: side)
+            .scaleEffect(isOver ? 2 : 1)
+            .opacity(isOver ? 0 : 1)
+            .onAppear { Motion.animate { isOver = true } }
+            .allowsHitTesting(false)
     }
 }

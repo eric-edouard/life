@@ -38,6 +38,7 @@ import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
@@ -256,6 +257,8 @@ private fun OnePasswordPart(app: App) {
     var isBusy by remember { mutableStateOf(false) }
     var isConnecting by remember { mutableStateOf(false) }
     var token by remember { mutableStateOf(TextFieldState()) }
+    // His newest tap on the switch, until his computer answers: apart from `isBusy`, so nothing on screen goes meanwhile.
+    var pendingAutoSignIn by remember { mutableStateOf<Boolean?>(null) }
 
     suspend fun ask(step: suspend LifeAPI.() -> OnePassword) {
         if (isBusy) return
@@ -273,6 +276,21 @@ private fun OnePasswordPart(app: App) {
             isBusy = false
         }
     }
+    fun setAutoSignIn(on: Boolean) {
+        if (pendingAutoSignIn != null) return
+        pendingAutoSignIn = on
+        scope.launch {
+            try {
+                status = (app.store.api() ?: throw LifeError.NotPaired).setOnePasswordAutoSignIn(on)
+                problem = null
+            } catch (e: LifeError) {
+                currentCoroutineContext().ensureActive()
+                problem = e.reason
+            } finally {
+                pendingAutoSignIn = null
+            }
+        }
+    }
     fun connect() {
         if (token.text.isBlank() || isBusy || isOutOfReach) return
         autofill?.cancel()
@@ -288,7 +306,7 @@ private fun OnePasswordPart(app: App) {
 
     @Composable
     fun button(words: String, isPrimary: Boolean = false, onClick: () -> Unit) =
-        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick)
+        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = onClick)
 
     WhileInFront { ask { readOnePassword() } }
     val shown = status
@@ -307,6 +325,7 @@ private fun OnePasswordPart(app: App) {
                 "Life reads only the vault you granted to this service account. Disconnecting deletes the token from your computer " +
                     "and stops sign-ins in progress. Sites you chose to stay signed in to remain signed in.",
             )
+            SwitchRow("Sign in without asking", AUTO_SIGN_IN_DETAIL, pendingAutoSignIn ?: shown.autoSignIn) { setAutoSignIn(it) }
             button("Disconnect") { scope.launch { ask { disconnectOnePassword() } } }
         }
         !shown.opFound || !shown.opSupported -> {
@@ -335,6 +354,11 @@ private fun OnePasswordPart(app: App) {
         }
     }
 }
+
+private const val AUTO_SIGN_IN_DETAIL =
+    "For a task you started, Life reads a site with the one saved login that matches, in a one-time session. " +
+        "Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page could make it ask for another " +
+        "login in this vault, so keep sensitive ones out. Turning this off stops its sign-ins in progress."
 
 private const val TOOL_GUIDE = "https://developer.1password.com/docs/cli/get-started/"
 private const val ACCOUNT_GUIDE = "https://developer.1password.com/docs/service-accounts/get-started/"

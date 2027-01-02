@@ -33,6 +33,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.HisClock
@@ -70,7 +71,7 @@ internal fun RequestCardMultiSelectOptions(
     offered: List<Option>,
     isOutOfReach: Boolean,
     failedReviewFileIDs: Set<String>,
-    activeLoadedReviewIDs: Set<String>,
+    activeLoadedReviewIDs: Set<String>?,
     isAnyBusy: Boolean,
     isAnyConfirmed: Boolean,
     activeTappedId: String?,
@@ -174,7 +175,7 @@ internal fun RequestCardSingleSelectOptions(
     given: AnswerRequest?,
     mainOptions: List<Option>,
     failedReviewFileIDs: Set<String>,
-    activeLoadedReviewIDs: Set<String>,
+    activeLoadedReviewIDs: Set<String>?,
     activeComposerOption: String?,
     isAnyBusy: Boolean,
     isAnyConfirmed: Boolean,
@@ -339,7 +340,7 @@ internal fun RequestCardQuickEdits(
     draftEdits: com.ericedouard.life.answers.DraftEditStore?,
     cardNow: () -> RequestForOwner?,
     failedReviewFileIDs: Set<String>,
-    activeLoadedReviewIDs: Set<String>,
+    activeLoadedReviewIDs: Set<String>?,
 ) {
     Column(Modifier.keepsRoomOnly(isAnswering), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Line(CardLine("Ask Life to change it"))
@@ -371,5 +372,39 @@ internal fun CardWayOutLine(words: String, isTrouble: Boolean, label: String?, o
     ) {
         BasicText(words, Modifier.weight(1f), style = small(if (isTrouble) brand.flag else brand.muted))
         label?.let { Pill(it, primary = false, onClick = onTap) }
+    }
+}
+
+/** Why his last tap failed, with what lifts it: the Google account to sign in to, else the Mac app to allow, and this phone's security settings. */
+internal data class CardFailure(
+    val line: CardLine,
+    val googleAddress: String?,
+    val automationTarget: AnswerResult.AutomationTarget?,
+    val offersSettings: Boolean,
+)
+
+/** What his last tap came to, under the answers. Each line that stood keeps its room as he tries again, so nothing moves. */
+@Composable
+internal fun FailureRoom(
+    shown: CardFailure?,
+    onSignIn: (address: String) -> Unit,
+    onAllow: (target: AnswerResult.AutomationTarget) -> Unit,
+) {
+    val stood = remember { mutableListOf<CardFailure>() }
+    if (shown != null && shown !in stood) stood += shown
+    if (stood.isEmpty()) return
+    Box {
+        stood.forEach { said ->
+            Column(Modifier.keepsRoomOnly(said != shown), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                when {
+                    said.googleAddress != null ->
+                        CardWayOutLine(said.line.words, said.line.isProblem, label = "Sign in") { onSignIn(said.googleAddress) }
+                    said.automationTarget != null ->
+                        CardWayOutLine(said.line.words, said.line.isProblem, label = "Allow") { onAllow(said.automationTarget) }
+                    else -> Line(said.line)
+                }
+                if (said.offersSettings) SecuritySettingsPill()
+            }
+        }
     }
 }

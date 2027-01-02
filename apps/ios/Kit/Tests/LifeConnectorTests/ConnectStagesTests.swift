@@ -94,6 +94,9 @@ private func state(_ view: SettingsView, after seconds: TimeInterval = 60) -> Co
     #expect(stage(facts(false, true, true), hasToken: true, isChecking: true).state == .checking)
     #expect(stage(facts(true, true, true, vault: "Shared")).lead.contains("“Shared”"))
     #expect(stage(facts(true, true, true)).lead.contains("the vault you gave it"))
+    let unasked = OnePasswordStage.Facts(
+        isConnected: true, hasTool: true, isToolSupported: true, vault: nil, isAutoSignIn: true)
+    #expect(!stage(unasked).lead.contains("asks before"))
 }
 
 @Test func anAppsLastUseReadsAsADay() throws {

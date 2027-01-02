@@ -3,10 +3,12 @@ import Foundation
 import LifeTransport
 import LifeWire
 import MacLink
+import Observation
 import Security
 import Synchronization
 import Testing
 import Wire
+import os
 
 @testable import LifeActions
 @testable import LifeNavigation
@@ -370,4 +372,22 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     _ = await store.save("made-up") { nil }
     store.paired("anothercomputer00000000000000000")
     #expect(!store.hasPassword)
+}
+
+/// Only biometrics not ready are said to be missing, and his return redraws what asks for them.
+@MainActor @Test func unlockSaysBiometricsAreMissingAndReadsThemAgainOnReturn() async {
+    let (store, _) = phone(Keychain())
+    let refused = await store.run(api: FakeLife(), isOutOfReach: false, state: .noBiometry)
+    #expect(refused == .failed(UnlockState.noBiometry.whyNot, missing: .biometrics))
+    let off = await store.run(api: FakeLife(), isOutOfReach: false, state: .off)
+    #expect(off == .failed(UnlockState.off.whyNot))
+    let isRedrawn = OSAllocatedUnfairLock(initialState: false)
+    withObservationTracking {
+        _ = store.hasBiometry
+    } onChange: {
+        isRedrawn.withLock { $0 = true }
+    }
+    store.cameBack()
+    let wasRedrawn = isRedrawn.withLock { $0 }
+    #expect(wasRedrawn && store.phase == .idle)
 }

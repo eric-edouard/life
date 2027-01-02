@@ -30,7 +30,9 @@ export interface AtOrganization {
 
 /** A Contacts card's work line less its company ("Designer, Acme" → "Designer"); null when it holds only the company. */
 const roleOf = ({ company, work }: Contact) =>
-  company && work?.endsWith(`, ${company}`)
+  typeof company === "string" &&
+  company !== "" &&
+  work?.endsWith(`, ${company}`) === true
     ? work.slice(0, -(company.length + 2))
     : null;
 
@@ -63,10 +65,20 @@ export function atOrganizationPairsOf(
   for (const { id } of truth.people) {
     const person = `person:${id}`;
     for (const card of cardsOf(person)) {
-      const organization = card.company && companyOf("work", card.company);
+      const organization =
+        typeof card.company === "string" && card.company !== ""
+          ? companyOf("work", card.company)
+          : undefined;
       const role = roleOf(card);
       const key = `${organization}|${person}`;
-      if (organization && role && !asked.has(key) && !pairs.has(key)) {
+      if (
+        typeof organization === "string" &&
+        organization !== "" &&
+        typeof role === "string" &&
+        role !== "" &&
+        !asked.has(key) &&
+        !pairs.has(key)
+      ) {
         pairs.set(key, {
           evidence: `Their Contacts card says “${card.work}”.`,
           organization,

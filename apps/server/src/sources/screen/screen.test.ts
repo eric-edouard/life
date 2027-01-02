@@ -5,6 +5,9 @@ import { readFile, truncate, utimes } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
+import { parseJsonWith } from "../../core/json";
 import { openScreen } from "../archive/archive-store";
 import { toAppleS } from "../shared/normalize";
 import { newestScreen, readScreen, stintsOf } from "./screen";
@@ -52,12 +55,12 @@ function segb(records: { data: Buffer; pruned?: boolean }[], size?: number) {
     const pad = (4 - (at % 4)) % 4;
     body.push(Buffer.alloc(pad));
     at += pad;
-    const data = r.pruned ? Buffer.alloc(r.data.length) : r.data;
+    const data = r.pruned === true ? Buffer.alloc(r.data.length) : r.data;
     body.push(Buffer.alloc(8), data);
     at += 8 + data.length;
     const entry = Buffer.alloc(16);
     entry.writeUInt32LE(at, 0);
-    entry.writeUInt32LE(r.pruned ? 3 : 1, 4);
+    entry.writeUInt32LE(r.pruned === true ? 3 : 1, 4);
     table.unshift(entry);
   }
   const head = Buffer.alloc(32);
@@ -67,7 +70,7 @@ function segb(records: { data: Buffer; pruned?: boolean }[], size?: number) {
   return Buffer.concat([
     head,
     ...body,
-    Buffer.alloc(size ? size - used : 0),
+    Buffer.alloc(size !== undefined && size !== 0 ? size - used : 0),
     ...table,
   ]);
 }
@@ -345,10 +348,11 @@ test("capture-incremental-copies: copyScreen persists SEGB counts across restart
   const checkpoint = join(archive, "screen-cp.json");
   expect(copyScreen(root, archive, checkpoint)).toBe(2);
   // Persisted checkpoint records the exact SEGB record count for the file.
-  const persisted = JSON.parse(await readFile(checkpoint, "utf8")) as Record<
-    string,
-    number
-  >;
+  const persisted = parseJsonWith(
+    await readFile(checkpoint, "utf8"),
+    z.record(z.string(), z.number()),
+    "screen checkpoint"
+  );
   const full = join(root, "streams/restricted", path);
   expect(persisted[full]).toBe(2);
   // parseSegb with fromIndex=2 on a 3-record segment yields only the 1 new record.

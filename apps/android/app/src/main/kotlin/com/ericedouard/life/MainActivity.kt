@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.blocks.LocalItemsBlock
 import com.ericedouard.life.cards.LocalChatFormattedText
 import com.ericedouard.life.cards.SystemOwnerPrompt
+import com.ericedouard.life.cards.isSet
 import com.ericedouard.life.messaging.ChatFormattedText
 import com.ericedouard.life.messaging.ChatMessage
 import com.ericedouard.life.pendant.LocalSyncSwitch
@@ -76,15 +77,15 @@ class MainActivity : ComponentActivity() {
                 LocalAskField provides { a, from, prompt, isSendBlocked, onAnswerSubmitted, sent ->
                     AskField(a, from, prompt = prompt, isSendBlocked = isSendBlocked, onAnswerSubmitted = onAnswerSubmitted, sent = sent)
                 },
-                LocalChatFormattedText provides { text, formatting, channel, style, ink, linkColour, mentionColour, mentionNames, showLinkDestinations, modifier ->
+                LocalChatFormattedText provides { text, formatting, channel, style, ink, linkAndMentionColour, mentionNames, showLinkDestinations, modifier ->
                     ChatFormattedText(
                         text = text,
                         formatting = formatting,
                         channel = channel,
                         style = style,
                         ink = ink,
-                        linkColour = linkColour,
-                        mentionColour = mentionColour,
+                        linkColour = linkAndMentionColour,
+                        mentionColour = linkAndMentionColour,
                         mentions = mentionNames.map { ChatMessage.Mention(it) },
                         showLinkDestinations = showLinkDestinations,
                         modifier = modifier,
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.dictationHost.dictation.pruneExpiredProblem()
+        app.store.answers.protectionAdded { it.isSet(this) }
         app.store.settlePushToken()
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()

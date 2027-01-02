@@ -151,8 +151,6 @@ public enum ComputerScreen {
     public enum Heard: Equatable, Sendable {
         /// The view began, under the id its input names.
         case opened(String)
-        /// A browser of Life's is in his hands there: his card can be typed into its page.
-        case fillsCard
         case screen(Screen)
         /// The parameter sets every picture after it needs.
         case format([Data])

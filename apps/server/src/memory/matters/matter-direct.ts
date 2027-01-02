@@ -36,14 +36,21 @@ export function readIsDirect(now = clock()) {
   const matterNow = readMergedInto(deletionsNow());
   const open = new Map(readOpenMatters().map((m) => [m.id, m]));
   return (matter: string | null | undefined, payload = "{}") => {
-    const m = matter ? open.get(matterNow(matter)) : undefined;
+    const m =
+      typeof matter === "string" && matter !== ""
+        ? open.get(matterNow(matter))
+        : undefined;
     const of = m ? matterSubjectOf(m) : {};
     const e = payloadSubjectOf(payload);
     return isDirectOn(
       instructionsOn(lines, {
         ...of,
         channels: [...(of.channels ?? []), ...e.channels],
-        matter: of.matter ?? (e.matter && matterNow(e.matter)),
+        matter:
+          of.matter ??
+          (typeof e.matter === "string" && e.matter !== ""
+            ? matterNow(e.matter)
+            : undefined),
         people: [...(of.people ?? []), ...e.people],
       })
     );

@@ -8,7 +8,13 @@ extension RequestForOwner {
     /// the read.
     public struct Need: Decodable, Sendable, Equatable {
         public enum Kind: String, UnknownTolerant, Sendable {
-            case access, account, admin, amount, signin, app, call, captcha, event, link, place, text, qr
+            case access, account, admin, amount, browser, signin, app, call, event, link, place, text, qr
+            case unknown
+        }
+
+        /// How a `browser` need is presented (`captcha` inline on card; `page` full-screen checkout/bank check).
+        public enum BrowserMode: String, UnknownTolerant, Sendable {
+            case captcha, page
             case unknown
         }
 
@@ -50,8 +56,10 @@ extension RequestForOwner {
         let source: String?
         /// A sign-in's account at its site, as the card names it (`signin`).
         let account: String?
-        /// The site a CAPTCHA is on (`captcha`).
+        /// The site a `browser` need is on (`captcha` or `page`).
         let site: String?
+        /// Whether a `browser` need is an inline `captcha` or a full-screen `page`.
+        let mode: BrowserMode?
         /// When true, signing in lets Life act on the site, not only read it (`signin`).
         public let interactive: Bool?
         /// What a PromptPay code asks, in Life's words, and whether that is another amount than the card's (Life's
@@ -108,6 +116,7 @@ extension RequestForOwner {
             source = try? c.decodeIfPresent(String.self, forKey: .source)
             account = try? c.decodeIfPresent(String.self, forKey: .account)
             site = try c.decodeIfPresent(String.self, forKey: .site)
+            mode = try c.decodeIfPresent(BrowserMode.self, forKey: .mode)
             interactive = flag(.interactive)
             asks = try? c.decodeIfPresent(String.self, forKey: .asks)
             asksOther = flag(.asksOther)
@@ -130,7 +139,8 @@ extension RequestForOwner {
             case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, address,
                 role, place,
                 reminders, missingCalendar, copy,
-                payload, source, account, site, interactive, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl,
+                payload, source, account, site, mode, interactive, asks, asksOther, ref, googleMapsUrl, appleMapsUrl,
+                boltUrl,
                 steps,
                 commandLine,
                 computer, affects, uses
@@ -225,8 +235,8 @@ extension RequestForOwner {
             // A code's line without its text; an access card's steps (Life's line: numbered, each with its status) until its own view (life#1558).
             // A call is its own box (`call`); one whose number this phone won't dial is its line, with no button.
             // An admin command is its own box (`adminCommand`); without its fields, its line.
-            // A CAPTCHA is its own step on the card (`captchaSite`).
-            case .access, .admin, .call, .captcha, .qr, .unknown: rows = []
+            // A browser turn is its own step or full-screen flow (`captchaSite` / `browserPageSite`).
+            case .access, .admin, .browser, .call, .qr, .unknown: rows = []
             }
             return rows.isEmpty ? [NeedRow(glyph: .note, text: line)] : rows
         }
@@ -262,8 +272,11 @@ extension RequestForOwner {
             return url.port.map { "\(host):\($0)" } ?? host
         }
 
-        /// The site whose CAPTCHA he solves on the card (`captcha`).
-        public var captchaSite: String? { kind == .captcha ? site?.wordsOrNil : nil }
+        /// The site whose CAPTCHA he solves on the card (`browser` with `mode == .captcha`).
+        public var captchaSite: String? { kind == .browser && mode == .captcha ? site?.wordsOrNil : nil }
+
+        /// The site whose handed-over page he opens full screen (`browser` with `mode == .page`).
+        public var browserPageSite: String? { kind == .browser && mode == .page ? site?.wordsOrNil : nil }
 
         /// A sign-in's address, for the phone's saved logins to match its exact origin (`signin`).
         public var signInURL: URL? { kind == .signin ? url : nil }

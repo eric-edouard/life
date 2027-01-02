@@ -198,6 +198,11 @@ struct UpdatesPage: View {
         }
     }
 
+    private var isStoppedBySwitch: Bool {
+        let checks = settings.value?.setting("updateChecks").flatMap { $0.isUnavailable ? nil : $0 }
+        return updates.isStoppedBySwitch(areChecksOn: checks?.value.isOn)
+    }
+
     private var headline: String {
         if updates.checkingNow || (!updates.hasLoaded && !isPhoneOffline) { return "Checking for updates" }
         if updates.sending { return "Updating your computer" }
@@ -225,6 +230,8 @@ struct UpdatesPage: View {
             if updates.phone?.advice == .updateComputer { return "Update your computer to reconnect Life" }
             return "Life is updated"
         }
+
+        if isStoppedBySwitch { return "Checks for updates are off" }
 
         switch updates.coordination {
         case .phoneFirst:
@@ -323,6 +330,8 @@ struct UpdatesPage: View {
             }
             return "Life is up to date on both devices."
         }
+
+        if isStoppedBySwitch { return "Turn them on below, or update Life on your computer." }
 
         switch updates.coordination {
         case .phoneFirst:

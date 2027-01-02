@@ -128,7 +128,10 @@ test("extraction reads each unit once and no copy ever; pending units in no epis
 
 test("the calls of one episode share a lane, in order, even when a call joins two episodes' lanes", () => {
   const of = (id: string | null) => ({
-    episode: id ? episode({ id: `ep_00000000000${id}` }) : null,
+    episode:
+      typeof id === "string" && id !== ""
+        ? episode({ id: `ep_00000000000${id}` })
+        : null,
   });
   const a1 = [of("a")];
   const b1 = [of("b")];

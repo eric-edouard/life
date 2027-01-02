@@ -126,6 +126,7 @@ struct LifeApp: App {
             await appDelegate.capture.becameActive()
             await HeyLifeCue.refreshNotificationSoundSetting()
         }
+        Task { await appDelegate.life.refreshProtection() }
         Task { await appDelegate.appleHealth.refreshSleep(appDelegate.sync.client) }
     }
 

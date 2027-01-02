@@ -327,6 +327,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "agent-service.turn": turnOf,
   "backup.staging-cleanup-failed": () =>
     "Couldn’t remove temporary backup files",
+  "browser-turn.step": upkeep("Handed a browser step to you"),
   "calendar.write": () => "Updated your Life calendar",
   "call-sound.spool.failed": () => "Couldn’t remove old call recordings",
   "call-sound.spool.retired": upkeep("Removed old call recordings"),
@@ -387,6 +388,7 @@ const WORD_OF_KIND: Record<LogKind, Word> = {
   "live-voice.plugins-converted": upkeep(
     "Moved your live voices from plugins into Life"
   ),
+  "live-voice.provider-lost": upkeep("A live voice lost its provider"),
   "live-voice.session-error": upkeep("A live voice stopped on an error"),
   "live-voice.spent": upkeep("Counted what a live voice conversation used"),
   "live-voice.start-failed": upkeep("Could not start live voice"),

@@ -25,7 +25,7 @@ export function readCardActs(
 } {
   const kept: CardActRow[] = [];
   let { after } = q;
-  while (true) {
+  for (;;) {
     const rows = readCardActRows(
       { after, before: q.before, limit: q.limit * 2 + 1 },
       CARD_FOLD

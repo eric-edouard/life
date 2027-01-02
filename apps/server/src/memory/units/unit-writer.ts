@@ -181,13 +181,19 @@ export function diffUnits(have: Unit[], want: Unit[]) {
       .filter((u) => had.get(u.id) !== wants.get(u.id))
       .map((u) => u.date)
   );
-  const dropOf = new Map(have.map((u) => [u.id, !!u.drop]));
+  const dropOf = new Map(
+    have.map((u) => [u.id, typeof u.drop === "string" && u.drop !== ""])
+  );
   return {
     added: added.length,
     changed: changed.length,
     dates: [...dates],
     hasGoneOrBack:
-      removed.length > 0 || changed.some((u) => dropOf.get(u.id) !== !!u.drop),
+      removed.length > 0 ||
+      changed.some(
+        (u) =>
+          dropOf.get(u.id) !== (typeof u.drop === "string" && u.drop !== "")
+      ),
     removed: removed.length,
     written: [...added, ...changed],
   };

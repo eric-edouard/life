@@ -460,10 +460,17 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   is never a notification's one tap (his ruling D1 of 17 Dec 2026). Matching logins sit above the form, unranked: 1Password's
   ("Sign in with 1Password · <item> · <account>") and those saved on this phone for the card's exact address ("Sign in with
   saved login · <account>"); with none, "Bring it from your password app" opens the import and what comes is offered there at once. A saved login's tap asks Face ID (on Android, fingerprint, face or screen lock), then sends through the form; cancelled, nothing is sent.
-- A CAPTCHA card (a `captcha` need, his "Allow, on the card" of 31 Dec 2026) draws the CAPTCHA's picture right on the card, over
+- A CAPTCHA card (a `browser` need in `captcha` mode, his "Allow, on the card" of 31 Dec 2026) draws the CAPTCHA's picture right on the card, over
   one quiet "Skip this site" and a line saying where his taps go. It has no Something else and no Later: the page waits
   30 minutes at most. Solved, Life settles the card ("CAPTCHA solved"). Ended, it says why, with Try again while the card is open. On an
   expanded notification it has its words and Skip alone.
+- A handed-over page (a `browser` need in `page` mode: a checkout, his bank's check; his pick of 2 Jan 2027) opens from
+  the card's "Open checkout" over the whole screen, his computer locked or not. The page stands between two bars, never
+  under them: Back, its real address and Close above; Fill card and "I paid" below (on a Mac, a line that Fill card works
+  on his phone). The keyboard comes for the field he taps and never resizes the page; its lists and questions are the
+  phone's own; a window the site opens says "New window", with Close window in Fill card's place. Close, another app or the
+  system's Back keep the browser open and answer nothing. "I paid" closes it and reads "Marked as paid": Life never says
+  that he paid. Ended before that, it tells him to check his bank before trying again.
 - Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
   is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
   Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
@@ -471,7 +478,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   (Vault 3b, his word of 19 Dec 2026). They go when he removes the phone's screen lock: Android then says so there and on a card's tap.
 - Your Vault (his pick of 31 Dec 2026, one name on the three apps) lists Cards, then Logins. A card shows its brand, last four
   digits and expiry ("Visa ending 4242", "Expires 08/29"), never more. Add a card takes it typed, filled by AutoFill, or from
-  his password app; the review of what an app sends lists cards above logins, all chosen. Matching labels get separate numbers. Fill card asks for authentication before filling the selected card on the computer.
+  his password app; the review of what an app sends lists cards above logins, all chosen. Matching labels get separate numbers. Cancelled, or refused for want of a passcode or screen lock, the review stays with his picks and only his next tap saves. His own Cancel says nothing unless part was saved. A missing passcode or screen lock, known from the system alone, is named (Android opens its security settings). Any other failure says nothing was saved or, on iPhone and Mac, where part can be, what was: only what failed stays picked. A file with no logins offers to choose another. Fill card asks for authentication before filling the selected card on the computer.
 - An admin command card shows the whole command as Life wrote it, in the monospace face, wrapping, then the computer it
   runs on, the files it uses that other programs can change, and what the asker says it affects. Run once opens a
   "Computer password" field the first time; after that it asks Touch ID or Face ID alone. The card then says "Running on <computer>",
@@ -482,18 +489,19 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   visible element: its options (`It's me`, `Not me`) render like any card. `It's me` (`verifiesOwner`) is never a
   notification one-tap and never queues offline; tapping it runs Face ID (passcode fallback) in the iPhone app,
   or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
-  answers with `ownerVerified: true`, while cancelling or failing sends nothing. Android then says why under the card, as it does with no
-  screen lock set, or when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
+  answers with `ownerVerified: true`, while cancelling or failing sends nothing and says why under the card. With no passcode or
+  screen lock, known from the system alone, the line says where to set one; Android adds "Open security settings" (iOS gives apps no link
+  there). Back with one set, the line goes and the card waits for a new tap and a new check. A reason under any card, and its button, keep their room as he tries again, so nothing moves. An Unlock refused for want of Face ID, Touch ID or a fingerprint does the same. Android also says when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
   reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone or Mac. …", then where to update).
 - Asked during his own Ask Life ask typed on his iPhone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer. Life streams a `face_id` line with the card's `ref` and `cardVersion`. The row waits for
   his Confirm tap before showing the system sheet. Opening or resuming Life never starts a check. While confirming,
   the device's glyph pulses beside "Confirming it's you". Passed, the glyph becomes a tick, "Verified", and the row fades after about 0.8 s as the answer streams; not
-  recognised or cancelled, "Not confirmed" with one glass Try again. No card shows in his thread and no push goes while
+  recognised or cancelled, "Not confirmed" with one glass Try again, and under it what to do with no passcode or after too many tries. That line goes once he is back with a passcode or screen lock set, and only his Try again checks anew. Try again and the line keep their room, so nothing moves. No card shows in his thread and no push goes while
   it is handled there; still open after about 20 s (`FACE_ID_INLINE_GRACE_MS`: he left), the card is delivered and
   pushed as above. Android has no check in place yet: there the card comes once those 20 s are over.
 - An unlock ask card ("Unlock your computer", `Unlock`, `Not now`): `Unlock` (`unlocksHost`) runs Unlock from iPhone
-  and answers only once the computer unlocked; a failure shows its reason under the card and sends nothing. Out of reach
+  and answers only once the computer unlocked; a failure shows its reason under the card and sends nothing; on Android with no fingerprint or face set up it adds "Open security settings". Out of reach
   it reads "Unlocking needs your computer." A phone that doesn't keep the password says so under `Unlock` from the first
   frame; the tap opens the password sheet, and once it is kept the unlock goes on. Closed, nothing is sent.
 - **Unlock from phone** (Mac only) is optional. Setup offers it once a phone is paired, and the Mac menu later: pair first, approve the helper in Login Items if needed, allow Accessibility and confirm the switch. Leaving before activation preserves the previous switch. The phone keeps the password and confirms each remote unlock with biometrics. Its key sits beside Sleep now on Settings → Computer, always, with what it waits for
@@ -905,9 +913,11 @@ On either desktop, first setup offers screen access after the AI, and Settings l
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
 
-When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; on Android Back opens the screen again. What he tapped is never repeated by itself.
+When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; when Settings is already open beneath, the viewer closes and Updates opens there. On Android Back opens the screen again. What he tapped is never repeated by itself.
 
-While a shop's page is in his hands there (a shopping browser), "Fill card" stands beside the keyboard's button, cream: his check, then his card is in the page and the key says "Filled". Several cards: he picks one. None: "Add a card" opens. The card's own answer ("I paid") stays quiet until then. When Life can't tell a field, one line asks him to tap an empty field on the page, with Number, Expiry, Code and Name under it (only what the card has); each goes into the field he tapped. A card kept without its code says "Type the security code yourself". He presses Pay himself. Not in the Mac app, which keeps no cards.
+On iPhone, when a clipboard or card tap in the viewer doesn't work, the reason stands above the keys until he dismisses it, a later tap's answer replaces it or the screen closes.
+
+While a shop's page is in his hands there (a shopping browser), "Fill card" stands beside the keyboard's button, cream: his check, then his card is in the page and the key says "Filled". Several cards: he picks one. None: "Add a card" opens, but when the phone couldn't read its cards the viewer says so. His own cancel says nothing. The card's own answer ("I paid") stays quiet until then. When Life can't tell a field, one line asks him to tap an empty field on the page, with Number, Expiry, Code and Name under it (only what the card has); each goes into the field he tapped. A card kept without its code says "Type the security code yourself". He presses Pay himself. Not in the Mac app, which keeps no cards.
 
 Settings → Security → Connected apps lists what is paired with Life, one row per name with when it was last used, each pairing revoked after "Are you sure?". Connect an app is one stage (`ConnectAppStage`): without a web address, the way to get one on the computer; then "Get a code" (`mint_pairing_code`, his phone's token only), a fresh one-use 5-minute code for an ordinary app shown large with Copy, over the address Claude, ChatGPT or any MCP app adds (the connector's `/mcp`) and a bar that shrinks to its end. It reads again while the code waits: "Connected" only once the computer says this very code was used, "The code ran out" at its end, "A newer code was made" when another replaced it, "Too many wrong tries" once five wrong codes ended it, each with a new code one tap away. A copied code leaves the clipboard at its end. Under Privacy, "Privacy policy" opens Life's published page (`hostedbyme.app/privacy`) in the browser.
 

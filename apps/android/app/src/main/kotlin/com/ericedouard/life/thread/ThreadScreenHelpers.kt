@@ -58,6 +58,7 @@ import com.ericedouard.life.shell.OnMore
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.newMessagesWords
 import com.ericedouard.life.ui.rememberIsFarUp
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay

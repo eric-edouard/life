@@ -122,7 +122,7 @@ export const whatsappPageSqlOf = (db: Database, side: WhatsappPageSide) => {
   const isBefore = side.direction === "before";
   const far = isBefore ? "at >= ?1" : "at <= ?1";
   const op = isBefore ? "<" : ">";
-  const tie = `${op}${side.isInclusive ? "=" : ""}`;
+  const tie = `${op}${side.isInclusive === true ? "=" : ""}`;
   return `${windowSqlOf(
     db,
     `chat = ?2 and ${far}${side.cursor ? ` and at ${op}= ?3` : ""}`,

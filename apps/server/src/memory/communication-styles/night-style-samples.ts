@@ -122,7 +122,8 @@ export function mergedSampleOf(
     const isFull = kept[kind].length === SAMPLE[kind];
     if (
       isFull &&
-      floor &&
+      typeof floor === "string" &&
+      floor !== "" &&
       !(
         merged[kind].length === SAMPLE[kind] &&
         (merged[kind][0]?.at ?? "") >= floor

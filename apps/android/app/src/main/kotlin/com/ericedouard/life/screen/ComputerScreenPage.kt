@@ -94,23 +94,11 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                 give = { batch -> activeApi().sendComputerScreenInput(batch) },
                 readClipboard = { viewId -> activeApi().readComputerClipboard(viewId) },
                 writeClipboard = { write -> activeApi().writeComputerClipboard(write) },
-                giveCard = { write -> activeApi().fillCard(write) },
             )
         }
         val hands = remember(view) { ComputerScreenHands(view) }
-        val cardFill = remember(view) { ComputerScreenCardFill(view::fillCard) }
         val framing = remember(view, launch) { ScreenFraming(launch?.focus) }
-        val cardHost = remember(app) {
-            ComputerScreenCardHost(
-                answers = app.store.answers,
-                pages = app.pages,
-                toasts = app.toasts,
-                threadCard = { ref -> app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref) },
-                cardToAnswer = { ref -> app.cardToAnswerWithMatter(ref) },
-                checkCard = app::check,
-                refresh = app::refresh,
-            )
-        }
+        val cardHost = remember(app) { cardHostOf(app) }
         val card = launch?.let { rememberComputerScreenCard(cardHost, it) }
         val decoder = remember(view) {
             ScreenDecoder(
@@ -138,7 +126,6 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             if (!isLive) {
                 hands.isTyping = false
                 hands.clearModifiers()
-                cardFill.letGo()
             }
         }
 
@@ -161,8 +148,6 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             view.draw = decoder::draw
             if (originPairingId != null) view.open()
             val observer = LifecycleEventObserver { _, event ->
-                // At once: a page in the background draws nothing, so no effect would drop the card.
-                if (event == Lifecycle.Event.ON_STOP) cardFill.letGo()
                 if (event == Lifecycle.Event.ON_STOP &&
                     (view.phase == ComputerScreenView.Phase.Live || view.phase == ComputerScreenView.Phase.Connecting)
                 ) {
@@ -173,7 +158,6 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             lifecycleOwner.lifecycle.addObserver(observer)
             onDispose {
                 lifecycleOwner.lifecycle.removeObserver(observer)
-                cardFill.letGo()
                 hands.isTyping = false
                 app.store.scope.launch { view.close() }
                 decoder.close()
@@ -215,9 +199,6 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                 }
             }
         }
-
-        fun sayOfCard(words: String) =
-            app.toasts.post(Toast(words, tone = Toast.Tone.Quiet), about = "computerCardFill", millis = 4_000L)
 
         fun copyFromComputer() {
             scope.launch {
@@ -437,12 +418,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                                 onCopyFromComputer = ::copyFromComputer,
                                 onOpenUpdates = ::openUpdates,
                                 card = card,
-                                fillCard = if (view.canFillCard && !hands.isTyping) {
-                                    { ComputerScreenFillCard(cardFill, app.store.savedLogins, scope, ::sayOfCard) }
-                                } else {
-                                    null
-                                },
-                                isDoneNext = !view.canFillCard || cardFill.step == ComputerScreenCardFill.Step.Filled,
+                                isDoneNext = true,
                                 onRefocus = if (framing.canRefocus) framing::refocus else null,
                                 modifier = Modifier.fillMaxWidth(),
                                 onSetUpControl = controlStep?.let { step -> { settingUp = step } },
@@ -464,3 +440,32 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
         }
     }
 }
+
+/** A page of Life's browser he finishes himself (`BrowserTurnScreen`), opened from its card. */
+data class BrowserTurnPage(val launch: BrowserTurnLaunch) : Page {
+    override val hidesTabs: Boolean get() = true
+
+    @Composable override fun Content(app: App) {
+        val host = remember(app) {
+            // Every look and every part of his card goes to the Life the page was opened for, or nowhere.
+            val pairingId = app.store.api()?.pairingId
+            BrowserTurnHost(
+                card = cardHostOf(app),
+                life = { app.store.api()?.takeIf { it.pairingId == pairingId } ?: throw LifeError.NotPaired },
+                savedLogins = app.store.savedLogins,
+                scope = app.store.scope,
+            )
+        }
+        BrowserTurnScreen(launch, host, this)
+    }
+}
+
+private fun cardHostOf(app: App) = ComputerScreenCardHost(
+    answers = app.store.answers,
+    pages = app.pages,
+    toasts = app.toasts,
+    threadCard = { ref -> app.thread.page?.card(ref) ?: app.matters.askOnAMatter(ref) },
+    cardToAnswer = { ref -> app.cardToAnswerWithMatter(ref) },
+    checkCard = app::check,
+    refresh = app::refresh,
+)

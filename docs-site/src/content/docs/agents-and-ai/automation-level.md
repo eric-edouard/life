@@ -8,7 +8,7 @@ code:
   - apps/server/src/host/http/tools/todo-list-tools.ts
   - apps/server/src/host/acts/change-todo-item.ts
   - apps/server/src/wire/settings/setting-rows.json
-  - apps/ios/Life/Settings/Areas/AutomationPage.swift
+  - apps/ios/Life/Settings/Areas/AI/AutomationPage.swift
 ---
 
 Life defaults to **Asks first**: it watches incoming messages, drafts replies and suggests to-dos, waiting for your approval before sending or adding them. It can send at once when you ask it to. To make Life wait until you ask, choose **Only when asked** in **Settings**, **Automation**.

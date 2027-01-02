@@ -49,9 +49,9 @@ const temporary = async (): Promise<{
 };
 
 const rejectWith =
-  (error: Error): (() => Promise<never>) =>
+  (reason: Error): (() => Promise<never>) =>
   (): Promise<never> =>
-    Promise.reject(error);
+    Promise.reject(reason);
 
 const resolveVersion =
   (ver: string): (() => Promise<string>) =>

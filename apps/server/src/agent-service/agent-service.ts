@@ -57,20 +57,20 @@ export async function runAgentService(): Promise<number> {
   // A frozen copy's clock never moves, so its deadlines (a turn that never began, a wait) would never come: it runs no
   // agent service, whatever its switch says. A replayed copy's clock moves: its agent service runs when on.
   if (isMeasuredCopy() && !isReplayedCopy()) {
-    console.error("a frozen copy runs no agent service");
+    process.stderr.write("a frozen copy runs no agent service\n");
     return 1;
   }
   const why = off("agentService");
-  if (why) {
-    console.log(why);
+  if (why !== undefined && why !== "") {
+    process.stdout.write(`${why}\n`);
     return 0;
   }
   const d = await openAgentService();
   let since = performance.now();
   setInterval(() => {
     if (performance.now() - since > HUNG_AFTER) {
-      console.error(
-        `${clock().toISOString()} agent service: a tick passed 5 minutes`
+      process.stderr.write(
+        `${clock().toISOString()} agent service: a tick passed 5 minutes\n`
       );
       // A crash like any other, so the crash card counts it.
       log("run.error", {
@@ -86,8 +86,8 @@ export async function runAgentService(): Promise<number> {
     (isPollDue) => {
       since = performance.now();
       return tickIfOn(d, isPollDue).catch((error: unknown) => {
-        console.error(
-          `${clock().toISOString()} agent service: ${String(error)}`
+        process.stderr.write(
+          `${clock().toISOString()} agent service: ${String(error)}\n`
         );
         log("run.error", {
           ...errorOf(error),
@@ -102,14 +102,16 @@ export async function runAgentService(): Promise<number> {
     undefined,
     () => intakeIfOn(d)
   );
-  return await new Promise<number>(() => undefined);
+  return await new Promise<number>(() => {
+    // Intentionally never resolves; the helper stays running.
+  });
 }
 
 /** Posts a validated report line for the nightly, unless the agent service is off. */
 export const postAgentServiceReportLine = (json: string): 0 => {
   const why = off("agentService");
-  if (why) {
-    console.log(why);
+  if (why !== undefined && why !== "") {
+    process.stdout.write(`${why}\n`);
     return 0;
   }
   const r = ReportLinePosted.parse(JSON.parse(json));
@@ -146,8 +148,12 @@ export async function openAgentService(
       command: "agent-service",
       step: "store_step",
     });
-    console.error(`${clock().toISOString()} agent service: ${String(error)}`);
-    return await new Promise<never>(() => setInterval(() => undefined, HOUR));
+    process.stderr.write(
+      `${clock().toISOString()} agent service: ${String(error)}\n`
+    );
+    return await new Promise<never>(() => {
+      setInterval(() => undefined, HOUR);
+    });
   }
   const d: AgentService = {
     chatPlugins,

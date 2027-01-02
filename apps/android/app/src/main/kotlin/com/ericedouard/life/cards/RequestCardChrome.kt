@@ -44,7 +44,9 @@ import com.ericedouard.life.answers.effect
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.ifItFits
 import com.ericedouard.life.ui.keepsRoomOnly
+import com.ericedouard.life.ui.overItsLabel
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.springPress
 import java.time.Instant

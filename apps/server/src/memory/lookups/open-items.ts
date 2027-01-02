@@ -52,10 +52,13 @@ export const isOwedToHim = (c: Candidate) => c.kind === "waiting_on_someone";
  */
 function timely(c: Candidate, date: string, today: string, shown: string[]) {
   const { when } = c;
-  if (!when) {
+  if (typeof when !== "string" || when === "") {
     // Said with no day of its own: the day after and `AGAIN_DAYS` after, only as those days come (the review reads
     // tomorrow too); then stale, never due again.
-    const late = c.said ? daysFrom(c.said, date) : Number.NaN;
+    const late =
+      typeof c.said === "string" && c.said !== ""
+        ? daysFrom(c.said, date)
+        : Number.NaN;
     return (late === 1 || late === AGAIN_DAYS) && date <= today;
   }
   const late = daysFrom(when, date);
@@ -104,7 +107,7 @@ export function rankedItems(
 ): OpenItem[] {
   const goal = (c: Candidate) => {
     const g = goals.findIndex((ids) =>
-      ids.some((p) => c.projects?.includes(p))
+      ids.some((p) => c.projects?.includes(p) === true)
     );
     return g === -1 ? goals.length : g;
   };
@@ -116,8 +119,10 @@ export function rankedItems(
     }
   }
   const key = (c: OpenItem): number[] => [
-    c.urgent || c.important ? 0 : 1,
-    c.priority && PRIORITY.includes(c.priority)
+    c.urgent === true || c.important === true ? 0 : 1,
+    typeof c.priority === "string" &&
+    c.priority !== "" &&
+    PRIORITY.includes(c.priority)
       ? PRIORITY.indexOf(c.priority)
       : PRIORITY.length,
     isDueNow(c.when, date) ? 0 : 1,
@@ -126,7 +131,9 @@ export function rankedItems(
       : 1,
     KIND[c.kind],
     goal(c),
-    (c.person ? levels.get(c.person) : undefined) ?? 4,
+    (typeof c.person === "string" && c.person !== ""
+      ? levels.get(c.person)
+      : undefined) ?? 4,
   ];
   const rank = (a: OpenItem, b: OpenItem) => {
     const [x, y] = [key(a), key(b)];
@@ -137,7 +144,13 @@ export function rankedItems(
   return candidates
     .map((c) => ({ ...c, overdue: (c.when ?? date) < date }))
     .toSorted(rank)
-    .filter((c) => !seen.has(c.id) && seen.add(c.id));
+    .filter((c) => {
+      if (seen.has(c.id)) {
+        return false;
+      }
+      seen.add(c.id);
+      return true;
+    });
 }
 
 /**
@@ -177,7 +190,9 @@ export function owed(
   const out: SourceEvent[] = [];
   for (const list of chatGroups(events).values()) {
     // A file alone (a photo, a voice note) is a word too.
-    const said = list.filter((e) => e.text.trim() || e.files?.length);
+    const said = list.filter(
+      (e) => e.text.trim() !== "" || (e.files?.length ?? 0) > 0
+    );
     const last = said.at(-1);
     const others = new Set(said.filter((e) => !e.fromMe).map((e) => e.sender));
     if (

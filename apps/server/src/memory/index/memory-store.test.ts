@@ -357,7 +357,7 @@ test("h2-deleted-at-read and observations-by-ids-parity: narrow episode, observa
       people.corrections
     );
     const wholeObs = await observationsNow(people);
-    const wholeLedger = await readLedger();
+    const wholeLedger = readLedger();
 
     // Episode readers: id-closure + deleted ep2 omitted
     expect(readEpisodesByIds([ep1a.id, ep2.id], people.corrections)).toEqual(
@@ -523,12 +523,12 @@ test("whole-set seq > lastSeq folds (readAll & readLedger) parse only the append
     const l3 = makeLedger({ id: "entry_0000000000a3" });
     mkdirSync(dirname(LEDGER), { recursive: true });
     writeFileSync(LEDGER, `${JSON.stringify(l1)}\n${JSON.stringify(l2)}\n`);
-    expect((await readLedger()).length).toBe(2);
+    expect(readLedger().length).toBe(2);
 
     const parseSpy = spyOn(JSON, "parse");
     appendFileSync(LEDGER, `${JSON.stringify(l3)}\n`);
     parseSpy.mockClear();
-    const afterLedger = await readLedger();
+    const afterLedger = readLedger();
     expect(afterLedger.length).toBe(3);
     // 1 parse in readLogSince + 1 parse in readLedgerIncremental for the single appended row (never all 3!).
     expect(parseSpy.mock.calls.length).toBeLessThanOrEqual(2);

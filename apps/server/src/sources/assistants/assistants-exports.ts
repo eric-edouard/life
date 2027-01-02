@@ -36,7 +36,7 @@ export const hasExportCopy = (source: Assistant, dir = exportsDir(source)) =>
 
 /** An export folder's conversation files: its `conversations.json`, else a large ChatGPT export's parts by their number; none for anything else. */
 export function exportFilesOf(folder: string) {
-  if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) {
+  if (statSync(folder, { throwIfNoEntry: false })?.isDirectory() !== true) {
     return [];
   }
   if (existsSync(join(folder, "conversations.json"))) {
@@ -51,8 +51,13 @@ export function exportFilesOf(folder: string) {
 export const firstFormat = (folder: string): Assistant | undefined => {
   for (const file of exportFilesOf(folder)) {
     const records = readAssistantRecords(join(folder, file));
-    for (const record of records) {
-      return formatOf([record]);
+    try {
+      const first = records.next();
+      if (first.done !== true) {
+        return formatOf([first.value]);
+      }
+    } finally {
+      records.return(undefined);
     }
   }
   return undefined;
@@ -98,7 +103,7 @@ const readExport = (
   const conversations: Conversation[] = [];
   const [first] = paths;
   const records =
-    isJoined || !first
+    isJoined || first === undefined || first === ""
       ? exportRecords(paths, write)
       : readAssistantRecords(first, write);
   for (const record of records) {
@@ -161,9 +166,10 @@ const keepCopy = (folder: string, name: Assistant, expected?: string): void => {
 
 const sameAssistantMessages = (a: Conversation | undefined, b: Conversation) =>
   a?.messages.length === b.messages.length &&
-  b.messages.every(
-    (m, i) => m.id === a.messages[i]?.id && m.text === a.messages[i]?.text
-  );
+  b.messages.every((m, i) => {
+    const prev = a.messages[i];
+    return prev !== undefined && m.id === prev.id && m.text === prev.text;
+  });
 
 /** Plans what importing `folder` into assistant `name` would change, merged across existing export copies. */
 function planAssistantExport(

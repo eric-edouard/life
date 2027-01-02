@@ -122,16 +122,23 @@ export function writePrivate(path: string, text: string | Uint8Array) {
   publishPrivate(path, text, "replace");
 }
 
-function publishPrivate(path: string, text: string, mode: "create"): string;
-function publishPrivate(
+export function publishPrivate(
+  path: string,
+  text: string,
+  mode: "create",
+  parseWinner?: (value: string) => string | undefined
+): string;
+export function publishPrivate(
   path: string,
   text: string | Uint8Array,
   mode: "replace"
 ): void;
-function publishPrivate(
+export function publishPrivate(
   path: string,
   text: string | Uint8Array,
-  mode: "replace" | "create"
+  mode: "replace" | "create",
+  parseWinner: (value: string) => string | undefined = (value) =>
+    KEY.test(value) ? value : undefined
 ) {
   mkdirSync(dirname(path), { mode: 0o700, recursive: true });
   const tmp = `${path}.${process.pid}.${randomBytes(4).toString("hex")}.tmp`;
@@ -158,7 +165,7 @@ function publishPrivate(
     try {
       linkSync(tmp, path);
     } catch (error) {
-      const winner = readWinner(path);
+      const winner = readWinner(path, parseWinner);
       if (winner === undefined) throw error;
       published = winner;
     }
@@ -174,11 +181,13 @@ function publishPrivate(
   return published;
 }
 
-function readWinner(path: string) {
+function readWinner(
+  path: string,
+  parseWinner: (value: string) => string | undefined
+) {
   try {
     if (!lstatSync(path).isFile()) return undefined;
-    const value = readFileSync(path, "utf8");
-    return KEY.test(value) ? value : undefined;
+    return parseWinner(readFileSync(path, "utf8"));
   } catch {
     return undefined;
   }
@@ -192,7 +201,7 @@ export function readSignInKeys(): Record<string, string> {
       unknown
     >;
     return Object.fromEntries(
-      Object.entries(keys).filter(([, v]) => typeof v === "string" && v)
+      Object.entries(keys).filter(([, v]) => typeof v === "string" && v !== "")
     ) as Record<string, string>;
   } catch {
     return {};
@@ -223,11 +232,11 @@ export function readOpenRouterKey(
   env: Record<string, string | undefined> = Bun.env
 ): string | undefined {
   const fromSignIn = signInKeys.OPENROUTER_API_KEY?.trim();
-  if (fromSignIn) {
+  if (typeof fromSignIn === "string" && fromSignIn !== "") {
     return fromSignIn;
   }
   const fromEnv = env.OPENROUTER_API_KEY?.trim();
-  return fromEnv || undefined;
+  return typeof fromEnv === "string" && fromEnv !== "" ? fromEnv : undefined;
 }
 
 /**

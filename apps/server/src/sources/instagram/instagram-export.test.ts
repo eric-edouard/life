@@ -16,8 +16,7 @@ import { explainedOf } from "../../test-data/query-plan-fixture";
 import { openBridged } from "../archive/archive-store";
 import { incomingArchived } from "../archive/archived";
 import { readBridged } from "../bridges/bridged-reads";
-import type { Network } from "../shared/networks";
-import { NETWORKS } from "../shared/networks";
+import { networkNamed } from "../shared/networks";
 import {
   decoded,
   isInstagramExport,
@@ -31,7 +30,7 @@ import {
   readHeld,
 } from "./instagram-export-copy";
 
-const INSTAGRAM = NETWORKS.find((n) => n.name === "instagram") as Network;
+const INSTAGRAM = networkNamed("instagram");
 const ME = "Sam Rivera";
 const T = Date.parse("2025-03-10T09:00:00.000Z");
 /** A string as Meta's export writes it: each UTF-8 byte as one character. */
@@ -133,7 +132,13 @@ test("an export's chat parts are read as what each message is worth: words decod
   ]);
   // The photo the folder holds has its place; a name from another path and a link have none.
   expect(
-    ana?.messages.at(-1)?.files.map((f) => [f.name, f.mimeType, !!f.from])
+    ana?.messages
+      .at(-1)
+      ?.files.map((f) => [
+        f.name,
+        f.mimeType,
+        f.from !== undefined && f.from !== "",
+      ])
   ).toStrictEqual([
     ["a.jpg", "image/jpeg", true],
     ["secret.jpg", "image/jpeg", false],
@@ -306,7 +311,8 @@ describe("capture-bounded-ingest", () => {
     );
     const rows = readHeld(archive, { chat: "chat" });
     try {
-      expect(rows.next().value?.text).toBe("words");
+      const first = rows.next();
+      expect(first.done === false ? first.value.text : undefined).toBe("words");
       db.run(
         `insert into messages (chat, id, eventId, at, seenAt, text, fromMe, sender, type, deleted)
         values ('chat', ?, 'export:last', '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z', 'words', 0, 'other', 'm.text', 0)`,

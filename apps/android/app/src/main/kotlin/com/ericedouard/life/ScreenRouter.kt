@@ -25,6 +25,7 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.people.People
 import com.ericedouard.life.people.PersonPage
+import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.sealedpage.ArtifactPreviewPage
 import com.ericedouard.life.sealedpage.ArtifactRef
@@ -236,6 +237,7 @@ internal fun pageSurface(shown: TabbedPages.Shown): String = when (shown.page) {
     ArchivedChatsPage -> "chat_list"
     is CardPage, is AppointmentPage -> "card_action"
     is ComputerScreenPage -> "computer_screen"
+    is BrowserTurnPage -> "browser_turn"
     is MatterPage, is MatterHistoryPage, is MatterInstructionsPage -> "matter"
     is PersonPage -> "person"
     PluginChatPage -> "plugin_chat"

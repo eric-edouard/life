@@ -199,6 +199,10 @@ the day he chose, written with `change_setting`'s `backfillFrom`). A row setup n
 an export not imported) carries `isHiddenInSetup`, so no setup keeps its own list. A confirmed need can include a settings link (`fixAt`) or a computer step (`openStep`). Each agent turn reads connections alongside the screen and permissions for at most a second. A timeout gives no advice. Agent reads bypass the app caches for bridge, engine, voice and local setup checks. The apps cache these reads (newest 3 s, bridges
 15 s, the engine check 1 minute, voice 15 s, holding and a source's lines 1 hour).
 
+At the start of a turn, Google account and grant checks use the same consent revision as the apps. An agent’s explicit
+`read_integrations` call checks Google again if Life uses it, including changes made outside Life. It allows two seconds
+per command and leaves the app caches alone. A failed check or consent change during the read gives no sign-in advice.
+
 ## changes
 
 Every change to the memory, past a cursor: `{items, count, remaining, cursor, observedAt}`. `count` is the items

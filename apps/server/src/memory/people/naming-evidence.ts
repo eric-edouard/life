@@ -102,7 +102,7 @@ function specificHomeSegment(text: string): string | null {
     .map((p) => p.trim())
     .filter(Boolean);
   const [head] = parts;
-  if (!head) {
+  if (typeof head !== "string" || head === "") {
     return null;
   }
   const norm = normalize(head);
@@ -123,7 +123,7 @@ function specificWorkSegment(text: string): string | null {
     .map((p) => p.trim())
     .filter(Boolean);
   const candidate = parts.length > 1 ? parts.at(-1) : parts[0];
-  if (!candidate) {
+  if (typeof candidate !== "string" || candidate === "") {
     return null;
   }
   const norm = normalize(candidate);
@@ -148,7 +148,7 @@ export function isPlaceMatch(
   personDetails: readonly DetailLine[],
   ownerDetails: readonly DetailLine[]
 ): boolean {
-  if (!place) {
+  if (typeof place !== "string" || place === "") {
     return false;
   }
   const head = normalize(place.split(",")[0]?.trim() ?? "");
@@ -249,7 +249,7 @@ export function mediaAppsDuringOf(
     const eEnd = Date.parse(e.until ?? e.at);
     if (eStart < end && eEnd > start) {
       const label = mediaLabelOf(e.text);
-      if (label) {
+      if (typeof label === "string" && label !== "") {
         labels.add(label);
       }
     }
@@ -274,7 +274,7 @@ export function corroboratedSoundOf(
         continue;
       }
       const ref = refOf(l.personId);
-      if (ref?.startsWith("person:") && ref !== OWNER) {
+      if (ref?.startsWith("person:") === true && ref !== OWNER) {
         best.set(ref, Math.max(best.get(ref) ?? 0, l.score));
       }
     }
@@ -385,7 +385,11 @@ export function evidenceOf(
     );
     const item = o.queue.get([...voices.keys()][0] ?? "");
     const likely =
-      item?.isLikely && item.personId ? refOf(item.personId) : null;
+      item?.isLikely === true &&
+      typeof item.personId === "string" &&
+      item.personId !== ""
+        ? refOf(item.personId)
+        : null;
     const likenessLists = [...voices.keys()].map(
       (v) => o.rows.get(v)?.likeness ?? []
     );
@@ -399,7 +403,7 @@ export function evidenceOf(
     if ([...voices.keys()].some((v) => o.rows.get(v)?.mixed === true)) {
       mixed.add(token);
     }
-    if (likely || strong.size > 0) {
+    if ((typeof likely === "string" && likely !== "") || strong.size > 0) {
       strongSound.add(token);
     }
     const corroborated = corroboratedSoundOf(likenessLists, refOf);
@@ -446,7 +450,7 @@ function scoredVoiceOf(
     };
   }
   if (e.person === "media" || e.person === "stranger") {
-    if (known.strongSound?.has(e.voice)) {
+    if (known.strongSound?.has(e.voice) === true) {
       return { ...e, confidence: "weak" as const, why: undefined };
     }
     const boosted =
@@ -490,8 +494,15 @@ export function checkedVoices(
   const lineWho = new Map<number, string>();
   for (const l of input.lines) {
     const m = LINE_HEAD.exec(l);
-    if (m?.[1] && m[2]) {
-      lineWho.set(Number(m[1]), m[2]);
+    const num = m?.[1];
+    const who = m?.[2];
+    if (
+      typeof num === "string" &&
+      num !== "" &&
+      typeof who === "string" &&
+      who !== ""
+    ) {
+      lineWho.set(Number(num), who);
     }
   }
   const offered = new Set(input.people.map((p) => p.ref));

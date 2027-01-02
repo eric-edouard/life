@@ -70,6 +70,7 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsOpening
@@ -345,7 +346,8 @@ class CardPage(
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
-                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                            onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
+                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
                             onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
@@ -452,7 +454,8 @@ fun CardRow(
     val unsure by answers.unsureSends.collectAsStateWithLifecycle()
     val queued by answers.queued.collectAsStateWithLifecycle()
     val plugin = ask.pluginCard
-    val title = plugin?.name ?: ask.title ?: ask.question ?: ask.ref
+    val signedIn = ask.autoSignInLine
+    val title = plugin?.name ?: signedIn ?: ask.title ?: ask.question ?: ask.ref
     val isQueued = queued.any { it.request.ref == ask.ref }
     val isSettled = !isQueued && !isDiscarded && ask.state == RequestThreadItem.State.SETTLED
     var menuOpen by remember(ask.ref) { mutableStateOf(false) }
@@ -513,7 +516,8 @@ fun CardRow(
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), isQueued, unsure, hisClock(), isDiscarded)?.let {
+                // Life's own sign-in says it all in its title.
+                rowLine(ask, states[ask.ref], answers.answerGiven(ask.ref), isQueued, unsure, hisClock(), isDiscarded)?.takeIf { it.words != signedIn }?.let {
                     BasicText(
                         it.words,
                         style = small(if (it.isProblem) brand.flag else brand.muted),

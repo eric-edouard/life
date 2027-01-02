@@ -9,7 +9,7 @@ code:
   - apps/server/src/host/bridges/bridge-programs.ts
   - apps/server/src/sources/matrix/matrix-login.ts
   - apps/server/src/sources/matrix/matrix-remembered-sign-in.ts
-  - apps/ios/Life/Settings/Areas/MessagingNetworksPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/MessagingNetworksPage.swift
   - apps/ios/Life/Settings/NetworkSignIn.swift
 ---
 

@@ -281,6 +281,58 @@ class AnswersTest {
         assertEquals(listOf("confirm"), call.requests.single().options)
     }
 
+    /** No screen lock: the card stays with its way out. Set since, it only stops saying so: nothing is checked or sent until he taps,
+     * and that tap is checked afresh. Still missing, or another reason, it goes on saying why. */
+    @Test fun aScreenLockSetSinceIsOnlyNoLongerMissing() = runBlocking {
+        val call = says(done)
+        var checks = 0
+        var outcome: OwnerCheck.Outcome = OwnerCheck.Outcome.NotPassed("Set a screen lock.", missing = PhoneProtection.ScreenLock)
+        val answers = answers(call, check = { checks++; outcome })
+        val card = card(itsMe)
+        fun missing() = (answers.states.value["dec_1"] as? ActionState.Failed)?.failure?.missing
+        answers.tap(card, "confirm")!!.join()
+        assertEquals(PhoneProtection.ScreenLock, missing())
+
+        answers.protectionAdded { false }
+        assertEquals("Set a screen lock.", answers.whyNot())
+        answers.protectionAdded { it == PhoneProtection.ScreenLock }
+        assertNull(openLine(answers.states.value["dec_1"], answers.answerGiven("dec_1"), card, emptyMap(), clock24))
+        assertEquals(listOf("confirm", "decline"), answers.offered(card))
+        assertEquals(1, checks)
+        assertTrue(call.requests.isEmpty() && answers.queued.value.isEmpty())
+
+        outcome = cancelled
+        answers.tap(card, "confirm")!!.join()
+        assertNull(missing())
+        answers.protectionAdded { true }
+        assertEquals("You cancelled.", answers.whyNot())
+        assertTrue(call.requests.isEmpty())
+
+        outcome = passed()
+        answers.tap(card, "confirm")!!.join()
+        assertEquals(3 to 1, checks to call.requests.size)
+    }
+
+    /** Unlock says what it lacks the same way, and nothing else of it offers settings. */
+    @Test fun anUnlockWithoutBiometricsSaysWhatIsMissing() = runBlocking {
+        val call = says(done)
+        var outcome: HostUnlock.Outcome = HostUnlock.Outcome.Failed("Set up a fingerprint.", missing = PhoneProtection.Biometrics)
+        val answers = answers(call, unlock = { outcome })
+        val card = card("""[{"id":"unlock","label":"Unlock","verifiesOwner":true,"unlocksHost":true}]""")
+        fun missing() = (answers.states.value["dec_1"] as? ActionState.Failed)?.failure?.missing
+        answers.tap(card, "unlock")!!.join()
+        assertEquals(PhoneProtection.Biometrics, missing())
+        outcome = HostUnlock.Outcome.Failed("Can’t reach your computer")
+        answers.tap(card, "unlock")!!.join()
+        assertNull(missing())
+        // Open already, nothing checked that it is him: the card says so and sends nothing.
+        outcome = HostUnlock.Outcome.AlreadyOpen("Already unlocked")
+        answers.tap(card, "unlock")!!.join()
+        assertEquals("Already unlocked", (answers.states.value["dec_1"] as? ActionState.Failed)?.failure?.reason)
+        assertNull(missing())
+        assertTrue(call.requests.isEmpty())
+    }
+
     /** He passed, but not for this: the card changed, closed or went, Life went out of reach, or another Life is paired. */
     @Test fun aPassedCheckCountsOnlyForTheCardHeTapped() = runBlocking {
         val call = says(done)

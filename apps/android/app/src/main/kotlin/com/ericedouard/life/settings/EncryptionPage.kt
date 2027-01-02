@@ -164,7 +164,7 @@ data class StorageEncryption(
                     OutOfPasswordManager(listOf(password))
                     ComputerPasswordField(password, ::proceed)
                 }
-                Pill(label, true, Modifier.fillMaxWidth(), ::proceed)
+                Pill(label, true, Modifier.fillMaxWidth(), onClick = ::proceed)
             }
         }
         when (status.state) {

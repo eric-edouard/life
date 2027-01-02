@@ -1,17 +1,26 @@
 import { expect, spyOn, test } from "bun:test";
+import { rmSync } from "node:fs";
 import { join } from "node:path";
 
 import { z } from "zod";
 
+import { DAY } from "../../core/clock";
 import * as outputs from "../../core/outputs";
 import { isPendingDeletion } from "../../host/acts/pending-deletions";
 import { instructionsNow } from "../../memory/matters/instructions";
+import * as draftAsk from "../../memory/owner-requests/draft-ask";
+import * as draftSend from "../../memory/owner-requests/draft-send";
+import { ASSISTANT_ASK_HELD } from "../../memory/owner-requests/owner-request-delivery";
+import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+import * as readPeopleMod from "../../memory/people/read-people";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
 import { MainSessionAsk } from "../../wire/main-session-wire";
 import { register } from "../assignments/assignment-writes";
 import { mainSessionFetch } from "../main-session/main-session-requests";
 import {
   isAssistantConsentIn,
+  sendHoldOf,
   turnsIn,
 } from "../main-session/main-session-turn-state";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
@@ -468,5 +477,151 @@ test("worker started on assistant ask_life words cards on delete_from_memory con
   } finally {
     fetchSpy.mockRestore();
     offSpy.mockRestore();
+  }
+});
+
+test("ask_life from a connected assistant cannot trigger unattended sendNow; card stays open for owner-app Send", async () => {
+  const t = setup();
+  const { agentService, dir, fake } = t;
+  const main = register(agentService, {
+    brief: "Main session",
+    folder: dir,
+    runtime: "fake",
+  });
+  seeding(agentService.db).run("update agent set role = 'main' where id = ?", [
+    main,
+  ]);
+  rmSync(OWNER_REQUESTS, { force: true });
+
+  const offSpy = spyOn(outputs, "off").mockReturnValue(undefined);
+  const sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev_sent"]);
+  const resolveDraftSpy = spyOn(draftAsk, "resolveDraft").mockResolvedValue({
+    channel: "whatsapp",
+    chat: "5550199@s.whatsapp.net",
+    text: "See you at 5",
+    to: "Nora Lin",
+  });
+  const origReadPeople = readPeopleMod.readPeople;
+  const readPeopleSpy = spyOn(readPeopleMod, "readPeople").mockImplementation(
+    async () => {
+      const real = await origReadPeople();
+      return {
+        ...real,
+        isGuess: () => false,
+        resolve: () => "person:nora_lin",
+      };
+    }
+  );
+  const realFetch = globalThis.fetch;
+  const fetchSpy = spyOn(globalThis, "fetch").mockImplementation(
+    Object.assign(
+      (input: RequestInfo | URL, init?: RequestInit) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.href
+              : input.url;
+        if (url.endsWith("/main-session")) {
+          return mainSessionFetch(agentService, new Request(url, init));
+        }
+        return realFetch(input, init);
+      },
+      { preconnect: realFetch.preconnect }
+    )
+  );
+
+  try {
+    const words = "Send Nora a WhatsApp message saying See you at 5 right now";
+    const assistantAsk = rpc(
+      await token({ agent: undefined, client_id: "claude-desktop" }),
+      "tools/call",
+      { arguments: { words }, name: "ask_life" }
+    );
+    await until(
+      () => fake.said.length === 1 && turnsIn(agentService.db).size === 1
+    );
+    const ref1 = fake.said[0]?.ref;
+    const rawResult = sseToolText(
+      await callAgentToolOf(t, main, "submit_request_for_owner", {
+        context: "Asked to send Nora a WhatsApp message.",
+        deadline: new Date(Date.now() + DAY).toISOString(),
+        draft: {
+          channel: "whatsapp",
+          text: "See you at 5",
+          to: "Nora",
+        },
+        onSilence: "wait",
+        options: [
+          { id: "send", label: "Send", outgoing: true },
+          { id: "wait", label: "Don't send" },
+        ],
+        question: "Send this message to Nora?",
+        said: words,
+        sendNow: true,
+        title: "Message Nora",
+      })
+    );
+    if (ref1 !== undefined) {
+      fake.hear(ref1, { kind: "words", text: "Waiting for your Send." });
+      fake.exit(ref1, true);
+    }
+    await assistantAsk;
+
+    const parsed = z
+      .object({
+        answered: z.boolean().optional(),
+        id: z.string(),
+        why: z.string().optional(),
+      })
+      .parse(JSON.parse(rawResult));
+    expect(parsed.answered).toBe(false);
+    expect(parsed.why).toContain(ASSISTANT_ASK_HELD);
+    expect(sends).toHaveBeenCalledTimes(0);
+    expect(readSubmittedRequestById(parsed.id)?.state).toBe("open");
+
+    // Mixed/steered turn tainted by a connected assistant also holds sendNow.
+    const assistantEntry = openEntry(agentService.db, {
+      fromConnectedAssistant: true,
+      words: "Message Nora",
+    });
+    const ownerEntry = openEntry(agentService.db, {
+      words: "Send it to Nora now",
+    });
+    const mixedTurn = 9002;
+    turnsIn(agentService.db).set(mixedTurn, {
+      acts: [],
+      entry: assistantEntry,
+      followUps: new Map(),
+      isTap: false,
+      say: () => undefined,
+      words: [
+        {
+          ask: `entry:${assistantEntry}`,
+          isFromConnectedAssistant: true,
+          isSpoken: false,
+          screen: "",
+          text: "Message Nora",
+        },
+        {
+          ask: `entry:${ownerEntry}`,
+          isFromConnectedAssistant: false,
+          isSpoken: false,
+          screen: "",
+          text: "Send it to Nora now",
+        },
+      ],
+    });
+    expect(sendHoldOf(agentService, mixedTurn, "Send it to Nora now")()).toBe(
+      ASSISTANT_ASK_HELD
+    );
+    turnsIn(agentService.db).delete(mixedTurn);
+  } finally {
+    fetchSpy.mockRestore();
+    readPeopleSpy.mockRestore();
+    resolveDraftSpy.mockRestore();
+    sends.mockRestore();
+    offSpy.mockRestore();
+    rmSync(OWNER_REQUESTS, { force: true });
   }
 });

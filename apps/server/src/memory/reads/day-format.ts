@@ -141,7 +141,10 @@ export function coveredLines(covered: SourceDay[]) {
   const named = (state: SourceDay["state"]) =>
     covered
       .filter((c) => c.state === state)
-      .map((c) => `${c.label}${c.why ? ` (${c.why})` : ""}`)
+      .map(
+        (c) =>
+          `${c.label}${typeof c.why === "string" && c.why !== "" ? ` (${c.why})` : ""}`
+      )
       .join(state === "captured" ? ", " : "; ");
   const row = (title: string, state: SourceDay["state"]) =>
     named(state) ? [`- ${title}: ${named(state)}`] : [];
@@ -237,12 +240,23 @@ const parseDayCursor = (
     return undefined;
   }
   const groups = DAY_CURSOR.exec(cursor)?.groups;
-  if (!(groups?.date && groups.version)) {
+  if (
+    !(
+      groups !== undefined &&
+      typeof groups.date === "string" &&
+      groups.date !== "" &&
+      typeof groups.version === "string" &&
+      groups.version !== ""
+    )
+  ) {
     return undefined;
   }
   return {
     date: groups.date,
-    offset: groups.offset ? Number.parseInt(groups.offset, 10) : 0,
+    offset:
+      typeof groups.offset === "string" && groups.offset !== ""
+        ? Number.parseInt(groups.offset, 10)
+        : 0,
     version: groups.version,
   };
 };

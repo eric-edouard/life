@@ -167,7 +167,9 @@ export function openAgentServiceStore(path = AGENT_SERVICE_STORE) {
   const db = openWritable(path, 5000, { strict: true });
   db.run("pragma synchronous = full");
   if (
-    db.query("select 1 from sqlite_master where type = 'table' limit 1").get()
+    db
+      .query("select 1 from sqlite_master where type = 'table' limit 1")
+      .get() !== null
   ) {
     if (isOldShape(db, true) || storeVersionOf(db) !== STORE_VERSION) {
       db.close();
@@ -440,17 +442,19 @@ export const writeQuietLine = (
   q: QuietLine,
   at: Date
 ) =>
-  q.doing &&
-  runWrite(
-    db,
-    "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
-    [id, q.doing, q.eta ?? null, at.toISOString(), crypto.randomUUID()]
-  );
+  typeof q.doing === "string" && q.doing !== ""
+    ? runWrite(
+        db,
+        "insert or replace into quiet_line (assignment_id, doing, eta, at, rev) values (?, ?, ?, ?, ?)",
+        [id, q.doing, q.eta ?? null, at.toISOString(), crypto.randomUUID()]
+      )
+    : undefined;
 
 /**
  * Ends agent `agent` (`status`, `outcome`) when it holds no open assignment and no matter it gave away by a move that
  * may still roll back to it (committed, not failed, its new holder's first turn not begun: decision 78): the one ending
- * rule, after a close or a move. The reserved `reminders` agent stays for his next reminder.
+ * rule, after a close or a move. Reserved roles outlive their last assignment, and so does a project's owner, unless its
+ * first turn never began: it then ends, so the next start makes a new one.
  */
 export const endWhenIdle = (
   db: Database,
@@ -461,6 +465,9 @@ export const endWhenIdle = (
   runWrite(
     db,
     `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update','plugin_chat'))
+      and (project is null or (
+        exists (select 1 from assignment s where s.agent_id = agent.id and s.why_not_started is not null)
+        and not exists (select 1 from turn t where t.agent_id = agent.id and t.begun_at is not null)))
       and not exists (select 1 from assignment s where s.agent_id = agent.id and s.closed_at is null)
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null
@@ -575,7 +582,7 @@ export function moveAssignment(db: Database, id: string, to: string) {
     )
     .get(id);
   const from = row?.agent_id;
-  if (!from || from === to) {
+  if (typeof from !== "string" || from === "" || from === to) {
     return null;
   }
   runWrite(db, "update assignment set agent_id = ? where id = ?", [to, id]);

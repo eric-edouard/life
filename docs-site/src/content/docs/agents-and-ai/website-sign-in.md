@@ -14,7 +14,7 @@ code:
   - apps/ios/Kit/Sources/MacLink/LoginImport.swift
   - apps/ios/Life/LoginImport/**
   - apps/ios/LoginImport/**
-  - apps/ios/Life/Settings/Areas/VaultPage.swift
+  - apps/ios/Life/Settings/Areas/Privacy/VaultPage.swift
   - apps/ios/Life/Settings/Areas/VaultSyncSection.swift
   - apps/ios/Kit/Sources/LifeTransport/VaultSync.swift
   - apps/server/src/host/http/code-save-routes.ts
@@ -51,6 +51,7 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 - Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay by itself. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
 - Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
+- To let Life read sites without a tap, turn on **Sign in without asking** on the 1Password page (off by default). For a task you started, it signs in once with the one saved login that matches, and says so in the thread with Undo. Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page met during a task could make the agent ask for another login in that vault, so keep sensitive ones out. Turning it off stops its sign-ins in progress.
 
 ## Sync through your computer
 
@@ -68,7 +69,7 @@ If you lose the key and no device can open the computer copy, resetting starts a
 - Android: tap **Choose the app** in setup, or **Bring logins** in Settings, and pick your password app from Android's list.
 - Any other app, and the Mac app: export a CSV file and choose it in Life. Life shows how. Anyone who opens that file can read your passwords, so delete it afterwards.
 
-You see which logins and cards arrived, never their passwords or card numbers, and Life keeps only the ones you save. For the same site and account, Life keeps your saved password or the first one that arrived. Editing an entry’s name doesn’t mean its password changed. If two cards look alike, Life asks you to unlock the saved card to compare them. Different cards get separate entries.
+You see which logins and cards arrived, never their passwords or card numbers, and Life keeps only the ones you save. If you cancel the check, your choices stay so you can save again. If Life can't use a file, you can choose another. For the same site and account, Life keeps your saved password or the first one that arrived. Editing an entry’s name doesn’t mean its password changed. If two cards look alike, Life asks you to unlock the saved card to compare them. Different cards get separate entries.
 
 Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes payment cards that have not expired, when the other app sends them. A CSV file holds no cards. Passkeys, verification codes, card PINs and notes stay behind. Import saves items locally. Sync is a separate choice.
 
@@ -79,6 +80,6 @@ Life takes website logins on HTTPS sites, up to 2,000 at a time. It also takes p
 - Leaves your computer: Life enters your credentials only on the site named on the card. If a sign-in or public page shows a CAPTCHA, the browser contacts Google reCAPTCHA, hCaptcha or Cloudflare Turnstile with your IP address, browser details, page address and presses (never your password). If 1Password is connected, your computer contacts 1Password for that vault.
 - Who approves: You, in the Life app. Connected assistants cannot approve website sign-in.
 - Turn it off: Decline a card, tap Undo to close the browser, sign out of a kept session, or remove logins and disconnect 1Password in **Settings**, **Security**, **Your Vault**.
-- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
+- Limits: The browser cannot open other sites, but the site's own scripts can still send information to other services in the background. Google refuses sign-in from Life's bundled browser. Sign in only on sites you trust. Malware running as your user can access host processes and the cookies of a kept session.
 
 Next: [Publish a web page](publish-a-web-page.md).

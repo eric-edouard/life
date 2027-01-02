@@ -161,12 +161,16 @@ public enum SiteSignIn {
         }
     }
 
-    /// Matching logins for a sign-in card, plus any named provider failure so the form stays offered.
+    /// Matching logins for a sign-in card, plus any named provider failure so the form stays offered, and any
+    /// already-waiting code/CAPTCHA step from an automatic sign-in on this card.
     public struct MatchesAnswer: Decodable, Sendable, Equatable {
         public let matches: [Match]
         public let error: String?
+        public let waiting: Answer?
 
-        public init(matches: [Match], error: String? = nil) { (self.matches, self.error) = (matches, error) }
+        public init(matches: [Match], error: String? = nil, waiting: Answer? = nil) {
+            (self.matches, self.error, self.waiting) = (matches, error, waiting)
+        }
     }
 
     /// His tap on one matched 1Password login (`POST /sign-in/1password`).
@@ -401,7 +405,7 @@ public enum SiteSignIn {
                 said = nil
             case .waiting:
                 break
-            case .failed, .unknown:
+            case .failed, .closed, .timedOut, .unknown:
                 step = .login
                 approval = nil
                 onePasswordOtp = nil
@@ -450,14 +454,39 @@ public enum VaultOnePassword {
         public let opSupported: Bool
         public let opVersion: String?
         public let vaultName: String?
+        /// "Sign in without asking"; false from a computer that doesn't say.
+        public let autoSignIn: Bool
 
         public init(
-            connected: Bool, opFound: Bool, opSupported: Bool, opVersion: String? = nil, vaultName: String? = nil
+            connected: Bool, opFound: Bool, opSupported: Bool, opVersion: String? = nil, vaultName: String? = nil,
+            autoSignIn: Bool = false
         ) {
             (self.connected, self.opFound, self.opSupported, self.opVersion, self.vaultName) = (
                 connected, opFound, opSupported, opVersion, vaultName
             )
+            self.autoSignIn = autoSignIn
         }
+
+        private enum CodingKeys: String, CodingKey {
+            case connected, opFound, opSupported, opVersion, vaultName, autoSignIn
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            try self.init(
+                connected: c.decode(Bool.self, forKey: .connected), opFound: c.decode(Bool.self, forKey: .opFound),
+                opSupported: c.decode(Bool.self, forKey: .opSupported),
+                opVersion: c.decodeIfPresent(String.self, forKey: .opVersion),
+                vaultName: c.decodeIfPresent(String.self, forKey: .vaultName),
+                autoSignIn: c.decodeIfPresent(Bool.self, forKey: .autoSignIn) ?? false)
+        }
+    }
+
+    /// `POST /vault/1password/auto-sign-in`.
+    public struct AutoSignIn: Encodable, Sendable {
+        public let enabled: Bool
+
+        public init(enabled: Bool) { self.enabled = enabled }
     }
 
     /// Service account token sent once over the Mac link on Connect (his ruling D4). Never logged or cached.

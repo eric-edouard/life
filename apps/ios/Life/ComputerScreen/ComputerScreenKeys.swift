@@ -12,8 +12,6 @@ struct ComputerScreenKeys: View {
     let hands: ComputerScreenHands
     let screen: ComputerScreen.Screen
     let focus: ComputerScreenFocus
-    let cardFill: ComputerScreenCardFill
-    let savedCards: ComputerScreenSavedCards
     /// The page has a card's own Done: the keyboard goes by a mark, so no second Done stands where that one comes.
     let isForCard: Bool
     @Environment(Toasts.self) private var toasts
@@ -31,18 +29,14 @@ struct ComputerScreenKeys: View {
                 note(why) { RowButton(title: PhoneCopy.openUpdates) { door.openUpdates() } }
                     .appears(Motion.fade)
             }
-            if fillsCard {
-                // His card's key takes Refocus's place.
-                if isAwayFromFocus { refocus.frame(maxWidth: .infinity, alignment: .leading) }
-                ComputerScreenCardParts(view: view, fill: cardFill)
+            if let problem = view.problem {
+                note(problem.message) { dismissProblem }.appears(Motion.fade)
             }
             HStack(spacing: Metrics.Spacing.s) {
                 if hands.isTyping {
                     keys
                 } else {
-                    if fillsCard {
-                        ComputerScreenFillCard(view: view, fill: cardFill, savedCards: savedCards)
-                    } else if isAwayFromFocus {
+                    if isAwayFromFocus {
                         refocus
                     }
                     Spacer()
@@ -73,6 +67,12 @@ struct ComputerScreenKeys: View {
         .onChange(of: view.updateNeeded) { _, why in
             if let why { AccessibilityNotification.Announcement(why).post() }
         }
+        .motion(Motion.standard, value: view.problem)
+        // Felt and heard each time, the same words again too.
+        .haptic(.impact(weight: .light), trigger: view.problem) { _, now in now != nil }
+        .onChange(of: view.problem) { _, now in
+            if let now { AccessibilityNotification.Announcement(now.message).post() }
+        }
         .onChange(of: view.notice) { _, notice in
             guard let notice else { return }
             toasts.post(
@@ -82,7 +82,6 @@ struct ComputerScreenKeys: View {
         }
     }
 
-    private var fillsCard: Bool { view.canFillCard && PhoneServices.keepsPaymentCards && !hands.isTyping }
     private var isAwayFromFocus: Bool { focus.isAway && focus.target(on: screen) != nil }
 
     private var refocus: some View {
@@ -125,6 +124,18 @@ struct ComputerScreenKeys: View {
         note("What’s in front runs as administrator. Windows lets it be used only at the computer itself.") {
             EmptyView()
         }
+    }
+
+    private var dismissProblem: some View {
+        Button {
+            view.say(nil)
+        } label: {
+            Glyph(.close, size: Metrics.CompactTab.icon).foregroundStyle(Palette.muted)
+                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Dismiss")
     }
 
     private func note(_ words: String, @ViewBuilder action: () -> some View) -> some View {
@@ -227,17 +238,17 @@ struct ComputerScreenKeys: View {
     /// Reads `UIPasteboard.general.string` ONLY on explicit tap. Never logs clipboard contents.
     private func pasteToComputer() {
         guard let text = UIPasteboard.general.string, !text.isEmpty else {
-            postToast("iPhone clipboard is empty", isDone: false)
+            view.say("iPhone clipboard is empty")
             return
         }
         Task {
             switch await view.pasteToComputer(text) {
-            case .pasted: postToast("Pasted to computer", isDone: true)
-            case .copiedOnly: postToast("Copied to computer", isDone: true)
-            case .empty: postToast("iPhone clipboard is empty", isDone: false)
-            case .tooLarge: postToast("Clipboard text is too large (64 KB max)", isDone: false)
+            case .pasted: done("Pasted to computer")
+            case .copiedOnly: done("Copied to computer")
+            case .empty: view.say("iPhone clipboard is empty")
+            case .tooLarge: view.say("Clipboard text is too large (64 KB max)")
             case .needsUpdate: break  // Said above the keys, with Open Updates.
-            case .failed(let why): postToast(why, isDone: false)
+            case .failed(let why): view.say(why)
             }
         }
     }
@@ -247,19 +258,20 @@ struct ComputerScreenKeys: View {
             switch await view.copyFromComputer() {
             case .text(let text):
                 UIPasteboard.general.string = text
-                postToast("Copied to iPhone", isDone: true)
-            case .empty: postToast("Computer clipboard is empty", isDone: false)
-            case .image: postToast("Computer clipboard has an image, not text", isDone: false)
-            case .tooLarge: postToast("Computer clipboard is too large (64 KB max)", isDone: false)
+                done("Copied to iPhone")
+            case .empty: view.say("Computer clipboard is empty")
+            case .image: view.say("Computer clipboard has an image, not text")
+            case .tooLarge: view.say("Computer clipboard is too large (64 KB max)")
             case .needsUpdate: break  // Said above the keys, with Open Updates.
-            case .failed(let why): postToast(why, isDone: false)
+            case .failed(let why): view.say(why)
             }
         }
     }
 
-    private func postToast(_ title: String, isDone: Bool) {
+    private func done(_ title: String) {
+        view.say(nil)
         toasts.post(
-            Toast(mark: isDone ? .tick : .copy, isDone: isDone, title: title),
+            Toast(mark: .tick, isDone: true, title: title),
             about: .notice("computerClipboard"),
             stay: .seconds(3))
     }

@@ -433,6 +433,7 @@ fun closedLine(ask: RequestThreadItem, state: ActionState?, given: AnswerRequest
     val isMoot = ask.closed != null && (state as? ActionState.Failed)?.failure?.hasNeverLeft == true
     // A send is said as gone by Life's record alone.
     if (live != null && !isMoot && (live.isProblem || state?.isRunning == true)) return live
+    ask.autoSignInLine?.let { return CardLine(it) }
     AnswerOutcome.of(ask.closed, ask.asked)?.let { return CardLine(it.line) }
     pluginSettledStatus(ask)?.let { (label, _) -> return CardLine(label) }
     return CardLine(

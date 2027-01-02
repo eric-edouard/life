@@ -17,7 +17,7 @@ code:
   - apps/mac/Sources/LifeApp/StorageOpening.swift
   - apps/mac/Sources/LifeApp/StorageState.swift
   - apps/mac/Sources/MacRecovery/Storage*.swift
-  - apps/ios/Life/Settings/Areas/EncryptionSheet.swift
+  - apps/ios/Life/Settings/Areas/Privacy/EncryptionSheet.swift
   - apps/ios/LifeSettingsUI/Sources/LifeSettingsCore/EncryptionWindow.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/EncryptionPage.kt
   - apps/server/src/memory/store/commit-memory.ts

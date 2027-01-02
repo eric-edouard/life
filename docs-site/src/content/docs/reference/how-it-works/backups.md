@@ -39,7 +39,7 @@ Encrypts a daily copy of Life on the computer, stores it in a folder the owner c
 
 The backup is optional and off until the owner chooses a folder during setup or starts a backup from an iPhone. The folder usually belongs to a cloud drive, such as iCloud Drive. Life encrypts everything before writing it there, so the cloud company stores files it cannot read.
 
-The key is made on the computer and shown to the owner during setup. Life keeps a copy on that computer, and does not put it in the backup. Each phone the owner pairs gets the key by itself and keeps it: an iPhone in Keychain, which can sync it through iCloud Keychain, and an Android phone on that phone alone; the owner can show it again after authenticating. Without a saved copy of the key, nobody can open the backup.
+The key is made on the computer. Life keeps a copy on that computer, and does not put it in the backup. Each phone the owner pairs gets the key by itself and keeps it: an iPhone in Keychain, which can sync it through iCloud Keychain, and an Android phone on that phone alone; the owner can show it again after authenticating. Setup shows the key only when backup is on and no phone will keep it. Without a saved copy of the key, nobody can open the backup.
 
 The memory and the voice recordings are saved by two separate runs into the same encrypted backup. The daily backup leaves out sign-in keys, so a restored computer must sign in and pair again.
 

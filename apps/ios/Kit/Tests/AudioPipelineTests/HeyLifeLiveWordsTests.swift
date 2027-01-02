@@ -774,6 +774,54 @@ private func page(
         cursor += 0.22  // 200 ms of packets + 20 ms jitter (15 * 20 ms = 300 ms if mistakenly summed)
     }
     #expect(await verify(jittery).0 != nil)
+
+    // Trailing-silence packet gap past `speechEnd` trims trailing silence instead of aborting, while an in-speech gap still refuses.
+    let liveTrailing = HeyLifeLiveWords(every: .seconds(60))
+    let hearingsTrailing = Hearings()
+    let askTrailing = UUID()
+    liveTrailing.follow(
+        listening: askTrailing, since: wakeAt, hear: hearingsTrailing.hear, words: hearingsTrailing.said)
+    let speechEnd = wakeAt.addingTimeInterval(1.0)
+    // Intact speech [-0.2, 1.0], then 300 ms gap in trailing silence [1.3, 1.8].
+    liveTrailing.observe(
+        packets: packets(count: 60),
+        deviceTimeMillis: Int64((wakeAt.addingTimeInterval(-0.2).timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt.addingTimeInterval(1.0), pageIndex: 901)
+    liveTrailing.observe(
+        packets: packets(count: 25),
+        deviceTimeMillis: Int64((wakeAt.addingTimeInterval(1.3).timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt.addingTimeInterval(1.8), pageIndex: 902)
+    let skipTrailing = Mutex<String?>(nil)
+    let trimmed = await liveTrailing.verifiedWords(
+        ask: askTrailing, through: wakeAt.addingTimeInterval(2.0), speechEnd: speechEnd, within: .seconds(5),
+        onSkip: { reason in skipTrailing.withLock { $0 = $0 ?? reason } },
+        verify: Verdicts("Hey Life, call the bank").verify)
+    #expect(trimmed?.text == "Hey Life, call the bank")
+    #expect(trimmed?.audioEnd == speechEnd)
+    #expect(skipTrailing.withLock { $0 } == nil)
+
+    // In-speech >200 ms gap with `speechEnd` set still refuses via `trimTrailingSilenceGaps`.
+    let liveInSpeech = HeyLifeLiveWords(every: .seconds(60))
+    let hearingsInSpeech = Hearings()
+    let askInSpeech = UUID()
+    liveInSpeech.follow(
+        listening: askInSpeech, since: wakeAt, hear: hearingsInSpeech.hear, words: hearingsInSpeech.said)
+    // [-0.2, 0.3], 300 ms gap inside speech, then [0.6, 1.0].
+    liveInSpeech.observe(
+        packets: packets(count: 25),
+        deviceTimeMillis: Int64((wakeAt.addingTimeInterval(-0.2).timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt.addingTimeInterval(0.3), pageIndex: 903)
+    liveInSpeech.observe(
+        packets: packets(count: 20),
+        deviceTimeMillis: Int64((wakeAt.addingTimeInterval(0.6).timeIntervalSince1970 * 1000).rounded()),
+        receivedAt: wakeAt.addingTimeInterval(1.0), pageIndex: 904)
+    let skipInSpeech = Mutex<String?>(nil)
+    let refusedInSpeech = await liveInSpeech.verifiedWords(
+        ask: askInSpeech, through: wakeAt.addingTimeInterval(2.0), speechEnd: speechEnd, within: .seconds(5),
+        onSkip: { reason in skipInSpeech.withLock { $0 = $0 ?? reason } },
+        verify: Verdicts("Hey Life, call the bank").verify)
+    #expect(refusedInSpeech == nil)
+    #expect(skipInSpeech.withLock { $0 } == "packet_gap_300ms")
 }
 
 // MARK: Checked up to where his speech ended

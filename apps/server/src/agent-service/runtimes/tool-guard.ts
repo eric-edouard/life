@@ -416,7 +416,7 @@ const SEND_RULES: {
     // A helper works for the agent that started it: its agent tool server (finish, cards, waits) is that agent's alone.
     name: "a helper through the agent tool server",
     why: (c) =>
-      c.isHelper && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
+      c.isHelper === true && c.tool_name.startsWith(AGENT_TOOL_PREFIX)
         ? "A helper can't use the agent tool server: give what you found to the agent that started you, which acts on it."
         : undefined,
   },
@@ -467,7 +467,7 @@ export function sendRefusalOf(
     const why =
       rule.why(call, raw, f) ??
       (powershell ? rule.why(call, text, f) : undefined);
-    if (why) {
+    if (typeof why === "string" && why !== "") {
       return `Life's send guard refused this (${rule.name}): ${why}`;
     }
   }

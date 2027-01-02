@@ -15,7 +15,10 @@ const VOWEL = /^[aeiou]/i;
  */
 const asWhatOf = (relation: string, memoryLanguage: string) => {
   const word = relationWordOf(relation);
-  if (NAMES_WHICH.test(relation) || !(word || memoryLanguage === "English")) {
+  if (
+    NAMES_WHICH.test(relation) ||
+    !((typeof word === "string" && word !== "") || memoryLanguage === "English")
+  ) {
     return relation;
   }
   const what = word ?? relation;
@@ -33,7 +36,7 @@ export const guessQuestionOf = (
 ) => {
   const who =
     p.namesAndHandles.find(isReadableHandle) ??
-    `this ${channel ? `${channel} ` : ""}contact`;
+    `this ${typeof channel === "string" && channel !== "" ? `${channel} ` : ""}contact`;
   return `Is ${who} ${asWhatOf(p.relation, memoryLanguage)}?`;
 };
 

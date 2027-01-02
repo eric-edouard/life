@@ -24,17 +24,18 @@ const view = (name: string, more: Partial<MatterView> = {}) =>
 
 /** A made-up model: one pick per item shown, from its text; the asks recorded. */
 function fakeModel() {
-  return spyOn(models, "askOnce").mockImplementation((async (o: {
+  return spyOn(models, "askOnce").mockImplementation(((o: {
     input: {
       items: { ask?: string; id: string; matter?: string; wantsLine?: true }[];
     };
-  }) => ({
-    icons: o.input.items.map((i) => ({
-      icon: (i.matter ?? i.ask ?? "").split(": ")[1] ?? null,
-      item: i.id,
-      ...(i.wantsLine ? { line: `Line: ${i.ask}` } : {}),
-    })),
-  })) as never);
+  }) =>
+    Promise.resolve({
+      icons: o.input.items.map((i) => ({
+        icon: (i.matter ?? i.ask ?? "").split(": ")[1] ?? null,
+        item: i.id,
+        ...(i.wantsLine ? { line: `Line: ${i.ask}` } : {}),
+      })),
+    })) as never);
 }
 
 /** The matters' items, as the night and the watcher give them. */

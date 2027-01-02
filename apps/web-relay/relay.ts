@@ -1,7 +1,7 @@
 import type { Socket } from "node:net";
 import { createServer } from "node:net";
 
-import type { Connection, Endpoint, Incoming } from "@number0/iroh";
+import type { Endpoint } from "@number0/iroh";
 
 import { ADMIN_PORT, adminHandler, newNameAlertOf } from "./admin";
 import { porkbunDns } from "./dns";
@@ -19,7 +19,60 @@ import {
 import type { Store } from "./store";
 import { openStore } from "./store";
 
-type Iroh = typeof import("@number0/iroh");
+export interface RelayRecvStream {
+  read: (sizeLimit: number) => Promise<number[]>;
+  readToEnd: (sizeLimit: number) => Promise<number[]>;
+  stop: (errorCode: bigint) => Promise<void>;
+}
+export interface RelaySendStream {
+  finish: () => Promise<void>;
+  reset: (errorCode: bigint) => Promise<void>;
+  writeAll: (buf: number[]) => Promise<void>;
+}
+export interface RelayBiStream {
+  recv: RelayRecvStream;
+  send: RelaySendStream;
+}
+export interface DialConnection {
+  close: (errorCode: bigint, reason: number[]) => void;
+  closed: () => Promise<unknown>;
+  openBi: () => Promise<RelayBiStream>;
+}
+export interface DialEndpoint<Addr = unknown> {
+  connect: (addr: Addr, alpn: number[]) => Promise<DialConnection>;
+}
+export interface DialIroh<Id = unknown, Addr = unknown> {
+  EndpointAddr: new (id: Id, relayUrl?: string | null) => Addr;
+  EndpointId: { fromString: (id: string) => Id };
+}
+export interface SignupStream {
+  recv: Pick<RelayRecvStream, "readToEnd">;
+  send: Partial<RelaySendStream>;
+}
+export interface SignupConnection {
+  acceptBi: () => Promise<SignupStream>;
+  close: (errorCode: bigint, reason: number[]) => void;
+  closed: () => Promise<unknown>;
+  remoteId: () => { toString: () => string };
+}
+export interface SignupIncoming {
+  accept: () => Promise<{ connect: () => Promise<SignupConnection> }>;
+  refuse: () => Promise<void>;
+}
+export interface SignupEndpoint {
+  acceptNext: () => Promise<SignupIncoming | null>;
+}
+
+/** Runs a best-effort stream/connection teardown whose rejection means the peer already closed. */
+const settleTeardown = async (work: Promise<unknown>): Promise<void> => {
+  try {
+    await work;
+  } catch {
+    // Peer or stream already closed during teardown.
+  }
+};
+
+const retainedEndpoints: Endpoint[] = [];
 
 // The web relay, `relay.hostedbyme.app` on Fly: it gives each Life install a web address, `<name>.hostedbyme.app`, and
 // reaches that install's Mac over iroh by the Mac link's key. Privacy: on 443 it reads only the name a visitor's TLS
@@ -70,14 +123,14 @@ const need = (key: string) => {
 };
 
 /** The relay's iroh endpoint and the open connection to each Mac it reached. */
-export function macDialer(
-  endpoint: Pick<Endpoint, "connect">,
-  { EndpointAddr, EndpointId }: Pick<Iroh, "EndpointAddr" | "EndpointId">,
+export function macDialer<Id, Addr>(
+  endpoint: DialEndpoint<Addr>,
+  { EndpointAddr, EndpointId }: DialIroh<Id, Addr>,
   maxDialed = MAX_DIALED
 ) {
-  const open = new Map<string, Promise<Connection>>();
+  const open = new Map<string, Promise<DialConnection>>();
   const connectionTo = (macId: string, alpn: number[]) => {
-    const key = `${macId} ${Buffer.from(alpn)}`;
+    const key = `${macId} ${Buffer.from(alpn).toString("utf8")}`;
     let connection = open.get(key);
     if (!connection) {
       // Keys come from the store alone (one per name and ALPN), so this is a ceiling, never a queue.
@@ -91,10 +144,19 @@ export function macDialer(
       open.set(key, connection);
       const dialed = connection;
       // A retry may have replaced this entry; only forget it if it is still ours.
-      dialed
-        .then((c) => c.closed())
-        .catch(() => undefined)
-        .finally(() => open.get(key) === dialed && open.delete(key));
+      const watchDialed = async () => {
+        try {
+          const c = await dialed;
+          await c.closed();
+        } catch {
+          // Dial or connection ended; entry is removed below.
+        } finally {
+          if (open.get(key) === dialed) {
+            open.delete(key);
+          }
+        }
+      };
+      void watchDialed();
     }
     return connection;
   };
@@ -106,21 +168,25 @@ export function macDialer(
       );
       for (const key of keys) {
         // A connection that never opened has nothing to close.
-        open.get(key)?.then(
-          (c) => c.close(0n, [...Buffer.from("retired")]),
-          () => undefined
-        );
+        const pending = open.get(key);
         open.delete(key);
+        if (pending !== undefined) {
+          void settleTeardown(
+            pending.then((c) => {
+              c.close(0n, [...Buffer.from("retired")]);
+            })
+          );
+        }
       }
     },
     /** A new stream to the Mac on `alpn`, over its open connection or a fresh one if that one failed. */
-    async stream(macId: string, alpn: number[]) {
+    async stream(macId: string, alpn: number[]): Promise<RelayBiStream> {
       const first = connectionTo(macId, alpn);
       try {
         return await (await first).openBi();
       } catch {
         // Another visitor may have retried already: forget only the connection that failed here.
-        const key = `${macId} ${Buffer.from(alpn)}`;
+        const key = `${macId} ${Buffer.from(alpn).toString("utf8")}`;
         if (open.get(key) === first) {
           open.delete(key);
         }
@@ -151,15 +217,41 @@ export function serveTls(
 ) {
   return createServer((socket) => {
     const opening: Opening = { bytes: Buffer.alloc(0) };
-    const timer = setTimeout(() => socket.destroy(), helloMs);
-    socket.setTimeout(idleMs, () => socket.destroy());
+    const destroy = () => {
+      socket.destroy();
+    };
+    const timer = setTimeout(destroy, helloMs);
+    socket.setTimeout(idleMs, destroy);
     socket.on("close", () => {
       clearTimeout(timer);
       opening.slot?.release();
     });
-    const onData = async (chunk: Buffer) => {
+    const handleHello = async (hello: Buffer) => {
+      const host = sniOf(hello);
+      const macId =
+        host !== null && host !== ""
+          ? store.macOfHost(nameOfHost(host), host)
+          : null;
+      const { slot } = opening;
+      if (
+        macId === null ||
+        macId === "" ||
+        slot?.rekey(`routed ${opening.source} ${host}`) !== true
+      ) {
+        socket.destroy();
+        return;
+      }
+      try {
+        await pipe(socket, hello, await dialer.stream(macId, WEB_ALPN), () => {
+          slot.touch();
+        });
+      } catch {
+        socket.destroy();
+      }
+    };
+    const onData = (chunk: Buffer) => {
       const hello = openingStepOf(opening, chunk, (source) =>
-        slots.take(`hello ${source}`, () => socket.destroy())
+        slots.take(`hello ${source}`, destroy)
       );
       if (hello === "wait") {
         return;
@@ -171,23 +263,10 @@ export function serveTls(
       socket.off("data", onData);
       socket.pause();
       clearTimeout(timer);
-      const host = sniOf(hello);
-      const macId = host && store.macOfHost(nameOfHost(host), host);
-      const { slot } = opening;
-      if (!(macId && slot?.rekey(`routed ${opening.source} ${host}`))) {
-        socket.destroy();
-        return;
-      }
-      try {
-        await pipe(socket, hello, await dialer.stream(macId, WEB_ALPN), () =>
-          slot.touch()
-        );
-      } catch {
-        socket.destroy();
-      }
+      void handleHello(hello);
     };
     socket.on("data", onData);
-    socket.on("error", () => socket.destroy());
+    socket.on("error", destroy);
   });
 }
 
@@ -249,28 +328,27 @@ function openingStepOf(
     : opening.bytes;
 }
 
-type BiStream = Awaited<ReturnType<Dialer["stream"]>>;
-
 /** The visitor's socket and the Mac's stream, each side read only as fast as the other takes it; `moved` on each chunk. */
 async function pipe(
   socket: Socket,
   first: Buffer,
-  { recv, send }: BiStream,
+  { recv, send }: RelayBiStream,
   moved: () => void
 ) {
   let ended = false;
   let gone = socket.destroyed;
+  const isGone = () => gone;
   socket.on("end", () => {
     ended = true;
-    send.finish().catch(() => undefined);
+    void settleTeardown(send.finish());
   });
   // The visitor gone: the Mac's side is stopped, so the read below ends instead of waiting on a socket that is no more.
   const stop = () => {
     gone = true;
     if (!ended) {
-      send.reset(0n).catch(() => undefined);
+      void settleTeardown(send.reset(0n));
     }
-    recv.stop(0n).catch(() => undefined);
+    void settleTeardown(recv.stop(0n));
   };
   socket.on("close", stop);
   // The visitor left while the Mac was dialed: nothing to carry.
@@ -279,23 +357,28 @@ async function pipe(
     return;
   }
   await send.writeAll([...first]);
+  const forwardChunk = async (chunk: Buffer) => {
+    try {
+      await send.writeAll([...chunk]);
+      socket.resume();
+    } catch {
+      socket.destroy();
+    }
+  };
   socket.on("data", (chunk: Buffer) => {
     moved();
     socket.pause();
-    send.writeAll([...chunk]).then(
-      () => socket.resume(),
-      () => socket.destroy()
-    );
+    void forwardChunk(chunk);
   });
   socket.resume();
   try {
-    while (true) {
+    for (;;) {
       const chunk = await recv.read(CHUNK);
       if (chunk.length === 0) {
         break;
       }
       moved();
-      if (!(socket.write(Uint8Array.from(chunk)) || gone)) {
+      if (!(socket.write(Uint8Array.from(chunk)) || isGone())) {
         await drainedOrGone(socket);
       }
     }
@@ -342,14 +425,14 @@ export function acmeHandler(
       return new Response("no host", { status: 400 });
     }
     const token = ACME_TOKEN.exec(url.pathname)?.[1];
-    if (!token) {
+    if (token === undefined || token === "") {
       return Response.redirect(
         `https://${host}${url.pathname}${url.search}`,
         301
       );
     }
     const macId = store.macOfHost(nameOfHost(host), host);
-    if (!macId) {
+    if (macId === null || macId === "") {
       return new Response("unknown", { status: 404 });
     }
     const pushedOut = new AbortController();
@@ -362,18 +445,26 @@ export function acmeHandler(
       pushedOut.signal,
       AbortSignal.timeout(acmeWaitMs),
     ]);
-    let stream: BiStream | undefined;
+    let stream: RelayBiStream | undefined;
     const ask = async () => {
       stream = await dialer.stream(macId, ACME_ALPN);
       await stream.send.writeAll([...Buffer.from(`${host}\n${token}`)]);
       await stream.send.finish();
       return Buffer.from(await stream.recv.readToEnd(1024)).toString("utf8");
     };
-    const slow = new Promise<never>((_, reject) =>
-      signal.addEventListener("abort", () => reject(signal.reason), {
-        once: true,
-      })
-    );
+    const slow = new Promise<never>((_, reject) => {
+      signal.addEventListener(
+        "abort",
+        () => {
+          reject(
+            signal.reason instanceof Error
+              ? signal.reason
+              : new Error(String(signal.reason))
+          );
+        },
+        { once: true }
+      );
+    });
     try {
       const answer = await Promise.race([ask(), slow]);
       return answer
@@ -385,8 +476,10 @@ export function acmeHandler(
       if (!signal.aborted) {
         return new Response("Mac offline", { status: 502 });
       }
-      stream?.send.reset(0n).catch(() => undefined);
-      stream?.recv.stop(0n).catch(() => undefined);
+      if (stream !== undefined) {
+        void settleTeardown(stream.send.reset(0n));
+        void settleTeardown(stream.recv.stop(0n));
+      }
       return new Response("Mac slow", { status: 504 });
     } finally {
       slot.release();
@@ -394,21 +487,19 @@ export function acmeHandler(
   };
 }
 
-type Desk = ReturnType<typeof signupDesk>;
-
 /**
  * Macs' requests on `life/signup/1`: one JSON request per stream, one JSON answer, the Mac known by its key. A Mac's key
  * is free to make, so connections are slots: 4 per key, `MAX_MACS` in all, the idlest closed for a new one, each closed
  * after `lifetimeMs`.
  */
 export async function serveSignups(
-  endpoint: Pick<Endpoint, "acceptNext">,
-  desk: Pick<Desk, "answer">,
+  endpoint: SignupEndpoint,
+  desk: { answer: (raw: unknown, macId: string) => Promise<unknown> },
   { lifetimeMs = SIGNUP_LIFETIME_MS }: Timings = {},
   slots = slotsOf(PER_MAC, MAX_MACS)
 ) {
   let waiting = 0;
-  while (true) {
+  for (;;) {
     const incoming = await endpoint.acceptNext();
     if (!incoming) {
       return;
@@ -422,29 +513,32 @@ export async function serveSignups(
     waiting += 1;
     const slot = slots.take(`waiting ${waiting}`, close);
     if (!slot) {
-      incoming.refuse().catch(() => undefined);
+      void settleTeardown(incoming.refuse());
       continue;
     }
     const timer = setTimeout(close, lifetimeMs);
-    serveMac(incoming, desk, slot, held)
-      .catch(() => {
+    const runMac = async () => {
+      try {
+        await serveMac(incoming, desk, slot, held);
+      } catch {
         // The Mac left, or its time was up: nothing to do.
-      })
-      .finally(() => {
+      } finally {
         clearTimeout(timer);
         slot.release();
-      });
+      }
+    };
+    void runMac();
   }
 }
 
 interface Held {
-  connection?: Connection;
+  connection?: SignupConnection;
   isClosed: boolean;
 }
 
 async function serveMac(
-  incoming: Incoming,
-  desk: Pick<Desk, "answer">,
+  incoming: SignupIncoming,
+  desk: { answer: (raw: unknown, macId: string) => Promise<unknown> },
   slot: Slot,
   held: Held
 ) {
@@ -459,24 +553,31 @@ async function serveMac(
     connection.close(429n, [...Buffer.from("too many connections")]);
     return;
   }
-  const closed = connection.closed().catch(() => undefined);
+  const closed = settleTeardown(connection.closed());
   let inFlight = 0;
   let freed: () => void = () => undefined;
-  while (true) {
+  const waitSlot = () =>
+    new Promise<void>((resolve) => {
+      freed = resolve;
+    });
+  const onStreamDone = () => {
+    inFlight -= 1;
+    freed();
+  };
+  for (;;) {
     if (inFlight >= STREAMS_PER_CONNECTION) {
-      await Promise.race([
-        new Promise<void>((resolve) => {
-          freed = resolve;
-        }),
-        closed,
-      ]);
+      await Promise.race([waitSlot(), closed]);
     }
     const stream = await connection.acceptBi();
     inFlight += 1;
-    answerStream(stream, desk, macId, slot).finally(() => {
-      inFlight -= 1;
-      freed();
-    });
+    const runStream = async () => {
+      try {
+        await answerStream(stream, desk, macId, slot);
+      } finally {
+        onStreamDone();
+      }
+    };
+    void runStream();
   }
 }
 
@@ -485,8 +586,8 @@ async function serveMac(
  * request is read, so streams that never send leave their connection closable for a new one.
  */
 async function answerStream(
-  { recv, send }: BiStream,
-  desk: Pick<Desk, "answer">,
+  { recv, send }: SignupStream,
+  desk: { answer: (raw: unknown, macId: string) => Promise<unknown> },
   macId: string,
   slot: Slot
 ) {
@@ -505,10 +606,12 @@ async function answerStream(
     answer = { error: "refused" };
   }
   try {
-    await send.writeAll([...Buffer.from(JSON.stringify(answer))]);
-    await send.finish();
+    await send.writeAll?.([...Buffer.from(JSON.stringify(answer))]);
+    await send.finish?.();
   } catch {
-    await send.reset(0n).catch(() => undefined);
+    if (send.reset !== undefined) {
+      await settleTeardown(send.reset(0n));
+    }
   }
 }
 
@@ -538,13 +641,16 @@ async function main() {
         })
       : undefined;
   let closeMac: (macId: string) => void = () => undefined;
+  const alertNewName = newNameAlertOf(envOf);
   const desk = signupDesk({
     androidAppId,
     androidSigners,
     appId: need("APP_ID"),
     closeMac: (macId) => closeMac(macId),
     dns,
-    onNewName: newNameAlertOf(envOf),
+    onNewName: (added) => {
+      void alertNewName(added);
+    },
     secret: Buffer.from(need("RELAY_SECRET"), "hex"),
     store,
   });
@@ -555,7 +661,7 @@ async function main() {
   builder.alpns([SIGNUP_ALPN]);
   // Held for the process's life: an endpoint the engine collected fails mid-read (M0).
   const endpoint = await builder.bind();
-  (globalThis as { relayEndpoint?: Endpoint }).relayEndpoint = endpoint;
+  retainedEndpoints.push(endpoint);
   const dialer = macDialer(endpoint, iroh);
   closeMac = (macId) => {
     dialer.close(macId);
@@ -566,7 +672,9 @@ async function main() {
   if (adminSecret !== undefined && adminSecret !== "") {
     Bun.serve({
       fetch: adminHandler({
-        closeMac: dialer.close,
+        closeMac: (macId) => {
+          dialer.close(macId);
+        },
         dns,
         secret: adminSecret,
         store,
@@ -574,7 +682,9 @@ async function main() {
       port: ADMIN_PORT,
     });
   }
-  console.log(`web relay for ${DOMAIN}: iroh id ${endpoint.id()}`);
+  process.stdout.write(
+    `web relay for ${DOMAIN}: iroh id ${endpoint.id().toString()}\n`
+  );
   await serveSignups(endpoint, desk);
 }
 

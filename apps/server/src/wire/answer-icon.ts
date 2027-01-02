@@ -53,13 +53,24 @@ interface Marked {
  * agent's, or Life's own pick on its cards), else the done check when it closes a step or matter. An `ends` option
  * keeps a given icon so a plain drop ("Drop it", which closes the matter unwanted) reads as one, not as done.
  */
-export const answerIconOf = (o: Marked): AnswerIcon | undefined =>
-  (o.outgoing && "send") ||
-  (o.adds && "add_to_calendar") ||
-  (o.looks && "done") ||
-  o.icon ||
-  (o.ends && "done") ||
-  undefined;
+export const answerIconOf = (o: Marked): AnswerIcon | undefined => {
+  if (o.outgoing === true) {
+    return "send";
+  }
+  if (o.adds === true) {
+    return "add_to_calendar";
+  }
+  if (o.looks === true) {
+    return "done";
+  }
+  if (o.icon !== undefined) {
+    return o.icon;
+  }
+  if (o.ends !== undefined) {
+    return "done";
+  }
+  return undefined;
+};
 
 /** What an option is to his app, so it reads no id or label (`option role`, docs/glossary.md). */
 export type OptionRole =
@@ -103,7 +114,7 @@ const cardOptionRoleOf = (
   card: OptionRoleCard,
   o: OptionRoleInput
 ): OptionRole | undefined => {
-  if (card.plan && (o.id === "start" || o.id === "decline")) {
+  if (Boolean(card.plan) && (o.id === "start" || o.id === "decline")) {
     return o.id;
   }
   if (o.id === "start" && card.group === "your move") {

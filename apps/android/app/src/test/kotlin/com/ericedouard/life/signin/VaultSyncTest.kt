@@ -303,6 +303,14 @@ class VaultSyncTest {
         assertEquals(3, opened.size)
         assertEquals("Single unlock after consolidation", 1, asked.size)
 
+        // Denial on the reused key asks once and writes nothing.
+        asked.clear()
+        approve = false
+        refuses { saved.importForSync(consolidated, listOf(VaultItem.Login("third.test", "u", "p")), null) {} }
+        assertEquals(1, asked.size)
+        assertEquals(consolidated, saved.snapshot())
+        approve = true
+
         // Future sync import reuses the single shared wrapped key.
         asked.clear()
         val imported = saved.importForSync(consolidated, listOf(VaultItem.Login("third.test", "u", "p")), null) {}

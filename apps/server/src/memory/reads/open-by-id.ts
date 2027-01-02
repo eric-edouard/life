@@ -65,7 +65,7 @@ export async function openById(
   const isRecording =
     ref.kind === "conversation" || ref.kind === "unit" || ref.kind === "turn";
   const refused = refusalOf(ref, isRecording, within, from, limit);
-  if (refused) {
+  if (typeof refused === "string" && refused !== "") {
     return asData([`(${refused})`]);
   }
   const own = ownReadOf(ref, readPerson);
@@ -80,7 +80,7 @@ export async function openById(
     });
   }
   const page = ref.kind === "ask" ? toolPages.get(id.slice(4)) : undefined;
-  if (page) {
+  if (typeof page === "string" && page !== "") {
     return `Life's help on \`${id.slice(4)}\`, how to use it:\n\n${page.replaceAll("{{owner}}", () => readOwnerName())}`;
   }
   const found = await findRef(ref, reads);
@@ -126,10 +126,16 @@ function refusalOf(
   from: number | undefined,
   limit: number | undefined
 ): string | undefined {
-  if ((within.at || within.until) && !isRecording) {
+  if (
+    ((typeof within.at === "string" && within.at !== "") ||
+      (typeof within.until === "string" && within.until !== "")) &&
+    !isRecording
+  ) {
     return WITHIN_REFUSED;
   }
-  const isPart = ref.kind === "person" || (ref.kind === "matter" && ref.thread);
+  const isPart =
+    ref.kind === "person" ||
+    (ref.kind === "matter" && ref.thread !== undefined);
   return isPart && (from !== undefined || limit !== undefined)
     ? "a read part takes no fromTurn and no limit: it is one bounded piece; its next reads are at its end"
     : undefined;
@@ -285,7 +291,7 @@ function messageWhoOf(
 }
 
 function messageAttachmentsOf(event: SourceEvent): string[] {
-  const files = event.files?.length ? readFiles() : undefined;
+  const files = (event.files?.length ?? 0) > 0 ? readFiles() : undefined;
   return (event.files ?? []).flatMap((f) => {
     const label = redact(shownRecentFileNameOf(f.name, fileKindOf(f.mime)));
     if (isFileDeleted(f.ref)) {
@@ -322,11 +328,11 @@ async function readMessageShown(
       ? redact(textOf(event, true, people.resolve))
       : redact(messageWordsOf(event.text));
   const parts = [words, ...messageAttachmentsOf(event)].filter(Boolean);
-  const suffix = event.deleted ? " (deleted)" : "";
+  const suffix = event.deleted === true ? " (deleted)" : "";
   const body =
     parts.length > 0
       ? `${parts.join("\n")}${suffix}`
-      : event.deleted
+      : event.deleted === true
         ? "(deleted)"
         : "(empty message)";
   return asData([heading, body]);

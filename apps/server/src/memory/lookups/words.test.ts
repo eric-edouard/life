@@ -271,7 +271,9 @@ test("voice-off-unknown-fetch-no-store: an unknown bare id stays a miss without 
   expect(existed).toBe(false);
   try {
     expect(
-      await openById("unknown-recording", undefined, undefined, async () => "")
+      await openById("unknown-recording", undefined, undefined, () =>
+        Promise.resolve("")
+      )
     ).toContain("(nothing found)");
     expect(existsSync(file)).toBe(existed);
   } finally {
@@ -459,8 +461,10 @@ test("search's chats: past the best 10 passages the cut is said; a passage found
   expect(out).not.toContain(": vitre 14\n");
   // By meaning: a made-up embedder that puts the broken window near the query.
   const embedder = {
-    embed: async (texts: string[]) =>
-      texts.map((t) => (t.includes("window") ? [1, 0] : [0, 1])),
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) => (t.includes("window") ? [1, 0] : [0, 1]))
+      ),
     model: EMBEDDER_MODEL,
   };
   seedPassages(sources);
@@ -501,8 +505,10 @@ test("a passage across a range's edge is found by meaning as the watcher embedde
     line: () => [e(0, 0, "the pane cracked"), e(1, 2, "shards on the floor")],
   };
   const embedder = {
-    embed: async (texts: string[]) =>
-      texts.map((t) => (t.includes("cracked") ? [1, 0] : [0, 1])),
+    embed: (texts: string[]) =>
+      Promise.resolve(
+        texts.map((t) => (t.includes("cracked") ? [1, 0] : [0, 1]))
+      ),
     model: EMBEDDER_MODEL,
   };
   seedPassages(sources);

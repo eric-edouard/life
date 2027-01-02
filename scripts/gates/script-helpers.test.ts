@@ -212,7 +212,7 @@ const jobSchema = z.object({
   steps: z.array(
     z.object({
       id: z.string().optional(),
-      env: z.unknown().optional(),
+      env: z.record(z.string(), z.unknown()).optional(),
       if: z.string().optional(),
       run: z.string().optional(),
       uses: z.string().optional(),
@@ -831,6 +831,26 @@ describe("release-ref-boundary", () => {
         stepRun(s.run).includes("dist/approved-notes.md")
       )?.if
     ).toBe("github.event_name == 'push'");
+    const dispatchNotes = prepare.steps.find((s) =>
+      stepRun(s.run).includes("release-notes.ts generate")
+    );
+    expect(dispatchNotes?.if).toBe("github.event_name == 'workflow_dispatch'");
+    expect(dispatchNotes?.run).toContain("dist/bundled-notes.md");
+    expect(
+      prepare.steps.find((s) => s.with?.name === "bundled-notes")?.if
+    ).toBe("github.event_name == 'workflow_dispatch'");
+    for (const job of [release, windows]) {
+      expect(job.steps.find((s) => s.with?.name === "bundled-notes")?.if).toBe(
+        "github.event_name == 'workflow_dispatch'"
+      );
+      const build = job.steps.find(
+        (s) => s.env?.LIFE_RELEASE_NOTES_FILE !== undefined
+      );
+      expect(build?.env?.LIFE_RELEASE_NOTES_FILE).toBe(
+        "$" +
+          "{{ github.event_name == 'push' && 'dist/approved-notes.md' || 'dist/bundled-notes.md' }}"
+      );
+    }
     const create = publish.steps.find((s) =>
       stepRun(s.run).includes("gh release create")
     );

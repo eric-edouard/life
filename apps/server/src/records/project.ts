@@ -41,7 +41,7 @@ export const projectsShownOf = (
       ? [
           {
             deadlines: p.deadlines,
-            ...(p.goal && { goal: p.goal }),
+            ...(p.goal !== undefined && p.goal !== "" ? { goal: p.goal } : {}),
             id,
             name: p.name,
             status: p.status,

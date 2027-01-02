@@ -1,5 +1,5 @@
 // The integrations (`docs/glossary.md`), served to setup, `/status/integrations`, `read_integrations`, and `bun life bridge`.
-// Nothing is stored here: every read is cached in process under the snapshot's keys.
+// App reads share the snapshot's caches. An explicit agent check can bypass them.
 
 import { existsSync } from "node:fs";
 
@@ -381,6 +381,7 @@ export const networkIntegrationsOf = (
   );
 
 export interface IntegrationsDeps {
+  recheckGoogle?: boolean;
   readBridges?: typeof latestBridgeChecks;
   /** Optional read of what memory holds per source (default `readMemoryHoldings`). */
   readMemoryHoldings?: () => Map<string, Holding> | null;
@@ -410,11 +411,12 @@ const readVoiceStatusFor = (
     ? cached("voice", 15_000, () => voiceStatus())
     : deps.voiceStatus();
 
-/** Before advising on setup, bypass stale setup-window probes. Google checks already follow consent revisions. */
-export const readAgentIntegrations = () => {
+/** A turn has one second. Recheck Google outside its consent revision only on an explicit tool call. */
+export const readAgentIntegrations = (reason: "turn" | "tool" = "turn") => {
   forgetCached("integration mac");
   return integrationsNow(clock(), {
     readBridges: bridgeChecksNow,
+    recheckGoogle: reason === "tool",
     readEngineCheck,
     voiceStatus,
   });
@@ -435,7 +437,7 @@ export async function integrationsNow(
   const from = settings().backfillFrom;
   const [reads, engineCheck, portraitCheck, state, paused, paymentsRead, v] =
     await Promise.all([
-      readIntegrationReads(now, deps.readBridges),
+      readIntegrationReads(now, deps.readBridges, deps.recheckGoogle),
       readEngineCheckFor(engine, deps),
       portraitEngine === engine
         ? undefined

@@ -446,7 +446,7 @@ export const feedStep = async (
   const { published, tried, version } = facts;
   // Life looks once an hour by itself: this asks it to look now, as the phone's own button does.
   const offer = (offered: string) => {
-    requestHostUpdate(feed.updateDir, feed.now(), true);
+    requestHostUpdate(feed.updateDir, feed.now(), "enabled");
     return { said: `OFFERED ${offered}` };
   };
   if (step.do === "public") {

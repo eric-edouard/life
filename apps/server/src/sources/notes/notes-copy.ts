@@ -64,7 +64,7 @@ export const listNotes = function* listNotes(
          from ZICCLOUDSYNCINGOBJECT o left join ZICCLOUDSYNCINGOBJECT f on f.Z_PK = o.ZFOLDER
         where o.Z_ENT = ${entity("ICNote")} and o.Z_PK > ? order by o.Z_PK limit ?`
   );
-  while (true) {
+  for (;;) {
     const page = query.all(after, NOTES_PAGE);
     if (page.length === 0) {
       return;
@@ -105,10 +105,14 @@ export function noteBody(data: Uint8Array) {
     const span = text.slice(at, at + (typeof length === "number" ? length : 0));
     at += span.length;
     const style = sub(run, 2);
-    const checklist = field(style, 1) === CHECKBOX && sub(style, 5);
+    const checklist = field(style, 1) === CHECKBOX ? sub(style, 5) : undefined;
     const last = line + span.slice(0, -1).split("\n").length - 1;
-    for (let l = line; checklist && l <= last; l += 1) {
-      marks[l] = field(checklist, 2) ? "[x] " : "[ ] ";
+    if (checklist !== undefined) {
+      const done = field(checklist, 2);
+      const mark = done !== undefined && done !== 0 ? "[x] " : "[ ] ";
+      for (let l = line; l <= last; l += 1) {
+        marks[l] = mark;
+      }
     }
     const attachment = decode(sub(sub(run, 12), 1));
     if (attachment) {
@@ -164,7 +168,12 @@ export function noteVersion(db: Database, source: string, pk: number) {
     query.all(id).map(({ account, generation, media, ...f }) => ({
       ...f,
       path:
-        account && media && f.name
+        account !== null &&
+        account !== "" &&
+        media !== null &&
+        media !== "" &&
+        f.name !== null &&
+        f.name !== ""
           ? join(
               source,
               `Accounts/${account}/Media/${media}`,
@@ -203,8 +212,8 @@ function goneVersions(
   const gone = latest.filter((v) => !(v.deleted || present.has(v.note)));
   if (gone.length > MASS_VANISH || (gone.length > 0 && present.size === 0)) {
     if (refusedDir !== dir) {
-      console.error(
-        `${seenAt} notes: ${gone.length} gone from the store at once, none marked deleted`
+      process.stderr.write(
+        `${seenAt} notes: ${gone.length} gone from the store at once, none marked deleted\n`
       );
     }
     refusedDir = dir;
@@ -270,7 +279,7 @@ function changedVersionsOf(
     (p.deleted ? !n.deleted : p.text !== v.text || p.files !== v.files)
       ? [version(v, 0)]
       : []),
-    ...(n.deleted && !p?.deleted
+    ...(n.deleted !== 0 && (p === null || p === undefined || p.deleted === 0)
       ? [version({ files: "[]", text: "" }, 1)]
       : []),
   ];

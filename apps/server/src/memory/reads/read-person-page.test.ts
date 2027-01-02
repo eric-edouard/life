@@ -22,24 +22,31 @@ test("someone only heard has no parts: their read is their evidence as data, pag
   };
   let before: string | undefined;
   const days = new Set<string>();
+  const duplicates: string[] = [];
+  let finished = false;
   for (let page = 0; page < 200; page += 1) {
     const out = heardEvidence({ ...heard, before, fixed: [], part: "now" });
     expect(out.heard).toEqual([{ name: "Zed" }]);
     expect(out.evidence).toContain("HELD 2023-01");
     for (const l of out.evidence) {
       const day = OBS_DAY.exec(l)?.[1];
-      if (day) {
-        expect(days.has(`${day}${l}`)).toBe(false);
-        days.add(`${day}${l}`);
+      if (day !== undefined && day !== "") {
+        const key = `${day}${l}`;
+        if (days.has(key)) {
+          duplicates.push(key);
+        }
+        days.add(key);
       }
     }
-    if (!out.nextBefore) {
-      expect(days.size).toBe(months.length * 3);
-      return;
+    if (out.nextBefore === undefined || out.nextBefore === "") {
+      finished = true;
+      break;
     }
     before = out.nextBefore;
   }
-  throw new Error("never ended");
+  expect(finished).toBe(true);
+  expect(duplicates).toEqual([]);
+  expect(days.size).toBe(months.length * 3);
 });
 
 test("what Life holds, by year with the sources, or by month inside one year", async () => {

@@ -192,7 +192,7 @@ export function touchOf(
       i.ref,
       i.matterKey,
       sourceRefOf(i.channel, i.ref),
-      ...(i.unitId ? [i.unitId] : []),
+      ...(typeof i.unitId === "string" && i.unitId !== "" ? [i.unitId] : []),
     ])
   );
   const itemWords = items.map((i) => new Set(i.text.toLowerCase().match(WORD)));

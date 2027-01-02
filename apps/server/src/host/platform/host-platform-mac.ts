@@ -140,7 +140,6 @@ export const MAC_HOST: HostPlatform = {
   hearsDictation: true,
   keepsVoice: "launchd",
   localSpeechNeedsLanguages: false,
-  handsBrowserToOwner: true,
   importsRecordings: true,
   phoneNeedsReachableAddress: false,
   runsEmbedder: true,

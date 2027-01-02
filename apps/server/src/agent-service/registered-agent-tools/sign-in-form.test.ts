@@ -47,10 +47,10 @@ const OK = 200;
 const tried: { account?: string; url: string }[] = [];
 const closed: string[] = [];
 
-mock.module("../../memory/asks/sign-in-ready", () => ({
+void mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: (): boolean => true,
 }));
-mock.module("../../host/site-sign-in/site-sign-in", () => ({
+void mock.module("../../host/site-sign-in/site-sign-in", () => ({
   signInOnSite: ({
     account,
     password,
@@ -148,7 +148,7 @@ const appAs = (isPhone: boolean): Hono<Admitted> =>
         token: "made-up",
       };
       c.set("auth", auth);
-      await next();
+      return await next();
     })
     .route("/", browserTurnRoutes())
     .route("/", signInRoutes());
@@ -328,7 +328,7 @@ describe("his sign-in form's CAPTCHA step", () => {
       CONFLICT,
       FORBIDDEN,
       BAD_REQUEST,
-      BAD_REQUEST,
+      CONFLICT,
       CONFLICT,
       CONFLICT,
       OK,

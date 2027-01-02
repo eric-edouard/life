@@ -13,7 +13,7 @@ import { byTime, euros, paid, paymentLine, placedOn } from "./payments";
 
 /** His stays on the given days (none without the voice server, or when it cannot be read). */
 const staysOn = (days: readonly string[]) =>
-  days.length === 0 || voiceServerMissing()
+  days.length === 0 || (voiceServerMissing() ?? "") !== ""
     ? Promise.resolve([])
     : staysOnDays(days).catch(() => []);
 
@@ -29,8 +29,15 @@ export async function readPaymentDays(q: {
 }) {
   const to = q.to ?? q.from;
   const folks = await readPeople();
-  const ref = q.who && meant(q.who, folks).known;
-  if (q.who && !ref) {
+  const ref =
+    typeof q.who === "string" && q.who !== ""
+      ? meant(q.who, folks).known
+      : undefined;
+  if (
+    typeof q.who === "string" &&
+    q.who !== "" &&
+    (typeof ref !== "string" || ref === "")
+  ) {
     return `${nameRefusalOf(q.who, folks)}.`;
   }
   const episodes = readEpisodesOverlapping(
@@ -38,13 +45,17 @@ export async function readPaymentDays(q: {
     folks.corrections
   );
   const ofDays = await placedOn(q.from, to, episodes, staysOn);
-  if (ofDays.error) {
+  if (typeof ofDays.error === "string" && ofDays.error !== "") {
     return `Payments unknown: ${ofDays.error}`;
   }
   const list = ofDays.list.filter(
     (p) =>
-      (!q.episode || p.episode?.id === q.episode) &&
-      (!ref || p.episode?.people.some((x) => x.ref === `person:${ref}`))
+      (typeof q.episode !== "string" ||
+        q.episode === "" ||
+        p.episode?.id === q.episode) &&
+      (typeof ref !== "string" ||
+        ref === "" ||
+        p.episode?.people.some((x) => x.ref === `person:${ref}`) === true)
   );
   const byEpisode = [
     ...Map.groupBy(
@@ -62,7 +73,10 @@ export async function readPaymentDays(q: {
   }
   return asData([
     `Payments ${q.from}${to === q.from ? "" : ` to ${to}`}: ${list.length}, ${euros(paid(list))} paid (EUR at today's rate; money decides what counts):`,
-    ...(q.who || q.episode ? [] : [`(its ref: payments-days:${q.from}/${to})`]),
+    ...((typeof q.who === "string" && q.who !== "") ||
+    (typeof q.episode === "string" && q.episode !== "")
+      ? []
+      : [`(its ref: payments-days:${q.from}/${to})`]),
     ...list.toSorted(byTime).map((p) => `${p.day} ${paymentLine(p).slice(2)}`),
     "",
     "Paid per category (most first):",

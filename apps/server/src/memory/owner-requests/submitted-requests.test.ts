@@ -832,7 +832,10 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
   rmSync(OWNER_REQUESTS, { force: true });
   const hung = await submitEndRequest();
   const never = answerSubmittedRequest(hung.id, ["done"], undefined, {
-    end: () => new Promise(() => undefined),
+    end: () =>
+      new Promise(() => {
+        // intentionally unresolved
+      }),
     now: later(HOUR),
     via: "connector",
   });

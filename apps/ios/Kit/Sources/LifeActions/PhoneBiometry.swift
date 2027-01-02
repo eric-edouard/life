@@ -32,11 +32,13 @@ public struct PhoneBiometry: Sendable {
 
     public var name: String { sensor.rawValue }
     public var prompt: String { "Confirm with \(name)" }
+    /// This iPhone's own page for its passcode. iOS gives apps no link to it.
+    public var passcodePage: String { sensor == .unavailable ? "Settings → Passcode" : "Settings → \(name) & Passcode" }
     public var help: String {
         if error == .biometryLockout {
             return "Unlock your iPhone with your passcode, then try \(name) again."
         }
-        if error == .passcodeNotSet { return "Set a passcode on this iPhone, then set up \(name)." }
+        if error == .passcodeNotSet { return "Set a passcode and \(name) in \(passcodePage), then try again." }
         switch sensor {
         case .touch: return "Check your fingerprints in Settings → Touch ID & Passcode, then try again."
         case .face where error == .biometryNotEnrolled: return "Set up Face ID in Settings → Face ID & Passcode."

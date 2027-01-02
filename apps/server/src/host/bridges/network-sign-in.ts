@@ -122,6 +122,7 @@ const alreadyLinked = (n: Network) => {
 
 /** The run step of each reason a bridge gives for a link that failed through no act of his. */
 const LINK_FAILURES = new Map<unknown, string>([
+  ["FI.MAU.BRIDGE.LOGIN_DISCONNECTED", "bridge.link.disconnected"],
   ["FI.MAU.WHATSAPP.CLIENT_OUTDATED", "bridge.link.client-outdated"],
   ["FI.MAU.WHATSAPP.LOGIN_UNEXPECTED_EVENT", "bridge.link.disconnected"],
   ["FI.MAU.WHATSAPP.PAIR_ERROR", "bridge.link.pairing-failed"],

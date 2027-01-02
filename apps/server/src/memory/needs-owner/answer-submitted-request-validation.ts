@@ -27,12 +27,12 @@ function actProblemOf(
 ) {
   const own =
     "only on his own answer, through `answer_request_for_owner` in his app.";
-  const isStanding = via === "standing";
+  const isNonOwner = via === "standing" || via === "auto";
   const refusals: Record<Act, string | false> = {
-    add: (!can.canAdd || isStanding) && `an event is added ${own}`,
-    end: (!can.canEnd || isStanding) && `a step is closed ${own}`,
-    look: (!can.canLook || isStanding) && `Life looks for a step done ${own}`,
-    run: (!can.canRun || isStanding) && `an admin command runs ${own}`,
+    add: (!can.canAdd || isNonOwner) && `an event is added ${own}`,
+    end: (!can.canEnd || isNonOwner) && `a step is closed ${own}`,
+    look: (!can.canLook || isNonOwner) && `Life looks for a step done ${own}`,
+    run: (!can.canRun || isNonOwner) && `an admin command runs ${own}`,
     send:
       via !== "connector" &&
       via !== "ask" &&
@@ -163,7 +163,10 @@ export function answerProblemOf(
 ) {
   const picked = d.options.filter((o) => options.includes(o.id));
   const acts = picked.map((o) => actOfOption(d, o));
-  const wordless = note ? undefined : picked.find((o) => o.takes);
+  const wordless =
+    typeof note === "string" && note !== ""
+      ? undefined
+      : picked.find((o) => o.takes);
   const early = pickProblemOf(
     d,
     options,
@@ -173,18 +176,23 @@ export function answerProblemOf(
     isOwnerVerified,
     isAdminApproved
   );
+  if (early !== false) {
+    return early;
+  }
+  if (options.length === 0 && (note === undefined || note === "")) {
+    return "pick an option or give his words as `note`.";
+  }
+  if (d.multiSelect !== true && new Set(options).size > 1) {
+    return "this card takes one pick.";
+  }
+  if (
+    d.multiSelect === true &&
+    options.length > 1 &&
+    picked.some(isPlainNoOf)
+  ) {
+    return "its plain no is picked alone.";
+  }
   return (
-    (early !== false && early) ||
-    (options.length === 0 &&
-      !note &&
-      "pick an option or give his words as `note`.") ||
-    (!d.multiSelect &&
-      new Set(options).size > 1 &&
-      "this card takes one pick.") ||
-    (d.multiSelect &&
-      options.length > 1 &&
-      picked.some(isPlainNoOf) &&
-      "its plain no is picked alone.") ||
     (acts.includes("send") &&
       isRevisingOf(d, now) &&
       "he asked to change its draft: the new one comes first.") ||
@@ -196,6 +204,13 @@ export function answerProblemOf(
       (d.reviewFiles?.length ?? 0) > 0 &&
       via !== "connector" &&
       "A proof-bound draft needs his approval on the card after inspecting its review files.") ||
+    (via === "auto" &&
+      (!isSignedIn ||
+        options.length !== 1 ||
+        Boolean(note) ||
+        picked.length !== 1 ||
+        picked[0]?.signsIn !== true) &&
+      "automatic sign-in may only answer a sign-in card with its `signsIn` option.") ||
     (via === "standing" &&
       (grant === undefined ||
         options.length !== 1 ||
@@ -209,7 +224,19 @@ export function answerProblemOf(
         d.draft?.forwards !== undefined ||
         (d.draft?.mentions?.length ?? 0) > 0) &&
       "a standing scheduled send may only pick the one plain new text outgoing option with a live grant.") ||
-    actProblemOf(acts, via, { canAdd, canEnd, canLook, canRun }) ||
-    (wordless && `${wordless.id} takes his words: give them as \`note\`.`)
+    (() => {
+      const actProblem = actProblemOf(acts, via, {
+        canAdd,
+        canEnd,
+        canLook,
+        canRun,
+      });
+      if (typeof actProblem === "string" && actProblem !== "") {
+        return actProblem;
+      }
+      return wordless
+        ? `${wordless.id} takes his words: give them as \`note\`.`
+        : false;
+    })()
   );
 }

@@ -191,7 +191,9 @@ export function messagePayloadOf(
   return {
     at: e.at,
     chat: e.chat,
-    ...(e.chatName ? { chatName: e.chatName } : {}),
+    ...(typeof e.chatName === "string" && e.chatName !== ""
+      ? { chatName: e.chatName }
+      : {}),
     id: e.id,
     person: who === undefined ? null : people.refOf(who),
     source: e.source,
@@ -313,13 +315,13 @@ export const isGroupOf = (source: SourceName, chat: string) => {
 
 /** Non-owner recipient refs on his own sent mail (`e.recipients`), resolved through `people`. */
 const recipientRefsOf = (e: SourceEvent, people: People) => {
-  if (!(e.fromMe && e.recipients?.length)) {
+  if (!(e.fromMe && (e.recipients?.length ?? 0) > 0)) {
     return [];
   }
   const refs: string[] = [];
-  for (const address of e.recipients) {
+  for (const address of e.recipients ?? []) {
     const who = people.resolve(address);
-    if (who && who !== OWNER) {
+    if (typeof who === "string" && who !== "" && who !== OWNER) {
       refs.push(people.refOf(who));
     }
   }
@@ -332,7 +334,9 @@ export const messageMatchableOf = (
   e: SourceEvent,
   people: People
 ): Matchable => ({
-  ...(e.account ? { account: e.account } : {}),
+  ...(typeof e.account === "string" && e.account !== ""
+    ? { account: e.account }
+    : {}),
   at: m.at,
   channel: m.source,
   chat: m.chat,
@@ -340,7 +344,7 @@ export const messageMatchableOf = (
   ...isGroupOf(e.source, e.chat),
   people: [
     ...new Set([
-      ...(m.person ? [m.person] : []),
+      ...(typeof m.person === "string" && m.person !== "" ? [m.person] : []),
       ...recipientRefsOf(e, people),
     ]),
   ],
@@ -500,6 +504,11 @@ export const waitChannelsOf = (
   ],
   on: [
     ...sources.map((s) => s.name),
-    ...channels.filter((c) => !c.block()).map((c) => c.name),
+    ...channels
+      .filter((c) => {
+        const blocked = c.block();
+        return blocked === null || blocked === "";
+      })
+      .map((c) => c.name),
   ],
 });

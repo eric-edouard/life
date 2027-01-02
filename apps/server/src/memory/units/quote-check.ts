@@ -248,7 +248,7 @@ export function subjectOf(
     return { invented: true };
   }
   const ref = resolve(nameAsWritten);
-  return ref ? { ref } : { nameAsWritten };
+  return typeof ref === "string" && ref !== "" ? { ref } : { nameAsWritten };
 }
 
 const textsOf = (s: Source) => s.lines.map((l) => l.text);
@@ -286,8 +286,8 @@ function cited(
   const source = inNamed ? named : unitHoldingOf(o.quote, sources);
   // The line hint belongs to the cited unit only.
   const found =
-    inNamed ||
-    (source && locate(o.quote, textsOf(source), undefined, source.from));
+    inNamed ??
+    (source ? locate(o.quote, textsOf(source), undefined, source.from) : null);
   let line = found && source?.lines[found.line];
   if (!(source && found && line)) {
     return named
@@ -300,7 +300,11 @@ function cited(
       : { reason: "unknown-unit", unit: o.unit };
   }
   // A quote ending before a continued unit's new lines is a fact its earlier reading kept already.
-  if (source.from && found.lastLine < source.from) {
+  if (
+    typeof source.from === "number" &&
+    source.from !== 0 &&
+    found.lastLine < source.from
+  ) {
     return {
       quote: o.quote,
       reason: "already-read",
@@ -310,7 +314,14 @@ function cited(
   }
   if (line.quoted && find(line.quoted.text, found.verbatim)) {
     const { quoted } = line;
-    if (!(quoted.ref && quoted.speaker)) {
+    if (
+      !(
+        typeof quoted.ref === "string" &&
+        quoted.ref !== "" &&
+        typeof quoted.speaker === "string" &&
+        quoted.speaker !== ""
+      )
+    ) {
       return {
         quote: o.quote,
         reason: "quote-speaker-unknown",
@@ -323,7 +334,9 @@ function cited(
       ref: quoted.ref,
       speaker: quoted.speaker,
       text: quoted.text,
-      ...(quoted.from ? { from: quoted.from } : {}),
+      ...(typeof quoted.from === "string" && quoted.from !== ""
+        ? { from: quoted.from }
+        : {}),
     };
   }
   return { found, line, o: { ...o, unit: source.unit.id }, source };
@@ -344,7 +357,7 @@ function recordOf(
     kindOf(source.unit.source) === "voice" &&
     othersIn([...subjects]).length > 0;
   return {
-    ...(about ? { about } : {}),
+    ...(typeof about === "string" && about !== "" ? { about } : {}),
     area: areaOf(o.area, ctx.areas),
     at: line.at,
     confidence: spoken ? Math.min(o.confidence, SPOKEN_MAX) : o.confidence,
@@ -358,8 +371,12 @@ function recordOf(
     schemaVersion: 1,
     source: { channel: source.unit.source, ref: line.ref },
     speaker: line.speaker,
-    ...(line.from ? { speakerFrom: line.from } : {}),
-    ...(line.speakerName ? { speakerName: line.speakerName } : {}),
+    ...(typeof line.from === "string" && line.from !== ""
+      ? { speakerFrom: line.from }
+      : {}),
+    ...(typeof line.speakerName === "string" && line.speakerName !== ""
+      ? { speakerName: line.speakerName }
+      : {}),
     text: o.text,
     type: o.type,
     tz: zoneAt(line.at),
@@ -398,9 +415,12 @@ function subjectsOf(
       rejects.push({ reason: "entity-not-candidate", unit: o.unit, value: e });
     }
   }
-  const said = o.about ? subjectOf(o.about, candidates, resolve) : null;
+  const said =
+    typeof o.about === "string" && o.about !== ""
+      ? subjectOf(o.about, candidates, resolve)
+      : null;
   const about = said && "ref" in said ? said.ref : undefined;
-  if (about) {
+  if (typeof about === "string" && about !== "") {
     subjects.add(about);
   }
   return { about, rejects, subjects, unresolved };

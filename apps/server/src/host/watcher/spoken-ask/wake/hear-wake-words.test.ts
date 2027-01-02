@@ -206,7 +206,11 @@ test("speech is complete once its last turn is someone else's, ends a recording 
     silence: boolean | null,
     turns: ReturnType<typeof fed>[],
     closed = false,
-    capture?: { captureEnd: string; captureStart: string }
+    capture?: {
+      captureEnd: string;
+      captureStart: string;
+      wakeRange?: { end: string; start: string };
+    }
   ) => {
     voiceDbOf(store).run("delete from turns");
     voiceDbOf(store).run("delete from transcription_jobs");
@@ -225,6 +229,17 @@ test("speech is complete once its last turn is someone else's, ends a recording 
   const other = fed(1, "2026-10-19T10:00:09.000Z", "p-ana", "Ana");
   const nobody = fed(1, "2026-10-19T10:00:09.000Z", NONE, NONE);
   expect(state(true, [his])).toBe("complete");
+  // A settled wake-marked job skips the 5 s complete wait (0 ms accelerated).
+  expect(
+    state(true, [his], false, {
+      captureEnd: "2026-10-19T10:00:06.000Z",
+      captureStart: "2026-10-19T10:00:00.000Z",
+      wakeRange: {
+        end: "2026-10-19T10:00:02.000Z",
+        start: "2026-10-19T10:00:00.000Z",
+      },
+    })
+  ).toBe("accelerated");
   expect(state(false, [his])).toBe("open");
   // Regression: a short (< 1 min) wake-cut job has endedOnSilence=false but must fire immediately.
   expect(
@@ -467,6 +482,52 @@ test("an accelerated bare greeting waits across separate polls so a question 3 s
     expect(readTasks().map((t) => t.ask.instruction.quote)).toStrictEqual([
       "Hey Life. remind me to call the bank",
     ]);
+
+    // A settled (endedOnSilence=true) wake-marked bare greeting must NOT be held for 60 s even though speechIn is "accelerated".
+    const settledStore = voiceStore();
+    apply(
+      settledStore,
+      pageFixture({
+        conversations: [conversation("c-settled")],
+        jobs: [
+          {
+            captureEnd: "2026-10-19T10:00:02.000Z",
+            captureStart: "2026-10-19T10:00:00.000Z",
+            endedOnSilence: true,
+            id: "job-1",
+            wakeRange: {
+              end: "2026-10-19T10:00:02.000Z",
+              start: "2026-10-19T10:00:00.000Z",
+            },
+          },
+        ],
+        turns: [
+          {
+            ...fed(
+              0,
+              "2026-10-19T10:00:00.000Z",
+              "p-me",
+              "Me",
+              "c-settled",
+              true
+            ),
+            endAt: "2026-10-19T10:00:02.000Z",
+            jobId: "job-1",
+          },
+        ],
+      }),
+      "2026-10-19T10:00:03.000Z"
+    );
+    expect(
+      speechIn(settledStore, "c-settled", "2026-10-19T10:00:00.000Z")
+    ).toBe("accelerated");
+    const settledBare = await hear(
+      settledStore,
+      "c-settled",
+      "2026-10-19T10:00:00.000Z",
+      Date.parse("2026-10-19T10:00:03Z")
+    );
+    expect(settledBare.retryAt).toBeUndefined();
   } finally {
     server.close();
     await rm(LEDGER, { force: true });

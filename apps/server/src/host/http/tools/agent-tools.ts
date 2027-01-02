@@ -248,7 +248,7 @@ export const CHANGE_REGISTERED_AGENT = sharedWrite({
   says: [
     "Manage {{owner}}'s registered agents (Life's durable workers) on {{owner}}'s word: `start` one on a Matter (`step`) or a new one, {{owner}}'s words its brief; `stop`, `resume`, `rename`, `change_model`; `re_point` or `hand_over` work to another Matter, agent or runtime. A new task for an existing agent is {{owner}}'s ask passed on, not a new agent. Acts within seconds; returns what it did or why not.",
     [
-      "Start on a matter (`step`: the matter's id or a step's; it goes to the agent that takes it: a coding-capable one when its project has a repo, else the default; {{owner}}'s words, verbatim, reach the agent as its brief), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `options` (its effort or speed), else the agent service's defaults, {{owner}}'s words its brief; `stop` or `resume` one; `re_point` it to another matter (`step`); `rename` it (`name`); `change_model`; `hand_over` (`step` with `agent`, the",
+      "Start on a matter (`step`: the matter's id or a step's; it goes to {{owner}}'s pick, its active last worker, its project's owner, or a new worker named after the matter; {{owner}}'s words, verbatim, reach the agent as its brief), start a lasting project owner (`project`: a project id from `truth/`; returns the existing active owner if one already exists), or start a new agent (in `folder`, else a folder of its own), with `name`, `runtime`, `model`, `options` (its effort or speed), else the agent service's defaults, {{owner}}'s words its brief; `stop` or `resume` one; `re_point` it to another matter (`step`); `rename` it (`name`); `change_model`; `hand_over` (`step` with `agent`, the",
       "matter to that agent; `step` with `runtime`, the matter to a new agent of its own there; `agent` with `runtime`, the whole agent there; the new holder is told which agent or runtime it came from, with a link to the old session, and that its workspace beats what it was told, and the move's phase is then on `read_matter` or the agent's `switch`). Through the agent tool server, never on the main session itself. Recorded as {{owner}}'s ask of the agent service, which acts within seconds (Ask Life only: the same change twice in one ask is done once); returns what it did or why not. A start on {{owner}}'s ask is `handed` (assigned, not done): `next` says whether it is picked up now or waits, `result` where it goes, so there is nothing to poll.",
     ].join(" "),
   ],
@@ -326,7 +326,7 @@ export const AGENT_TOOLS = [
         throw notDone("only his phone says he opened the app.");
       }
       if (
-        call.isMacApp === true &&
+        call.isHisPhone !== true &&
         (ask.fromNotification === true ||
           ask.cancelReason !== undefined ||
           ask.reminder?.due !== undefined)
@@ -354,6 +354,7 @@ export const AGENT_TOOLS = [
       if (
         (ask.wakeStart !== undefined ||
           ask.speechStart !== undefined ||
+          ask.byTap !== undefined ||
           ask.closed !== undefined ||
           ask.isPartlyUnconfirmed !== undefined) &&
         call.isHisPhone !== true
@@ -368,8 +369,8 @@ export const AGENT_TOOLS = [
         {
           ...ask,
           key: call.answerKey,
-          // His Mac's permissions aren't his phone's: left out of the prompt, never a reason to refuse his words.
-          ...(call.isMacApp === true ? { phoneChanges: undefined } : {}),
+          // Only his phone reports phone permission changes: strip for Mac app and connected assistants.
+          ...(call.isHisPhone !== true ? { phoneChanges: undefined } : {}),
         },
         (line) => call.report({ ...line, step: line.kind }),
         MAIN_SESSION_URL,

@@ -10,7 +10,10 @@ code:
   - apps/ios/Life/Items/BrowserTurnStep.swift
   - apps/ios/Life/Items/BrowserTurnSurface.swift
   - apps/ios/Life/Items/SignInForm.swift
-  - apps/ios/Life/Settings/Areas/VaultPage.swift
+  - apps/ios/Life/Settings/Areas/Privacy/VaultPage.swift
+  - apps/ios/Life/Settings/Areas/VaultSyncSection.swift
+  - apps/ios/Kit/Sources/LifeTransport/VaultSync.swift
+  - apps/server/src/host/http/code-save-routes.ts
   - apps/server/src/agent-service/registered-agent-tools/outside-work-tools.ts
   - apps/server/src/agent-service/registered-agent-tools/signed-in-site-read.ts
   - apps/server/src/core/chrome.ts
@@ -69,9 +72,9 @@ These limits apply to this route. An agent with full access can also use other p
 
    The owner should read the name of the site: the agent chose it. Code guarantees that the login goes to the site on the card, but it cannot know whether this is the site the owner meant.
 
-4. **Saved iPhone login** (Phone): A saved login is in this iPhone's Keychain. Each use needs Face ID or the passcode.
+4. **Saved login** (Phone): A saved login is stored in the iPhone or Mac Keychain, or in Android Keystore. Each use needs biometrics or the device passcode.
 
-   The entry is never copied to another device, and disappears if the owner removes the passcode. The computer never keeps it. After Face ID, the login takes the same way as a typed one.
+   Entries stay on the device where they were saved unless the owner turns on Vault sync through the computer. With sync on, the computer stores encrypted copies sealed with the owner's separate Vault recovery key so paired devices can copy them; agents cannot browse them. After authentication, a saved login takes the same way as a typed one.
 
 5. **Separate browser** (Computer): Life starts its own invisible browser with an empty profile, controlled through a private pipe.
 
@@ -83,7 +86,7 @@ These limits apply to this route. An agent with full access can also use other p
 
    Scheme, host and port must all match. A similar name or another subdomain is not enough. For the whole life of the browser, Life blocks pages and form submissions to other sites. Scripts on the signed-in site can still send information through some HTTPS GET or HEAD background requests, and pictures and scripts from other secure sites may still load.
 
-   This has a cost: a site that signs in through a second address, such as a separate login service, does not work. WebSocket connections are outside this guard, as docs/SECURITY.md states: only the site's own scripts can open one.
+   If submitting redirects to another HTTPS site without sending credentials there, or the page shows the owner's account but Life cannot verify the session automatically, Life pauses and asks the owner to approve once on the card. Approved redirects never receive the password or code and never change saved matches. Google accounts refuse sign-in from Life's bundled browser. WebSocket connections are outside this guard, as docs/SECURITY.md states: only the site's own scripts can open one.
 
 7. **Sign-in result check** (Computer): Code reads the page for up to 8 seconds: signed in, code needed, CAPTCHA shown, refused or unclear.
 
@@ -91,9 +94,9 @@ These limits apply to this route. An agent with full access can also use other p
 
    If the password form appears again, or the page is unclear, the browser closes. The card stays open and shows the reason, without any secret, so the owner can try again.
 
-8. **Verification code** (Phone): If the site asks for a one-time code, the owner types it on the same card. It is never stored.
+8. **Verification code** (Phone): If the site asks for a one-time code, the owner types it on the same card, or confirms **Use 1Password code** when the login came from 1Password and has one code. It is never stored.
 
-   The browser waits on the code page, within the same 30 minutes. The code is typed under the same address check as the password. If the card has changed or closed in the meantime, the code is not used and the browser closes.
+   Missing or ambiguous 1Password codes stay manual. The browser waits on the code page, within the same 30 minutes. The code is typed under the same address check as the password. If the card has changed or closed in the meantime, the code is not used and the browser closes.
 
 9. **Site access** (Computer): By default the agent reads pages or saves a file up to 10 MB; clicking or typing needs an interactive card.
 
@@ -144,6 +147,8 @@ These limits apply to this route. An agent with full access can also use other p
 - **1Password vault login** (Outside service): If the owner connected one 1Password vault, the computer fetches the chosen login at the moment of the tap.
 
    This is optional and off until the owner connects it. It needs the 1Password command-line program, version 2.18 or later, and an access token that can see exactly one vault. The token is stored on the computer. The owner should give it read-only access.
+
+   A second switch, **Sign in without asking**, is off by default and only the owner's phone or Mac app can change it. With it on, Life signs in without a tap when a task the owner started needs to read a site and one saved login matches. The card then reads "Signed in to" with an Undo. Turning the switch off stops these sign-ins in progress.
 
    The card first receives only titles and user names. After the tap, code fetches that one login and checks its address again. Nothing is written to 1Password. Disconnecting it closes every browser that was opened with it. A kept sign-in stays until the owner signs out of it.
 

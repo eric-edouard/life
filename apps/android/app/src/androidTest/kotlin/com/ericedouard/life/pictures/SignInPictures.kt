@@ -48,7 +48,7 @@ class SignInPictures : Pictures() {
             "dec_made_up_captcha", "09:30", CAPTCHA_TITLE, "Solve it so Life can read the opening hours?", "Life is reading its opening hours for you.",
             options = listOf(MadeUpDay.option("skip", "Skip this site")), recommended = "skip",
         )
-        val needs = Json.parseToJsonElement("""[{"kind":"captcha","line":"CAPTCHA on example.com","browser":"web_0123456789abcdef","site":"example.com"}]""")
+        val needs = Json.parseToJsonElement("""[{"kind":"browser","mode":"captcha","line":"CAPTCHA on example.com","browser":"web_0123456789abcdef","site":"example.com"}]""")
         val asked = JsonObject(card.getValue("requestForOwner").jsonObject + ("needs" to needs))
         MadeUpLife(
             mapOf("read_life_conversation" to MadeUpDay.thread(listOf(JsonObject(card + ("requestForOwner" to asked))))),

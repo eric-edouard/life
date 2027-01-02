@@ -22,9 +22,13 @@ export function ownerRequestsText(list: RequestForOwner[]) {
       `${i + 1}. [${c.group}] ${c.ref}: ${c.question}`,
       `   version: ${c.cardVersion}`,
       ...(c.about.length > 0 ? [`   about: ${c.about.join(", ")}`] : []),
-      ...(c.goal ? [`   goal: ${c.goal}`] : []),
+      ...(typeof c.goal === "string" && c.goal !== ""
+        ? [`   goal: ${c.goal}`]
+        : []),
       ...(c.said ? [`   ${c.said.by ?? "?"}: "${c.said.text}"`] : []),
-      ...(c.context ? [`   ${c.context.replaceAll("\n", "\n   ")}`] : []),
+      ...(typeof c.context === "string" && c.context !== ""
+        ? [`   ${c.context.replaceAll("\n", "\n   ")}`]
+        : []),
       `   rides on: ${c.ridesOn.observations} observations, ${c.ridesOn.matters} open matters, ${c.ridesOn.pages} pages. His answer: ${c.options.map((o) => o.id).join(" | ")}`,
       "",
     ]),

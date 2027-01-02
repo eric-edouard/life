@@ -27,10 +27,16 @@ export const identityEnvOf = (
 ): Record<string, string> => {
   const secret = secretOf(secrets, "identitySecret");
   return {
+    DO_NOT_TRACK: "1",
+    HF_HOME: join(home, "hf"),
+    HF_HUB_DISABLE_IMPLICIT_TOKEN: "1",
+    HF_HUB_DISABLE_TELEMETRY: "1",
     HOST: "127.0.0.1",
     ...(secret !== undefined && { IDENTITY_SECRET: secret }),
     MODEL_DIR: join(home, "model"),
     PORT: String(IDENTITY_PORT),
+    PYTHONNOUSERSITE: "1",
+    UV_NO_CONFIG: "1",
     UV_PROJECT_ENVIRONMENT: join(home, "venv"),
     UV_PYTHON_INSTALL_DIR: join(home, "python"),
     ...UV_MANAGED_PYTHON_ENV,

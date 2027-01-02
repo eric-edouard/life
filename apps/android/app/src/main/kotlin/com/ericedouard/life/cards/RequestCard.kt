@@ -1,6 +1,7 @@
 package com.ericedouard.life.cards
 
 import android.text.format.DateFormat
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -96,9 +97,11 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.answers.browserPageSite
 import com.ericedouard.life.browserturn.BrowserTurnSnapshot
 import com.ericedouard.life.browserturn.PageBrowserTurn
 import com.ericedouard.life.browserturn.browserTurnCaption
+import com.ericedouard.life.screen.BrowserTurnLaunch
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns
@@ -145,6 +148,7 @@ fun RequestCard(
     onOpenEncryption: (() -> Unit)? = null,
     onChooseCalendar: (() -> Unit)? = null,
     onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
+    onOpenBrowserTurn: ((BrowserTurnLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
     draftEdits: DraftEditStore? = null,
@@ -705,6 +709,7 @@ fun RequestCard(
                         isActive = it.step == SiteSignIns.Step.Captcha,
                         said = it.said,
                         cardVersion = it.cardVersion,
+                        notLanded = it.notLanded,
                     )
                 },
                 onOpen = { signIns.open(card, SiteSignIns.Step.Captcha) },
@@ -727,10 +732,20 @@ fun RequestCard(
                 refresh = refresh,
             )
         }
+        val browserPageSite = card.browserPageSite?.takeIf { ask.isAnswerable }
+        if (browserPageSite != null && onOpenBrowserTurn != null) {
+            Pill(
+                text = "Open checkout",
+                primary = true,
+                enabled = !isOutOfReach,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { onOpenBrowserTurn(BrowserTurnLaunch(card, browserPageSite)) },
+            )
+        }
         if (showComputer != null && onOpenComputerScreen != null && !isOutOfReach) {
             Pill(
                 text = showComputer.label,
-                primary = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null && signIn == null && admin == null,
+                primary = browserPageSite == null && card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs) == null && signIn == null && admin == null,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { card.computerLaunch?.let(onOpenComputerScreen) },
             )
@@ -774,15 +789,20 @@ fun RequestCard(
                 tap = tap, somethingElse = { SomethingElse() },
             )
         }
-        failureLine?.let { line ->
+        key(ask.ref, card.cardVersion) {
             val isSendOffered = changedLine == null && block == null && offered.any { it.outgoing }
-            val address = card.googleAddressToSignIn(state, given, unsure)?.takeIf { googleSignIn != null && isSendOffered }
-            val target = card.automationToAllow(state, given, unsure)?.takeIf { allowAutomation != null && isSendOffered }
-            when {
-                address != null -> CardWayOutLine(line.words, line.isProblem, label = "Sign in") { signingInTo = address }
-                target != null -> CardWayOutLine(line.words, line.isProblem, label = "Allow") { allowing = target }
-                else -> Line(line)
-            }
+            FailureRoom(
+                failureLine?.let { line ->
+                    CardFailure(
+                        line,
+                        googleAddress = card.googleAddressToSignIn(state, given, unsure)?.takeIf { googleSignIn != null && isSendOffered },
+                        automationTarget = card.automationToAllow(state, given, unsure)?.takeIf { allowAutomation != null && isSendOffered },
+                        offersSettings = (state as? ActionState.Failed)?.failure?.missing != null,
+                    )
+                },
+                onSignIn = { signingInTo = it },
+                onAllow = { allowing = it },
+            )
         }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }

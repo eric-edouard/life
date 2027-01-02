@@ -515,6 +515,18 @@ export const STORE_STEPS: readonly StoreStep[] = [
     isBefore: (db) =>
       hasTable(db, "reminder") && !hasColumn(db, "reminder", "sound"),
   },
+  {
+    // A project's lasting owner (`agent.project`, unique among active agents; nullable, set only on owner start).
+    change: (db) => {
+      db.run("alter table agent add column project text");
+      db.run(
+        "create unique index if not exists one_agent_per_project on agent (project) where project is not null and status = 'active'"
+      );
+    },
+    id: "agent-project",
+    isBefore: (db) =>
+      hasTable(db, "agent") && !hasColumn(db, "agent", "project"),
+  },
 ];
 
 const MIN_STORE_VERSION = 1;

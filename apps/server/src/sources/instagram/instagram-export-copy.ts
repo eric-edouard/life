@@ -2,8 +2,11 @@ import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { clock } from "../../core/clock";
 import { cloneFileAtomically } from "../../core/files";
+import { parseJsonWith } from "../../core/json";
 import type { StoreShape } from "../../core/sqlite";
 import { openReadOnly } from "../../core/sqlite";
 import type { BridgedFiles, BridgedVersion } from "../archive/archive-store";
@@ -60,12 +63,13 @@ function ownerNameOf(chats: ExportChat[]) {
   const names = (among[0]?.participants ?? []).filter((n) =>
     among.every((c) => c.participants.includes(n))
   );
-  if (among.length < 2 || names.length !== 1) {
+  const [owner] = names;
+  if (among.length < 2 || names.length !== 1 || owner === undefined) {
     throw new Error(
       "the export does not say whose it is: no single name is in every chat"
     );
   }
-  return names[0] as string;
+  return owner;
 }
 
 interface Held {
@@ -120,7 +124,7 @@ const heldRows = function* heldRows(
   scope: HeldScope
 ): Generator<Held & HeldPage> {
   let after: HeldPage = { at: scope.from ?? "", rowid: 0 };
-  while (true) {
+  for (;;) {
     const page = readHeldPage(db, after, scope);
     if (page.length === 0) {
       return;
@@ -176,6 +180,20 @@ const matchInstants = ({ match }: ExportStage, dir: string): void => {
     match(h.ms, h.chat);
   }
 };
+const stagedMessageSchema = z.object({
+  files: z.array(
+    z.object({
+      from: z.string().optional(),
+      mimeType: z.string(),
+      name: z.string(),
+    })
+  ),
+  isCall: z.boolean(),
+  ms: z.number(),
+  senderName: z.string(),
+  text: z.string(),
+});
+
 const messageBatches = function* messageBatches(
   stage: ExportStage,
   id: string
@@ -186,7 +204,13 @@ const messageBatches = function* messageBatches(
     if (batch.length === INSTAGRAM_HELD_PAGE) {
       yield batch.splice(0);
     }
-    batch.push(JSON.parse(row.message));
+    batch.push(
+      parseJsonWith(
+        row.message,
+        stagedMessageSchema,
+        "instagram staged message"
+      )
+    );
   }
   if (batch.length > 0) {
     yield batch;
@@ -206,7 +230,7 @@ function placeOf(
   const others = new Set<string>();
   const landingRows = readHeld(o.dir, { chat: landing });
   for (const h of landingRows) {
-    if (!h.fromMe && h.sender) {
+    if (!h.fromMe && h.sender !== null && h.sender !== "") {
       others.add(h.sender);
     }
   }
@@ -265,8 +289,11 @@ const readHeldBatch = (
 function keptFiles(m: ChatMessage, chat: string, mediaDir: string) {
   const clones: [to: string, from: string][] = [];
   const row = m.files.map((f, n) => {
-    const path = f.from && join(mediaDir, f.name);
-    if (f.from && path) {
+    const path =
+      f.from !== undefined && f.from !== ""
+        ? join(mediaDir, f.name)
+        : undefined;
+    if (f.from !== undefined && f.from !== "" && path !== undefined) {
       clones.push([path, f.from]);
     }
     return {
@@ -294,21 +321,29 @@ function chatRows(
   return {
     clones: kept.flatMap((k) => k.clones),
     duplicates: batch.length - fresh.length,
-    files: fresh.flatMap((m, i): BridgedFiles[] =>
-      kept[i]?.row.length
+    files: fresh.flatMap((m, i): BridgedFiles[] => {
+      const row = kept[i]?.row;
+      return row !== undefined && row.length > 0
         ? [
             {
               chat: landing,
               eventId: `export:${m.ms}`,
-              files: JSON.stringify(kept[i]?.row),
+              files: JSON.stringify(row),
             },
           ]
-        : []
-    ),
-    missing: kept.flatMap((k) => k.row).filter((f) => !f.path).length,
+        : [];
+    }),
+    missing: kept
+      .flatMap((k) => k.row)
+      .filter((f) => f.path === undefined || f.path === "").length,
     photos: kept
       .flatMap((k) => k.row)
-      .filter((f) => f.path && f.mimeType.startsWith("image/")).length,
+      .filter(
+        (f) =>
+          f.path !== undefined &&
+          f.path !== "" &&
+          f.mimeType.startsWith("image/")
+      ).length,
     versions: fresh.map((m): BridgedVersion => {
       const fromMe = m.senderName === o.owner ? 1 : 0;
       return {
@@ -412,7 +447,7 @@ export function copyInstagramExport(
   return withExportStage((stage) => {
     const { chats, otherNames } = stageExport(stage, folder);
     const owner = ownerNameOf(chats);
-    if (otherNames > 0 && !o.dry) {
+    if (otherNames > 0 && o.dry !== true) {
       throw new Error(
         `${otherNames} messages of one-to-one chats are under a name that is neither person's: whose they are can't be told`
       );
@@ -429,7 +464,7 @@ export function copyInstagramExport(
       seenAt: new Date(o.now ?? clock().getTime()).toISOString(),
     };
     const batches = exportBatches(chats, pass);
-    if (o.dry) {
+    if (o.dry === true) {
       for (const batch of batches) {
         countBatch(pass, batch);
       }

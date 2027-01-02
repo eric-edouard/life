@@ -138,10 +138,23 @@ enum AID {
     static let computerScreenClipboard = "computerScreen.clipboard"
     static let computerScreenPaste = "computerScreen.paste"
     static let computerScreenRefocus = "computerScreen.refocus"
-    static let computerScreenFillCard = "computerScreen.fillCard"
     static let computerScreenCard = "computerScreen.card"
     static let computerScreenDone = "computerScreen.done"
     static let computerScreenFailure = "computerScreen.failure"
+
+    // Full-screen handed-over browser turn (`BrowserTurnPage`)
+    static let browserTurnBack = "browserTurn.back"
+    static let browserTurnSite = "browserTurn.site"
+    static let browserTurnClose = "browserTurn.close"
+    static let browserTurnSurface = "browserTurn.surface"
+    static let browserTurnFillCard = "browserTurn.fillCard"
+    static let browserTurnAnswer = "browserTurn.answer"
+    static let browserTurnCloseWindow = "browserTurn.closeWindow"
+    static let browserTurnBackToCard = "browserTurn.backToCard"
+    static let browserTurnList = "browserTurn.list"
+    static let browserTurnDialog = "browserTurn.dialog"
+    static let browserTurnFailure = "browserTurn.failure"
+    static func browserTurnOpen(_ ref: String) -> String { "ask.browserTurn.open.\(ref)" }
 
     static let connectionAndSetup = "settings.connectionAndSetup"
 

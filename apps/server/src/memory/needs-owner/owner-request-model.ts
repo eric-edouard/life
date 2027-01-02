@@ -160,7 +160,11 @@ export const requestsForOwnerOf = (
   const closuresOf = optionClosuresLookupOf(inputs.matters, inputs.ownerSteps);
   const now = clock();
   const cardMatterOf = (m?: MatterId): RequestMatterSummary | undefined =>
-    m && { id: m.id, important: m.important || undefined, name: m.name };
+    m && {
+      id: m.id,
+      important: m.important === true ? true : undefined,
+      name: m.name,
+    };
   const builders = scope?.kinds
     ? scope.kinds.map((k) => BUILDERS[k])
     : Object.values(BUILDERS);
@@ -200,10 +204,7 @@ export const requestsForOwnerOf = (
         const optionClosures = closuresOf({
           draftNoReplyOptionId,
           group: check.group,
-          hasDraft:
-            check.group === "agent question" &&
-            check.draft !== null &&
-            check.draft !== undefined,
+          hasDraft: check.group === "agent question" && check.draft !== null,
           matter:
             check.group === "agent question"
               ? pick

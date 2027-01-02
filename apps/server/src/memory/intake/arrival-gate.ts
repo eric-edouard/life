@@ -56,7 +56,7 @@ function freshOf(b: Built, read: ArrivalReads) {
   return b.messages.filter(
     (m) =>
       !(
-        m.reaction ||
+        m.reaction !== undefined ||
         read.read.has(eventKey({ id: m.id, source: b.unit.source })) ||
         isAgentReport(m.sender) ||
         isAutomatedOf(m, b.unit)
@@ -104,7 +104,9 @@ export function arrivalsDue(
   return built.map((b): GateAnswer => {
     const fresh = freshOf(b, read);
     const wait = waitOf({ b, fresh, now: now.getTime(), read }, night);
-    return wait ? { unit: b, wait } : { due: true, fresh, unit: b };
+    return typeof wait === "string" && wait !== ""
+      ? { unit: b, wait }
+      : { due: true, fresh, unit: b };
   });
 }
 
@@ -183,7 +185,11 @@ const isNudge = ({ b, fresh }: Seen) =>
 
 /** The rule that holds a unit for the night, or nothing when it is due. */
 function waitOf(seen: Seen, night: boolean) {
-  if (seen.b.unit.drop && !isNudge(seen)) {
+  if (
+    typeof seen.b.unit.drop === "string" &&
+    seen.b.unit.drop !== "" &&
+    !isNudge(seen)
+  ) {
     return "dropped";
   }
   if (!isArriving(seen.b.unit.source)) {

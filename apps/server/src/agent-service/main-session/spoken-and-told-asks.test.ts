@@ -15,6 +15,7 @@ import * as serviceReads from "../../agent-service-reads/agent-service-read";
 import {
   agentInRole,
   agentOf,
+  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import {
   askTimingOf,
@@ -53,7 +54,7 @@ import {
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
-import { defaultWorkerOf, readWorkerBrief } from "../assignments/role-agents";
+import { readWorkerBrief } from "../assignments/role-agents";
 import { PrePromptCancelled } from "../contracts/contract";
 import { readsServerOf } from "../registered-agent-tools/agent-tool-mcp";
 import {
@@ -62,6 +63,7 @@ import {
   readSpokenAndForwardedOwnerAsksCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
+import { openTakerOf } from "../store/forwarded-ask-reads";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries, liveActivityRowsOf } from "../store/thread-writes";
 import {
@@ -317,7 +319,7 @@ test("a spoken ask is one ask of the main session: his words in his thread with 
     );
     expect(ids[1]).toBe(ids[0]);
     // No agent was woken for it.
-    expect(defaultWorkerOf(d.s.agentService.db)).toBeUndefined();
+    expect(standingAgents(d.s.agentService.db)).toEqual([]);
   } finally {
     pushes.mockRestore();
   }
@@ -730,7 +732,11 @@ test("his words told to one agent go there; its agent ended, to a worker the age
         `select assignment_id, event_id, payload from event where name = '${ASK_TOLD}' order by rowid`
       )
       .all()
-      .map((e) => [e.assignment_id, e.event_id, JSON.parse(e.payload).by]);
+      .map((e): [string, string, unknown] => [
+        e.assignment_id,
+        e.event_id,
+        JSON.parse(e.payload).by,
+      ]);
   const to = asgOf(d.s.agentService, await d.s.waiting());
   const told = (quote: string) =>
     ask(
@@ -746,7 +752,7 @@ test("his words told to one agent go there; its agent ended, to a worker the age
   closeOpenAssignment(d.s.agentService.db, to, { outcome: "done" });
   const late = told("move the test appointment");
   await d.receive();
-  const worker = defaultWorkerOf(d.s.agentService.db);
+  const worker = standingAgents(d.s.agentService.db).at(0);
   expect(worker?.role).toBeNull();
   expect(agentOf(d.s.agentService.db, worker?.id ?? "")?.brief).toBe(
     readWorkerBrief()
@@ -756,6 +762,52 @@ test("his words told to one agent go there; its agent ended, to a worker the age
     [on, kept, { to, why: "told" }],
     [on, late, { to, why: "told" }],
   ]);
+  // Words told to it in a later tick join the same worker, never a second one.
+  const later = told("bring the test papers too");
+  await d.receive();
+  expect(events().at(-1)).toEqual([on, later, { to, why: "told" }]);
+  expect(standingAgents(d.s.agentService.db)).toHaveLength(1);
+  // Words told to two other ended assignments go to two workers, never one shared one.
+  const others = [await d.s.waiting(), await d.s.waiting()].map((agent) => {
+    const ended = asgOf(d.s.agentService, agent);
+    closeOpenAssignment(d.s.agentService.db, ended, { outcome: "done" });
+    return ended;
+  });
+  const apart = others.map(
+    (ended, i) =>
+      ask(
+        {
+          at: new Date().toISOString(),
+          quote: `unrelated test work ${i}`,
+          ref: `tell-life:unrelated ${i}`,
+        },
+        { agent: AGENT_SERVICE_ID, to: ended },
+        "connector",
+        "his words through Tell Life to one agent"
+      ).id
+  );
+  await d.receive();
+  const takers = events().flatMap(([place, id]) =>
+    apart.includes(id) ? [place] : []
+  );
+  expect(new Set([on, ...takers]).size).toBe(3);
+  // A taker moved to a matter since, either way a move is kept, takes no more of them: they start another worker.
+  const { db } = d.s.agentService;
+  seeding(db).run("update assignment set matter_id = ? where id = ?", [
+    "matter_00000000a001",
+    takers[0] ?? "",
+  ]);
+  seeding(db).run("insert into cursor (name, value) values (?, ?)", [
+    `subject:${takers[1]}`,
+    "{}",
+  ]);
+  expect(others.map((ended) => openTakerOf(db, ended))).toEqual([
+    undefined,
+    undefined,
+  ]);
+  // In requests-only mode, one opened before the period takes none either.
+  expect(openTakerOf(db, to)).toBe(on);
+  expect(openTakerOf(db, to, "2999-01-01T00:00:00.000Z")).toBeUndefined();
   expect(
     readSpokenAndForwardedOwnerAsksCursor(d.s.agentService.db).waiting
   ).toEqual([]);
@@ -850,7 +902,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
   const d = agentServiceOf();
   // Life's own reason: a full agent service registers no main session.
   const { db } = d.s.agentService;
-  for (let i = 0; i < 50; i++) {
+  for (let i = 0; i < 200; i++) {
     seeding(db).run(
       "insert into agent (id, brief, runtime, folder, status, created_at) values (?, 'Test brief', 'fake', '/tmp', 'active', ?)",
       [
@@ -894,7 +946,7 @@ test("plain-failure-line: an ask Life fails on for a reason of its own ends with
     expect(reasons).toHaveLength(2);
     expect(
       reasons.every((why) =>
-        why.includes("the agent service keeps 50 agents active at most")
+        why.includes("the agent service keeps 200 agents active at most")
       )
     ).toBe(true);
   } finally {
@@ -3699,6 +3751,76 @@ describe("hey-life-send-tap: his tap sends a wake's live words once", () => {
         kind: "error",
       });
       expect(d.s.fake.said).toHaveLength(0);
+    } finally {
+      screen.mockRestore();
+      pushes.mockRestore();
+      heyLife.mockRestore();
+    }
+  });
+
+  test("explicit manual Send tap (byTap: true) and already-closed wakes (closed: true) skip readHeyLifeRequestEnd while auto-sends still screen", async () => {
+    const d = agentServiceOf();
+    const pushes = spyOn(push, "notifyPhone").mockResolvedValue(true);
+    const heyLife = spyOn(push, "notifyLiveActivity").mockResolvedValue(true);
+    const screen = spyOn(
+      heyLifeRequestEndModule,
+      "readHeyLifeRequestEnd"
+    ).mockResolvedValue({ intent: "no_request", last: null });
+    try {
+      const base = Date.now() - 45_000;
+      const at = (s: number) => new Date(base + s * 1000).toISOString();
+      // 1) Explicit manual Send tap (`byTap: true`) skips screening and runs directly.
+      const tappedPending = askLife(
+        d.s.agentService,
+        {
+          byTap: true,
+          key: "manual-send-tap-key",
+          speechStart: at(0),
+          wakeStart: at(0),
+          words: "Hey Life check my calendar",
+          wroteAt: at(3),
+        },
+        () => undefined
+      );
+      const tapRef = await d.toldMain(1);
+      d.s.fake.hear(tapRef, { kind: "words", text: "Checked." });
+      d.s.fake.exit(tapRef, true);
+      expect((await tappedPending).kind).toBe("reply");
+      expect(screen).not.toHaveBeenCalled();
+
+      // 2) Already-closed wake (`closed: true`) skips redundant screening too.
+      const closedPending = askLife(
+        d.s.agentService,
+        {
+          closed: true,
+          key: "closed-wake-key",
+          speechStart: at(10),
+          wakeStart: at(10),
+          words: "Hey Life remind me at noon",
+          wroteAt: at(13),
+        },
+        () => undefined
+      );
+      const closedRef = await d.toldMain(2);
+      d.s.fake.hear(closedRef, { kind: "words", text: "Reminded." });
+      d.s.fake.exit(closedRef, true);
+      expect((await closedPending).kind).toBe("reply");
+      expect(screen).not.toHaveBeenCalled();
+
+      // 3) Unclosed auto-send without byTap STILL runs readHeyLifeRequestEnd and respects dismissal.
+      const autoRes = await askLife(
+        d.s.agentService,
+        {
+          key: "auto-send-screened-key",
+          speechStart: at(20),
+          wakeStart: at(20),
+          words: "Hey Life random background talk",
+          wroteAt: at(23),
+        },
+        () => undefined
+      );
+      expect(autoRes).toMatchObject({ code: "wake_dismissed", kind: "error" });
+      expect(screen).toHaveBeenCalledTimes(1);
     } finally {
       screen.mockRestore();
       pushes.mockRestore();

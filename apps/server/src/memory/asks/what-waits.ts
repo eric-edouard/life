@@ -40,7 +40,7 @@ export interface HowAsked {
 /** Whether a check is among the open requests, all that "what's waiting on me?" lists: every kind but a your move card the matter gate hides (on its matter's page only). */
 export const isListedRequest = (
   c: Pick<Rankable, "group" | typeof HOW_ASKED>
-) => !c[HOW_ASKED]?.isMoveHidden;
+) => c[HOW_ASKED]?.isMoveHidden !== true;
 
 /** Important: the gate read it high, or he marked its matter. */
 const isImportant = (c: Orderable) =>
@@ -103,7 +103,7 @@ export const requestOrderOf = <C extends Orderable>(
   const placed = new Set<string>();
   return sorted.flatMap((c) => {
     const key = matterKeyOf(c);
-    if (!key) {
+    if (typeof key !== "string" || key === "") {
       return [c];
     }
     if (placed.has(key)) {
@@ -135,7 +135,10 @@ export function requestCountsOf(
       [...Map.groupBy(list, (c) => c.group)].map(([g, l]) => [g, l.length])
     ),
     deadlinesToday: list.filter(
-      (c) => c.deadline && wall(c.deadline, zone).day <= today
+      (c) =>
+        typeof c.deadline === "string" &&
+        c.deadline !== "" &&
+        wall(c.deadline, zone).day <= today
     ).length,
     total: list.length,
     waiting: waitingCountOf(list, laterUntil),

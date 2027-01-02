@@ -601,6 +601,11 @@ public final class HostUpdates {
         )
     }
 
+    /// His switch is off and no update is known, so no answer is coming. Nil is a switch not read, never one off.
+    public func isStoppedBySwitch(areChecksOn: Bool?) -> Bool {
+        areChecksOn == false && [.checking, .upToDate].contains(coordination)
+    }
+
     public func disconnectStage(at now: Date = Date(), isPhoneOffline: Bool = false) -> DisconnectStage {
         if isPhoneOffline { return .phoneOffline }
         guard let lostSince else { return .connected }

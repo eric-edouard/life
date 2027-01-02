@@ -58,7 +58,12 @@ test("an agent's read: wakesOn while it waits, [] otherwise, and statusSince by 
   const turn = (id: string, endedAt: string | null) =>
     seeding(agentService.db).run(
       "insert into turn (agent_id, assignment_id, cause, started_at, ended_at, outcome) values (?, ?, 'start', '2026-11-20T08:00:00.000Z', ?, ?)",
-      [id, asgOf(agentService, id), endedAt, endedAt ? "waited" : null]
+      [
+        id,
+        asgOf(agentService, id),
+        endedAt,
+        typeof endedAt === "string" && endedAt !== "" ? "waited" : null,
+      ]
     );
   const event = (id: string, chatName: string) =>
     seeding(agentService.db).run(

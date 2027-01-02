@@ -103,14 +103,16 @@ const Call = z
     source: oneLine(80),
   })
   .strict();
-/** The longest a CAPTCHA's card may wait: its page does no longer. */
-export const CAPTCHA_MINUTES = 30;
-/** A CAPTCHA a page shows in a browser of Life's, for him to solve on the card (`life browser captcha` prints it). */
-const CaptchaNeed = z
+/** The longest a browser-turn card may wait: its page waits no longer. */
+export const BROWSER_TURN_MINUTES = 30;
+/** A page in Life's isolated browser that the owner acts on directly (`life browser captcha` or `life browser hand`). */
+const BrowserNeed = z
   .object({
     browser: z.string().regex(/^web_[0-9a-f]{16}$/u),
-    kind: z.literal("captcha"),
-    /** The page's host, where his taps go. */
+    kind: z.literal("browser"),
+    /** `captcha`: reversible inline CAPTCHA; `page`: one-way full-screen hand-over (checkout, 3DS, etc.). */
+    mode: z.enum(["captcha", "page"]),
+    /** The page's initial host, where his taps go. */
     site: z.string().regex(/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/u),
   })
   .strict();
@@ -183,8 +185,8 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Admin,
   Amount,
   App,
+  BrowserNeed,
   Call,
-  CaptchaNeed,
   Event,
   Link,
   Place,
@@ -242,7 +244,7 @@ const KINDS: {
   account: {
     about: "a bank account",
     line: (n) =>
-      `${[n.bank, n.number].filter(Boolean).join(" ")}${n.holder ? `, ${n.holder}` : ""}${n.bic ? ` (BIC ${n.bic})` : ""}`,
+      `${[n.bank, n.number].filter(Boolean).join(" ")}${typeof n.holder === "string" && n.holder !== "" ? `, ${n.holder}` : ""}${typeof n.bic === "string" && n.bic !== "" ? ` (BIC ${n.bic})` : ""}`,
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
   },
   admin: {
@@ -267,18 +269,19 @@ const KINDS: {
     line: (n) => `In ${n.name}`,
     page: '`{kind: "app", name, url?}`: a step he does in another app (a bank app, a booking app). `name` as the app is called; `url` an `https` link into it (a universal link or its store page), opened by his own tap (his phone shows its host), never a custom scheme. Never guess a link. Example: `{"kind":"app","name":"Grab","url":"https://grab.example.com/open"}`.',
   },
+  browser: {
+    about: "a browser page",
+    line: (n: Of<"browser">): string =>
+      n.mode === "captcha" ? `CAPTCHA on ${n.site}` : `Page on ${n.site}`,
+    page: briefText("ask-browser-page.v1", [], {
+      minutes: String(BROWSER_TURN_MINUTES),
+      owner: "{{owner}}",
+    }),
+  },
   call: {
     about: "call (name, number)",
     line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
     page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
-  },
-  captcha: {
-    about: "a CAPTCHA",
-    line: (n: Of<"captcha">): string => `CAPTCHA on ${n.site}`,
-    page: briefText("ask-captcha-page.v1", [], {
-      minutes: String(CAPTCHA_MINUTES),
-      owner: "{{owner}}",
-    }),
   },
   event: {
     about: "event (title, times)",
@@ -287,28 +290,36 @@ const KINDS: {
   },
   link: {
     about: "link (url, vendor)",
-    line: (n) => `${n.vendor ? `${n.vendor}: ` : ""}${new URL(n.url).host}`,
+    line: (n) =>
+      `${typeof n.vendor === "string" && n.vendor !== "" ? `${n.vendor}: ` : ""}${new URL(n.url).host}`,
     page: '`{kind: "link", url, vendor?}`: a page he opens by his own tap (a checkout, a login, a form), `https` or `http` only; `vendor` who runs it. His phone shows the page\'s host in full and never opens it by itself. Example: `{"kind":"link","url":"https://pay.example.com/i/123","vendor":"Fibrenet"}`.',
   },
   place: {
     about: "place (name, links)",
-    line: (n) => (n.address ? `${n.name}, ${n.address}` : n.name),
+    line: (n) =>
+      typeof n.address === "string" && n.address !== ""
+        ? `${n.name}, ${n.address}`
+        : n.name,
     page: '`{kind: "place", name, address?, googleMapsUrl?, appleMapsUrl?, boltUrl?}`: where he goes to do the step. `name` as the place is known; `address` only as written somewhere; the links `https` only, each opened by his own tap: Google Maps, Apple Maps, and a Bolt ride there. Never guess one. Example: `{"kind":"place","name":"Chatuchak vehicle office","googleMapsUrl":"https://www.google.com/maps/search/?api=1&query=Chatuchak%20vehicle%20office"}`.',
   },
   signin: {
     about: "sign-in (url)",
     line: (n: Of<"signin">): string =>
-      `Sign in${n.interactive === true ? " to act on" : " to"} ${new URL(n.url).host}${n.account ? ` as ${n.account}` : ""}`,
+      `Sign in${n.interactive === true ? " to act on" : " to"} ${new URL(n.url).host}${typeof n.account === "string" && n.account !== "" ? ` as ${n.account}` : ""}`,
     page: briefText("ask-sign-in-page.v3", [], { owner: "{{owner}}" }),
   },
   qr: {
     about: "QR (source)",
-    line: (n) => `QR code from ${n.source}${n.payload ? `: ${n.payload}` : ""}`,
+    line: (n) =>
+      `QR code from ${n.source}${typeof n.payload === "string" && n.payload !== "" ? `: ${n.payload}` : ""}`,
     page: briefText("ask-qr-page.v3", [], { owner: "{{owner}}" }),
   },
   text: {
     about: "reference or code",
-    line: (n) => (n.label ? `${n.label}: ${n.text}` : n.text),
+    line: (n) =>
+      typeof n.label === "string" && n.label !== ""
+        ? `${n.label}: ${n.text}`
+        : n.text,
     page: '`{kind: "text", text, label?, copy?}`: a fact or message he needs in hand: a payment reference, an invoice number, a code, or text to paste. `label` names it ("Reference"); it carries a copy button by default (`copy: false` only to hide it). Example: `{"kind":"text","label":"Reference","text":"INV-2041"}`.',
   },
 };
@@ -387,7 +398,10 @@ const qrAsksOf = (
   n: Of<"qr">,
   amount?: Of<"amount">
 ): { asks?: string; asksOther?: true } => {
-  const baht = n.payload ? promptPayBahtOf(n.payload) : undefined;
+  const baht =
+    typeof n.payload === "string" && n.payload !== ""
+      ? promptPayBahtOf(n.payload)
+      : undefined;
   if (baht === undefined) {
     return {};
   }
@@ -396,13 +410,16 @@ const qrAsksOf = (
     (amount.currency !== "THB" || Math.abs(amount.value - baht) >= HALF_CENT);
   return {
     asks: amountWordsOf(baht, "THB"),
-    ...(isOther && { asksOther: true }),
+    ...(isOther === true && { asksOther: true }),
   };
 };
 
 /** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
 export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
-  const qr = needs.find((n): n is Of<"qr"> => n.kind === "qr" && !!n.payload);
+  const qr = needs.find(
+    (n): n is Of<"qr"> =>
+      n.kind === "qr" && typeof n.payload === "string" && n.payload !== ""
+  );
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
 
@@ -448,7 +465,9 @@ const COMPANY_FORMS = [
 const nameWordsOf = (name: string) => {
   const key = nameKey(name).trim();
   const form = COMPANY_FORMS.find((f) => key === f || key.endsWith(` ${f}`));
-  const words = (form ? key.slice(0, -form.length) : key)
+  const words = (
+    typeof form === "string" && form !== "" ? key.slice(0, -form.length) : key
+  )
     .split(" ")
     .filter(Boolean);
   const from = words.findIndex((w) => !TITLES.has(w));
@@ -505,7 +524,11 @@ export const isToPayee = (
 /** The refs a card's needs name (a QR's message, where a call's number was found): each must open, like its `context`'s links. */
 export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
   needs.flatMap((n) =>
-    (n.kind === "qr" || n.kind === "call") && n.ref ? [n.ref] : []
+    (n.kind === "qr" || n.kind === "call") &&
+    typeof n.ref === "string" &&
+    n.ref !== ""
+      ? [n.ref]
+      : []
   );
 
 /** The card's one `admin` need, if it has one. */
@@ -520,11 +543,11 @@ export const signInNeedOf = (
 ): Of<"signin"> | undefined =>
   needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
 
-/** The card's one `captcha` need, if it has one. */
-export const captchaNeedOf = (
+/** The card's one `browser` need, if it has one. */
+export const browserNeedOf = (
   needs: readonly RequestNeed[] = []
-): Of<"captcha"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"captcha"> => n.kind === "captcha");
+): Of<"browser"> | undefined =>
+  needs.find((n: RequestNeed): n is Of<"browser"> => n.kind === "browser");
 
 /** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>

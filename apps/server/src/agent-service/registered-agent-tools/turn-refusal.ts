@@ -72,9 +72,10 @@ export function refusalOf(
   if (turn?.assignment_id !== s.id) {
     return null;
   }
-  const words = rules.isActOf?.(args)
-    ? hisWordsRefusalOf(agentService, turn, s)
-    : null;
+  const words =
+    rules.isActOf?.(args) === true
+      ? hisWordsRefusalOf(agentService, turn, s)
+      : null;
   return (
     words ??
     (rules.waitsForNews && isHoldingNews(db, s)

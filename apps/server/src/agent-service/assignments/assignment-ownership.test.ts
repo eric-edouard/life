@@ -469,7 +469,11 @@ it("a card goes on any matter its agent holds, filed under the assignment holdin
       await expect(askOn(agentService, onD, c)).rejects.toThrow(
         "is not on a matter you hold"
       );
-      await expect(askOn(agentService, otherOwn, c)).rejects.toThrow(
+      // Nobody holds c: another agent's own assignment may ask on it; a matter held by `worker` stays refused.
+      expect(ownerOf((await askOn(agentService, otherOwn, c)).id)).toBe(
+        otherOwn.id
+      );
+      await expect(askOn(agentService, otherOwn, a)).rejects.toThrow(
         "is not on a matter you hold"
       );
       await withdrawOpenRequests(

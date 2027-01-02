@@ -83,9 +83,11 @@ export async function gather(
 ) {
   const at = clock();
   const ranges = windowRanges(window, readZones());
-  const since = ranges[0]?.from
-    ? new Date(ranges[0].from)
-    : dayStart(window.from);
+  const firstFrom = ranges[0]?.from;
+  const since =
+    typeof firstFrom === "string" && firstFrom !== ""
+      ? new Date(firstFrom)
+      : dayStart(window.from);
   const { failed, read } = await readSourceEvents(ranges, options.log);
   // The voice units come from the watcher's store, cut first as the registry lists it (a chapter unit as stored); every
   // other source's from its events, in the registry's order. Only the sources he turned on that can be read now; the others' units are kept.
@@ -174,7 +176,7 @@ export async function gather(
     events: shown.flatMap(({ events }) => events),
     failed,
     /** The raw events that carry files: the watcher describes today's on arrival (`describeFilesOnArrival`). */
-    fileEvents: readable.filter((e) => e.files?.length),
+    fileEvents: readable.filter((e) => (e.files?.length ?? 0) > 0),
     /** `files.jsonl` as the lines above were shown with it: the arrival reader's one snapshot of what waits for a file. */
     fileLines: known,
     files,

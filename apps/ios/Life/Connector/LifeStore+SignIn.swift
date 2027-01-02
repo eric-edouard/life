@@ -61,9 +61,20 @@ extension LifeStore {
             offerToSaveLogin(ref: look.ref)
             await refreshItems()
         case .waiting, .approvalNeeded, .codeNeeded, .solved: break
-        case .failed, .unknown: savedLogins.drop()
+        case .closed, .timedOut, .failed, .unknown: savedLogins.drop()
         }
         return answer
+    }
+
+    /// Fills payment-card parts into a handed-over browser page (`POST /browser-turn/card`), over the Mac link alone.
+    func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for life: PairedLife) async -> BrowserTurn.CardFillOutcome
+    {
+        guard life.generation == parties.generation.current else { return .failed(MCPError.notPaired.reason) }
+        do {
+            return .filled(try await api.fillBrowserTurnCard(write, for: life.target))
+        } catch {
+            return .failed(MCPError.of(error).reason)
+        }
     }
 
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`), bound to `life`. Never cached on disk.
@@ -94,6 +105,12 @@ extension LifeStore {
     func connectOnePassword(token: String) async throws -> VaultOnePassword.Status {
         if let why = whyOutOfReach { throw MCPError.failed(why) }
         return try await api.connectOnePassword(VaultOnePassword.Connect(token: token))
+    }
+
+    /// "Sign in without asking".
+    func setOnePasswordAutoSignIn(_ enabled: Bool) async throws -> VaultOnePassword.Status {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.setOnePasswordAutoSignIn(VaultOnePassword.AutoSignIn(enabled: enabled))
     }
 
     /// Disconnects 1Password (`POST /vault/1password/disconnect`).

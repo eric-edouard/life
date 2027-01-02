@@ -354,7 +354,7 @@ export function readHydratedObservations<S extends Observation>(
     syncUnitsInDb(db);
     syncObservationsInDb(db);
     const bag = obsCollector();
-    select(db, bag.collect);
+    select(db, (rows) => bag.collect(rows));
     const out = hydrateObservationsInDb(db, bag.sorted(), people);
     afterHydrate?.(db, out);
     return out;

@@ -19,6 +19,8 @@ struct AskInProgressState {
     /// Logins saved on this phone for the card's exact origin (Vault 3b), listed from attributes alone.
     var savedLogins: [SavedLogin] = []
     var selectedMatch: SignInPick?
+    /// An already-waiting code or CAPTCHA session on this card (for example from automatic sign-in).
+    var signInWaiting: SiteSignIn.Answer?
     /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
     var staySignedIn = false
 }
@@ -161,12 +163,20 @@ struct AskActionsSection: View {
                 }
             }
 
-            if drawsAnswers, !isConfirmed, !isUncertainOnce, let failure {
-                Text(failure.line(sends: isSend, checking: requestForOwner?.draft?.channel))
+            if drawsAnswers, !isUncertainOnce {
+                FailureRoom(
+                    line: isConfirmed
+                        ? nil : failure?.line(sends: isSend, checking: requestForOwner?.draft?.channel),
+                    ref: ask.ref
+                )
+                .id(requestForOwner?.cardVersion)
+            }
+
+            if let signedIn = ask.autoSignInLine {
+                Text(signedIn)
                     .font(.line)
-                    .foregroundStyle(Palette.flag)
+                    .foregroundStyle(Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.askFailure(ask.ref))
             }
 
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
@@ -394,6 +404,19 @@ struct AskActionsSection: View {
         }
         let captchaSite: String? = ask.isAnswerable ? requestForOwner.captchaSite : nil
         if let captchaSite { PageBrowserTurn(requestForOwner: requestForOwner, site: captchaSite, life: life) }
+        let browserPageSite: String? = ask.isAnswerable ? requestForOwner.browserPageSite : nil
+        if let browserPageSite {
+            Button {
+                door?.open(
+                    .browserTurn(BrowserTurnPresentation(card: requestForOwner, site: browserPageSite)),
+                    zoom: .system)
+            } label: {
+                Text("Open checkout").frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.pill(.filled, size: .large))
+            .disabled(life.isOutOfReach)
+            .accessibilityIdentifier(AID.browserTurnOpen(requestForOwner.ref))
+        }
         let hasGuess = look.guess != nil
         let recommendsSignIn: Bool = requestForOwner.options.contains { option in
             option.id == requestForOwner.recommended && option.signsIn == true
@@ -482,7 +505,7 @@ struct AskActionsSection: View {
             active: activeComposerOption,
             sends: sends,
             // Hide Later when the server has not supplied a return time (`askAgainAt`; SHARED-RULES §11).
-            hasLater: !isPluginCard && captchaSite == nil && !requestForOwner.isAboutWho
+            hasLater: !isPluginCard && requestForOwner.takesLater
                 && requestForOwner.laterEffect(now: now) != nil,
             laterEffect: laterEffect,
             isOneRow: !isPluginCard && look.isYesNo,
@@ -592,6 +615,7 @@ struct AskActionsSection: View {
                 saved: inProgress.savedLogins,
                 matchesError: inProgress.signInMatchesError, isLoadingMatches: inProgress.isLoadingMatches,
                 initialMatch: inProgress.selectedMatch,
+                waiting: inProgress.signInWaiting,
                 staySignedIn: $inProgress.staySignedIn,
                 onRefreshMatches: {
                     Task { await loadSignInMatches(for: requestForOwner, refresh: true) }
@@ -610,6 +634,10 @@ struct AskActionsSection: View {
                 SiteSignIn.MatchesRequest(ref: requestForOwner.ref, refresh: refresh ? true : nil), for: paired)
             inProgress.signInMatches = answer.matches
             inProgress.signInMatchesError = answer.error
+            inProgress.signInWaiting = answer.waiting
+            if answer.waiting != nil {
+                inProgress.isSigningIn = true
+            }
         } catch {
             let failure = MCPError.of(error)
             if failure != .cancelled {
@@ -625,5 +653,33 @@ struct AskActionsSection: View {
         if let name = entry.request.name, !name.isEmpty { return name }
         guard let first = entry.request.options.first else { return nil }
         return requestForOwner?.options.first { $0.id == first }?.label
+    }
+}
+
+/// Why his last tap failed, under the answers. Each line that stood keeps its room as he tries again, so nothing moves.
+struct FailureRoom: View {
+    let line: String?
+    let ref: String
+    @State private var stood: [String] = []
+
+    private var lines: [String] {
+        guard let line, !stood.contains(line) else { return stood }
+        return stood + [line]
+    }
+
+    var body: some View {
+        if !lines.isEmpty {
+            ZStack(alignment: .topLeading) {
+                ForEach(lines, id: \.self) { said in
+                    Text(said)
+                        .font(.line)
+                        .foregroundStyle(Palette.flag)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(AID.askFailure(ref))
+                        .heldOutOfSight(said != line)
+                }
+            }
+            .onChange(of: line, initial: true) { stood = lines }
+        }
     }
 }

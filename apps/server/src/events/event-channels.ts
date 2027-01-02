@@ -44,7 +44,9 @@ export const OWNER_DAY_CHANNEL_NAME = "owner_day";
 
 /** Whether an event came at or after the instant `since`: by its own instant when known, else by its local day against `since`'s. */
 export const isOnOrAfter = (e: { at?: string; day?: string }, since: string) =>
-  e.at ? e.at >= since : (e.day ?? "") >= localDate(since);
+  typeof e.at === "string" && e.at !== ""
+    ? e.at >= since
+    : (e.day ?? "") >= localDate(since);
 
 /** One event a channel read: its id, its instant when known, its local day, what a filter sees, and what a wake hands. */
 export interface ChannelEvent {
@@ -135,7 +137,10 @@ const payeeOf = (merchant: string) => {
  * (never the merchant or note).
  */
 function paymentEventOf(p: Payment): ChannelEvent {
-  const at = p.paidAt ? iso(Date.parse(p.paidAt)) : undefined;
+  const at =
+    typeof p.paidAt === "string" && p.paidAt !== ""
+      ? iso(Date.parse(p.paidAt))
+      : undefined;
   const day = paymentDayOf(p);
   const id = `payments:${p.id}`;
   const way = p.amount < 0 ? "out" : "in";
@@ -145,11 +150,11 @@ function paymentEventOf(p: Payment): ChannelEvent {
   };
   const { category, merchant, note } = paymentWordsOf(p);
   return {
-    ...(at ? { at } : {}),
+    ...(at !== undefined ? { at } : {}),
     day,
     eventId: id,
     matchable: {
-      ...(at ? { at } : {}),
+      ...(at !== undefined ? { at } : {}),
       channel: "payments",
       isNamedOnly: true,
       quantities,
@@ -219,7 +224,10 @@ function arrivalOf(s: Stay): ChannelEvent {
       channel: "places",
       isNamedOnly: true,
       point,
-      text: s.place ? `arrived ${s.place}` : "arrived",
+      text:
+        typeof s.place === "string" && s.place !== ""
+          ? `arrived ${s.place}`
+          : "arrived",
     },
     payload: {
       arrivedAt: s.arrivedAt,
@@ -387,8 +395,9 @@ async function readRecordedChannelEvent(
     until: c.endAt,
   };
   // Words only for a filter whose other keys pass: never fetched for a conversation no wait could want.
-  const isWanted = texted.some((f) =>
-    matcherOf({ ...f, text_matches: undefined }, people)?.(matchable)
+  const isWanted = texted.some(
+    (f) =>
+      matcherOf({ ...f, text_matches: undefined }, people)?.(matchable) === true
   );
   return {
     at: c.endAt,
@@ -438,7 +447,9 @@ export const voiceChannelOf = (
       keepOnly(wordsRead, closed);
       const hidden = hiddenOf();
       const scope = voiceDeletionScopeOf(hidden);
-      const texted = (filters ?? []).filter((f) => f.text_matches);
+      const texted = (filters ?? []).filter(
+        (f) => typeof f.text_matches === "string" && f.text_matches !== ""
+      );
       const events: ChannelEvent[] = [];
       for (const c of closed) {
         const left = leftOf(c, hidden, scope);

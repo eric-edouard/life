@@ -8,7 +8,7 @@ code:
   - apps/server/src/memory/matters/interruption-level.ts
   - apps/server/src/host/http/tools/instruction-tools.ts
   - apps/server/src/memory/observer/learn-skills-writer.ts
-  - apps/ios/Life/Settings/Areas/PreferencesPage.swift
+  - apps/ios/Life/Settings/Areas/General/PreferencesPage.swift
   - prompts/memory-learned-skills.v*.md
 ---
 

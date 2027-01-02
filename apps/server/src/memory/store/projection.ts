@@ -72,7 +72,9 @@ export function recreateProjection(
     )
     .values();
   for (const [t] of tables) {
-    db.run(`drop table if exists "${t}"`);
+    if (typeof t === "string") {
+      db.run(`drop table if exists "${t}"`);
+    }
   }
   db.run(ENGINE_SCHEMA);
   db.run(schema);
@@ -107,13 +109,13 @@ export function openProjection(
     try {
       db.run("pragma synchronous = normal");
       const at = readUserVersion(db);
-      if (at === o.version || (o.keepNewer && at > o.version)) {
+      if (at === o.version || (o.keepNewer === true && at > o.version)) {
         return { db, newer: at > o.version, rebuilt: false };
       }
       const rebuilt = db
         .transaction(() => {
           const now = readUserVersion(db);
-          if (now === o.version || (o.keepNewer && now > o.version)) {
+          if (now === o.version || (o.keepNewer === true && now > o.version)) {
             return false;
           }
           recreateProjection(db, o.schema, o.version);
@@ -136,7 +138,7 @@ export function openProjection(
       removeProjection(path);
       return init();
     };
-    return o.isLockHeld
+    return o.isLockHeld === true
       ? again()
       : withSyncLock(`${path}.lock`, again, 10, busyMs);
   }

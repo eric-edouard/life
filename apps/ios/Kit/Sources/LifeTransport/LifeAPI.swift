@@ -535,6 +535,11 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.disconnectOnePassword()
     }
 
+    public func setOnePasswordAutoSignIn(_ change: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status
+    {
+        try await client.setOnePasswordAutoSignIn(change)
+    }
+
     public func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
         try await client.readRetainedSessions()
     }
@@ -568,8 +573,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.writeComputerClipboard(write)
     }
 
-    public func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind> {
-        try await client.fillCard(write)
+    public func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for target: PairingTarget) async throws
+        -> Set<BrowserTurn.CardPart.Kind>
+    {
+        try await client.fillBrowserTurnCard(write, for: target)
     }
 
     public func readHostBackup() async throws -> HostBackup { try await client.readHostBackup() }

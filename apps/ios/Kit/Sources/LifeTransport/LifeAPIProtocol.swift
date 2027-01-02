@@ -235,6 +235,8 @@ public protocol LifeAPI: Sendable {
     func connectOnePassword(_ connect: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status
     /// Disconnect 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status
+    /// Turn "Sign in without asking" on or off (`POST /vault/1password/auto-sign-in`).
+    func setOnePasswordAutoSignIn(_ change: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status
     /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
     func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession]
     /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
@@ -289,8 +291,9 @@ public protocol LifeAPI: Sendable {
     func readComputerClipboard(view: String) async throws -> ComputerScreen.ClipboardContent
     /// Writes UTF-8 text (up to 64 KB) to the computer's clipboard (`POST /computer-screen/clipboard`).
     func writeComputerClipboard(_ write: ComputerScreen.ClipboardWrite) async throws
-    /// Types his card into the shop's page there (`POST /computer-screen/card`): the parts the page then holds.
-    func fillCard(_ write: ComputerScreen.CardWrite) async throws -> Set<ComputerScreen.CardPart.Kind>
+    /// Types his card into the card's open checkout browser (`POST /browser-turn/card`, phone over Mac link only).
+    func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for target: PairingTarget) async throws
+        -> Set<BrowserTurn.CardPart.Kind>
 }
 
 extension LifeAPI {

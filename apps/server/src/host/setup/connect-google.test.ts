@@ -53,9 +53,15 @@ function gog(clients: string[] = [], refused: string[] = []) {
     if (cmd[1] !== "auth") {
       return refused.includes(cmd[1] ?? "")
         ? Promise.resolve({
-            code: 1,
-            stderr: "Google API error (403 insufficientPermissions)",
-            stdout: "",
+            code: 6,
+            stderr: "",
+            stdout: JSON.stringify({
+              error: {
+                class: "permission_denied",
+                code: 6,
+                message: "Google API error (403 insufficientPermissions)",
+              },
+            }),
           })
         : ok("{}");
     }

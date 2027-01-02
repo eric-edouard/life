@@ -130,7 +130,9 @@ async function start(
     },
     {
       reader: { clientId: "test", kind: "app" as const },
-      report: (s) => steps.push(s),
+      report: (s) => {
+        steps.push(s);
+      },
     },
     limitMs
   );
@@ -253,7 +255,7 @@ test("a first turn that never begins is not_started at turn_begun: its assignmen
   const started = start(3, "Test: watch matter 3");
   // Its run ends before it began, once launched (a loaded Mac launches it late).
   await untilAnswers(
-    async () => fake.said.length > said || undefined,
+    () => Promise.resolve(fake.said.length > said || undefined),
     "the turn's launch",
     20_000,
     20
@@ -291,16 +293,21 @@ test("an agent service that does not act within the limit is unconfirmed, at the
 });
 
 test("a start on a matter already held answers with the agent that holds it and hands its new words through the told-ask intake", async () => {
+  const holder = openAssignmentOfMatter(
+    agentService.db,
+    "matter_00000000c001"
+  )?.agent_id;
+  expect(holder).toBeTruthy();
   const { result } = await start(1, "Test: other words on matter 1");
   expect(result).toMatchObject({
-    agent: worker,
+    agent: holder,
     failed: null,
     runtime: "claude",
     state: "started",
   });
   await receiveSpokenAndForwardedOwnerAsks(agentService);
   const open = openAssignmentOfMatter(agentService.db, "matter_00000000c001");
-  expect(open?.agent_id).toBe(worker);
+  expect(open?.agent_id).toBe(holder);
   const row = agentService.db
     .query<{ event_id: string }, [string, string]>(
       "select event_id from event where name = ? and assignment_id = ? order by rowid desc limit 1"

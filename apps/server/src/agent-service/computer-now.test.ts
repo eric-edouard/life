@@ -202,7 +202,9 @@ describe("computer_now", () => {
       expect(await turn()).toMatchObject([
         { name: "Speech", openStep: "transcription" },
       ]);
+      expect(live).toHaveBeenLastCalledWith();
       expect(await call()).toEqual([speech]);
+      expect(live).toHaveBeenLastCalledWith("tool");
       const repaired: Integration = {
         ...row("Speech", "working"),
         group: "voice",
@@ -211,6 +213,7 @@ describe("computer_now", () => {
       live.mockResolvedValue([repaired]);
       expect(await call("phone")).toEqual([speech]);
       expect(await call("mac")).toEqual([speech]);
+      expect(live).toHaveBeenCalledTimes(2);
       expect(await call()).toEqual([repaired]);
       expect(await turn()).toEqual([]);
     } finally {

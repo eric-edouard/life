@@ -17,23 +17,26 @@ export interface OwnerText {
   text: string;
 }
 
-export const parseOwnerText = (text: string): OwnerText => ({
-  about: ABOUT.exec(text)?.[1]?.replaceAll(/\r?\n/g, " "),
-  goals: sectionText(text, "Goals"),
-  mayKeep: sectionText(text, "What Life may keep") || undefined,
-  text,
-});
+export const parseOwnerText = (text: string): OwnerText => {
+  const mayKeep = sectionText(text, "What Life may keep");
+  return {
+    about: ABOUT.exec(text)?.[1]?.replaceAll(/\r?\n/g, " "),
+    goals: sectionText(text, "Goals"),
+    mayKeep: mayKeep !== undefined && mayKeep !== "" ? mayKeep : undefined,
+    text,
+  };
+};
 
 /** Where `## heading` is in me.md's lines: its line to the next `## ` (or the end), trailing blanks trimmed. */
 export function ownerSection(lines: string[], heading: string) {
   const target = `## ${heading}`;
   const at = lines.findIndex((l) => l.replace(/\r$/, "") === target);
   if (at === -1) {
-    return;
+    return undefined;
   }
   let end = lines.findIndex((l, i) => i > at && l.startsWith("## "));
   end = end < 0 ? lines.length : end;
-  while (end - 1 > at && !lines[end - 1]?.trim()) {
+  while (end - 1 > at && (lines[end - 1]?.trim() ?? "") === "") {
     end -= 1;
   }
   return { at, end };

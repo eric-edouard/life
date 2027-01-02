@@ -9,6 +9,8 @@ import {
   SPOKEN_KEY,
 } from "../../agent-service-reads/thread-reads";
 import { asDataOf } from "../../core/data-tag";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { readSettings } from "../../core/settings";
 import { wakePartsOf } from "../../core/wake-words";
 import { isGoneOf, spokenAsksOf } from "../../host/life-thread/life-thread";
@@ -255,7 +257,7 @@ export async function sessionForAsk(
   a: { id: string; session: string | null },
   isolated = isIsolatedAccess()
 ): Promise<{ compaction?: string | null; ref: string | null }> {
-  if (!a.session) {
+  if (a.session === null || a.session === "") {
     return { ref: null };
   }
   if (isolated || isIsolatedSessionRef(a.session)) {
@@ -268,6 +270,13 @@ export async function sessionForAsk(
   if (isSessionCurrent(db, a.id, a.session)) {
     return { compaction: now && now.compaction, ref: a.session };
   }
-  await runtime.stop(a.session).catch(() => undefined);
+  await runtime.stop(a.session).catch((error: unknown) => {
+    log("agent-service.runtime", {
+      ...errorOf(error),
+      ok: false,
+      session: a.session,
+      what: "stop",
+    });
+  });
   return { ref: null };
 }

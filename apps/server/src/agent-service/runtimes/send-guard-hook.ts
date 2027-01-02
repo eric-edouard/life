@@ -162,10 +162,12 @@ try {
       : undefined) ??
     sendRefusalOf(call, facts);
   if (why !== undefined) {
-    console.error(why);
+    process.stderr.write(`${why}\n`);
     process.exit(2);
   }
 } catch (e) {
-  console.error(`Life's send guard failed, so this call is refused: ${e}`);
+  process.stderr.write(
+    `Life's send guard failed, so this call is refused: ${String(e)}\n`
+  );
   process.exit(2);
 }

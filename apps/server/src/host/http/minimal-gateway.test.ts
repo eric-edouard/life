@@ -146,9 +146,7 @@ describe("update-checks fail-closed permission policy", () => {
       });
       expect(checked).toBeUndefined();
       expect(feedRead).toBe(false);
-      expect(requestHostUpdate()).toEqual({
-        error: "Update checks are turned off on this computer.",
-      });
+      expect(requestHostUpdate().error).toContain("turn update checks on");
     } finally {
       if (prevSettings === undefined) {
         rmSync(settingsPath, { force: true });

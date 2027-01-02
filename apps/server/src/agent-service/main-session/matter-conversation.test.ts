@@ -83,11 +83,11 @@ const benChat = (at: Date) =>
       },
     ],
     send: {
-      block: async () => undefined,
+      block: () => Promise.resolve(undefined),
       holds: (chats: string[]) => chats,
       limitMs: () => 1000,
-      refusal: async () => undefined,
-      send: async () => ["$sent"],
+      refusal: () => Promise.resolve(undefined),
+      send: () => Promise.resolve(["$sent"]),
       takes: () => ({
         ...NO_MESSAGE_ACTS,
         file: true,
@@ -135,7 +135,7 @@ async function dispute() {
   );
   seedMatterEvents([matter()]);
   const resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(
-    (d) => Promise.resolve({ ...d, chat: CHATS[d.to ?? ""] }) as never
+    (d) => Promise.resolve({ ...d, chat: CHATS[d.to] }) as never
   );
   const ask = (to: string, text: string, isRedraft = false) =>
     withMatters([view], () =>
@@ -408,7 +408,9 @@ it("his words on a matter with no worker go through Ask Life, answered once with
     words: "Done",
   };
   const lines: MainSessionLine[] = [];
-  const answer = askLife(t.agentService, ask, (l) => lines.push(l));
+  const answer = askLife(t.agentService, ask, (l) => {
+    lines.push(l);
+  });
   for (let i = 0; i < 20 && !t.fake.said.length; i += 1) {
     await flush();
   }

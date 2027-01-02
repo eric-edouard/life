@@ -64,7 +64,9 @@ export const isWatchedTurn = (db: AgentService["db"], turn: number) =>
 /** Turn `turn` while a run of this process drives it (watched or reminding): only such a run names its step. */
 export const drivenTurnOf = (db: AgentService["db"], turn: number) => {
   const active = activeByDb.get(db)?.get(turn);
-  return active?.isWatched || active?.isReminding ? active : undefined;
+  return active?.isWatched === true || active?.isReminding === true
+    ? active
+    : undefined;
 };
 
 /**

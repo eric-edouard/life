@@ -40,11 +40,19 @@ export async function collectHistorical(
   readZones = readHistoricalZones
 ) {
   const sources = readySources().filter((s) => s.kind !== "voice");
-  const starts = requested.from
-    ? []
-    : await Promise.all(sources.map(async (s) => earliestOf(s)));
-  const [earliest] = starts.filter((s): s is string => !!s).sort();
-  if (!(requested.from || earliest)) {
+  const starts =
+    typeof requested.from === "string" && requested.from !== ""
+      ? []
+      : await Promise.all(sources.map((s) => Promise.resolve(earliestOf(s))));
+  const [earliest] = starts
+    .filter((s): s is string => typeof s === "string" && s !== "")
+    .sort();
+  if (
+    !(
+      (typeof requested.from === "string" && requested.from !== "") ||
+      (typeof earliest === "string" && earliest !== "")
+    )
+  ) {
     return {
       coverage: [],
       deferred: [],
@@ -59,7 +67,11 @@ export async function collectHistorical(
     requested.to
   );
   const zones = await prepareZones(window);
-  if (!requested.from && earliest) {
+  if (
+    (typeof requested.from !== "string" || requested.from === "") &&
+    typeof earliest === "string" &&
+    earliest !== ""
+  ) {
     window.from = localDate(earliest);
     zones.gaps = zones.gaps.filter((d) => d >= window.from);
     zones.deferred = zones.deferred.filter((d) => d >= window.from);

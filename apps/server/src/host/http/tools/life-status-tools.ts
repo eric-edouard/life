@@ -110,7 +110,7 @@ export const LIFE_STATUS_TOOLS = [
     isHisOnly: true,
     name: "read_integrations",
     run: (_, caller) =>
-      isOwnersApp(caller) ? integrationsNow() : readAgentIntegrations(),
+      isOwnersApp(caller) ? integrationsNow() : readAgentIntegrations("tool"),
     says: [
       "What {{owner}} can turn on and where each stands, for setup (JSON array): group, name, privacy, requirements, `state`, `why`, `fixAt`/`openStep`, AI `howFarBack`.",
       [

@@ -100,7 +100,9 @@ const rpc = async (
   const text = await res.text();
   const data = text.split("\n").find((l) => l.startsWith(DATA_PREFIX));
   const answer: ToolsAnswer = JSON.parse(
-    data ? data.slice(DATA_PREFIX.length) : "{}"
+    typeof data === "string" && data !== ""
+      ? data.slice(DATA_PREFIX.length)
+      : "{}"
   );
   return answer;
 };

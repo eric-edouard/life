@@ -239,7 +239,12 @@ export const reject = (
   id?: string,
   extra?: Partial<ObserveRejection>
 ): { rejection: ObserveRejection } => ({
-  rejection: { ...(id ? { id } : {}), ...extra, kind: "action", reason },
+  rejection: {
+    ...(typeof id === "string" && id !== "" ? { id } : {}),
+    ...extra,
+    kind: "action",
+    reason,
+  },
 });
 
 export function checkSources(
@@ -262,7 +267,11 @@ export function checkSources(
       !read ||
       (read.record !== "raw" &&
         read.record !== "derived" &&
-        !(s.quote && isQuoteFound(s.quote, read)))
+        !(
+          typeof s.quote === "string" &&
+          s.quote !== "" &&
+          isQuoteFound(s.quote, read)
+        ))
     ) {
       unread.push(s.ref);
     } else {
@@ -317,7 +326,7 @@ export function stepDraftsOf(
     out.push({
       at,
       by: "model",
-      ...(s.due ? { due: s.due } : {}),
+      ...(typeof s.due === "string" && s.due !== "" ? { due: s.due } : {}),
       kind: "step",
       matterId,
       owes: isOwedByHim(s.kind) ? "owner" : "life",
@@ -343,7 +352,7 @@ export function checkReopen(
       : undefined;
   }
   if (a.action !== "reopen" || !existing) {
-    return;
+    return undefined;
   }
   if (isEligibleForMatterReview(existing)) {
     return reject("already_open", existing.id);

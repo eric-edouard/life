@@ -91,7 +91,7 @@ function seedOpenMatter(
         ends: false,
         expects: "Her reply",
         triggers,
-        ...(until ? { until } : {}),
+        ...(typeof until === "string" && until !== "" ? { until } : {}),
       },
     });
   }

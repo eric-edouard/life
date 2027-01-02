@@ -330,7 +330,7 @@ import XCTest
         launch(
             "AT1Plain",
             extraArguments: Self.localeArgs + [
-                "-appearance", "Light", "-e2eOwnerCheckFailOnce", "You cancelled. Nothing was sent.",
+                "-appearance", "Light", "-e2eOwnerCheckFailOnce", "cancelled",
             ]
         )
         let ref = "dec_000000000095"
@@ -352,9 +352,31 @@ import XCTest
         // answer lands, as after a real one: a read that still had it open drops the answer, and its Done with it.
         holdSlowAnswers()
         confirm.tap()
+        // Its room stays, but it is not read out.
+        poll("the old reason gone while he tries again") { !failure.exists }
         step(1)
         letSlowAnswersLand()
         appears(saying("Done"), "Green Done after retry", within: 8)
+    }
+
+    /// A device with no passcode: the card says where to set one and stays; only his next tap checks again, then answers.
+    func testMissingPasscodeKeepsTheCardAndWaitsForHisTap() throws {
+        launch(
+            "AT1Plain",
+            extraArguments: Self.localeArgs + ["-appearance", "Light", "-e2eOwnerCheckFailOnce", "noPasscode"])
+        let ref = "dec_000000000095"
+        waitForThreadAndOpen(ref, label: "confirm card")
+        let confirm = element(AID.askAnswer(ref, "confirm"))
+        appears(confirm, "It's me button")
+        confirm.tap()
+        let failure = element(AID.askFailure(ref))
+        appears(failure, "Passcode line on card", within: 5)
+        XCTAssertTrue(failure.label.contains("Set a passcode in Settings"), failure.label)
+        XCTAssertTrue(confirm.exists && confirm.isEnabled, "The card must stay answerable")
+        XCTAssertFalse(saying("Done").exists, "Nothing should have been sent")
+        if let outDir { try saveShot("iphone-light-no-passcode", into: outDir) }
+        confirm.tap()
+        appears(saying("Done"), "Done after a check that passed", within: 8)
     }
 
     /// A3 real-screen flow + light/dark pictures (iPhone & Duo flat when LIFE_VISUAL_OUT is set):
