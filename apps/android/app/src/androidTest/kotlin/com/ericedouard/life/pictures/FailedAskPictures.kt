@@ -92,12 +92,12 @@ class FailedAskPictures : Pictures() {
         see("Record it, then ask again")
     }
 
-    @Test fun voiceMissingOldWords() = picture(
-        "failed-ask-voice-missing-old-words", "Life", "The same under the longer words of an older ask: no gap above the button, no directions to an iPhone.", Light, LargeText,
-        life = { spoken(OLD_NO_VOICE, "needed") },
+    @Test fun voiceMissingLongReason() = picture(
+        "failed-ask-voice-missing-long-reason", "Life", "The same in place of a longer reason: no gap above the button, none of that reason.", Light, LargeText,
+        life = { spoken(LONG_REASON, "needed") },
     ) {
         see("Record your voice")
-        check(!has("on iPhone")) { "the iPhone's directions are on screen" }
+        check(!has("blue dial")) { "the replaced reason is on screen" }
     }
 
     @Test fun voiceUnread() = picture(
@@ -165,6 +165,6 @@ class FailedAskPictures : Pictures() {
         const val WORDS = "What is left for the party?"
         const val NO_VOICE = "Life didn’t know your voice yet, so it did nothing."
         const val NOT_RECOGNIZED = "Life didn’t recognize your voice. Say “Hey Life” to try again."
-        const val OLD_NO_VOICE = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone."
+        const val LONG_REASON = "Turn the blue dial on the kitchen radio, then wait beside the window until the small green lamp has blinked three times and gone quiet."
     }
 }
