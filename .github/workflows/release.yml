@@ -540,6 +540,7 @@ jobs:
             ~/.dotnet/tools
             dist/synapse-windows
             dist/windows-cache/bridges-bin
+            dist/windows-cache/picture-pdf-tools
             apps/windows-screen/target
           key: release-windows-pkg-${{ hashFiles('scripts/packaging/synapse-windows.patch', 'scripts/packaging/windows-synapse.ts', 'apps/server/src/core/pinned.ts', 'apps/server/src/sources/shared/networks.ts', 'scripts/packaging/bundled-tools.ts', 'scripts/packaging/windows-bridges.ts', 'apps/windows-screen/Cargo.lock', 'apps/windows-screen/Cargo.toml', 'apps/windows-screen/src/**', 'scripts/packaging/windows.ts') }}
           restore-keys: |

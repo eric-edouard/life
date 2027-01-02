@@ -120,6 +120,13 @@ export function vpkArgs({
 
 /** The zips' downloads, kept between builds outside `dist/windows` so each build's clean slate never wipes them. */
 const CACHE = join(ROOT, "dist", "windows-cache", "downloads");
+/** The PDF reader as built, minutes of compiling that `release-cache.yml` keeps between releases. */
+const BUILT_PDF_TOOLS = join(
+  ROOT,
+  "dist",
+  "windows-cache",
+  "picture-pdf-tools"
+);
 
 /** Finds the single `lib/<tfm>` directory inside a Velopack `.nupkg` archive listing that carries `life.exe`. */
 export function nupkgAppPrefix(listing: string): string {
@@ -635,7 +642,8 @@ async function build(version: string) {
       const uv = await cachedDownload(UV_WINDOWS, CACHE);
       await execOk([TAR, "-xf", uv, "-C", APP, "uv.exe"], { timeout: 300_000 });
       if (isWindows) {
-        await stageWindowsPoppler(APP, CACHE, {
+        await stageWindowsPoppler(APP, BUILT_PDF_TOOLS, {
+          downloads: CACHE,
           tar: TAR,
           uv: join(APP, "uv.exe"),
         });

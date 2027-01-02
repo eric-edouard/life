@@ -261,9 +261,12 @@ async function buildMacPictures(
 
 /**
  * This system's programs in `bin`, Poppler's data in `data` and every licence in `LICENSES`, in a folder of `cache` made once per source, option and compiler
- * (unsigned). `uv` brings the build's own tools.
+ * (unsigned), from sources kept in `downloads`. `uv` brings the build's own tools.
  */
-async function builtPicturePdfTools(cache: string, uv: string, tar: string) {
+async function builtPicturePdfTools(
+  cache: string,
+  { downloads, tar, uv }: { downloads: string; tar: string; uv: string }
+) {
   const key = digest(
     "sha256",
     JSON.stringify([
@@ -309,7 +312,10 @@ async function builtPicturePdfTools(cache: string, uv: string, tar: string) {
       SOURCES.map(async (name) => {
         const dir = join(src, name);
         await mkdir(dir, { recursive: true });
-        const archive = await cachedDownload(PICTURE_PDF_SOURCES[name], cache);
+        const archive = await cachedDownload(
+          PICTURE_PDF_SOURCES[name],
+          downloads
+        );
         await execOk(
           [tar, "-xf", archive, "-C", dir, "--strip-components", "1"],
           { timeout: 300_000 }
@@ -423,7 +429,11 @@ export async function bundlePicturePdfTools(
   cache: string,
   { sign, uv }: { sign: (file: string) => Promise<unknown>; uv: string }
 ) {
-  const built = await builtPicturePdfTools(cache, uv, "tar");
+  const built = await builtPicturePdfTools(cache, {
+    downloads: cache,
+    tar: "tar",
+    uv,
+  });
   const bin = join(tools, "bin");
   await mkdir(bin, { recursive: true });
   for (const name of ["magick", ...PDF_PROGRAMS]) {
@@ -478,9 +488,9 @@ export async function stageWindowsImageMagick(
 export async function stageWindowsPoppler(
   app: string,
   cache: string,
-  { tar, uv }: { tar: string; uv: string }
+  from: { downloads: string; tar: string; uv: string }
 ) {
-  const built = await builtPicturePdfTools(cache, uv, tar);
+  const built = await builtPicturePdfTools(cache, from);
   const bin = join(app, "tools", "bin");
   const licenses = join(app, "licenses");
   await Promise.all([bin, licenses].map((d) => mkdir(d, { recursive: true })));
