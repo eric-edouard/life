@@ -20,10 +20,10 @@ import {
   ApiError,
   json,
   notFound,
-  ShortOggBody,
-  shortOggSecondsOf,
-  sizeLimit,
+  readShortOgg,
   router,
+  ShortOggBody,
+  sizeLimit,
 } from "./common";
 
 const result = json(
@@ -142,17 +142,15 @@ export function ownerVoiceRoutes({
         responses: { 200: result, 413: json(ApiError, "Over 1 MiB") },
       }),
       async (c) => {
-        const bytes = new Uint8Array(await c.req.arrayBuffer());
-        const seconds = shortOggSecondsOf(bytes);
-        if (
-          c.req.header("content-type")?.split(";")[0] !== "audio/ogg" ||
-          seconds === null ||
-          seconds < 8 ||
-          seconds > 20
-        ) {
+        const ogg = await readShortOgg(c, {
+          maxSeconds: 20,
+          minSeconds: 8,
+          requireOggType: true,
+        });
+        if (!ogg) {
           return c.json({ exemplars: 0, state: "retry" as const }, 200);
         }
-        return c.json(await setup(c.req.raw.signal, bytes), 200);
+        return c.json(await setup(c.req.raw.signal, ogg.bytes), 200);
       }
     )
     .openapi(
@@ -286,18 +284,16 @@ export function ownerVoiceRoutes({
             400
           );
         }
-        const bytes = new Uint8Array(await c.req.arrayBuffer());
-        const seconds = shortOggSecondsOf(bytes);
-        if (
-          c.req.header("content-type")?.split(";")[0] !== "audio/ogg" ||
-          seconds === null ||
-          seconds < 3 ||
-          seconds > 20
-        ) {
+        const ogg = await readShortOgg(c, {
+          maxSeconds: 20,
+          minSeconds: 3,
+          requireOggType: true,
+        });
+        if (!ogg) {
           const current = readWakeSeedStatus();
           return c.json({ ...current, state: "retry" as const }, 200);
         }
-        return c.json(await saveWakeSeed(bytes), 200);
+        return c.json(await saveWakeSeed(ogg.bytes), 200);
       }
     );
 }

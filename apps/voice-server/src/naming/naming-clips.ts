@@ -1,6 +1,7 @@
 import type { Db } from "@voice/db";
 import type { JobMap, Suggestion } from "@voice/db/schema";
 
+import { keptAt } from "../shared/index";
 import {
   cleanRunOf,
   RECOGNITION,
@@ -13,7 +14,6 @@ import {
 } from "../store/index";
 import type { LoadedTurn, TurnBefore } from "../transcribe/index";
 import {
-  keptAt,
   loadTurns,
   readConversationBefores,
   textOf,

@@ -8,6 +8,7 @@ import type { Db } from "@voice/db";
 import type { JobMap, ParsedTranscript, TurnWord } from "@voice/db/schema";
 import { z } from "zod";
 
+import { captureMillis, keptAt } from "../shared/index";
 import {
   deleteJobTurns,
   insertJobTurns,
@@ -20,7 +21,7 @@ import {
   updateParsedTranscript,
 } from "../store/index";
 import { PARSER_VERSION, parseTranscript } from "./provider-transcript";
-import { captureMillis, keptAt, ownWords } from "./transcript";
+import { ownWords } from "./transcript";
 
 const INSERT_CHUNK = 200;
 

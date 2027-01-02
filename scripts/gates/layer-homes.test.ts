@@ -64,6 +64,7 @@ const CORE_USED_BY_VOICE = [
   "fusion",
   "hash",
   "helper-environment",
+  "host-lease-read",
   "life-processes",
   "local-http",
   "local-speech-languages",
