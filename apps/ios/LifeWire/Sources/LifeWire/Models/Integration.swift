@@ -79,6 +79,8 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         public let done: Bool?
         /// His credits' balance couldn't be read, which proves nothing of it.
         public let isUnread: Bool?
+        /// A key Life works without: missing, it blocks nothing.
+        public let optional: Bool?
     }
 
     public struct HowFarBack: Decodable, Sendable, Equatable {
