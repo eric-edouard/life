@@ -11,7 +11,11 @@ internal enum StorageConverting {
         .init(
             disks: LifeStorage.diskutil, key: Keychain.storageKey, saveKey: Keychain.saveStorageKey,
             forgetKey: Keychain.forgetStorageKey, approve: approve, loadedJobs: LifeProcesses.loadedJobs,
-            pause: LifeProcesses.pause, resume: LifeProcesses.resume, isUpdating: LifeProcesses.isUpdating,
+            pause: { jobs in
+                guard LifeProcesses.pause(jobs) else { return false }
+                LifeProcesses.endAgentLeftovers(LifeStorage.live.folder)
+                return true
+            }, resume: LifeProcesses.resume, isUpdating: LifeProcesses.isUpdating,
             isInUse: LifeProcesses.isInUse, takeLock: takeLock))
 
     internal static var isDue: Bool { live.isUnfinished }

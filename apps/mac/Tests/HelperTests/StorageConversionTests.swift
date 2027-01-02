@@ -408,6 +408,46 @@ internal struct StorageConversionTests {
         #expect(LifeProcesses.isInUse(URL(filePath: "/tmp/made-up/Life"), lsof: Data(), by: 1))
     }
 
+    @Test("conversion-own-program: a program installed in Life's folder may run, but not hold anything else there")
+    func ownProgram() {
+        let folder = URL(filePath: "/tmp/made-up/Life")
+        let codex = folder.path + "/codex/bin/codex"
+        func isInUse(_ file: String, _ name: String) -> Bool {
+            LifeProcesses.isInUse(
+                folder, lsof: Data("p7\nf\(file)\na \nn\(name)\n".utf8), by: 1, path: { _ in codex },
+                isGone: { _ in false })
+        }
+        #expect(!isInUse("txt", codex))
+        #expect(isInUse("3", codex))
+        #expect(isInUse("txt", folder.path + "/archive/archive.sqlite-shm"))
+        #expect(isInUse("cwd", folder.path + "/codex"))
+    }
+
+    @Test("conversion-leftovers: only what stands in the agents' temporary folder is asked to end")
+    func leftovers() {
+        let folder = URL(filePath: "/tmp/made-up/Life/state/agent-service/t3/tmp")
+        let open = """
+            p7
+            fcwd
+            n\(folder.path)/op
+            f0
+            n\(folder.path)/op/pid
+            p8
+            fcwd
+            n/
+            f3
+            n\(folder.path)/note
+            p9
+            fcwd
+            n\(folder.path)-other
+            p10
+            fcwd
+            n\(folder.path)
+
+            """
+        #expect(LifeProcesses.standing(in: folder, lsof: Data(open.utf8), by: 10) == [7])
+    }
+
     @Test("conversion-refused: without room, approval or a quiet folder, nothing changed and Life runs as before")
     internal func refusals() throws {
         for (why, refuse) in [
