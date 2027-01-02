@@ -4,7 +4,9 @@ import android.graphics.Bitmap
 import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -25,6 +27,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.Store
+import com.ericedouard.life.answers.HostUnlock
 import com.ericedouard.life.screen.ComputerScreen
 import com.ericedouard.life.screen.ComputerScreen.CardPart.Kind
 import com.ericedouard.life.screen.ComputerScreenBottomBar
@@ -34,6 +37,7 @@ import com.ericedouard.life.screen.ComputerScreenCardHost
 import com.ericedouard.life.screen.ComputerScreenFillCard
 import com.ericedouard.life.screen.ComputerScreenHands
 import com.ericedouard.life.screen.ComputerScreenLaunch
+import com.ericedouard.life.screen.ComputerScreenNoticeView
 import com.ericedouard.life.screen.ComputerScreenView
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.signin.PaymentCard
@@ -51,7 +55,7 @@ import kotlinx.serialization.json.put
 import org.junit.Rule
 import org.junit.Test
 
-/** The keys under his computer's screen while a shop's page is in his hands: a made-up screen sends no video here. */
+/** What stands over and under his computer's screen: a made-up screen sends no video here. */
 class FillCardPictures {
     @get:Rule val rule = createComposeRule()
 
@@ -92,10 +96,45 @@ class FillCardPictures {
                 }
             }
         }
+        take("fill-card", "Fill card before, for a field Life can't tell, and filled.") { scale = it }
+    }
+
+    /** What leads back from a pairing the computer refuses, and from a screen he can only look at. */
+    @Test fun wayBack() {
+        val screen = ComputerScreen.Screen(1, listOf(ComputerScreen.Display(1, "Main")), 1200, 800, canControl = false, supportsPhoneScreen = false)
+        var scale by mutableFloatStateOf(1f)
+        rule.setContent {
+            LifeTheme(Design.builtIn, hasHaptics = { false }) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
+                    Column(Modifier.width(380.dp).background(Brand.current.page).testTag("states")) {
+                        for (phase in listOf(ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Revoked), ComputerScreenView.Phase.UnknownPhone)) {
+                            Box(Modifier.height(260.dp)) {
+                                ComputerScreenNoticeView(
+                                    phase, canUnlock = false, unlockCaption = null, macStepId = null, onRefreshSettingsIfNeeded = {},
+                                    onTurnOnScreenOnPhone = { null }, onUnlockHost = { HostUnlock.Outcome.Cancelled }, onOpen = {}, onPair = {},
+                                    computerStepButton = {},
+                                )
+                            }
+                        }
+                        for (setUp in listOf<(() -> Unit)?>({}, null)) {
+                            val view = remember { ComputerScreenView(MainScope(), watch = {}, give = { true }) }
+                            ComputerScreenBottomBar(
+                                view, ComputerScreenHands(view), screen, {}, {}, card = null, fillCard = null, isDoneNext = false,
+                                onRefocus = null, modifier = Modifier.padding(12.dp), onSetUpControl = setUp,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        take("screen-way-back", "No longer paired, not known right now, then Accessibility still to do and not.") { scale = it }
+    }
+
+    private fun take(called: String, shows: String, setScale: (Float) -> Unit) {
         val folder = File(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir") ?: error("Run it with Gradle"))
         folder.mkdirs()
-        for ((size, name) in listOf(1f to "fill-card", 1.5f to "fill-card-large-text")) {
-            scale = size
+        for ((size, name) in listOf(1f to called, 1.5f to "$called-large-text")) {
+            setScale(size)
             rule.waitForIdle()
             File(folder, "$name.png").outputStream().use {
                 rule.onNodeWithTag("states").captureToImage().asAndroidBitmap().compress(Bitmap.CompressFormat.PNG, 100, it)
@@ -103,7 +142,7 @@ class FillCardPictures {
             val line = buildJsonObject {
                 put("file", "$name.png")
                 put("screen", "See my computer")
-                put("shows", "Fill card before, for a field Life can't tell, and filled.")
+                put("shows", shows)
                 put("look", if (size == 1f) "as the phone is" else "larger text")
             }
             File(folder, "pictures.jsonl").appendText("$line\n")

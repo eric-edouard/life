@@ -41,6 +41,8 @@ internal object ComputerScreenNotice {
 
     fun words(phase: ComputerScreenView.Phase): Words = when (phase) {
         ComputerScreenView.Phase.Connecting, ComputerScreenView.Phase.Live -> Words("")
+        ComputerScreenView.Phase.UnknownPhone ->
+            Words("Your computer doesn’t know this phone right now", "Pair again to see its screen.")
         is ComputerScreenView.Phase.Lost -> Words("Your computer’s screen is gone", phase.why)
         is ComputerScreenView.Phase.Ended -> when (phase.why) {
             ComputerScreen.Ending.Another ->
@@ -61,7 +63,7 @@ internal object ComputerScreenNotice {
                     "On your computer, open System Settings, then Privacy & Security, then Screen & System Audio Recording, and turn on Life.",
                 )
             ComputerScreen.Ending.Revoked ->
-                Words("This phone is no longer paired", "Pair it again from your computer.")
+                Words("This phone is no longer paired", "Pair again to see your computer’s screen.")
             ComputerScreen.Ending.Stopped ->
                 Words("Stopped on your computer")
             ComputerScreen.Ending.Unsupported ->
@@ -84,6 +86,7 @@ internal fun ComputerScreenNoticeView(
     onTurnOnScreenOnPhone: suspend () -> String?,
     onUnlockHost: suspend () -> HostUnlock.Outcome,
     onOpen: () -> Unit,
+    onPair: () -> Unit,
     computerStepButton: @Composable (stepId: String) -> Unit,
 ) {
     val brand = Brand.current
@@ -171,6 +174,13 @@ internal fun ComputerScreenNoticeView(
                             }
                         }
                         shownPhase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Unsupported) -> Unit
+                        // A pairing that ended can't open it, however often he tries.
+                        shownPhase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Revoked) ->
+                            Pill("Pair again", primary = true, onClick = onPair)
+                        shownPhase == ComputerScreenView.Phase.UnknownPhone -> {
+                            Pill("Pair again", primary = true, onClick = onPair)
+                            Pill("Try again", primary = false, onClick = onOpen)
+                        }
                         else -> {
                             val stepId = if (shownPhase == ComputerScreenView.Phase.Ended(ComputerScreen.Ending.Permission)) {
                                 macStepId

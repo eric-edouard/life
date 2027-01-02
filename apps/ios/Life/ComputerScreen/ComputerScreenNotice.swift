@@ -11,6 +11,7 @@ struct ComputerScreenNotice: View {
     let open: () -> Void
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @State private var isTurningOn = false
     @State private var isUnlocking = false
     @State private var failure: String?
@@ -38,13 +39,21 @@ struct ComputerScreenNotice: View {
                         .buttonStyle(.pill(.filled, isBusy: isUnlocking))
                         .accessibilityIdentifier(AID.computerScreenOpen)
                 } else if phase != .ended(.unsupported) {
+                    if needsPairing {
+                        // A sheet over this cover: closed, he is back here.
+                        Button(GlanceCopy.pairAgain) { door?.open(.settings(.phone(.pair)), zoom: .system) }
+                            .buttonStyle(.pill(.filled))
+                    }
                     if phase == .ended(.permission), let step = settings.value?.macStep("computer_screen") {
                         ComputerStepButton(
                             step: step.id, title: "Set up on your computer", isWaiting: step.status == .waiting)
                     }
-                    Button(PhoneCopy.tryAgain, action: open)
-                        .buttonStyle(.pill(phase == .ended(.permission) ? .quiet : .filled))
-                        .accessibilityIdentifier(AID.computerScreenOpen)
+                    // A pairing that ended can't open it, however often he tries.
+                    if phase != .ended(.revoked) {
+                        Button(PhoneCopy.tryAgain, action: open)
+                            .buttonStyle(.pill(phase == .ended(.permission) || needsPairing ? .quiet : .filled))
+                            .accessibilityIdentifier(AID.computerScreenOpen)
+                    }
                 }
             }
         }
@@ -58,6 +67,8 @@ struct ComputerScreenNotice: View {
             }
         }
     }
+
+    private var needsPairing: Bool { phase == .ended(.revoked) || phase == .unknownPhone }
 
     private var canUnlock: Bool {
         phase == .ended(.locked) && settingsActions.unlockState(for: settings.value).isReady
@@ -99,6 +110,8 @@ struct ComputerScreenNotice: View {
     static func words(_ phase: ComputerScreenView.Phase) -> (title: String, line: String?) {
         switch phase {
         case .connecting, .live: ("", nil)
+        case .unknownPhone:
+            ("Your computer doesn’t know this iPhone right now", "Pair again to see its screen.")
         case .lost(let why): ("Your computer’s screen is gone", why)
         case .ended(let why):
             switch why {
@@ -113,7 +126,7 @@ struct ComputerScreenNotice: View {
                     "Let Life see your computer’s screen",
                     "On your computer, open System Settings, then Privacy & Security, then Screen & System Audio Recording, and turn on Life."
                 )
-            case .revoked: ("This iPhone is no longer paired", "Pair it again from your computer.")
+            case .revoked: ("This iPhone is no longer paired", "Pair again to see your computer’s screen.")
             case .stopped: ("Stopped on your computer", nil)
             case .unsupported:
                 (

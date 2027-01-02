@@ -26,10 +26,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +57,8 @@ internal fun ComputerScreenBottomBar(
     isDoneNext: Boolean,
     onRefocus: (() -> Unit)?,
     modifier: Modifier = Modifier,
+    /** Opens Accessibility's step, while the computer says it is still to do; null: trying again shows what changed. */
+    onSetUpControl: (() -> Unit)? = null,
 ) {
     val brand = Brand.current
     val config = LocalConfiguration.current
@@ -75,7 +79,14 @@ internal fun ComputerScreenBottomBar(
                     Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite },
                     style = small(brand.ink),
                 )
-                Pill("Try again", primary = false, onClick = view::open)
+                Box {
+                    // The longer label holds the room, so a late read moves nothing.
+                    Pill("Try again", primary = false, Modifier.alpha(0f).clearAndSetSemantics {}) {}
+                    Pill(
+                        if (onSetUpControl != null) "Set up" else "Try again", primary = false, Modifier.matchParentSize(),
+                        onClick = onSetUpControl ?: view::open,
+                    )
+                }
             }
         }
         if (view.isOutOfReach) {
