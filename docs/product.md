@@ -249,7 +249,8 @@ that only delays the ask (the pendant dropped, offline, the computer not answeri
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 11).
+(before an entry after 3 minutes, while answering after 11). Words still waiting for the recording 30 seconds past his
+last word, or refused by it, stay with the plain reason in place of the spinner, and his tap on Send asks.
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
@@ -535,7 +536,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   do only that. One account is one button; several are one each, by name; Google asks its address, filled in. "Finish at
   my computer" is always under it, and takes over by itself where the page can't end on a phone (a code to paste or
   type). From a mail Google refused, that page keeps **Back to the draft** and the computer's button in the same places
-  throughout. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
+  throughout. A draft or a message he typed that macOS won't let Life send has the same page from **Allow** beside its reason: it names Messages or Mail and opens
+  Automation on the computer. Life never tests it or sends again by itself. A page closed, left too long or in the way of another app says so in one line and can be tried again. Memory's
   AI still signs in at the computer.
 - **Google accounts** (his pick of 31 Dec 2026: a page of its own) is a row of Data sources: every account the computer holds,
   each with what Life really does with it, a signed-out one with Sign in, one more at the foot, and on an account's own page

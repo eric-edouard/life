@@ -454,6 +454,13 @@ public final class Dictation {
         problem = .notWrittenRetry(pcm)
     }
 
+    /// Back from the system's settings: a refusal lifted there no longer shows. No microphone opens before his tap.
+    public func recheckPermission() {
+        guard isRefused || problem == .refused, !refused() else { return }
+        isRefused = false
+        if problem == .refused { problem = nil }
+    }
+
     /// The unsure words in the field are his now: he changed or sent them.
     public func clearUnsure() { if problem == .unsure { problem = nil } }
 

@@ -119,6 +119,75 @@ class DraftPictures : Pictures() {
         see("Back to the draft")
     }
 
+    @Test fun automationRefused() = picture(
+        "draft-automation-refused", "A card", "macOS won't let Life use Messages: why, Allow beside it, and Try again still there.", Light, Dark, LargeText,
+        life = { automationRefusedLife() },
+    ) {
+        refuseForMessages()
+        see("Try again")
+    }
+
+    @Test fun automationAtComputer() = picture(
+        "draft-automation-at-computer", "A card", "Automation open at the computer: what to turn on there, Back to your message first.", Light, Dark, LargeText,
+        life = { automationRefusedLife() },
+    ) {
+        openAutomation()
+        check(opened.get() == listOf("permission:automation")) { "Opened ${opened.get()}" }
+    }
+
+    @Test fun automationReturn() = picture(
+        "draft-automation-return", "A card", "Back to your message tapped: the draft as it was, with Allow and Try again. Nothing more was sent.", Light,
+        life = { automationRefusedLife() },
+    ) {
+        openAutomation()
+        tap("Back to your message")
+        waitUntilUnsaid("Back to your message")
+        see("Life isn’t allowed to use Messages")
+        see("Allow")
+        see("Try again")
+        check(answers.size == 1) { "The way back sent something: $answers" }
+    }
+
+    private fun Walk.refuseForMessages() {
+        expandDraft()
+        scrollTo("Send it")
+        tap("Send it")
+        scrollTo("Life isn’t allowed to use Messages")
+        see("Allow")
+    }
+
+    private fun Walk.openAutomation() {
+        refuseForMessages()
+        tap("Allow")
+        see("Allow Life to use Messages")
+        check(opened.get().isEmpty()) { "Opened before he asked: ${opened.get()}" }
+        scrollTo("Open it on my computer")
+        tap("Open it on my computer")
+        seeSpoken("In Automation, turn on Messages under Life")
+        scrollTo("Open it again")
+        see("Back to your message")
+    }
+
+    /** The steps the phone opened at the computer. */
+    private val opened = AtomicReference(emptyList<String>())
+
+    private fun automationRefusedLife(): MadeUpLife {
+        opened.set(emptyList())
+        return withDraft(
+            """{"channel":"imessage","to":"Kit Moreau","text":"On my way"}""", null, "not_sent",
+            onTool = { tool, body ->
+                if (tool != "open_mac_setup_step") null
+                else {
+                    opened.updateAndGet { it + if ("permission:automation" in body) "permission:automation" else body }
+                    """{"id":"permission:automation","status":"waiting"}""" to false
+                }
+            },
+        ) {
+            it.replace("someone wrote in Kit Moreau since this draft was written", "Life isn’t allowed to use Messages on your computer")
+                .replace("\"wrote\": null", "\"wrote\": null, \"automationTarget\": \"messages\"")
+        }
+    }
+
     /** What the computer says of its Google step; opening it there makes it wait. */
     private val google = AtomicReference("needed")
 

@@ -1,3 +1,4 @@
+import { ProtocolError } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { except } from "hono/combine";
@@ -13,6 +14,7 @@ import { off } from "../../core/outputs";
 import { isAbortError } from "../../core/proc";
 import { notDone, Refused } from "../../core/refused";
 import { same } from "../../core/secret";
+import { MAX_POLL_WAIT_MS, PollParams } from "../../events/events";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { readCurrentSituation } from "../../memory/pages/situation-reads";
 import { activityAnswerLineOf } from "../../phone-push/voice-server-push";
@@ -90,9 +92,19 @@ import {
   isBeforeWriteBoundary,
   readMigrationProgress,
 } from "../updates/recovery-handshake";
+import { pollEventsHeld, waitForEvents } from "./event-poll";
 import { createOverviewStatusRoutes } from "./mac-overview-routes";
 import { liveFold } from "./tools/messaging-tools";
 import { answerSetupAsk, SetupAsk, webAddressStatus } from "./web-address";
+
+const LocalEventWaitBody = z
+  .object({
+    arguments: z.record(z.string(), z.unknown()).optional(),
+    cursor: z.string().nullable().optional(),
+    name: z.string().min(1),
+    wait: z.literal(0).optional(),
+  })
+  .strict();
 
 const PeerPairLocalBody = z
   .object({
@@ -360,6 +372,67 @@ export function createStatusReads(
         { headers: HEADERS }
       )
     )
+    // Read-only owner event wait (`life-wake` / local scripts): shares the gateway's process instead of spawning a Bun
+    // binary per watcher. `wait: 0` returns immediately with an initial cursor; otherwise holds until news or disconnect.
+    .post("/events/wait", async (c) => {
+      const parsed = LocalEventWaitBody.safeParse(
+        await c.req.json().catch(() => null)
+      );
+      if (!parsed.success) {
+        return Response.json(
+          { error: "invalid event wait request" },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      let poll: Parameters<typeof waitForEvents>[0];
+      try {
+        poll = PollParams.parse({
+          arguments: parsed.data.arguments ?? {},
+          cursor: parsed.data.cursor ?? null,
+          name: parsed.data.name,
+        });
+      } catch (e: unknown) {
+        return Response.json(
+          { error: e instanceof Error ? e.message : String(e) },
+          { headers: HEADERS, status: 400 }
+        );
+      }
+      const { signal } = c.req.raw;
+      try {
+        const news =
+          parsed.data.wait === 0
+            ? await pollEventsHeld(
+                { ...poll, wait: undefined },
+                undefined,
+                { kind: "owner" },
+                signal
+              )
+            : await waitForEvents(
+                poll,
+                MAX_POLL_WAIT_MS,
+                () => !signal.aborted,
+                signal
+              );
+        if (!news) {
+          return new Response(null, { headers: HEADERS, status: 204 });
+        }
+        return Response.json(news, { headers: HEADERS });
+      } catch (e) {
+        if (e instanceof ProtocolError) {
+          return Response.json(
+            { error: e.message },
+            { headers: HEADERS, status: 400 }
+          );
+        }
+        if (e instanceof Refused) {
+          return Response.json(
+            { error: e.message },
+            { headers: HEADERS, status: 503 }
+          );
+        }
+        throw e;
+      }
+    })
     .get("/status/integrations", async () => {
       const rows = await readIntegrations();
       return Response.json(

@@ -1052,6 +1052,14 @@ test("iMessage's own states: Messages never set up, Full Disk Access missing, no
     ["connecting", undefined],
     ["working", undefined],
   ]);
+  const [unread] = at({ fullDiskAccess: undefined });
+  expect(unread).toMatchObject({
+    isUnread: true,
+    requirements: [{ done: false, isUnread: true, kind: "permission" }],
+    state: "connecting",
+  });
+  expect(unread?.openStep).toBeUndefined();
+  expect(unread?.why).toBeUndefined();
   expectWire("read_integrations_imessage", states);
 });
 

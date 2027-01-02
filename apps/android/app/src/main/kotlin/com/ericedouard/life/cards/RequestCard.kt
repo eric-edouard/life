@@ -56,6 +56,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardWord
 import com.ericedouard.life.answers.DraftAnswers
@@ -190,6 +191,8 @@ fun RequestCard(
     onRecover: (SendRecovery) -> Unit = {},
     /** Signs in to the Google account that refused its Send, over the page; Send still waits for his tap. */
     googleSignIn: (@Composable (address: String, close: () -> Unit) -> Unit)? = null,
+    /** Opens the computer's Automation settings for the app that refused its Send, over the page; Send still waits for his tap. */
+    allowAutomation: (@Composable (target: AnswerResult.AutomationTarget, close: () -> Unit) -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -211,6 +214,7 @@ fun RequestCard(
     var moreOpen by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var hasMultiSelectTicks by remember(ask.ref, card?.cardVersion) { mutableStateOf(false) }
     var signingInTo by remember(ask.ref) { mutableStateOf<String?>(null) }
+    var allowing by remember(ask.ref) { mutableStateOf<AnswerResult.AutomationTarget?>(null) }
     val active = draftEdits?.answer?.takeIf { it.ref == ask.ref && it.cardVersion == card?.cardVersion }
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
@@ -236,13 +240,14 @@ fun RequestCard(
         if (state is ActionState.Failed) tappedId = null
         if ((state as? ActionState.Failed)?.failure?.isDraftChanged == true) refusedCard = card else if (state != null) refusedCard = null
     }
-    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption, signingInTo) {
+    LaunchedEffect(isPickingPerson, moreOpen, tappedId, hasMultiSelectTicks, isEditingDraft, isSavingEdit, activeComposerOption, signingInTo, allowing) {
         onLocalActivityChanged?.invoke(
             isPickingPerson || moreOpen || tappedId != null || hasMultiSelectTicks || isEditingDraft || isSavingEdit || activeComposerOption != null ||
-                signingInTo != null,
+                signingInTo != null || allowing != null,
         )
     }
     signingInTo?.let { address -> googleSignIn?.invoke(address) { signingInTo = null } }
+    allowing?.let { target -> allowAutomation?.invoke(target) { allowing = null } }
     val pairingId = api()?.pairingId
     var failedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
     var loadedReviewFileIDs by remember(ask.ref, card?.cardVersion, pairingId) { mutableStateOf(emptySet<String>()) }
@@ -927,10 +932,14 @@ fun RequestCard(
             }
         }
         failureLine?.let { line ->
-            val address = card.googleAddressToSignIn(state, given, unsure)
-                ?.takeIf { googleSignIn != null && changedLine == null && block == null && offered.any { it.outgoing } }
-            if (address == null) Line(line)
-            else WayOutLine(line.words, line.isProblem, label = "Sign in") { signingInTo = address }
+            val isSendOffered = changedLine == null && block == null && offered.any { it.outgoing }
+            val address = card.googleAddressToSignIn(state, given, unsure)?.takeIf { googleSignIn != null && isSendOffered }
+            val target = card.automationToAllow(state, given, unsure)?.takeIf { allowAutomation != null && isSendOffered }
+            when {
+                address != null -> WayOutLine(line.words, line.isProblem, label = "Sign in") { signingInTo = address }
+                target != null -> WayOutLine(line.words, line.isProblem, label = "Allow") { allowing = target }
+                else -> Line(line)
+            }
         }
         }
         captchaSite?.let { BasicText(browserTurnCaption(it), style = small(brand.muted)) }

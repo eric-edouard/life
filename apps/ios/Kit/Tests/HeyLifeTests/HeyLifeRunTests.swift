@@ -117,7 +117,7 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
                     change { _ = $0.spokenCancelled(ask: ask) }
                 },
                 dismiss: { [self] ask, why in change { $0.dismiss(ask: ask, why: why) } },
-                checking: { [self] ask, wait, end in change { $0.checking(ask: ask, wait, end) } },
+                checking: { [self] ask, wait, end, reason in change { $0.checking(ask: ask, wait, end, reason) } },
                 send: { [self] words, ask, speechEnd in
                     var took = false
                     change {
@@ -360,6 +360,29 @@ private let request: [(String, TimeInterval, TimeInterval)] = [("Hey Life,", 0.1
         #expect(world.asks.shown?.waitingOn == .confirming)
         await world.release()
         #expect(world.asks.shown?.waitingOn == .recording)
+        #expect(world.sent.isEmpty)
+    }
+
+    /// A recording that never comes: 30 s past his last word, not three minutes, his words wait for his tap.
+    @Test(arguments: [
+        ("not_his", "Couldn’t confirm your voice."), ("packet_gap_120", "Some audio was dropped."),
+    ])
+    func wordsStopWaitingForTheRecordingWithTheChecksReason(why: String, line: String) async throws {
+        let world = World()
+        world.verdict = .init(text: nil, why: why)
+        world.wake()
+        await world.page(at: 0, .init(repeating: loud, count: 15))
+        await world.page(at: 1.5, .init(repeating: loud, count: 15))
+        await world.preview(request, to: 3)
+        await world.page(at: 3, .init(repeating: silent, count: 20))
+        #expect(world.asks.shown?.waitingOn == .recording)
+        let end = try #require(world.ended.last)
+        world.change { $0.advance(to: end.addingTimeInterval(SpokenAskState.recordingWaitLimit - 0.1)) }
+        #expect(world.asks.shown?.waitingOn == .recording)
+        world.change { $0.advance(to: end.addingTimeInterval(SpokenAskState.recordingWaitLimit)) }
+        #expect(world.asks.shown?.waitingOn == .needsSend)
+        #expect(world.asks.shown?.waitLine == line)
+        #expect(world.asks.shown?.words == "Hey Life, call the bank")
         #expect(world.sent.isEmpty)
     }
 

@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.UnsureSend
+import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.Handed
@@ -420,6 +421,25 @@ class DraftReplyAndChatDraftsTest {
         assertEquals(DraftBarState.Open(), bar(draft()))
         assertEquals("never beside a send that may have gone", DraftBarState.MayHaveGone, bar(failed, isUnsure = true))
         assertEquals(DraftBarState.Sending, bar(failed, ActionState.Running(), "send"))
+    }
+
+    /** A typed message macOS refused, read again with its chat: the page names the app to allow, only while Try again is there. */
+    @Test fun aTypedMessageMacOSRefusedNamesItsAppOnItsPage() {
+        fun bar(target: String, canRetry: Boolean = true, action: ActionState = ActionState.Idle, tapped: String? = null): DraftBarState {
+            val failed = wireJson.decodeFromString<RequestForOwner.NotSent>(
+                """{"at":"2027-01-02T09:00:00Z","canRetry":$canRetry,"reason":"Life isn’t allowed to use Messages","automationTarget":$target}""",
+            )
+            return chatDraftBarState(DraftFootSlot("dec_1", draft = draft().copy(failedSend = failed)), action, tapped, "send", ChatSends(FakeDoor()))
+        }
+        val line = "Not sent: Life isn’t allowed to use Messages"
+        assertEquals(DraftBarState.NotSent(line, AnswerResult.AutomationTarget.MESSAGES), bar("\"messages\""))
+        assertEquals(DraftBarState.NotSent(line, AnswerResult.AutomationTarget.MAIL), bar("\"mail\""))
+        for (none in listOf("null", "\"calendar\"")) assertEquals(none, DraftBarState.NotSent(line), bar(none))
+        assertEquals(DraftBarState.Open(line), bar("\"messages\"", canRetry = false))
+        // His newest Send speaks for itself, whatever Life's older record holds.
+        val down = ActionFailure("Messages is down", isRetryAllowed = true)
+        assertEquals(DraftBarState.NotSent("Messages is down"), bar("\"messages\"", action = ActionState.Failed(down), tapped = "send"))
+        assertEquals(DraftBarState.Sending, bar("\"messages\"", action = ActionState.Running(), tapped = "send"))
     }
 
     @Test fun uncertainDraftStaysMayHaveGoneAfterStopHoldingAndReopen() {

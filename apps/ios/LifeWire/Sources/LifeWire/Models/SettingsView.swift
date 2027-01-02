@@ -1310,7 +1310,7 @@ extension SettingsView {
             isHapticsOn: value(Key.haptics)?.isOn)
     }
 
-    /// Whether Siri may ask Life and tell it things (`phone.siri`, on by default), as Life holds it now; a Life without it counts as off.
+    /// Whether Siri may ask Life and tell it things (`phone.siri`, off by default), as Life holds it now; a Life without it counts as off.
     public var isSiriOn: Bool { setting(PhoneSettingValues.Key.siri)?.value.isOn == true }
 
     /// Whether Ask Life's + menu offers Current screen (`phone.composerScreenCapture`, Developer tools, off by default).

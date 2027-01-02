@@ -600,12 +600,12 @@ public final class Setup {
     }
 
     /// Whether at least one source or messaging integration is actually connected and readable
-    /// (never counting checked-but-unsaved boxes, off rows, broken/waiting rows, missing FDA, or absent stores).
+    /// (never counting checked-but-unsaved boxes, off rows, broken/waiting rows, missing or unread FDA, or absent stores).
     public var hasReadableConnectedInput: Bool {
         (sourceIntegrations + messagingIntegrations).contains { integration in
             (integration.state == .working || integration.state == .connecting)
                 && integration.storeAbsent != true
-                && !integration.isMissingFullDiskAccess
+                && !integration.isMissingFullDiskAccess && !integration.isFullDiskAccessUnread
         }
     }
 

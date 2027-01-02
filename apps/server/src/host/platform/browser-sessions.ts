@@ -41,7 +41,7 @@ import { typeCard, typeTapped } from "./card-field";
 // - `page`: one-way hand-over for checkout, bank checks, or any full page (`life browser hand`): works while the
 //   computer is locked on Mac and Windows; no agent reads or acts in it ever again, and closing the card destroys it.
 
-const IDLE_MS = 10 * MIN;
+const IDLE_MS = 5 * MIN;
 /** How long the owner has a browser handed to him (`mode: "page"`). */
 const HIS_MS = 30 * MIN;
 /** How long a page's CAPTCHA waits on him, before the browser is the agent's again. */
@@ -678,7 +678,7 @@ export const runBrowserUse = async (
   }
   if (session === undefined) {
     throw notDone(
-      "this browser is closed (10 minutes without a use, or Life restarted): start again."
+      "this browser is closed (5 minutes without a use, or Life restarted): start again."
     );
   }
   if (session.isHis) {

@@ -140,7 +140,7 @@ export async function mainSessionFetch(
       say({
         // Every ask goes through Ask Life: on a matter screen, with files, or handed over by Siri (his words, his 19 Dec 2026 ruling).
         answer:
-          siri && settings().phone?.siri === false
+          siri && settings().phone?.siri !== true
             ? { kind: "error", what: SIRI_OFF }
             : await askLife(
                 agentService,

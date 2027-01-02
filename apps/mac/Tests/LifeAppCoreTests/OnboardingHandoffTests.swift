@@ -280,6 +280,21 @@ import Wire
         #expect(!setup.hasReadableConnectedInput)
         #expect(!setup.isFarEligible)
 
+        // Access Life couldn't check is no readable input.
+        replay.integrations = [
+            try Self.workingAI(),
+            try fixtureIntegration(
+                "source:notes",
+                [
+                    "state": "connecting",
+                    "requirements": [
+                        ["kind": "permission", "check": "full_disk_access", "done": false, "isUnread": true]
+                    ],
+                ]),
+        ]
+        await setup.refresh()
+        #expect(!setup.hasReadableConnectedInput)
+
         // Once AI is enabled and a chat integration is working, History becomes eligible and explicit AI advances to History.
         replay.info = try Self.handoffInfo(started: true, paired: true)
         replay.replies["settings"] = (0, #"{"engine":"openrouter","sources":[]}"#, "")

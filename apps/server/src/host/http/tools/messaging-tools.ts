@@ -403,6 +403,7 @@ export function messagingToolsOf(
         sources: z.array(z.string()).nullish(),
       }),
       isHisOnly: true,
+      isLoadedAtStart: ["main"],
       isOffered,
       name: "search_chat_messages",
       run: async (

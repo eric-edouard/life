@@ -6,6 +6,7 @@ import { errorOf } from "../../core/log-line";
 import { OUTPUTS } from "../../core/outputs";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
+import type { AccessStatus } from "../../memory/asks/access";
 import { readMemoryHoldings } from "../../memory/reads/memory-holdings";
 import { dayNow } from "../../memory/time/zone-store";
 import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
@@ -14,7 +15,11 @@ import type {
   SetupStepState,
 } from "../../wire/settings/setup-step-catalog";
 import { SETUP_STEPS } from "../../wire/settings/setup-step-catalog";
-import type { Integration } from "../integrations/integrations";
+import { readKeptBroken } from "../health/broken-setup";
+import type {
+  Integration,
+  IntegrationReads,
+} from "../integrations/integrations";
 import {
   integrationsNow,
   pendantChoiceOf,
@@ -24,7 +29,6 @@ import { hostPlatform } from "../platform/host-platform";
 import { makeDisplayProbeCache } from "../settings/display-probes";
 import {
   needsLocalFullDiskAccess,
-  readAccess,
   readOpenedMacSteps,
   transcriptionStepStatus,
 } from "../setup/mac-steps";
@@ -67,22 +71,31 @@ export function googleStepOf(
 
 /** The memory's AI: reachable is not proof that it answers, and offline is no missing setup. Pure. */
 export function aiStepOf(
-  ai: Pick<Integration, "requirements" | "state" | "why"> | undefined,
-  isDeferred = false
+  ai:
+    | Pick<Integration, "isUnread" | "requirements" | "state" | "why">
+    | undefined,
+  isDeferred = false,
+  hasWorked = false
 ): SetupStepFact {
   if (isDeferred) return needed("Choose an AI account to start memory.");
-  if (ai?.state === "working") {
+  if (!ai || ai.isUnread) return unknown;
+  if (ai.state === "working") {
     return done(false);
   }
-  if (ai?.requirements.some((r) => !r.done && r.isUnread !== true) !== true) {
-    return unknown;
+  const missing = ai.requirements.find(
+    (r) => !r.done && !(r.kind === "key" && r.optional)
+  );
+  if (!missing || missing.isUnread) return unknown;
+  // A refused key is evidence on its own. Installation and credits say nothing of a lost sign-in.
+  if (
+    ai.state === "broken" ||
+    (ai.state === "waiting_on_user" &&
+      hasWorked &&
+      (missing.kind === "sign_in" || missing.kind === "key"))
+  ) {
+    return { reason: ai.why, state: "broken" };
   }
-  // Broken with something missing: the key he had is refused. Offline, nothing is missing.
-  return ai.state === "broken"
-    ? { reason: ai.why, state: "broken" }
-    : ai.state === "waiting_on_user"
-      ? needed(ai.why)
-      : unknown;
+  return ai.state === "waiting_on_user" ? needed(ai.why) : unknown;
 }
 
 /** The messaging apps as one step: one that works is enough. Pure. */
@@ -219,19 +232,46 @@ const tried = async <T>(read: () => Promise<T> | T): Promise<T | undefined> => {
   }
 };
 
+const permissionStepOf = (
+  status: AccessStatus | undefined,
+  hasWorked: boolean,
+  reason?: string
+): SetupStepFact => {
+  if (status === undefined) return unknown;
+  if (status === "done") return done(true);
+  return hasWorked && status === "missing"
+    ? { state: "broken" }
+    : needed(reason);
+};
+
+/** An absent library cannot be repaired by granting access. */
+export const fullDiskAccessStepOf = (
+  current: Settings,
+  reads: Pick<IntegrationReads, "fullDiskAccess" | "storeAbsent"> | undefined,
+  hasWorked: boolean
+): SetupStepFact =>
+  needsLocalFullDiskAccess(
+    current,
+    (source) => reads?.storeAbsent.get(source.name) === true
+  )
+    ? permissionStepOf(reads?.fullDiskAccess, hasWorked)
+    : done(true);
+
 /** The computer's screen step across both uses (screen memory and phone view), macOS Screen Recording, and Windows OCR. Pure. */
 export function computerScreenStepOf({
   asksFullDiskAccess,
+  hasWorked = false,
   host,
   ocrStatus,
   screen,
   screenRecording,
 }: {
   asksFullDiskAccess: boolean;
+  hasWorked?: boolean;
   host?: { screenOnPhone?: boolean };
   ocrStatus?: { language?: string; ok: boolean };
   screen?: { remembersWords?: boolean; source?: "local" | "satellite" };
-  screenRecording?: "done" | "missing" | "refused" | "restricted";
+  screenRecording?: AccessStatus;
 }): SetupStepFact {
   const readsScreenLocally =
     screen?.remembersWords === true && screen.source !== "satellite";
@@ -240,20 +280,21 @@ export function computerScreenStepOf({
     return needed();
   }
   if (asksFullDiskAccess) {
-    if (screenRecording === undefined) {
-      return unknown;
-    }
-    return screenRecording === "done"
-      ? done(true)
-      : needed("Your Mac hasn’t allowed it yet.");
+    return permissionStepOf(
+      screenRecording,
+      hasWorked,
+      "Your Mac hasn’t allowed it yet."
+    );
   }
   if (readsScreenLocally) {
     if (ocrStatus === undefined) {
       return unknown;
     }
-    return ocrStatus.ok
-      ? done(true)
-      : needed("Windows needs the OCR language pack to remember your screen.");
+    return permissionStepOf(
+      ocrStatus.ok ? "done" : "missing",
+      hasWorked,
+      "Windows needs the OCR language pack to remember your screen."
+    );
   }
   return done(true);
 }
@@ -272,7 +313,7 @@ const readFacts = async (
   const [
     integrations,
     reads,
-    access,
+    screenAccess,
     backup,
     ownerVoice,
     earliestMemoryDay,
@@ -280,7 +321,8 @@ const readFacts = async (
   ] = await Promise.all([
     tried(() => integrationsNow(now)),
     tried(() => readIntegrationReads(now)),
-    asksFullDiskAccess ? tried(readAccess) : undefined,
+    // A previous permission snapshot cannot say whether access changed.
+    asksFullDiskAccess ? tried(hostPlatform.screenAccess.read) : undefined,
     tried(() => readBackupStep(current, now)),
     cached("owner voice state", 30_000, readOwnerVoiceState),
     tried(readEarliestMemoryDay),
@@ -289,21 +331,22 @@ const readFacts = async (
       : undefined,
   ]);
   const integration = (id: string) => integrations?.find((i) => i.id === id);
-  const permissionOf = (id: "full_disk_access" | "screen_recording") =>
-    access?.statuses[id];
+  const worked = readKeptBroken()?.worked ?? [];
   const accountChoices = readAgentChoices();
   const { host } = current;
   return {
     ...(asksFullDiskAccess && {
-      full_disk_access: !needsLocalFullDiskAccess(current)
-        ? done(true)
-        : permissionOf("full_disk_access") === undefined
-          ? unknown
-          : permissionOf("full_disk_access") === "done"
-            ? done(true)
-            : needed(),
+      full_disk_access: fullDiskAccessStepOf(
+        current,
+        reads,
+        worked.includes("access")
+      ),
     }),
-    ai: aiStepOf(integration("ai"), current.aiDeferred === true),
+    ai: aiStepOf(
+      integration("ai"),
+      current.aiDeferred === true,
+      worked.includes("ai")
+    ),
     power:
       host?.neverSleep === false
         ? { state: "skipped", undo: { key: "host.neverSleep", value: true } }
@@ -341,10 +384,11 @@ const readFacts = async (
     ),
     computer_screen: computerScreenStepOf({
       asksFullDiskAccess,
+      hasWorked: worked.includes("computer_screen"),
       host,
-      ocrStatus: needsWindowsOcrCheck ? ocrStatus : { ok: true },
+      ocrStatus,
       screen: current.screen,
-      screenRecording: permissionOf("screen_recording"),
+      screenRecording: screenAccess?.screen_recording,
     }),
     // Each phone knows its own.
     health: unknown,

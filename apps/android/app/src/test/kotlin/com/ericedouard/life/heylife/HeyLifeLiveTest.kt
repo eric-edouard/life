@@ -94,6 +94,89 @@ class HeyLifeLiveTest {
         }
     }
 
+    @Test fun wordsWaitThirtySecondsForTheRecordingThenForHisTap() = runBlocking {
+        for (action in listOf("sent", "offline", "answered", "refused")) {
+            val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+            try {
+                var now = 2_000L
+                var isReachable = action != "offline"
+                val sent = mutableListOf<HeyLifeVerifiedSend>()
+                val coord = HeyLifeLiveCoordinator(
+                    scope = scope,
+                    pairingId = { "p1" },
+                    nowMs = { now },
+                    audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1), 1_000L, 1_600L) },
+                    fetchWords = { HeyLifeWords("Hey Life, water the ferns") },
+                    fetchVerified = { HeyLifeVerified(why = "not_his") },
+                    sendVerified = { send, _ ->
+                        sent += send
+                        if (!isReachable) error("offline")
+                        HeyLifeSendOutcome.Accepted
+                    },
+                    livePollMs = 10L,
+                    speculativeQuietMs = 0L,
+                )
+                coord.onWake(1_000L, 1_300L)
+                coord.onSpeechFrame(1_000L, true, 600L)
+                delay(60L)
+                assertEquals("Hey Life, water the ferns", coord.state.value?.words)
+                // The check's answer lands 100 ms short of 30 s past his last word.
+                now = 1_600L + HeyLifeLiveCoordinator.RECORDING_WAIT_LIMIT_MS - 100L
+                coord.onSpeechFrame(1_600L, false, 1_300L)
+                assertEquals(HeyLifeWait.Recording, coord.state.value?.waitingOn)
+                delay(300L)
+                val waiting = coord.state.value!!
+                assertEquals(HeyLifeWait.NeedsSend, waiting.waitingOn)
+                assertEquals("Couldn’t confirm your voice.", waiting.waitLine)
+                assertTrue(waiting.canSend)
+                // Room noise never takes them back.
+                coord.onSpeechFrame(40_000L, true, 600L)
+                assertEquals(HeyLifeWait.NeedsSend, coord.state.value?.waitingOn)
+
+                val refused = HeyLifeThreadUpdate(1_000L, 7, null, "Life couldn’t match your voice.", false, null)
+                when (action) {
+                    "answered" -> {
+                        coord.onThreadEntries(listOf(HeyLifeThreadUpdate(1_000L, 7, null, null, false, null)), "p1")
+                        assertEquals(SpokenAskState.Phase.Answering(7), coord.state.value?.phase)
+                        assertNull(coord.state.value?.waitingOn)
+                        assertFalse(coord.sendPreview())
+                    }
+                    "offline" -> {
+                        assertTrue(coord.sendPreview())
+                        assertEquals("Couldn’t reach your computer.", coord.state.value?.waitLine)
+                        assertTrue(coord.state.value!!.canSend)
+                        isReachable = true
+                        assertTrue(coord.sendPreview())
+                        assertEquals("Hey Life, water the ferns", coord.state.value?.sent)
+                        assertEquals(2, sent.size)
+                    }
+                    else -> {
+                        if (action == "refused") {
+                            coord.onThreadEntries(listOf(refused), "p1")
+                            assertEquals("Life couldn’t match your voice.", coord.state.value?.waitLine)
+                        }
+                        assertTrue(coord.sendPreview())
+                        assertFalse("one tap sends once", coord.sendPreview())
+                        val payload = sent.single()
+                        assertEquals("Hey Life, water the ferns", payload.text)
+                        assertEquals(1_000L, payload.wakeStartMs)
+                        assertEquals(1_600L, payload.wroteAtMs)
+                        if (action == "refused") {
+                            // The same page read again never ends what he just sent.
+                            coord.onThreadEntries(listOf(refused), "p1")
+                            assertEquals("Hey Life, water the ferns", coord.state.value?.sent)
+                            assertTrue(coord.state.value!!.isBeforeEntry)
+                        }
+                        coord.onThreadEntries(listOf(refused, HeyLifeThreadUpdate(1_000L, 8, "Done", null, false, null)), "p1")
+                        assertEquals(SpokenAskState.Phase.Answered(8, "Done"), coord.state.value?.phase)
+                    }
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
     @Test fun silenceClockRefusesBelowMinSpokenAndFiresOnceSpokenWithPadding() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {

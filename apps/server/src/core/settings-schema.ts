@@ -453,7 +453,7 @@ export const Settings = z
           .optional(),
         /** The pendant's light fully off over `pendantLight` (Developer tools); off unless true. */
         pendantLightOff: z.boolean().optional(),
-        /** Siri may ask Life and show his people (`ask_life` with `siri`); on unless false: what it hears passes through Apple. */
+        /** Siri may ask Life and show his people (`ask_life` with `siri`); off unless true: what it hears passes through Apple. */
         siri: z.boolean().optional(),
         /** Storage percent over which the phone warns once; 0: never. */
         pendantStorageWarning: z
