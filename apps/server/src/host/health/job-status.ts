@@ -45,7 +45,8 @@ const NAMED_JOB_TIMEOUTS = {
   "watch.describe": HOUR / 2,
   "watch.done-seen": undefined,
   "watch.draft-files": undefined,
-  "watch.encryption": undefined,
+  // Measuring Life's folder takes up to 10 min on a large memory.
+  "watch.encryption": 15 * MIN,
   "watch.send-files": undefined,
   "watch.embed": HOUR / 2,
   // Its first run downloads the model.
