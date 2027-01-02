@@ -284,13 +284,19 @@ class ComputerScreenControlTest {
         val batches = mutableListOf<Batch>()
         val writes = mutableListOf<ClipboardWrite>()
         var readResult: () -> ClipboardContent = { ClipboardContent(ClipboardKind.Empty) }
+        var writeError: LifeError? = null
+        var cardError: LifeError? = null
         val view = ComputerScreenView(
             scope = this,
             watch = { hear -> for (h in stream) hear(h) },
             give = { batches += it; true },
             wait = { yield() },
             readClipboard = { readResult() },
-            writeClipboard = { writes += it },
+            writeClipboard = {
+                writes += it
+                writeError?.let { error -> throw error }
+            },
+            giveCard = { cardError?.let { error -> throw error } ?: setOf(ComputerScreen.CardPart.Kind.Number) },
         )
 
         view.open()
@@ -331,6 +337,25 @@ class ComputerScreenControlTest {
         assertEquals(ComputerScreenView.ClipboardCopyOutcome.TooLarge, view.copyFromComputer())
         readResult = { throw LifeError.Refused("Your computer is locked.") }
         assertEquals(ComputerScreenView.ClipboardCopyOutcome.Failed("Your computer is locked."), view.copyFromComputer())
+        assertNull(view.updateNeeded)
+
+        // A proven older computer leads to Updates, asked once a tap; any other answer takes that back.
+        readResult = { throw LifeError.Failed("old clipboard", 404, needsUpdate = true) }
+        assertEquals(ComputerScreenView.ClipboardCopyOutcome.NeedsUpdate, view.copyFromComputer())
+        assertEquals("old clipboard", view.updateNeeded)
+        writeError = LifeError.Failed("old clipboard", 404, needsUpdate = true)
+        assertEquals(ComputerScreenView.ClipboardPasteOutcome.NeedsUpdate, view.pasteToComputer("once"))
+        assertEquals(4, writes.size)
+        writeError = LifeError.TimedOut
+        assertEquals(ComputerScreenView.ClipboardPasteOutcome.Failed(LifeError.TimedOut.reason), view.pasteToComputer("unsure"))
+        assertNull(view.updateNeeded)
+        val number = listOf(ComputerScreen.CardPart(ComputerScreen.CardPart.Kind.Number, "4242424242424242"))
+        cardError = LifeError.Failed("old card", 404, needsUpdate = true)
+        assertEquals(ComputerScreenView.CardFillOutcome.NeedsUpdate, view.fillCard(number, isTapped = false))
+        assertEquals("old card", view.updateNeeded)
+        cardError = null
+        assertEquals(ComputerScreenView.CardFillOutcome.Filled(setOf(ComputerScreen.CardPart.Kind.Number)), view.fillCard(number, isTapped = false))
+        assertNull(view.updateNeeded)
         assertEquals(ComputerScreenView.Phase.Live, view.phase)
         stream.close()
 

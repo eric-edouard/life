@@ -484,9 +484,11 @@ extension OutsideThread {
         return didDismiss
     }
 
-    /// Updates, for a side proven too old: on the page he is on, or over setup, which covers the tabs' pages.
+    /// Updates, for a side proven too old: on the page he is on, or over setup or his computer's screen, which cover
+    /// the tabs' pages and wait under it.
     func openUpdates() {
-        if pages.makeWayForUpdates(isInSetup: isInSetup) {
+        let isOverScreen = if case .computerScreen = modals.last?.what { true } else { false }
+        if pages.makeWayForUpdates(isOverCover: isInSetup || isOverScreen) {
             openRaw(.settings(.setting("computer/updates")))
         } else {
             openSettings(.updates, zoom: .system)

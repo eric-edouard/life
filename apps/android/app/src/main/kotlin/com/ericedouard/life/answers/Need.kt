@@ -26,6 +26,8 @@ data class Need(
     val place: String? = null,
     /** An event's reminders, in minutes before it starts. */
     val reminders: List<Int>? = null,
+    /** No calendar is set for it to go in (`event`). An older Life sends nothing. */
+    val missingCalendar: Boolean? = null,
     val name: String? = null,
     /** Life said this text should not be copied: only an explicit false. */
     val copy: Boolean? = null,
@@ -85,6 +87,7 @@ data class Need(
             bank = o.orNull("bank"), number = o.orNull("number"), holder = o.orNull("holder"), scheme = o.orNull("scheme"),
             value = o.orNull("value"), currency = o.orNull("currency"), label = o.orNull("label"), text = o.orNull("text"),
             url = o.orNull("url"), vendor = o.orNull("vendor"), place = o.orNull("place"), reminders = o.orNull("reminders"),
+            missingCalendar = o.orNull("missingCalendar"),
             name = o.orNull("name"), copy = o.orNull("copy"), role = o.orNull("role"), payload = o.orNull("payload"),
             source = o.orNull("source"), account = o.orNull("account"), site = o.orNull("site"), interactive = o.orNull("interactive"), asks = o.orNull("asks"), asksOther = o.orNull("asksOther"),
             ref = o.orNull("ref"), googleMapsUrl = o.orNull("googleMapsUrl"), appleMapsUrl = o.orNull("appleMapsUrl"),

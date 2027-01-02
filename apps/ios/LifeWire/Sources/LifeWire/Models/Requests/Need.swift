@@ -35,6 +35,8 @@ extension RequestForOwner {
         /// An event's place and its popup reminders, in minutes before it starts.
         let place: String?
         let reminders: [Int]?
+        /// No calendar is set for it to go in (`event`). An older Life sends nothing, and its Add answers with why.
+        let missingCalendar: Bool?
         /// An app's name, a place's name, or who a call reaches.
         let name: String?
         /// A place's street address, as written somewhere (`place`).
@@ -82,6 +84,8 @@ extension RequestForOwner {
 
         public init(from decoder: any Decoder) throws {
             let c = try decoder.container(keyedBy: CodingKeys.self)
+            /// A flag this build can't read is none, never a failed card.
+            func flag(_ key: CodingKeys) -> Bool? { try? c.decodeIfPresent(Bool.self, forKey: key) }
             kind = (try? c.decode(Kind.self, forKey: .kind)) ?? .unknown
             line = try c.decode(String.self, forKey: .line)
             bank = try? c.decodeIfPresent(String.self, forKey: .bank)
@@ -97,15 +101,16 @@ extension RequestForOwner {
             role = try? c.decodeIfPresent(String.self, forKey: .role)
             place = try? c.decodeIfPresent(String.self, forKey: .place)
             reminders = try? c.decodeIfPresent([Int].self, forKey: .reminders)
+            missingCalendar = flag(.missingCalendar)
             vendor = try? c.decodeIfPresent(String.self, forKey: .vendor)
-            copy = try? c.decodeIfPresent(Bool.self, forKey: .copy)
+            copy = flag(.copy)
             payload = try? c.decodeIfPresent(String.self, forKey: .payload)
             source = try? c.decodeIfPresent(String.self, forKey: .source)
             account = try? c.decodeIfPresent(String.self, forKey: .account)
             site = try c.decodeIfPresent(String.self, forKey: .site)
-            interactive = try? c.decodeIfPresent(Bool.self, forKey: .interactive)
+            interactive = flag(.interactive)
             asks = try? c.decodeIfPresent(String.self, forKey: .asks)
-            asksOther = try? c.decodeIfPresent(Bool.self, forKey: .asksOther)
+            asksOther = flag(.asksOther)
             ref = try? c.decodeIfPresent(String.self, forKey: .ref)
             steps = try? c.decodeIfPresent([AccessStep].self, forKey: .steps)
             commandLine = try c.decodeIfPresent(String.self, forKey: .commandLine)
@@ -124,7 +129,7 @@ extension RequestForOwner {
         private enum CodingKeys: String, CodingKey {
             case kind, line, bank, number, holder, scheme, value, currency, label, text, url, vendor, name, address,
                 role, place,
-                reminders, copy,
+                reminders, missingCalendar, copy,
                 payload, source, account, site, interactive, asks, asksOther, ref, googleMapsUrl, appleMapsUrl, boltUrl,
                 steps,
                 commandLine,
@@ -350,5 +355,15 @@ public struct NeedRow: Sendable, Equatable {
     public init(glyph: Glyph, text: String, detail: String? = nil, isFigure: Bool = false, action: Action? = nil) {
         (self.glyph, self.text, self.detail) = (glyph, text, detail)
         (self.isFigure, self.action) = (isFigure, action)
+    }
+
+    /// An event's lines but its reminders, every fact once: a place the title already says is not drawn again. Only the
+    /// title counts, never what follows its first " · ": the calendar named there may share the place's name.
+    public static func eventLines(_ rows: [NeedRow]) -> [NeedRow] {
+        let lines = rows.filter { !$0.text.hasPrefix("Reminders: ") }
+        let said = lines.enumerated().map { i, row in
+            i == 0 ? row.text.components(separatedBy: " · ")[0] : row.text
+        }
+        return lines.enumerated().filter { i, row in !said[..<i].contains { $0.contains(row.text) } }.map(\.element)
     }
 }

@@ -70,6 +70,21 @@ private func card(code: String? = "123", holder: String = "Sam Made-Up") throws 
         }
     }
 
+    /// The screen shows why, with Open Updates: nothing counts as filled, and only his tap fills again.
+    @Test func anOlderComputerLeavesTheCardUnfilled() async throws {
+        let made = try card()
+        var asked = 0
+        let older: ComputerScreenCardFill.Fill = { _, _ in
+            asked += 1
+            return .needsUpdate
+        }
+        #expect(await fill.fill({ made }, with: older) == nil)
+        #expect(fill.step == .ready && asked == 1)
+        #expect(await fill.fill({ made }, with: { _, _ in .filled([.number, .expiry]) }) == nil)
+        #expect(await fill.put(.code, with: older) == nil)
+        #expect(fill.step == .byHand && asked == 2)
+    }
+
     @Test func aCancelledFaceIDSendsNothing() async {
         let words = await fill.fill(
             { nil },

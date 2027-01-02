@@ -66,6 +66,8 @@ import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
 import com.ericedouard.life.blocks.SealedVisualBlock
+import com.ericedouard.life.cards.CALENDAR_SETTING
+import com.ericedouard.life.cards.RechecksCalendar
 import com.ericedouard.life.cards.RequestCard
 import com.ericedouard.life.cards.RequestMediaPagerPage
 import com.ericedouard.life.cards.cardPage
@@ -533,6 +535,7 @@ private fun MatterInlineRequestRow(
     val states by app.store.answers.states.collectAsStateWithLifecycle()
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
 
+    RechecksCalendar(card, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters, app::refresh)
     LaunchedEffect(card.cardVersion) {
         rowState = rowState.onCardVersionChanged()
     }
@@ -601,6 +604,7 @@ private fun MatterInlineRequestRow(
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                    onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                     draftEdits = app.draftEdits,
                     onCommitEdit = { app.commitDraftEdit() },
