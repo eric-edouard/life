@@ -535,7 +535,7 @@ test("the computer's screen asks for the Mac only when it is on and can show not
 
 test("screen-words-missing-setup: Windows without text reading needs the computer's screen step only while it remembers the screen here", async () => {
   const steps = macStepsOf().filter((step) => step.id === "computer_screen");
-  const statusWith = async (screen: object, ok: boolean) =>
+  const statusWith = async (screen: object, ok?: boolean) =>
     (
       await readMacStepStatuses(
         steps,
@@ -544,7 +544,10 @@ test("screen-words-missing-setup: Windows without text reading needs the compute
         undefined,
         undefined,
         undefined,
-        () => Promise.resolve({ language: "de-DE", ok })
+        () =>
+          ok === undefined
+            ? Promise.reject(new Error("OCR unavailable"))
+            : Promise.resolve({ language: "de-DE", ok })
       )
     ).get("computer_screen");
   mkdirSync(HOME, { recursive: true });
@@ -557,6 +560,7 @@ test("screen-words-missing-setup: Windows without text reading needs the compute
   rmSync(ACCESS_STATUSES, { force: true });
   process.env.LIFE_EVENTKIT = helper;
   try {
+    expect(await statusWith({ remembersWords: true })).toBe("unknown");
     expect(await statusWith({ remembersWords: true }, false)).toBe("needed");
     expect(await statusWith({ remembersWords: true }, true)).toBe("done");
     expect(await statusWith({ remembersWords: false }, false)).toBe("done");
@@ -566,6 +570,49 @@ test("screen-words-missing-setup: Windows without text reading needs the compute
   } finally {
     delete process.env.LIFE_EVENTKIT;
     rmSync(helper, { force: true });
+    rmSync(ACCESS_STATUSES, { force: true });
+  }
+});
+
+test("a failed permission helper leaves active checks unknown even after a grant", async () => {
+  const ids = [
+    "permission:screen_recording",
+    "permission:accessibility",
+    "computer_screen",
+    "unlock",
+  ];
+  const steps = FIXED_MAC_STEPS.filter(
+    (s) => ids.includes(s.id) || s.permission === "full_disk_access"
+  );
+  const current = Settings.parse({
+    host: { screenOnPhone: true, unlockFromPhone: true },
+    sources: [],
+    todoList: { backend: "reminders" },
+  });
+  using access = spyOn(macAccess, "readAccessNow").mockRejectedValue(
+    new Error("helper unavailable")
+  );
+  using disk = spyOn(macAccess, "readFullDiskAccess").mockReturnValue(
+    "missing"
+  );
+  const check = async () => {
+    const statuses = await readMacStepStatuses(steps, 0, current);
+    for (const id of ids) expect(statuses.get(id)).toBe("unknown");
+    expect(statuses.get("permission:full_disk_access")).toBe("needed");
+  };
+  rmSync(ACCESS_STATUSES, { force: true });
+  try {
+    await check();
+    writeFileSync(
+      ACCESS_STATUSES,
+      JSON.stringify({
+        statuses: { accessibility: "done", screen_recording: "done" },
+      })
+    );
+    await check();
+    expect(access).toHaveBeenCalledTimes(2);
+    expect(disk).toHaveBeenCalledTimes(2);
+  } finally {
     rmSync(ACCESS_STATUSES, { force: true });
   }
 });
