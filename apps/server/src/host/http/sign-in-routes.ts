@@ -11,13 +11,15 @@ import {
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner, scrubOpText } from "../site-sign-in/one-password-op";
 import {
+  approveSignInByHisWord,
   enterCodeByHisWord,
+  enterOnePasswordCodeByHisWord,
   listSignInMatchesByHisWord,
   signInByHisWord,
   signInWithOnePasswordByHisWord,
 } from "../site-sign-in/sign-in-by-his-word";
 import type { Admitted } from "./auth";
-import { appKindOfAuth } from "./auth";
+import { appKindOfAuth, requireOwnerRoute } from "./auth";
 
 // His card's sign-in routes (his rulings D1 of 17 Dec 2026 and Vault 3a of 18 Dec 2026): `POST /sign-in`,
 // `POST /sign-in/code`, `POST /sign-in/matches`, and `POST /sign-in/1password`, his phone or Mac app only. Passwords and codes go to `signInByHisWord` and nowhere else: never logged, never echoed,
@@ -25,7 +27,6 @@ import { appKindOfAuth } from "./auth";
 
 const BODY_BYTES = 8192;
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const CONFLICT = 409;
 const TOO_LARGE = 413;
 const MAX_FIELD = 512;
@@ -43,6 +44,24 @@ const CodeBody = z
   .object({
     code: z.string().min(1).max(MAX_FIELD),
     ref: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
+const OnePasswordCodeBody = z
+  .object({
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    challengeOrigin: z.string().min(1).max(MAX_FIELD),
+    itemId: z.string().min(1).max(MAX_FIELD),
+    itemVersion: z.string().min(1).max(MAX_FIELD),
+    ref: z.string().min(1).max(MAX_FIELD),
+    vaultId: z.string().min(1).max(MAX_FIELD),
+  })
+  .strict();
+const ApproveBody = z
+  .object({
+    approvalKind: z.enum(["redirect", "uncertainAccount"]),
+    cardVersion: z.string().min(1).max(MAX_FIELD),
+    ref: z.string().min(1).max(MAX_FIELD),
+    targetOrigin: z.string().min(1).max(MAX_FIELD),
   })
   .strict();
 const MatchesBody = z
@@ -103,12 +122,10 @@ const signInBodyLimit = () =>
 
 /** `POST /sign-in`, `/sign-in/code`, `/sign-in/matches` and `/sign-in/1password`, his phone or Mac app only. */
 const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
+  const owner = requireOwnerRoute("phoneOrMac");
   const limit = signInBodyLimit();
   return new Hono<Admitted>()
-    .post("/sign-in", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
+    .post("/sign-in", owner, limit, async (c: Context<Admitted>) => {
       const body = SignInBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a sign-in", BAD_REQUEST);
@@ -121,10 +138,7 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         return signInRefusalOf(error, body.data.password);
       }
     })
-    .post("/sign-in/code", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
+    .post("/sign-in/code", owner, limit, async (c: Context<Admitted>) => {
       const body = CodeBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a code", BAD_REQUEST);
@@ -137,10 +151,39 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         return signInRefusalOf(error, body.data.code);
       }
     })
-    .post("/sign-in/matches", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
+    .post(
+      "/sign-in/code/1password",
+      owner,
+      limit,
+      async (c: Context<Admitted>) => {
+        const body = OnePasswordCodeBody.safeParse(await signInJsonOf(c));
+        if (!body.success) {
+          return text("not a 1Password code request", BAD_REQUEST);
+        }
+        try {
+          return Response.json(
+            await enterOnePasswordCodeByHisWord(body.data, op),
+            { headers: HEADERS }
+          );
+        } catch (error: unknown) {
+          return signInRefusalOf(error);
+        }
       }
+    )
+    .post("/sign-in/approve", owner, limit, async (c: Context<Admitted>) => {
+      const body = ApproveBody.safeParse(await signInJsonOf(c));
+      if (!body.success) {
+        return text("not a sign-in approval", BAD_REQUEST);
+      }
+      try {
+        return Response.json(await approveSignInByHisWord(body.data), {
+          headers: HEADERS,
+        });
+      } catch (error: unknown) {
+        return signInRefusalOf(error);
+      }
+    })
+    .post("/sign-in/matches", owner, limit, async (c: Context<Admitted>) => {
       const body = MatchesBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a match request", BAD_REQUEST);
@@ -153,10 +196,7 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         return signInRefusalOf(error);
       }
     })
-    .post("/sign-in/1password", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
+    .post("/sign-in/1password", owner, limit, async (c: Context<Admitted>) => {
       const body = OnePasswordSignInBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a 1Password sign-in", BAD_REQUEST);
@@ -170,32 +210,31 @@ const signInRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
         return signInRefusalOf(error);
       }
     })
-    .get("/sign-in/sessions", async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
-      return Response.json(
+    .get("/sign-in/sessions", owner, async () =>
+      Response.json(
         { sessions: await listRetainedSessions() },
         { headers: HEADERS }
-      );
-    })
-    .post("/sign-in/sessions/revoke", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
+      )
+    )
+    .post(
+      "/sign-in/sessions/revoke",
+      owner,
+      limit,
+      async (c: Context<Admitted>) => {
+        const body = RevokeSessionBody.safeParse(await signInJsonOf(c));
+        if (!body.success) {
+          return text("not a session id", BAD_REQUEST);
+        }
+        try {
+          return Response.json(
+            { outcome: await revokeRetainedSession(body.data.id) },
+            { headers: HEADERS }
+          );
+        } catch (error: unknown) {
+          return signInRefusalOf(error);
+        }
       }
-      const body = RevokeSessionBody.safeParse(await signInJsonOf(c));
-      if (!body.success) {
-        return text("not a session id", BAD_REQUEST);
-      }
-      try {
-        return Response.json(
-          { outcome: await revokeRetainedSession(body.data.id) },
-          { headers: HEADERS }
-        );
-      } catch (error: unknown) {
-        return signInRefusalOf(error);
-      }
-    });
+    );
 };
 
 export {

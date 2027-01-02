@@ -106,6 +106,11 @@ fun SignInForm(
         BasicText(
             when (flow.step) {
                 Step.Login -> "Sign in to $site"
+                Step.Approval -> if (flow.approval?.kind == ApprovalKind.Redirect) {
+                    "Allow opening ${flow.approval.targetHost}?"
+                } else {
+                    "Confirm you're signed in?"
+                }
                 Step.Captcha -> SOLVE_THE_CAPTCHA
                 Step.Code -> "Enter the code $site sent you"
             },
@@ -135,6 +140,24 @@ fun SignInForm(
                 set = onStaySignedInChange,
             )
             if (password.text.isNotBlank() && !isOutOfReach) Pill("Sign in", primary = true, Modifier.fillMaxWidth(), onClick = ::send)
+        } else if (flow.step == Step.Approval) {
+            val approval = flow.approval
+            if (approval != null && !isOutOfReach) {
+                BasicText(
+                    if (approval.kind == ApprovalKind.Redirect) {
+                        "Life won't send your password to ${approval.targetHost}. This allows one check there."
+                    } else {
+                        "Life submitted the form on ${approval.targetHost}, but couldn't confirm your account."
+                    },
+                    style = small(brand.muted),
+                )
+                Pill(
+                    if (approval.kind == ApprovalKind.Redirect) "Allow once" else "Use session",
+                    primary = true,
+                    Modifier.fillMaxWidth(),
+                ) { signIns.approve(ref, approval) }
+            }
+            Pill("Start over", primary = false) { signIns.startOver(ref) }
         } else if (flow.step == Step.Captcha) {
             BrowserTurnStep(
                 ref = ref,
@@ -155,6 +178,11 @@ fun SignInForm(
             BasicText(browserTurnCaption(site), style = small(brand.muted))
             return@Column
         } else {
+            flow.onePasswordOtp?.takeIf { !isOutOfReach }?.let { otp ->
+                Pill("Use 1Password code", primary = false, Modifier.fillMaxWidth()) {
+                    signIns.enterOnePasswordCode(ref, otp)
+                }
+            }
             TextField(
                 code, Modifier.fillMaxWidth().semantics { contentType = ContentType.SmsOtpCode }, label = { Text("Code") },
                 lineLimits = TextFieldLineLimits.SingleLine,

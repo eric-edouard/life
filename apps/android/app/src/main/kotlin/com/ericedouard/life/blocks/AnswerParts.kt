@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
+import com.ericedouard.life.InlineCodesForMarkdown
 import com.ericedouard.life.R
 import com.ericedouard.life.files.FilePage
 import com.ericedouard.life.files.SentFiles
@@ -79,7 +80,7 @@ fun AnswerParts(
         for (part in parts) when (part) {
             is AnswerPart.Words -> {
                 AnswerWords(app, part.markdown)
-                com.ericedouard.life.settings.InlineCodes(app.codes, app.codes.cited(part.markdown)) { app.openFromWords(it) }
+                app.InlineCodesForMarkdown(part.markdown)
             }
             is AnswerPart.Block -> when (val block = part.block) {
                 is LifeBlock.Contact -> ContactBlock(block, app.toasts::say)

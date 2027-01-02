@@ -53,8 +53,8 @@ const A_WAKE: WakeTurn = {
 /** Where a runtime may be prompted (`start`, `send`, `talk`, `steer`): inside a claimed turn's dispatch, or one of its two in-turn calls (the reminder, a steer). By file, then the top-level function holding the call. */
 const PROMPTED_IN = new Set([
   "agent-turns/settle-agent-turn.ts tryRemind",
-  "main-session/main-session.ts answerNow",
-  "main-session/main-session.ts steerOf",
+  "main-session/main-session-run.ts answerNow",
+  "main-session/main-session-steer.ts steerOf",
   "wakes/steer-running-turns.ts steerTurn",
   "wakes/wake-due.ts dispatchWake",
 ]);

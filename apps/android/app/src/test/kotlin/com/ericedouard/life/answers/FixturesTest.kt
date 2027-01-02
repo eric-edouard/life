@@ -6,6 +6,7 @@ import com.ericedouard.life.people.PersonNow
 import com.ericedouard.life.push.PushKind
 import com.ericedouard.life.search.PhoneSearchHit
 import com.ericedouard.life.search.PhoneSearchReply
+import com.ericedouard.life.settings.DestinationAccess
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingControl
@@ -14,7 +15,7 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
 import com.ericedouard.life.settings.networks.DraftAlerts
 import com.ericedouard.life.settings.networks.NetworkReach
 import com.ericedouard.life.settings.phone.ComputerLoad
-import com.ericedouard.life.settings.phone.Yesterday
+import com.ericedouard.life.settings.Yesterday
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.thread.PressAsk
 import com.ericedouard.life.thread.PressTurn
@@ -128,6 +129,7 @@ class FixturesTest {
             "AppointmentChange.Result" to AppointmentChange.Result.entries.map { it.wire }.toSet() - "unknown",
             "ChatNotify" to DraftAlerts.entries.map { it.wire }.toSet(),
             "ComputerLoad.Level" to serializedWires<ComputerLoad.Level>(),
+            "DestinationAccess.State" to serializedWires<DestinationAccess.State>(),
             "FileKind" to Draft.FileKind.entries.map { it.wire }.toSet() - "unknown",
             "Integration.Setup" to serializedWires<Integration.Setup>(),
             "Integration.State" to serializedWires<Integration.State>(),

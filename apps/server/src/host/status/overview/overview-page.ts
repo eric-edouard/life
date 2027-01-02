@@ -1,11 +1,8 @@
 import { randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
 
 import { Hono } from "hono";
 import { z } from "zod";
 
-import mark from "../../../../../../assets/brand/life-l.svg" with { type: "file" };
-import dmSans from "../../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
 import githubMark from "../../../../../../assets/marks/networks/github.svg" with { type: "file" };
 import gmailMark from "../../../../../../assets/marks/networks/gmail.svg" with { type: "file" };
 import imessageMark from "../../../../../../assets/marks/networks/imessage.svg" with { type: "file" };
@@ -33,6 +30,10 @@ import {
   detectFriendlyComputerName,
   encodeSatellitePairKey,
 } from "../../connector/satellite-pair-key";
+import {
+  BRAND_INLINE_ASSETS,
+  BRAND_STATIC_ASSETS,
+} from "../../design/web-brand-assets";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
@@ -47,14 +48,18 @@ import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
 import drawJs from "./overview-draw.js" with { type: "file" };
+import flowsJs from "./overview-flows.js" with { type: "file" };
 import mapJs from "./overview-map.js" with { type: "file" };
 import pageHtml from "./overview-page.html" with { type: "file" };
 import panelJs from "./overview-panel.js" with { type: "file" };
+import pressJs from "./overview-press.js" with { type: "file" };
 import screenJs from "./overview-screen.js" with { type: "file" };
+import settingsControlsJs from "./overview-settings-controls.js" with { type: "file" };
+import settingsModelJs from "./overview-settings-model.js" with { type: "file" };
 import settingsJs from "./overview-settings.js" with { type: "file" };
+import viewJs from "./overview-view.js" with { type: "file" };
 import overviewJs from "./overview.js" with { type: "file" };
 
-import tokensCss from "../../../../../../assets/brand/tokens.css" with { type: "file" };
 import overviewCss from "./overview.css" with { type: "file" };
 
 // Shared computer overview (`docs/glossary.md`, "computer overview") served inside both the Mac (`WKWebView` on
@@ -63,14 +68,9 @@ import overviewCss from "./overview.css" with { type: "file" };
 // word is drawn as text, and the CSP below runs no script but these files.
 
 const JS = "text/javascript; charset=utf-8";
-const TOKENS = readFileSync(tokensCss, "utf-8").replace(/^@import .*$/mu, "");
-const MARK = readFileSync(mark, "utf-8").replace(
-  /fill="[^"]*"/u,
-  'fill="currentColor"'
-);
 
 const FILES: Record<string, { file: string; type: string }> = {
-  "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
+  ...BRAND_STATIC_ASSETS,
   "/overview": {
     file: pageHtml,
     type: "text/html; charset=utf-8",
@@ -79,10 +79,15 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/overview.js": { file: overviewJs, type: JS },
   "/overview-activity.js": { file: activityJs, type: JS },
   "/overview-draw.js": { file: drawJs, type: JS },
+  "/overview-flows.js": { file: flowsJs, type: JS },
   "/overview-map.js": { file: mapJs, type: JS },
   "/overview-panel.js": { file: panelJs, type: JS },
+  "/overview-press.js": { file: pressJs, type: JS },
   "/overview-screen.js": { file: screenJs, type: JS },
   "/overview-settings.js": { file: settingsJs, type: JS },
+  "/overview-settings-controls.js": { file: settingsControlsJs, type: JS },
+  "/overview-settings-model.js": { file: settingsModelJs, type: JS },
+  "/overview-view.js": { file: viewJs, type: JS },
   "/marks/networks/github.svg": { file: githubMark, type: "image/svg+xml" },
   "/marks/networks/gmail.svg": { file: gmailMark, type: "image/svg+xml" },
   "/marks/networks/imessage.svg": { file: imessageMark, type: "image/svg+xml" },
@@ -94,11 +99,6 @@ const FILES: Record<string, { file: string; type: string }> = {
   "/marks/networks/whatsapp.png": { file: whatsappMark, type: "image/png" },
   "/marks/providers/claude.svg": { file: claudeMark, type: "image/svg+xml" },
   "/marks/providers/openai.svg": { file: openaiMark, type: "image/svg+xml" },
-};
-
-const INLINE_FILES: Record<string, { body: string; type: string }> = {
-  "/life-l.svg": { body: MARK, type: "image/svg+xml" },
-  "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
 };
 
 /** Only this server's own files, nothing inline, no other origin, no frame around it, and no word turned into markup. */
@@ -125,7 +125,7 @@ const fileHeaders = (type: string) => ({
 
 /** One of the overview's own files, or null. */
 export function overviewFileOf(pathname: string): Response | null {
-  const inline = INLINE_FILES[pathname];
+  const inline = BRAND_INLINE_ASSETS[pathname];
   if (inline) {
     return new Response(inline.body, { headers: fileHeaders(inline.type) });
   }

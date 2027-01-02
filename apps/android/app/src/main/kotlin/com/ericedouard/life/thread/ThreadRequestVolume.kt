@@ -23,6 +23,7 @@ import com.ericedouard.life.answers.payCode
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.cards.RequestMediaGallery
 import com.ericedouard.life.cards.activeVisual
+import com.ericedouard.life.ui.RequestVerb
 import java.time.Instant
 import kotlin.math.ceil
 import kotlin.math.max
@@ -91,35 +92,26 @@ sealed interface ThreadRequestPresentation {
 
     data object Row : ThreadRequestPresentation
 
-    /** Action verb pill for collapsed or non-inline requests in the thread (`2026-12-25-thread-requests-vs-inline`, Variant A). */
-    enum class Verb(val label: String) {
-        START("Start"),
-        CHOOSE("Choose"),
-        REVIEW("Review"),
-        ANSWER("Answer"),
-        CHECK("Check"),
-    }
-
     companion object {
-        fun verb(ask: RequestThreadItem, presentation: ThreadRequestPresentation): Verb = when (presentation) {
-            is InlineDraft -> Verb.REVIEW
+        fun verb(ask: RequestThreadItem, presentation: ThreadRequestPresentation): RequestVerb = when (presentation) {
+            is InlineDraft -> RequestVerb.REVIEW
             is InlineAction -> when (presentation.kind) {
-                InlineAction.Kind.EVENT -> Verb.REVIEW
-                InlineAction.Kind.PAYMENT -> Verb.CHECK
+                InlineAction.Kind.EVENT -> RequestVerb.REVIEW
+                InlineAction.Kind.PAYMENT -> RequestVerb.CHECK
                 InlineAction.Kind.CHOICE,
                 InlineAction.Kind.LINK,
                 InlineAction.Kind.PLACE,
                 InlineAction.Kind.CALL,
-                -> Verb.CHOOSE
+                -> RequestVerb.CHOOSE
             }
             Row -> {
                 val card = ask.card
                 when {
-                    card == null -> Verb.CHECK
-                    card.plugin != null -> Verb.REVIEW
-                    card.isAboutWho -> Verb.ANSWER
-                    card.draft != null || card.options.any { it.outgoing } -> Verb.REVIEW
-                    else -> Verb.CHECK
+                    card == null -> RequestVerb.CHECK
+                    card.plugin != null -> RequestVerb.REVIEW
+                    card.isAboutWho -> RequestVerb.ANSWER
+                    card.draft != null || card.options.any { it.outgoing } -> RequestVerb.REVIEW
+                    else -> RequestVerb.CHECK
                 }
             }
         }

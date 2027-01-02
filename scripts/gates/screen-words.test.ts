@@ -44,7 +44,7 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
     "memory/search/search.ts",
   ]);
   expect(naming(/\bopenScreenWords\b/)).toEqual([
-    "host/http/tools/memory-read-tools.ts",
+    "host/http/tools/memory-fetch-helpers.ts",
     "memory/search/screen-words-read.ts",
     "memory/search/search.ts",
   ]);
@@ -69,7 +69,7 @@ test("screen-words-gate: the read door opens for his search, his fetch and his d
   expect(naming(/\breadScreenWordsToday\b/)).toEqual([
     "host/commands/computer-screen-command.ts",
     "host/http/tools/life-status-tools.ts",
-    "host/status/read-overview.ts",
+    "host/status/overview-reads.ts",
     "host/status/screen-words-today.ts",
   ]);
   expect(naming(/\breadScreenWordsDaySummary\b/)).toEqual([

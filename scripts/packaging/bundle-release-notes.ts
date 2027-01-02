@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
-import { SHIPS_LINE } from "../release/release-only";
+import { SHIPS_LINE } from "../shared/release-markers";
 
 const VERIFIED_TAG_HEADER = new RegExp(
   String.raw`^Life v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\nCommit: [0-9a-f]{40}\nSince: (?:v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)|initial commit)\nVoice server contract: (?:changed|unchanged)\n` +

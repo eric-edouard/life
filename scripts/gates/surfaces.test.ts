@@ -573,7 +573,13 @@ test("capture-no-source-copyfilesync: sources and the voice client never call co
   expect(found).toEqual([]);
 });
 
-const ARCHIVE_WRITERS = new Set([`${ROOT}sources/archive/archive-store.ts`]);
+const ARCHIVE_WRITERS = new Set([
+  `${ROOT}sources/archive/archive-store.ts`,
+  `${ROOT}sources/archive/archive-store-bridged.ts`,
+  `${ROOT}sources/archive/archive-store-gmail.ts`,
+  `${ROOT}sources/archive/archive-store-schema.ts`,
+  `${ROOT}sources/archive/archive-store-whatsapp.ts`,
+]);
 // Derived or external SQLite stores owned outside archive/: voice server, Apple Health derived copy, photo descriptions,
 // and chat-reads' in-memory temp table compatibility shim.
 const NON_ARCHIVE_SQLITE_SOURCES = new Set([
@@ -646,9 +652,8 @@ test("capture-archive-store-ownership: only archive-store.ts owns archive DDL an
   expect(found).toEqual([]);
 });
 
-// Copiers hold typed handles (`with<Store>Archive`), never a database: archive-store.ts' exports name no `Database` or
-// `SQLQueryBindings`, and its SQL never rewrites an archived row; only the one-row cursors move.
-const ARCHIVE_STORE = `${ROOT}sources/archive/archive-store.ts`;
+// Copiers hold typed handles (`with<Store>Archive`), never a database: archive writer exports name no `Database` or
+// `SQLQueryBindings`, and their SQL never rewrites an archived row; only the one-row cursors move.
 const RAW_SQLITE_TYPE = /^(?:Database|SQLQueryBindings)$/;
 const exportedRawTypesOf = (nodes: SyntaxNode[]) =>
   nodes
@@ -673,7 +678,7 @@ const rowRewritesOf = (nodes: SyntaxNode[]) =>
     return ROW_REWRITE.test(text) ? [text] : [];
   });
 
-test("capture-archive-handles: archive-store.ts exports no raw database and never rewrites an archived row", () => {
+test("capture-archive-handles: archive writers export no raw database and never rewrite an archived row", () => {
   expect(
     exportedRawTypesOf(
       nodesOf("export const openX = (dir: string): Database => open(dir);")
@@ -683,11 +688,14 @@ test("capture-archive-handles: archive-store.ts exports no raw database and neve
     rowRewritesOf(nodesOf('db.run("delete from messages where id = ?");'))
   ).toHaveLength(1);
   expect(rowRewritesOf(nodesOf('db.run("delete from copied");'))).toEqual([]);
-  const store = nodesOf(readCode(ARCHIVE_STORE), ARCHIVE_STORE);
-  expect(
-    exportedRawTypesOf(store).map((node) => nameOf(node.typeName))
-  ).toEqual([]);
-  expect(rowRewritesOf(store)).toEqual([]);
+  for (const file of ARCHIVE_WRITERS) {
+    const store = nodesOf(readCode(file), file);
+    expect(
+      exportedRawTypesOf(store).map((node) => nameOf(node.typeName)),
+      file
+    ).toEqual([]);
+    expect(rowRewritesOf(store), file).toEqual([]);
+  }
 });
 
 // Only Life's own archive/derived SQLite modules may call raw openReadOnly / readOnlyKept under sources/.

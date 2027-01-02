@@ -13,20 +13,29 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.ericedouard.life.Store
 import com.ericedouard.life.location.mayLocate
-import com.ericedouard.life.settings.phone.PhoneSettings.Companion.ANDROID_SYNC_ON
-import com.ericedouard.life.settings.SettingSave
-import com.ericedouard.life.settings.SettingsModel
-import com.ericedouard.life.settings.isOn
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
+
+/** Result of refreshing Life's `phone.androidSyncOn` setting. */
+sealed interface SyncSettingRefresh {
+    data object Failed : SyncSettingRefresh
+    data class Loaded(val isOn: Boolean?) : SyncSettingRefresh
+}
+
+/** Narrow settings bridge for `SyncSwitch` so `pendant/` stays decoupled from `settings/`. */
+interface SyncSettingBridge {
+    fun carryOutAndroidSync(onChange: (Boolean) -> Unit): () -> Unit
+    fun isAndroidSyncBusy(): Boolean
+    suspend fun refreshAndroidSync(): SyncSettingRefresh
+    fun shownAndroidSyncOn(): Boolean?
+    suspend fun saveAndroidSyncOn(on: Boolean): Boolean
+}
 
 /** His sync switch: the service and its permissions here, its value in Life. What he sets holds on this phone at once,
  * and is owed to Life (`PendantStore.syncOwed`) until Life has it: no read undoes it before. */
 class SyncSwitch(
-    private val pendant: PendantStore, private val settings: SettingsModel, private val scope: CoroutineScope,
+    private val pendant: PendantStore, private val settings: SyncSettingBridge, private val scope: CoroutineScope,
     private val start: () -> Unit, private val stop: () -> Unit,
     private val isGranted: () -> Boolean,
     /** Ends in `answered`. */
@@ -39,16 +48,16 @@ class SyncSwitch(
         private set
 
     /** His tap on it in Settings asks for the permissions first, as his tap in Recorder does. Called, it ends that. */
-    val release: () -> Unit = settings.carryOut(ANDROID_SYNC_ON) { set(it.isOn) }
+    val release: () -> Unit = settings.carryOutAndroidSync { set(it) }
 
     /** Life's `phone.androidSyncOn`, his switch kept on the Mac, followed whenever the app comes forward, once Life has
      * what this phone owes it. A phone already syncing before Life held the switch owes it that; a new or reinstalled
      * one takes Life's. Unreachable, or while his own tap is on its way, the phone keeps its own. It never opens Android's
      * question: with Nearby devices not granted, an on waits for setup's step or his tap. */
     suspend fun follow() {
-        val view = settings.refresh() ?: return
-        if (settings.isBusy(ANDROID_SYNC_ON)) return
-        val lifeOn = (view.setting(ANDROID_SYNC_ON)?.value as? JsonPrimitive)?.booleanOrNull
+        val loaded = settings.refreshAndroidSync() as? SyncSettingRefresh.Loaded ?: return
+        if (settings.isAndroidSyncBusy()) return
+        val lifeOn = loaded.isOn
         val owed = pendant.syncOwed ?: true.takeIf { !pendant.isSyncOnKept && pendant.isSyncOn }
         if (owed != null) {
             // Not in this screen's scope: he may leave it before Life has answered.
@@ -77,8 +86,8 @@ class SyncSwitch(
     /** Asked to look for a pendant: on, as his switch is. Only this is undone by `stopLooking`, so not where sync was on
      * already, here or in Life, or where nobody knows what Life has. */
     fun look() {
-        val lifes = settings.view?.setting(ANDROID_SYNC_ON)?.let(settings::shown)
-        pendant.isOnToLook = !pendant.isSyncOn && lifes != null && !lifes.isOn
+        val lifes = settings.shownAndroidSyncOn()
+        pendant.isOnToLook = !pendant.isSyncOn && lifes == false
         askPermissions()
     }
 
@@ -128,7 +137,7 @@ class SyncSwitch(
     }
 
     private suspend fun tellLife(on: Boolean) {
-        if (settings.save(ANDROID_SYNC_ON, JsonPrimitive(on)) == SettingSave.Saved) pendant.syncKept(on)
+        if (settings.saveAndroidSyncOn(on)) pendant.syncKept(on)
     }
 
     companion object {

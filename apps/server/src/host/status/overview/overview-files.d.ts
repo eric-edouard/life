@@ -37,6 +37,11 @@ declare module "*/overview-draw.js" {
   export default path;
 }
 
+declare module "*/overview-flows.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/overview-map.js" {
   const path: string;
   export default path;
@@ -47,12 +52,32 @@ declare module "*/overview-panel.js" {
   export default path;
 }
 
+declare module "*/overview-press.js" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/overview-screen.js" {
   const path: string;
   export default path;
 }
 
 declare module "*/overview-settings.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/overview-settings-controls.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/overview-settings-model.js" {
+  const path: string;
+  export default path;
+}
+
+declare module "*/overview-view.js" {
   const path: string;
   export default path;
 }

@@ -242,7 +242,7 @@ const DERIVED_COVERAGE: Record<string, Coverage> = {
 /** Stored text shown again that lives outside `memory-writers.json` and `DERIVED_STORES`. */
 const EXTRA_TEXT: Record<string, Coverage> = {
   "first-message": {
-    file: "host/life-thread/first-message.ts",
+    file: "host/life-thread/first-message-records.ts",
     mechanism: "byTime",
     why: "drops cached first message after any deletion (`hasDeletedSince`)",
   },

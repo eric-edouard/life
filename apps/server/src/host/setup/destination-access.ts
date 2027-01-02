@@ -8,7 +8,7 @@ import { FIXED_MAC_STEPS } from "../../wire/settings/mac-step-catalog";
 import { hostPlatformFor } from "../platform/host-platform";
 import { readRemindersPermission } from "../platform/mac-access";
 
-type State =
+export type DestinationAccessState =
   | ListAccess
   | GoogleAccessRefused["reason"]
   | "off"
@@ -20,7 +20,9 @@ type State =
   | "calendar_read_only";
 
 /** Older clients show the same caption. Only the typed result selects a setup step. */
-export function destinationCaptionOf(state: State = "unknown") {
+export function destinationCaptionOf(
+  state: DestinationAccessState = "unknown"
+) {
   switch (state) {
     case "readable":
       return "Lists readable.";
@@ -50,7 +52,7 @@ const canSignIn = (account: string) =>
 
 async function readCalendarAccess(
   destination: Settings["appointmentsCalendar"]
-): Promise<State> {
+): Promise<DestinationAccessState> {
   if (!destination) return "off";
   const { account, calendar } = destination;
   if (!canSignIn(account) || !calendar.trim()) return "unknown";
@@ -83,7 +85,7 @@ async function readCalendarAccess(
 async function readTodoAccess(
   list: Settings["todoList"],
   windows: boolean
-): Promise<State> {
+): Promise<DestinationAccessState> {
   if (!list) return "off";
   if (!isTodoListAvailable(list, windows)) return "unsupported";
   if (list.backend === "google" && !canSignIn(list.account)) return "unknown";
@@ -112,7 +114,7 @@ export async function readDestinationAccess(
   windows: boolean
 ) {
   if (key !== "todoList" && key !== "appointmentsCalendar") return undefined;
-  let state: State;
+  let state: DestinationAccessState;
   try {
     state =
       key === "todoList"

@@ -142,7 +142,7 @@ test("c1-reply-owed-default-agent: selectWorkerOf: ownerPick, active lastWorker,
   // the scope-allowed worker with the fewest open assignments takes it; only with none is the answer `none`.
   // 1. Cap reached.
   expect(pick({ atCap: true, defaultRuntime: "claudeAgent" })).toEqual({
-    agent: standing[3],
+    agent: standing[1],
     kind: "existing",
   });
   expect(
@@ -151,8 +151,17 @@ test("c1-reply-owed-default-agent: selectWorkerOf: ownerPick, active lastWorker,
       defaultRuntime: "claudeAgent",
     })
   ).toEqual({ kind: "none", reason: "cap_reached" });
+  // A project's idle owner never takes a matter of another project, whatever stops a new worker.
+  const owner = { ...standing[3], openAssignments: 0, project: "test-shop" };
+  for (const need of [
+    { atCap: true, defaultRuntime: owner.runtime },
+    { allowed: [owner.runtime], defaultRuntime: "other" },
+    {},
+  ]) {
+    expect(selectWorkerOf([owner])(need).kind).toBe("none");
+  }
   // 2. No runtime chosen.
-  expect(pick({})).toEqual({ agent: standing[3], kind: "existing" });
+  expect(pick({})).toEqual({ agent: standing[1], kind: "existing" });
   expect(selectWorkerOf(standing.slice(0, 1))({})).toEqual({
     kind: "none",
     reason: "no_runtime",

@@ -11,6 +11,7 @@ import {
   isAgentServiceOn,
   isBackupOn,
   isConnectorOn,
+  migrateSettingsFile,
   readPreferences,
   readSettings,
   SETTINGS,
@@ -884,7 +885,7 @@ test("list and calendar access are checked independently on both hosts, only on 
   ).mockResolvedValue("refused");
   const disk = spyOn(
     await import("../../core/file-access"),
-    "hasFullDiskAccessFor"
+    "readFullDiskAccessFor"
   ).mockReturnValue(true);
   const row = async (key: string, windows: boolean) =>
     (
@@ -909,11 +910,14 @@ test("list and calendar access are checked independently on both hosts, only on 
     });
     expect(await caption("todoList", true)).toContain("unavailable on Windows");
     expect(await access("todoList", true)).toEqual({ state: "unsupported" });
+    expect(await row("todoList", true)).not.toHaveProperty("reminderZone");
     expect(apple).not.toHaveBeenCalled();
     expect(await access("todoList")).toEqual({ state: "unknown" });
     expect(apple).toHaveBeenCalledWith(2000);
     apple.mockResolvedValue([]);
     expect(await access("todoList")).toEqual({ state: "no_list" });
+    disk.mockReturnValue(null);
+    expect(await access("todoList")).toEqual({ state: "unknown" });
     disk.mockReturnValue(false);
     expect(await access("todoList")).toEqual({
       state: "full_disk_access",
@@ -937,12 +941,17 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(await access("todoList")).toEqual({ state: "reminders_restricted" });
     permission.mockResolvedValue("done");
     expect(await access("todoList")).toEqual({ state: "readable" });
+    expect(await row("todoList", false)).toHaveProperty(
+      "reminderZone",
+      Intl.DateTimeFormat().resolvedOptions().timeZone
+    );
     permission.mockRejectedValue(new Error("helper unavailable"));
     expect(await access("todoList")).toEqual({ state: "unknown" });
     setSettings({
       todoList: { backend: "google", account: "test@example.test" },
     });
     google.mockResolvedValue({ tasklists: [{ id: "work" }] });
+    expect(await row("todoList", false)).not.toHaveProperty("reminderZone");
     expect(await caption("todoList", true)).toContain(
       "dates only, without alarms. Lists readable"
     );
@@ -983,7 +992,7 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(await access("appointmentsCalendar", true)).toEqual({
       state: "off",
     });
-    expect(google).toHaveBeenCalledTimes(5);
+    expect(google).toHaveBeenCalledTimes(6);
   } finally {
     disk.mockRestore();
     permission.mockRestore();
@@ -1344,6 +1353,15 @@ test("one-ai-for-all: another AI for agents takes Ask Life and each scope's star
   });
 });
 
+test("resetting phone.siri stores false instead of removing the key", async (): Promise<void> => {
+  await set("phone.siri", true);
+  expect(readSettings().phone?.siri).toBe(true);
+  await set("phone.siri", null);
+  expect(readSettings().phone?.siri).toBe(false);
+  expect(migrateSettingsFile(SETTINGS).changed).toBe(false);
+  expect(readSettings().phone?.siri).toBe(false);
+});
+
 test("setting_toggled emits closed-enum toggles with 60s bucket progression and ignores unknown or reporting.* keys", async (): Promise<void> => {
   resetSettingToggleWindow();
   const reporting = await import("../../core/developer-reporting");
@@ -1353,11 +1371,11 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
   try {
     setSettings({ reporting: { analytics: [crypto.randomUUID(), 0] } });
     // Allowlisted boolean through changeSetting: 1st, 2nd, 3rd toggle within 60s.
-    await set("phone.siri", false);
     await set("phone.siri", true);
     await set("phone.siri", false);
-    // No-op write (already false) does not emit.
-    await set("phone.siri", false);
+    await set("phone.siri", true);
+    // No-op write (already true) does not emit.
+    await set("phone.siri", true);
     // Non-allowlisted boolean and reporting.* never emit.
     await set("phone.haptics", false);
     await set("reporting.analytics", false);
@@ -1378,19 +1396,19 @@ test("setting_toggled emits closed-enum toggles with 60s bucket progression and 
       {
         event: "setting_toggled",
         settingKey: "phone_siri",
-        to: "off",
+        to: "on",
         togglesIn60sBucket: "1",
       },
       {
         event: "setting_toggled",
         settingKey: "phone_siri",
-        to: "on",
+        to: "off",
         togglesIn60sBucket: "2",
       },
       {
         event: "setting_toggled",
         settingKey: "phone_siri",
-        to: "off",
+        to: "on",
         togglesIn60sBucket: "3+",
       },
       {

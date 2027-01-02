@@ -10,7 +10,7 @@ import exceptions from "../../docs/design/control-exceptions.json";
 const app = "apps/ios/Life";
 const lifeUI = "apps/ios/LifeUI";
 const system = "docs/design/system";
-const glyphs = `${lifeUI}/Glyph.swift`;
+const glyphs = `${lifeUI}/Design/Glyph.swift`;
 const read = (file: string) => readFileSync(join(LIFE_CODE_DIR, file), "utf8");
 const glyph = read(glyphs);
 const swiftMark = /case \.(\w+):\s*\(\s*"([^"]+)",\s*([.\d]+)\s*\)/g;

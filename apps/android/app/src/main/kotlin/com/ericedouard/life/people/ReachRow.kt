@@ -54,7 +54,7 @@ import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.ChatRef
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.ChatTile
-import com.ericedouard.life.messaging.NetworkMark
+import com.ericedouard.life.ui.NetworkMark
 import com.ericedouard.life.messaging.rowTime
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.ui.Brand

@@ -1,5 +1,8 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ChatPicture
+import com.ericedouard.life.ui.NetworkMark
+
 import android.content.Context
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
@@ -66,11 +69,10 @@ import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.hiddenInLifeAction
+import com.ericedouard.life.messaging.hiddenInLifeAction
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsView
-import com.ericedouard.life.settings.openSettings
-import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -491,26 +493,6 @@ internal fun ChatFace(
             }
         }
     }
-}
-
-/** A network's own mark, from the one set every app of Life draws (`assets/marks/networks`). */
-@Composable
-fun NetworkMark(network: String, modifier: Modifier, fallback: (@Composable () -> Unit)? = null) {
-    val context = LocalContext.current
-    val mark = remember(network) { networkMark(context, network) }
-    when {
-        mark != null -> Image(mark, contentDescription = null, modifier)
-        fallback != null -> fallback()
-        else -> Icon(painterResource(R.drawable.ic_chat), contentDescription = null, modifier, tint = Brand.current.muted)
-    }
-}
-
-private val networkMarks = ConcurrentHashMap<String, ImageBitmap>()
-
-private fun networkMark(context: Context, network: String): ImageBitmap? = networkMarks[network] ?: try {
-    context.assets.open("$network.png").use { BitmapFactory.decodeStream(it) }?.asImageBitmap()?.also { networkMarks[network] = it }
-} catch (_: IOException) {
-    null
 }
 
 /** As small in memory as it is drawn: 216 points of no transparency. */

@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import java.math.BigDecimal
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -39,4 +40,40 @@ fun wordsOf(value: JsonElement): String? = when (value) {
     is JsonArray -> value.mapNotNull(::wordsOf).joinToString(", ").ifEmpty { null }
     is JsonObject -> value.keys.sorted().mapNotNull { key -> wordsOf(value.getValue(key))?.let { "$key $it" } }
         .joinToString(", ").ifEmpty { null }
+}
+
+/** "a", "a and b", "a, b and c". */
+internal fun listed(words: List<String>): String =
+    if (words.size < 2) words.joinToString() else "${words.dropLast(1).joinToString()} and ${words.last()}"
+
+/** A number as he types it, with a point or a comma before its cents; null when it isn't one, or could be read two ways ("1,000"). */
+fun typedNumber(words: String): Double? {
+    val bare = words.trim().removePrefix("$").removeSuffix("%").trim()
+    if (!Regex("""\d{1,12}([.,]\d{1,2})?""").matches(bare)) return null
+    return BigDecimal(bare.replace(',', '.')).toDouble()
+}
+
+/** One tap less (-1) or more (1): tenths below 1 where a value goes there, a quarter hour for minutes. */
+fun stepped(value: Double, by: Int, range: ClosedFloatingPointRange<Double>): Double {
+    val isFine = range.start > 0 && range.start < 1 && (if (by > 0) value < 1 else value <= 1)
+    val size = if (isFine) 0.1 else if (range.endInclusive >= 1000) 15.0 else 1.0
+    return (Math.round((value + by * size) * 10) / 10.0).coerceIn(range)
+}
+
+/** What the computer lacks to keep only the owner's conversations (`read_settings.myConversationsNeeds`). */
+enum class MyConversationsNeeds(val wire: String) {
+    Nothing("nothing"),
+    LocalSpeech("local_speech"),
+    OwnerVoice("owner_voice");
+
+    val note: String?
+        get() = when (this) {
+            Nothing -> null
+            LocalSpeech -> "Your computer can’t tell voices apart, so Life can’t know which conversations are yours."
+            OwnerVoice -> "Life needs to know your voice first."
+        }
+
+    companion object {
+        fun of(wire: String?): MyConversationsNeeds? = entries.firstOrNull { it.wire == wire }
+    }
 }

@@ -1,8 +1,8 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.messaging.ChatMarksChange
-import com.ericedouard.life.messaging.ChatPicture
-import com.ericedouard.life.messaging.ReadTo
+import com.ericedouard.life.connector.ChatMarksChange
+import com.ericedouard.life.connector.ChatPicture
+import com.ericedouard.life.connector.ReadTo
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonElement
 

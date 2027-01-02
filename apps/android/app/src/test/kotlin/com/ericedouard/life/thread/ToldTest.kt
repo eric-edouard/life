@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.connector.FakeLife

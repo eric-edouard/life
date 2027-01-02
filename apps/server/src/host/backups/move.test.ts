@@ -33,7 +33,12 @@ import {
 import { appAnswer } from "../status/app-answer";
 import { supervisorOf } from "../windows/supervisor-loop";
 import { backup } from "./backup";
-import { changeCodeSaves, codeSavesPath, readCodeSaves } from "./code-saves";
+import {
+  changeCodeSaves,
+  codeSavesPath,
+  readCodeSaves,
+  replaceVaultItems,
+} from "./code-saves";
 import { stage } from "./export";
 import type { MoveDeps } from "./move";
 import {
@@ -1644,11 +1649,13 @@ describe("restoreFromMove", () => {
         undefined,
         sourceMachine
       );
-      changeCodeSaves(
-        { vault: "e".repeat(64), save, create: true },
+      replaceVaultItems(
+        {
+          expected: null,
+          replacement: { vault: "e".repeat(64), records: [save], deleted: [] },
+        },
         undefined,
-        sourceMachine,
-        "items"
+        sourceMachine
       );
       await stage(staged);
     } finally {
@@ -1701,11 +1708,10 @@ describe("restoreFromMove", () => {
       deleted: [],
     });
     const itemsOnly = fresh();
-    changeCodeSaves(
-      { vault, save, create: true },
+    replaceVaultItems(
+      { expected: null, replacement: { vault, records: [save], deleted: [] } },
       itemsOnly.state,
-      sourceMachine,
-      "items"
+      sourceMachine
     );
     await expect(restore(older, itemsOnly)).rejects.toThrow(
       "holds another file"

@@ -440,6 +440,46 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
     expect(openAssignmentsOf(db, bakery)).toHaveLength(1);
   });
 
+  test("a project owner whose first turn never begins ends and frees the project; one that has worked stays", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const start = (askId: string) => {
+      const r = startOnHisWords(
+        agentService,
+        { action: "start", project: "bakery" },
+        "Look after the bakery",
+        { askId }
+      );
+      return "id" in r ? r.id : r.error;
+    };
+    const failFirstTurn = (agent: string) =>
+      closeOpenAssignment(db, must(openAssignmentsOf(db, agent)[0], "own").id, {
+        outcome: null,
+        whyNotStarted: "runtime unavailable",
+      });
+    const broken = start("entry_0000000000b1");
+    failFirstTurn(broken);
+    expect(agentOf(db, broken)?.status).toBe("ended");
+    expect(activeProjectOwnerOf(db, "bakery")).toBeUndefined();
+
+    const working = start("entry_0000000000b2");
+    expect(working).not.toBe(broken);
+    const own = must(openAssignmentsOf(db, working)[0], "own");
+    const turn = must(
+      claimAgentTurn(db, {
+        agent: must(agentOf(db, working), "agent"),
+        assignmentId: own.id,
+        cause: "event",
+      }),
+      "turn"
+    );
+    seeding(db).run("update turn set begun_at = started_at where id = ?", [
+      turn,
+    ]);
+    failFirstTurn(working);
+    expect(activeProjectOwnerOf(db, "bakery")).toBe(working);
+  });
+
   test("a start whose chosen worker can't run is refused and opens nothing", () => {
     const { agentService } = makeEnv();
     const { db } = agentService;

@@ -382,7 +382,13 @@ class UnlockStore(
                 updatePhase(Phase.Idle)
                 trouble = shows.trouble
                 feel(false)
-                HostUnlock.Outcome.Failed(shows.trouble.title(currentBiometry))
+                val why = shows.trouble.title(currentBiometry)
+                if (shows.trouble == UnlockTrouble.AlreadyOpen) {
+                    onUnlocked()
+                    HostUnlock.Outcome.AlreadyOpen(why)
+                } else {
+                    HostUnlock.Outcome.Failed(why)
+                }
             }
         }
     }

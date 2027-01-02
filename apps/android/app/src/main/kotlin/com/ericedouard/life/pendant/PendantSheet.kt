@@ -32,10 +32,6 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingStatus
 import com.ericedouard.life.pendant.BatteryLife.millisLeft
-import com.ericedouard.life.settings.phone.JustHeardSection
-import com.ericedouard.life.settings.phone.LatestTurns
-import com.ericedouard.life.settings.phone.PendantPicture
-import com.ericedouard.life.settings.SwitchRow as SettingSwitchRow
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Line
 import com.ericedouard.life.ui.Panel
@@ -272,7 +268,7 @@ private fun RecordingRow(state: RecordingState, ask: (Boolean) -> Unit) = when (
 /** The app's own switch row, from edge to edge of the page. */
 @Composable
 private fun SwitchRow(title: String, isOn: Boolean, isEnabled: Boolean = true, change: (Boolean) -> Unit) =
-    SettingSwitchRow(title, isOn = isOn, isEnabled = isEnabled, isInset = false, set = change)
+    PendantSwitchRow(title, isOn = isOn, isEnabled = isEnabled, set = change)
 
 @Composable
 private fun Firmware(omi: OmiFacts, kind: PendantKind) {

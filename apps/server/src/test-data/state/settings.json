@@ -10,6 +10,9 @@
   "engine": "claude",
   "lifeChat": "!life:matrix.local",
   "pastReportSender": "alerts@life.example.test",
+  "phone": {
+    "siri": false
+  },
   "reposFolder": "~/Work",
   "todoList": {
     "backend": "reminders"

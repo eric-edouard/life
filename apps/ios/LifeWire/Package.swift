@@ -7,7 +7,8 @@ private let kSettings: [SwiftSetting] =
         "ExistentialAny", "InferIsolatedConformances", "MemberImportVisibility",
     ].map { .enableUpcomingFeature($0) }
 
-// The pure wire types shared by Life's Apple clients, without transport or runtime dependencies.
+// Wire models, notification payload/communication helpers, and shared value contracts used by Life's Apple apps and
+// extensions, without transport or runtime dependencies.
 let package = Package(
     name: "LifeWire",
     platforms: [.iOS(.v18), .macOS(.v14)],

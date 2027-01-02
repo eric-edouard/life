@@ -41,6 +41,7 @@ const server = [
   "host/messaging/{chat-changes,network-reach}.ts",
   "core/pinned.ts",
   "host/bridges/bridges.ts",
+  "host/bridges/bridges-config.ts",
   "sources/shared/networks.ts",
 ];
 

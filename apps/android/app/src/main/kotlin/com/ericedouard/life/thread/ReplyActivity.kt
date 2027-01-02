@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import android.app.Activity
 import android.app.KeyguardManager
 import android.app.RemoteInput

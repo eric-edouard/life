@@ -81,14 +81,14 @@ import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.lives.DirectAnswer
-import com.ericedouard.life.settings.livesScene
+import com.ericedouard.life.livesScene
 import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.WhileInFront
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.AiSignInSheet
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.shareAnswerText
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -190,77 +190,6 @@ private fun suppressesWorkingLine(
     }
 }
 
-/** A quiet line naming the day. */
-@Composable
-internal fun DayMark(day: LocalDate, modifier: Modifier = Modifier) {
-    val locale = LocalConfiguration.current.locales[0]
-    BasicText(
-        dayName(day, LocalDate.now(), DateFormat.getBestDateTimePattern(locale, "EEEEdMMMM"), locale),
-        modifier.fillMaxWidth().semantics { heading() }, style = small(Brand.current.muted).copy(textAlign = TextAlign.Center),
-    )
-}
-
-internal fun dayName(day: LocalDate, today: LocalDate, pattern: String, locale: Locale): String = when (day) {
-    today -> "Today"
-    today.minusDays(1) -> "Yesterday"
-    else -> day.format(DateTimeFormatter.ofPattern(pattern, locale))
-}
-
-/** Shared owner bubble with optional sent files, used by both the Life thread and the side chat. */
-@Composable
-internal fun OwnerMessageBubble(
-    text: String,
-    modifier: Modifier = Modifier,
-    files: List<ThreadFile> = emptyList(),
-    loadFile: (suspend (ThreadFile) -> File?)? = null,
-    onOpenFile: ((ThreadFile) -> Unit)? = null,
-    cacheFilePictures: Boolean = true,
-    bubbleModifier: Modifier = Modifier,
-    header: (@Composable (Modifier) -> Unit)? = null,
-    overlay: (@Composable androidx.compose.foundation.layout.BoxScope.() -> Unit)? = null,
-    above: (@Composable () -> Unit)? = null,
-    below: (@Composable () -> Unit)? = null,
-) {
-    val brand = Brand.current
-    val design = LocalDesign.current
-    Column(
-        modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-        horizontalAlignment = Alignment.End,
-    ) {
-        above?.invoke()
-        if (files.isNotEmpty() && loadFile != null) {
-            SentFiles(files = files, loadFile = loadFile, open = onOpenFile, cachePictures = cacheFilePictures)
-        }
-        if (text.isNotEmpty() || header != null) {
-            Box {
-                val bubble = Modifier.clip(RoundedCornerShape(Brand.block)).background(brand.tint).then(bubbleModifier)
-                val inset = Modifier.padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp)
-                if (header == null) BasicText(text, bubble.then(inset), style = questionStyle())
-                else ReplyBubble(bubble) {
-                    header(Modifier.padding(start = 4.dp, top = 4.dp, end = 4.dp, bottom = if (text.isEmpty()) 4.dp else 0.dp))
-                    if (text.isNotEmpty()) BasicText(text, inset, style = questionStyle())
-                }
-                overlay?.invoke(this)
-            }
-        }
-        below?.invoke()
-    }
-}
-
-@Composable
-private fun PressLine() {
-    val muted = Brand.current.muted
-    Row(
-        Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(7.dp, Alignment.End),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_pendant), contentDescription = null, Modifier.size(16.dp), tint = muted)
-        BasicText(PressWording.PRESSED, style = small(muted))
-    }
-}
-
 @Composable
 private fun Question(
     entry: ThreadEntry,
@@ -321,13 +250,6 @@ private fun Question(
             }
         },
     )
-}
-
-@Composable
-private fun Caption(icon: Int, words: String) = Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-    val muted = Brand.current.muted
-    Icon(painterResource(icon), contentDescription = null, Modifier.size(14.dp), tint = muted)
-    BasicText(words, style = small(muted))
 }
 
 /** An agent's late reply: his ask as a quiet line, which takes him back to it, while this phone holds it, then the reply. */
@@ -516,27 +438,6 @@ private fun PausedResumeControl(entryId: String, app: App) {
     }
 }
 
-@Composable
-private fun questionStyle() = LocalDesign.current.let {
-    body(Brand.current.ink).sized(it[DesignBasic.OwnerSize], it[DesignBasic.OwnerLineSpacing], it[DesignBasic.OwnerWeight])
-}
-
-/** A question and its answer as the thread draws them, with nothing to tap: Settings' example of his text and spacing. */
-@Composable
-internal fun ExampleTurn(question: String, answer: String) {
-    val design = LocalDesign.current
-    Column(verticalArrangement = Arrangement.spacedBy(design[DesignBasic.SpeakerGap].dp)) {
-        BasicText(
-            question,
-            Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).wrapContentWidth(Alignment.End)
-                .clip(RoundedCornerShape(Brand.block)).background(Brand.current.tint)
-                .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-            style = questionStyle(),
-        )
-        MarkdownWords(answer, isAnswer = true, isLive = true)
-    }
-}
-
 /** An answer that ended, with its write receipt, owner reaction, Copy, Reply, Share and React under it (rows A078, A080, A259). */
 @Composable
 private fun SettledWords(
@@ -547,7 +448,7 @@ private fun SettledWords(
     timelineIndex: Int,
 ) {
     val direct = remember(entry.peerDirect) { DirectAnswer.of(entry.peerDirect) }
-    if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
+    if (direct != null) return DirectAnswerRow(app.livesScene(), direct, entry.at)
     entry.voiceExchange?.let { return VoiceExchangeRow(it, entry.answer.orEmpty()) }
     entry.hostUpdate?.let { return com.ericedouard.life.update.HostUpdateThreadRow(app, it.target) }
     val context = LocalContext.current
@@ -632,107 +533,6 @@ private fun SettledWords(
     }
 }
 
-/** One exchange a live voice answered without asking Life: his heard words in his bubble, the voice's answer as Life's
- * ordinary text, and one quiet muted line beneath. No button, border, or color of its own; TalkBack reads the three in order. */
-@Composable
-private fun VoiceExchangeRow(exchange: VoiceExchange, answer: String) {
-    val design = LocalDesign.current
-    val brand = Brand.current
-    Column(verticalArrangement = Arrangement.spacedBy(design[DesignBasic.SpeakerGap].dp)) {
-        if (exchange.heard.isNotBlank()) {
-            BasicText(
-                exchange.heard,
-                Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).wrapContentWidth(Alignment.End)
-                    .clip(RoundedCornerShape(Brand.block)).background(brand.tint)
-                    .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-                style = questionStyle(),
-            )
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            MarkdownWords(answer, isAnswer = true)
-            Caption(R.drawable.ic_wave, "Answered by the voice")
-        }
-    }
-}
-
-/** Shares an answer's plain words via Android's share sheet (row A259). */
-internal fun shareAnswerText(context: Context, words: String): Boolean {
-    if (words.isBlank()) return false
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, words)
-    }
-    return try {
-        context.startActivity(Intent.createChooser(intent, null))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
-    }
-}
-
-/** Formats a server `{verb, what}` step into the thread's live working line; empty falls back to "Thinking…". */
-internal fun stepLineText(verb: String?, what: String? = null): String {
-    val v = verb?.trim().orEmpty()
-    if (v.isEmpty()) return "Thinking…"
-    val w = what?.trim().orEmpty()
-    return if (w.isEmpty()) v else "$v $w"
-}
-
-/** Shared live working step line (`ShimmerText` + polite live region), used by Life's thread and the side chat. */
-@Composable
-internal fun WorkingStepLine(text: String, modifier: Modifier = Modifier) {
-    ShimmerText(
-        text = text.ifBlank { "Thinking…" },
-        modifier = modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    )
-}
-
-/** Shared settled answer row (Markdown, Stopped note, Failure reason, Try again), used by the side chat. */
-@Composable
-internal fun ThreadAnswerRow(
-    text: String,
-    isStopped: Boolean,
-    isFailed: Boolean,
-    failureReason: String?,
-    canRetry: Boolean,
-    onTryAgain: () -> Unit,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (text.isNotBlank()) {
-            MarkdownWords(text, isAnswer = true, isLive = false)
-        }
-        when {
-            isStopped -> {
-                QuietNote("Stopped")
-                if (canRetry) Pill("Try again", primary = false, onClick = onTryAgain)
-            }
-            isFailed -> {
-                Failure(failureReason?.trim()?.ifEmpty { null } ?: "Couldn't get a reply.")
-                if (canRetry) Pill("Try again", primary = false, onClick = onTryAgain)
-            }
-        }
-    }
-}
-
-internal fun showsCompactingLine(isWorking: Boolean, isCompacting: Boolean, live: LiveAnswer?): Boolean =
-    isWorking && isCompacting && live?.isCutOff != true &&
-        (live == null || live.stage == LiveAnswer.Stage.Thinking || live.stage == LiveAnswer.Stage.Received)
-
-@Composable
-private fun CompactingLine() {
-    val brand = Brand.current
-    Row(
-        Modifier
-            .semantics { liveRegion = LiveRegionMode.Polite }
-            .shimmer(durationMillis = Motion.ASK_SHIMMER_DURATION_MS),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(painterResource(R.drawable.ic_compact), contentDescription = null, modifier = Modifier.size(14.dp), tint = brand.muted)
-        BasicText("Compacting…", style = body(brand.muted))
-    }
-}
-
 /** How an ask ended with no answer, and the way on: Life's own fix, Continue for one cut short, else the same words again. */
 @Composable
 private fun Ending(
@@ -769,7 +569,7 @@ private fun Ending(
             )
         } else if (entry.spokenTurn != null || entry.isVoiceUnverified) {
             BasicText(entry.failure, style = body(Brand.current.ink))
-        } else if (entry.action != FailureAction.SIGN_IN) {
+        } else if (entry.action != FailureAction.SIGN_IN && !(isLatest && FailedAskSetupStep.isFor(entry, isLatest))) {
             Failure(entry.failure)
         }
         when {
@@ -785,7 +585,6 @@ private fun Ending(
         }
     }
 }
-
 /** The way to the AI account a failed ask needs, then the same ask again, on his tap alone. */
 @Composable
 private fun AccountForFailedAsk(app: App, entry: ThreadEntry, isLatest: Boolean) {
@@ -869,94 +668,10 @@ private fun AskAgain(app: App, entry: ThreadEntry) {
         null -> {}
     }
 }
-
-/** What he can do now in place of why Life refused (`why`), whose room is kept: a late read moves nothing. */
+/** What he can do now in place of why Life refused (`why`). Its room and that of any words to come `later` are kept: a
+ * late read moves nothing. */
 @Composable
-private fun StepWords(now: String?, why: String, color: Color) = Box {
-    BasicText(why, Modifier.keepsRoomOnly(true), style = body(color))
+internal fun StepWords(now: String?, why: String, color: Color, later: Set<String> = emptySet()) = Box {
+    for (words in later + why) BasicText(words, Modifier.keepsRoomOnly(true), style = body(color))
     BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(color))
-}
-
-@Composable
-private fun Failure(why: String) = BasicText(why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.flag))
-
-/** Work an agent took over: what it does, how far it is, and Undo while under way. A tap opens its matter. */
-@Composable
-private fun HandedRows(
-    handed: List<Handed>,
-    canUndo: Boolean,
-    onUndo: suspend (String) -> String?,
-) {
-    val now by produceState(Instant.now(), handed) {
-        while (handed.any { (it.matter != null && it.running) || it.waitUntil != null }) {
-            value = Instant.now()
-            delay(60_000)
-        }
-    }
-    val zone = java.time.ZoneId.systemDefault()
-    val rows = handed.mapNotNull { work -> work.standing(now, zone)?.let { work to it } }
-    if (rows.isEmpty()) return
-    val brand = Brand.current
-    val open = LocalOpenLink.current
-    val scope = rememberCoroutineScope()
-    var undoing by remember { mutableStateOf(emptySet<String>()) }
-    var failures by remember { mutableStateOf(emptyMap<String, String>()) }
-    rows.forEach { (work, standing) ->
-        val isUndoing = work.kind in undoing
-        val showUndo = canUndo && work.running && !isUndoing && work.kind.isNotEmpty()
-        val runUndo: () -> Unit = {
-            undoing = undoing + work.kind
-            failures = failures - work.kind
-            scope.launch {
-                val why = onUndo(work.kind)
-                undoing = undoing - work.kind
-                if (why != null) failures = failures + (work.kind to why)
-            }
-        }
-        if (work.isInlineThinking(now, zone)) {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    WorkingStepLine(work.title, Modifier.weight(1f))
-                    if (showUndo) {
-                        Pill("Undo", primary = false, onClick = runUndo)
-                    } else if (isUndoing) {
-                        BasicText("Undoing…", style = small(brand.muted))
-                    }
-                }
-                failures[work.kind]?.let { why -> Failure(why) }
-            }
-            return@forEach
-        }
-        val left = if (isUndoing) null else work.left(now)
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(Brand.block)).background(brand.card)
-                    .padding(16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(
-                    Modifier.weight(1f)
-                        .then(work.matter?.let { matter -> Modifier.clickable(onClickLabel = "Open") { open("life:$matter") } } ?: Modifier),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (left != null) CircularProgressIndicator({ left.done }, Modifier.size(20.dp), color = brand.ai, trackColor = brand.tint, strokeWidth = 3.dp)
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        BasicText(work.title, style = heading(brand.ink))
-                        BasicText(
-                            if (isUndoing) "Undoing…" else listOfNotNull(standing, left?.words).joinToString(" · "),
-                            style = small(brand.muted),
-                        )
-                    }
-                }
-                if (showUndo) {
-                    Pill("Undo", primary = false, onClick = runUndo)
-                }
-            }
-            failures[work.kind]?.let { Failure(it) }
-        }
-    }
 }

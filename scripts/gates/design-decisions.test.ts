@@ -11,14 +11,14 @@ const CHAT_HEIGHT =
 const SCENE_LINK = /^\[.+\](?:\(.+\)|\[.+\])$/;
 /** No tab bar during onboarding or while unpaired: the tabs are drawn only past them. */
 const TABS_ONCE_SET_UP =
-  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*authenticated \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
+  /if showsDedicatedOnboarding \{[\s\S]+\} else \{\s*authenticated\(state: state\) \{\s*Group \{\s*if isTabBarAtBottom \{\s*TabStack\([\s\S]+TabView\(/;
 /** A bar drawing its own frosted glass instead of the `Glass.bar` token (`soft-glass-composer`). */
 const FROSTED_GLASS = /glassEffect\(\.regular/u;
 /** The system's own search field and glass button, frosted (`clear-nav-glass`). */
 const SYSTEM_GLASS = /buttonStyle\(\.glass/u;
 /** The rail's flag set around the door, whose sheets read it. */
 const DOOR_THEN_RAIL =
-  /\.outsideThreadDoor\(door\)\s+\.environment\(\\\.hasTrailingSideBar/u;
+  /\.outsideThreadDoor\(state\.door\)\s+\.environment\(\\\.hasTrailingSideBar/u;
 /** The bars' glass of 16 Dec (`clear-bar-glass`), superseded by `soft-glass-composer`. */
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 /** `ItemRow` opens the ask card, or directly opens his computer's screen when that is all it asks. */
@@ -36,8 +36,8 @@ const GLASS_CALL = /\bglassEffect\(/gu;
 const CLEAR_GLASS_INSIDE_CONTENT = new Set([
   "Life/Messaging/PlayDisc.swift",
   "Life/Root/Mac/MacShell.swift",
-  "LifeUI/CopyButton.swift",
-  "LifeUI/Glass.swift",
+  "LifeUI/Design/CopyButton.swift",
+  "LifeUI/Design/Glass.swift",
 ]);
 const GLASS_TOKEN = /static var (\w+): Glass\b/gu;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
@@ -110,7 +110,7 @@ const glassArgumentsOf = (text: string): string[] =>
 /** Why `text` draws a glass of its own (`one-floating-glass`). */
 const ownGlassProblemsOf = (path: string, text: string): string[] => {
   const materials = glassArgumentsOf(text);
-  const isToken = path === "LifeUI/Glass.swift";
+  const isToken = path === "LifeUI/Design/Glass.swift";
   return [
     ...(BARE_GLASS.test(text) ||
     materials.some((one) => UNTINTED_REGULAR.test(one))
@@ -209,7 +209,7 @@ const checks: Record<string, () => void> = {
     expect(strip).toContain("flex-direction:column-reverse");
     expect(strip).toContain("overflow-y:auto");
     expect(strip).toContain("max-height:");
-    const chat = ui("DraftView");
+    const chat = ui("Draft/DraftView");
     expect(chat).toMatch(
       /ScrollView \{ chat \}\s*\.defaultScrollAnchor\(\.bottom\)/
     );
@@ -221,7 +221,7 @@ const checks: Record<string, () => void> = {
     // composer's keys sit in round wells.
     const problems = barGlassProblemsOf([
       [
-        "LifeUI/Glass",
+        "LifeUI/Design/Glass",
         "public static var bar: Glass { .regular",
         CLEAR_BAR_RECIPE,
       ],
@@ -275,7 +275,7 @@ const checks: Record<string, () => void> = {
     );
     expect(problems).toEqual([]);
     expect(
-      [...ui("Glass").matchAll(GLASS_TOKEN)].map(([, name]) => name)
+      [...ui("Design/Glass").matchAll(GLASS_TOKEN)].map(([, name]) => name)
     ).toEqual(["bar", "control"]);
     // The gate itself: what it was written against, and the lit glass it lets through.
     for (const own of [
@@ -305,7 +305,7 @@ const checks: Record<string, () => void> = {
       ".background(brand.card)"
     );
     for (const page of [
-      "thread/ThreadScreen.kt",
+      "thread/ThreadScreenHelpers.kt",
       "messaging/ChatPageScreen.kt",
     ]) {
       const text = read(android + page);
@@ -547,7 +547,9 @@ const checks: Record<string, () => void> = {
       expect(app(screen)).not.toContain("fadesBelowToast");
     }
     const rootView = app("Root/RootView");
-    expect(rootView).toContain("ToastHost(setupLine: visibleSetupLine)");
+    expect(rootView).toContain(
+      "ToastHost(setupLine: visibleSetupLine(state: state))"
+    );
     expect(rootView).toContain(".connectionToast()");
     expect(app("Items/Notices")).not.toContain("isOutOfReach");
     for (const screen of ["ChatListScreen", "ChatPage"]) {
@@ -607,13 +609,13 @@ const checks: Record<string, () => void> = {
   },
   "files-open-full-page": () => {
     expect(app("Items/FilePage")).toContain("QLPreviewController");
-    expect(ui("DraftView")).toContain(".matchedTransitionSource(");
+    expect(ui("Draft/DraftView")).toContain(".matchedTransitionSource(");
     const attachment = app("Field/AskAttachment");
     expect(attachment).toContain("FilePresentation(");
     expect(attachment).toContain("door?.open(.file(presentation)");
     // Both tabs must receive the draft viewer. Otherwise photo taps edit the caption.
     expect(app("Root/RootView")).toMatch(
-      /\.environment\(\\\.draftFileOpening, links\.draftFiles \{ draftFileOpening \}\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
+      /\.environment\(\\\.draftFileOpening, state\.links\.draftFiles \{ draftFileOpening\(state: state\) \}\)\s*\.environment\(\\\.pageZoom, pageZoom\)/
     );
   },
   "first-design-variants": () => {
@@ -628,7 +630,7 @@ const checks: Record<string, () => void> = {
   },
   "full-conversation-both": () => {
     // The card's head opens the chat page; the page's bar and a message's menu open the real app.
-    expect(phone("LifeUI/DraftView.swift")).toContain(
+    expect(phone("LifeUI/Draft/DraftView.swift")).toContain(
       "Button(PhoneCopy.seeFullChat"
     );
     expect(app("Messaging/ChatPageBar")).toContain("ChatOpenLink.follow(open");
@@ -651,7 +653,7 @@ const checks: Record<string, () => void> = {
     expect(app("Items/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
     );
-    const words = ui("LifeWords") + ui("MarkdownView");
+    const words = ui("Copy/LifeWords") + ui("Design/MarkdownView");
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
@@ -761,7 +763,7 @@ const checks: Record<string, () => void> = {
     expect(app("Thread/ThreadView")).toContain(".pageLoading(");
   },
   "native-answer-blocks": () => {
-    for (const block of [ui("PlaceBlock"), app("Blocks/QuestionBlock")]) {
+    for (const block of [ui("Cards/PlaceBlock"), app("Blocks/QuestionBlock")]) {
       expect(block).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");
@@ -803,7 +805,7 @@ const checks: Record<string, () => void> = {
   },
   "dictation-bar": () => {
     expect(app("Root/RootView")).toContain(
-      "DictationBar(dictations: dictations, isAway: isAwayFromLife)"
+      "DictationBar(dictations: state.dictations, isAway: isAwayFromLife)"
     );
     expect(
       read(
@@ -820,9 +822,9 @@ const checks: Record<string, () => void> = {
     );
   },
   "people-links-in-answers": () => {
-    expect(read("apps/server/src/host/life-thread/life-thread.ts")).toContain(
-      "withPeopleLinked"
-    );
+    expect(
+      read("apps/server/src/host/life-thread/life-thread-state.ts")
+    ).toContain("withPeopleLinked");
   },
   ...extraDesignDecisionChecksOf({
     app,

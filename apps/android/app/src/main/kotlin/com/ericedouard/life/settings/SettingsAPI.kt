@@ -31,11 +31,15 @@ suspend fun LifeAPI.openComputerSetup(step: String) {
     call("open_mac_setup_step", buildJsonObject { put("step", step) })
 }
 
+/** One setting read alone: what Life checks only when asked for it (`destinationAccess`) comes with it. */
+suspend fun LifeAPI.readSetting(key: String): Setting? {
+    val text = call("read_settings", buildJsonObject { put("key", key) })
+    return failingAsLifeError { SettingsView.of(LifeAPI.json.parseToJsonElement(text).jsonObject, readFrom = pairingId) }.setting(key)
+}
+
 /** Skips or brings back a setup step across every phone (`setupSkipped`). */
 suspend fun LifeAPI.changeSkippedSetupStep(id: String, isSkipped: Boolean): String {
-    val text = call("read_settings", buildJsonObject { put("key", "setupSkipped") })
-    val read = failingAsLifeError { SettingsView.of(LifeAPI.json.parseToJsonElement(text).jsonObject, readFrom = pairingId) }
-    val skipped = read.setting("setupSkipped") ?: throw LifeError.Failed("Life didn’t return setup steps.")
+    val skipped = readSetting("setupSkipped") ?: throw LifeError.Failed("Life didn’t return setup steps.")
     return changeSettings(mapOf("setupSkipped" to skipped.value.with(JsonPrimitive(id), isIn = isSkipped)), confirmed = true)
 }
 

@@ -14,7 +14,7 @@ import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.failed
 import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.WireEntry
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer

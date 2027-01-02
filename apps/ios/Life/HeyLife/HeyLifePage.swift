@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import CaptureTypes
 import LifeNavigation
 import LifeReadState

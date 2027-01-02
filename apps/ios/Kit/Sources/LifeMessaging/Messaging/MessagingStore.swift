@@ -47,6 +47,8 @@ public enum SendRecovery: Sendable, Equatable {
     case showPIN(String)
     /// The Google account a mail goes from.
     case signInToGoogle(String)
+    /// The Mac app a draft goes through, which Life may not use.
+    case allowAutomation(AnswerResult.AutomationTarget)
 }
 
 /// Shared chat reads and sends. A slow file download never marks the Mac unreachable.
@@ -596,7 +598,8 @@ public final class MessagingStore {
         } else if poll == nil {
             poll = Task { [weak self] in await self?.pollWhileInFront() }
         }
-        if polls, visibility == .active { Task { await advancePages() } }  // back in Messaging: read on open where the newest is on screen
+        // Back in Messaging: read on open where the newest is on screen.
+        if polls, visibility == .active { Task { await advancePages() } }
         if !badges {
             badge?.cancel()
             badge = nil

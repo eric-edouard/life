@@ -1,12 +1,7 @@
 import { existsSync } from "node:fs";
-import { isAbsolute } from "node:path";
 
 import { shortMatterTitleOf } from "../../agent-service-reads/agent-label";
-import {
-  activeAgentIdForBrief,
-  lastActiveWorkerOnMatter,
-  openAssignmentsOfStoppedAgents,
-} from "../../agent-service-reads/agent-reads";
+import { activeAgentIdForBrief } from "../../agent-service-reads/agent-reads";
 import {
   activeProjectOwnerOf,
   agentChangeOf,
@@ -15,34 +10,17 @@ import {
   isFull,
   MAX_ACTIVE,
   openAssignmentsOf,
-  openAssignmentOfMatter,
-  ownAssignmentOf,
   readCursor,
-  runtimeOf,
-  selectionOf,
-  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
-import {
-  holderOfMatter,
-  unfinishedMoves,
-} from "../../agent-service-reads/move-read";
+import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
-import { selectionKeyOf } from "../../core/model-selection";
-import { requestedWorkSince, settings } from "../../core/settings";
+import { requestedWorkSince } from "../../core/settings";
 import { asksFor } from "../../host/acts/asks";
-import { selectWorkerOf } from "../../memory/matters/held-matters";
-import { readMatterById } from "../../memory/matters/matter-index-reads";
-import {
-  readScopeOfMatter,
-  scopeOf,
-  scopeRecipientsOf,
-  scopeRefusalOf,
-  scopeSelectionOf,
-} from "../../memory/matters/matter-scope";
+import { readScopeOfMatter, scopeOf } from "../../memory/matters/matter-scope";
 import {
   isAwaitingHisWord,
   matterFinderOf,
@@ -50,52 +28,43 @@ import {
 import { readMatterBook } from "../../memory/matters/matters";
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow } from "../../memory/time/zone-store";
-import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { presentPrePromptRefusal } from "../../wire/main-session-wire";
-import {
-  refusedSinceOf,
-  tellMoveNotDone,
-} from "../agent-turns/cannot-run-notices";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
   focusMatter,
-  openAssignment,
-  register,
-  tellAssignment,
   writeSubject,
 } from "../assignments/assignment-writes";
-import { readWorkerBrief, standingAgentOf } from "../assignments/role-agents";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import {
-  blockOf,
-  NO_AGENT_CHOICE,
   runtimeFor,
   runtimeRefusalOf,
   startBlockOf,
 } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  closeOpenAssignment,
   queue,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";
-import type { RuntimeSeenKey } from "../store/agent-session-writes";
 import {
   clearQuietLine,
-  insertAgent,
-  readActiveDefaultWorkersNotOnRuntime,
-  readRoleRuntimeSeen,
   recordAgentChange,
   resumeAgent,
   stopAgent,
   updateAgentProfile,
-  upsertRoleRuntimeSeen,
 } from "../store/agent-session-writes";
-import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
 import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
+import type {
+  CannotRun,
+  ChangeFacts,
+  MatterStaffing,
+} from "./start-on-his-words";
+import { matterChoiceOf, startOnHisWords } from "./start-on-his-words";
+
+export { followRuntimeSettings } from "./follow-runtime-settings";
+export { startOnHisWords } from "./start-on-his-words";
 
 // His word about his registered agents (`change_registered_agent`): each is an ask of the agent service (`AGENT_SERVICE_ID`) in the
 // ledger, read here every tick from the agent service's own cursor and applied once, in code. What was done, or why not, is the
@@ -105,26 +74,6 @@ import { recordReassignmentOrRuntimeSwitch } from "./agent-moves";
 const CURSOR = "asks";
 /** An ask older than this when first read is refused, not applied late (the agent service was off or stopped meanwhile); a stop applies at any age. */
 const STALE_AFTER = 10 * MIN;
-
-/** Matter metadata read before a start transaction so worker selection runs synchronously inside the transaction. */
-interface MatterStaffing {
-  name?: string;
-  projects: readonly string[];
-  scope: readonly string[];
-}
-
-/** What a change reads before its transaction: a start's matter metadata and a move's facts. */
-type ChangeFacts = ReassignmentOrRuntimeSwitchFacts & {
-  cannotRun?: CannotRun;
-  matterStaffing?: MatterStaffing;
-  taker?: string;
-};
-
-/** Why a start of his from Ask Life would not run now: read live, for the agent it would go to (none: one to register). */
-interface CannotRun {
-  agent: string | undefined;
-  why: string;
-}
 
 const now = () => clock().toISOString();
 
@@ -177,309 +126,6 @@ function rePointRefusal(
   return holder !== null && holder !== self
     ? `that matter is already held by ${holder}`
     : null;
-}
-
-function matterChoiceOf(
-  db: AgentService["db"],
-  matter: string,
-  opts: {
-    excludeAgent?: string;
-    ownerPick?: string;
-    projects?: readonly string[];
-    scope: readonly string[];
-  }
-) {
-  const standing =
-    opts.excludeAgent === undefined
-      ? standingAgents(db)
-      : standingAgents(db).filter((a) => a.id !== opts.excludeAgent);
-  const rawLast = lastActiveWorkerOnMatter(db, matter);
-  const last =
-    rawLast !== undefined &&
-    rawLast !== opts.excludeAgent &&
-    refusedSinceOf(db, rawLast) === undefined
-      ? rawLast
-      : undefined;
-  return selectWorkerOf(standing)({
-    allowed: scopeRecipientsOf(opts.scope),
-    atCap: isFull(db),
-    defaultRuntime: runtimeOf({}),
-    lastWorker: last,
-    ownerPick: opts.ownerPick,
-    projects: opts.projects,
-    runsOn: scopeSelectionOf(opts.scope)?.instanceId,
-  });
-}
-
-function resolveMatterAgentId(
-  agentService: AgentService,
-  matter: string,
-  opts: {
-    matterStaffing?: MatterStaffing;
-    ownerPick?: string;
-    startedBy?: string;
-    taker?: string;
-  }
-): { error: string } | { id: string } {
-  if (opts.taker !== undefined && opts.taker !== "") {
-    return { id: opts.taker };
-  }
-  const stored =
-    opts.matterStaffing === undefined ? readMatterById(matter) : undefined;
-  const scope = opts.matterStaffing?.scope ?? readScopeOfMatter(matter);
-  const projects = opts.matterStaffing?.projects ?? stored?.projects ?? [];
-  const name =
-    opts.matterStaffing?.name ??
-    (shortMatterTitleOf(stored?.title) || undefined);
-  const choice = matterChoiceOf(agentService.db, matter, {
-    excludeAgent: opts.startedBy,
-    ownerPick: opts.ownerPick,
-    projects,
-    scope,
-  });
-  if (choice.kind === "existing") {
-    return { id: choice.agent.id };
-  }
-  if (choice.kind === "new") {
-    return {
-      id: insertAgent(agentService.db, {
-        brief: readWorkerBrief(),
-        name,
-        runtime: choice.runtime,
-      }).id,
-    };
-  }
-  if (choice.reason === "cap_reached") {
-    return {
-      error: `the agent service keeps ${MAX_ACTIVE} agents active at most`,
-    };
-  }
-  if (choice.reason === "no_runtime") {
-    return { error: NO_AGENT_CHOICE };
-  }
-  const allowed = scopeRecipientsOf(scope);
-  const scopeHint =
-    allowed === undefined
-      ? ""
-      : allowed.length > 0
-        ? ` on one of ${allowed.join(", ")}, which its scope allows`
-        : ", though its scope allows no agent program";
-  return {
-    error: `no agent takes this matter: start a registered agent first${scopeHint}`,
-  };
-}
-
-/** His Start's ask: its id and, when he asked it through Ask Life, the thread entry his words are in. */
-interface StartAsk {
-  /** What Life adds beside his words (`AgentChange.context`). */
-  context?: string;
-  entry?: number;
-  id: string;
-  /** The agent that asked for this start: it never lands on it. */
-  startedBy?: string;
-}
-
-/** Hands the words of his Start `ask` to `assignment` as a told ask: with its thread entry, one whose result he is owed. */
-const tellStart = (
-  agentService: AgentService,
-  assignment: string,
-  words: string,
-  { context, entry, id }: StartAsk
-) =>
-  tellAssignment(agentService, assignment, words, {
-    context,
-    ...(entry !== undefined && { entry, kind: "other" as const }),
-    ref: `${START_HELD_REF_PREFIX}${id}`,
-  });
-
-function startOnMatter(
-  agentService: AgentService,
-  c: AgentChange,
-  matter: string,
-  brief: string,
-  told: StartAsk | undefined,
-  opts: {
-    cannotRun?: CannotRun;
-    matterStaffing?: MatterStaffing;
-    taker?: string;
-  }
-): { error: string } | { id: string } {
-  const holder = holderOfMatter(agentService.db, matter);
-  if (holder !== null && holder === told?.startedBy) {
-    return { error: "you already work on this matter" };
-  }
-  if (holder !== null) {
-    if (opts.cannotRun !== undefined && opts.cannotRun.agent === holder) {
-      return { error: opts.cannotRun.why };
-    }
-    const open = openAssignmentOfMatter(agentService.db, matter);
-    if (
-      open !== null &&
-      open.agent_id === holder &&
-      told !== undefined &&
-      brief !== "" &&
-      (told.entry !== undefined ||
-        told.context !== undefined ||
-        requestedWorkSince() !== undefined ||
-        brief !== open.said)
-    ) {
-      tellStart(agentService, open.id, brief, told);
-    }
-    return { id: holder };
-  }
-  if (opts.cannotRun !== undefined && opts.cannotRun.agent === opts.taker) {
-    return { error: opts.cannotRun.why };
-  }
-  const resolved = resolveMatterAgentId(agentService, matter, {
-    matterStaffing: opts.matterStaffing,
-    ownerPick: c.agent,
-    startedBy: told?.startedBy,
-    taker: opts.taker,
-  });
-  if ("error" in resolved) {
-    return resolved;
-  }
-  if (told?.startedBy !== undefined && resolved.id === told.startedBy) {
-    return { error: "an agent never starts itself on a matter" };
-  }
-  const opened = openAssignment(agentService, resolved.id, {
-    matter,
-    openedBy: "owner",
-    said: brief || undefined,
-  });
-  if (told?.entry !== undefined || told?.context !== undefined) {
-    tellStart(agentService, opened, brief, told);
-  }
-  replaceStoppedOnMatter(agentService, matter, resolved.id);
-  return resolved;
-}
-
-function startNewWorker(
-  agentService: AgentService,
-  c: AgentChange,
-  brief: string,
-  told: StartAsk | undefined,
-  blocked: string | undefined,
-  cannotRun: CannotRun | undefined
-): { error: string } | { id: string } {
-  const runtime = runtimeOf(c);
-  const started = (id: string, isNewWords = false) => {
-    if (
-      told !== undefined &&
-      (told.entry !== undefined || told.context !== undefined || isNewWords)
-    ) {
-      // A project's owner outlives its own first assignment: his words then open another.
-      const own =
-        ownAssignmentOf(agentService.db, id) ??
-        openAssignment(agentService, id, { openedBy: "owner" });
-      tellStart(agentService, own, brief, told);
-    }
-    return { id };
-  };
-  if (c.project !== undefined) {
-    const existingOwner = activeProjectOwnerOf(agentService.db, c.project);
-    if (existingOwner !== undefined) {
-      if (cannotRun?.agent === existingOwner) {
-        return { error: cannotRun.why };
-      }
-      return started(
-        existingOwner,
-        agentOf(agentService.db, existingOwner)?.brief !== brief
-      );
-    }
-  }
-  // One sentence of his may start owners for several projects: the same words are a repeat only without a project.
-  const repeat =
-    c.project === undefined
-      ? activeAgentIdForBrief(agentService.db, brief, told?.startedBy)
-      : undefined;
-  if (repeat !== undefined && repeat !== "") {
-    if (cannotRun?.agent === repeat) {
-      return { error: cannotRun.why };
-    }
-    return started(repeat);
-  }
-  if (runtime === undefined || runtime === "") {
-    return { error: NO_AGENT_CHOICE };
-  }
-  if (
-    c.folder !== undefined &&
-    c.folder !== "" &&
-    !(isAbsolute(c.folder) && existsSync(c.folder))
-  ) {
-    return {
-      error: "the folder its sessions start in must be absolute and exist",
-    };
-  }
-  if (blocked !== undefined && blocked !== "") {
-    return { error: `${runtime} does not answer: ${blocked}` };
-  }
-  const id = register(agentService, {
-    brief,
-    folder: c.folder,
-    model: c.model,
-    name: c.name,
-    options: c.options,
-    project: c.project,
-    runtime,
-  });
-  return started(id);
-}
-
-/**
- * Starts on his words (`brief`). On a matter: uses `selectWorkerOf` (his pick, active last worker, single project
- * owner, or a new worker named after the matter on its scope's/default runtime); an agent already holding it answers.
- * With `project`: starts a lasting project owner (or returns the active owner if one already exists). Otherwise:
- * registers a new worker, leaving existing stopped agents stopped. Asked through Ask Life (`entry`, his thread
- * entry), the words are handed over as a told ask too, so its result reaches him like any work he hands on.
- */
-export function startOnHisWords(
-  agentService: AgentService,
-  c: AgentChange,
-  brief: string,
-  {
-    askId,
-    blocked,
-    cannotRun,
-    entry,
-    matterStaffing,
-    startedBy,
-    taker,
-  }: ChangeFacts & {
-    askId?: string;
-    entry?: number;
-    startedBy?: string;
-  } = {}
-): { error: string } | { id: string } {
-  const told =
-    askId === undefined || askId === ""
-      ? undefined
-      : { context: c.context, entry, id: askId, startedBy };
-  if (c.matter !== undefined && c.matter !== "") {
-    return startOnMatter(agentService, c, c.matter, brief, told, {
-      cannotRun,
-      matterStaffing,
-      taker,
-    });
-  }
-  return startNewWorker(agentService, c, brief, told, blocked, cannotRun);
-}
-
-/** Closes stopped agents' open assignments on `matter` when he starts it on `id`. Never touches their own assignments. */
-function replaceStoppedOnMatter(
-  agentService: AgentService,
-  matter: string,
-  id: string
-) {
-  for (const { id: old } of openAssignmentsOfStoppedAgents(
-    agentService.db,
-    matter
-  )) {
-    closeOpenAssignment(agentService.db, old, {
-      outcome: `replaced by ${id}`,
-      replaced: true,
-    });
-  }
 }
 
 /** His rename or model change: the agent's columns it sets. */
@@ -863,197 +509,4 @@ export async function applyAgentChanges(agentService: AgentService) {
     await applyOneAgentAsk(agentService, ask);
   }
   saveCursor(db, CURSOR, page.cursor);
-}
-
-/** Switches one agent to the AI his setting names, in the caller's transaction: a refusal is told, as no answer waits for it. Nothing when its switch there is under way already. */
-function switchBySetting(
-  agentService: AgentService,
-  key: string,
-  to: { agentId: string; instanceId: string },
-  blocked: string | undefined
-): { agent: string; ask: string; refused: boolean } | null {
-  const { db } = agentService;
-  const move = {
-    agent_id: to.agentId,
-    assignment_id: null,
-    to_agent: null,
-    to_runtime: to.instanceId,
-  };
-  if (
-    unfinishedMoves(db).some(
-      (m) =>
-        m.agent_id === move.agent_id &&
-        m.assignment_id === null &&
-        m.to_runtime === move.to_runtime
-    )
-  ) {
-    return null;
-  }
-  const ask = `setting:${key}:${to.instanceId}:${now()}`;
-  const r = recordReassignmentOrRuntimeSwitch(
-    agentService,
-    ask,
-    { action: "hand_over", agent: to.agentId, runtime: to.instanceId },
-    { blocked }
-  );
-  const error = "error" in r ? r.error : null;
-  recordAgentChange(db, { agentId: to.agentId, appliedAt: now(), ask, error });
-  if (error !== null) {
-    tellMoveNotDone(db, move, error);
-  }
-  return { agent: to.agentId, ask, refused: error !== null };
-}
-
-const logSettingSwitch = (
-  done: NonNullable<ReturnType<typeof switchBySetting>>
-): void =>
-  log("agent-service.change", {
-    agent: done.agent,
-    ask: done.ask,
-    ...(done.refused ? { refused: "refused" } : {}),
-  });
-
-function commitRoleRuntimeSetting(
-  agentService: AgentService,
-  role: "main",
-  wantKey: string,
-  switchTo: { agentId: string; instanceId: string } | undefined,
-  blocked: string | undefined
-) {
-  const { db } = agentService;
-  const done = db.transaction(() => {
-    upsertRoleRuntimeSeen(db, role, wantKey, now());
-    return switchTo === undefined
-      ? null
-      : switchBySetting(agentService, role, switchTo, blocked);
-  })();
-  if (done) {
-    logSettingSwitch(done);
-  }
-}
-
-const hasExplicitRoleSelection = (
-  set: ReturnType<typeof settings>["agentService"],
-  role: "main"
-): boolean =>
-  (set?.roleSelections?.[role] ??
-    set?.defaultSelection ??
-    set?.setupProvider) !== undefined;
-
-const roleSwitchTargetOf = (
-  db: AgentService["db"],
-  role: "main",
-  want: ReturnType<typeof selectionOf>,
-  seen: string | undefined
-): { agentId: string; instanceId: string } | undefined => {
-  if (want === undefined) {
-    return undefined;
-  }
-  const hasPriorSeen = seen !== undefined && seen !== "";
-  const agent =
-    want.setupProvider || hasPriorSeen ? standingAgentOf(db, role) : undefined;
-  return agent !== undefined && agent.runtime !== want.instanceId
-    ? { agentId: agent.id, instanceId: want.instanceId }
-    : undefined;
-};
-
-async function followRoleRuntimeSetting(
-  agentService: AgentService,
-  role: "main",
-  set: ReturnType<typeof settings>["agentService"]
-) {
-  const { db } = agentService;
-  // Only what he set moves a standing agent: his built-in defaults pick where one starts, never move it after (a
-  // signed-out instance blocks it visibly instead of handing it elsewhere).
-  if (!hasExplicitRoleSelection(set, role)) {
-    return;
-  }
-  const want = selectionOf({ role });
-  const wantKey = want !== undefined ? selectionKeyOf(want) : "none";
-  const seen = readRoleRuntimeSeen(db, role);
-  if (seen === wantKey) {
-    return;
-  }
-  const switchTo = roleSwitchTargetOf(db, role, want, seen);
-  const blocked =
-    switchTo !== undefined
-      ? await blockOf(agentService, switchTo.instanceId)
-      : undefined;
-  // The first setup saves the choice before browser sign-in. Wait for readiness before recording a move.
-  if (
-    blocked !== undefined &&
-    blocked !== "" &&
-    want?.setupProvider !== undefined
-  ) {
-    return;
-  }
-  commitRoleRuntimeSetting(agentService, role, wantKey, switchTo, blocked);
-}
-
-const WORKERS_RUNTIME_KEY: RuntimeSeenKey = "workers";
-
-async function followWorkerRuntimeSetting(
-  agentService: AgentService,
-  set: ReturnType<typeof settings>["agentService"]
-) {
-  const { db } = agentService;
-  const want = set?.defaultSelection;
-  if (want === undefined) {
-    return;
-  }
-  const wantKey = selectionKeyOf(want);
-  const seen = readRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY);
-  if (seen === wantKey) {
-    return;
-  }
-  // Every active worker follows the Agents setting: one AI for all (the owner, 24 Dec 2026). One holding work its
-  // area or project keeps from that AI stays where it is.
-  const workers = readActiveDefaultWorkersNotOnRuntime(
-    db,
-    want.instanceId
-  ).filter((w) =>
-    openAssignmentsOf(db, w.id).every(
-      (s) =>
-        scopeRefusalOf(
-          readScopeOfMatter(s.matter_id ?? undefined),
-          want.instanceId
-        ) === undefined
-    )
-  );
-  const blocked =
-    workers.length > 0
-      ? await blockOf(agentService, want.instanceId)
-      : undefined;
-  if (blocked !== undefined && blocked !== "") {
-    return;
-  }
-  const results = runAgentServiceTransaction(db, () => {
-    upsertRoleRuntimeSeen(db, WORKERS_RUNTIME_KEY, wantKey, now());
-    return workers.flatMap(
-      (worker) =>
-        switchBySetting(
-          agentService,
-          `worker:${worker.id}`,
-          { agentId: worker.id, instanceId: want.instanceId },
-          blocked
-        ) ?? []
-    );
-  });
-  for (const done of results) {
-    logSettingSwitch(done);
-  }
-}
-
-/**
- * His selection setting for a standing role (`roleSelections`, else `defaultSelection`: `selectionOf`) followed (his word
- * of 9 Dec 2026, #2668): once it changes from what the agent service last saw (`role_runtime_seen`, its `selectionKeyOf`),
- * its standing agent is switched to its instance as by his `hand_over` (one move, `setting:<role>:<instance>:<at>`, its
- * refusal kept), so a switch of his own away from the setting is never undone; on that instance already, its model and
- * options follow the setting at its next turn (`agentSelectionOf`). First seen, it is only recorded.
- * Every active roleless worker also follows `defaultSelection` under the `"workers"` key.
- */
-export async function followRuntimeSettings(agentService: AgentService) {
-  const set = settings().agentService;
-  await followRoleRuntimeSetting(agentService, "main", set);
-  await followWorkerRuntimeSetting(agentService, set);
 }

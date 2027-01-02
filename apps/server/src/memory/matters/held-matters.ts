@@ -89,7 +89,7 @@ const isWorkerProfile = (a: Pick<StandingAgent, "role">) => a.role === null;
  * 3. Matter's project owner, if the matter is tagged with exactly one actively owned project and its scope allows that owner.
  * 4. Otherwise, a new worker on the scope's runtime (`runsOn ?? defaultRuntime`), subject to `allowed` and `atCap`.
  *    Whenever a new worker cannot be made (cap reached, no runtime chosen, or scope refuses that runtime),
- *    the scope-allowed worker with the fewest open assignments takes it instead; only when none exists is the answer `none`.
+ *    the scope-allowed worker of no project with the fewest open assignments takes it instead; only when none exists is the answer `none`.
  * Pure.
  */
 export const selectWorkerOf =
@@ -140,11 +140,13 @@ export const selectWorkerOf =
     ) {
       return { kind: "new", runtime };
     }
+    // A project's owner never takes another project's matter, however idle.
     let best: StandingAgent | undefined;
     for (const a of taken) {
       if (
-        best === undefined ||
-        (a.openAssignments ?? 0) < (best.openAssignments ?? 0)
+        (a.project === undefined || a.project === null) &&
+        (best === undefined ||
+          (a.openAssignments ?? 0) < (best.openAssignments ?? 0))
       ) {
         best = a;
       }

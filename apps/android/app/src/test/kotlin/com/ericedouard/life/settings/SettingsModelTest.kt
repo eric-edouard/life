@@ -30,7 +30,6 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import com.ericedouard.life.settings.phone.ComputerSleep
 import com.ericedouard.life.settings.phone.SleepChoices
 import com.ericedouard.life.settings.privacy.choose
 

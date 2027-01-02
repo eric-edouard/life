@@ -3,7 +3,7 @@ package com.ericedouard.life.pairing
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.ericedouard.life.PairLink
+import com.ericedouard.life.maclink.PairLink
 import com.ericedouard.life.maclink.MacLink
 import com.ericedouard.life.toasts.Toast
 import kotlinx.coroutines.CoroutineScope

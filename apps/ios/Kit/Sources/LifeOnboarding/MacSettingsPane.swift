@@ -7,7 +7,7 @@ public enum MacSettingsPane: Sendable {
         switch permission {
         case .notifications: self = .notifications
         case .microphone: self = .microphone
-        case .location, .bluetooth, .camera, .health, .focus, .alarms: self = .privacy
+        case .location, .bluetooth, .camera, .health, .focus, .alarms, .liveActivities: self = .privacy
         }
     }
 

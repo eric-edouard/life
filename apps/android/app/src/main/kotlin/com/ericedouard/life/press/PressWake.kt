@@ -1,6 +1,6 @@
 package com.ericedouard.life.press
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.spokenask.SpokenAskState
 import java.time.Instant
 import java.util.concurrent.TimeUnit

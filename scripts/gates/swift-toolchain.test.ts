@@ -247,6 +247,11 @@ const APPLE_TARGET_LIMITS: Record<string, number> = {
 };
 // The new cache owner has its own lower-only budget from the first revision.
 const CACHE_TARGET_LIMITS = { LifeCache: 414 };
+// Targets extracted from LifeNavigation in Round 3 have their own lower-only budgets.
+const EXTRACTED_TARGET_LIMITS = {
+  LifeSettingsMeta: 2500,
+  LifeWebPreview: 1000,
+};
 const APPLE_SOURCES = "apps/ios/Kit/Sources/";
 const APPLE_DEPENDENCIES: Record<string, string[]> = {
   BackgroundWork: [],
@@ -272,6 +277,7 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
   LifeNavigation: ["LifeWire", "Wire"],
   LifeOnboarding: ["LifeWire"],
   LifeReadState: ["LifeSettingsCore", "LifeTransport", "LifeWire"],
+  LifeSettingsMeta: ["LifeNavigation", "LifeWire", "Wire"],
   LifeThreadState: [
     "Glance",
     "LifeActions",
@@ -283,6 +289,7 @@ const APPLE_DEPENDENCIES: Record<string, string[]> = {
     "Wire",
   ],
   LifeTransport: ["LifeWire", "MacLink", "Wire"],
+  LifeWebPreview: ["LifeWire"],
   LifeWire: ["Wire"],
 };
 // Imports are not code: MemberImportVisibility makes each file name every module it reads.
@@ -329,6 +336,7 @@ listedTest("split Kit targets stay within their line ceilings", () => {
     lineBudgetErrors(counts, {
       ...APPLE_TARGET_LIMITS,
       ...CACHE_TARGET_LIMITS,
+      ...EXTRACTED_TARGET_LIMITS,
     })
   ).toEqual([]);
 });
@@ -424,7 +432,7 @@ const BACKGROUND_WORKERS: Record<string, string> = {
   discovery: "Capture/DrainCoordinator.swift",
   health: "Health/HealthOutbox.swift",
   messaging: "LifeMessaging/Messaging/MessagingStore.swift",
-  speech: "Upload/Uploader.swift",
+  speech: "Upload/Uploader+Transfer.swift",
   sync: "Upload/Driver.swift",
 };
 const missingBudgetWorkers = (
@@ -532,7 +540,7 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
   for (const file of [
     "Life/Thread/ThreadView.swift",
     "Life/Messaging/ChatPage.swift",
-    "LifeUI/MarkdownView.swift",
+    "LifeUI/Design/MarkdownView.swift",
   ]) {
     const source = readFileSync(`${LIFE_CODE_DIR}/apps/ios/${file}`, "utf8");
     const body =
@@ -548,7 +556,7 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
   );
   // MarkdownView may parse only inside its off-main @concurrent async helper, never a sync property or body.
   const markdown = readFileSync(
-    `${LIFE_CODE_DIR}/apps/ios/LifeUI/MarkdownView.swift`,
+    `${LIFE_CODE_DIR}/apps/ios/LifeUI/Design/MarkdownView.swift`,
     "utf8"
   );
   // A streaming table can redraw on every token. Resolve fonts outside the cell loops.

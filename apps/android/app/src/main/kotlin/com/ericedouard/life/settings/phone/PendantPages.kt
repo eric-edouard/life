@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.PhoneSettings
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -55,6 +57,7 @@ import com.ericedouard.life.pendant.NotOnComputer
 import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLights
+import com.ericedouard.life.pendant.PendantPicture
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.ReplacePendantPage
 import com.ericedouard.life.pendant.ReportedPendant
@@ -96,7 +99,6 @@ import com.ericedouard.life.settings.RemindAgain
 import com.ericedouard.life.settings.OpenUpdates
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
-import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsAlert
@@ -105,8 +107,8 @@ import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SettingsSheet
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.StepRow
@@ -117,8 +119,7 @@ import com.ericedouard.life.settings.amount
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.lineOf
-import com.ericedouard.life.settings.openSettings
-import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.listed
 import com.ericedouard.life.settings.text
 
 /** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
@@ -167,7 +168,7 @@ internal fun PendantSettingsRows(app: App, view: SettingsView) {
         val alerts = listed.filter { it.key in SettingsMap.pendantAlerts }
         if (alerts.isNotEmpty()) {
             SettingsRow("Alerts", lineOf(alerts.associateWith(model::shown))) {
-                app.pages.open(SettingDetailPage("Pendant alerts", alerts.map { it.key }))
+                app.openSettings(SettingsOpening(sheet = SettingsSheet.Detail("Pendant alerts", alerts.map { it.key })))
             }
         }
         val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy +
@@ -287,36 +288,6 @@ internal fun VoicesAndWordsRows(app: App, view: SettingsView) {
 internal fun SpeechRow(app: App, setting: Setting) =
     SettingsRow(app, SettingsPath.SpeechToText, "Speech to text", SpeechPlace.now(setting, app.store.settingsModel.shown(setting)))
 
-/** The pendant on its cord, its light as bright as `light`, 0 to 1, or in the lamp’s own colour (`led`). The words beside it say the same. */
-@Composable
-internal fun PendantPicture(light: Float, isSquare: Boolean = false, led: Color? = null) {
-    val brand = Brand.current
-    val case = brand.ink.copy(alpha = 0.22f).compositeOver(brand.page)
-    Box(Modifier.fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
-        Canvas(Modifier.size(width = 108.dp, height = 216.dp)) {
-            scale(size.width / 120f, size.height / 240f, pivot = Offset.Zero) {
-                val cord = Path().apply {
-                    moveTo(12f, 0f)
-                    cubicTo(16f, 90f, 34f, 140f, 60f, 166f)
-                    cubicTo(86f, 140f, 104f, 90f, 108f, 0f)
-                }
-                val center = Offset(60f, 180f)
-                drawPath(cord, case, style = Stroke(width = 4f))
-                if (led != null) drawCircle(led.copy(alpha = 0.2f), 58f, center)
-                else drawCircle(brand.ink.copy(alpha = light * 0.13f), 20f + 40f * light, center)
-                if (isSquare) {
-                    drawRoundRect(case, Offset(24f, 144f), Size(72f, 72f), CornerRadius(20f))
-                    drawRoundRect(brand.card, Offset(29f, 149f), Size(62f, 62f), CornerRadius(15f))
-                } else {
-                    drawCircle(case, 36f, center)
-                    drawCircle(brand.card, 31f, center)
-                }
-                drawCircle(led ?: brand.ink.copy(alpha = light), if (led != null) 8f else 7f, center)
-            }
-        }
-    }
-}
-
 /** Where his recordings become text, of the places this app can draw. A place Life adds later still shows as a choice. */
 enum class SpeechPlace {
     Computer, SomeCloud, Cloud;
@@ -366,7 +337,7 @@ internal fun SpeechToTextRows(app: App, view: SettingsView) {
         val speakers = visible.filter { it.key in SettingsMap.speakerNames }
         if (speakers.isNotEmpty()) {
             SettingsRow("Speaker names", lineOf(speakers.associateWith(app.store.settingsModel::shown))) {
-                app.pages.open(SettingDetailPage("Speaker names", speakers.map { it.key }))
+                app.openSettings(SettingsOpening(sheet = SettingsSheet.Detail("Speaker names", speakers.map { it.key })))
             }
         }
         SettingsRow(

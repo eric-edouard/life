@@ -123,4 +123,49 @@ internal struct LoginItemTests {
         #expect(texts.contains { $0.contains("open at login") })
         #expect(texts.contains { $0.contains("phone can unlock this Mac") })
     }
+
+    /// One pass over a made-up daemon: what was done to it, and whether the menu asks for approval.
+    private func unlockDaemonPass(
+        from first: SMAppService.Status = .enabled, isRepairDue: Bool, isStillWanted: Bool = true,
+        registersAs registered: SMAppService.Status?
+    ) async -> (calls: [String], status: SMAppService.Status, needsApproval: Bool?) {
+        var status: SMAppService.Status = first
+        var calls: [String] = []
+        let needsApproval: Bool? = await AppDelegate.syncUnlockDaemon(
+            enabled: true, isRepairDue: isRepairDue, isStillWanted: { isStillWanted },
+            status: { status },
+            register: {
+                calls.append("register")
+                guard let registered else { throw CocoaError(.featureUnsupported) }
+                status = registered
+            },
+            unregister: {
+                calls.append("unregister")
+                status = .notRegistered
+            })
+        return (calls, status, needsApproval)
+    }
+
+    @Test("unlock-daemon-repair: registered again when due, never once Unlock is off, and a failed one is retried")
+    internal func unlockDaemonRepair() async {
+        let healthy = await unlockDaemonPass(isRepairDue: false, registersAs: .enabled)
+        #expect(healthy.calls.isEmpty && healthy.needsApproval == false)
+
+        let repaired = await unlockDaemonPass(isRepairDue: true, registersAs: .enabled)
+        #expect(repaired.calls == ["unregister", "register"])
+        #expect(repaired.status == .enabled && repaired.needsApproval == false)
+
+        let asksAgain = await unlockDaemonPass(isRepairDue: true, registersAs: .requiresApproval)
+        #expect(asksAgain.needsApproval == true)
+
+        // Turned off, or the Mac parked, while it was being unregistered.
+        let unwanted = await unlockDaemonPass(isRepairDue: true, isStillWanted: false, registersAs: .enabled)
+        #expect(unwanted.calls == ["unregister"])
+        #expect(unwanted.status == .notRegistered && unwanted.needsApproval == nil)
+
+        let failed = await unlockDaemonPass(isRepairDue: true, registersAs: nil)
+        #expect(failed.calls == ["unregister", "register"] && failed.status == .notRegistered)
+        let next = await unlockDaemonPass(from: failed.status, isRepairDue: false, registersAs: .enabled)
+        #expect(next.calls == ["register"] && next.status == .enabled)
+    }
 }

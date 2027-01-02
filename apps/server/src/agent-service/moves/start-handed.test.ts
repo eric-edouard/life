@@ -260,10 +260,8 @@ test("an old refusal on record stops nothing once its AI runs", async () => {
       JSON.stringify({ kind: "computer", last: at, reason: "test", since: at })
     );
   }
-  const { receipt } = await handOn("Test: follow the oven");
-  expect(receipt).toMatchObject({ state: "handed" });
-  expect(receipt.agent).not.toBeNull();
-  expect([older, newer]).not.toContain(receipt.agent);
+  const { receipt } = await handOn("Test: follow the oven", { agent: older });
+  expect(receipt).toMatchObject({ agent: older, state: "handed" });
 });
 
 /** The agent service ticking on with its intake, as after the call answered. */

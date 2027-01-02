@@ -144,7 +144,7 @@ private struct StatusLine: View {
 
     var body: some View {
         HStack(spacing: Metrics.Spacing.s) {
-            StatusDot(state: glance.dot(now: now), size: 10)
+            StatusDot(state: glance.dot(now: now), size: 10, liveColor: Palette.flag)
             glance.evidence(now: now)
                 .font(AccessoryType.small)
                 .foregroundStyle(.secondary)

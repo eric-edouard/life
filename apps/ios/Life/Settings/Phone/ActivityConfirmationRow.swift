@@ -15,13 +15,20 @@ struct ActivityConfirmationRow: View {
     @State private var offer: ActivityOffer?
     @State private var code: ActivityConfirmation?
     @State private var step = Step.row
+    /// His switch in iOS Settings: off, a scan would change nothing.
+    @State private var areActivitiesOn = true
     @State private var refusal: String?
     @State private var camera = ScannerCamera()
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
             if let offer {
-                if step == .row {
+                if step == .row, !areActivitiesOn {
+                    SettingsRowButton(
+                        title: "Lock Screen updates",
+                        detail: "Live Activities are off for Life in \(DestinationCopy.settings).", isFlagged: true,
+                        id: "connection.activity", open: { openAppSettings() })
+                } else if step == .row {
                     SettingsRowButton(
                         title: "Lock Screen updates",
                         detail: "Scan once so your computer can privately update your Lock Screen.",
@@ -52,12 +59,9 @@ struct ActivityConfirmationRow: View {
         await checkEligibility()
         for await enabled in ActivityAuthorizationInfo().activityEnablementUpdates {
             guard !Task.isCancelled else { return }
-            if !enabled {
-                reset()
-                offer = nil
-            } else if step == .row {
-                await checkEligibility()
-            }
+            areActivitiesOn = enabled
+            if !enabled { reset() }
+            if step == .row { await checkEligibility() }
         }
     }
 
@@ -67,7 +71,8 @@ struct ActivityConfirmationRow: View {
     }
 
     private func checkEligibility() async {
-        guard let paired = reachability.pairedLife, ActivityAuthorizationInfo().areActivitiesEnabled else { return }
+        areActivitiesOn = ActivityAuthorizationInfo().areActivitiesEnabled
+        guard let paired = reachability.pairedLife else { return }
         let current: ActivityOffer?
         do {
             current = try await actions.readActivityOffer()
@@ -75,9 +80,7 @@ struct ActivityConfirmationRow: View {
             // An unverified phone must not be offered a scan.
             current = nil
         }
-        guard !Task.isCancelled, paired == reachability.pairedLife, step == .row,
-            ActivityAuthorizationInfo().areActivitiesEnabled
-        else { return }
+        guard !Task.isCancelled, paired == reachability.pairedLife, step == .row else { return }
         offer = current
     }
 
