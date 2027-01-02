@@ -268,7 +268,7 @@ export function requestHostUpdate(
   ) {
     return { error: "An update is already in progress." };
   }
-  whileBusy(() => writeJson(join(dir, "check.json"), now));
+  writeJson(join(dir, "check.json"), now);
   // A Mac offers a version it put back only at the computer (`isSuppressed`).
   const isAtComputer =
     current.phase === "desktop" ||

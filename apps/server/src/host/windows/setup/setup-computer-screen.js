@@ -111,11 +111,15 @@ function answers() {
     return { go: "Try again", skip };
   }
   if (isUnread()) {
+    const canInstall = isValidBcp47Tag(S.screenUnread);
     return {
       "": { go: `Add ${languageName()}`, skip },
       adding: { go: on, skip: null },
       failed: { go: "Try again", skip },
-      settings: { go: on, skip: null },
+      settings:
+        canInstall || USES.find.isOn() === true
+          ? { go: on, skip: null }
+          : { go: "Turn it on", skip },
     }[S.screenAdding];
   }
   if (refused() !== null) {
@@ -194,7 +198,7 @@ export function createComputerScreen(ctx) {
       );
       S.screenUnread =
         said.ok === false
-          ? said.language !== undefined && said.language !== ""
+          ? said.language !== undefined && isValidBcp47Tag(said.language)
             ? said.language
             : "your language"
           : "";

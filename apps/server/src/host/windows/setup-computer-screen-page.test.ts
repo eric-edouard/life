@@ -367,7 +367,7 @@ test.skipIf(!browser)(
       await page
         .getByText("Add text reading in Windows’ Region & Language settings.")
         .waitFor();
-      await go(page, "Continue").click();
+      await go(page, "Turn it on").click();
       await title(page, PHONE);
       expect(pc.ran).toEqual([
         "settings set screen.remembersWords true --setup",
@@ -379,55 +379,61 @@ test.skipIf(!browser)(
 );
 
 test("createComputerScreen handles unknown or invalid OCR language without RangeError or install-ocr call", async () => {
-  for (const ocrPayload of [
-    { ok: false },
-    { language: "", ok: false },
-    { language: "not a tag", ok: false },
-  ]) {
-    const ran: string[][] = [];
-    const saved: [string, unknown][] = [];
-    S.settings = {};
-    S.app = { phonePaired: false, started: false };
-    S.alone = false;
-    const screen = createComputerScreen({
-      busy: async (_label, run) => {
-        await run();
-      },
-      command: (args) => {
-        ran.push(args);
-        if (args[1] === "status") {
-          return Promise.resolve({
-            code: 0,
-            out: JSON.stringify({
-              accessibility: "done",
-              screen_recording: "done",
-            }),
-          });
-        }
-        if (args[1] === "ocr-status") {
-          return Promise.resolve({
-            code: 0,
-            out: JSON.stringify(ocrPayload),
-          });
-        }
-        return Promise.resolve({ code: 0, out: "{}" });
-      },
-      draw: () => undefined,
-      finish: () => undefined,
-      go: () => undefined,
-      json: (out) => JSON.parse(out) as unknown,
-      refresh: () => Promise.resolve(),
-      writeSetting: (key, value) => {
-        saved.push([key, value]);
-        return Promise.resolve(true);
-      },
-    });
-    await screen.enter();
-    const html = screen.page();
-    expect(html).toContain("Region & Language settings");
-    expect(screen.answers()).toEqual({ go: "Continue", skip: null });
-    await screen.answered();
-    expect(ran.some((args) => args[1] === "install-ocr")).toBe(false);
-    expect(saved).toEqual([["screen.remembersWords", true]]);
+  const before = { ...S };
+  try {
+    for (const ocrPayload of [
+      { ok: false },
+      { language: "", ok: false },
+      { language: "not a tag", ok: false },
+    ]) {
+      const ran: string[][] = [];
+      const saved: [string, unknown][] = [];
+      S.settings = {};
+      S.app = { phonePaired: false, started: false };
+      S.alone = false;
+      const screen = createComputerScreen({
+        busy: async (_label, run) => {
+          await run();
+        },
+        command: (args) => {
+          ran.push(args);
+          if (args[1] === "status") {
+            return Promise.resolve({
+              code: 0,
+              out: JSON.stringify({
+                accessibility: "done",
+                screen_recording: "done",
+              }),
+            });
+          }
+          if (args[1] === "ocr-status") {
+            return Promise.resolve({
+              code: 0,
+              out: JSON.stringify(ocrPayload),
+            });
+          }
+          return Promise.resolve({ code: 0, out: "{}" });
+        },
+        draw: () => undefined,
+        finish: () => undefined,
+        go: () => undefined,
+        json: (out) => JSON.parse(out) as unknown,
+        refresh: () => Promise.resolve(),
+        writeSetting: (key, value) => {
+          saved.push([key, value]);
+          return Promise.resolve(true);
+        },
+      });
+      await screen.enter();
+      const html = screen.page();
+      expect(html).toContain("your language text yet.");
+      expect(html).toContain("Region & Language settings");
+      expect(screen.answers()).toEqual({ go: "Turn it on", skip: "Not now" });
+      await screen.answered();
+      expect(ran.some((args) => args[1] === "install-ocr")).toBe(false);
+      expect(saved).toEqual([["screen.remembersWords", true]]);
+    }
+  } finally {
+    Object.assign(S, before);
   }
 });

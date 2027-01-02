@@ -60,7 +60,11 @@ const spawnBounded = async (
   const state = { timedOut: false };
   const timer = setTimeout(() => {
     state.timedOut = true;
-    stopRunningChild(child);
+    try {
+      stopRunningChild(child);
+    } catch (error) {
+      log("windows.browser.stopFailed", { error: errorOf(error) });
+    }
   }, timeoutMs);
   try {
     const code = await child.exited;
@@ -76,14 +80,24 @@ const waitBounded = async <T>(
   onTimeout: () => T
 ): Promise<T> => {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let settled = false;
+  void promise.catch(() => {
+    if (settled) {
+      return;
+    }
+  });
   try {
     return await Promise.race([
       promise,
       new Promise<T>((resolve) => {
-        timer = setTimeout(() => resolve(onTimeout()), timeoutMs);
+        timer = setTimeout(() => {
+          settled = true;
+          resolve(onTimeout());
+        }, timeoutMs);
       }),
     ]);
   } finally {
+    settled = true;
     clearTimeout(timer);
   }
 };

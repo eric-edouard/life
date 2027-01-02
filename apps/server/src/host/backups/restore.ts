@@ -580,7 +580,7 @@ export async function restore(
     : ["archive" as const, "data" as const]) {
     // Empty, checked above: a folder that isn't fails here, it is never removed.
     if (existsSync(to[p])) {
-      rmdirSync(to[p]);
+      whileBusy(() => rmdirSync(to[p]));
     }
     whileBusy(() => renameSync(side[p], to[p]));
   }
