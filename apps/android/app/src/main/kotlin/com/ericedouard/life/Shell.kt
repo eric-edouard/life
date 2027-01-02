@@ -214,6 +214,7 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
 }
 
 /** Places `ToastHost` under the top bar, or above the page's foot (and any active dictation bar) when the top row must stay uncovered. */
+@Composable
 internal fun BoxScope.toastHostModifier(
     atBottom: Boolean,
     footRoom: Dp,

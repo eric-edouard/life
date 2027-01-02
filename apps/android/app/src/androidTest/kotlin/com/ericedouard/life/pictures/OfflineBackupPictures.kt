@@ -70,7 +70,7 @@ class OfflineBackupPictures : Pictures() {
             return top
         }
         at("last-known-backup", "Backup", "Last known, under a saved key that did not move.", "backup", Light, LargeText, life = ::computer) { lose() }
-        at("returned-backup", "Backup", "Back in reach: the saved key never moved, and Back online sits clear of it.", "backup", life = ::computer) {
+        at("returned-backup", "Backup", "Back in reach: the saved key never moved, and Back online sits clear of it.", "backup", Light, LargeText, life = ::computer) {
             val top = lose()
             away.set(false)
             waitFor("the computer, back", within = NOTICED_MILLIS) { !has(LAST_KNOWN) }
