@@ -63,7 +63,7 @@ extension LifeThread {
         }
     }
 
-    private struct QuestionReplyRecord {
+    struct QuestionReplyRecord {
         let reply: Int
         let words: String
         let delivery: AskedQuestion.Delivery
