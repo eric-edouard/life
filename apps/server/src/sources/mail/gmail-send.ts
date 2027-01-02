@@ -9,6 +9,7 @@ import { MIN } from "../../core/clock";
 import { gogCall } from "../../core/gog";
 import { parseJsonWith } from "../../core/json";
 import { exec } from "../../core/proc";
+import type { Refused } from "../../core/refused";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { ChatTakes, Outgoing, SendPath } from "../shared/chat-contract";
 import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
@@ -57,8 +58,28 @@ const TAKES: ChatTakes = {
 };
 /** How long gog is given to send: a file takes longer to upload. */
 const sendMs = (d: Outgoing) => (d.files ? 3 * MIN : 45_000);
-const AUTH =
-  /auth|token|scope|credential|insufficient|invalid_grant|keyring|permission/i;
+// gog 0.48's stable exit codes (internal/cmd/exit_codes.go). Its general permission exit
+// also covers unrelated 403s. Accept the specific API reason only from its JSON error envelope.
+const scopeDenied = z.object({
+  error: z.object({
+    class: z.literal("permission_denied"),
+    code: z.literal(6),
+    message: z
+      .string()
+      .startsWith("Google API error (403 insufficientPermissions)"),
+  }),
+});
+function needsScope(r: Run) {
+  if (r.code !== 6) {
+    return false;
+  }
+  try {
+    return scopeDenied.safeParse(JSON.parse(r.stdout)).success;
+  } catch {
+    return false;
+  }
+}
+type Lookup = { id?: string; problem?: string | Refused };
 
 const gogSendAnswerSchema = z.object({
   id: z.string().optional(),
@@ -76,21 +97,31 @@ const isAddresses = (list: string) =>
 export const SIGN_IN_AGAIN = "Sign in with Google again";
 
 /** What he does when gog can't act as `account` for Gmail: sign in again, the one way Life signs in (`connectGoogle`). */
-export const reauthorize = (account: string) =>
-  `${SIGN_IN_AGAIN}: \`bun life connect-google ${account}\``;
+export const reauthorize = (account: string, scope = false) =>
+  `${SIGN_IN_AGAIN} for ${account}${scope ? " and tick every box" : ""}`;
+
+const wasKilled = (r: Run) => Boolean(r.killed);
+const accountRefusal = (r: Run, from: string) => {
+  if (wasKilled(r) || !(r.code === 4 || needsScope(r))) {
+    return undefined;
+  }
+  return notSent(reauthorize(from, r.code === 6), { reason: "google_sign_in" });
+};
+
+const lookupFailed = (r: Run, from: string) =>
+  accountRefusal(r, from) ??
+  notSent(`Life couldn't check ${from}'s Gmail. Try again`);
 
 /** gog's answer to the send: the sent id, or `not sent` (gog didn't start, or can't act for the account) or `may have gone`. */
 export function answerOf(r: Run, from: string) {
-  if (r.killed) {
-    throw mayHaveGone("gog didn't answer: read Sent");
+  if (!wasKilled(r) && r.code === -1) {
+    throw notSent("Life couldn't start Gmail sending on your computer");
   }
-  if (r.code === -1 || (r.code !== 0 && AUTH.test(r.stderr))) {
-    throw notSent(
-      r.code === -1 ? `gog didn't start: ${r.stderr.trim()}` : reauthorize(from)
+  if (wasKilled(r) || r.code !== 0) {
+    throw (
+      accountRefusal(r, from) ??
+      mayHaveGone("Gmail didn't confirm this was sent. Check Sent in Gmail")
     );
-  }
-  if (r.code !== 0) {
-    throw mayHaveGone(`gog failed (${r.stderr.trim().slice(-200)}): read Sent`);
   }
   // It went (exit 0): an answer that isn't JSON, or holds no id, still counts as sent.
   let out: { id?: string; messageId?: string } = {};
@@ -120,20 +151,17 @@ export function gmailSend({
     from: string,
     rfc: string,
     onMessage: string
-  ): Promise<{ id?: string; problem?: string }> => {
+  ): Promise<Lookup> => {
     const direct = await gog(from, ["get", rfc, "--format=minimal"]);
-    if (direct.code === 0) {
+    if (!wasKilled(direct) && direct.code === 0) {
       return { id: rfc };
     }
-    if (AUTH.test(direct.stderr)) {
-      return { problem: reauthorize(from) };
+    if (wasKilled(direct) || direct.code !== 5) {
+      return { problem: lookupFailed(direct, from) };
     }
     return { problem: `${from}'s Gmail has no message ${onMessage}` };
   };
-  const parseSearchId = (
-    stdout: string,
-    from: string
-  ): { id?: string; problem?: string } => {
+  const parseSearchId = (stdout: string, from: string): Lookup => {
     try {
       return {
         id: parseJsonWith(
@@ -143,7 +171,9 @@ export function gmailSend({
         ).messages?.[0]?.id,
       };
     } catch {
-      return { problem: `gog's answer for ${from}'s Gmail wasn't JSON` };
+      return {
+        problem: notSent(`Life couldn't check ${from}'s Gmail. Try again`),
+      };
     }
   };
   const resolveReplyId = (
@@ -151,9 +181,9 @@ export function gmailSend({
     rfc: string,
     onMessage: string,
     stdout: string
-  ): Promise<{ id?: string; problem?: string }> => {
+  ): Promise<Lookup> => {
     const parsed = parseSearchId(stdout, from);
-    if (parsed.problem || parsed.id) {
+    if (parsed.problem !== undefined || parsed.id !== undefined) {
       return Promise.resolve(parsed);
     }
     return GMAIL_ID.test(rfc)
@@ -163,9 +193,7 @@ export function gmailSend({
         });
   };
   /** Proves gog holds `from` with Gmail by a read, and finds the Gmail id of the message replied to: `id` is undefined without one. */
-  const lookup = async (
-    d: Outgoing
-  ): Promise<{ id?: string; problem?: string }> => {
+  const lookup = async (d: Outgoing): Promise<Lookup> => {
     const from = d.from ?? "";
     const onMessage = d.onMessage ?? "";
     const rfc = onMessage ? messageIdOfMail(onMessage) : undefined;
@@ -179,12 +207,8 @@ export function gmailSend({
       "--max=1",
       "--ids-only",
     ]);
-    if (r.code !== 0) {
-      return {
-        problem: AUTH.test(r.stderr)
-          ? reauthorize(from)
-          : `gog couldn't read ${from}'s Gmail: ${r.stderr.trim().slice(-200)}`,
-      };
+    if (wasKilled(r) || r.code !== 0) {
+      return { problem: lookupFailed(r, from) };
     }
     return rfc ? await resolveReplyId(from, rfc, onMessage, r.stdout) : {};
   };
@@ -215,8 +239,10 @@ export function gmailSend({
     },
     send: async (d, _txn, onHanded, onBody) => {
       const found = await lookup(d);
-      if (found.problem) {
-        throw notSent(found.problem);
+      if (found.problem !== undefined) {
+        throw typeof found.problem === "string"
+          ? notSent(found.problem)
+          : found.problem;
       }
       const from = d.from as string;
       const folder = d.files
@@ -259,7 +285,7 @@ export function gmailSend({
           ],
           sendMs(d)
         );
-        if (r.code === 0) {
+        if (!wasKilled(r) && r.code === 0) {
           onHanded?.();
         }
         return [answerOf(r, from)];

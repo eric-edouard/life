@@ -3,6 +3,7 @@ import { isAbsolute } from "node:path";
 import { readEndOf } from "../../core/clock";
 import { isThere } from "../../core/files";
 import { sha256Of } from "../../core/hash";
+import type { Refused } from "../../core/refused";
 import { notSent, refusalWordsOf } from "../../core/refused";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
@@ -316,7 +317,7 @@ export const sendLimitMs = (
 export async function readPathRefusal(
   path: SendPath,
   d: StoredDraft
-): Promise<string | undefined> {
+): Promise<string | Refused | undefined> {
   if (d.replacesMessage && !path.takes(d.chat ?? "").edit) {
     return "this chat allows no editing";
   }

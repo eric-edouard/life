@@ -76,9 +76,9 @@ test("nightly-report-by-email: any other subject, an account gone, without sendi
 
 test("nightly-report-by-email: a refused sign-in is his to mend; an answer that never came may have gone", async () => {
   const refused = await sendWith({
-    code: 1,
+    code: 4,
     stderr: "oauth2: invalid_grant",
-  }).sent.catch(String);
+  }).sent.catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
   expect(refused).toContain("not sent");
   expect(needsGoogleSignIn(refused)).toBe(true);
   const unsure = await sendWith({ code: 1, killed: "SIGTERM" }).sent.catch(
@@ -86,6 +86,15 @@ test("nightly-report-by-email: a refused sign-in is his to mend; an answer that 
   );
   expect(unsure).toContain("may have gone");
   expect(needsGoogleSignIn(unsure)).toBe(false);
+  expect(needsGoogleSignIn("may have gone: Sign in with Google again")).toBe(
+    false
+  );
+  expect(
+    needsGoogleSignIn("not sent: timeout reading Sign in with Google again")
+  ).toBe(false);
+  expect(
+    needsGoogleSignIn("not sent: Sign in with Google again: old detail")
+  ).toBe(true);
 });
 
 test("nightly-report-by-email: only that exact mail from him to himself is Life's own; his replies, forwards and notes stay his", () => {

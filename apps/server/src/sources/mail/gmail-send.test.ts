@@ -21,7 +21,12 @@ function gog(
   } = {
     stdout: '{"messageId":"g2"}',
   },
-  searchError?: string
+  searchError?: {
+    code: number;
+    stderr?: string;
+    stdout?: string;
+    killed?: unknown;
+  }
 ) {
   const calls: string[][] = [];
   const files: boolean[] = [];
@@ -33,9 +38,7 @@ function gog(
     const ok = { code: 0, killed: null, stderr: "", stdout: "" };
     if (cmd[2] === "messages") {
       return Promise.resolve(
-        searchError
-          ? { ...ok, code: 1, stderr: searchError }
-          : { ...ok, stdout: found }
+        searchError ? { ...ok, ...searchError } : { ...ok, stdout: found }
       );
     }
     return Promise.resolve({ ...ok, ...send });
@@ -150,28 +153,110 @@ test("refused: an address that isn't his, a bad address, a search miss, an accou
       onMessage: "mail:x@y",
     })
   ).toContain("has no message");
-  const nogmail = gog(FOUND, undefined, "no token for me@example.com");
-  expect(await nogmail.path.refusal(mail)).toContain(
-    "Sign in with Google again: `bun life connect-google me@example.com`"
-  );
+  const nogmail = gog(FOUND, undefined, {
+    code: 4,
+    stderr: "no token for me@example.com",
+  });
+  expect(await nogmail.path.refusal(mail)).toMatchObject({
+    kind: "not_sent",
+    reason: "google_sign_in",
+    words: `Sign in with Google again for ${ME}`,
+  });
 });
 
-test("a failure after gog started may have gone; a missing gog or a scope error did not send", async () => {
-  const after = gog(FOUND, { code: 1, stderr: "boom" });
-  await expect(after.path.send(mail, "t")).rejects.toThrow("may have gone");
-  const killed = gog(FOUND, { code: 1, killed: "SIGTERM" });
-  await expect(killed.path.send(mail, "t")).rejects.toThrow("may have gone");
+const scopeRefusal = {
+  code: 6,
+  stdout: JSON.stringify({
+    error: {
+      class: "permission_denied",
+      code: 6,
+      message:
+        "Google API error (403 insufficientPermissions): Request had insufficient authentication scopes.",
+    },
+  }),
+};
+
+test("only an unavailable executable or a confirmed Gmail refusal proves it did not send", async () => {
   const none = gog(FOUND, { code: -1, stderr: "not found" });
   await expect(none.path.send(mail, "t")).rejects.toThrow(
-    "not sent: gog didn't start"
+    "not sent: Life couldn't start Gmail sending on your computer"
   );
-  const scope = gog(FOUND, {
-    code: 1,
-    stderr: "insufficient authentication scopes",
-  });
-  await expect(scope.path.send(mail, "t")).rejects.toThrow(
-    "not sent: Sign in with Google again: `bun life connect-google me@example.com`"
-  );
+  for (const reply of [
+    { code: 4, stderr: "oauth2: invalid_grant" },
+    scopeRefusal,
+  ]) {
+    const g = gog(FOUND, reply);
+    const failure = await g.path.send(mail, "t").catch((e: unknown) => e);
+    expect(failure).toMatchObject({
+      kind: "not_sent",
+      reason: "google_sign_in",
+    });
+    expect(failure instanceof Error && failure.message).toContain(ME);
+    expect(g.calls.map((c) => c[2])).toEqual(["messages", "send"]);
+  }
+});
+
+test("an ambiguous submission never invites another send or sign-in, even with auth words", async () => {
+  for (const reply of [
+    { code: 1, stderr: "boom" },
+    { code: 1, stderr: "token request to oauth.example.test failed" },
+    { code: 8, stderr: "insufficient disk permission after upload" },
+    { code: 6, stderr: "insufficient authentication scopes", stdout: "{" },
+    {
+      code: 6,
+      stdout: JSON.stringify({
+        error: {
+          class: "permission_denied",
+          code: 6,
+          message: "Google API error (403 forbidden): permission denied",
+        },
+      }),
+    },
+    { code: 4, killed: "SIGTERM" },
+    { ...scopeRefusal, killed: "SIGTERM" },
+    { code: -1, killed: "SIGTERM" },
+    { code: 0, killed: "SIGTERM" },
+  ]) {
+    const g = gog(FOUND, reply);
+    let handed = 0;
+    const error = await g.path
+      .send(mail, "t", () => {
+        handed += 1;
+      })
+      .catch((e: unknown) => e);
+    expect(error).toMatchObject({
+      kind: "may_have_gone",
+      message:
+        "may have gone: Gmail didn't confirm this was sent. Check Sent in Gmail",
+    });
+    expect(handed).toBe(0);
+    expect(g.calls.map((c) => c[2])).toEqual(["messages", "send"]);
+  }
+});
+
+test("search and get distinguish a missing grant, missing parent and unread lookup before submission", async () => {
+  for (const reply of [
+    scopeRefusal,
+    { code: 4 },
+    { code: 8, stderr: "timeout at oauth.example.test/token" },
+    { code: 4, killed: "SIGTERM" },
+    { code: 0, killed: "SIGTERM" },
+  ]) {
+    for (const byId of [false, true]) {
+      const g = byId ? gog("{}", reply) : gog(FOUND, undefined, reply);
+      const draft = byId ? { ...mail, onMessage: "mail:id123" } : mail;
+      const lookup = await g.path.refusal(draft);
+      const blocked = await g.path.send(draft, "t").catch((e: unknown) => e);
+      const problem =
+        "killed" in reply || reply.code === 8
+          ? { words: `Life couldn't check ${ME}'s Gmail. Try again` }
+          : { reason: "google_sign_in" };
+      for (const failure of [lookup, blocked]) {
+        expect(failure).toMatchObject({ kind: "not_sent", ...problem });
+      }
+      expect(g.calls.map((c) => c[2])).not.toContain("send");
+    }
+  }
 });
 
 test("a Message-ID that could widen the search is refused before it", async () => {
@@ -256,7 +341,7 @@ describe("gmail-reply-without-message-id", (): void => {
   });
 
   it("refuses missing internal ids and avoids get fallback for RFC Message-IDs", async (): Promise<void> => {
-    const missing = gog("{}", { code: 1, stderr: "notFound", stdout: "" });
+    const missing = gog("{}", { code: 5, stderr: "notFound", stdout: "" });
     expect(
       await missing.path.refusal({ ...mail, onMessage: mailRef })
     ).toContain(`has no message ${mailRef}`);

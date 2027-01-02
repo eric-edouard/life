@@ -3532,10 +3532,10 @@
   },
   "apps/server/src/host/owner-requests/answer-result.test.ts": {
     "typescript/no-unsafe-call": {
-      "count": 4
+      "count": 1
     },
     "typescript/no-unsafe-member-access": {
-      "count": 4
+      "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
       "count": 11
@@ -7678,9 +7678,6 @@
   "apps/server/src/sources/mail/gmail-send.test.ts": {
     "typescript/no-unsafe-type-assertion": {
       "count": 3
-    },
-    "typescript/strict-boolean-expressions": {
-      "count": 1
     }
   },
   "apps/server/src/sources/mail/gmail-send.ts": {
@@ -7688,7 +7685,7 @@
       "count": 2
     },
     "typescript/strict-boolean-expressions": {
-      "count": 16
+      "count": 12
     }
   },
   "apps/server/src/sources/mail/mail-lookup.ts": {
