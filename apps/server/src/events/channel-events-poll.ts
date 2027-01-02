@@ -199,14 +199,16 @@ function pollOf(
   if (name === CALL_ENDED) {
     return {
       filter: EventFilter.parse(parse(callArgumentsOf(callAppsOf()))),
-      read: async (now: number, people: People): Promise<ReadEvent[]> =>
-        readCalls(people, undefined, now).map((call) => ({
-          at: call.until,
-          call,
-          eventId: `${call.id}.ended`,
-          matchable: callMatchableOf(call),
-          payload: call,
-        })),
+      read: (now: number, people: People): Promise<ReadEvent[]> =>
+        Promise.resolve(
+          readCalls(people, undefined, now).map((call) => ({
+            at: call.until,
+            call,
+            eventId: `${call.id}.ended`,
+            matchable: callMatchableOf(call),
+            payload: call,
+          }))
+        ),
     };
   }
   const c = channels.find((x) => x.event === name);
@@ -254,7 +256,7 @@ export async function pollChannelEvents(
     waitChannelsOf(undefined, channels),
     channels
   );
-  if (refusal) {
+  if (typeof refusal === "string" && refusal !== "") {
     throw new EventPollError("invalid_params", refusal);
   }
   const people = await readPeople();
@@ -266,7 +268,10 @@ export async function pollChannelEvents(
     );
   }
   const now = clock().getTime();
-  const cursor = p.cursor ? decode(p.cursor, Cursor, EMPTY) : null;
+  const cursor =
+    typeof p.cursor === "string" && p.cursor !== ""
+      ? decode(p.cursor, Cursor, EMPTY)
+      : null;
   const since = cursor?.since ?? now;
   const answer = (seen: Cursor["seen"] | null, out: ReadEvent[]) => ({
     cursor: seen ? encode({ seen, since }) : null,

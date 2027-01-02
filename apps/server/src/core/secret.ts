@@ -192,7 +192,7 @@ export function readSignInKeys(): Record<string, string> {
       unknown
     >;
     return Object.fromEntries(
-      Object.entries(keys).filter(([, v]) => typeof v === "string" && v)
+      Object.entries(keys).filter(([, v]) => typeof v === "string" && v !== "")
     ) as Record<string, string>;
   } catch {
     return {};
@@ -223,11 +223,11 @@ export function readOpenRouterKey(
   env: Record<string, string | undefined> = Bun.env
 ): string | undefined {
   const fromSignIn = signInKeys.OPENROUTER_API_KEY?.trim();
-  if (fromSignIn) {
+  if (typeof fromSignIn === "string" && fromSignIn !== "") {
     return fromSignIn;
   }
   const fromEnv = env.OPENROUTER_API_KEY?.trim();
-  return fromEnv || undefined;
+  return typeof fromEnv === "string" && fromEnv !== "" ? fromEnv : undefined;
 }
 
 /**

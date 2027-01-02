@@ -145,18 +145,19 @@ async function watchLive(watches: ReturnType<typeof realWatches>, dir: string) {
   );
   const watcher = watches.mock.results[index]?.value as fs.FSWatcher;
   const probe = `probe-${crypto.randomUUID()}.txt`;
-  let heard = false;
+  const state = { heard: false };
   const onChange = (_: string, file: unknown) => {
-    heard ||= String(file) === probe;
+    state.heard ||= String(file) === probe;
   };
   watcher.on("change", onChange);
+  const isHeard = () => state.heard;
   const end = Date.now() + RealWatchMs;
-  while (!heard && Date.now() < end) {
+  while (!isHeard() && Date.now() < end) {
     writeFileSync(join(dir, probe), String(Date.now()));
-    await until(() => heard, 100);
+    await until(isHeard, 100);
   }
   watcher.off("change", onChange);
-  expect(heard).toBe(true);
+  expect(state.heard).toBe(true);
 }
 
 const realWatchTimeout = (deliveries: number) => (deliveries + 2) * RealWatchMs;
@@ -597,7 +598,7 @@ test("a run asked for later that a change runs first is not run twice", async ()
   const { path, runs } = await started(60_000, () => {
     asks -= 1;
     if (asks < 0) {
-      return;
+      return undefined;
     }
     // A change heard during the run that asks for later: its 100 ms debounce comes before the 600 ms asked for.
     changeDuringRun();
@@ -759,9 +760,9 @@ test("foldersOf: one trigger per folder, naming only that folder's files", () =>
   expect(folders.map((f) => f.dir)).toStrictEqual(["/a", "/b"]);
   const [a, b] = folders;
   expect(
-    ["x.jsonl", "y.db", "z.jsonl"].filter((n) => a?.named(n))
+    ["x.jsonl", "y.db", "z.jsonl"].filter((n) => a?.named(n) === true)
   ).toStrictEqual(["x.jsonl", "z.jsonl"]);
-  expect(["x.jsonl", "y.db"].filter((n) => b?.named(n))).toStrictEqual([
-    "y.db",
-  ]);
+  expect(["x.jsonl", "y.db"].filter((n) => b?.named(n) === true)).toStrictEqual(
+    ["y.db"]
+  );
 });

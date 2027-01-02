@@ -514,7 +514,7 @@ const probeCodexBinary = async (
   } catch (error) {
     return failedProbe(ctx, error);
   } finally {
-    server.stop(true);
+    await server.stop(true);
     await rm(workDir, { force: true, recursive: true });
   }
 };
@@ -554,11 +554,13 @@ const attachTransientEviction = (
       cache.delete(key);
     }
   };
-  run.then((report: CodexVerificationReport): void => {
-    if (report.failure === "timed_out" || report.failure === "cli_error") {
-      evictIfSame();
-    }
-  }, evictIfSame);
+  void run
+    .then((report: CodexVerificationReport): void => {
+      if (report.failure === "timed_out" || report.failure === "cli_error") {
+        evictIfSame();
+      }
+    })
+    .catch(evictIfSame);
 };
 
 /** Verifies an already-staged trusted binary in a specific `(callerMode, model, config)` context. */

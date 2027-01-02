@@ -110,7 +110,7 @@ export const repoFiles = (root: string, dirs: string[], ends: string[]) =>
     .filter(
       (f) =>
         ends.some((e) => f.endsWith(e)) &&
-        statSync(join(root, f), { throwIfNoEntry: false })?.isFile()
+        statSync(join(root, f), { throwIfNoEntry: false })?.isFile() === true
     );
 
 /** `git` that throws on a failure; its output, trimmed. */

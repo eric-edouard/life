@@ -295,8 +295,9 @@ const dearestOn = (item: string, day: string) => {
       .filter((r) => r !== undefined)
       .toSorted((a, b) => b.input + b.output - (a.input + a.output))[0];
   return (
-    dearest(TOKEN_PRICES.filter((r) => prefix && r.item.startsWith(prefix))) ??
-    dearest(TOKEN_PRICES)
+    dearest(
+      TOKEN_PRICES.filter((r) => prefix !== "" && r.item.startsWith(prefix))
+    ) ?? dearest(TOKEN_PRICES)
   );
 };
 

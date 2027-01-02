@@ -92,7 +92,7 @@ export const stickerFormatOf = (
   if (mime === "video/webm") {
     return "video";
   }
-  return mime?.startsWith("image/") ? "image" : "unknown";
+  return mime?.startsWith("image/") === true ? "image" : "unknown";
 };
 
 /** One chat reaction (glossary): an emoji someone put on a message on its network. Not Life's `reaction`. */

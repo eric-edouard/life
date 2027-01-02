@@ -155,18 +155,18 @@ test("ownership-checked release never deletes a replacement holder's lock", asyn
 
     // oneAtATimeAcross also refuses to delete a replacement lock on exit.
     const chain = oneAtATimeAcross(path, 5);
-    let replacement: string | null = null;
+    const captured: { owner: string | null } = { owner: null };
     await chain(() => {
       rmSync(path, { force: true });
-      replacement = takeOwned(path, "replacement");
+      captured.owner = takeOwned(path, "replacement");
       return Promise.resolve();
     });
-    expect(replacement).not.toBeNull();
+    expect(captured.owner).not.toBeNull();
     expect(held(path)).toMatchObject({
       note: "replacement",
       pid: String(process.pid),
     });
-    expect(releasePath(path, replacement ?? undefined)).toBe(true);
+    expect(releasePath(path, captured.owner ?? undefined)).toBe(true);
   } finally {
     rmSync(dir, { force: true, recursive: true });
   }
@@ -231,8 +231,8 @@ test("concurrent stale lock takeover across processes has exactly one winner", a
       Array.from({ length: 6 }, () => "READY")
     );
     for (const { p } of procs) {
-      p.stdin.write("go\n");
-      p.stdin.flush();
+      await p.stdin.write("go\n");
+      await p.stdin.flush();
     }
     const outcomes = await Promise.all(procs.map((c) => c.nextLine()));
     const winners = outcomes.filter((r) => r.startsWith("WIN:"));
@@ -243,7 +243,7 @@ test("concurrent stale lock takeover across processes has exactly one winner", a
     expect(held(path)).toMatchObject({ note: "racer", pid: winnerPid });
     // Close stdin so the winner receives EOF, releases its lock, and exits cleanly.
     for (const { p } of procs) {
-      p.stdin.end();
+      await p.stdin.end();
     }
     expect(await Promise.all(procs.map(({ p }) => p.exited))).toEqual(
       Array.from({ length: 6 }, () => 0)

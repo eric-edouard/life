@@ -172,26 +172,36 @@ export const stands = (a: LedgerEntry) =>
 
 /** One line saying what an action did and on which of his words: the nightly's Actions section and `read_day`. */
 export function entryLine(a: LedgerEntry) {
+  const textOf = (v: unknown): string =>
+    typeof v === "string" ||
+    typeof v === "number" ||
+    typeof v === "boolean" ||
+    v === null ||
+    v === undefined
+      ? String(v)
+      : JSON.stringify(v);
+  const isPresent = (v: unknown): boolean =>
+    v !== undefined && v !== null && v !== false && v !== "" && v !== 0;
   const was = a.before?.title ?? a.target;
   const changed = Object.entries(a.after)
-    .map(([k, v]) => `${k} ${v}`)
+    .map(([k, v]) => `${k} ${textOf(v)}`)
     .join(", ");
   const kinds: Partial<Record<LedgerEntry["kind"], string>> = {
-    add: `“${a.after.title}”${a.after.list ? ` in ${a.after.list}` : ""}${a.after.due ? ` due ${a.after.due}` : ""}`,
+    add: `“${textOf(a.after.title)}”${isPresent(a.after.list) ? ` in ${textOf(a.after.list)}` : ""}${isPresent(a.after.due) ? ` due ${textOf(a.after.due)}` : ""}`,
     // Until 19 Oct Life also emailed Instinct; those lines stay in ledger.jsonl.
-    auto_add: `the auto-add permission ${a.after.on ? "on" : "off"}`,
-    done: `done “${was}”`,
-    edit: a.after.title
-      ? `“${was}” → “${a.after.title}”`
-      : `“${was}”: ${changed}`,
-    instinct: `to Instinct: “${a.after.subject}”`,
-    remove: `removed “${was}”`,
+    auto_add: `the auto-add permission ${isPresent(a.after.on) ? "on" : "off"}`,
+    done: `done “${textOf(was)}”`,
+    edit: isPresent(a.after.title)
+      ? `“${textOf(was)}” → “${textOf(a.after.title)}”`
+      : `“${textOf(was)}”: ${changed}`,
+    instinct: `to Instinct: “${textOf(a.after.subject)}”`,
+    remove: `removed “${textOf(was)}”`,
     restore: `restored ${a.target}`,
-    undone: `reopened “${was}”`,
+    undone: `reopened “${textOf(was)}”`,
   };
   const what =
     a.kind === "ask"
-      ? `to ${askedAgent(a)}${a.after.title ? `: “${a.after.title}”` : ""}${a.after.confidence === "low" ? " (low confidence)" : ""}`
+      ? `to ${askedAgent(a)}${isPresent(a.after.title) ? `: “${textOf(a.after.title)}”` : ""}${a.after.confidence === "low" ? " (low confidence)" : ""}`
       : (kinds[a.kind] ?? a.kind);
   const outcome = {
     duplicate: ` duplicate of #${a.target.split(":")[1]}`,
@@ -199,7 +209,7 @@ export function entryLine(a: LedgerEntry) {
     // Never listed (`isBookkeeping`): its outcome is the next line.
     intent: " (not answered)",
     // A partial (done, a private step such as the section failed) is ok with its error.
-    ok: a.error ? ` (${a.error})` : "",
+    ok: a.error !== undefined && a.error !== "" ? ` (${a.error})` : "",
   }[a.result];
   const by = a.instruction
     ? `← “${a.instruction.quote}”`
