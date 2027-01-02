@@ -116,6 +116,7 @@ Models return JSON that zod validates; every quote is checked against its source
   (`isHisPhone`, `isOverMacLink`): an agent, the main session, a connected app and the web address are refused, and no
   tool, command or setting unlocks. Nothing of the password is stored or logged on the Mac; `host.unlockFromPhone` off
   only makes `start` refuse. `ask_owner_to_unlock_host` is a card that runs the same steps on his phone.
+- Runtime approval continuation (`agentAccess: "ask"`, owner decision of 2 Jan 2027): `POST /requests/:id/continue` (`host/http/runtime-approval-routes.ts`, paired owner phone or Mac app only) and Windows local fallback `GET /approvals`, `POST /approvals/:id/answer`, `POST /approvals/:id/continue` (`host/windows/setup-server.ts`, loopback behind `localKey` + `isOwnOrigin`) answer or continue a `runtimeApproval` card. Continuation hops over loopback to `AGENT_TOOL_PORT` (`RUNTIME_APPROVAL_CONTINUE_PATH`) with `localKey()`, idempotently marks `runtime-approval-continued` on a lapsed or withdrawn `runtimeApproval` card, and resumes Ask Life or wakes the open worker assignment.
 - A new phone's pairing code (his yes of 1 Jan 2027, "Build all of it"): `POST /phone/new-phone-code` (`host/http/new-phone-routes.ts`) gives
   his paired phone app the link its computer would show (`mintPhonePairLink`: one use, 5 minutes, in place of a live one), over the Mac link only.
   The phone asks Touch ID, Face ID or its passcode first, draws it, and never stores, logs or copies it; it goes as he leaves the app. An agent, the

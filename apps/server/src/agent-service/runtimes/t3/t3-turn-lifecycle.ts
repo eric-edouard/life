@@ -365,18 +365,21 @@ export async function dispatchT3TurnMessage(
     messageId: string;
     modelSelection: ModelSelection;
     ref: string | null;
+    runtimeMode?: "approval-required" | "full-access";
     text: string;
     threadId: string;
   }
 ): Promise<void> {
   const { agentFolder, messageId, modelSelection, ref, text, threadId } =
     params;
+  const runtimeMode = params.runtimeMode ?? "full-access";
   const attachments = params.attachments ?? [];
   ensureAgentFolder(agentFolder);
   if (threadId === ref) {
     if (params.stillAllowed && !params.stillAllowed())
       throw new PrePromptCancelled("Chat unavailable.");
     ctx.retitle(ctx.client, threadId, ctx.title);
+    await ctx.client.setRuntimeMode?.(threadId, runtimeMode);
     await ctx.client.dispatch({
       attachments,
       createdBy: "user",
@@ -408,7 +411,7 @@ export async function dispatchT3TurnMessage(
     interactionMode: "default",
     modelSelection,
     projectId: ctx.projectId,
-    runtimeMode: "full-access",
+    runtimeMode,
     threadId,
     title: ctx.title,
     workspaceStrategy: { type: "root" },

@@ -1,6 +1,7 @@
 import type { ModelSelection } from "../../../core/model-selection";
 import { settings } from "../../../core/settings";
 import type { Agent, RunEnd, Usage } from "../../contracts/contract";
+import type { T3ApprovalBridge } from "./t3-approval-bridge";
 import type { T3Client } from "./t3-client";
 import {
   createSuggestionWaiter,
@@ -32,6 +33,7 @@ export interface T3TurnFinishContext {
 export interface T3TurnFinishInput {
   access: unknown;
   agent: Agent;
+  approvalBridge?: T3ApprovalBridge;
   cleanup: () => Promise<void>;
   completedRunId: string | undefined;
   ctx: T3TurnFinishContext;
@@ -58,6 +60,7 @@ export function finishT3TurnTeardown(input: T3TurnFinishInput): void {
   const {
     access,
     agent,
+    approvalBridge,
     cleanup,
     completedRunId,
     ctx,
@@ -147,9 +150,13 @@ export function finishT3TurnTeardown(input: T3TurnFinishInput): void {
       : Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 })
   )
     .then(async (quiescence) => {
+      await approvalBridge?.close();
+      const sessionApproved =
+        approvalBridge?.usedSessionApproval() ?? new Set<string>();
       const isClean = () =>
         agent.power === "full" &&
         agent.pluginChat === undefined &&
+        sessionApproved.size === 0 &&
         end.ok &&
         !isStopping &&
         quiescence.inFlightAtDisarm === 0 &&
@@ -201,6 +208,11 @@ export function finishT3TurnTeardown(input: T3TurnFinishInput): void {
         await stopLeft();
       }
       await unload(r.client, threadId);
+      for (const tid of sessionApproved) {
+        if (tid !== threadId) {
+          await unload(r.client, tid);
+        }
+      }
     })
     .finally(() => {
       if (unloading.get(threadId) === done) {

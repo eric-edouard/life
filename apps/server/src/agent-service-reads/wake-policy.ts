@@ -75,6 +75,8 @@ const FOLLOW_THROUGH: WakePolicy = {
 const HIS_ANSWER: WakePolicy = { ...FOLLOW_THROUGH, isHisOwn: true };
 const HIS_WORDS_TOLD: WakePolicy = { ...HIS_ANSWER, isHisWords: true };
 
+export const RUNTIME_APPROVAL_CONTINUED = "runtime_approval.continued";
+
 const WAKE_POLICY = {
   [MESSAGE_RECEIVED]: HAPPENED,
   [PAYMENT_BOOKED]: HAPPENED,
@@ -96,6 +98,7 @@ const WAKE_POLICY = {
   [PEER_REPLY_EVENT]: { ...FOLLOW_THROUGH, cause: "event" },
   [WORK_REPORTED]: { ...FOLLOW_THROUGH, cause: "event" },
   [OWNER_REQUEST_ANSWERED]: { ...HIS_ANSWER, actedAt: "answer" },
+  [RUNTIME_APPROVAL_CONTINUED]: { ...HIS_ANSWER },
   [OWNER_REQUEST_REVISION_ASKED]: { ...HIS_ANSWER, actedAt: "revision" },
   [ASK_TOLD]: { ...HIS_WORDS_TOLD, actedAt: "subjectRef" },
   [MAIN_QUESTION]: {

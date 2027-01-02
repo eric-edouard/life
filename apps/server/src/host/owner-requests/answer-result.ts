@@ -143,6 +143,16 @@ async function answer(
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = answerNowIso();
+  const stored = readAll().get(ref);
+  if (
+    stored?.runtimeApproval !== undefined &&
+    (stored.withdrawn !== undefined ||
+      Date.parse(stored.deadline) <= Date.parse(wordsReadAt))
+  ) {
+    throw notDone(
+      "This approval request expired. Use Continue task to resume."
+    );
+  }
   const open = await readRequestForAnswer(
     ref,
     known,

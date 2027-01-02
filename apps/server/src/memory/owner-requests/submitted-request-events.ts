@@ -70,6 +70,28 @@ export type FoldedOption = z.infer<typeof Option> & {
   discards?: true;
 };
 
+/** Optional metadata stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`). */
+export const RuntimeApproval = z
+  .object({
+    assignmentId: z.string().min(1).optional(),
+    matterId: z.string().min(1).optional(),
+    requestId: z.string().min(1),
+    requestKind: z
+      .enum([
+        "command",
+        "file-read",
+        "file-change",
+        "mcp-elicitation",
+        "permission",
+      ])
+      .optional(),
+    source: z.enum(["ask_life", "worker"]),
+    threadId: z.string().min(1),
+    turnId: z.number().int().positive().optional(),
+  })
+  .strict();
+export type RuntimeApproval = z.infer<typeof RuntimeApproval>;
+
 export const SubmittedRequestDetails = Ask.extend({
   /** Persisted return time for when Life should ask again (strictly before any known future deadline). */
   askAgainAt: isoDateTime.optional(),
@@ -99,6 +121,8 @@ export const SubmittedRequestDetails = Ask.extend({
   remainderOf: SubmittedRequestId.optional(),
   /** Private review/proof files (images or PDFs) bound to this request revision at submission; separate from outbound `draft.files`. */
   reviewFiles: z.array(StoredReviewFile).min(1).max(12).optional(),
+  /** Stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`), never by an agent tool. */
+  runtimeApproval: RuntimeApproval.optional(),
   schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   /** His typed card's: the newest message his phone showed when he started typing, and those shown in its second (`Cursor`): "someone wrote since" counts from it (`sinceOf`). */
   seenUpTo: Cursor.optional(),
@@ -435,6 +459,16 @@ export const DraftEdited = z
     schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
   })
   .strict();
+/** Recorded once when the owner taps Continue task on an expired or restart-cut runtime approval card. */
+export const RuntimeApprovalContinued = z
+  .object({
+    at: isoDateTime,
+    id: SubmittedRequestId,
+    kind: z.literal("runtime-approval-continued"),
+    schemaVersion: z.literal(OWNER_REQUESTS_VERSION),
+  })
+  .strict();
+
 export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   SubmittedRequestDetails,
   Handed,
@@ -458,6 +492,7 @@ export const SubmittedRequestEvent = z.discriminatedUnion("kind", [
   RevisionAsked,
   RevisionStopped,
   DraftEdited,
+  RuntimeApprovalContinued,
 ]);
 /** Every kind of line a card's `done` holds on the wire. */
 export const LINE_KINDS = SubmittedRequestEvent.options.map(
@@ -540,6 +575,8 @@ export type SubmittedRequestForOwner = Omit<
   /** His answer's `adds` outcome (`added`). */
   added?: Added;
   answer?: Answered;
+  /** Set once the owner taps Continue task on a lapsed or withdrawn runtime approval card. */
+  continuedAt?: string;
   /** The gate's latest verdict (`deliveryOf` reads it); none before the gate, or for a card it never read. */
   delivered?: Delivered;
   /** When the gate first made it visible (a delivery, or a hold that doesn't hide it), from its `delivered` lines. */

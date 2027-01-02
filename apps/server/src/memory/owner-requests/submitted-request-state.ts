@@ -225,6 +225,8 @@ function withLine(
       const { revision: _stopped, ...rest } = d;
       return rest;
     }
+    case "runtime-approval-continued":
+      return d.continuedAt !== undefined ? d : { ...d, continuedAt: l.at };
     case "ended":
       return d.end ? d : { ...d, end: l };
     default:

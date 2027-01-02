@@ -222,6 +222,8 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   mcpGatewayEnabled: false,
   // Life's T3 patch 0015: route Life's two loopback MCP doors through T3's gateway under host-armed per-turn credentials.
   hostArmedMcpServers: ["agent_service", "life_connector"],
+  /** Life's T3 patch 0023: when `agentAccess === "ask"`, clamps execution/launch runtimeMode and blocks non-host upgrades. */
+  hostMaxRuntimeMode: null as "approval-required" | null,
   // Prevent Claude's resume_return AskUserQuestion dialog (which Life does not answer) while leaving native auto-compaction intact.
   idleCompaction: "off",
   // Life's T3 patch 0017: the main session's threads alone; every other thread keeps T3's 2 minutes.
@@ -270,6 +272,8 @@ const storedSettings = z.record(z.string(), z.unknown());
 export interface T3LifeSettings {
   autoUpdateProviders?: boolean;
   backgroundCompaction?: boolean;
+  /** Whether `agentAccess === "ask"` enforces `"approval-required"` in T3 (patch 0023). */
+  hostMaxRuntimeMode?: "approval-required" | null;
   keepAwake?: boolean;
   mcpServers: Record<string, unknown>;
   promptSuggestions?: boolean;
@@ -349,6 +353,8 @@ export function t3SettingsOf(
     disabledAgentMcpServers: disabledAgentMcpServersOf(
       stored.disabledAgentMcpServers
     ),
+    hostMaxRuntimeMode:
+      life.hostMaxRuntimeMode ?? T3_SETTINGS_LIFE_HOLDS.hostMaxRuntimeMode,
     keepAwakeWhileAgentsWork:
       life.keepAwake ?? T3_SETTINGS_LIFE_HOLDS.keepAwakeWhileAgentsWork,
     promptSuggestionsEnabled:

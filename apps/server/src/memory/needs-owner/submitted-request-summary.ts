@@ -90,6 +90,10 @@ export const submittedRequestOf = (
   }),
   plan: d.plan ?? null,
   ...(d.plugin === undefined ? {} : { plugin: d.plugin }),
+  ...(d.runtimeApproval === undefined
+    ? {}
+    : { runtimeApproval: d.runtimeApproval }),
+  ...(d.continuedAt === undefined ? {} : { continuedAt: d.continuedAt }),
   recommended: d.recommended ?? null,
   ...(d.remainderOf === undefined ? {} : { remainderOf: d.remainderOf }),
   replaces: d.replaces ?? null,
