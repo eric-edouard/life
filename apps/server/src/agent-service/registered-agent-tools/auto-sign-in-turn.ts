@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type {
   AssignmentRow,
   TurnRow,
@@ -10,12 +12,14 @@ import {
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { isAutoSignInOn } from "../../core/settings";
+import { text } from "../../host/connector/connector-http";
 import { callAutoSignIn } from "../../host/site-sign-in/signed-in-site-call";
 import { signInNeedOf } from "../../memory/asks/needs";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/owner-request-model";
 import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { activeTurnOf } from "../agent-turns/active-turns";
+import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 
@@ -105,6 +109,47 @@ export function isNewReadOnlySignInAsk(ask: OwnerRequestSubmission): boolean {
   return need !== undefined && need.interactive !== true;
 }
 
+const AutoSignInCheckBody = z
+  .object({
+    assignmentId: z.string().min(1),
+    turnId: z.number().int().positive(),
+  })
+  .strict();
+
+/**
+ * Loopback route (`POST /auto-sign-in/check`, behind `localKey()`) called by the gateway right before automatic
+ * sign-in types a password, so live in-process turn provenance (`activeTurnOf`, `steeredFacts`, `turn_input`,
+ * credential and assignment power) is re-checked across processes.
+ */
+export async function autoSignInCheckFetch(
+  agentService: AgentService,
+  req: Request
+): Promise<Response> {
+  const denied = await admissionOf()(req);
+  if (denied) {
+    return denied;
+  }
+  if (req.method !== "POST") {
+    return text("method not allowed", 405);
+  }
+  const parsed = AutoSignInCheckBody.safeParse(
+    await req.json().catch(() => null)
+  );
+  if (!parsed.success) {
+    return text("not an auto sign-in check", 400);
+  }
+  const assignment = assignmentOf(agentService.db, parsed.data.assignmentId);
+  if (!assignment) {
+    return Response.json({ ok: false, why: "assignment not found." });
+  }
+  const why = await autoSignInTurnProblemNow(agentService, assignment, {
+    id: parsed.data.turnId,
+  });
+  return why === undefined
+    ? Response.json({ ok: true })
+    : Response.json({ ok: false, why });
+}
+
 /**
  * Attempts one automatic 1Password sign-in after a worker submits a new read-only `signin` card.
  * Never throws: any refusal, mismatch, or gateway error leaves the card open for the owner.
@@ -121,7 +166,8 @@ export async function maybeAutoSignInAfterSubmit(
     !isAutoSignInOn() ||
     !isNewReadOnlySignInAsk(ask) ||
     submitted.alreadyAsked === true ||
-    typeof submitted.id !== "string"
+    typeof submitted.id !== "string" ||
+    !turn
   ) {
     return submitted;
   }
@@ -134,7 +180,12 @@ export async function maybeAutoSignInAfterSubmit(
   }
   const cardVersion = agentQuestionVersionOf(stored);
   try {
-    const result = await runAuto({ cardVersion, ref: submitted.id });
+    const result = await runAuto({
+      assignmentId: s.id,
+      cardVersion,
+      ref: submitted.id,
+      turnId: turn.id,
+    });
     if (result.outcome === "signedIn") {
       return { ...submitted, signedIn: true };
     }

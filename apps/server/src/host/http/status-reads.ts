@@ -56,7 +56,11 @@ import {
   readSignedInSite,
   signInAutomatically,
 } from "../site-sign-in/sign-in-by-his-word";
-import { AutoSignInCall, SiteUse } from "../site-sign-in/signed-in-site-call";
+import {
+  AutoSignInCall,
+  checkAutoSignInTurn,
+  SiteUse,
+} from "../site-sign-in/signed-in-site-call";
 import {
   ActivityQuery,
   readActivityContent,
@@ -510,9 +514,18 @@ export function createStatusReads(
           { headers: HEADERS, status: 400 }
         );
       }
-      return Response.json(await signInAutomatically(call.data), {
-        headers: HEADERS,
-      });
+      return Response.json(
+        await signInAutomatically({
+          beforeTyping: () =>
+            checkAutoSignInTurn({
+              assignmentId: call.data.assignmentId,
+              turnId: call.data.turnId,
+            }),
+          cardVersion: call.data.cardVersion,
+          ref: call.data.ref,
+        }),
+        { headers: HEADERS }
+      );
     })
     .post("/sign-in/use", async (c) => {
       const use = SiteUse.safeParse(await c.req.json().catch(() => null));

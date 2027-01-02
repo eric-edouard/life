@@ -151,6 +151,8 @@ interface HeldSession {
   onePasswordBinding?: SiteSignInOtp | undefined;
   session: SiteSession;
   state: Waiting | "signedIn";
+  /** The site's words when held waiting on a code or CAPTCHA, so his app can resume the waiting step. */
+  waitingWhy?: string | undefined;
 }
 /** Signed-in browsers, and those waiting on him, by card; one leaves the moment its browser closes. */
 const sessions = new Map<string, HeldSession>();
@@ -470,6 +472,7 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
           approval: outcome === "approvalNeeded" ? approval : undefined,
           onePasswordBinding: otpBinding,
           state: outcome,
+          waitingWhy: why,
         };
         if (sessions.get(ref) === current) {
           sessions.set(ref, next);
@@ -598,6 +601,7 @@ const signInOnCard = async (
       onePasswordBinding,
       session,
       state: result.outcome,
+      ...(isWaitingOutcome(result.outcome) ? { waitingWhy: result.why } : {}),
     };
     sessions.set(ref, held);
     if (closeOpening) opening.delete(closeOpening);
@@ -643,13 +647,50 @@ const signInByHisWord = ({
 /**
  * Lists saved logins matching open, worker-asked sign-in card `ref`'s exact HTTPS origin as read on the server.
  * Never takes a URL from the caller; returns `{ matches: [], error }` when 1Password is connected and fails.
+ * If a sign-in session on `ref` is already waiting for a code or CAPTCHA (for example from automatic sign-in),
+ * includes `waiting` so the owner's app resumes directly into that step without starting a second login.
  */
 const listSignInMatchesByHisWord = async (
   { ref, refresh = false }: { ref: string; refresh?: boolean | undefined },
   runner: OpRunner = defaultOpRunner
-): Promise<{ error?: string; matches: SignInMatch[] }> => {
-  const { origin } = await readWorkerSignInCard(ref);
-  return await listOnePasswordMatchesForOrigin(origin, { refresh, runner });
+): Promise<{
+  error?: string;
+  matches: SignInMatch[];
+  waiting?: {
+    onePasswordOtp?: SiteSignInOtp;
+    outcome: "captchaNeeded" | "codeNeeded";
+    why: string;
+  };
+}> => {
+  const { card, origin } = await readWorkerSignInCard(ref);
+  const listed = await listOnePasswordMatchesForOrigin(origin, {
+    refresh,
+    runner,
+  });
+  const held = sessions.get(ref);
+  if (
+    held !== undefined &&
+    (held.state === "codeNeeded" || held.state === "captchaNeeded") &&
+    held.cardVersion === card.cardVersion &&
+    !isDisconnectedSince(held.connectionGeneration) &&
+    !isAutoOffSince(held.autoGeneration)
+  ) {
+    return {
+      ...listed,
+      waiting: {
+        ...(held.state === "codeNeeded" && held.onePasswordBinding !== undefined
+          ? { onePasswordOtp: held.onePasswordBinding }
+          : {}),
+        outcome: held.state,
+        why:
+          held.waitingWhy ??
+          (held.state === "codeNeeded"
+            ? "Enter the verification code."
+            : "Complete the security check."),
+      },
+    };
+  }
+  return listed;
 };
 
 /**
@@ -1124,6 +1165,7 @@ const enterOnePasswordCodeByHisWord = (
               onePasswordBinding:
                 result.outcome === "codeNeeded" ? binding : undefined,
               state: result.outcome,
+              waitingWhy: result.why,
             };
             sessions.set(input.ref, next);
             trackWaitingSignIn(input.ref, next);

@@ -45,6 +45,8 @@ struct SignInForm: View {
     var matchesError: String? = nil
     var isLoadingMatches = false
     var initialMatch: SignInPick? = nil
+    /// An already-waiting code or CAPTCHA session on this card (for example from automatic sign-in).
+    var waiting: SiteSignIn.Answer? = nil
     /// Explicit opt-in to keep the browser session on his computer until signed out in Settings (default off).
     @Binding var staySignedIn: Bool
     var onRefreshMatches: (() -> Void)? = nil
@@ -98,8 +100,15 @@ struct SignInForm: View {
         .onAppear {
             // Once: back from another tab (a code read elsewhere), what he typed and where he was stay.
             if paired == nil { paired = life.pairedLife }
-            if flow.beginOnAppear(initialMatchID: initialMatch?.id) != nil, let initialMatch {
+            if let waiting, flow.step == .login, !flow.isBusy, !flow.isDone {
+                flow.finish(answer: waiting, from: .login)
+            } else if flow.beginOnAppear(initialMatchID: initialMatch?.id) != nil, let initialMatch {
                 signIn(with: initialMatch)
+            }
+        }
+        .onChange(of: waiting) {
+            if let waiting, flow.step == .login, !flow.isBusy, !flow.isDone {
+                flow.finish(answer: waiting, from: .login)
             }
         }
         .task(id: flow.step) { await focusOnceSettled() }

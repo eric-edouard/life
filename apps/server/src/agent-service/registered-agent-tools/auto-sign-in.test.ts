@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { SECRETS } from "../../core/secret";
 import { isAutoSignInOn, SETTINGS, writeSettings } from "../../core/settings";
 import {
@@ -9,6 +10,8 @@ import {
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_LAPSED,
 } from "../../events/events";
+import { AUTO_SIGN_IN_CHECK_PATH } from "../../host/connector/connector-http";
+import { localKey } from "../../host/connector/local-key";
 import { readOpenRequestForOwner } from "../../host/open-requests/open-requests";
 import { changeSetting } from "../../host/settings/settings-gate";
 import { clearOnePasswordCache } from "../../host/site-sign-in/one-password-vault";
@@ -46,6 +49,7 @@ import {
   vaultVersionOf as versionOf,
 } from "../test-support/vault-1password-harness";
 import {
+  autoSignInCheckFetch,
   autoSignInTurnProblemNow,
   isNewReadOnlySignInAsk,
 } from "./auto-sign-in-turn";
@@ -281,6 +285,64 @@ describe("Sign in without asking: turn provenance (Decision 3)", () => {
       await autoSignInTurnProblemNow(t11.svc, t11.assignment, t11.turn)
     ).toBeDefined();
     t11.cleanup();
+
+    // 12. Answer with via:'auto' or via:'standing' is NOT treated as owner's own tap
+    expect(
+      isHisOwn({
+        name: OWNER_REQUEST_ANSWERED,
+        payload: JSON.stringify({
+          answer: { at: new Date().toISOString(), via: "auto" },
+        }),
+      })
+    ).toBe(false);
+    expect(
+      isHisOwn({
+        name: OWNER_REQUEST_ANSWERED,
+        payload: JSON.stringify({
+          answer: { at: new Date().toISOString(), via: "standing" },
+        }),
+      })
+    ).toBe(false);
+    const t12 = setupTurn();
+    t12.addEvent("ev12", OWNER_REQUEST_ANSWERED, {
+      answer: { at: new Date().toISOString(), via: "auto" },
+    });
+    expect(
+      await autoSignInTurnProblemNow(t12.svc, t12.assignment, t12.turn)
+    ).toBeDefined();
+    t12.cleanup();
+
+    // 13. Loopback autoSignInCheckFetch verifies live turn and fails closed without local key
+    const t13 = setupTurn({ cause: "deadline", openedBy: "owner" });
+    const unauth = await autoSignInCheckFetch(
+      t13.svc,
+      new Request(`http://127.0.0.1${AUTO_SIGN_IN_CHECK_PATH}`, {
+        body: JSON.stringify({
+          assignmentId: t13.assignment.id,
+          turnId: t13.turn.id,
+        }),
+        headers: { "content-type": "application/json" },
+        method: "POST",
+      })
+    );
+    expect(unauth.status).toBe(401);
+    const okRes = await autoSignInCheckFetch(
+      t13.svc,
+      new Request(`http://127.0.0.1${AUTO_SIGN_IN_CHECK_PATH}`, {
+        body: JSON.stringify({
+          assignmentId: t13.assignment.id,
+          turnId: t13.turn.id,
+        }),
+        headers: {
+          authorization: `Bearer ${localKey()}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+      })
+    );
+    expect(okRes.status).toBe(200);
+    expect(await okRes.json()).toStrictEqual({ ok: true });
+    t13.cleanup();
   });
 
   test("rejects interactive and revised sign-in asks", () => {
@@ -503,13 +565,22 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
       why: "Enter the 6-digit code.",
     }));
 
-    // Auto sign-in waits on code
+    // Auto sign-in waits on code -> POST /sign-in/matches exposes waiting state for the phone/Mac app
     const idAuto = await askedSignIn("v6", SITE);
     const rAuto = await signInAutomatically(
       { cardVersion: await versionOf(idAuto), ref: idAuto },
       runner
     );
     expect(rAuto.outcome).toBe("codeNeeded");
+
+    const matchesRes = await req(app, "POST", "/sign-in/matches", "phone", {
+      ref: idAuto,
+    });
+    expect(matchesRes.status).toBe(OK);
+    const matchesJson = (await matchesRes.json()) as {
+      waiting?: { outcome: string; why: string };
+    };
+    expect(matchesJson.waiting?.outcome).toBe("codeNeeded");
 
     // Owner-tapped sign-in also waits on code
     const idTap = await askedSignIn("v7", `${SITE}?tap=1`);
@@ -529,5 +600,43 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     await setAutoSignInByHisWord(false, runner);
     expect(closedIds).toContain(SITE);
     expect(closedIds).not.toContain(`${SITE}?tap=1`);
+
+    // After switch-off, waiting state is gone from /sign-in/matches
+    const afterOffRes = await req(app, "POST", "/sign-in/matches", "phone", {
+      ref: idAuto,
+    });
+    const afterOffJson = (await afterOffRes.json()) as { waiting?: unknown };
+    expect(afterOffJson.waiting).toBeUndefined();
+  });
+
+  test("re-checks beforeTyping right before launching browser and aborts if turn became dirty", async () => {
+    const { runner } = makeFakeOp();
+    const app = admittedApp(runner);
+    await req(app, "POST", "/vault/1password/connect", "phone", {
+      token: TOKEN,
+    });
+    await setAutoSignInByHisWord(true, runner);
+
+    const id = await askedSignIn("v4", SITE);
+    const beforeTried = tried.length;
+    let calls = 0;
+    const res = await signInAutomatically(
+      {
+        beforeTyping: () => {
+          calls += 1;
+          // Clean on first check (before op), dirty on second check (right before typing)
+          return calls === 1
+            ? undefined
+            : "another assignment's wake was steered into this turn.";
+        },
+        cardVersion: await versionOf(id),
+        ref: id,
+      },
+      runner
+    );
+    expect(calls).toBe(2);
+    expect(res.outcome).toBe("skipped");
+    expect(tried.length).toBe(beforeTried);
+    expect(answerOf(id)).toBeUndefined();
   });
 });

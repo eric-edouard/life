@@ -126,7 +126,10 @@ export const HIS_WORDS = WAKE_EVENT_NAMES.filter(
   (name) => wakePolicyOf(name).isHisWords
 );
 
-const Action = z.object({ at: z.iso.datetime() });
+const Action = z.object({
+  at: z.iso.datetime(),
+  via: z.string().optional(),
+});
 const CardEvidence = z.object({
   answer: Action.optional(),
   revision: Action.optional(),
@@ -149,7 +152,14 @@ export function cardTimeOf(name: string, data: unknown): CardTime | undefined {
     return undefined;
   }
   const card = CardEvidence.safeParse(payload).data;
-  const ownerAt = card?.[actedAt]?.at;
+  const action = card?.[actedAt];
+  if (
+    actedAt === "answer" &&
+    (action?.via === "auto" || action?.via === "standing")
+  ) {
+    return undefined;
+  }
+  const ownerAt = action?.at;
   if (ownerAt !== undefined) return { ownerAt };
   return actedAt === "answer" && card?.doneSeen && card.at !== undefined
     ? { seenAt: card.at }

@@ -161,12 +161,16 @@ public enum SiteSignIn {
         }
     }
 
-    /// Matching logins for a sign-in card, plus any named provider failure so the form stays offered.
+    /// Matching logins for a sign-in card, plus any named provider failure so the form stays offered, and any
+    /// already-waiting code/CAPTCHA step from an automatic sign-in on this card.
     public struct MatchesAnswer: Decodable, Sendable, Equatable {
         public let matches: [Match]
         public let error: String?
+        public let waiting: Answer?
 
-        public init(matches: [Match], error: String? = nil) { (self.matches, self.error) = (matches, error) }
+        public init(matches: [Match], error: String? = nil, waiting: Answer? = nil) {
+            (self.matches, self.error, self.waiting) = (matches, error, waiting)
+        }
     }
 
     /// His tap on one matched 1Password login (`POST /sign-in/1password`).

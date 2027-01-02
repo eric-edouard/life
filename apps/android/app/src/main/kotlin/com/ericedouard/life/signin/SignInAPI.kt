@@ -118,8 +118,12 @@ data class OnePasswordMatch(
     val words: String get() = listOfNotNull("Sign in with 1Password", title, username?.trim()?.ifEmpty { null }).joinToString(" · ")
 }
 
-/** `error`: why 1Password on his computer gave none. */
-@Serializable data class OnePasswordMatches(val matches: List<OnePasswordMatch> = emptyList(), val error: String? = null)
+/** `error`: why 1Password on his computer gave none. `waiting`: an already-waiting code/CAPTCHA step from automatic sign-in. */
+@Serializable data class OnePasswordMatches(
+    val matches: List<OnePasswordMatch> = emptyList(),
+    val error: String? = null,
+    val waiting: SiteSignInAnswer? = null,
+)
 
 /** The logins he may tap on the open sign-in card `ref`; with `refresh`, as 1Password has them now. */
 suspend fun LifeAPI.signInMatches(ref: String, refresh: Boolean): OnePasswordMatches =

@@ -178,6 +178,14 @@ class SiteSignIns(
         }
     }
 
+    /** Resumes an already-waiting code or CAPTCHA step on `card` (for example from automatic sign-in). */
+    fun resumeWaiting(card: RequestForOwner, waiting: SiteSignInAnswer) {
+        open(card)
+        change(card.ref) { flow ->
+            if (flow.step == Step.Login && !flow.isBusy && !flow.isDone) flow.after(waiting) else flow
+        }
+    }
+
     /** 1Password's logins for the card, kept by whoever drew them and nowhere else; null when not paired. */
     suspend fun matches(ref: String, refresh: Boolean): OnePasswordMatches? = pairing()?.let {
         try {
