@@ -386,6 +386,9 @@ export abstract class LiveVoiceSession {
   /** Plays a piece of the voice's sound; its length in ms at normal speed. */
   protected playVoice(base64: string): number {
     const pcm = Buffer.from(base64, "base64");
+    // First provider audio only. Soft ticks and the client playback buffer are separate.
+    if (!this.isModelSpeaking && pcm.byteLength > 0)
+      this.report({ kind: "timing", phase: "audio-started" });
     this.isModelSpeaking = true;
     this.noteVoice();
     const ms = pcm.byteLength / PCM_BYTES_PER_MS_24K;
@@ -465,7 +468,8 @@ export abstract class LiveVoiceSession {
     return this.goodbyeHeldUntil !== 0;
   }
 
-  protected goodbyeSpeechStopped(): void {
+  protected speechStopped(): void {
+    this.report({ kind: "timing", phase: "speech-stopped" });
     if (!this.pendingGoodbye || !this.isGoodbyeSpokenOver()) return;
     const holdMs = this.timings.goodbyeHoldMs ?? GOODBYE_HOLD_MS;
     this.goodbyeHeldUntil = this.nowMs() + holdMs;

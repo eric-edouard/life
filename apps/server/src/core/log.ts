@@ -95,6 +95,7 @@ export type LogKind =
   | "live-voice.session-error"
   | "live-voice.spent"
   | "live-voice.start-failed"
+  | "live-voice.timing"
   | "plugins.event-error"
   | "plugins.host-reply-error"
   | "plugins.skip"

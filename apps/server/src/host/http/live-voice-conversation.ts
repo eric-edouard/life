@@ -523,6 +523,10 @@ export function createLiveVoiceManager(
         inFlightAsks += 1;
         lastActivityAt = clock().getTime();
         const asked = words.slice(0, MAX_WORDS_CHARS);
+        const mark = (phase: "dispatched" | "first-words" | "returned") =>
+          log("live-voice.timing", { conversation: id, ask, phase });
+        let sawWords = false;
+        mark("dispatched");
         emit({ ask, kind: "asked", words: asked });
         try {
           const answer = await askLife(
@@ -534,6 +538,11 @@ export function createLiveVoiceManager(
               words: asked,
             },
             (line) => {
+              // Text can be an interim update. This says nothing about when audio played.
+              if (!sawWords && line.kind === "words" && line.text.trim()) {
+                sawWords = true;
+                mark("first-words");
+              }
               if (line.kind === "step") {
                 const text = `${line.verb} ${line.what}`.trim();
                 if (text.length > 0) {
@@ -557,6 +566,7 @@ export function createLiveVoiceManager(
         } finally {
           inFlightAsks = Math.max(0, inFlightAsks - 1);
           lastActivityAt = clock().getTime();
+          mark("returned");
           emit({ ask, kind: "answered" });
         }
       };
@@ -572,6 +582,10 @@ export function createLiveVoiceManager(
 
       const take = (report: LiveVoiceReport): void => {
         switch (report.kind) {
+          case "timing": {
+            log("live-voice.timing", { conversation: id, phase: report.phase });
+            return;
+          }
           case "sound":
           case "interrupted": {
             if (report.kind === "interrupted") {
