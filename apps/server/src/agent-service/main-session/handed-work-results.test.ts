@@ -956,4 +956,48 @@ describe.each([true, false])("requests-only %p", (isRequestsOnly) => {
       why: "That work has already finished.",
     });
   });
+
+  test("report_work_result refuses work the owner did not hand on, accepts owner-handed work, and never wakes main", async () => {
+    const c = opened(isRequestsOnly);
+    const { alder, birch, t } = c;
+    // Unhanded work: opened directly as a matter assignment, never handed via ask.told.
+    openAssignment(t.agentService, birch, {
+      matter: "matter_unhanded",
+      openedBy: "agent_service",
+    });
+    const refused = await said(t, birch, "report_work_result", {
+      text: "Draft ready for main session.",
+    });
+    expect(refused).toContain("Not done:");
+    expect(refused).toContain("not handed on by the owner");
+    const refusedUpdate = await said(t, birch, "report_work_result", {
+      text: "Follow-up update.",
+      update: true,
+    });
+    expect(refusedUpdate).toContain("Not done:");
+    expect(repliesOf(t)).toEqual([]);
+    expect(readUnsentThreadPushes(t.agentService.db)).toEqual([]);
+
+    // Owner-handed work: accepted, delivers late reply, and starts no main-session turn.
+    const words = "Check when the shop opens";
+    await asked(c, words, async (main) => {
+      await said(t, main, "forward_owner_ask_to_agent", {
+        agent: alder,
+        kind: "lookup",
+        said: words,
+      });
+    });
+    await tick(t);
+    const mainTurnsBefore = t.fake.said.filter((s) =>
+      s.ref.startsWith("main")
+    ).length;
+    const ok = await said(t, alder, "report_work_result", {
+      text: "Opens at 10:00.",
+    });
+    expect(ok).toContain("in the conversation");
+    expect(repliesOf(t)).toContain("Opens at 10:00.");
+    expect(t.fake.said.filter((s) => s.ref.startsWith("main")).length).toBe(
+      mainTurnsBefore
+    );
+  });
 });

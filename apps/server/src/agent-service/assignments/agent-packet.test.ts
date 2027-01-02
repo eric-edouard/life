@@ -542,3 +542,15 @@ test("only workers name the work above the composer", () => {
     ).toBe(role === null);
   }
 });
+
+test("read-only workers get the reads contract instead of full-power host and repo rules", () => {
+  const worker = { brief: "Check the inbox.", id: "fixture", role: null };
+  const full = rulesOf(worker, true, false, "full");
+  const reads = rulesOf(worker, true, false, "reads");
+  expect(full).toContain("push your branch and open its pull request");
+  expect(full).toContain("interactive `signin` card");
+  expect(reads).toContain("On a read-only turn, install nothing");
+  expect(reads).not.toContain("push your branch and open its pull request");
+  expect(reads).not.toContain("interactive `signin` card");
+  expect(reads).not.toContain("Merge or deploy");
+});

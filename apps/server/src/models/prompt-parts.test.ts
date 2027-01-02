@@ -76,14 +76,14 @@ const BRIEFS = new Set([
   "ask-sign-in-page.v3",
   "owner-request-rules.v9",
   "owner-request-self-check.v2",
-  "agent-service-brief.v33",
+  "agent-service-brief.v34",
   "first-turn.v8",
-  "host-access.v4",
+  "host-access.v5",
   "life-voice.v2",
   "move-lines.v1",
   "main-session-carried.v2",
   "main-session-steer.v4",
-  "main-session.v47",
+  "main-session.v48",
   "reminder-judge.v2",
   "setup-interview.v4",
   "send-guard-t3-refusal.v2",
@@ -334,7 +334,7 @@ it("extract-3-pledge-not-promise: the facts prompt keeps a pledge about his beha
 });
 
 it("an agent service brief starts with who {{owner}} is and names him, filled", () => {
-  const brief = briefText("main-session.v47", [], {
+  const brief = briefText("main-session.v48", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
@@ -347,17 +347,18 @@ it("an agent service brief starts with who {{owner}} is and names him, filled", 
   expect(brief).not.toContain("{{");
 });
 
-it("main-session.v47 settles what is quick and hands on what takes digging or is to be made, while keeping authority and Matter contracts", () => {
-  const brief = briefText("main-session.v47", [], {
+it("main-session.v48 weighs quick vs hand-on, keeps one-owner staffing invisible, and keeps authority and Matter contracts", () => {
+  const brief = briefText("main-session.v48", [], {
     answerFirst: "",
     blockGuide: "",
     designHelper: "",
     developerContact: "",
     recipientRule: "",
   });
-  expect(brief).toContain("settle what you can settle quickly");
-  expect(brief).toContain("hand on what takes digging");
-  expect(brief).toContain("is a worker's, the small and urgent ones too");
+  expect(brief).toContain("Finish what is quick");
+  expect(brief).toContain("hand on what would keep");
+  expect(brief).not.toContain("is a worker's, the small and urgent ones too");
+  expect(brief).toContain("Keep internal staffing invisible");
   expect(brief).toContain("wants to see it first");
   expect(brief).toContain("`to` its `assignment`");
   expect(brief).toContain("`sendNow`");

@@ -365,6 +365,29 @@ test("a full turn is told the computer is its to use and a closed app is its to 
   ).not.toContain("The computer you run on");
 });
 
+test("host-access splits by role: main session is not told to go all in, and workers are not told to hand to a worker", () => {
+  const main = instructionsOf(
+    { isMainSession: true, power: "full" },
+    [],
+    "macOS",
+    true
+  );
+  const worker = instructionsOf(
+    { isMainSession: false, power: "full" },
+    [],
+    "macOS",
+    true
+  );
+  expect(main).toContain("hand any follow-up or delivery");
+  expect(main).toContain("In a live voice conversation");
+  expect(main).not.toContain("go all in");
+  expect(main).not.toContain("set_assignment_wake_conditions");
+  expect(worker).toContain("go all in");
+  expect(worker).toContain("set_assignment_wake_conditions");
+  expect(worker).not.toContain("You have no wait tool");
+  expect(worker).not.toContain("In a live voice conversation");
+});
+
 test("instructionsOf exposes independent web routes and Vault distinctions on full turns only", () => {
   const full = instructionsOf({ power: "full" }, [], "macOS", true);
   expect(full).toContain("isolated browser");

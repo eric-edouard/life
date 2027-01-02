@@ -232,7 +232,11 @@ export const instructionsOf = (
           .join("\n"),
     // A second Life's owner is not whose computer this is.
     agent.power !== "reads" && isOwn
-      ? briefText("host-access.v4", [], { host })
+      ? briefText(
+          "host-access.v5",
+          [agent.isMainSession === true ? "main" : "worker"],
+          { host }
+        )
       : undefined,
     agent.recipients &&
       `This work's scope lets only these agent programs see it: ${agent.recipients.join(", ")}. A task you delegate names one of them as \`target.providerInstanceId\`; any other is refused.`,

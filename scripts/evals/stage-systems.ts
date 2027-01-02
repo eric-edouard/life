@@ -102,7 +102,14 @@ const readAgentStageSystem = async (
   }
   if (stage === "host-access") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");
-    return briefText("host-access.v4", [], { host: "macOS" });
+    const isMainCase =
+      item.id.includes("main-session") ||
+      item.id.includes("-live-") ||
+      item.id.includes("steps-in-order") ||
+      item.id.includes("typed-part");
+    return briefText("host-access.v5", [isMainCase ? "main" : "worker"], {
+      host: "macOS",
+    });
   }
   if (stage === "reminder-judge") {
     const { briefText } = await import("@life/server/src/models/prompt-parts");

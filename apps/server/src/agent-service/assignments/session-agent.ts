@@ -282,7 +282,7 @@ export function sessionAgentFor(
         ? briefText(REMINDER_PROMPT)
         : a.role === "plugin_chat" || a.role === "host_update"
           ? a.brief
-          : rulesOf(profile, isOwnLife(), isolated),
+          : rulesOf(profile, isOwnLife(), isolated, powerOfSession(a, grant)),
     title: sessionTitleOf(
       a,
       a.role ? undefined : readAssignmentMatters(db, start.assignmentId)

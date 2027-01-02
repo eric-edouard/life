@@ -57,19 +57,17 @@ import {
 // hold (`rulesOf`): its brief, then the agent tool contract.
 
 /**
- * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v33.md`): the
+ * What every session of a registered agent is told after its brief (the agent service spec, 5.4; `prompts/agent-service-brief.v34.md`): the
  * agent tool contract, when to ask him first, where it may write and how it
- * waits; on his own Life, the send guard (`send-guard.ts`).
+ * waits; on his own Life, the send guard (`send-guard.ts`). Read-only turns get the `reads` part instead of full-power `ownLife`.
  */
-function contractOf(id: string, isOwn: boolean) {
-  return briefText(
-    "agent-service-brief.v33",
-    [isOwn ? "ownLife" : "otherLife", "workerSubject"],
-    {
-      id,
-      recipientRule: RECIPIENT_RULE,
-    }
-  );
+function contractOf(id: string, isOwn: boolean, power: AgentPower = "full") {
+  const accessPart =
+    power === "reads" ? "reads" : isOwn ? "ownLife" : "otherLife";
+  return briefText("agent-service-brief.v34", [accessPart, "workerSubject"], {
+    id,
+    recipientRule: RECIPIENT_RULE,
+  });
 }
 
 /** Field rules and examples are available on demand through the main session's reads server. */
@@ -112,13 +110,14 @@ function connectedLivesRulesLine(): string {
 export const rulesOf = (
   a: Pick<AgentRow, "brief" | "id" | "role">,
   isOwn: boolean,
-  isolated = false
+  isolated = false,
+  power: AgentPower = "full"
 ) => {
   if (isolated) return a.role === "main" ? readMainBrief(true) : a.brief;
   if (a.role === "main") {
     return `${readMainBrief()}\n\n${connectedLivesRulesLine()}`;
   }
-  const base = `${a.brief}\n\n${contractOf(a.id, isOwn)}`;
+  const base = `${a.brief}\n\n${contractOf(a.id, isOwn, power)}`;
   return a.role === null ? `${base}\n\n${connectedLivesRulesLine()}` : base;
 };
 
@@ -339,7 +338,7 @@ export async function readAgentTurnContext(
     ...saidLineOf(s, matter?.goal?.text),
     ...projects.flat().map((p) => `## Project\n${p}`),
     // A tool read can have pinned rules without acknowledging any steps.
-    ...(hasPinnedRules ? [] : [rulesOf(a, isOwn)]),
+    ...(hasPinnedRules ? [] : [rulesOf(a, isOwn, false, power)]),
     `## Your first turn\n${firstTurnOf(s).trim()}`,
     `## Working document\n${workingDocument ? asDataOf("notes", workingDocument) : "(none yet)"}`,
     ...waitLinesOf(
