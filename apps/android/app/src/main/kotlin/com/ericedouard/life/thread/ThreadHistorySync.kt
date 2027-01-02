@@ -50,11 +50,13 @@ internal suspend fun ThreadModel.doRefresh(): Boolean {
         read(api.pairingId, newest)
         doSendWaiting(api)
         return true
-    } catch (e: LifeError) {
+    } catch (error: LifeError) {
         if (holds(api)) {
+            // A proxy's answer for a computer it cannot reach, as the iPhone reads it (`MCPClient.check`).
+            val e = if (error is LifeError.Failed && error.isGateways) LifeError.Unreachable else error
             problem = e.reason
             failuresInARow++
-            // On every failure: a proxy's 502 while the computer is down came over a network this phone has again.
+            // On every failure: one that is not silence still came over a network this phone may have again.
             when (e) {
                 LifeError.Unreachable -> {
                     val reason = if (!hasNetwork()) OutOfReachReason.Offline else OutOfReachReason.NotAnswering
