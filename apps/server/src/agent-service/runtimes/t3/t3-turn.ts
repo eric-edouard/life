@@ -50,8 +50,6 @@ export interface T3TurnDeps {
   promptSuggestionWaitMs?: number;
   /** How long the read that decides whether a session stays warm may take before it is unloaded instead (default 5 s). */
   quietReadLimitMs?: number;
-  /** Bounded window to wait for T3 to start a queued follow-up run after `steerInto` (default `STEER_ADOPTION_TIMEOUT_MS`). */
-  steerAdoptionTimeoutMs?: number;
   /** The in-turn spending stop of a turn under `agentToolConnection`. */
   spendingStop: typeof inTurnSpendingStop;
   /** What a running turn cost so far at its model's list price (`<instance>:<model>`). */

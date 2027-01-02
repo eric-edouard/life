@@ -18,6 +18,7 @@ import * as readPeopleMod from "../../memory/people/read-people";
 import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { trackActiveTurn } from "../agent-turns/active-turns";
+import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import { watchTurnRun } from "../agent-turns/settle-agent-turn";
 import {
   openAssignment,
@@ -604,6 +605,26 @@ test("interrupt targeting one assignment leaves a sibling assignment's running t
   expect(openTurn(agentService.db, id)?.id).toBe(runningTurnId);
 });
 
+test("a cut that finds its turn already ended stops nothing: a newer turn may hold the agent's session", async () => {
+  const { agentService, fake, id } = await running();
+  const first = openTurn(agentService.db, id);
+  if (!first) throw new Error("expected a running turn");
+  // The turn ends by itself between the read and the cut.
+  trackActiveTurn(agentService.db, first.id, {
+    cancel: () => {
+      seeding(agentService.db).run(
+        "update turn set ended_at = ?, outcome = 'waited' where id = ?",
+        [clock().toISOString(), first.id]
+      );
+    },
+  });
+  expect(await stopAndSettleOpenTurn(agentService, id, "cut", first)).toBe(
+    false
+  );
+  expect(fake.stopped).toHaveLength(0);
+  expect(turnOf(agentService.db, first.id)?.outcome).toBe("waited");
+});
+
 test("interrupt on an idle worker stops nothing and delivers the words once", async () => {
   const { agentService, end, fake, id } = await running();
   const own = on(agentService, id).id;
@@ -800,7 +821,7 @@ test("sendNow is refused on a scheduled deadline wake after a steer and after an
   }
 });
 
-test("a stranger's message cannot interrupt or steer a full-power turn, and a reads turn never gains power from a steer", async () => {
+test("a reads turn never gains power from a stranger's steered message, which stops nothing", async () => {
   const { agentService, dir, fake } = setup();
   const id = register(agentService, {
     brief: "Test brief",

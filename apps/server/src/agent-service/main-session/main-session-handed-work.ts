@@ -311,8 +311,12 @@ export async function forwardOwnerAskToAgent(
   if (interrupt === true) {
     const running = openTurn(db, agent);
     if (running?.assignment_id === destination) {
-      await stopAndSettleOpenTurn(agentService, agent, "cut", running);
-      interrupted = true;
+      interrupted = await stopAndSettleOpenTurn(
+        agentService,
+        agent,
+        "cut",
+        running
+      );
     }
   }
   eyesOn(agentService, turn);

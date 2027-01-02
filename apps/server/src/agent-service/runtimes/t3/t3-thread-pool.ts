@@ -19,7 +19,6 @@ import { newestCompactionOf } from "./t3-compaction";
 import type { T3ProcessHost, T3RuntimeDeps } from "./t3-process-host";
 import { observed, threadError, toolDoorsOf } from "./t3-process-host";
 import type { ActiveT3Turn, RunningT3, T3TurnContext } from "./t3-turn";
-import { STEER_ADOPTION_TIMEOUT_MS } from "./t3-turn-steer";
 import { T3ProviderThread, t3RowsOf } from "./t3-wire";
 
 /** What a read-only turn is told of its limit up front, by the tool servers it has; the guard enforces it. Pure. */
@@ -290,10 +289,7 @@ export function createT3ThreadPool(deps: T3RuntimeDeps, host: T3ProcessHost) {
     const settle = runId === undefined ? a.starting() : undefined;
     const messageId = deps.newId();
     if (runId !== undefined) {
-      a.noteSteered(
-        messageId,
-        deps.steerAdoptionTimeoutMs ?? STEER_ADOPTION_TIMEOUT_MS
-      );
+      a.noteSteered(messageId);
     }
     let isTaken = false;
     try {

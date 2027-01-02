@@ -39,8 +39,6 @@ export function fakeT3Runtime(
     quietReadLimitMs?: number;
     /** Override the idle settings sync interval in ms. */
     settingsSyncIntervalMs?: number;
-    /** Override the bounded adoption window after `steerInto` in ms. */
-    steerAdoptionTimeoutMs?: number;
   } = {}
 ) {
   const calls: { kind: string; value: Record<string, unknown> }[] = [];
@@ -215,7 +213,6 @@ export function fakeT3Runtime(
     promptSuggestionWaitMs: o.promptSuggestionWaitMs,
     quietReadLimitMs: o.quietReadLimitMs,
     settingsSyncIntervalMs: o.settingsSyncIntervalMs,
-    steerAdoptionTimeoutMs: o.steerAdoptionTimeoutMs ?? 50,
     spendingStop: REAL_T3_RUNTIME_DEPS.spendingStop,
     start: () =>
       Promise.resolve({

@@ -31,7 +31,6 @@ import { sessionAgentFor } from "./assignments/session-agent";
 import { PrePromptCancelled, SessionLive } from "./contracts/contract";
 import { setTurnCredentialPower } from "./runtimes/session-tool-credentials";
 import { T3_RUNTIMES } from "./runtimes/t3/t3-runtime";
-import { STEER_ADOPTION_TIMEOUT_MS } from "./runtimes/t3/t3-turn-steer";
 import { T3Run, t3RowsOf } from "./runtimes/t3/t3-wire";
 import {
   MAIN_THREAD,
@@ -46,7 +45,7 @@ import { holdTurnSession } from "./store/agent-session-writes";
 // `host.registerTurnAdmission` (patch 0022). Never trusts browser origins or non-loopback Host headers.
 
 /** Bounded window for T3 to materialize a run row after `claim-and-arm` returns 200. */
-export const NATIVE_ADOPTION_TIMEOUT_MS = STEER_ADOPTION_TIMEOUT_MS;
+export const NATIVE_ADOPTION_TIMEOUT_MS = 15_000;
 const COMMAND_DEDUP_TTL_MS = 5 * 60_000;
 const MAX_DEDUP_ENTRIES = 1024;
 const ISOLATED_PREFIX = "life-isolated-";
