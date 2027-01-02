@@ -15,7 +15,7 @@ enum ComputerStepWords {
         "unlock": ("Unlock your computer from here.", "Allow Life in Login Items and Accessibility"),
         "power": ("Keep your computer awake.", "Choose when it stays awake"),
         "backup": ("Your memory survives a broken computer.", "Choose where the copy goes"),
-        "permission:full_disk_access": (
+        MacStep.fullDiskAccessID: (
             "Life can read protected data on your computer for the sources you choose.",
             "Turn on Life under Full Disk Access"
         ),
@@ -35,7 +35,7 @@ enum ComputerStepWords {
                 "Sign in to \(ai ?? "your AI") again", "Until then, nothing new is added to your memory.",
                 "Life is learning again"
             )
-        case SettingsAlert.fullDiskAccess:
+        case MacStep.fullDiskAccessID:
             (
                 "Allow Full Disk Access again", "Until then, Life can’t read messages, notes and mail there.",
                 "Life can read again"

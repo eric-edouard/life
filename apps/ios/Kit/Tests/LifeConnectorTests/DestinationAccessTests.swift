@@ -1,5 +1,5 @@
 import Foundation
-import LifeNavigation
+import LifeSettingsMeta
 import LifeWire
 import Testing
 
