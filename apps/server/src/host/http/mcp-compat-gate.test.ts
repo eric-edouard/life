@@ -448,6 +448,8 @@ const KNOWN_V0_14_0_ARG_GAPS: Record<string, string> = {
     "added in #6862 (scheduled sends); sent only when the owner cancels a scheduled card's send time (omitted otherwise); older hosts never emit scheduled cards.",
   "apply_owner_instruction.skillChange":
     "added in #5462 (learned skills); sent only when managing a learned skill returned by a newer host (omitted when nil); normal instruction changes are unaffected.",
+  "ask_life.byTap":
+    "added for explicit Hey Life preview Send taps; sent only with wakeStart and words from his phone to skip redundant intent screening (omitted otherwise); normal asks are unaffected.",
   "ask_life.cancelReason":
     "added with live spoken wake cancellation; sent only with stop and wakeStart when live previews detect a spoken cancel (omitted on manual cancel and normal asks).",
   "ask_life.closed":

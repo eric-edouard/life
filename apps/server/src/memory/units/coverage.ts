@@ -58,11 +58,14 @@ export function recordingOf(kept: RecordedDays | null, day: string): Verdict {
   if (kept.days.includes(day)) {
     return { state: "captured" };
   }
-  const since = kept.since && localDate(kept.since);
-  if (!since || day < since) {
+  const since =
+    typeof kept.since === "string" && kept.since !== ""
+      ? localDate(kept.since)
+      : null;
+  if (typeof since !== "string" || since === "" || day < since) {
     return {
       state: "unknown",
-      why: `nothing held; the voice server cannot tell whether it was recording before ${since || "now"}`,
+      why: `nothing held; the voice server cannot tell whether it was recording before ${since !== null && since !== "" ? since : "now"}`,
     };
   }
   const asked = localDate(kept.built);
@@ -76,13 +79,13 @@ export function recordingOf(kept: RecordedDays | null, day: string): Verdict {
 
 /** What the source itself says of the day, whatever was read: nothing when only the record can tell. */
 function bySource(s: Known, day: string, today: string): Verdict | undefined {
-  if (day === today && s.missing) {
+  if (day === today && typeof s.missing === "string" && s.missing !== "") {
     return { state: "not_seen", why: `can't be read now: ${s.missing}` };
   }
   if (s.hasUnit) {
     return { state: "captured" };
   }
-  if (s.firstDay && day < s.firstDay) {
+  if (typeof s.firstDay === "string" && s.firstDay !== "" && day < s.firstDay) {
     return { state: "not_seen", why: `before its first day, ${s.firstDay}` };
   }
   if (day === today) {
@@ -109,7 +112,9 @@ function byRecord(
   }
   const [first] = o.lines;
   const recordFrom = first && localDate(first.at);
-  return recordFrom && day >= recordFrom
+  return typeof recordFrom === "string" &&
+    recordFrom !== "" &&
+    day >= recordFrom
     ? { state: "not_seen", why: "Life read nothing this day" }
     : {
         state: "unknown",
@@ -187,10 +192,15 @@ export function readCoverage(
     .map((s) => {
       // A source that can't be read can't say its first day: the index's first unit of it stands.
       const missing = s.missing?.();
-      const earliest = missing ? undefined : (earliestOf(s) ?? undefined);
+      const earliest =
+        typeof missing === "string" && missing !== ""
+          ? undefined
+          : (earliestOf(s) ?? undefined);
       return {
         firstDay:
-          (earliest ? localDate(earliest) : undefined) ??
+          (typeof earliest === "string" && earliest !== ""
+            ? localDate(earliest)
+            : undefined) ??
           firstUnit.get(s.name)?.first ??
           undefined,
         label: s.label,

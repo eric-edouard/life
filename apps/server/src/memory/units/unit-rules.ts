@@ -61,11 +61,12 @@ const isAutomatedOf = (
   m: Pick<Message, "bulk" | "sender" | "text" | "transaction">,
   unit: Pick<Unit, "source" | "title">
 ) =>
-  !m.transaction &&
+  m.transaction !== true &&
   (isNoReply(m.sender) || Boolean(m.bulk) || isOneTimeCodeOf(m, unit));
 
 /** A newsletter or marketing send (Mail saw a list id or an unsubscribe link) the owner never answered that day. */
-const newsletter = (t: Thread) => isMail(t) && t.messages.every((m) => m.bulk);
+const newsletter = (t: Thread) =>
+  isMail(t) && t.messages.every((m) => m.bulk === true);
 
 /** The mail thread-days (each its messages) `search` shows: by the rules' own terms, neither Life's own mail nor a newsletter. */
 const searchableMail = (events: SourceEvent[]) =>
@@ -89,7 +90,7 @@ const RULES: [
   [
     "not-kept",
     (b, _seen, kept) =>
-      !!sourceOf(b.unit.source).imported && !kept.has(b.unit.key),
+      sourceOf(b.unit.source).imported === true && !kept.has(b.unit.key),
   ],
   // The same content already seen. ponytail: a note-day whose change repeats one inside the window (a tick undone and
   // redone) keeps only the first; exempt notes from this rule if such repeats matter.
@@ -132,7 +133,7 @@ function applyRules(built: Built[], kept = new Set<string>()) {
         ? "Verification code"
         : title;
     seen.add(b.unit.hash);
-    if (rule) {
+    if (typeof rule === "string" && rule !== "") {
       b.unit.drop = rule;
     }
   }

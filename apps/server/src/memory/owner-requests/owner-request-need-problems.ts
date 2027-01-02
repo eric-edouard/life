@@ -309,7 +309,7 @@ function accessProblemOf(ask: z.infer<typeof Ask>, looks: number) {
     (((ask.needs?.filter((n) => n.kind === "access").length !== 1 ||
       looks !== 1) &&
       '`doneSeenBy: "access"` needs one `access` need and one `looks` option, "I\'m at my Mac" (fetch("ask/access"))') ||
-      (!permissionsHelperPath() &&
+      ((permissionsHelperPath() ?? "") === "" &&
         "Life can't check or ask anything on this Mac (no permissions helper: Life.app is not running Life)"))
   );
 }

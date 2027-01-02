@@ -464,7 +464,11 @@ export type Writer = (
  * ref and their name, to show what was recorded; a `person:<id>`, or no person, passes as it is.
  */
 export async function resolveTypedPerson(a: OwnerAnswer, read?: People) {
-  if (!a.person || PersonRef.safeParse(a.person).success) {
+  if (
+    typeof a.person !== "string" ||
+    a.person === "" ||
+    PersonRef.safeParse(a.person).success
+  ) {
     return { a, recordedAs: undefined };
   }
   const people = read ?? (await readPeople());
@@ -503,12 +507,18 @@ export async function partyNamed(
       `Life knows no one called "${name}"; add them to his directory first.`
     );
   }
-  return await x.addDirectoryEntry(kind, name, relation ? { relation } : {});
+  return await x.addDirectoryEntry(
+    kind,
+    name,
+    typeof relation === "string" && relation !== "" ? { relation } : {}
+  );
 }
 
 /** Who an answer that takes "person or name" names: its `person`, else his new person's `name` (`partyNamed`), his `note` as who they are. */
 export const namedPartyIn = (a: OwnerAnswer, x: WriterExtras) =>
-  a.name ? partyNamed(a.name, "person", x, a.note) : personIn(a);
+  typeof a.name === "string" && a.name !== ""
+    ? partyNamed(a.name, "person", x, a.note)
+    : personIn(a);
 
 /** The pair an at organization card asks about, while Life still finds it as he saw it, its role too (its ref). */
 export async function atOrganizationNow(c: Pick<RequestForOwner, "ref">) {
@@ -527,7 +537,7 @@ export function endingOf<T>(
   write: (id: string) => T | null | undefined
 ) {
   const done = ref.startsWith("matter_") ? write(ref) : null;
-  if (!done) {
+  if (done === null || done === undefined) {
     throw notDone(`no open ending question ${ref}.`);
   }
   return done;

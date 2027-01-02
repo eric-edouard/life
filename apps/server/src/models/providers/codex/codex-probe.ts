@@ -84,6 +84,11 @@ const listFilesRecursive = async (root: string): Promise<string[]> => {
   return nested.flat();
 };
 
+const nameLabelOf = (v: unknown): string =>
+  typeof v === "string" || typeof v === "number" || typeof v === "boolean"
+    ? String(v)
+    : JSON.stringify(v);
+
 const toolEntryNames = (entry: unknown): string[] => {
   if (!isRecord(entry)) {
     return [];
@@ -93,10 +98,10 @@ const toolEntryNames = (entry: unknown): string[] => {
       .filter(isRecord)
       .map(
         (sub: Record<string, unknown>): string =>
-          `${String(entry.name)}.${String(sub.name ?? sub.type)}`
+          `${nameLabelOf(entry.name)}.${nameLabelOf(sub.name ?? sub.type)}`
       );
   }
-  return [String(entry.name ?? entry.type ?? "unknown")];
+  return [nameLabelOf(entry.name ?? entry.type ?? "unknown")];
 };
 
 const collectExposedToolsFromTurn = (
@@ -106,7 +111,7 @@ const collectExposedToolsFromTurn = (
     ? body.tools
         .filter(isRecord)
         .map((t: Record<string, unknown>): string =>
-          String(t.name ?? t.type ?? "unknown")
+          nameLabelOf(t.name ?? t.type ?? "unknown")
         )
     : [];
   const added = Array.isArray(body.input)
@@ -410,7 +415,7 @@ const startCodexLoopback = (
       srv: Bun.Server<undefined>
     ): Promise<Response | undefined> {
       const auth = req.headers.get("authorization");
-      if (auth) {
+      if (typeof auth === "string" && auth !== "") {
         authHeaders?.push(auth);
       }
       const isWs = req.headers.get("upgrade")?.toLowerCase() === "websocket";

@@ -35,10 +35,10 @@ interface Page {
  */
 function cardOf(p: GooglePerson): Contact[] {
   const handles = [p.email?.trim().toLowerCase(), p.phone?.trim()].flatMap(
-    (h) => (h ? [h] : [])
+    (h) => (h !== undefined && h !== "" ? [h] : [])
   );
   const name = p.name?.trim();
-  return p.resource && handles.length > 0
+  return p.resource !== undefined && p.resource !== "" && handles.length > 0
     ? [
         {
           addresses: [],
@@ -47,7 +47,7 @@ function cardOf(p: GooglePerson): Contact[] {
           handles,
           id: `google:${p.resource}`,
           labels: {},
-          name: name || null,
+          name: name !== undefined && name !== "" ? name : null,
           profiles: [],
           related: [],
           work: null,

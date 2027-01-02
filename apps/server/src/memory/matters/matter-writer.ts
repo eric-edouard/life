@@ -46,8 +46,9 @@ const tryMatterGroup = (
   const pending: MatterEvent[] = [];
   for (const draft of group) {
     if (
-      draft.opId &&
-      trial.accepted.get(matterId)?.some((a) => a.opId === draft.opId)
+      typeof draft.opId === "string" &&
+      draft.opId !== "" &&
+      trial.accepted.get(matterId)?.some((a) => a.opId === draft.opId) === true
     ) {
       continue;
     }
@@ -148,7 +149,7 @@ export const projectMatterDrafts = (
   );
   foldMatterEvents(fold, events, instants, NO_DELETIONS);
   const id = drafts[0]?.matterId ?? existing?.id;
-  return id ? fold.byId.get(id) : undefined;
+  return typeof id === "string" && id !== "" ? fold.byId.get(id) : undefined;
 };
 
 /** Appends a batch of events in one atomic JSONL write, validated on the touched matters' index rows under the index lock (`writeOnMatterRows`, `batch-folds-once`): checks `expectedRevisions`, `unsupportedEventOf`, fold acceptance, and (when `hasLiveLease` is passed) carried-open (`owner-event-never-refused`). Another process holding the index past the wait refuses every draft as `busy`; ticks retry next tick. */

@@ -33,14 +33,18 @@ function seenHandles() {
         .map((r) =>
           writtenContactKeyOf(
             r.person.slice(UNKNOWN.length),
-            !!sourceOf(r.source)?.hasPhoneHandles
+            Boolean(sourceOf(r.source).hasPhoneHandles)
           )
         )
     ) ?? [];
   const guessed = readInferred().flatMap((p) =>
     p.namesAndHandles.map((s) => writtenContactKeyOf(s))
   );
-  return new Set([...unknown, ...guessed].flatMap((key) => (key ? [key] : [])));
+  return new Set(
+    [...unknown, ...guessed].flatMap((key) =>
+      typeof key === "string" && key !== "" ? [key] : []
+    )
+  );
 }
 
 /**

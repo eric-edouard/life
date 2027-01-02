@@ -85,7 +85,7 @@ const mendsOf = (ref: string) => {
 /** A network's sign-in ask: signed out (with the `others` that are, since one notification stands for them all), or never linked since its bridge was added. */
 const signInFixOf = (n: SignIn, signIns: readonly SignIn[]): Fix => {
   const others = signIns.filter((o) => o.state === "signed-out" && o !== n);
-  if (n.state === "signed-out" && n.pin) {
+  if (n.state === "signed-out" && typeof n.pin === "string" && n.pin !== "") {
     return {
       context: `${n.label} signed Life out. Life is signing back in with the email and password you gave it; confirm with this PIN in ${n.label}.`,
       needs: [{ copy: true, kind: "text", label: "PIN", text: n.pin }],
@@ -141,7 +141,7 @@ export function fixesOf(
       ref,
       title,
     })),
-    ...(automationBuild
+    ...(typeof automationBuild === "string" && automationBuild !== ""
       ? [
           {
             // What he loses and what one tap does, no system named; the question is the title, so the card shows it once.
@@ -206,7 +206,7 @@ function staleAutomationBuild() {
   const proof = readImessageAutomation();
   // Never proven: no build is read (`sw_vers`, macOS only).
   if (proof.provenFor === "") {
-    return;
+    return undefined;
   }
   const now = automationBuildNow();
   return isAutomationStaleOf(proof, now) ? now : undefined;

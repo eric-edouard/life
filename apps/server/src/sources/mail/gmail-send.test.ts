@@ -76,7 +76,7 @@ test("a new mail: exact argv, never reply-all, quote, signature or tracking", as
     })
   ).toEqual(["gmail:g2"]);
   expect(handed).toBe(1);
-  const send = g.calls.at(-1) as string[];
+  const send = g.calls.at(-1) ?? [];
   expect(send).toEqual([
     "gog",
     "gmail",
@@ -124,7 +124,7 @@ test("files are staged for gog, each apart (two of one name never overwrite each
   const other = { ...file, path: fileOf("2") };
   await g.path.send({ ...mail, files: [file, other] }, "t");
   expect(g.files).toEqual([true, true]);
-  const staged = (g.calls.at(-1) as string[])
+  const staged = (g.calls.at(-1) ?? [])
     .filter((a) => a.startsWith("--attach="))
     .map((a) => a.slice(9));
   expect(staged).toHaveLength(2);
@@ -289,9 +289,7 @@ test("an answer that isn't JSON still counts as sent; a comma in a file name and
   expect(await g.path.send({ ...mail, files: [file] }, "t")).toEqual([
     "gmail: no id came back",
   ]);
-  const staged = (g.calls.at(-1) as string[]).find((a) =>
-    a.startsWith("--attach=")
-  );
+  const staged = (g.calls.at(-1) ?? []).find((a) => a.startsWith("--attach="));
   expect(staged).toEndWith("a_b.txt");
   // By its size alone: its bytes are not read to refuse it.
   const big = { ...file, size: 25_000_001 };

@@ -64,10 +64,12 @@ function metaCallOf(text: string): CallNotice | undefined {
     return undefined;
   }
   const video = VIDEO.test(g.kind ?? g.ended ?? "");
-  if (g.ended) {
+  if (g.ended !== undefined && g.ended !== "") {
     return { ends: true, video };
   }
-  return g.missed ? { missed: true, seconds: 0, video } : { video };
+  return g.missed !== undefined && g.missed !== ""
+    ? { missed: true, seconds: 0, video }
+    : { video };
 }
 
 const UNAVAILABLE_KINDS = new Map<string, UnavailableContent["kind"]>([
@@ -151,10 +153,13 @@ export function instagramTitleOf(link: string): string | undefined {
 /** LINE reports the whole call in one notice. A bare call label supplies no duration. */
 function lineCallOf(text: string): CallNotice | undefined {
   const g = LINE_CALL.exec(text)?.groups;
-  if (!g || (!g.missed && g.s === undefined)) {
+  if (
+    !g ||
+    ((g.missed === undefined || g.missed === "") && g.s === undefined)
+  ) {
     return undefined;
   }
-  if (g.missed) {
+  if (g.missed !== undefined && g.missed !== "") {
     return { missed: true, seconds: 0, video: VIDEO.test(g.kind ?? "") };
   }
   const seconds = Number(g.h ?? 0) * 3600 + Number(g.m ?? 0) * 60 + Number(g.s);
@@ -165,7 +170,7 @@ function lineCallOf(text: string): CallNotice | undefined {
 export function telegramCallOf(text: string): CallNotice | undefined {
   const g = TELEGRAM_CALL.exec(text)?.groups;
   if (!g) {
-    return;
+    return undefined;
   }
   const isUnanswered = g.how === "missed" || g.how === "rejected";
   const seconds = isUnanswered
@@ -198,7 +203,7 @@ const oneHandleOf = (c: ChatOpenFacts) =>
 /** A Telegram 1:1 with a username opens its thread; a numeric id or a group, none. */
 const telegramOpenOf = (c: ChatOpenFacts) => {
   const h = oneHandleOf(c);
-  return h && TELEGRAM_USERNAME.test(h)
+  return h !== undefined && h !== "" && TELEGRAM_USERNAME.test(h)
     ? `tg://resolve?domain=${h.replace("@", "")}`
     : undefined;
 };
@@ -207,7 +212,9 @@ const DIGITS = /^\d+$/;
 /** A Messenger 1:1 opens by the other person's id, as the bridge keeps it (its portal's other user, else the handle). */
 const messengerOpenOf = (c: ChatOpenFacts) => {
   const id = c.isGroup ? undefined : (c.portal?.other ?? oneHandleOf(c));
-  return id && DIGITS.test(id) ? `fb-messenger://user-thread/${id}` : undefined;
+  return id !== undefined && id !== "" && DIGITS.test(id)
+    ? `fb-messenger://user-thread/${id}`
+    : undefined;
 };
 
 /** An Instagram 1:1 opens by the other person's username (its ghost's `instagram:<username>`), else any thread by its id. */
@@ -217,10 +224,10 @@ const instagramOpenOf = (c: ChatOpenFacts) => {
     : c.portal?.identifiers
         .find((i) => i.startsWith("instagram:"))
         ?.slice("instagram:".length);
-  if (username) {
+  if (username !== undefined && username !== "") {
     return `https://ig.me/m/${username}`;
   }
-  return c.portal?.id
+  return c.portal?.id !== undefined && c.portal.id !== ""
     ? `https://www.instagram.com/direct/t/${c.portal.id}/`
     : undefined;
 };
@@ -229,7 +236,9 @@ const instagramOpenOf = (c: ChatOpenFacts) => {
 const LINKEDIN_THREAD = /^urn:li:msg_conversation:\(.*,(2-[^,)]+)\)$/;
 const linkedinOpenOf = (c: ChatOpenFacts) => {
   const id = LINKEDIN_THREAD.exec(c.portal?.id ?? "")?.[1];
-  return id ? `https://www.linkedin.com/messaging/thread/${id}/` : undefined;
+  return id !== undefined && id !== ""
+    ? `https://www.linkedin.com/messaging/thread/${id}/`
+    : undefined;
 };
 
 const CHATS = "Your chats, sent and received.";
@@ -365,7 +374,8 @@ export const NETWORKS = [
     name: "telegram",
     onMap: { about: CHATS, ...ON_MAP, order: 7 },
     reach: {
-      handles: (d: ReachHandles) => (d.telegram ? [d.telegram] : []),
+      handles: (d: ReachHandles) =>
+        d.telegram !== undefined && d.telegram !== "" ? [d.telegram] : [],
       order: 3,
     },
     ref: "v0.2611.0",
@@ -413,14 +423,19 @@ export const NETWORKS = [
       stepId: "fi.mau.whatsapp.login.code",
       takenAtOf: whatsappCodeTakenAt,
     },
-    ref: "v0.2611.0",
+    ref: "v0.2612.0",
     repo: "mautrix/whatsapp",
   },
 ] as const satisfies readonly (Record<string, unknown> & NetworkFacts)[];
 
 /** The network named `name`: one of NETWORKS, by its typed name. */
-export const networkNamed = (name: Network["name"]): Network =>
-  NETWORKS.find((n) => n.name === name) as Network;
+export const networkNamed = (name: Network["name"]): Network => {
+  const found = NETWORKS.find((n) => n.name === name);
+  if (found === undefined) {
+    throw new Error(`unknown network: ${name}`);
+  }
+  return found;
+};
 
 // The literal entries keep their names typed; a network with no calls has no `callOf`.
 export type Network = (typeof NETWORKS)[number] & NetworkFacts;

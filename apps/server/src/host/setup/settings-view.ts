@@ -11,7 +11,6 @@ import { clock } from "../../core/clock";
 import { readLiveVoiceProviders } from "../../core/live-voice-providers";
 import { listNotificationSounds } from "../../core/notification-sounds";
 import { isTodoListAvailable } from "../../core/outputs";
-import { readOpenRouterKey } from "../../core/secret";
 import type { Settings } from "../../core/settings";
 import { selectedPiModels, withSettingsSnapshot } from "../../core/settings";
 import { hiddenSourcesLineOf } from "../../memory/corrections/hidden-sources";
@@ -248,14 +247,13 @@ const readOpenRouterOverlay = (
     catalog?.instances.some(
       (i) => i.instanceId === "pi" || i.driver === "pi"
     ) === true;
-  const fetchLive =
-    isOpenRouterActive || hasPiAccount || readOpenRouterKey() !== undefined;
+  const fetchLive = isOpenRouterActive || hasPiAccount;
   const hasOpenRouterRow = defs.some(
     (d): boolean => d.key === "openrouter.speed" || d.key === "openrouter.model"
   );
   // Always populate `openRouterModels` when AI settings are read so Claude/ChatGPT users
   // can browse OpenRouter models when switching or setting per-project overrides;
-  // only hit the network when OpenRouter is active, connected in T3, or has a key.
+  // only hit the network when OpenRouter is active or connected in T3.
   return hasOpenRouterRow || needsAIOverview
     ? loadOpenRouterOverlay(current, fetchLive, usesMemory, catalog)
     : undefined;

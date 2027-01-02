@@ -161,6 +161,7 @@ class HeyLifeLiveTest {
                         assertEquals("Hey Life, water the ferns", payload.text)
                         assertEquals(1_000L, payload.wakeStartMs)
                         assertEquals(1_600L, payload.wroteAtMs)
+                        assertTrue("manual Send tap sets byTap", payload.byTap)
                         if (action == "refused") {
                             // The same page read again never ends what he just sent.
                             coord.onThreadEntries(listOf(refused), "p1")
@@ -923,6 +924,7 @@ class HeyLifeLiveTest {
             delay(80L)
             assertEquals("must adopt speculative result without a second server call", 1, calls)
             assertEquals(listOf("Check the weather"), sent.map { it.text })
+            assertEquals("auto-send must keep byTap=false", listOf(false), sent.map { it.byTap })
 
             // 2. Resumed speech cancels speculative verify with zero premature sends.
             var resumeCalls = 0
@@ -1081,6 +1083,51 @@ class HeyLifeLiveTest {
             delay(20L)
             assertTrue("cancelling verifyJob after adoption must cancel in-flight speculative job", adoptedCancelled)
             assertTrue(adoptedSent.isEmpty())
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test fun cutAndVerifyWarmsRequestEndOnlyWhenAllowedAndNotDictatingOrQuiet() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            suspend fun runCase(dictating: Boolean, quiet: Boolean): Int {
+                var warmed = 0
+                var dictatingNow = false
+                var quietNow = false
+                val coord = HeyLifeLiveCoordinator(
+                    scope = scope,
+                    pairingId = { "p1" },
+                    audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, 2_200L) },
+                    isDictating = { dictatingNow },
+                    isQuiet = { _, _ -> quietNow },
+                    fetchWords = { HeyLifeWords(text = "Hey Life check my schedule") },
+                    fetchRequestEnd = {
+                        warmed++
+                        HeyLifeRequestEndReading.Request(last = 1)
+                    },
+                    fetchVerified = { HeyLifeVerified(text = "Hey Life check my schedule") },
+                    sendVerified = { _, _ -> HeyLifeSendOutcome.Accepted },
+                    nowMs = { 2_200L },
+                    livePollMs = 15L,
+                    quietEndMs = 60_000L,
+                    speculativeQuietMs = 60_000L,
+                )
+                coord.onWake(1_000L, 1_300L)
+                coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+                delay(40L)
+                assertEquals("preview words must be populated before cutAndVerify", "Hey Life check my schedule", coord.state.value?.words)
+                dictatingNow = dictating
+                quietNow = quiet
+                // Quiet cut at 1.2 s past lastVoice (1_600 -> 2_800), with previewToMs (2_200) >= throughMs (1_600).
+                coord.onSpeechFrame(2_800L, isVoice = false, frameMs = 100L)
+                delay(30L)
+                return warmed
+            }
+
+            assertEquals("must warm requestEnd when preview covers speechEnd and allowed", 1, runCase(dictating = false, quiet = false))
+            assertEquals("must never warm requestEnd during active dictation", 0, runCase(dictating = true, quiet = false))
+            assertEquals("must never warm requestEnd during a quiet range", 0, runCase(dictating = false, quiet = true))
         } finally {
             scope.cancel()
         }

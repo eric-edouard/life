@@ -234,13 +234,15 @@ export const isOtherLife = (
 export async function hold(name: Service, note = LIFE_STATE_DIR, every = MIN) {
   const path = serviceLock(name);
   mkdirSync(dirname(path), { recursive: true });
-  const owner = await waitToTake(path, note, every, () =>
-    console.log(
-      `${clock().toISOString()} ${name}: another runs it (${holder(name)?.note}), waiting`
-    )
-  );
+  const owner = await waitToTake(path, note, every, () => {
+    process.stdout.write(
+      `${clock().toISOString()} ${name}: another runs it (${holder(name)?.note}), waiting\n`
+    );
+  });
   serviceOwners.set(name, owner);
-  process.on("exit", () => releasePath(path, owner));
+  process.on("exit", () => {
+    releasePath(path, owner);
+  });
   // Every service serves the owner's requests but the archive, which only collects.
   if (name !== "archive") {
     runAheadOfOtherWork();
@@ -283,7 +285,7 @@ export async function waitToTake(
 ): Promise<string> {
   throwIfAborted(signal);
   let owner = takeOwned(path, note);
-  if (owner) {
+  if (typeof owner === "string" && owner !== "") {
     return owner;
   }
   waiting?.();
@@ -291,7 +293,7 @@ export async function waitToTake(
     await sleepLock(every, signal);
     throwIfAborted(signal);
     owner = takeOwned(path, note);
-  } while (!owner);
+  } while (typeof owner !== "string" || owner === "");
   return owner;
 }
 
@@ -340,11 +342,13 @@ export function oneAtATimePer() {
       () => undefined
     );
     tails.set(key, settled);
-    settled.then(() => {
+    const cleanup = async (): Promise<void> => {
+      await settled;
       if (tails.get(key) === settled) {
         tails.delete(key);
       }
-    });
+    };
+    void cleanup();
     return next;
   };
 }
@@ -370,7 +374,7 @@ export function withSyncLock<T>(
   mkdirSync(dirname(path), { recursive: true });
   const deadline = performance.now() + timeoutMs;
   let owner = takeOwned(path);
-  while (!owner) {
+  while (typeof owner !== "string" || owner === "") {
     const left = deadline - performance.now();
     if (left <= 0) {
       throw new SyncLockTimeout(`lock held for ${timeoutMs} ms: ${path}`);

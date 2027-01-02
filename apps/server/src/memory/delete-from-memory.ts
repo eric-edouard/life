@@ -199,7 +199,11 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     return cut;
   });
   const days = [
-    ...new Set(named.flatMap((n) => (n.day ? [n.day] : []))),
+    ...new Set(
+      named.flatMap((n) =>
+        typeof n.day === "string" && n.day !== "" ? [n.day] : []
+      )
+    ),
   ].sort();
   // His instructions, thread entries and screen's words go alone: none is a record anything rests on, so none cascades (`citedOf`,
   // `matter-events.ts`).
@@ -213,11 +217,13 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
   // picks), the matters' steps, the cards' subjects and his open to-do items. Interior messages and turns resolve to
   // their unit by deterministic unit id (or frozen chapter span) even though stored `Unit.refs` keeps only endpoints.
   // A quoted message reaches reaction units on later days, including units not yet indexed.
-  const quoted = days[0]
-    ? readUnitDays(readUnitQuoteDaysIndexed([...asked])).filter((u) =>
-        u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r)))
-      )
-    : [];
+  const quoted =
+    (days[0] ?? "") !== ""
+      ? readUnitDays(readUnitQuoteDaysIndexed([...asked])).filter(
+          (u) =>
+            u.quotes?.some((r) => asked.has(sourceRefOf(u.source, r))) === true
+        )
+      : [];
   const units = [
     ...new Map(
       [...readUnitDays(days), ...quoted].map((u) => [u.id, u])
@@ -299,16 +305,17 @@ async function planDeletion(ask: DeletionRequest, host: DeletionHostReads) {
     matters,
     observations: observations.map((o) => ({
       id: o.id,
-      source: sourceRefOf(o.source?.channel, o.source?.ref ?? ""),
+      source: sourceRefOf(o.source.channel, o.source.ref),
       unit: o.unit,
     })),
     shown: await readShownSituations(),
     // Only this install's list app's items: his list may be asked to remove only those.
-    todoItems: prefix
-      ? openTodoItemsOf(readLedgerForTodoPrefix(prefix), prefix).map(
-          (it) => it.key
-        )
-      : [],
+    todoItems:
+      typeof prefix === "string" && prefix !== ""
+        ? openTodoItemsOf(readLedgerForTodoPrefix(prefix), prefix).map(
+            (it) => it.key
+          )
+        : [],
     units: units.map((u) => ({
       id: u.id,
       quotes: u.quotes?.map((r) => sourceRefOf(u.source, r)),
@@ -561,7 +568,7 @@ async function readDaysAgain(
       // The deletion stands: a day that could not be read again is the next night's.
       const err = errorOf(error);
       log("run.error", { ...err, step: "delete.publish" });
-      publishError = `publish failed: ${err.error ?? (error as Error).message}`;
+      publishError = `publish failed: ${err.error}`;
     }
     let reindexed = false;
     let reindexError: string | undefined;
@@ -571,7 +578,7 @@ async function readDaysAgain(
     } catch (error) {
       const err = errorOf(error);
       log("run.error", { ...err, step: "delete.index" });
-      reindexError = `reindex failed: ${err.error ?? (error as Error).message}`;
+      reindexError = `reindex failed: ${err.error}`;
     }
     return { publishError, published, reindexError, reindexed };
   });
@@ -644,7 +651,9 @@ export async function deleteFromMemory(ask: unknown, host: DeletionHostReads) {
     at: deleted.at,
     days: plan.days,
     published: rebuild?.published ?? [],
-    ...(rebuildError ? { rebuildError } : {}),
+    ...(typeof rebuildError === "string" && rebuildError !== ""
+      ? { rebuildError }
+      : {}),
     refs: request.refs,
     retained: plan.retained,
     reindexed: rebuild?.reindexed ?? false,

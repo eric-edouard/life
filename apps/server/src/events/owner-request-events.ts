@@ -73,7 +73,10 @@ function requestsOfEventIn(
     return all.flatMap((d) => {
       const at =
         name === OWNER_REQUEST_DRAFT_EDITED ? d.handEditedAt : d.revision?.at;
-      return at && Date.parse(at) >= +from && Date.parse(at) < +to
+      return typeof at === "string" &&
+        at !== "" &&
+        Date.parse(at) >= +from &&
+        Date.parse(at) < +to
         ? [{ at, d }]
         : [];
     });
@@ -264,20 +267,31 @@ const outcomesOf = (
   ...(isPaidRequestOf(d) ? { slip: slipRefOf(d.id) } : {}),
   ...(d.added
     ? {
-        added: d.added.error
-          ? { error: d.added.error }
-          : { eventId: d.added.eventId },
+        added:
+          typeof d.added.error === "string" && d.added.error !== ""
+            ? { error: d.added.error }
+            : { eventId: d.added.eventId },
       }
     : {}),
   ...(d.doneSeen?.state === "seen"
     ? {
         doneSeen: {
-          ...(d.doneSeen.eventId && { eventId: d.doneSeen.eventId }),
+          ...(typeof d.doneSeen.eventId === "string" &&
+          d.doneSeen.eventId !== ""
+            ? { eventId: d.doneSeen.eventId }
+            : {}),
           state: "seen",
         },
       }
     : {}),
-  ...(d.end ? { end: d.end.error ? { error: d.end.error } : {} } : {}),
+  ...(d.end
+    ? {
+        end:
+          typeof d.end.error === "string" && d.end.error !== ""
+            ? { error: d.end.error }
+            : {},
+      }
+    : {}),
   ...(d.send ? { send: sentShownOf(d.send) } : {}),
   ...(d.ran ? { ran: ranShownOf(d.ran) } : {}),
 });
@@ -319,7 +333,7 @@ export function pollOwnerRequestsFrom(
   all: SubmittedRequestForOwner[],
   now = clock()
 ) {
-  if (!agent) {
+  if (typeof agent !== "string" || agent === "") {
     throw new EventPollError(
       "invalid_params",
       "Only a paired agent waits for answers to its requests (`bun life pair <agent>`)"
@@ -355,7 +369,9 @@ export function pollOwnerRequestsFrom(
             ? {
                 answer: {
                   at: d.answer.at,
-                  ...(d.answer.note ? { note: d.answer.note } : {}),
+                  ...(typeof d.answer.note === "string" && d.answer.note !== ""
+                    ? { note: d.answer.note }
+                    : {}),
                   options: d.answer.options,
                 },
               }
@@ -365,7 +381,8 @@ export function pollOwnerRequestsFrom(
           id: d.id,
           onSilence: isOwn ? d.onSilence : null,
           question: isOwn ? d.question : undefined,
-          ...(d.withdrawn?.replacedBy
+          ...(typeof d.withdrawn?.replacedBy === "string" &&
+          d.withdrawn.replacedBy !== ""
             ? { replacedBy: d.withdrawn.replacedBy }
             : {}),
           ...(d.withdrawn ? { why: d.withdrawn.why } : {}),

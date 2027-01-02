@@ -5,7 +5,7 @@ import { TOLD_LIFE, ToldLife } from "./told-life";
 /** Appends what he told Life, stamped now. */
 export function recordToldLife(said: string, asked?: string) {
   const line: ToldLife = {
-    ...(asked ? { asked } : {}),
+    ...(typeof asked === "string" && asked !== "" ? { asked } : {}),
     at: clock().toISOString(),
     said,
     schemaVersion: 1,

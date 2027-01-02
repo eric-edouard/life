@@ -460,7 +460,6 @@ async function recount(m: Manifest, at: Install, kept: boolean) {
 /** Compare with the verified bytes we actually install, including migrated and relocated internal paths. */
 async function putState(m: Manifest, staged: string, state: string) {
   const service = pathIn(LIFE_STATE_DIR, AGENT_SERVICE_STORE);
-  const settingsRel = pathIn(LIFE_STATE_DIR, SETTINGS);
   rehomeRestoredAgentServiceNotes(join(staged, service), state);
   const files = [];
   for (const f of m.files) {
@@ -477,10 +476,7 @@ async function putState(m: Manifest, staged: string, state: string) {
         files.push({ from, to, sha256: f.sha256, isProject: false });
         continue;
       }
-      const expected =
-        path === service || path === settingsRel
-          ? await sha256Of(from)
-          : f.sha256;
+      const expected = await sha256Of(from);
       if ((await sha256Of(to)) !== expected) {
         throw new Error(`${to} holds another file: nothing was changed`);
       }

@@ -29,8 +29,10 @@ export interface DayRange {
 
 /** Days `first` to `last` reach inside `r`. */
 export const daysMeet = (r: DayRange, first: string, last = first) =>
-  (!r.from || last >= r.from.slice(0, 10)) &&
-  (!r.to || first <= r.to.slice(0, 10));
+  (typeof r.from !== "string" ||
+    r.from === "" ||
+    last >= r.from.slice(0, 10)) &&
+  (typeof r.to !== "string" || r.to === "" || first <= r.to.slice(0, 10));
 
 /** An episode that has a day inside `r`. */
 export const inDays = (r: DayRange) => (m: Episode) =>
@@ -46,7 +48,10 @@ export interface InstantRange {
 }
 
 export const inRanges = (at: string, ranges: InstantRange[]) =>
-  ranges.some(({ from, to }) => (!from || at >= from) && at < to);
+  ranges.some(
+    ({ from, to }) =>
+      (typeof from !== "string" || from === "" || at >= from) && at < to
+  );
 
 /** Local days, both included: what a processing run reads. */
 export interface Window {

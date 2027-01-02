@@ -13,7 +13,8 @@ import { readPageObservations } from "./page-observation-reads";
 
 const reader = {
   corrections: [],
-  project: async (rows: Observation[]): Promise<Observation[]> => rows,
+  project: (rows: Observation[]): Promise<Observation[]> =>
+    Promise.resolve(rows),
   refOf: (ref: string): string => ref,
 };
 const query = {

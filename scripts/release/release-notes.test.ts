@@ -17,6 +17,7 @@ import {
   formatSpeculativeTagMessage,
   formatTagMessage,
   gatherChanges,
+  generateBundledNotes,
   nextMinorOf,
   rcTagOf,
   readPrTitlesFromGitHub,
@@ -428,5 +429,65 @@ describe("speculative RC tags and version isolation", () => {
     expect(
       verifiedSpeculativeNotes(dir.path, rcTag2, candidate, ["v0.9.0"])
     ).toBe(canonical);
+  });
+});
+
+describe("generated bundled release notes for workflow_dispatch builds", () => {
+  it("groups landed commits by patch tag since the previous minor release and runs via CLI", () => {
+    using dir = testWorkspace();
+    const run = repository(dir.path);
+    run("tag", "v1.7.0", "HEAD^");
+    run("tag", "v1.8.0");
+    run("commit", "--allow-empty", "-m", "Fix chat blur (#101)");
+    run("tag", "v1.8.1");
+    run("commit", "--allow-empty", "-m", "Faster startup (#102)");
+    run("commit", "--allow-empty", "-m", "Repair calendar link (#103)");
+    run("tag", "v1.8.2");
+    const head = run("rev-parse", "HEAD");
+
+    const notes = generateBundledNotes(dir.path, "1.8.2", head);
+    expect(notes).toBe(
+      [
+        "# Life 1.8.2",
+        "",
+        "Changes since v1.8.0:",
+        "",
+        "## v1.8.2",
+        "- Repair calendar link (#103)",
+        "- Faster startup (#102)",
+        "",
+        "## v1.8.1",
+        "- Fix chat blur (#101)",
+        "",
+      ].join("\n")
+    );
+
+    // Rehearsal on a minor tag commit falls back to the prior minor tag instead of emitting empty notes.
+    const minorCommit = run("rev-parse", "v1.8.0^{commit}");
+    const minorNotes = generateBundledNotes(dir.path, "1.8.0", minorCommit);
+    expect(minorNotes).toContain("Changes since v1.7.0:");
+    expect(minorNotes).toContain("- Second");
+
+    // CLI action `generate` emits the exact same bundled notes.
+    const cli = execSyncResult(
+      [process.execPath, join(import.meta.dir, "release-notes.ts"), "generate"],
+      {
+        cwd: dir.path,
+        env: { ...process.env, GITHUB_SHA: head, LIFE_VERSION: "1.8.2" },
+      }
+    );
+    expect(cli.code).toBe(0);
+    expect(cli.stdout).toBe(notes);
+  });
+
+  it("generates notes from commit history when no prior minor tag exists", () => {
+    using dir = testWorkspace();
+    const run = repository(dir.path);
+    const head = run("rev-parse", "HEAD");
+
+    const notes = generateBundledNotes(dir.path, "0.1.1", head);
+    expect(notes).toBe(
+      ["# Life 0.1.1", "", "## v0.1.1", "- Second", "- Start", ""].join("\n")
+    );
   });
 });

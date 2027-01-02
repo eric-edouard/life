@@ -338,12 +338,16 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
   const savedIm = { messageAt: imSource.messageAt, read: imSource.read };
   waSource.messageAt = (id) => {
     const at = waEvents.find((e) => e.id === id)?.at;
-    return at ? { first: at, last: at } : undefined;
+    return typeof at === "string" && at !== ""
+      ? { first: at, last: at }
+      : undefined;
   };
   waSource.read = () => waEvents;
   imSource.messageAt = (id) => {
     const at = imEvents.find((e) => e.id === id)?.at;
-    return at ? { first: at, last: at } : undefined;
+    return typeof at === "string" && at !== ""
+      ? { first: at, last: at }
+      : undefined;
   };
   imSource.read = () => imEvents;
   setSettings({ sources: ["whatsapp", "imessage"] });
@@ -546,7 +550,7 @@ it("deleting a middle chat message resolves its unit/facts/cards without collidi
     // rebuild is truthfully reported as deferred, and live search hides WhatsApp while preserving iMessage.
     mkdirSync(dirname(LOCK), { recursive: true });
     const lockOwner = takeOwned(LOCK, "nightly-test");
-    if (!lockOwner) {
+    if (typeof lockOwner !== "string" || lockOwner === "") {
       throw new Error("could not take .nightly.lock");
     }
     let doneA: Awaited<ReturnType<typeof deleteFromMemory>>;

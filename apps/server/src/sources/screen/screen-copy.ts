@@ -164,7 +164,7 @@ export function copyScreen(
     throw fullDiskErrorOf("Biome");
   }
   const mac = readPeers(biome).find((p) => p.me)?.id;
-  if (!mac) {
+  if (mac === undefined || mac === "") {
     throw new Error("Biome names no device of this Mac's own");
   }
   const seen = readSeenCounts(dir, checkpointPath);
@@ -179,9 +179,9 @@ export function copyScreen(
   const seenAt = clock().toISOString();
   const failed: string[] = [];
   let copied = 0;
-  let dirty = false;
   let budget = slice;
-  withScreenArchive(dir, (archive) => {
+  const isDirty = withScreenArchive(dir, (archive) => {
+    let dirty = false;
     for (const f of changed) {
       if (budget === 0) {
         break;
@@ -209,11 +209,12 @@ export function copyScreen(
         seen.set(f.path, through);
         dirty = true;
       } catch (e) {
-        failed.push(`${f.path}: ${(e as Error).message}`);
+        failed.push(`${f.path}: ${e instanceof Error ? e.message : String(e)}`);
       }
     }
+    return dirty;
   });
-  if (dirty) {
+  if (isDirty) {
     const active = new Set(allFiles.map((f) => f.path));
     for (const path of seen.keys()) {
       if (!active.has(path)) {

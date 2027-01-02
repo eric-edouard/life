@@ -144,13 +144,13 @@ test("chat keys: a phone JID and its @lid are one chat, one list row, one page h
   expect(reads.readThrough([BEN]).get(BEN)?.unread).toBe(3);
   // Paging by read ids, with no gap or duplicate across the two keys.
   const [newest] = reads.page(BEN, {}, 1);
+  expect(newest).toBeDefined();
+  if (!newest) {
+    return;
+  }
   expect(
     reads
-      .page(
-        BEN,
-        { before: { at: newest?.at as string, id: newest?.id as string } },
-        5
-      )
+      .page(BEN, { before: { at: newest.at, id: newest.id } }, 5)
       .map((m) => m.id)
   ).toEqual([id(BEN_LID, "L1"), id(BEN, "P1")]);
   expect(
@@ -181,8 +181,9 @@ test("whatsapp-in-place-receipt: an unread count changed in place (and -1, marke
   store.run("insert into ZWACHATSESSION values (1, ?, 0, 0, ?)", [BEN, recent]);
   store.run("insert into ZWAMESSAGE values (1, 1, 1, 5, ?)", [recent]);
   const first = reads.inPlace?.();
+  expect(first).toBeDefined();
   expect([...(first?.keys() ?? [])]).toEqual([BEN]);
-  expect(reads.inPlace?.()).toEqual(first as Map<string, string>);
+  expect(reads.inPlace?.()).toEqual(first);
   // Written through a connection held open, as the app writes it.
   store.run("update ZWACHATSESSION set ZUNREADCOUNT = -1");
   const marked = reads.inPlace?.();
@@ -277,7 +278,7 @@ test("a type-59 call is one call line with its length; kinds come from types; a 
     ])
   );
   for (const m of reads.page(BEN, {}, 20)) {
-    expect(m.text).toBe(read.get(m.id) as string);
+    expect(read.get(m.id)).toBe(m.text);
   }
 });
 
@@ -358,7 +359,7 @@ test("whatsapp-call-ends-changed: a call's length landing as a new phone_calls r
   });
 });
 
-test("whatsapp-export-read-ids: an export row's id holds '/'; paging across a shared minute, around, versions and its file all find it", () => {
+test("whatsapp-export-read-ids: an export row's id holds '/'; paging across a shared minute, around, versions and its file all find it", async () => {
   const { add, archive, reads } = setUp();
   const CHAT = "export:ab12";
   const row = (n: number) => `${CHAT}/${T0}/${n}`;
@@ -367,7 +368,7 @@ test("whatsapp-export-read-ids: an export row's id holds '/'; paging across a sh
   }
   add(CHAT, row(3), 0, "m3 edited", { seen: 5 });
   add(CHAT, row(4), 1, "report.pdf", { media: "report.pdf", type: 8 });
-  Bun.write(join(archive, "media", "report.pdf"), "%PDF");
+  await Bun.write(join(archive, "media", "report.pdf"), "%PDF");
   const seen: string[] = [];
   let before: { at: string; id: string } | undefined;
   for (;;) {

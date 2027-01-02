@@ -104,23 +104,24 @@ const Named = ({ isUnseen, title }: { isUnseen: boolean; title: string }) => (
   <span className="flex min-w-0 items-center gap-1.5">
     <span className="truncate">{title}</span>
     {isUnseen ? (
-      <span
-        aria-label="changed since you opened it"
-        className="bg-ai size-1.5 flex-none rounded-full"
-        role="img"
-      />
+      <span className="bg-ai size-1.5 flex-none rounded-full">
+        <span className="sr-only">changed since you opened it</span>
+      </span>
     ) : null}
   </span>
 );
+
+const EMPTY_LATEST: Latest = [];
+const EMPTY_SCENES: HTMLButtonElement[] = [];
 
 const linkClass = (isHere: boolean) =>
   `rounded-control px-2.5 py-1.5 text-fg no-underline hover:bg-wash ${isHere ? "bg-tint" : ""}`;
 
 function Sidebar({
-  latest = [],
+  latest = EMPTY_LATEST,
   onPick,
   route,
-  scenes = [],
+  scenes = EMPTY_SCENES,
   unseen,
 }: {
   latest?: Latest;
@@ -224,13 +225,13 @@ function Sidebar({
               >
                 <span className="text-row-line flex items-baseline justify-between gap-2">
                   <Named isUnseen={unseen.has(e.path)} title={e.title} />
-                  {e.stands ? (
+                  {e.stands !== undefined && e.stands !== "" ? (
                     <span className="bg-tint text-faint text-meta shrink-0 rounded-full px-2">
                       {e.stands}
                     </span>
                   ) : null}
                 </span>
-                {e.date ? (
+                {e.date !== undefined && e.date !== "" ? (
                   <span className="text-faint text-meta">
                     {dateLabelOf(e.date)}
                   </span>
@@ -360,8 +361,11 @@ const useSwipeDown = (close: () => void) => {
       e.currentTarget.style.translate = `0 ${drag.current}px`;
     },
     onTouchStart: (e: TouchEvent<HTMLElement>) => {
-      const isAtTop = !e.currentTarget.querySelector("nav")?.scrollTop;
-      const isOnScenes = (e.target as Element).closest("[data-scenes]");
+      const isAtTop =
+        (e.currentTarget.querySelector("nav")?.scrollTop ?? 0) === 0;
+      const isOnScenes =
+        e.target instanceof Element &&
+        e.target.closest("[data-scenes]") !== null;
       from.current =
         isAtTop && !isOnScenes ? (e.touches[0]?.clientY ?? null) : null;
       drag.current = 0;
@@ -371,9 +375,18 @@ const useSwipeDown = (close: () => void) => {
 };
 
 const SEEN_KEY = "design.seen";
+const isSeenMap = (value: unknown): value is Record<string, number> =>
+  typeof value === "object" &&
+  value !== null &&
+  !Array.isArray(value) &&
+  Object.values(value).every((v) => typeof v === "number");
+
 const readSeen = (): Record<string, number> | null => {
   try {
-    return JSON.parse(localStorage.getItem(SEEN_KEY) ?? "null");
+    const parsed: unknown = JSON.parse(
+      localStorage.getItem(SEEN_KEY) ?? "null"
+    );
+    return isSeenMap(parsed) ? parsed : null;
   } catch {
     return null;
   }
@@ -383,18 +396,21 @@ const readSeen = (): Record<string, number> | null => {
 const useUnseen = (route: string, stamps: Stamps) => {
   const [seen, setSeen] = useState(readSeen);
   const next = seenAfter(seen, ENTRIES, stamps, route);
+  if (next !== null) {
+    setSeen(next);
+  }
   useEffect(() => {
-    if (!next) {
+    if (seen === null) {
       return;
     }
-    setSeen(next);
     try {
-      localStorage.setItem(SEEN_KEY, JSON.stringify(next));
+      localStorage.setItem(SEEN_KEY, JSON.stringify(seen));
     } catch {
       // Storage refused: what was seen lasts this visit only.
     }
-  }, [next]);
-  return seen ? unseenOf(ENTRIES, stamps, seen) : new Set<string>();
+  }, [seen]);
+  const current = next ?? seen;
+  return current ? unseenOf(ENTRIES, stamps, current) : new Set<string>();
 };
 
 export function App() {

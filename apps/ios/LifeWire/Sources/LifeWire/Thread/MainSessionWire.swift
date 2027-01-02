@@ -110,6 +110,8 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
     public enum Input: String, Codable, Sendable, Equatable {
         case typed, dictated
     }
+    /// Only with a "Hey Life" wake's words: he explicitly tapped Send on the preview, so no intent screening is needed.
+    public var byTap: Bool?
     /// Only with `stop: true` and `wakeStart`: why the wake was cancelled (`"spoken_cancelled"` surfaces a calm note).
     public var cancelReason: String?
     /// The version of Life's blocks this phone draws (`BLOCK_KINDS` in `AnswerBlocks.swift`).
@@ -197,9 +199,10 @@ public struct MainSessionRequest: Encodable, Sendable, Equatable {
         input: Input? = nil, wroteAt: Date,
         phoneChanges: [PhoneChange] = [],
         matter: String? = nil, continues: Int? = nil, wakeStart: Date? = nil, speechStart: Date? = nil,
-        closed: Bool = false, isPartlyUnconfirmed: Bool = false, fromNotification: Bool = false
+        byTap: Bool = false, closed: Bool = false, isPartlyUnconfirmed: Bool = false, fromNotification: Bool = false
     ) -> Self {
         Self(
+            byTap: wakeStart != nil && byTap ? true : nil,
             catalog: LifeBlock.catalog, closed: wakeStart != nil && closed ? true : nil, continues: continues,
             files: files.isEmpty ? nil : files.map { File(id: $0.id, name: $0.name, type: $0.type) },
             fromNotification: fromNotification ? true : nil,

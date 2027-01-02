@@ -303,12 +303,26 @@ const readLiveSourceText = (rawRef: string): LiveSource => {
       return readLiveObservationText(parsed.id);
     case "unit":
       return readLiveUnitText(parsed.id);
-    default:
-      return {
-        ok: false,
-        why: `${rawRef} is not a message, file, unit or observation ref`,
-      };
+    case "appointment":
+    case "ask":
+    case "chat":
+    case "conversation":
+    case "episode":
+    case "instruction":
+    case "matter":
+    case "payments":
+    case "person":
+    case "question":
+    case "requestForOwner":
+    case "slip":
+    case "turn":
+    case "visual":
+      break;
   }
+  return {
+    ok: false,
+    why: `${rawRef} is not a message, file, unit or observation ref`,
+  };
 };
 
 /** Verifies one QR need against its cited live non-deleted message/file ref (and verbatim payload when set). */

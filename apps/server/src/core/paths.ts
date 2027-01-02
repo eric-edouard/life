@@ -70,7 +70,11 @@ export const TEST_SHARES_COPY = "LIFE_TEST_SHARES_COPY";
  */
 function testDataCopy() {
   const spawners = process.env[TEST_DATA_COPY];
-  if ((!isMainThread || process.env[TEST_SHARES_COPY] === "1") && spawners) {
+  if (
+    (!isMainThread || process.env[TEST_SHARES_COPY] === "1") &&
+    typeof spawners === "string" &&
+    spawners !== ""
+  ) {
     return spawners;
   }
   const dir = copied(FIXTURES);

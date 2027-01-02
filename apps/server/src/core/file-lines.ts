@@ -27,7 +27,7 @@ export function openIfThere(path: string, flags = "r") {
     return openSync(path, flags);
   } catch (e) {
     if ((e as NodeJS.ErrnoException).code === "ENOENT") {
-      return;
+      return undefined;
     }
     throw e;
   }

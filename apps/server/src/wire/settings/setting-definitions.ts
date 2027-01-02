@@ -480,7 +480,7 @@ function isScopesWideningOf(before: unknown, after: unknown) {
     const isLooser =
       b?.allowed !== undefined &&
       (a?.allowed === undefined ||
-        a.allowed.some((i) => !b.allowed?.includes(i)));
+        a.allowed.some((i) => b.allowed?.includes(i) !== true));
     return isNewSelection || isLooser;
   });
 }

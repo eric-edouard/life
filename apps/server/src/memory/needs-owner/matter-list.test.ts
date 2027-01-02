@@ -331,9 +331,12 @@ test("a matter with a person or an organization of his directory or of his Conta
 
 // What needs him, moved from the phone's Kit (its tests of the rule).
 test("a matter needs him when its next step is his answer or only his to do, unless stuck, or a check about it blocks him", () => {
-  const next = (kind: string) => ({ nextStep: { kind }, status: "moving" });
-  expect(needsYouOf(next("do"), 1)).toBe(true);
-  expect(needsYouOf(next("wait_owner"), 0)).toBe(true);
+  const matterWithStep = (kind: string) => ({
+    nextStep: { kind },
+    status: "moving",
+  });
+  expect(needsYouOf(matterWithStep("do"), 1)).toBe(true);
+  expect(needsYouOf(matterWithStep("wait_owner"), 0)).toBe(true);
   expect(
     nextStepNow({ steps: [{ ref: "step" }] }, [
       { question: "When?", subject: "step" },
@@ -355,9 +358,9 @@ test("a matter needs him when its next step is his answer or only his to do, unl
     "Any staff?",
     "Is this yours?",
   ]);
-  expect(needsYouOf(next("wait_owner_request"), 0)).toBe(true);
-  expect(needsYouOf(next("do"), 0)).toBe(false);
-  expect(needsYouOf(next("wait_event"), 0)).toBe(false);
+  expect(needsYouOf(matterWithStep("wait_owner_request"), 0)).toBe(true);
+  expect(needsYouOf(matterWithStep("do"), 0)).toBe(false);
+  expect(needsYouOf(matterWithStep("wait_event"), 0)).toBe(false);
   expect(needsYouOf({ status: "moving" }, 0)).toBe(false);
   // A stuck matter is stuck whatever its next step says; a blocking check still counts.
   expect(

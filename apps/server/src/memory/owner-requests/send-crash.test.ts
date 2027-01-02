@@ -83,7 +83,8 @@ async function sendAndCrash(
 ) {
   const { id } = await submitRequestForOwner();
   let sends = 0;
-  const spy = crash ? crashAt(crash) : undefined;
+  const spy =
+    typeof crash === "string" && crash !== "" ? crashAt(crash) : undefined;
   await answerSubmittedRequest(id, ["send"], undefined, {
     deliver: async (_d, _txn, steps) => {
       await steps.beforeHandOff?.();
@@ -172,4 +173,5 @@ test("send-door-shape: the send entry takes only an answered card with its store
   // @ts-expect-error words are no card
   send({ text: "hi" });
   send({ ...card, answer: {} as Answered });
+  expect(typeof send).toBe("function");
 });

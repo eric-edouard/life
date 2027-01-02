@@ -56,8 +56,8 @@ export function llmOverride(
   set = process.env.LIFE_LLM,
   data = OWNER_DATA_DIR
 ): Llm | undefined {
-  if (!set) {
-    return;
+  if (typeof set !== "string" || set === "") {
+    return undefined;
   }
   if (isOwnLife(data)) {
     throw new Error(
@@ -286,7 +286,7 @@ export function readLatestMemoryQuota(
  */
 export async function quota(engine?: Engine) {
   if (!hasQuota(engine)) {
-    return;
+    return undefined;
   }
   const resolved = llmFor("main", engine).engine;
   const login = readMemoryLoginStamp(resolved);
@@ -620,7 +620,7 @@ export async function askOnce(
           system,
         }));
     ({ fields } = answer);
-    if (answer.refusal) {
+    if (typeof answer.refusal === "string" && answer.refusal !== "") {
       throw failureOf(answer.failure ?? "refused", answer.refusal);
     }
     const json = extractJson(answer.text);
@@ -637,7 +637,8 @@ export async function askOnce(
     });
     // Marked, so every catch above logs it by its type too (a thrown string becomes such an error).
     if (
-      opts.timeoutMs &&
+      opts.timeoutMs !== undefined &&
+      opts.timeoutMs !== 0 &&
       opts.ephemeral !== true &&
       e instanceof Error &&
       e.name === "timed_out" &&

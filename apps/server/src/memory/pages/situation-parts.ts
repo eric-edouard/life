@@ -108,7 +108,9 @@ export const stringsOf = (x: unknown): string[] => {
   if (typeof x === "string") {
     return [x];
   }
-  return x && typeof x === "object" ? Object.values(x).flatMap(stringsOf) : [];
+  return x !== null && x !== undefined && typeof x === "object"
+    ? Object.values(x).flatMap(stringsOf)
+    : [];
 };
 
 /**
@@ -143,12 +145,12 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
       for (const item of x) {
         walk(item);
       }
-    } else if (x && typeof x === "object") {
+    } else if (x !== null && x !== undefined && typeof x === "object") {
       const o = x as Record<string, unknown>;
       const ref = [o.id, o.ref].find(
         (r): r is string => typeof r === "string" && shown.has(r)
       );
-      if (ref) {
+      if (typeof ref === "string" && ref !== "") {
         owned.set(ref, [...(owned.get(ref) ?? []), ...stringsOf(o)]);
       } else {
         for (const item of Object.values(o)) {

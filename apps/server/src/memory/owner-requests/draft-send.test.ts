@@ -26,7 +26,7 @@ import {
   NOW,
   SINCE,
   source,
-  useSendnetBridge,
+  useSendnetBridge as setupSendnetBridge,
 } from "../../test-data/draft-sources";
 import type { StoredDraft } from "../asks/draft";
 import { cursorAt } from "../asks/draft";
@@ -35,7 +35,7 @@ import { sendDraft } from "./draft-send";
 import { unsendDraft, unsendLineOf } from "./draft-unsend";
 import { SEND_FILES_DIR, sweepSendFiles } from "./send-files";
 
-useSendnetBridge();
+setupSendnetBridge();
 
 test("a draft to copy is never sent, even once its bridge is back", async () => {
   const sent: unknown[] = [];
@@ -43,7 +43,7 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
     "elsewhere",
     [draftSourceLine("!ana:life.local", "Test Ana")],
     false,
-    async () => undefined,
+    () => Promise.resolve(undefined),
     (...a) => {
       sent.push(a);
       return Promise.resolve(["$sent"]);
@@ -56,7 +56,7 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
   );
   const online = {
     ...back,
-    send: { ...back.send, block: async () => undefined },
+    send: { ...back.send, block: () => Promise.resolve(undefined) },
   } as Descriptor;
   await expect(
     sendDraft(
@@ -76,7 +76,7 @@ test("the send reads the file again, and sends only the bytes he saw: a file cha
     "sendnet",
     [ana()],
     false,
-    async () => undefined,
+    () => Promise.resolve(undefined),
     (...a) => {
       sent.push(a);
       texts.push(
@@ -146,7 +146,7 @@ test("the chat's refusal is asked again at the send; a stored draft without a ch
     "sendnet",
     [ana()],
     false,
-    async () => refuse,
+    () => Promise.resolve(refuse),
     () => {
       sends += 1;
       return Promise.resolve(["$ev"]);
@@ -203,7 +203,7 @@ test("a message in the chat since the card (theirs or his own) sends nothing; on
       "sendnet",
       events,
       false,
-      async () => undefined,
+      () => Promise.resolve(undefined),
       (_d, _txn, handed) => {
         handed?.();
         sent.push("went");
@@ -313,7 +313,9 @@ test.each(["before the first check", "between two bubbles"] as const)(
 );
 
 test("a send that can never go says so: the file gone, the chat's refusal, a channel that is off", async () => {
-  const net = source("sendnet", [ana()], false, async () => undefined);
+  const net = source("sendnet", [ana()], false, () =>
+    Promise.resolve(undefined)
+  );
   const stored = await resolveDraft(
     { channel: "sendnet", text: hi, to: "Test Ana" },
     NOW,
@@ -329,7 +331,7 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
   const blocked = source("sendnet", [ana()], false);
   blocked.send = {
     ...(blocked.send as SendPath),
-    block: async () => "the bridge is down",
+    block: () => Promise.resolve("the bridge is down"),
   };
   const later = await sendDraft(
     stored,
@@ -345,7 +347,7 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
 
 // 19 Nov 2026 (review A, B4): the archive read throwing (busy) was stored as a raw error, read as "may have gone".
 test("a failure before the hand-off is not sent, whatever it says: the archive's read throwing sends nothing", async () => {
-  const send = mock(async () => ["$ev"]);
+  const send = mock(() => Promise.resolve(["$ev"]));
   const net = source("sendnet", [ana()], false, undefined, send);
   const stored = await resolveDraft(
     { channel: "sendnet", text: hi, to: "Test Ana" },

@@ -78,7 +78,9 @@ const keyOf = (h: string) => contactKeyOf(h) ?? h;
 
 /** When something was last used, as a sort key: never used last. */
 const usedAt = (x: { lastAt?: string } | undefined) =>
-  x?.lastAt ? Date.parse(x.lastAt) : 0;
+  x !== undefined && typeof x.lastAt === "string" && x.lastAt !== ""
+    ? Date.parse(x.lastAt)
+    : 0;
 
 /** Apps by their newest account's last chat, a call second, the never used last in `APPS`' order. */
 function byLastUse(apps: Reach[]) {
@@ -161,15 +163,15 @@ function accountOf(
       ? callLinkOf(handle)
       : (sourceOf(network).chatLinkOf?.(handle) ??
         (chat?.chat === undefined ? undefined : deepLinkOf(chat.chat)));
-  if (!url) {
-    return;
+  if (typeof url !== "string" || url === "") {
+    return undefined;
   }
   const title = chat?.shownName ?? label;
   return {
     handle,
     ...(chat ? { lastAt: chat.lastAt } : {}),
     open: { lands: network === "call" ? "call" : "chat", url },
-    ...(title ? { title } : {}),
+    ...(typeof title === "string" && title !== "" ? { title } : {}),
   };
 }
 

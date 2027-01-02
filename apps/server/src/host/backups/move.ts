@@ -1,9 +1,16 @@
-import { existsSync, lstatSync, readFileSync, rmSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+} from "node:fs";
 import { join, resolve } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { clock, SECOND } from "../../core/clock";
 import { onceReleased } from "../../core/files";
+import { sha256Of } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { pathInside } from "../../core/path-inside";
@@ -32,7 +39,7 @@ import {
   resticExecutor,
   runResticBackupAndTag,
 } from "./backup";
-import { drainCodeSaves } from "./code-saves";
+import { codeSavesPath, drainCodeSaves } from "./code-saves";
 import type {
   MoveDeps,
   PrepareMoveResult,
@@ -54,6 +61,7 @@ import {
   snapshotMoveHandoff,
 } from "./move-handoff";
 import {
+  checkHostTakeover,
   clearMoveGate,
   clearParkedState,
   currentLeasePlatform,
@@ -146,20 +154,60 @@ async function snapshotVoiceIntoRepo(
 
 // What the voice server's holding store keeps (voice-server/src/store/holding.ts) is in no backup, and nothing would delete
 // it on a parked computer. The archive still waits for it, so wherever Life starts next takes it as lost, and the phones send
-// again what they still have. The folder goes first: the store's file is what says the folder is Life's.
+// again what they still have. Rename `holding/` and `holding.sqlite*` aside before deleting anything so any failure rolls back cleanly.
 async function eraseHeldRecordings(support: string): Promise<void> {
+  const holding = join(support, "holding");
   const store = join(support, "holding.sqlite");
-  if (!existsSync(store)) {
+  const entries = [holding, store, `${store}-wal`, `${store}-shm`].map(
+    (from) => ({ from, to: `${from}.deleting` })
+  );
+  const hasStore = existsSync(store);
+  if (!hasStore && !entries.some(({ to }) => existsSync(to))) {
     return;
   }
+  const holdingDeleting = `${holding}.deleting`;
+  const renamed: { from: string; to: string }[] = [];
   try {
-    for (const path of [
-      join(support, "holding"),
-      `${store}-wal`,
-      `${store}-shm`,
-      store,
-    ]) {
-      await onceReleased(() => rmSync(path, { force: true, recursive: true }));
+    try {
+      if (hasStore) {
+        for (const entry of entries) {
+          if (!existsSync(entry.from)) {
+            continue;
+          }
+          if (existsSync(entry.to)) {
+            await onceReleased(() =>
+              rmSync(entry.to, { force: true, recursive: true })
+            );
+          }
+          await onceReleased(() => renameSync(entry.from, entry.to));
+          renamed.push(entry);
+        }
+      }
+      if (existsSync(holdingDeleting)) {
+        await onceReleased(() =>
+          rmSync(holdingDeleting, { force: true, recursive: true })
+        );
+      }
+    } catch (error) {
+      for (const entry of renamed.toReversed()) {
+        if (!existsSync(entry.to)) {
+          continue;
+        }
+        try {
+          await onceReleased(() => renameSync(entry.to, entry.from));
+        } catch (rollbackError) {
+          log("run.error", {
+            ...errorOf(rollbackError),
+            step: "move.holding-rollback",
+          });
+        }
+      }
+      throw error;
+    }
+    for (const { to } of entries.slice(1)) {
+      if (existsSync(to)) {
+        await onceReleased(() => rmSync(to, { force: true }));
+      }
     }
   } catch (error) {
     throw new MoveError(
@@ -326,6 +374,21 @@ export async function prepareMove(
       );
     }
     emitMoveProgress(deps, 3, "parking", MOVE_STAGES.leave[3]);
+    const stateDir = deps.stateDir ?? LIFE_STATE_DIR;
+    const vaultItemsFile = codeSavesPath(stateDir, "items");
+    const vaultItemsField =
+      lstatSync(vaultItemsFile, { throwIfNoEntry: false })?.isFile() === true
+        ? { vaultItemsSha256: await sha256Of(vaultItemsFile) }
+        : {};
+    const currentLease = readLeaseForClaim(repository);
+    if (isOtherHostActive(currentLease, hostId)) {
+      checkHostTakeover({ machineDir, repository });
+      throw new MoveError(
+        "active_elsewhere",
+        "Another computer is currently marked active for this Life backup.",
+        currentLease
+      );
+    }
     const parkedAt = clock().toISOString();
     const voiceField =
       voiceSnapshotId !== null && voiceSnapshotId.length > 0
@@ -339,6 +402,7 @@ export async function prepareMove(
         parkedAt,
         repository,
         version: 1,
+        ...vaultItemsField,
         ...voiceField,
       },
       machineDir
@@ -377,7 +441,9 @@ export async function prepareMove(
   } catch (error) {
     if (!committed) {
       clearMoveGate("preparing", machineDir);
-      await restartHostWritersBestEffort(deps, voicePaths);
+      if (!(error instanceof MoveError && error.code === "active_elsewhere")) {
+        await restartHostWritersBestEffort(deps, voicePaths);
+      }
     }
     throw error;
   } finally {

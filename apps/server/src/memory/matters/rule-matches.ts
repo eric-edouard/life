@@ -50,10 +50,12 @@ const shownOf = (m: MatterNow, i: number) => {
     id: `m${i + 1}`,
     title: titleOfMatter(m),
     ...(m.nextStep ? { next: m.nextStep.text } : {}),
-    ...(quote ? { quote: clip(quote, QUOTE_CHARS) } : {}),
+    ...(typeof quote === "string" && quote !== ""
+      ? { quote: clip(quote, QUOTE_CHARS) }
+      : {}),
     ...(m.people.length ? { people: m.people } : {}),
     ...(m.projects.length ? { projects: m.projects } : {}),
-    ...(m.areas?.length ? { areas: m.areas } : {}),
+    ...((m.areas?.length ?? 0) > 0 ? { areas: m.areas } : {}),
     steps: m.steps.length,
   };
 };
@@ -106,7 +108,7 @@ export async function matchesOfRule(
       }
     }
   });
-  await step.end({ matched: ids.size });
+  step.end({ matched: ids.size });
   return open.filter((m) => ids.has(m.id));
 }
 
@@ -163,7 +165,11 @@ export async function applyRuleToOpenMatters(
   const fold = refOf ?? (await readPeople()).refOf;
   // Undo belongs to the preference even after its wording changes or it joins another.
   const lineage = new Set([line.id]);
-  if (isPersisted && line.replaces) {
+  if (
+    isPersisted &&
+    typeof line.replaces === "string" &&
+    line.replaces !== ""
+  ) {
     for (const i of readInstructions().toReversed()) {
       if (lineage.has(i.id)) {
         for (const id of predecessorsOf(i)) {

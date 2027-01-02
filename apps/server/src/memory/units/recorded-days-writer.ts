@@ -25,7 +25,7 @@ import {
 export async function writeRecordedDays(
   ask?: Parameters<typeof readRecorded>[2]
 ) {
-  if (voiceServerMissing()) {
+  if ((voiceServerMissing() ?? "") !== "") {
     return { days: 0, failed: 0 };
   }
   try {
@@ -36,12 +36,18 @@ export async function writeRecordedDays(
       : undefined;
     const { since, stretches } = await readRecorded(
       built,
-      open ? { from: dayStart(open).toISOString() } : {},
+      typeof open === "string" && open !== ""
+        ? { from: dayStart(open).toISOString() }
+        : {},
       ask
     );
     const days = [
-      ...(open ? (was?.days ?? []).filter((d) => d < open) : []),
-      ...recordedDaysOf(stretches).filter((d) => !open || d >= open),
+      ...(typeof open === "string" && open !== ""
+        ? (was?.days ?? []).filter((d) => d < open)
+        : []),
+      ...recordedDaysOf(stretches).filter(
+        (d) => typeof open !== "string" || open === "" || d >= open
+      ),
     ];
     writeJson(RECORDED_DAYS, RecordedDaysFile.parse({ built, days, since }));
     return { days: days.length, failed: 0 };

@@ -217,4 +217,54 @@ import XCTest
             snap("dn1-onboarding-\(pose)")
         }
     }
+
+    /// ComputerScreenPage: Close sits on the right vertical sidebar on Duo rail poses with no duplicate on-screen key,
+    /// and stays top-right on open-upright and standard iPhone.
+    internal func testComputerScreenCloseInEachPose() {
+        executionTimeAllowance = 300
+        inEachPose { pose, expectsRail in
+            launch("SE1", open: "life://open?screen=settings", extraArguments: ["-appearance", "Dark"])
+            appears(element(AID.settingsArea("computer")), "Settings home (\(pose))")
+            let allSettings = element(AID.settingsAll)
+            for _ in 0..<8 where !allSettings.exists || !allSettings.isHittable { app.swipeUp() }
+            appears(allSettings, "All settings row (\(pose))")
+            allSettings.tap()
+            let seeComputer = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "See my computer"))
+                .firstMatch
+            for _ in 0..<15 where !seeComputer.exists || !seeComputer.isHittable { app.swipeUp() }
+            appears(seeComputer, "See my computer row (\(pose))")
+            seeComputer.tap()
+
+            let closeButton = element(AID.computerScreenClose)
+            appears(closeButton, "ComputerScreen Close (\(pose))")
+            assertCloseLocation(closeButton, expectsRail: expectsRail, context: "ComputerScreenPage \(pose)")
+            snap("dn1-computer-screen-\(pose)")
+            closeButton.tap()
+            vanishes(closeButton, "ComputerScreen dismissed (\(pose))")
+        }
+    }
+
+    /// BrowserTurnPage: Close (and Back when history exists) sit on the right vertical sidebar on Duo rail poses while
+    /// keeping the centered site pill intact, and stay top-bar on open-upright and standard iPhone.
+    internal func testBrowserTurnCloseInEachPose() {
+        executionTimeAllowance = 300
+        let ref = "dec_00000000c0ec"
+        inEachPose { pose, expectsRail in
+            launch("BT1", extraArguments: ["-e2eFaceID", "YES", "-appearance", "Dark"])
+            appears(field, "the thread (\(pose))")
+            step(1)
+            openCard(ref)
+            let open = element(AID.browserTurnOpen(ref))
+            appears(open, "Open checkout (\(pose))")
+            open.tap()
+            poll("checkout site (\(pose))") { element(AID.browserTurnSite).label == "shop.example" }
+
+            let closeButton = element(AID.browserTurnClose)
+            appears(closeButton, "BrowserTurn Close (\(pose))")
+            assertCloseLocation(closeButton, expectsRail: expectsRail, context: "BrowserTurnPage \(pose)")
+            snap("dn1-browser-turn-\(pose)")
+            closeButton.tap()
+            appears(open, "Returned to checkout card (\(pose))")
+        }
+    }
 }

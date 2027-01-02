@@ -110,7 +110,7 @@ function questionsNextTransitionOf(
       actEndsAtOf(d, aheads.get(d.id)),
       ...deliveryTransitionsOf(d),
     ];
-    if (d.contests) {
+    if (typeof d.contests === "string" && d.contests !== "") {
       transitions.push(Date.parse(d.at) + CONTEST_WAIT);
     }
     if (d.revision) {
@@ -170,25 +170,32 @@ function settleCards(
     own[i] = ownReadOf(d, matterNow, now, aheads.get(d.id));
   }
   const mergers = new Map(
-    own.flatMap((d) => (d.merges ? [[d.merges, d] as const] : []))
+    own.flatMap((d) =>
+      typeof d.merges === "string" && d.merges !== ""
+        ? [[d.merges, d] as const]
+        : []
+    )
   );
   let settled: SubmittedRequestForOwner[] = own;
   for (let pass = 0; pass <= own.length; pass += 1) {
-    let byId: Map<string, SubmittedRequestForOwner> | undefined;
+    const cache: { byId?: Map<string, SubmittedRequestForOwner> } = {};
     const before = settled;
     const byIdNow = () => {
-      byId ??= new Map(before.map((d) => [d.id, d]));
-      return byId;
+      cache.byId ??= new Map(before.map((d) => [d.id, d]));
+      return cache.byId;
     };
     const next = withSupersededOf(
-      own.map((d) => contestedOf(d, byIdNow, mergers, settled, now)),
+      own.map((d) => contestedOf(d, byIdNow, mergers, before, now)),
       now
     );
-    const isSettled = next.every(
-      (d, i) =>
-        d.state === settled[i]?.state &&
-        d.supersededBy === settled[i]?.supersededBy
-    );
+    const isSettled = next.every((d, i) => {
+      const prev = before[i];
+      return (
+        prev !== undefined &&
+        d.state === prev.state &&
+        d.supersededBy === prev.supersededBy
+      );
+    });
     settled = next;
     if (isSettled) {
       break;
@@ -436,7 +443,9 @@ function contestedOf(
   own: SubmittedRequestForOwner[],
   now: Date
 ) {
-  if (!(d.contests && d.state === "open")) {
+  if (
+    !(typeof d.contests === "string" && d.contests !== "" && d.state === "open")
+  ) {
     return d;
   }
   // A send running into its chat holds every card contesting there, however they chain.
@@ -504,7 +513,7 @@ export function readOpenSubmittedRequest(
   if (!d) {
     throw notDone(`no request ${id}.`);
   }
-  if (d.supersededBy) {
+  if (typeof d.supersededBy === "string" && d.supersededBy !== "") {
     throw noLongerOpen(`${id} was replaced by ${d.supersededBy}.`);
   }
   if (

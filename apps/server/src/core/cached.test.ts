@@ -4,9 +4,9 @@ import { BoundedCache, cached, forgetCached } from "./cached";
 
 test("resident nested values, overwrite/delete and async completions stay within byte and entry bounds", async () => {
   const disposed: unknown[] = [];
-  const cache = new BoundedCache<string, unknown>(3, (value) =>
-    disposed.push(value)
-  );
+  const cache = new BoundedCache<string, unknown>(3, (value) => {
+    disposed.push(value);
+  });
   const part = Math.floor(cache.maxWeight * 0.4);
   const a = { nested: ["a".repeat(300)] };
   const b = { nested: new Map([["key", "b".repeat(300)]]) };
@@ -92,7 +92,9 @@ test("TTL memos, promise and closure caches retain their values across GC until 
   };
   for (let i = 0; i < 5; i += 1) {
     await cached("ttl-survives-gc", 60_000, read);
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await new Promise<void>((resolve) => {
+      setImmediate(resolve);
+    });
     Bun.gc(true);
   }
   expect(reads).toBe(1);

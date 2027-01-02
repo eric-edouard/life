@@ -108,7 +108,9 @@ const sceneOf = (
         ...turnFixture(
           t,
           at,
-          t % 2 && talk.name ? "p1" : null,
+          t % 2 && typeof talk.name === "string" && talk.name !== ""
+            ? "p1"
+            : null,
           t % 2 ? (talk.name ?? null) : null,
           "c1",
           t % 2 === 0
@@ -240,7 +242,10 @@ test("a part waits for the one before it and is given its summary; a failed call
   expect(found.parts[0]).toHaveLength(2);
   const { done } = await run(s, (i) => ({
     ...SAID,
-    summary: i.previous ? "Second." : "First.",
+    summary:
+      typeof i.previous === "string" && i.previous !== ""
+        ? "Second."
+        : "First.",
   }));
   expect(done).toEqual({ calls: 2, stored: 2 });
   expect(asked.map((a) => a.previous)).toEqual([undefined, "First."]);

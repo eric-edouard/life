@@ -461,7 +461,7 @@ test("a name is asked only while the person matters: an exchange or 3 days; neve
   const seen = line({ quote: "Bastien passes by" });
   const groups = (rows: NameRow[], over: { spokeWithHim?: boolean } = {}) =>
     nameGroupsOf({
-      hisUnitsOf: (units) => new Set(over.spokeWithHim ? units : []),
+      hisUnitsOf: (units) => new Set(over.spokeWithHim === true ? units : []),
       kept: new Set([seen.id]),
       lines: [seen],
       people: { resolve: () => null },

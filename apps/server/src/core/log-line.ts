@@ -17,15 +17,18 @@ export const IDS =
 export const LOG_LEVELS = ["info", "warn", "error"] as const;
 export type LogLevel = (typeof LOG_LEVELS)[number];
 
+const isTruthy = (v: unknown): boolean =>
+  v !== undefined && v !== null && v !== false && v !== "" && v !== 0;
+
 /** A line's level: a refusal warns (a caller's mistake, checked first); a run error, an `error` or `ok: false` is an error. */
 export const logLevelOf = (e: Record<string, unknown>): LogLevel => {
   if (e.kind === "run.error") {
     return "error";
   }
-  if (e.refused) {
+  if (isTruthy(e.refused)) {
     return "warn";
   }
-  return e.error || e.ok === false ? "error" : "info";
+  return isTruthy(e.error) || e.ok === false ? "error" : "info";
 };
 
 /** Who a line is about: a fixed few, as the phone lists them; a kind's prefix maps here, a run's step's first word if it is one. */
@@ -63,7 +66,10 @@ export const categoryOf = (kind: string, e: Record<string, unknown>) => {
     return PROCESSES.has(step[0] ?? "") ? step : ["memory", ...step];
   }
   const step = word(e.tool) ?? word(e.source) ?? word(e.prompt) ?? rest;
-  return [PROCESS_OF[head] ?? head, ...(step ? [step] : [])];
+  return [
+    PROCESS_OF[head] ?? head,
+    ...(typeof step === "string" && step !== "" ? [step] : []),
+  ];
 };
 
 /** The fields a line's message shows, in this order, each in its words: code's own words and numbers, never free text. */
@@ -104,7 +110,7 @@ const firstLineOf = (text: string) =>
 export const errorOf = (e: unknown) => {
   const err = thrownErrorOf(e);
   const errorType = err.name;
-  return (err as { isFromModel?: boolean }).isFromModel
+  return (err as { isFromModel?: boolean }).isFromModel === true
     ? { error: errorType, errorType }
     : { error: firstLineOf(err.message), errorType };
 };

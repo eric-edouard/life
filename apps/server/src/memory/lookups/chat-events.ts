@@ -75,12 +75,16 @@ export function readChatHistory(
   days?: number,
   chat?: string
 ) {
-  const end = range.to ? new Date(range.to) : clock();
-  const start = range.from
-    ? new Date(range.from)
-    : new Date(
-        days === undefined ? 0 : Math.max(0, end.getTime() - days * DAY)
-      );
+  const end =
+    typeof range.to === "string" && range.to !== ""
+      ? new Date(range.to)
+      : clock();
+  const start =
+    typeof range.from === "string" && range.from !== ""
+      ? new Date(range.from)
+      : new Date(
+          days === undefined ? 0 : Math.max(0, end.getTime() - days * DAY)
+        );
   const failed: string[] = [];
   const events = Object.entries(sources).flatMap(([name, read]) => {
     try {
@@ -110,7 +114,10 @@ const readTitledFallback = (
 ): { discoveryFailed: Set<string>; titled: TitledChat[] } => {
   const discoveryFailed = new Set<string>();
   const titled =
-    o.who && !known && first.events.length === 0
+    typeof o.who === "string" &&
+    o.who !== "" &&
+    (typeof known !== "string" || known === "") &&
+    first.events.length === 0
       ? readChatsTitled(o.who, Object.keys(ctx.activeSources), o.chat, {
           before: ctx.limit,
           failed: discoveryFailed,
@@ -154,10 +161,15 @@ export function readWhoChats(
   const isChosen = (e: SourceEvent) =>
     chat === undefined || keyOf(e.source, e.chat) === keyOf(e.source, chat);
   const first = keep(
-    o.who
+    typeof o.who === "string" && o.who !== ""
       ? personChats(ref, range, ranges, activeSources, people, chat)
       : keep(
-          readChatHistory(range, activeSources, before ? undefined : 7, chat),
+          readChatHistory(
+            range,
+            activeSources,
+            typeof before === "string" && before !== "" ? undefined : 7,
+            chat
+          ),
           (e) => inRanges(e.at, ranges)
         ),
     isChosen
@@ -185,7 +197,7 @@ export function readWhoChats(
     ...picked,
     failed: [...new Set([...picked.failed, ...discoveryFailed])],
     isHistoricalBefore,
-    person: titled.length === 0 && !!o.who,
+    person: titled.length === 0 && typeof o.who === "string" && o.who !== "",
     titled,
   };
 }
@@ -330,10 +342,7 @@ const freshTitledOf = (
   return {
     events: [...scoped.events, ...fallback.events],
     failed: [...scoped.failed, ...fallback.failed],
-    spans: windows.map((r) => [
-      r.from ?? "",
-      r.to !== undefined && r.to < endIso ? r.to : endIso,
-    ]),
+    spans: windows.map((r) => [r.from ?? "", r.to < endIso ? r.to : endIso]),
   };
 };
 
@@ -372,7 +381,10 @@ const titledChats = (
     sources: Partial<Tables["CHATS"]>;
   }
 ): { end: Date; events: SourceEvent[]; failed: string[]; start: Date } => {
-  const end = o.range.to ? new Date(o.range.to) : clock();
+  const end =
+    typeof o.range.to === "string" && o.range.to !== ""
+      ? new Date(o.range.to)
+      : clock();
   const start = new Date(o.range.from ?? 0);
   if (o.ranges.length === 0 || start >= end) {
     return { end, events: [], failed: [], start };
@@ -636,7 +648,12 @@ const collectTitledUnits = (
     wall(span.end.toISOString(), "UTC").day,
     UTC_END_MARGIN_DAYS
   );
-  while (day && day > oldest && !isPageFullForDay(ctx.events, day)) {
+  while (
+    typeof day === "string" &&
+    day !== "" &&
+    day > oldest &&
+    !isPageFullForDay(ctx.events, day)
+  ) {
     const { listed, units } = readChatUnitFiles(titled, {
       before: day,
       count: ROUND,
@@ -670,18 +687,26 @@ function personChats(
   chat?: string
 ) {
   const { refOf } = people;
-  const end = range.to ? new Date(range.to) : clock();
+  const end =
+    typeof range.to === "string" && range.to !== ""
+      ? new Date(range.to)
+      : clock();
   const start = new Date(range.from ?? 0);
   const isTheirs = (e: SourceEvent) =>
     !e.fromMe && refOf(`${UNKNOWN}${e.sender}`, e.source) === ref;
   const wanted = (list: SourceEvent[]) =>
     between(list, start, end).filter(
-      (e) => inRanges(e.at, ranges) && (!chat || e.chat === chat)
+      (e) =>
+        inRanges(e.at, ranges) &&
+        (typeof chat !== "string" || chat === "" || e.chat === chat)
     );
   const today = localDate(new Date(end.getTime() - 1).toISOString());
   // The end's day is read whole, so who a chat is with is known before it is cut to the range asked.
   const fresh = windowRanges({ from: today, to: today }, readZones())
-    .filter(({ from }) => !!from && from < end.toISOString())
+    .filter(
+      ({ from }) =>
+        typeof from === "string" && from !== "" && from < end.toISOString()
+    )
     .map((r) => readChatHistory(r, sources));
   const failed = new Set(fresh.flatMap((r) => r.failed));
   // That day's chats: one with them alone whole (`isWithThemAlone`), another their own words.
@@ -703,11 +728,12 @@ function personChats(
   const utcDay = (at: Date) => wall(at.toISOString(), "UTC").day;
   const oldest = daysBefore(utcDay(start), 1);
   let day: string | undefined = daysBefore(utcDay(end), -2);
-  while (day && day > oldest) {
+  while (typeof day === "string" && day !== "" && day > oldest) {
     const keys = [...events.values()].map((e) => e.at);
     const edge = keys.toSorted().at(-PAGE);
     if (
-      edge &&
+      typeof edge === "string" &&
+      edge !== "" &&
       isNextPageKnown(keys, PAGE) &&
       Date.parse(edge) >= Date.parse(day) + DAY
     ) {

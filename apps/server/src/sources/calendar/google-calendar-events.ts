@@ -64,7 +64,9 @@ export async function readCalendarEvents(
           `--from=${from}`,
           `--to=${to}`,
           "--max=2500",
-          ...(filter ? [`--private-prop-filter=${filter}`] : []),
+          ...(filter !== undefined && filter !== ""
+            ? [`--private-prop-filter=${filter}`]
+            : []),
           ...(page ? [`--page=${page}`] : []),
         ])
       ),

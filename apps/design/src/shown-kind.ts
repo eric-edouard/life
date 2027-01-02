@@ -44,8 +44,8 @@ export const componentLinkOf = (
     props: props === undefined ? undefined : JSON.stringify(props),
     state,
   })
-    .filter(([, value]) => value !== undefined)
-    .map(([key, value]) => `${key}=${encodeURIComponent(value as string)}`)
+    .filter((entry): entry is [string, string] => entry[1] !== undefined)
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
     .join("&");
   return `life://component/${encodeURIComponent(kind)}${query ? `?${query}` : ""}`;
 };
