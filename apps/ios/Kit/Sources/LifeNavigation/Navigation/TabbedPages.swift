@@ -269,11 +269,11 @@ public final class TabbedPages<Page: TabbedPage> {
         close(Array(list[level...]))
     }
 
-    /// Closes the sheets that would cover Updates on Settings' stack or a tab's. True: setup covers the tabs, so Updates
-    /// opens as a sheet over what is there, which stays as he left it.
-    public func makeWayForUpdates(isInSetup: Bool) -> Bool {
+    /// Closes the sheets that would cover Updates on Settings' stack or a tab's. True: setup or his computer's screen
+    /// covers the tabs, so Updates opens as a sheet over what is there, which stays as he left it.
+    public func makeWayForUpdates(isOverCover: Bool) -> Bool {
         let settings = modals.firstIndex { $0.what.modalNavigation == .settings }
-        if settings == nil, isInSetup { return true }
+        if settings == nil, isOverCover { return true }
         closeModal(from: settings.map { $0 + 1 } ?? 0)
         return false
     }
