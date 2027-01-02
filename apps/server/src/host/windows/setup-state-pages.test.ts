@@ -37,6 +37,8 @@ import {
 const before = structuredClone(S);
 afterEach(() => {
   Object.assign(S, structuredClone(before));
+  AGENTS.rows = undefined;
+  AGENTS.why = "";
 });
 
 describe("windows-setup-progress", () => {
@@ -264,7 +266,7 @@ describe("windows-setup-closing", () => {
     S.ints = [];
   });
 
-  test("paired closing routes confirmed missing Memory AI to AI setup, keeps quota pause and generic failures neutral, and separates Ask Life paths", () => {
+  test("paired and unpaired closing share one AI routing decision across setup, faults, quota pauses, unread checks, and Ask Life states", () => {
     const readyOverview = {
       agents: { configured: "Chosen by you", effective: "Claude" },
       askLife: {
@@ -277,369 +279,299 @@ describe("windows-setup-closing", () => {
       choicesAt: "2027-01-02T11:59:30Z",
       memory: { engine: "claude", provider: "Claude" },
     };
-    S.hasBackup = true;
-    S.settings = { engine: "claude", sources: ["gmail"] };
-
-    // Confirmed missing Memory AI (waiting_on_user / openStep: "ai") routes directly to AI setup.
-    S.app = { aiOverview: readyOverview, phonePaired: true, started: true };
-    S.ints = [
+    const overview = (over: Record<string, unknown> = {}) => ({
+      aiOverview: { ...readyOverview, ...over },
+      started: true,
+    });
+    const agentRow = (over: Record<string, unknown>) => ({
+      canAddAccount: false,
+      canInstall: false,
+      canRemove: false,
+      canSignIn: false,
+      canSignOut: false,
+      canUpdate: false,
+      enabled: true,
+      instanceId: "claudeAgent",
+      label: "Claude",
+      ready: false,
+      signedIn: false,
+      ...over,
+    });
+    const NO_MISSING = "Memory and Ask Life need an account.";
+    const cases: {
+      agentsRows?: ReturnType<typeof agentRow>[];
+      agentsWhy?: string;
+      app?: Record<string, unknown>;
+      flows?: Record<string, unknown>;
+      ints?: Record<string, unknown>[];
+      pairedHas?: string[];
+      pairedNot?: string[];
+      settings?: Record<string, unknown> | null;
+      unpairedHas?: string[];
+      unpairedNot?: string[];
+    }[] = [
       {
-        id: "ai",
-        openStep: "ai",
-        state: "waiting_on_user",
-        why: "Sign in to Claude to start memory.",
+        app: { started: true },
+        ints: [],
+        pairedHas: [
+          "Connected — a few things still need you",
+          "Choose an AI account",
+          'data-open-step="ai">Choose AI',
+        ],
+        pairedNot: ['data-open-step="agents"', "data-accounts>Open AI accounts"],
+        settings: { aiDeferred: true, sources: ["gmail"] },
+        unpairedHas: [NO_MISSING, 'data-open-step="ai">Set up'],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            openStep: "ai",
+            state: "waiting_on_user",
+            why: "Sign in to Claude to start memory.",
+          },
+        ],
+        pairedHas: [
+          "Connected — a few things still need you",
+          "Finish Memory AI setup",
+          'data-open-step="ai">Open AI setup',
+        ],
+        pairedNot: ["data-accounts>Open AI accounts"],
+        unpairedHas: [
+          "Sign in to Claude to start memory.",
+          'data-open-step="ai">Set up',
+        ],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            openStep: "ai",
+            state: "broken",
+            why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
+          },
+        ],
+        pairedHas: [
+          "Finish Memory AI setup",
+          'data-open-step="ai">Open AI setup',
+        ],
+        unpairedHas: ['data-open-step="ai">Set up'],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          memory: {
+            engine: "claude",
+            isPausedReserve: true,
+            provider: "Claude",
+            status: "82% used, paused until tomorrow at 02:15",
+          },
+        }),
+        pairedHas: [
+          "You’re connected",
+          "82% used, paused until tomorrow at 02:15",
+        ],
+        pairedNot: [
+          "Connected — a few things still need you",
+          "Finish Memory AI setup",
+          'data-open-step="ai"',
+        ],
+        unpairedHas: [
+          "82% used, paused until tomorrow at 02:15",
+          "data-accounts>Manage",
+        ],
+        unpairedNot: ["data-accounts>Set up", 'data-open-step="ai"', NO_MISSING],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            state: "broken",
+            why: "Can't reach api.anthropic.com: no internet, or it is down.",
+          },
+        ],
+        pairedHas: [
+          "Can't reach api.anthropic.com: no internet, or it is down.",
+        ],
+        pairedNot: ["Finish Memory AI setup", 'data-open-step="ai"'],
+        unpairedHas: [
+          "Can't reach api.anthropic.com: no internet, or it is down.",
+          "data-accounts>Check",
+        ],
+        unpairedNot: ["data-accounts>Set up", 'data-open-step="ai"', NO_MISSING],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            isUnread: true,
+            state: "connecting",
+            why: "Life couldn’t check your Claude sign-in. Life will try again.",
+          },
+        ],
+        pairedHas: [
+          "Life couldn’t check your Claude sign-in. Life will try again.",
+        ],
+        pairedNot: ["Finish Memory AI setup", 'data-open-step="ai"'],
+        unpairedHas: [
+          "Life couldn’t check your Claude sign-in. Life will try again.",
+          "data-accounts>Check",
+        ],
+        unpairedNot: ["data-accounts>Set up", 'data-open-step="ai"', NO_MISSING],
+      },
+      {
+        app: overview({
+          agents: {
+            configured: "DeepSeek covers memory only",
+            effective: "No account",
+            hasNoAccount: true,
+          },
+          askLife: {
+            configured: "DeepSeek covers memory only",
+            effective: "No account",
+            hasNoAccount: true,
+            source: "memory_only",
+          },
+          memory: { engine: "openrouter", provider: "OpenRouter" },
+        }),
+        pairedHas: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        pairedNot: [
+          "Finish Memory AI setup",
+          'data-open-step="ai"',
+          'data-open-step="agents"',
+        ],
+        settings: { engine: "openrouter", sources: ["gmail"] },
+        unpairedHas: [
+          "OpenRouter is set for memory only. Choose an account in AI accounts for Ask Life.",
+          "data-accounts>Set up",
+        ],
+        unpairedNot: ['data-open-step="ai"'],
+      },
+      {
+        agentsRows: [agentRow({ canSignIn: true })],
+        pairedHas: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        pairedNot: ["Finish Memory AI setup", 'data-open-step="ai"'],
+        unpairedHas: [
+          "Sign in to Claude in AI accounts so Ask Life can run.",
+          "data-accounts>Set up",
+        ],
+        unpairedNot: ['data-open-step="ai"'],
+      },
+      {
+        agentsRows: [agentRow({ enabled: false, signedIn: true })],
+        pairedHas: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        unpairedHas: [
+          "Claude is turned off for agents. Open AI accounts to turn it on.",
+          "data-accounts>Set up",
+        ],
+      },
+      {
+        agentsWhy: "Couldn’t read AI accounts.",
+        app: overview({ choicesAt: undefined }),
+        pairedHas: ["Couldn’t read AI accounts."],
+        pairedNot: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        unpairedHas: ["Couldn’t read AI accounts.", "data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          askLife: {
+            ...readyOverview.askLife,
+            status:
+              "Claude reached its weekly limit (weekly until Sun at 10:00)",
+          },
+        }),
+        pairedHas: [
+          "Claude reached its weekly limit (weekly until Sun at 10:00)",
+        ],
+        pairedNot: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        unpairedHas: [
+          "Claude reached its weekly limit (weekly until Sun at 10:00)",
+          "data-accounts>Check",
+        ],
+        unpairedNot: ["data-accounts>Set up"],
+      },
+      {
+        app: overview({
+          agents: { configured: "Agents are turned off", effective: "Off" },
+          askLife: {
+            configured: "Agents are turned off",
+            effective: "Off",
+            setup: "paused",
+            source: "unset",
+          },
+        }),
+        pairedHas: ["You’re connected", "Agents are turned off"],
+        pairedNot: [
+          "Set up Ask Life",
+          "data-accounts>Open AI accounts",
+          'data-open-step="agents"',
+        ],
+        unpairedHas: [
+          "Memory is ready. Ask Life is paused.",
+          "data-accounts>Manage",
+        ],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          agents: { configured: "Not set up yet", effective: "Off" },
+          askLife: {
+            configured: "Not set up yet",
+            effective: "Off",
+            setup: "needed",
+            source: "unset",
+          },
+        }),
+        pairedHas: [
+          "Connected — a few things still need you",
+          "Set up Ask Life",
+          "data-accounts>Open AI accounts",
+        ],
+        pairedNot: ['data-open-step="ai"', 'data-open-step="agents"'],
+        unpairedHas: ["Not set up yet", "data-accounts>Set up"],
+        unpairedNot: ['data-open-step="ai"', NO_MISSING],
+      },
+      {
+        flows: { ai: { running: true } },
+        unpairedHas: ["Setting up your AI account…", "data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: { started: false },
+        unpairedHas: ["Checking AI account…", "data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        pairedHas: ["You’re connected"],
+        pairedNot: ["Set up Ask Life", "Finish Memory AI setup"],
+        unpairedHas: ["Connected and ready.", "data-accounts>Manage"],
       },
     ];
-    const missingMemory = ui().done();
-    expect(missingMemory).toContain("Connected — a few things still need you");
-    expect(missingMemory).toContain("Finish Memory AI setup");
-    expect(missingMemory).toContain('data-open-step="ai">Open AI setup');
-    expect(missingMemory).not.toContain('data-open-step="agents"');
 
-    // Quota pause keeps neutral status with no spurious Memory AI setup prompt.
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        memory: {
-          engine: "claude",
-          isPausedReserve: true,
-          provider: "Claude",
-          status: "82% used, paused until tomorrow at 02:15",
-        },
-      },
-      phonePaired: true,
-      started: true,
-    };
-    S.ints = [{ id: "ai", state: "working" }];
-    const quotaPaused = ui().done();
-    expect(quotaPaused).toContain("82% used, paused until tomorrow at 02:15");
-    expect(quotaPaused).not.toContain("Finish Memory AI setup");
-    expect(quotaPaused).not.toContain('data-open-step="ai"');
-
-    // Confirmed refused key (broken with openStep: "ai") also routes to AI setup.
-    S.app = { aiOverview: readyOverview, phonePaired: true, started: true };
-    S.ints = [
-      {
-        id: "ai",
-        openStep: "ai",
-        state: "broken",
-        why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
-      },
-    ];
-    const refusedKey = ui().done();
-    expect(refusedKey).toContain("Finish Memory AI setup");
-    expect(refusedKey).toContain('data-open-step="ai">Open AI setup');
-
-    // Generic outage (broken without openStep) and failed checks (isUnread) keep neutral status with no false setup.
-    S.ints = [
-      {
-        id: "ai",
-        state: "broken",
-        why: "Can't reach api.anthropic.com: no internet, or it is down.",
-      },
-    ];
-    const outage = ui().done();
-    expect(outage).toContain(
-      "Can't reach api.anthropic.com: no internet, or it is down."
-    );
-    expect(outage).not.toContain("Finish Memory AI setup");
-    expect(outage).not.toContain('data-open-step="ai"');
-
-    S.ints = [
-      {
-        id: "ai",
-        isUnread: true,
-        state: "waiting_on_user",
-        why: "Life couldn’t check your Claude sign-in. Life will try again.",
-      },
-    ];
-    const unread = ui().done();
-    expect(unread).toContain(
-      "Life couldn’t check your Claude sign-in. Life will try again."
-    );
-    expect(unread).not.toContain("Finish Memory AI setup");
-    expect(unread).not.toContain('data-open-step="ai"');
-
-    // Memory-only (OpenRouter ready for memory) routes Ask Life setup to AI accounts.
-    S.settings = { engine: "openrouter", sources: ["gmail"] };
-    S.ints = [{ id: "ai", state: "working" }];
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        agents: {
-          configured: "DeepSeek covers memory only",
-          effective: "No account",
-          hasNoAccount: true,
-        },
-        askLife: {
-          configured: "DeepSeek covers memory only",
-          effective: "No account",
-          hasNoAccount: true,
-          source: "memory_only",
-        },
-        memory: { engine: "openrouter", provider: "OpenRouter" },
-      },
-      phonePaired: true,
-      started: true,
-    };
-    const memoryOnly = ui().done();
-    expect(memoryOnly).toContain("Set up Ask Life");
-    expect(memoryOnly).toContain('data-open-step="agents">Open AI accounts');
-    expect(memoryOnly).not.toContain("Finish Memory AI setup");
-    expect(memoryOnly).not.toContain('data-open-step="ai"');
-
-    // Distinct Ask Life unready (Memory ready, Ask Life signed out) routes to AI accounts.
-    S.settings = { engine: "claude", sources: ["gmail"] };
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        askLife: {
-          ...readyOverview.askLife,
-          status: "Sign in to Claude in AI accounts.",
-        },
-      },
-      phonePaired: true,
-      started: true,
-    };
-    const askLifeUnready = ui().done();
-    expect(askLifeUnready).toContain("Set up Ask Life");
-    expect(askLifeUnready).toContain('data-open-step="agents">Open AI accounts');
-    expect(askLifeUnready).not.toContain("Finish Memory AI setup");
-    expect(askLifeUnready).not.toContain('data-open-step="ai"');
-
-    // Explicitly paused Ask Life is not nagged to connect an account, while unset Ask Life still prompts setup.
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        agents: { configured: "Agents are turned off", effective: "Off" },
-        askLife: {
-          configured: "Agents are turned off",
-          effective: "Off",
-          setup: "paused",
-          source: "unset",
-        },
-      },
-      phonePaired: true,
-      started: true,
-    };
-    const pairedPausedAskLife = ui().done();
-    expect(pairedPausedAskLife).toContain("You’re connected");
-    expect(pairedPausedAskLife).toContain("Agents are turned off");
-    expect(pairedPausedAskLife).not.toContain("Set up Ask Life");
-    expect(pairedPausedAskLife).not.toContain('data-open-step="agents"');
-
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        agents: { configured: "Not set up yet", effective: "Off" },
-        askLife: {
-          configured: "Not set up yet",
-          effective: "Off",
-          setup: "needed",
-          source: "unset",
-        },
-      },
-      phonePaired: true,
-      started: true,
-    };
-    const pairedNeededAskLife = ui().done();
-    expect(pairedNeededAskLife).toContain(
-      "Connected — a few things still need you"
-    );
-    expect(pairedNeededAskLife).toContain("Set up Ask Life");
-    expect(pairedNeededAskLife).toContain(
-      'data-open-step="agents">Open AI accounts'
-    );
-    expect(pairedNeededAskLife).not.toContain('data-open-step="ai"');
-  });
-
-  test("unpaired closing routes proven missing Memory AI to ai, distinguishes quota/outage/unread from setup, and respects paused Ask Life", () => {
-    const readyOverview = {
-      agents: { configured: "Chosen by you", effective: "Claude" },
-      askLife: {
-        configured: "Chosen by you",
-        effective: "Claude",
-        instanceId: "claudeAgent",
-        source: "custom",
-      },
-      at: "2027-01-02T12:00:00Z",
-      choicesAt: "2027-01-02T11:59:30Z",
-      memory: { engine: "claude", provider: "Claude" },
-    };
-    S.hasBackup = true;
-
-    // Deliberately deferred AI keeps the combined prompt and routes to AI setup.
-    S.settings = { aiDeferred: true, sources: ["gmail"] };
-    S.app = { phonePaired: false, started: true };
-    S.ints = [];
-    const deferredAi = ui().done();
-    expect(deferredAi).toContain("Memory and Ask Life need an account.");
-    expect(deferredAi).toContain('data-open-step="ai">Set up');
-
-    // Proven missing Memory AI routes directly to the ai step without claiming Ask Life needs an account.
-    S.settings = { engine: "claude", sources: ["gmail"] };
-    S.app = { aiOverview: readyOverview, phonePaired: false, started: true };
-    S.ints = [
-      {
-        id: "ai",
-        openStep: "ai",
-        state: "waiting_on_user",
-        why: "Sign in to Claude to start memory.",
-      },
-    ];
-    const missingMemory = ui().done();
-    expect(missingMemory).toContain("Sign in to Claude to start memory.");
-    expect(missingMemory).toContain('data-open-step="ai">Set up');
-    expect(missingMemory).not.toContain("data-accounts>Set up");
-    expect(missingMemory).not.toContain("Memory and Ask Life need an account.");
-
-    // Confirmed refused Memory key also routes directly to the ai step.
-    S.ints = [
-      {
-        id: "ai",
-        openStep: "ai",
-        state: "broken",
-        why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
-      },
-    ];
-    const refusedKey = ui().done();
-    expect(refusedKey).toContain('data-open-step="ai">Set up');
-    expect(refusedKey).not.toContain("data-accounts>Set up");
-    expect(refusedKey).not.toContain("Memory and Ask Life need an account.");
-
-    // Quota pause shows the reserve status with Manage (not Set up, not missing-account copy).
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        memory: {
-          engine: "claude",
-          isPausedReserve: true,
-          provider: "Claude",
-          status: "82% used, paused until tomorrow at 02:15",
-        },
-      },
-      phonePaired: false,
-      started: true,
-    };
-    S.ints = [{ id: "ai", state: "working" }];
-    const quotaPaused = ui().done();
-    expect(quotaPaused).toContain("82% used, paused until tomorrow at 02:15");
-    expect(quotaPaused).toContain("data-accounts>Manage");
-    expect(quotaPaused).not.toContain("data-accounts>Set up");
-    expect(quotaPaused).not.toContain('data-open-step="ai"');
-    expect(quotaPaused).not.toContain("Memory and Ask Life need an account.");
-
-    // Generic outage and unread checks show the real status with Check (not Set up).
-    S.app = { aiOverview: readyOverview, phonePaired: false, started: true };
-    S.ints = [
-      {
-        id: "ai",
-        state: "broken",
-        why: "Can't reach api.anthropic.com: no internet, or it is down.",
-      },
-    ];
-    const outage = ui().done();
-    expect(outage).toContain(
-      "Can't reach api.anthropic.com: no internet, or it is down."
-    );
-    expect(outage).toContain("data-accounts>Check");
-    expect(outage).not.toContain("data-accounts>Set up");
-    expect(outage).not.toContain('data-open-step="ai"');
-    expect(outage).not.toContain("Memory and Ask Life need an account.");
-
-    S.ints = [
-      {
-        id: "ai",
-        isUnread: true,
-        state: "waiting_on_user",
-        why: "Life couldn’t check your Claude sign-in. Life will try again.",
-      },
-    ];
-    const unread = ui().done();
-    expect(unread).toContain(
-      "Life couldn’t check your Claude sign-in. Life will try again."
-    );
-    expect(unread).toContain("data-accounts>Check");
-    expect(unread).not.toContain("data-accounts>Set up");
-    expect(unread).not.toContain('data-open-step="ai"');
-    expect(unread).not.toContain("Memory and Ask Life need an account.");
-
-    // Explicitly paused Ask Life shows Manage without nagging, while unset Ask Life still offers Set up.
-    S.ints = [{ id: "ai", state: "working" }];
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        agents: { configured: "Agents are turned off", effective: "Off" },
-        askLife: {
-          configured: "Agents are turned off",
-          effective: "Off",
-          setup: "paused",
-          source: "unset",
-        },
-      },
-      phonePaired: false,
-      started: true,
-    };
-    const pausedAskLife = ui().done();
-    expect(pausedAskLife).toContain("Memory is ready. Ask Life is paused.");
-    expect(pausedAskLife).toContain("data-accounts>Manage");
-    expect(pausedAskLife).not.toContain("data-accounts>Set up");
-    expect(pausedAskLife).not.toContain("Memory and Ask Life need an account.");
-
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        agents: { configured: "Not set up yet", effective: "Off" },
-        askLife: {
-          configured: "Not set up yet",
-          effective: "Off",
-          setup: "needed",
-          source: "unset",
-        },
-      },
-      phonePaired: false,
-      started: true,
-    };
-    const neededAskLife = ui().done();
-    expect(neededAskLife).toContain("Not set up yet");
-    expect(neededAskLife).toContain("data-accounts>Set up");
-    expect(neededAskLife).not.toContain('data-open-step="ai"');
-    expect(neededAskLife).not.toContain("Memory and Ask Life need an account.");
-
-    // Memory-only routes Ask Life setup to AI accounts with its specific detail.
-    S.settings = { engine: "openrouter", sources: ["gmail"] };
-    S.app = {
-      aiOverview: {
-        ...readyOverview,
-        agents: {
-          configured: "DeepSeek covers memory only",
-          effective: "No account",
-          hasNoAccount: true,
-        },
-        askLife: {
-          configured: "DeepSeek covers memory only",
-          effective: "No account",
-          hasNoAccount: true,
-          source: "memory_only",
-        },
-        memory: { engine: "openrouter", provider: "OpenRouter" },
-      },
-      phonePaired: false,
-      started: true,
-    };
-    const memoryOnly = ui().done();
-    expect(memoryOnly).toContain(
-      "OpenRouter is set for memory only. Choose an account in AI accounts for Ask Life."
-    );
-    expect(memoryOnly).toContain("data-accounts>Set up");
-    expect(memoryOnly).not.toContain('data-open-step="ai"');
-
-    // Both Memory and Ask Life ready show Connected and ready + Manage.
-    S.settings = { engine: "claude", sources: ["gmail"] };
-    S.app = { aiOverview: readyOverview, phonePaired: false, started: true };
-    const ready = ui().done();
-    expect(ready).toContain("Connected and ready.");
-    expect(ready).toContain("data-accounts>Manage");
+    for (const c of cases) {
+      AGENTS.rows = c.agentsRows;
+      AGENTS.why = c.agentsWhy ?? "";
+      S.hasBackup = true;
+      S.flows = c.flows ?? {};
+      S.settings =
+        c.settings === undefined
+          ? { engine: "claude", sources: ["gmail"] }
+          : c.settings;
+      S.ints = c.ints ?? [{ id: "ai", state: "working" }];
+      const baseApp = c.app ?? overview();
+      for (const [paired, has, not] of [
+        [true, c.pairedHas, c.pairedNot],
+        [false, c.unpairedHas, c.unpairedNot],
+      ] as const) {
+        if (has === undefined && not === undefined) continue;
+        S.app = { ...baseApp, phonePaired: paired };
+        const html = ui().done();
+        for (const s of has ?? []) expect(html).toContain(s);
+        for (const s of not ?? []) expect(html).not.toContain(s);
+      }
+    }
   });
 
   test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {
