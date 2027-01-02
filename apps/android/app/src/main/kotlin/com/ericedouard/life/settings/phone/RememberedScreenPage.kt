@@ -1,6 +1,7 @@
 package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.connector.OutOfReachReason
+import com.ericedouard.life.settings.ComputerSystem
 
 import android.text.format.DateFormat
 import androidx.compose.animation.core.animateFloatAsState

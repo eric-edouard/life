@@ -1,6 +1,5 @@
 package com.ericedouard.life.settings.ai
 
-import com.ericedouard.life.settings.AccountShare
 import com.ericedouard.life.settings.AiOverview
 import com.ericedouard.life.settings.UsagePace
 

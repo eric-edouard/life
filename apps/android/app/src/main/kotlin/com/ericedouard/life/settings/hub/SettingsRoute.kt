@@ -72,6 +72,7 @@ import com.ericedouard.life.settings.networks.MessagingNetworkPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
 import com.ericedouard.life.computerState
 import com.ericedouard.life.isLifeReached
+import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.ai.shares
 
 /** A card displayed on Settings home. */

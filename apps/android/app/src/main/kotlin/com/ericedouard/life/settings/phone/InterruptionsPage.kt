@@ -1,7 +1,6 @@
 package com.ericedouard.life.settings.phone
 
 import com.ericedouard.life.settings.DayPicture
-import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Yesterday
 
 import androidx.compose.foundation.background
@@ -53,6 +52,7 @@ import com.ericedouard.life.settings.SettingsFrame
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset

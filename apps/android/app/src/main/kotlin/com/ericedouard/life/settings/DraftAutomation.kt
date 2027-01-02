@@ -1,8 +1,7 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.settings
 
 import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.connector.OutOfReachReason
-import com.ericedouard.life.settings.SettingsView
 
 /**
  * From a draft macOS refused to send through this app (pure; the iPhone's `ComputerStepStage.allowing`). Only his next Send can

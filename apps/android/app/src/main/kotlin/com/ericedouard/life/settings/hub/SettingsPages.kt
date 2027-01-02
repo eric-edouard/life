@@ -15,8 +15,14 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.body
 import com.ericedouard.life.App
 import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Tab
@@ -52,7 +58,6 @@ import com.ericedouard.life.settings.networks.ChatFiltersContent
 import com.ericedouard.life.settings.networks.ChatFiltersRow
 import com.ericedouard.life.settings.phone.ComputerArea
 import com.ericedouard.life.settings.phone.COMPUTER_SCREEN_STEP
-import com.ericedouard.life.settings.phone.ComputerSystem
 import com.ericedouard.life.settings.phone.NewVoicesContent
 import com.ericedouard.life.settings.phone.RecordingPrivacyRows
 import com.ericedouard.life.settings.phone.RememberedScreenContent
@@ -205,7 +210,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, "Remember the screen", "Find anything you saw on your computer.", SettingsAsk.of(SettingsArea.Computer)) {
             RememberedScreenContent(
                 it, app.store.settingsModel, app.store.screenToday,
-                system = ComputerSystem.of(app.hostUpdates.status?.platform),
+                system = app.computerSystem,
                 isOff = app.isLifeReached == false,
                 isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
                 outOfReachReason = app.thread.outOfReachReason,
@@ -441,7 +446,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
             RememberedScreenRow(
-                view, model, app.store.screenToday, ComputerSystem.of(app.hostUpdates.status?.platform),
+                view, model, app.store.screenToday, app.computerSystem,
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
             view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }

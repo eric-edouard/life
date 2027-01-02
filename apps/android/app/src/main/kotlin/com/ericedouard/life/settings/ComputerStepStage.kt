@@ -1,10 +1,6 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.OutOfReachReason
-
-import com.ericedouard.life.settings.MacStep
-import com.ericedouard.life.settings.SettingsAlert
-import com.ericedouard.life.settings.SettingsView
 
 /** What a computer step gives him, and what he does there, in words a person would use (the iPhone's `ComputerStepWords`). */
 internal object ComputerStepWords {

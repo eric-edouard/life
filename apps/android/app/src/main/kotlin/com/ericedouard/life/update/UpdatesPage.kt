@@ -41,11 +41,11 @@ import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsPathOwner
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WhileInFront
-import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.ComputerState
@@ -343,7 +343,7 @@ internal fun HostUpdateThreadRow(app: App, target: String) {
     val updates = app.hostUpdates
     val brand = Brand.current
     val status = updates.status
-    val openUpdates = { app.pages.open(SettingsPathPage(SettingsPath.Updates)) }
+    val openUpdates = { app.openSettings(SettingsOpening(listOf(SettingsPath.Updates))) }
 
     when (val state = updates.threadRowState(target)) {
         HostUpdates.ThreadRowState.Hidden -> return

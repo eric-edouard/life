@@ -16,9 +16,9 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.settings.SettingsAlert
 import com.ericedouard.life.settings.SettingsFacts
-import com.ericedouard.life.settings.phone.ComputerStepStage
-import com.ericedouard.life.settings.phone.FinishStage
-import com.ericedouard.life.settings.phone.FinishStep
+import com.ericedouard.life.settings.ComputerStepStage
+import com.ericedouard.life.settings.FinishStage
+import com.ericedouard.life.settings.FinishStep
 import com.ericedouard.life.settings.SettingsReminders
 import com.ericedouard.life.toasts.Toasts
 import java.io.IOException

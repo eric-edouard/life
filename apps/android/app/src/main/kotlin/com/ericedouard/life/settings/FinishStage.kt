@@ -1,32 +1,18 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.OutOfReachReason
-
-import com.ericedouard.life.update.HostUpdate
-import com.ericedouard.life.settings.privacy.BACKUP
-import com.ericedouard.life.settings.MacStep
-import com.ericedouard.life.settings.SettingsAlert
-import com.ericedouard.life.settings.SettingsMap
-import com.ericedouard.life.settings.SettingsView
-import com.ericedouard.life.settings.isOn
 
 /** What the computer runs, when it said so (the iPhone's `ComputerSystem`). */
 enum class ComputerSystem {
     Mac, Windows, Unknown;
 
-    companion object {
-        fun of(platform: HostUpdate.Platform?): ComputerSystem = when (platform) {
-            HostUpdate.Platform.Mac -> Mac
-            HostUpdate.Platform.Windows -> Windows
-            null -> Unknown
-        }
-    }
+    companion object
 }
 
 /** What only his computer can finish, as the step it opens there (the iPhone's `FinishStep`). */
 enum class FinishStep(val id: String, val setting: String) {
     NeverSleep("power", SettingsMap.NEVER_SLEEP),
-    Backup("backup", BACKUP),
+    Backup("backup", "backup"),
     Screen("computer_screen", SettingsMap.SCREEN_ON_PHONE);
 
     companion object {

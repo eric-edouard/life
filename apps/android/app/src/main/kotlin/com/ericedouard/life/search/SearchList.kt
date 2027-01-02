@@ -45,7 +45,7 @@ internal fun SearchList(
     loadDirectory: suspend () -> Unit,
     hidden: HiddenInLife?, settings: SettingsView?,
     pictureOf: (String) -> ImageBitmap?,
-    wantPictures: suspend (Collection<String>) -> Unit,
+    wantPictures: suspend (List<String>) -> Unit,
     toasts: Toasts,
     padding: PaddingValues,
     pendantPlace: com.ericedouard.life.pendant.ReportedPendant.Place,
@@ -152,7 +152,7 @@ internal fun SearchList(
                             val find = Find(opened.kind, opened.ref, opened.title, personRef = opened.ref)
                             val detail = if (find.kind == Kind.People) people[find.ref]?.line ?: "Person" else find.kind.heading.removeSuffix("s")
                             SearchRow(find.title, emptyList(), { pick(find) }, detail = detail) {
-                                Mark(pictures, find, people[find.ref])
+                                Mark(pictureOf, find, people[find.ref])
                             }
                         }
                         if (recent.searched.isNotEmpty()) item {

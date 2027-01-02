@@ -211,8 +211,12 @@ class App(application: Application) : AndroidViewModel(application) {
     fun openMatter(id: String, name: String) = pages.open(com.ericedouard.life.matters.MatterPage(id, name))
 
     /** Opens a person page without requiring callers to import `people/`. */
-    fun openPerson(ref: String, name: String, chatTarget: com.ericedouard.life.messaging.ChatTarget? = null) =
+    fun openPerson(ref: String, name: String? = null, chatTarget: com.ericedouard.life.messaging.ChatTarget? = null) =
         pages.open(com.ericedouard.life.people.PersonPage(ref, name, chatTarget = chatTarget))
+
+    /** The computer's OS, resolved without requiring `settings` to import `update`. */
+    val computerSystem: com.ericedouard.life.settings.ComputerSystem
+        get() = com.ericedouard.life.update.computerSystemOf(hostUpdates.status?.platform)
 
     /** Opens the side-chat page without requiring callers to import `pluginchat/`. */
     fun openPluginChat() = pages.open(PluginChatPage)

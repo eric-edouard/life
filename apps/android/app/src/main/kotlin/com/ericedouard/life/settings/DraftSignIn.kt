@@ -1,8 +1,6 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.settings
 
 import com.ericedouard.life.connector.OutOfReachReason
-import com.ericedouard.life.settings.MacStep
-import com.ericedouard.life.settings.SettingsView
 
 /**
  * The sign-in at the computer for the account a refused mail goes from, opened from its draft (the iPhone's `DraftSignIn`).

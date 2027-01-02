@@ -4,6 +4,7 @@ import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.StorageEncryption
+import com.ericedouard.life.settings.inset
 
 import android.text.format.Formatter
 import androidx.compose.foundation.Canvas
