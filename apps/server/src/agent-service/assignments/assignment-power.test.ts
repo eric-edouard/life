@@ -294,5 +294,11 @@ describe("a turn's power", () => {
 
     const ordinary = assignmentBy(agentService, "owner");
     expect(knownAssignmentPowerOf(db, ordinary)).toBe("full");
+    expect(
+      knownAssignmentPowerOf(db, { opened_by: "agent_service" }, "main")
+    ).toBeUndefined();
+    expect(knownAssignmentPowerOf(db, { opened_by: "owner" }, "main")).toBe(
+      "full"
+    );
   });
 });
