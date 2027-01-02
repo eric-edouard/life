@@ -6,10 +6,8 @@ import {
   agentOf,
   assignmentOf,
   agentWaitOf,
-  lastTurns,
   openAssignmentsOf,
   openTurn,
-  ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
 import {
@@ -17,6 +15,7 @@ import {
   nextOfHanded,
   RESULT_ARRIVES,
 } from "../../agent-service-reads/agent-service-turn-reads";
+import { ownAssignmentOf } from "../../agent-service-reads/assignment-reads";
 import {
   activeAssignmentOfMatter,
   stoppedCarrierOf,
@@ -35,8 +34,9 @@ import {
 import {
   handedActivityOf,
   handedWorkOfEntry,
-  threadEntryOf,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-activity-reads";
+import { threadEntryOf } from "../../agent-service-reads/thread-reads";
+import { lastTurns } from "../../agent-service-reads/turn-event-reads";
 import { requestedWorkSince } from "../../core/settings";
 import { entryId } from "../../host/acts/change-todo-item";
 import { conversationAroundOf } from "../../host/life-thread/life-thread";

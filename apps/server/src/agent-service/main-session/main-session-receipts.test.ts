@@ -2,7 +2,7 @@ import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync } from "node:fs";
 import { join } from "node:path";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import {
   threadEntryWithRepliesOf,
   undeletedThreadEntriesOf,

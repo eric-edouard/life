@@ -5,7 +5,7 @@ import {
   screenOf,
 } from "../../agent-service-reads/forwarded-ask-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
-import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-reads";
+import { recentOwnerAsksBefore } from "../../agent-service-reads/thread-history-reads";
 import { digest } from "../../core/hash";
 import { oneAtATimePer } from "../../core/lock";
 import type { NotificationSound } from "../../core/notification-sound";

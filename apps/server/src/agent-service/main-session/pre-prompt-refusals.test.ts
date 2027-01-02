@@ -4,7 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { READS_THREAD_PREFIXES } from "../../agent-service-reads/t3-thread-class";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import * as reporting from "../../core/developer-reporting";

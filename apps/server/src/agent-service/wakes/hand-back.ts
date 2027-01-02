@@ -13,8 +13,9 @@ import {
   readMergedInto,
   readOpenMatters,
 } from "../../memory/matters/matter-index-reads";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue, saveCursor } from "../store/agent-service-writes";
+import { saveCursor } from "../store/agent-service-writes";
 
 // His hand-back wakes the matter's agent at once (plan step 6, #2065, #2443): only his hand-back returns a matter he
 // held, and the agent goes on from his state (`control`, the matter log's); facts only.

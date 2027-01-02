@@ -1,14 +1,12 @@
 import type {
   AgentRow,
   AssignmentRow,
-  SelectedEvent,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
   isWaiting,
-  lastTurns,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -22,6 +20,8 @@ import { reminderById } from "../../agent-service-reads/reminder-reads";
 import { isLookedBefore } from "../../agent-service-reads/reminder-schedule";
 import { hasUnreadMainQuestion } from "../../agent-service-reads/requested-work";
 import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
+import type { SelectedEvent } from "../../agent-service-reads/turn-event-reads";
+import { lastTurns } from "../../agent-service-reads/turn-event-reads";
 import { HIS_WORDS } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";
@@ -54,7 +54,8 @@ import {
   issueTurnCredential,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
+import { writeWait } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { deliverHandedWork, tellStillFailing } from "../store/handed-results";
 import { oweThreadPush } from "../store/thread-push-queue";
 import { endUnansweredEntriesOfTurn } from "../store/thread-writes";

@@ -5,8 +5,8 @@ import {
   reminderPushIdOf,
 } from "../../agent-service-reads/reminder-reads";
 import { tokensRungFor } from "../../agent-service-reads/reminder-ringing";
+import { isEntryOpen } from "../../agent-service-reads/thread-history-reads";
 import {
-  isEntryOpen,
   threadEntryOf,
   threadPushIdOf,
 } from "../../agent-service-reads/thread-reads";

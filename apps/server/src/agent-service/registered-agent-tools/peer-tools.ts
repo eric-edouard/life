@@ -21,11 +21,9 @@ import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-reques
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  closeOpenAssignment,
-  markTurnHeard,
-} from "../store/agent-service-writes";
-import { insertPeerEntry } from "../store/thread-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
+import { insertPeerEntry } from "../store/thread-notice-writes";
+import { markTurnHeard } from "../store/turn-writes";
 import type { RegisteredAgentTool } from "./registered-agent-tool";
 import { registeredAgentTool } from "./registered-agent-tool";
 

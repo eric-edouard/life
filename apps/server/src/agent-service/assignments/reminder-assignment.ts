@@ -5,7 +5,6 @@ import { z } from "zod";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   filtersOf,
-  queuedEvents,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
@@ -23,18 +22,15 @@ import {
   nextRingOf,
   zonedAt,
 } from "../../agent-service-reads/reminder-schedule";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, iso, MIN } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { notDone } from "../../core/refused";
 import { WAIT_TO } from "../contracts/wake-rule";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
-import {
-  closeOpenAssignment,
-  saveCursor,
-  writeWait,
-  writing,
-} from "../store/agent-service-writes";
+import { saveCursor, writeWait, writing } from "../store/agent-service-writes";
 import { addAssignment } from "../store/agent-session-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import {
   judgeUntoldEventsAgain,
   reopenReminderWait,
@@ -43,7 +39,7 @@ import {
   heldCursorOf,
   reminderWaitOf,
 } from "../store/reminder-writes";
-import { insertReminderUncheckedEntry } from "../store/thread-writes";
+import { insertReminderUncheckedEntry } from "../store/thread-notice-writes";
 import { ensureStandingAgent, followStandingRuntime } from "./role-agents";
 
 // A judged reminder's wait (docs/glossary.md, "judged reminder"): one assignment of the reserved `reminders` agent, opened,

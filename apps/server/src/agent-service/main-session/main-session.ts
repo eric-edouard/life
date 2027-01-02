@@ -1,4 +1,4 @@
-import { runtimeOf } from "../../agent-service-reads/agent-service-read";
+import { runtimeOf } from "../../agent-service-reads/agent-selection-read";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import {
   isQuestionAskKey,
@@ -7,7 +7,7 @@ import {
 import {
   askKeySpentAt,
   isEntryOpen,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-history-reads";
 import { clock } from "../../core/clock";
 import {
   durationBucketOf,

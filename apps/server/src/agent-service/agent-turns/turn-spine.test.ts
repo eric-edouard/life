@@ -7,9 +7,11 @@ import type {
 import {
   agentOf,
   currentAssignmentOf,
+} from "../../agent-service-reads/agent-service-read";
+import {
   lastTurns,
   selectQueuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/turn-event-reads";
 import { DAY } from "../../core/clock";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -22,8 +24,9 @@ import {
   submitAgentRequest,
   withdrawOrphanedRequests,
 } from "../owner-requests/owner-request-asks";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import { closeOpenAssignment, queue } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import {
   ahead,
   ownerRequestFields,

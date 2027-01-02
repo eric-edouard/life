@@ -1,10 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 
-import {
-  agentInRole,
-  readCursor,
-} from "../../agent-service-reads/agent-service-read";
+import { readCursor } from "../../agent-service-reads/agent-service-read";
 import { lastTurnsOf } from "../../agent-service-reads/agent-service-turn-reads";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import {
   HELD_FOR,
   holdingTurnStart,
@@ -51,8 +49,9 @@ import {
 import { readPeople } from "../../memory/people/read-people";
 import { dayNow, dayStart, zoneNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue, saveCursor } from "../store/agent-service-writes";
+import { saveCursor } from "../store/agent-service-writes";
 import { hisAskOf, isStandingAskCard, settleCardResults } from "./answered-ask";
 import type { TickCards } from "./owner-request-asks";
 import { FOLLOW_UP_CAUSES, tickCardsOf } from "./owner-request-asks";

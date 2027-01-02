@@ -47,7 +47,7 @@ import type { AgentService } from "../store/agent-service-writes";
 import {
   inQuietLineOrder,
   writeQuietLine,
-} from "../store/agent-service-writes";
+} from "../store/assignment-store-writes";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { createMatter, dropOwnMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";

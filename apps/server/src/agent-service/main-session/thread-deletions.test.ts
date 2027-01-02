@@ -11,10 +11,8 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
-import {
-  quietLineOf,
-  threadPushIdOf,
-} from "../../agent-service-reads/thread-reads";
+import { quietLineOf } from "../../agent-service-reads/thread-activity-reads";
+import { threadPushIdOf } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
 import {
   AGENT_SERVICE_PROMPT_SUGGESTION,

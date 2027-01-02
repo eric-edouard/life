@@ -1,20 +1,20 @@
 import { supportsIsolatedRole } from "../../agent-service-reads/agent-role-policy";
+import { turnModelOf } from "../../agent-service-reads/agent-selection-read";
 import type {
   AgentRow,
-  SelectedEvent,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
   openTurn,
-  turnModelOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
   knownAssignmentPowerOf,
   readMatterAssignmentPower,
 } from "../../agent-service-reads/assignment-power";
+import type { SelectedEvent } from "../../agent-service-reads/turn-event-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { checkHostTakeover } from "../../core/host-lease";
@@ -42,12 +42,12 @@ import {
   setTurnCredentialPower,
 } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   bindResumedSession,
-  closeOpenAssignment,
   recordSession,
-  runAgentServiceTransaction,
-} from "../store/agent-service-writes";
+} from "../store/agent-session-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import {
   claimTurn,

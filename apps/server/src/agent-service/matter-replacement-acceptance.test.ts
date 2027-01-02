@@ -8,9 +8,9 @@ import { z } from "zod";
 import {
   agentOf,
   assignmentOf,
-  openAssignmentOfMatter,
-  queuedEvents,
 } from "../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../agent-service-reads/assignment-reads";
+import { queuedEvents } from "../agent-service-reads/turn-event-reads";
 import { clock, HOUR, iso, MIN } from "../core/clock";
 import { writeJson } from "../core/files";
 import { LIFE_STATE_DIR } from "../core/paths";

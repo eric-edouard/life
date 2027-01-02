@@ -5,10 +5,8 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import {
-  openAssignmentOfMatter,
-  openTurn,
-} from "../../agent-service-reads/agent-service-read";
+import { openTurn } from "../../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../../agent-service-reads/assignment-reads";
 import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";

@@ -28,7 +28,7 @@ import {
   DEFAULT_SETTLE_MS,
   nextWakeOf,
 } from "../contracts/wake-rule";
-import { queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
 import {
   advance,
   on,

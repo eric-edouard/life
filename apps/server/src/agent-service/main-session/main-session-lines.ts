@@ -5,7 +5,7 @@ import {
   readKeptPictureSize,
 } from "../../agent-service-reads/ask-files";
 import { reminderById } from "../../agent-service-reads/reminder-reads";
-import { readThreadVisual } from "../../agent-service-reads/thread-reads";
+import { readThreadVisual } from "../../agent-service-reads/thread-visual-reads";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { recordSpan } from "../../core/trace";

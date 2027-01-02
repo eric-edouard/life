@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
 import * as sqlite from "../../core/sqlite";

@@ -19,7 +19,8 @@ import {
   ReminderSchedule,
 } from "./reminder-schedule";
 import { repeatWordsOf } from "./reminder-words";
-import { saidOnEntry, shownEntryOf } from "./thread-reads";
+import { saidOnEntry } from "./thread-history-reads";
+import { shownEntryOf } from "./thread-reads";
 
 // His reminders (docs/glossary.md, "reminder") as the agent service's store holds them. One a deletion names is hidden here
 // before the agent service blanks it (`blankDeletedReminders`).

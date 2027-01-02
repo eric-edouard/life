@@ -36,11 +36,9 @@ import {
 } from "../../memory/observer/meaning-waits";
 import type { People } from "../../memory/people/read-people";
 import type { EventFilter } from "../../records/registered-agent";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  queue,
-  runAgentServiceTransaction,
-} from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { sentByAssignmentOf } from "./agent-service-polls";
 import { routeMatterWakes } from "./arrival-route";
 import type { ReadPeople } from "./event-queue";

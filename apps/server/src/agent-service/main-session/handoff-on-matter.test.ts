@@ -35,7 +35,7 @@ import {
   readSpokenAndForwardedOwnerAsksCursor,
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
-} from "../store/agent-service-writes";
+} from "../store/agent-event-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {

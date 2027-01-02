@@ -9,11 +9,9 @@ import {
   latestTurnOfAgent,
   waitingSinceOf,
 } from "../../agent-service-reads/agent-reads";
-import {
-  COMPACTION,
-  lastTurns,
-} from "../../agent-service-reads/agent-service-read";
+import { COMPACTION } from "../../agent-service-reads/agent-service-read";
 import { tokensSince } from "../../agent-service-reads/agent-service-turn-reads";
+import { lastTurns } from "../../agent-service-reads/turn-event-reads";
 import {
   MESSAGE_RECEIVED,
   OWNER_REQUEST_ANSWERED,

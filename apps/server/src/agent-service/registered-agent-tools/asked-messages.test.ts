@@ -4,10 +4,10 @@ import { rmSync } from "node:fs";
 import { z } from "zod";
 
 import {
-  agentInRole,
   agentOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";

@@ -5,13 +5,9 @@ import type {
   AssignmentRow,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
-import {
-  agentInRole,
-  agentOf,
-  hasEventInput,
-  turnOf,
-} from "../../agent-service-reads/agent-service-read";
+import { agentOf, turnOf } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import {
   askIdsReceivedBy,
   forwardedOwnerAskOrNone,
@@ -20,6 +16,7 @@ import {
   isTappedEntry,
 } from "../../agent-service-reads/forwarded-ask-reads";
 import { shortNameOf } from "../../agent-service-reads/move-read";
+import { hasEventInput } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID, OWNER_ASKER } from "../../core/life-names";
 import { notDone } from "../../core/refused";

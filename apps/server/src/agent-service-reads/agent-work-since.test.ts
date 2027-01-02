@@ -1,9 +1,9 @@
 import { Database } from "bun:sqlite";
 import { expect, test } from "bun:test";
 
-import { MAIN_ASK } from "./agent-service-read";
 import { SCHEMA } from "./agent-service-schema";
 import { agentWorkSince } from "./agent-service-turn-reads";
+import { MAIN_ASK } from "./turn-event-reads";
 
 const AT = "2026-12-19T09:00:00.000Z";
 

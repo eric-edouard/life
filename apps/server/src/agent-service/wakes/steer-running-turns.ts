@@ -1,6 +1,5 @@
 import type {
   AssignmentRow,
-  SelectedEvent,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -19,6 +18,7 @@ import {
   requestedWakeOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
+import type { SelectedEvent } from "../../agent-service-reads/turn-event-reads";
 import { HIS_WORDS, isHisOwn } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";

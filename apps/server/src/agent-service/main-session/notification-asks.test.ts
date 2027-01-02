@@ -1,9 +1,7 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 
-import {
-  agentInRole,
-  openTurn,
-} from "../../agent-service-reads/agent-service-read";
+import { openTurn } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import * as moves from "../../agent-service-reads/move-read";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { clock } from "../../core/clock";
@@ -16,8 +14,8 @@ import {
 } from "../../wire/main-session-wire";
 import { reconcileAgentService } from "../agent-turns/recover-agent-turns";
 import { openAgentServiceStore } from "../store/agent-service-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,

@@ -5,8 +5,9 @@ import {
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import type { MoveFailure, MoveRow } from "../../agent-service-reads/move-read";
-import { markAssignmentDueNow, runWrite } from "./agent-service-writes";
+import { runWrite } from "./agent-service-writes";
 import { setAgentRuntime } from "./agent-session-writes";
+import { markAssignmentDueNow } from "./assignment-store-writes";
 
 // Store write transitions for `move` lifecycle and runtime-move / resumed-session rollbacks.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.

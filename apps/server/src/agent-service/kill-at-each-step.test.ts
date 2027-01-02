@@ -20,8 +20,9 @@ import {
   withdrawOrphanedRequests,
 } from "./owner-requests/owner-request-asks";
 import type { AgentService } from "./store/agent-service-writes";
-import * as agentServiceWrites from "./store/agent-service-writes";
 import { openAgentServiceStore } from "./store/agent-service-writes";
+import * as agentSessionWrites from "./store/agent-session-writes";
+import * as assignmentStoreWrites from "./store/assignment-store-writes";
 import * as turnWrites from "./store/turn-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
 import {
@@ -54,9 +55,9 @@ type CrashStep = [string, () => CrashSpy];
 const STEPS: CrashStep[] = [
   ["claim", () => spyOn(turnWrites, "claimTurn")],
   ["hand events", () => spyOn(turnWrites, "recordTurnInputEvents")],
-  ["record session", () => spyOn(agentServiceWrites, "recordSession")],
+  ["record session", () => spyOn(agentSessionWrites, "recordSession")],
   ["begin", () => spyOn(turnWrites, "beginTurn")],
-  ["end assignment", () => spyOn(agentServiceWrites, "closeOpenAssignment")],
+  ["end assignment", () => spyOn(assignmentStoreWrites, "closeOpenAssignment")],
   ["withdraw cards", () => spyOn(ownerRequestAsks, "withdrawOpenRequests")],
   ["settle", () => spyOn(turnWrites, "closeTurn")],
 ];

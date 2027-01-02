@@ -3,10 +3,10 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import {
-  agentInRole,
   currentAssignmentOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { HOUR, MIN } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { appendJsonl } from "../../core/jsonl";

@@ -10,9 +10,9 @@ import {
 } from "bun:test";
 import { rmSync } from "node:fs";
 
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, MIN } from "../../core/clock";
 import {
   readSettings,
@@ -45,7 +45,7 @@ import {
   isAskedReplyOf,
   isUnaskedReplyAssignmentOf,
 } from "../assignments/reply-assignment";
-import { queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
 import {
   advance,
   ahead,

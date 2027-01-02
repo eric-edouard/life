@@ -8,10 +8,10 @@ import {
   agentChangeOf,
   agentOf,
   currentAssignmentOf,
-  isFull,
   MAX_ACTIVE,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { isFull } from "../../agent-service-reads/assignment-reads";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { ASSIGNMENT_RESUMED } from "../../agent-service-reads/wake-policy";
 import { clock, MIN } from "../../core/clock";
@@ -46,9 +46,9 @@ import {
   runtimeRefusalOf,
   startBlockOf,
 } from "../runtimes/runtime-for";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  queue,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";

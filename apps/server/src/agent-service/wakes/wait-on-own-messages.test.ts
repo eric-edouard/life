@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_SERVICE_ID } from "../../core/life-names";

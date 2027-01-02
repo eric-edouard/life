@@ -4,7 +4,7 @@ import { describe, expect, test } from "bun:test";
 import { findRef, readsOnce } from "../memory/lookups/find-refs";
 import { openById } from "../memory/reads/open-by-id";
 import { parseRef } from "../memory/refs/refs";
-import { extractThreadVisuals, readThreadVisual } from "./thread-reads";
+import { extractThreadVisuals, readThreadVisual } from "./thread-visual-reads";
 
 function makeThreadDb() {
   const db = new Database(":memory:");

@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import { z } from "zod";
 
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { paymentsChannelOf } from "../../events/event-channels";
 import type { Payment, PaymentsBackend } from "../../payments/contract";

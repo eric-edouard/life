@@ -7,7 +7,7 @@ import type { ModelSelection } from "../core/model-selection";
 import { AGENT_SERVICE_MAIN_SESSION_STATUS } from "../core/paths";
 import type { AgentChoices } from "./agent-choices";
 import { accountLabelOf, readAgentChoices } from "./agent-choices";
-import { selectionOf } from "./agent-service-read";
+import { selectionOf } from "./agent-selection-read";
 import type {
   CacheDisplayFlags,
   CacheWarmthState,

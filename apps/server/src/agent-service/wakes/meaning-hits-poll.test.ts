@@ -33,8 +33,9 @@ import type { EventFilter } from "../../records/registered-agent";
 import type { SourceEvent } from "../../records/source";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { changeReminder } from "../main-session/change-reminder";
-import { closeOpenAssignment, writeWait } from "../store/agent-service-writes";
+import { writeWait } from "../store/agent-service-writes";
 import { addAssignment, insertAgent } from "../store/agent-session-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import {
   advance,
   chatSource,

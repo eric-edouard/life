@@ -30,10 +30,8 @@ import {
 import * as voiceServerPush from "../../phone-push/voice-server-push";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import {
-  blankThreadEntries,
-  insertThreadEntryWithFiles,
-} from "../store/thread-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
+import { insertThreadEntryWithFiles } from "../store/thread-writes";
 import { setup, startMainTurn } from "../test-support/test-agent-service";
 import { liveVoiceExchangeFetch } from "./live-voice-exchange";
 import { carriedExchanges } from "./main-session-fresh";

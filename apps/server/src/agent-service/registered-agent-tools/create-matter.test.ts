@@ -5,9 +5,9 @@ import { join } from "node:path";
 
 import {
   focusCursorOf,
-  openAssignmentOfMatter,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../../agent-service-reads/assignment-reads";
 import { clock, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -21,11 +21,9 @@ import { openAssignment, register } from "../assignments/assignment-writes";
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { turnsIn } from "../main-session/main-session-turn-state";
 import { answerEntry, openEntry } from "../main-session/thread-entries";
+import { recordHandedWork } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  openAgentServiceStore,
-  recordHandedWork,
-} from "../store/agent-service-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { on, seeding } from "../test-support/test-agent-service";
 import { createMatter } from "./create-matter";

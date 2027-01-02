@@ -6,10 +6,10 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
-  turnInputEventsOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { turnInputEventsOf } from "../../agent-service-reads/turn-event-reads";
 import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { isAutoSignInOn } from "../../core/settings";
 import { text } from "../../host/connector/connector-http";

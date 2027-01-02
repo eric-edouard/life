@@ -18,15 +18,15 @@ import * as voiceServerPush from "../../phone-push/voice-server-push";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore, writing } from "../store/agent-service-writes";
 import {
-  oweThreadPush,
-  readUnsentThreadPushes,
-} from "../store/thread-push-queue";
-import {
   insertLateReplyEntry,
   insertNoticeEntry,
   insertPeerEntry,
-  insertThreadEntryWithFiles,
-} from "../store/thread-writes";
+} from "../store/thread-notice-writes";
+import {
+  oweThreadPush,
+  readUnsentThreadPushes,
+} from "../store/thread-push-queue";
+import { insertThreadEntryWithFiles } from "../store/thread-writes";
 import {
   flush,
   seeding,

@@ -13,6 +13,7 @@ import {
 import * as reads from "../../agent-service-reads/agent-service-read";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import * as turns from "../../agent-service-reads/agent-service-turn-reads";
+import * as assignmentReads from "../../agent-service-reads/assignment-reads";
 import {
   handedAsksOf,
   hasMovedSince,
@@ -21,7 +22,9 @@ import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
+import * as threadActivity from "../../agent-service-reads/thread-activity-reads";
 import * as threads from "../../agent-service-reads/thread-reads";
+import * as turnEvents from "../../agent-service-reads/turn-event-reads";
 import { MIN } from "../../core/clock";
 import {
   explainedOf,
@@ -65,12 +68,14 @@ const readEveryAgentServiceRead = (
   read("openAssignments", () => reads.openAssignments(db));
   read("currentAssignmentOf", () => reads.currentAssignmentOf(db, "agent"));
   read("openAssignmentsOf", () => reads.openAssignmentsOf(db, "agent"));
-  read("lastTurns", () => reads.lastTurns(db, "agent"));
-  read("lastSweptEnd", () => reads.lastSweptEnd(db, "agent"));
+  read("lastTurns", () => turnEvents.lastTurns(db, "agent"));
+  read("lastSweptEnd", () => turnEvents.lastSweptEnd(db, "agent"));
   read("turnOf", () => reads.turnOf(db, 1));
   read("openTurn", () => reads.openTurn(db, "agent"));
-  read("queuedEvents", () => reads.queuedEvents(db, "assignment"));
-  read("selectQueuedEvents", () => reads.selectQueuedEvents(db, "assignment"));
+  read("queuedEvents", () => turnEvents.queuedEvents(db, "assignment"));
+  read("selectQueuedEvents", () =>
+    turnEvents.selectQueuedEvents(db, "assignment")
+  );
   read("requestAssignmentsOf", () =>
     requestAssignmentsOf(db, [{ agent: "agent", id: "dec_1" }])
   );
@@ -86,10 +91,10 @@ const readEveryAgentServiceRead = (
     isEventHandedToAssignment(db, "evt_1", "assignment")
   );
   read("hasPendingEventMatching", () =>
-    threads.hasPendingEventMatching(db, "evt_1", "evt_1.*")
+    threadActivity.hasPendingEventMatching(db, "evt_1", "evt_1.*")
   );
   read("reactedThreadEntriesSince", () =>
-    threads.reactedThreadEntriesSince(db, 0)
+    threadActivity.reactedThreadEntriesSince(db, 0)
   );
   read("lastTurnsOf", () => turns.lastTurnsOf(db, ["assignment"], LAST_TURNS));
   read("spendStampOf", () => turns.spendStampOf(db, "assignment"));
@@ -101,10 +106,10 @@ const readEveryAgentServiceRead = (
     reads.readAutomaticAssignmentsSince(db, "2026-12-01")
   );
   read("openAssignmentOfMatter", () =>
-    reads.openAssignmentOfMatter(db, "matter")
+    assignmentReads.openAssignmentOfMatter(db, "matter")
   );
   read("heldStampOf", () => reads.heldStampOf(db));
-  read("standingAgents", () => reads.standingAgents(db));
+  read("standingAgents", () => assignmentReads.standingAgents(db));
   read("tokensSince", () => turns.tokensSince(db, "2026-12-01"));
   read("turnsEndedIn", () =>
     turns.turnsEndedIn(db, "2026-12-01", "2026-12-02")
@@ -123,11 +128,13 @@ const readEveryAgentServiceRead = (
   read("hasMovedSince", () =>
     hasMovedSince(db, "assignment", "2026-12-01T00:00:00.000Z")
   );
-  read("handedWorkOfEntry", () => threads.handedWorkOfEntry(db, 1));
+  read("handedWorkOfEntry", () => threadActivity.handedWorkOfEntry(db, 1));
   read("threadEntryOf", () => threads.threadEntryOf(db, 1));
   read("undeletedThreadEntriesOf", () => threads.undeletedThreadEntriesOf(db));
   read("latestAskedAtOf", () => threads.latestAskedAtOf(db));
-  read(threads.toldOnMatterOf.name, () => threads.toldOnMatterOf(db, "matter"));
+  read(threadActivity.toldOnMatterOf.name, () =>
+    threadActivity.toldOnMatterOf(db, "matter")
+  );
   read("actTurnsOf", () =>
     actTurnsOf(db, [{ at: "2026-12-01T00:00:00.000Z", session: "s1" }])
   );
@@ -422,7 +429,7 @@ const readPairsOf = (db: Database): { now: unknown[]; old: unknown[] } => ({
   now: [
     ...ESTIMATE_KINDS.map((kind) => sortedMsOf(db, NEW_ESTIMATE, kind)),
     ...Array.from({ length: HANDED_ENTRIES }, (_, entry) =>
-      threads.handedWorkOfEntry(db, entry)
+      threadActivity.handedWorkOfEntry(db, entry)
     ),
     ...SAMPLE_ASSIGNMENTS.map((s) =>
       [...turns.lastTurnsOf(db, [s], LAST_TURNS).values()].flat()
@@ -433,7 +440,7 @@ const readPairsOf = (db: Database): { now: unknown[]; old: unknown[] } => ({
     ...Array.from({ length: HANDED_ENTRIES }, (_, entry) =>
       db.query(OLD.handedWorkOfEntry).all(entry)
     ),
-    ...SAMPLE_ASSIGNMENTS.map((s) => reads.lastTurns(db, s, LAST_TURNS)),
+    ...SAMPLE_ASSIGNMENTS.map((s) => turnEvents.lastTurns(db, s, LAST_TURNS)),
   ],
 });
 

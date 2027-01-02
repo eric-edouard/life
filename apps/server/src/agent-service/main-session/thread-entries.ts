@@ -8,8 +8,11 @@ import {
 } from "../../agent-service-reads/owner-day";
 import {
   requestCloseOf,
-  SPOKEN_KEY,
-} from "../../agent-service-reads/thread-reads";
+  readLiveEntryAskKey,
+  tappedWakeEntriesSinceOf,
+  threadEntriesAskedBetweenOf,
+} from "../../agent-service-reads/thread-history-reads";
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
 import { clock, HOUR } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
 import { WAKE_MARK_MS, WAKE_TOLERANCE_MS } from "../../core/quiet";
@@ -28,22 +31,19 @@ import {
   SPOKEN_CANCELLED,
   type MainSessionAsk,
 } from "../../wire/main-session-wire";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  queue,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";
+import { insertLateReplyEntry } from "../store/thread-notice-writes";
 import {
   insertCancelledWakeEntry,
-  insertLateReplyEntry,
   insertThreadEntryWithFiles,
   insertWakeDismissedEntry,
-  readLiveEntryAskKey,
   recordThreadEntryOutcome,
   recordThreadEntryTold,
-  tappedWakeEntriesSinceOf,
-  threadEntriesAskedBetweenOf,
   updateThreadEntryReactions,
 } from "../store/thread-writes";
 

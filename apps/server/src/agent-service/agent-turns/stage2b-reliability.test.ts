@@ -8,10 +8,12 @@ import {
   currentAssignmentOf,
   eventHeard,
   openTurn,
-  SPENDING_STOP,
-  selectQueuedEvents,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  SPENDING_STOP,
+  selectQueuedEvents,
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { setSettings } from "../../core/settings";

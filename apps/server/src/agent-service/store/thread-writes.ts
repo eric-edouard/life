@@ -6,15 +6,8 @@ import { clock } from "../../core/clock";
 import { runWrite, writing } from "./agent-service-writes";
 import { oweThreadPush } from "./thread-push-queue";
 
-export {
-  blankThreadEntries,
-  deleteMainQuestion,
-  insertMainQuestion,
-  markMainQuestionRead,
-  pruneSettledMainQuestions,
-} from "./thread-entry-maintenance";
-
-// Store write transitions for `thread_entry`, `thread_entry_file`, `main_question`, and deleted `quiet_line` revisions.
+// Store write transitions for owner asks, wake/press intake & flags, turn linkage, outcomes, progress, and reactions on `thread_entry`.
+// System/agent notice inserts live in `thread-notice-writes.ts`; deletion blanking and `main_question` live in `thread-entry-maintenance.ts`.
 // Store functions never open their own `db.transaction(...)`; callers own transaction boundaries.
 
 /** Appends one confirmed act to entry `entryId`'s `acts`, in its own transaction: kept even if the turn then fails. */
@@ -47,7 +40,7 @@ export const markRequestClosed = (db: Database, id: number) =>
   ]);
 
 /** Marks his request in `thread_entry` `id` as partly unconfirmed: a wake or press lacked full confirmation of his voice, so its message waits for his Send. */
-export const markPartlyUnconfirmed = (db: Database, id: number) =>
+const markPartlyUnconfirmed = (db: Database, id: number) =>
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
     `thread_partly_unconfirmed:${id}`,
     "1",
@@ -63,7 +56,7 @@ export const spendAskKey = (db: Database, key: string, at: string) =>
   ]);
 
 /** Marks the press in `thread_entry` `id` as made while the pendant was paused. */
-export const markPendantPaused = (db: Database, id: number) =>
+const markPendantPaused = (db: Database, id: number) =>
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
     `thread_press_paused:${id}`,
     "1",
@@ -85,7 +78,7 @@ export const markFromNotification = (db: Database, id: number) =>
   ]);
 
 /** Marks his request in `thread_entry` `id` as heard in a live voice conversation, so outgoing messages wait for his Send. */
-export const markLiveVoiceInput = (db: Database, id: number) =>
+const markLiveVoiceInput = (db: Database, id: number) =>
   runWrite(db, "insert or replace into cursor (name, value) values (?, ?)", [
     `thread_live_voice:${id}`,
     "1",
@@ -245,197 +238,6 @@ export function insertWakeDismissedEntry(
   );
 }
 
-/** The `ask_key` of a live (non-deleted) `thread_entry`, or null. */
-export const readLiveEntryAskKey = (db: Database, id: number) =>
-  db
-    .query<{ ask_key: string | null }, [number]>(
-      "select ask_key from thread_entry where id = ? and deleted_at is null"
-    )
-    .get(id)?.ask_key ?? null;
-
-/** Inserts an agent late-reply `thread_entry` following `follows` while not deleted. Returns its id or null. */
-export function insertLateReplyEntry(
-  db: Database,
-  e: {
-    answer: string;
-    assignmentId: string | null;
-    at: string;
-    follows: number;
-    kind?: string | null;
-    refs: readonly string[];
-  }
-) {
-  const r = runWrite(
-    db,
-    "insert into thread_entry (asked_at, answer, refs, answered_at, follows, kind, turn_id) select ?1, ?2, ?3, ?1, id, ?6, (select id from turn where assignment_id = ?5 and ended_at is null) from thread_entry where id = ?4 and deleted_at is null",
-    [
-      e.at,
-      e.answer,
-      JSON.stringify(e.refs),
-      e.follows,
-      e.assignmentId,
-      e.kind ?? null,
-    ]
-  );
-  return r.changes > 0 ? Number(r.lastInsertRowid) : null;
-}
-
-/** Inserts a `thread_entry` of Life's own that answers no words of his (`words` and `follows` null), on a message and its matter (`noticesOf`) or on none. Returns its id. */
-export const insertNoticeEntry = (
-  db: Database,
-  e: {
-    answer: string;
-    at: string;
-    refs: readonly string[];
-  }
-) =>
-  Number(
-    runWrite(
-      db,
-      "insert into thread_entry (asked_at, answer, refs, answered_at) values (?1, ?2, ?3, ?1)",
-      [e.at, e.answer, JSON.stringify(e.refs)]
-    ).lastInsertRowid
-  );
-
-/** Inserts Life's first message as the thread entry it is (`kind`; `words` and `follows` null), on the records it names. */
-export const insertFirstMessageEntry = (
-  db: Database,
-  e: { answer: string; at: string; refs: readonly string[] }
-) =>
-  runWrite(
-    db,
-    "insert into thread_entry (asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?1, 'first_message')",
-    [e.at, e.answer, JSON.stringify(e.refs)]
-  );
-
-/**
- * Inserts what Life tells him now as a thread entry (`kind` `told_now`; `words` and `follows` null). `key` names each
- * record at the state it was told (`told:<ref>:<digest>+…`), so none is told twice at one state. Returns the entry's id.
- */
-export const insertToldNowEntry = (
-  db: Database,
-  e: { answer: string; at: string; key: string; refs: readonly string[] }
-) =>
-  Number(
-    runWrite(
-      db,
-      "insert into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, 'told_now')",
-      [e.key, e.at, e.answer, JSON.stringify(e.refs)]
-    ).lastInsertRowid
-  );
-
-/** Structured metadata for a `peer_direct` thread entry so clients render without parsing untrusted prose. */
-export interface PeerDirectMeta {
-  asked?: string;
-  peerId: string;
-  peerName: string;
-  replied: string;
-}
-
-/**
- * Inserts a Peer Link thread entry (`kind` `peer_direct` | `peer_reply` | `peer_send_failed`; never `told_now`, so
- * untrusted peer text never leaks into `life-first-message.v6`'s `told` input). Returns the entry's id.
- */
-export function insertPeerEntry(
-  db: Database,
-  e: {
-    answer: string;
-    at: string;
-    key: string;
-    kind: "peer_direct" | "peer_reply" | "peer_send_failed";
-    peerDirect?: PeerDirectMeta;
-    refs: readonly string[];
-  }
-) {
-  return writing(db, () => {
-    const id = Number(
-      runWrite(
-        db,
-        "insert into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, ?5)",
-        [e.key, e.at, e.answer, JSON.stringify(e.refs), e.kind]
-      ).lastInsertRowid
-    );
-    if (e.peerDirect !== undefined) {
-      runWrite(
-        db,
-        "insert or replace into cursor (name, value) values (?, ?)",
-        [`peer_direct:${id}`, JSON.stringify(e.peerDirect)]
-      );
-    }
-    return id;
-  });
-}
-
-/**
- * Inserts what a voice answered him without asking Life (`kind` `voice_exchange`): `words` stays null, so no reader takes
- * what he said for an ask, a consent or a quote; it is kept beside, as data. Once a `key`. What the voice said is a
- * provider's text: its code fences go, so none of Life's own blocks (a question, a page) can come from it.
- */
-export function insertVoiceExchangeEntry(
-  db: Database,
-  e: { at: string; heard: string; key: string; said: string }
-) {
-  const said = e.said.replaceAll(/[`~]{3,}/g, "").trim();
-  if (said === "") return;
-  writing(db, () => {
-    const added = runWrite(
-      db,
-      "insert or ignore into thread_entry (ask_key, asked_at, answer, answered_at, kind) values (?1, ?2, ?3, ?2, 'voice_exchange')",
-      [e.key, e.at, said]
-    );
-    if (added.changes > 0) {
-      runWrite(
-        db,
-        "insert or replace into cursor (name, value) values (?, ?)",
-        [`voice_exchange:${added.lastInsertRowid}`, e.heard]
-      );
-    }
-  });
-}
-
-/** Inserts the one line that Life can't judge reminder `e.reminder` now (`tellUnchecked`): once a `key`. */
-export const insertReminderUncheckedEntry = (
-  db: Database,
-  e: { answer: string; at: string; key: string; reminder: string }
-) =>
-  runWrite(
-    db,
-    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at) values (?1, ?2, ?3, ?4, ?2)",
-    [e.key, e.at, e.answer, JSON.stringify([e.reminder])]
-  );
-
-/** Inserts one main-thread notice for a computer update (`host_update:<target>`): once per target version, no push. */
-export const insertHostUpdateNoticeEntry = (
-  db: Database,
-  e: { answer: string; at: string; key: string }
-) =>
-  runWrite(
-    db,
-    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at) values (?1, ?2, ?3, '[]', ?2)",
-    [e.key, e.at, e.answer]
-  ).changes > 0;
-
-/** Whether a `thread_entry` with `ask_key = key` already exists (used for `host_updated:<from>><to>` idempotency). */
-export const hasHostUpdatedEntry = (db: Database, key: string): boolean =>
-  db
-    .query<{ id: number }, [string]>(
-      "select id from thread_entry where ask_key = ? limit 1"
-    )
-    .get(key) !== null;
-
-/** Inserts one main-thread message for a completed computer update (`host_updated:<from>><to>`): once per transition. */
-export function insertHostUpdatedEntry(
-  db: Database,
-  e: { answer: string; at: string; key: string; refs?: readonly string[] }
-): number | null {
-  const r = runWrite(
-    db,
-    "insert or ignore into thread_entry (ask_key, asked_at, answer, refs, answered_at, kind) values (?1, ?2, ?3, ?4, ?2, 'host_updated')",
-    [e.key, e.at, e.answer, JSON.stringify(e.refs ?? [])]
-  );
-  return r.changes > 0 ? Number(r.lastInsertRowid) : null;
-}
-
 /** Links `thread_entry` `entryId` to running turn `turnId`. */
 export const linkThreadEntryTurn = (
   db: Database,
@@ -587,89 +389,3 @@ export const updateThreadEntryReactions = (
     reactionsJson,
     entryId,
   ]);
-
-/** Most recent root `thread_entry` row (`follows is null`), or null when none exists. */
-export const latestRootThreadEntryOf = (db: Database) =>
-  db
-    .query<
-      {
-        answered_at: string | null;
-        deleted_at: string | null;
-        id: number;
-        turn_id: number | null;
-      },
-      []
-    >(
-      "select id, turn_id, answered_at, deleted_at from thread_entry where follows is null and kind is null order by id desc limit 1"
-    )
-    .get();
-
-/** Tapped wake `thread_entry` rows asked at or after `sinceIso` (deleted entries included). */
-export const tappedWakeEntriesSinceOf = (db: Database, sinceIso: string) =>
-  db
-    .query<
-      {
-        askedAt: string;
-        id: number;
-        isCancelled: number;
-        sentAt: string | null;
-        speechStart: string | null;
-        wakeStart: string;
-      },
-      [string]
-    >(
-      "select id, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, asked_at as askedAt, ((deleted_at is not null and words = '') or kind = 'wake_dismissed') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where wake_start is not null and asked_at >= ? order by isCancelled desc, id desc"
-    )
-    .all(sinceIso);
-
-/** `thread_entry` rows with `asked_at` in `[fromIso, toIso]` inclusive (deleted entries included). */
-export const threadEntriesAskedBetweenOf = (
-  db: Database,
-  fromIso: string,
-  toIso: string
-) =>
-  db
-    .query<
-      {
-        askKey: string | null;
-        askedAt: string;
-        id: number;
-        isCancelled: number;
-        sentAt: string | null;
-        speechStart: string | null;
-        wakeStart: string | null;
-      },
-      [string, string]
-    >(
-      "select id, ask_key as askKey, asked_at as askedAt, wake_start as wakeStart, wake_sent_at as sentAt, speech.value as speechStart, ((deleted_at is not null and words = '') or kind = 'wake_dismissed') as isCancelled from thread_entry left join cursor speech on speech.name = 'thread_speech_start:' || thread_entry.id where asked_at >= ? and asked_at <= ?"
-    )
-    .all(fromIso, toIso);
-
-/** What an ask's Live Activity reads of its entry `id` (not deleted). */
-export const liveActivityThreadEntryOf = (db: Database, id: number) =>
-  db
-    .query<
-      {
-        answer: string | null;
-        answered_at: string | null;
-        asked_at: string;
-        ask_key: string | null;
-        error: string | null;
-        id: number;
-        refs: string;
-        turn_id: number | null;
-        words: string | null;
-      },
-      [number]
-    >(
-      "select id, ask_key, asked_at, words, answer, answered_at, error, refs, turn_id from thread_entry where id = ? and deleted_at is null"
-    )
-    .get(id);
-
-/** The stored rows of the live activities: the cursors named from `prefix` on. */
-export const liveActivityRowsOf = (db: Database, prefix: string) =>
-  db
-    .query<{ name: string; value: string }, [string]>(
-      "select name, value from cursor where name glob ?1 || '*' order by name"
-    )
-    .all(prefix);

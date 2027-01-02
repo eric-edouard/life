@@ -9,7 +9,7 @@ import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitte
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../owner-requests/answer-poll";
-import { moveAssignment } from "../store/agent-service-writes";
+import { moveAssignment } from "../store/assignment-store-writes";
 import {
   advance,
   ahead,

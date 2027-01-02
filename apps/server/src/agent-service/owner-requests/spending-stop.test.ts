@@ -7,11 +7,11 @@ import {
   spyOn,
 } from "bun:test";
 
+import { openTurn } from "../../agent-service-reads/agent-service-read";
 import {
   MAIN_ASK,
-  openTurn,
   SPENDING_STOP,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { OWNER_REQUEST_ANSWERED } from "../../events/events";

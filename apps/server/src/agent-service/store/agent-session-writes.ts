@@ -2,17 +2,20 @@ import type { Database } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { runtimeOf } from "../../agent-service-reads/agent-selection-read";
+import type { AgentRow } from "../../agent-service-reads/agent-service-read";
+import { currentAssignmentOf } from "../../agent-service-reads/agent-service-read";
 import {
-  currentAssignmentOf,
   isFull,
-  runtimeOf,
   standingAgents,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/assignment-reads";
 import { lastWorkerOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import type { ParkedSession } from "../../agent-service-reads/move-read";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import type { SelectionOption } from "../../core/model-selection";
 import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
@@ -21,13 +24,17 @@ import {
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import type { OpenedBy } from "../../records/registered-agent";
+import type { AgentService } from "./agent-service-writes";
 import {
-  forgetShownSteps,
-  markAssignmentDueNow,
   runWrite,
   saveCursor,
   withAgentServiceStore,
+  writing,
 } from "./agent-service-writes";
+import {
+  forgetShownSteps,
+  markAssignmentDueNow,
+} from "./assignment-store-writes";
 
 // Store write transitions for `agent`, `assignment` creation/repoint, `anchor`, `session` switches,
 // `agent_change`, `runtime_block`, `role_runtime_seen`, and `quiet_line` clear.
@@ -479,3 +486,102 @@ export const claimStandingWorkerForMatter = (
   });
   return { agentId: workerId, assignmentId: id };
 };
+
+/**
+ * Records the fresh session turn `turn` of `a` started (`started`): ends only the prior open session of the same
+ * assignment for worker agents (or all open sessions for standing roles like `main`), marks `is_reads` immutably,
+ * and points the agent and turn at the new session. A write that fails is logged (its run goes on, watched) and
+ * returns false.
+ */
+export function recordSession(
+  { db }: AgentService,
+  a: Pick<AgentRow, "id" | "role" | "runtime">,
+  turn: number,
+  started: { link: string; ref: string; rulesDigest?: string },
+  isReads = false
+) {
+  const at = clock().toISOString();
+  try {
+    writing(db, () => {
+      const assignmentId =
+        a.role === null
+          ? (db
+              .query<{ assignment_id: string }, [number]>(
+                "select assignment_id from turn where id = ?"
+              )
+              .get(turn)?.assignment_id ?? null)
+          : null;
+      if (assignmentId !== null) {
+        db.run(
+          `update session set ended_at = ?, why_ended = 'fresh'
+           where agent_id = ? and ended_at is null
+             and ref in (select distinct session from turn where agent_id = ? and assignment_id = ? and session is not null)`,
+          [at, a.id, a.id, assignmentId]
+        );
+      } else {
+        db.run(
+          "update session set ended_at = ?, why_ended = 'fresh' where agent_id = ? and ended_at is null",
+          [at, a.id]
+        );
+      }
+      db.run(
+        "insert into session (agent_id, runtime, ref, link, started_at, rules_digest, is_reads) values (?, ?, ?, ?, ?, ?, ?)",
+        [
+          a.id,
+          a.runtime,
+          started.ref,
+          started.link,
+          at,
+          started.rulesDigest ?? null,
+          isReads ? 1 : 0,
+        ]
+      );
+      db.run("update agent set session = ?, link = ? where id = ?", [
+        started.ref,
+        started.link,
+        a.id,
+      ]);
+      db.run("update turn set session = ? where id = ?", [started.ref, turn]);
+    });
+    return true;
+  } catch (error) {
+    log("agent-service.runtime", {
+      agent: a.id,
+      ...errorOf(error),
+      ok: false,
+      what: "session",
+    });
+    return false;
+  }
+}
+
+/**
+ * Binds a resumed session to the agent's active pointer and the running turn row so steering, reminders,
+ * cancellation and deletion checks target the resumed conversation.
+ */
+export function bindResumedSession(
+  { db }: AgentService,
+  a: Pick<AgentRow, "id">,
+  turn: number,
+  resumed: { link: string; ref: string }
+) {
+  try {
+    writing(db, () => {
+      db.run("update agent set session = ?, link = ? where id = ?", [
+        resumed.ref,
+        resumed.link,
+        a.id,
+      ]);
+      db.run("update turn set session = ? where id = ?", [resumed.ref, turn]);
+    });
+    return true;
+  } catch (error) {
+    log("agent-service.runtime", {
+      agent: a.id,
+      ...errorOf(error),
+      ok: false,
+      what: "session_resume",
+    });
+    return false;
+  }
+}

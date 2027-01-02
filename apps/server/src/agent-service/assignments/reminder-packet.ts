@@ -1,9 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import type {
-  AssignmentRow,
-  EventRow,
-} from "../../agent-service-reads/agent-service-read";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   isPutOff,
   reminderById,
@@ -16,10 +13,9 @@ import {
   isOnEvent,
   zonedAt,
 } from "../../agent-service-reads/reminder-schedule";
-import {
-  saidOnEntry,
-  shownEntryOf,
-} from "../../agent-service-reads/thread-reads";
+import { saidOnEntry } from "../../agent-service-reads/thread-history-reads";
+import { shownEntryOf } from "../../agent-service-reads/thread-reads";
+import type { EventRow } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";

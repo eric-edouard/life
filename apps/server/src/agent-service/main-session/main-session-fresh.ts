@@ -2,13 +2,13 @@ import { sessionOpeningOf } from "../../agent-service-reads/agent-reads";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
-import type { Exchange } from "../../agent-service-reads/thread-reads";
+import type { Exchange } from "../../agent-service-reads/thread-history-reads";
 import {
   exchangesBefore,
-  extractThreadVisuals,
   lastEntrySeenBySession,
-  SPOKEN_KEY,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-history-reads";
+import { SPOKEN_KEY } from "../../agent-service-reads/thread-reads";
+import { extractThreadVisuals } from "../../agent-service-reads/thread-visual-reads";
 import { asDataOf } from "../../core/data-tag";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";

@@ -11,8 +11,7 @@ import { off } from "../core/outputs";
 import { AGENT_SERVICE_STORE } from "../core/paths";
 import { requestedWorkSince } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
-import { MAIN_QUESTION } from "../events/events";
-import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
+import type { AgentHold } from "../memory/matters/held-matters";
 import type { OpenedBy } from "../records/registered-agent";
 import { isWokenOnlyByHisWords, WaitFilter } from "../records/registered-agent";
 import { isOldShape, NOT_MIGRATED } from "./agent-service-shape";
@@ -20,30 +19,17 @@ import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "./owner-request-assignment-reads";
-import { StoredWaitSchedule, waitScheduleCursorOf } from "./reminder-schedule";
 
-export { builtInOf } from "./agent-choices";
+// External host callers still import these four selection helpers through `agent-service-read.ts`.
 export {
   agentSelectionOf,
-  isActiveMainHandOver,
   runSelectionOf,
   runtimeOf,
   selectionOf,
-  turnModelOf,
 } from "./agent-selection-read";
 
-// Every read of the agent service's store (`LIFE_STATE_DIR/agent-service/agent-service.sqlite`), its rows' shapes and the rules worked out from
-// them: the agent service reads through these, and host reads the store read-only (`readAgentServiceStore`), so the agent service off or its store
-// unreadable never breaks a read, the report or the status. Only the agent service writes it (`agent-service/store/agent-service-writes.ts`). Readers are
-// bounded: active agents (200 at most), a window of days, or one agent's rows.
-
-/** Whether turn `turnId` is still open (`ended_at is null`). */
-export const isOpenTurnById = (db: Database, turnId: number): boolean =>
-  db
-    .query<{ id: number }, [number]>(
-      "select id from turn where id = ? and ended_at is null"
-    )
-    .get(turnId) !== null;
+// Core reads of the agent service's store (`LIFE_STATE_DIR/agent-service/agent-service.sqlite`), its row shapes, and the
+// read-only store opener (`readAgentServiceStore`). Domain-specific internal reads live in `turn-event-reads.ts` and `assignment-reads.ts`.
 
 /** A registered agent's row: an identity and a session. `status` `active` is running while an agent service turn is open, else waiting. */
 export interface AgentRow {
@@ -124,50 +110,13 @@ export interface TurnRow {
   stopped_spending?: number | null;
 }
 
-/** A queued event's row: not yet consumed or dropped. */
-export interface EventRow {
-  event_id: string;
-  name: string;
-  payload: string;
-  received_at: string;
-}
-
-/** A main session turn's cause: his words through Ask Life. */
-export const MAIN_ASK = "main_ask";
-
-/** A post-update read-only turn's cause: a verified Life host update (`host_updated:<from>><to>`). */
-export const HOST_UPDATED_CAUSE = "host_updated";
-
-/** The turns that answer his own words (his ask of the main session, his question to a worker through it): the spending stop never stops them nor counts them. */
-export const HIS_ASK_CAUSES = [MAIN_ASK, MAIN_QUESTION];
-
 /** A spend-only turn's cause: Life's compactions of the main session, recorded until 17 Dec 2026. */
 export const COMPACTION = "compaction";
 /** A turn row's condition for "a turn the agent service ran": every row but a spend-only turn, which only spending reads. */
 export const AGENT_SERVICE_RUN = `cause not in ('${COMPACTION}')`;
 
-/** A wake that asks him about a piece of work at its spending stop. */
-export const SPENDING_STOP = "spending_stop";
-
 /** The most agents the agent service keeps active: every read of active agents is bounded by it. */
 export const MAX_ACTIVE = 200;
-
-/** Whether the agent service keeps its most agents active: no other is registered then. */
-export const isFull = (db: Database) =>
-  (db
-    .query<{ n: number }, []>(
-      "select count(*) as n from agent where status = 'active'"
-    )
-    .get()?.n ?? 0) >= MAX_ACTIVE;
-
-/** The runtimes its active agents run on, each once. */
-export const readActiveAgentRuntimes = (db: Database): string[] =>
-  db
-    .query<{ runtime: string }, []>(
-      "select distinct runtime from agent where status = 'active'"
-    )
-    .all()
-    .map((r) => r.runtime);
 
 /** The assignments the agent service opened itself from `since` on: when each closed, and why its first turn never began. */
 export const readAutomaticAssignmentsSince = (db: Database, since: string) =>
@@ -291,40 +240,6 @@ export function otherMatterCountOf(
   return held.size;
 }
 
-/** Agent `agent`'s own open assignment (no matter_id and no anchors), the first opened: where its role's work goes. */
-export const ownAssignmentOf = (db: Database, agent: string) =>
-  db
-    .query<{ id: string }, [string]>(
-      "select id from assignment where agent_id = ? and closed_at is null and matter_id is null and id not in (select assignment_id from anchor) order by opened_at limit 1"
-    )
-    .get(agent)?.id;
-
-/** An assignment's last turns, newest first: enough for its last one and a run of failures. */
-export const previousWorkerSessionOf = (db: Database, id: string) =>
-  db
-    .query<{ session: string | null }, [string]>(
-      `select session from turn where assignment_id = ? and begun_at is not null and ${AGENT_SERVICE_RUN} order by id desc limit 1`
-    )
-    .get(id)?.session;
-
-export const lastTurns = (db: Database, id: string, n = 4) =>
-  db
-    .query<TurnRow, [string, number]>(
-      `select * from turn where assignment_id = ? and ${AGENT_SERVICE_RUN} order by id desc limit ?`
-    )
-    .all(id, n);
-
-/**
- * When assignment `id`'s last turn before turn `before` (any, when none) that ran to its end ended: a turn cut by a
- * restart or failed saw nothing through, so what it was shown is new again (the deadline sweep's since-line, his marks).
- */
-export const lastSweptEnd = (db: Database, id: string, before?: number) =>
-  db
-    .query<{ ended_at: string }, [string, number]>(
-      "select ended_at from turn where assignment_id = ? and id < ? and ended_at is not null and coalesce(outcome, '') not in ('cut', 'failed') order by id desc limit 1"
-    )
-    .get(id, before ?? Number.MAX_SAFE_INTEGER)?.ended_at;
-
 export const turnOf = (db: Database, id: number) =>
   db.query<TurnRow, [number]>("select * from turn where id = ?").get(id);
 
@@ -335,43 +250,6 @@ export const openTurn = (db: Database, id: string) =>
       "select * from turn where agent_id = ? and ended_at is null"
     )
     .get(id);
-
-/** An assignment's queued events, oldest first. */
-export const queuedEvents = (db: Database, id: string) =>
-  db
-    .query<EventRow, [string]>(
-      "select event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
-    )
-    .all(id);
-
-/** An exact assignment-scoped event row frozen at selection and revalidated before dispatch. */
-export interface SelectedEvent {
-  assignmentId: string;
-  eventId: string;
-  name: string;
-  payload: string;
-  receivedAt: string;
-  rowid: number;
-}
-
-/** Freezes the exact queued event rows currently pending for `assignmentId`, oldest first. */
-export const selectQueuedEvents = (
-  db: Database,
-  assignmentId: string
-): SelectedEvent[] =>
-  db
-    .query<EventRow & { rowid: number }, [string]>(
-      "select rowid, event_id, name, payload, received_at from event where assignment_id = ? and consumed_at is null and dropped_at is null order by rowid"
-    )
-    .all(assignmentId)
-    .map((r) => ({
-      assignmentId,
-      eventId: r.event_id,
-      name: r.name,
-      payload: r.payload,
-      receivedAt: r.received_at,
-      rowid: r.rowid,
-    }));
 
 /** Whether `a` is active and its assignment `s` open: only then does a wait of `s` stand. */
 export const isWaiting = (a: AgentRow, s: AssignmentRow) =>
@@ -436,152 +314,12 @@ export const requestOwnersOf = (
   );
 };
 
-/** Another open assignment of `s`'s agent on matter `matterId`, if one is: a card on it is that one's to ask (`submitAgentRequest`). */
-export const siblingOn = (
-  db: Database,
-  s: Pick<AssignmentRow, "agent_id" | "id">,
-  matterId: string
-) =>
-  db
-    .query<{ id: string }, [string, string, string]>(
-      "select id from assignment where agent_id = ?1 and closed_at is null and id <> ?3 and matter_id = ?2 limit 1"
-    )
-    .get(s.agent_id, matterId, s.id)?.id ?? null;
-
-/** The matter steps assignment `id` was shown, by records and packets of its turns that ended unfailed (`turn_input`). */
-export const handedSteps = (db: Database, id: string) =>
-  new Set(
-    db
-      .query<{ ref: string }, [string]>(
-        "select i.ref from turn_input i join turn t on t.id = i.turn_id where t.assignment_id = ? and i.source = 'step' and i.applied_at is not null"
-      )
-      .all(id)
-      .map((r) => r.ref)
-  );
-
-/** An event's ref in the turn-input ledger, of event row alias `e`: its id and when it came (a given-back one comes again anew). */
-export const eventRefOf = (e: string) =>
-  `${e}.event_id || '@' || ${e}.received_at`;
-
-/** Every `turn_input` event row for `turnId` on `assignmentId`, left-joined with its stored `event` row (`name`/`payload` null when missing). */
-export const turnInputEventsOf = (
-  db: Database,
-  assignmentId: string,
-  turnId: number
-): { name: string | null; payload: string | null; ref: string }[] =>
-  db
-    .query<
-      { name: string | null; payload: string | null; ref: string },
-      [string, number]
-    >(
-      `select i.ref, e.name, e.payload
-       from turn_input i
-       left join event e
-         on e.assignment_id = ?1 and ${eventRefOf("e")} = i.ref
-       where i.turn_id = ?2 and i.source = 'event'`
-    )
-    .all(assignmentId, turnId);
-
 export const readCursor = (db: Database, name: string): string | null =>
   db
     .query<{ value: string }, [string]>(
       "select value from cursor where name = ?"
     )
     .get(name)?.value ?? null;
-
-/** Probe the standing update agent and pending event together on each poll. */
-export const readHostUpdateWork = (db: Database, pendingCursor: string) =>
-  db
-    .query<{ agentId: string | null; pending: number }, [string]>(
-      `select (select id from agent where role = 'host_update' and status in ('active', 'stopped')) as agentId,
-              exists(select 1 from cursor where name = ? and value is not null) as pending`
-    )
-    .get(pendingCursor);
-
-/** Assignment `assignmentId`'s standing recurring wait schedule, if any. */
-export const readWaitSchedule = (
-  db: Database,
-  assignmentId: string
-): StoredWaitSchedule | undefined => {
-  const raw = readCursor(db, waitScheduleCursorOf(assignmentId));
-  return raw === null
-    ? undefined
-    : parseJsonWith(
-        raw,
-        StoredWaitSchedule,
-        waitScheduleCursorOf(assignmentId)
-      );
-};
-
-/** Whether turn `id` was handed any event (`turn_input`): its wake was not its own time alone. */
-export const hasEventInput = (db: Database, id: number) =>
-  db
-    .query(
-      "select 1 from turn_input where turn_id = ? and source = 'event' limit 1"
-    )
-    .get(id) !== null;
-
-/** How many turns event row alias `e` was handed (`turn_input`), as SQL; `triesOnly` leaves out the turns cut (`cut`), which never failed on it. */
-export const handedCountOf = (e: string, triesOnly = false) =>
-  `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id${triesOnly ? " and t.outcome is not 'cut'" : ""})`;
-
-/** Whether any of `rowids` is still queued (`consumed_at is null and dropped_at is null`) and never handed to a turn. */
-export const hasUnhandedEvent = (
-  db: Database,
-  rowids: readonly number[]
-): boolean =>
-  rowids.length > 0 &&
-  db
-    .query(
-      `select 1 from event where rowid in (select value from json_each(?)) and consumed_at is null and dropped_at is null and ${handedCountOf("event")} = 0`
-    )
-    .get(JSON.stringify(rowids)) !== null;
-
-/** The standing intention assignment `id` was opened on (its `ins_…` anchor), or undefined: its matter is its `matter_id`. */
-export const intentionOf = (db: Database, id: string): string | undefined =>
-  db
-    .query<{ step: string }, [string]>(
-      "select step from anchor where assignment_id = ? and step like 'ins\\_%' escape '\\' order by rowid limit 1"
-    )
-    .get(id)?.step;
-
-/** Whether `s` is its agent's own assignment: no matter, no intention. */
-export const isOwnAssignmentOf = (
-  db: Database,
-  s: Pick<AssignmentRow, "id" | "matter_id">
-) => s.matter_id === null && intentionOf(db, s.id) === undefined;
-
-/** The open assignment on the matter he chose, by its id (`matter_id`), if one is. */
-export const openAssignmentOfMatter = (db: Database, matter: string) =>
-  db
-    .query<AssignmentRow, [string]>(
-      "select * from assignment where matter_id = ? and closed_at is null order by opened_at desc limit 1"
-    )
-    .get(matter);
-
-/** Active worker registered agents (oldest first), with their project ownership and open assignment count. */
-export const standingAgents = (db: Database): StandingAgent[] => {
-  const agents = db
-    .query<StandingAgent, [number]>(
-      "select id, name, project, role, runtime from agent where status = 'active' and role is null order by created_at limit ?"
-    )
-    .all(MAX_ACTIVE);
-  if (agents.length === 0) {
-    return agents;
-  }
-  const counts = new Map(
-    db
-      .query<{ id: string; n: number }, [string]>(
-        "select agent_id as id, count(*) as n from assignment where closed_at is null and agent_id in (select value from json_each(?)) group by agent_id"
-      )
-      .all(JSON.stringify(agents.map((a) => a.id)))
-      .map((r) => [r.id, r.n])
-  );
-  return agents.map((a) => ({
-    ...a,
-    openAssignments: counts.get(a.id) ?? 0,
-  }));
-};
 
 /** The active worker that owns `project`, or undefined when none does. */
 export const activeProjectOwnerOf = (
@@ -639,34 +377,6 @@ export const heldStampOf = (db: Database) =>
       .values(heldSince())
   );
 
-/**
- * The agent in standing role `role`: its one active or stopped, else its newest that ended (`ended_at`); with why its
- * newest assignment's first turn never began (`why_not_started`), if it did not. None ever: null.
- */
-export const agentInRole = (
-  db: Database,
-  role: AgentRole
-): (AgentRow & Pick<AssignmentRow, "why_not_started">) | null =>
-  db
-    .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
-      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.role = ? order by a.status in ('active', 'stopped') desc, a.created_at desc, s.opened_at desc limit 1"
-    )
-    .get(role);
-
-/**
- * The newest worker (no role) registered on `brief` for work off any matter, with why its newest assignment's first turn
- * never began, if it did not. None ever: null. A matter's worker is left out, so it never blocks its words' one retry.
- */
-export const newestWorkerOn = (
-  db: Database,
-  brief: string
-): (AgentRow & Pick<AssignmentRow, "why_not_started">) | null =>
-  db
-    .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
-      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null and s.matter_id is null order by a.created_at desc, s.opened_at desc limit 1"
-    )
-    .get(brief);
-
 /** What the agent service did with an ask of his (`change_registered_agent`): the agent it touched, or why it refused; null until applied. */
 export const agentChangeOf = (db: Database, ask: string) =>
   db
@@ -717,7 +427,7 @@ export function readStartFacts(
 }
 
 /** A line a scheduled task or a session posted for the report (`bun life agent-service report-line`): one per source per day. */
-export interface ReportLine {
+interface ReportLine {
   day: string;
   line: string;
   link: string | null;

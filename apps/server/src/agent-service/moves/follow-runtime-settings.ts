@@ -1,7 +1,5 @@
-import {
-  openAssignmentsOf,
-  selectionOf,
-} from "../../agent-service-reads/agent-service-read";
+import { selectionOf } from "../../agent-service-reads/agent-selection-read";
+import { openAssignmentsOf } from "../../agent-service-reads/agent-service-read";
 import { unfinishedMoves } from "../../agent-service-reads/move-read";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";

@@ -11,11 +11,9 @@ import {
 import { rmSync } from "node:fs";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  assignmentOf,
-  queuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { pushIdOf } from "../../core/push-id";
 import {
@@ -79,7 +77,7 @@ import {
   withdrawOpenRequests,
   withdrawOrphanedRequests,
 } from "../owner-requests/owner-request-asks";
-import { queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import {
   advance,

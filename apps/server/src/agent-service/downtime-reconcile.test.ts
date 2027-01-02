@@ -10,11 +10,9 @@ import { LEDGER } from "../memory/store/memory-paths";
 import * as push from "../phone-push/voice-server-push";
 import { tick } from "./agent-service-cycle";
 import { reconcileAgentService } from "./agent-turns/recover-agent-turns";
+import { saveSpokenAndForwardedOwnerAsksCursor } from "./store/agent-event-writes";
 import type { AgentService } from "./store/agent-service-writes";
-import {
-  openAgentServiceStore,
-  saveSpokenAndForwardedOwnerAsksCursor,
-} from "./store/agent-service-writes";
+import { openAgentServiceStore } from "./store/agent-service-writes";
 import { stopAgent } from "./store/agent-session-writes";
 import {
   advance,

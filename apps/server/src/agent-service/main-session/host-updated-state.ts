@@ -3,6 +3,7 @@ import type { Database } from "bun:sqlite";
 import { z } from "zod";
 
 import { readCursor } from "../../agent-service-reads/agent-service-read";
+import { hasHostUpdatedEntry } from "../../agent-service-reads/thread-history-reads";
 import { clock, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { hostUpdateDirOf } from "../../core/host-update-dir";
@@ -16,7 +17,6 @@ import {
 import { standingInstructionsFor } from "../../memory/matters/instructions";
 import { briefText, readOwnerName } from "../../models/prompt-parts";
 import { saveCursor, writing } from "../store/agent-service-writes";
-import { hasHostUpdatedEntry } from "../store/thread-writes";
 import { durationOf } from "./main-session-prompt";
 
 export const HOST_UPDATED_PENDING_CURSOR = "host_updated_pending";

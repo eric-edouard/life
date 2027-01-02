@@ -25,7 +25,7 @@ import {
 } from "../../test-data/draft-card-fixture";
 import { seedMatterEvents } from "../../test-data/test-matters";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { blankThreadEntries } from "../store/thread-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 import { seeding } from "../test-support/test-agent-service";
 import { cardOutcomeOf, chatContextLinesOf } from "./chat-context";
 import { readPendingTiming, pendingCardsOf } from "./packet-records";

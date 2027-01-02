@@ -10,7 +10,7 @@ import {
   nextWakeOf,
   settleMsOf,
 } from "../contracts/wake-rule";
-import { queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
 import {
   ANA,
   advance,

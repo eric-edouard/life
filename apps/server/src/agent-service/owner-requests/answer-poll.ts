@@ -2,15 +2,15 @@ import { shortMatterTitleOf } from "../../agent-service-reads/agent-label";
 import { seenEventIdsOf } from "../../agent-service-reads/agent-reads";
 import {
   assignmentOf,
-  openAssignmentOfMatter,
   readCursor,
 } from "../../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../../agent-service-reads/assignment-reads";
 import {
   openAssignmentAgentsOf,
   requestAssignmentsOf,
 } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isClosedMatter } from "../../agent-service-reads/requested-work";
-import { hasNoticeOn } from "../../agent-service-reads/thread-reads";
+import { hasNoticeOn } from "../../agent-service-reads/thread-history-reads";
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import {
   cardTimeOf,
@@ -43,15 +43,12 @@ import { answerRevisionOf } from "../../memory/owner-requests/submitted-request-
 import { draftReplyOutcomeOf } from "../../memory/owner-requests/submitted-request-state";
 import { readAgentQuestionsSnapshot } from "../../memory/owner-requests/submitted-requests";
 import { briefText } from "../../models/prompt-parts";
+import { deleteStaleRequestAnswers, queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  deleteStaleRequestAnswers,
-  queue,
-  saveCursor,
-} from "../store/agent-service-writes";
+import { saveCursor } from "../store/agent-service-writes";
 import { claimStandingWorkerForMatter } from "../store/agent-session-writes";
+import { insertNoticeEntry } from "../store/thread-notice-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { insertNoticeEntry } from "../store/thread-writes";
 
 /** The request events, each with its row in the wake policy: one without a row fails as this file loads, never at a poll. */
 const REQUEST_WAKES = OWNER_REQUEST_EVENTS.map((name) => {

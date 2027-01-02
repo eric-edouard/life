@@ -22,22 +22,17 @@ import {
   readMergedInto,
 } from "../memory/matters/matter-index-reads";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
-import type {
-  AssignmentRow,
-  EventRow,
-  SelectedEvent,
-  TurnRow,
-} from "./agent-service-read";
+import type { AssignmentRow, TurnRow } from "./agent-service-read";
 import {
   agentOf,
   assignmentOf,
-  eventRefOf,
   openAssignments,
   readCursor,
-  selectQueuedEvents,
 } from "./agent-service-read";
 import { isAwaitedResult } from "./handed-work-reads";
 import { moveOn } from "./move-read";
+import type { EventRow, SelectedEvent } from "./turn-event-reads";
+import { eventRefOf, selectQueuedEvents } from "./turn-event-reads";
 import {
   cardTimeOf,
   isHisCardAnswer,

@@ -8,7 +8,7 @@ import { clock } from "../../core/clock";
 import { agentsNow } from "../../host/agents/agents-now";
 import type { AgentChange } from "../../records/registered-agent";
 import { register } from "../assignments/assignment-writes";
-import { writeQuietLine } from "../store/agent-service-writes";
+import { writeQuietLine } from "../store/assignment-store-writes";
 import {
   matterView,
   seeding,

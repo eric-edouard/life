@@ -9,12 +9,12 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import {
-  agentInRole,
   agentOf,
   currentAssignmentOf,
-  handedCountOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
+import { handedCountOf } from "../../agent-service-reads/turn-event-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock, DAY, HOUR, iso } from "../../core/clock";
 import type { ListenedSource } from "../../events/events";

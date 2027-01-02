@@ -3,9 +3,9 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 import {
   agentOf,
   currentAssignmentOf,
-  MAIN_ASK,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { MAIN_ASK } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";

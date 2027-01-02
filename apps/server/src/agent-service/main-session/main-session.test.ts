@@ -4,13 +4,15 @@ import { dirname } from "node:path";
 
 import {
   agentChangeOf,
-  agentInRole,
   agentOf,
   agentWaitOf,
   currentAssignmentOf,
   openTurn,
-  ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  agentInRole,
+  ownAssignmentOf,
+} from "../../agent-service-reads/assignment-reads";
 import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";

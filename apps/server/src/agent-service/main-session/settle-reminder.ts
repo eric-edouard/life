@@ -4,7 +4,6 @@ import { z } from "zod";
 
 import type {
   AssignmentRow,
-  EventRow,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import { turnOf } from "../../agent-service-reads/agent-service-read";
@@ -21,6 +20,7 @@ import {
   isLookedBefore,
   isOnEvent,
 } from "../../agent-service-reads/reminder-schedule";
+import type { EventRow } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
 import { log } from "../../core/log";
@@ -52,22 +52,19 @@ import {
 } from "../assignments/reminder-assignment";
 import { WAIT_TO } from "../contracts/wake-rule";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  markTurnHeard,
-  saveCursor,
-  writing,
-} from "../store/agent-service-writes";
+import { saveCursor, writing } from "../store/agent-service-writes";
 import {
   keepBefore,
   ringReminder,
   eventsOfLook,
 } from "../store/reminder-writes";
+import { markTurnHeard } from "../store/turn-writes";
 import {
   againAfter,
   finishRing,
   reminderWordsOf,
   tellRingingPhones,
-} from "./reminders";
+} from "./reminder-state";
 import { startThreadPushRetries } from "./thread-pushes";
 
 // How a turn that judged one of his reminders ends (`settle_reminder`; docs/glossary.md, "judged reminder"): the model

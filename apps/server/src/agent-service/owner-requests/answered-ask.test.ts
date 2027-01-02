@@ -5,7 +5,6 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
-  lastTurns,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -15,6 +14,7 @@ import {
   reportingWorkOf,
 } from "../../agent-service-reads/handed-work-reads";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import { lastTurns } from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import type { Preferences } from "../../core/preferences";
@@ -35,13 +35,11 @@ import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { askLife } from "../main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
-import {
-  closeOpenAssignment,
-  saveSpokenAndForwardedOwnerAsksCursor,
-} from "../store/agent-service-writes";
+import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-event-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { deliverHandedWork, takeHandedResults } from "../store/handed-results";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
 import {
   advance,
   ahead,

@@ -14,7 +14,7 @@ import {
   hasOwnerDaySubscriber,
   readOwnerDayCursor,
 } from "../../agent-service-reads/owner-day";
-import { workerUpdatesSince } from "../../agent-service-reads/thread-reads";
+import { workerUpdatesSince } from "../../agent-service-reads/thread-activity-reads";
 import { setSettings } from "../../core/settings";
 import { OWNER_DAY_CHANNEL_NAME } from "../../events/event-channels";
 import * as firstMessageMod from "../../host/life-thread/first-message";
@@ -28,11 +28,9 @@ import {
 } from "../store/agent-service-writes";
 import { insertAgent } from "../store/agent-session-writes";
 import { postHandedThreadUpdate } from "../store/handed-results";
+import { insertLateReplyEntry } from "../store/thread-notice-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
-import {
-  insertLateReplyEntry,
-  insertThreadEntryWithFiles,
-} from "../store/thread-writes";
+import { insertThreadEntryWithFiles } from "../store/thread-writes";
 import { claimTurn } from "../store/turn-writes";
 import { speakFirstOnOpen } from "./first-message-on-open";
 import { startThreadPushRetries } from "./thread-pushes";

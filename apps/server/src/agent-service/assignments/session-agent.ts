@@ -8,6 +8,10 @@ import {
   rolePolicyOf,
   supportsIsolatedRole,
 } from "../../agent-service-reads/agent-role-policy";
+import {
+  runSelectionOf,
+  selectionOf,
+} from "../../agent-service-reads/agent-selection-read";
 import type {
   AgentRow,
   AssignmentRow,
@@ -15,11 +19,9 @@ import type {
 import {
   assignmentOf,
   otherMatterCountOf,
-  previousWorkerSessionOf,
-  runSelectionOf,
-  selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
+import { previousWorkerSessionOf } from "../../agent-service-reads/turn-event-reads";
 import { type AgentPower, ROLE_NAMES } from "../../core/agent-role";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";

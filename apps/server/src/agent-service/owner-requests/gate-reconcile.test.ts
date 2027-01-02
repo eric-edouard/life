@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import * as agentServiceRead from "../../agent-service-reads/agent-service-read";
+import * as turnEventReads from "../../agent-service-reads/turn-event-reads";
 import { HOUR, iso } from "../../core/clock";
 import { SENT_BACK } from "../../events/events";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
@@ -57,12 +57,12 @@ test("agent-service-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK
       { note: "Add the source.", rules: ["send back"], verdict: "send_back" },
       tickTime
     );
-    expect(
-      agentServiceRead.queuedEvents(agentService.db, assignmentId)
-    ).toEqual([]);
+    expect(turnEventReads.queuedEvents(agentService.db, assignmentId)).toEqual(
+      []
+    );
 
     await checkPendingOwnerRequests(agentService, tickTime);
-    const afterFirst = agentServiceRead.queuedEvents(
+    const afterFirst = turnEventReads.queuedEvents(
       agentService.db,
       assignmentId
     );
@@ -75,7 +75,7 @@ test("agent-service-gate-send-back-crash: top-of-tick reconcile queues SENT_BACK
     // A second tick is a no-op: never double-queues SENT_BACK.
     await checkPendingOwnerRequests(agentService, tickTime);
     expect(
-      agentServiceRead.queuedEvents(agentService.db, assignmentId)
+      turnEventReads.queuedEvents(agentService.db, assignmentId)
     ).toHaveLength(1);
   } finally {
     setSystemTime();

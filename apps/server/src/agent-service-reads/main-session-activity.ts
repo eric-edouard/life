@@ -1,4 +1,5 @@
-import { agentInRole, readAgentServiceStore } from "./agent-service-read";
+import { readAgentServiceStore } from "./agent-service-read";
+import { agentInRole } from "./assignment-reads";
 
 /** Whether the standing `main` agent currently has an unfinished turn, and its current session id. */
 export function readMainSessionActivity(): {

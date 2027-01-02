@@ -18,8 +18,8 @@ import { dirname, join } from "node:path";
 
 import { z } from "zod";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import * as platform from "../../core/platform";
@@ -34,10 +34,8 @@ import {
   saveCursor,
 } from "../store/agent-service-writes";
 import { sweepAskFiles } from "../store/ask-file-sweep";
-import {
-  blankThreadEntries,
-  recordThreadEntryOutcome,
-} from "../store/thread-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
+import { recordThreadEntryOutcome } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   askedOf,

@@ -6,9 +6,9 @@ import {
   currentAssignmentOf,
   filtersOf,
   openTurn,
-  queuedEvents,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { MATTER_WOKE_EVENT } from "../../agent-service-reads/wake-policy";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import * as settingsModule from "../../core/settings";

@@ -1,5 +1,5 @@
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
-import { askKeySpentAt } from "../../agent-service-reads/thread-reads";
+import { askKeySpentAt } from "../../agent-service-reads/thread-history-reads";
 import { clock } from "../../core/clock";
 import type {
   MainSessionAnswer,

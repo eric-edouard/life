@@ -2,7 +2,7 @@ import { rolePolicyOf } from "../../agent-service-reads/agent-role-policy";
 import {
   HOST_UPDATED_CAUSE,
   MAIN_ASK,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/turn-event-reads";
 import type { AgentRole } from "../../core/agent-role";
 import type { TurnOutcome } from "../../records/registered-agent";
 

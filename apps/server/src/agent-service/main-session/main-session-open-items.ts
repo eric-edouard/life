@@ -7,7 +7,7 @@ import { asDataOf } from "../../core/data-tag";
 import { readSkillIndex } from "../../memory/reads/memory-holdings";
 import type { AgentService } from "../store/agent-service-writes";
 import { toldPrintOf } from "./main-session-situation";
-import { reminderLineOf } from "./reminders";
+import { reminderLineOf } from "./reminder-state";
 
 // What the main session is told of his reminders, Life's questions still open and the learned suggestions: every one when it
 // was told none, then only the changed ones and the ids gone. Its fingerprints are kept with the digest's (`main-session-digest.ts`).

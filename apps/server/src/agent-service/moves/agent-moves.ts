@@ -6,10 +6,12 @@ import {
   agentOf,
   assignmentOf,
   currentAssignmentOf,
-  isFull,
-  openAssignmentOfMatter,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  isFull,
+  openAssignmentOfMatter,
+} from "../../agent-service-reads/assignment-reads";
 import type {
   MoveFailure,
   MoveRow,
@@ -51,13 +53,13 @@ import {
   switchAgentRuntime,
 } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
+import { writing } from "../store/agent-service-writes";
+import { insertAgent, upsertRuntimeBlock } from "../store/agent-session-writes";
 import {
   endWhenIdle,
   markAssignmentDueNow,
   moveAssignment,
-  writing,
-} from "../store/agent-service-writes";
-import { insertAgent, upsertRuntimeBlock } from "../store/agent-session-writes";
+} from "../store/assignment-store-writes";
 import {
   failResumedSession,
   markMoveCompleted,

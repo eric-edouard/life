@@ -1,5 +1,5 @@
 import { turnOf } from "../../agent-service-reads/agent-service-read";
-import { isEntryOpen } from "../../agent-service-reads/thread-reads";
+import { isEntryOpen } from "../../agent-service-reads/thread-history-reads";
 import { clock } from "../../core/clock";
 import { keepSound } from "../../core/notification-sounds";
 import { notDone } from "../../core/refused";

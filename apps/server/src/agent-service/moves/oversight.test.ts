@@ -2,9 +2,9 @@ import { expect, spyOn, test } from "bun:test";
 import { existsSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { agentSelectionOf } from "../../agent-service-reads/agent-selection-read";
 import {
   agentOf,
-  agentSelectionOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, MIN } from "../../core/clock";

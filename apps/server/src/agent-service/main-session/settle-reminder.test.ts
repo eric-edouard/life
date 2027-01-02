@@ -42,12 +42,9 @@ import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { tellUnchecked } from "../assignments/reminder-assignment";
 import { reminderPacketOf } from "../assignments/reminder-packet";
 import { spendingStopInTurn } from "../owner-requests/spending-stop";
-import {
-  markAssignmentDueNow,
-  openAgentServiceStore,
-  queue,
-  writing,
-} from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
+import { openAgentServiceStore, writing } from "../store/agent-service-writes";
+import { markAssignmentDueNow } from "../store/assignment-store-writes";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import {
   advance,
@@ -68,7 +65,8 @@ import { steerRunningTurns } from "../wakes/steer-running-turns";
 import { wakeDue } from "../wakes/wake-due";
 import type { ReminderChange } from "./change-reminder";
 import { changeReminder } from "./change-reminder";
-import { answerReminder, reminderLineOf, ringDueReminders } from "./reminders";
+import { reminderLineOf } from "./reminder-state";
+import { answerReminder, ringDueReminders } from "./reminders";
 import { triggerLineOf } from "./settle-reminder";
 
 // A reminder that waits for an event or a good moment, from his words to the one time he is told: judged by a read-only

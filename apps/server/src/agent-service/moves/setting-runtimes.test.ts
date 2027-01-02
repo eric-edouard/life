@@ -1,11 +1,9 @@
 import { afterAll, afterEach, beforeEach, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 
-import {
-  agentChangeOf,
-  agentInRole,
-  runSelectionOf,
-} from "../../agent-service-reads/agent-service-read";
+import { runSelectionOf } from "../../agent-service-reads/agent-selection-read";
+import { agentChangeOf } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { latestMoveOf } from "../../agent-service-reads/move-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { writeJson } from "../../core/files";

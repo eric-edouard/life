@@ -1,11 +1,11 @@
 import { afterEach, expect, spyOn, test } from "bun:test";
 
+import { runSelectionOf } from "../../agent-service-reads/agent-selection-read";
 import {
   agentOf,
   assignmentOf,
-  lastTurns,
-  runSelectionOf,
 } from "../../agent-service-reads/agent-service-read";
+import { lastTurns } from "../../agent-service-reads/turn-event-reads";
 import { DAY, HOUR } from "../../core/clock";
 import * as logs from "../../core/log";
 import { setSettings, settings } from "../../core/settings";
@@ -20,11 +20,8 @@ import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work
 import { openEntry } from "../main-session/thread-entries";
 import { startOnHisWords } from "../moves/agent-changes";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
-import {
-  queue,
-  recordHandedWork,
-  runWrite,
-} from "../store/agent-service-writes";
+import { queue, recordHandedWork } from "../store/agent-event-writes";
+import { runWrite } from "../store/agent-service-writes";
 import { seedOwnerTurn, setup } from "../test-support/test-agent-service";
 import { runAgentTurn } from "./run-agent-turn";
 

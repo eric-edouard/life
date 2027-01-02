@@ -6,11 +6,11 @@ import type {
 import {
   agentOf,
   assignmentOf,
-  MAIN_ASK,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { hasSubjectChanged } from "../../agent-service-reads/requested-work";
+import { MAIN_ASK } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import type { Refused } from "../../core/refused";
 import { notDone } from "../../core/refused";

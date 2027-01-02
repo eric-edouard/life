@@ -8,6 +8,7 @@ import {
 } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { liveActivityRowsOf } from "../../agent-service-reads/thread-history-reads";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
 import { setSettings } from "../../core/settings";
@@ -25,7 +26,6 @@ import * as push from "../../phone-push/voice-server-push";
 import { MatterEvent } from "../../records/matter-event";
 import { fakePeople } from "../../test-data/messaging-fake";
 import { register } from "../assignments/assignment-writes";
-import { liveActivityRowsOf } from "../store/thread-writes";
 import {
   asgOf,
   flush,

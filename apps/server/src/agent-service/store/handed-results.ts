@@ -4,7 +4,6 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
-  handedCountOf,
 } from "../../agent-service-reads/agent-service-read";
 import type {
   HandedRecord,
@@ -25,14 +24,16 @@ import {
   reportingWorkOf,
 } from "../../agent-service-reads/handed-work-reads";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
+import { handedCountOf } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import type { NotificationSound } from "../../core/notification-sound";
 import { ASK_TOLD, WORK_REPORTED } from "../../events/events";
 import { isPending } from "../../memory/owner-requests/draft-contest";
 import { readOpenSubmittedRequestsWithClosure } from "../../memory/owner-requests/submitted-requests";
-import { queue, runWrite, saveCursor } from "./agent-service-writes";
+import { queue } from "./agent-event-writes";
+import { runWrite, saveCursor } from "./agent-service-writes";
+import { insertLateReplyEntry } from "./thread-notice-writes";
 import { keepEntrySound, oweThreadPush } from "./thread-push-queue";
-import { insertLateReplyEntry } from "./thread-writes";
 
 // The result owed on work handed on from his thread: delivered once, to the conversation it came from or to the one
 // assignment responsible for the whole. Each write runs in its caller's transaction.

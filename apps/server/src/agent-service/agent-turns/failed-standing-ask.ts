@@ -11,7 +11,7 @@ import {
   readHandedByTurn,
   readHandedToTurn,
 } from "../../agent-service-reads/requested-work";
-import { noticesOf } from "../../agent-service-reads/thread-reads";
+import { noticesOf } from "../../agent-service-reads/thread-history-reads";
 import { clock } from "../../core/clock";
 import {
   cardNotifyNow,
@@ -29,8 +29,8 @@ import type { WakingSender } from "../../memory/people/read-people";
 import { readPeople, withWakingSenders } from "../../memory/people/read-people";
 import { parseRef } from "../../memory/refs/refs";
 import { titleOfMatter } from "../../records/matter-event";
+import { insertNoticeEntry } from "../store/thread-notice-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { insertNoticeEntry } from "../store/thread-writes";
 
 // A standing ask (docs/glossary.md) whose work ends without a result: no words of his to answer under, so it is told as
 // a notice of its own on his thread, once a cause on a matter until a turn there, or on a failed runtime, ends well.

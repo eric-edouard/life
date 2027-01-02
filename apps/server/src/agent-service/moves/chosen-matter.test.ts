@@ -2,10 +2,8 @@ import { afterAll, expect, spyOn, test } from "bun:test";
 import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 
-import {
-  agentOf,
-  openAssignmentOfMatter,
-} from "../../agent-service-reads/agent-service-read";
+import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../../agent-service-reads/assignment-reads";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { AGENT_SERVICE_STORE } from "../../core/paths";

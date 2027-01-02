@@ -7,16 +7,20 @@ import type {
 import {
   agentOf,
   agentWaitOf,
-  handedSteps,
-  intentionOf,
-  lastSweptEnd,
-  lastTurns,
-  readWaitSchedule,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  intentionOf,
+  readWaitSchedule,
+} from "../../agent-service-reads/assignment-reads";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import type { StoredWaitSchedule } from "../../agent-service-reads/reminder-schedule";
 import { hasCurrentWait } from "../../agent-service-reads/requested-work";
-import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
+import { toldOnMatterOf } from "../../agent-service-reads/thread-activity-reads";
+import {
+  handedSteps,
+  lastSweptEnd,
+  lastTurns,
+} from "../../agent-service-reads/turn-event-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";

@@ -3,10 +3,8 @@ import { readFileSync, rmSync } from "node:fs";
 
 import { z } from "zod";
 
-import {
-  agentInRole,
-  openTurn,
-} from "../../agent-service-reads/agent-service-read";
+import { openTurn } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
 import { AGENT_SERVICE_MAIN_TOLD } from "../../core/paths";

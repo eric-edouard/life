@@ -8,11 +8,13 @@ import {
   assignmentOf,
   assignmentOfOwnerRequest,
   currentAssignmentOf,
+  openTurn,
+} from "../../agent-service-reads/agent-service-read";
+import {
   handedCountOf,
   handedSteps,
-  openTurn,
   queuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";

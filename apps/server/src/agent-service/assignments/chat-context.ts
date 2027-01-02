@@ -12,8 +12,8 @@ import { hasCurrentWait } from "../../agent-service-reads/requested-work";
 import {
   entriesOfCards,
   handedWordsOfAssignment,
-  isGoneOf,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-activity-reads";
+import { isGoneOf } from "../../agent-service-reads/thread-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";

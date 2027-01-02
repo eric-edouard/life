@@ -1,6 +1,6 @@
 import { expect, setSystemTime, test } from "bun:test";
 
-import type { EventRow } from "../../agent-service-reads/agent-service-read";
+import type { EventRow } from "../../agent-service-reads/turn-event-reads";
 import { endTurnsCutByRestart } from "../agent-turns/recover-agent-turns";
 import { register } from "../assignments/assignment-writes";
 import { nextWakeOf } from "../contracts/wake-rule";

@@ -11,7 +11,6 @@ import {
   MAX_ACTIVE,
   openAssignmentsOf,
   openTurn,
-  standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import {
   columnsOf,
@@ -19,6 +18,7 @@ import {
   storeVersionOf,
 } from "../../agent-service-reads/agent-service-shape";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { standingAgents } from "../../agent-service-reads/assignment-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -40,14 +40,12 @@ import * as replyAssignment from "../assignments/reply-assignment";
 import { readWorkerBrief, roleAssignmentOf } from "../assignments/role-agents";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import { readOwnerRequestHome } from "../owner-requests/owner-request-home";
-import {
-  closeOpenAssignment,
-  openAgentServiceStore,
-} from "../store/agent-service-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
 import {
   claimStandingWorkerForMatter,
   stopAgent,
 } from "../store/agent-session-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { migrateAgentServiceStore } from "../store/store-step";
 import {
   advance,

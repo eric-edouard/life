@@ -17,7 +17,7 @@ import {
   submitAgentRequest,
   withdrawOpenRequests,
 } from "../owner-requests/owner-request-asks";
-import { endWhenIdle, moveAssignment } from "../store/agent-service-writes";
+import { endWhenIdle, moveAssignment } from "../store/assignment-store-writes";
 import {
   advance,
   pastFirstRequest,

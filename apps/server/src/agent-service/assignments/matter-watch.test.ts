@@ -1,7 +1,7 @@
 import { expect, spyOn, test as it } from "bun:test";
 import { readFileSync } from "node:fs";
 
-import { readWaitSchedule } from "../../agent-service-reads/agent-service-read";
+import { readWaitSchedule } from "../../agent-service-reads/assignment-reads";
 import { clock, DAY } from "../../core/clock";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";

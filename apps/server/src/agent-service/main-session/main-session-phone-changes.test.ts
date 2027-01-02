@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { clock } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";

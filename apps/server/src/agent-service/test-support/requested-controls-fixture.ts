@@ -21,10 +21,10 @@ import {
 } from "../../wire/settings/setting-definitions";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import { applyAgentChanges } from "../moves/agent-changes";
+import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-event-writes";
 import {
   openAgentServiceStore,
   saveCursor,
-  saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import { routeMatterWakes } from "../wakes/arrival-route";

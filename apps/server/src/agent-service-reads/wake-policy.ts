@@ -23,7 +23,7 @@ import {
   SENT_BACK,
   WORK_REPORTED,
 } from "../events/events";
-import type { EventRow } from "./agent-service-read";
+import type { EventRow } from "./turn-event-reads";
 
 // The wake policy: what each event an agent can wake on means to the wake rules, one row an event. The rules read it
 // (`requested-work.ts`, `agent-service/wakes/wake-rule.ts`); `queue` takes no event without a row, so a new one does not

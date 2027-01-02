@@ -3,11 +3,11 @@ import { rmSync } from "node:fs";
 import { dirname } from "node:path";
 
 import {
-  agentInRole,
-  agentOf,
   agentSelectionOf,
   runtimeOf,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/agent-selection-read";
+import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { clock } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import { AGENT_CHOICES, AGENT_SERVICE_STORE } from "../../core/paths";

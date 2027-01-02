@@ -1,9 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 
-import {
-  agentInRole,
-  openTurn,
-} from "../../agent-service-reads/agent-service-read";
+import { openTurn } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { readEntrySounds } from "../../agent-service-reads/entry-sounds";
 import {
   isEntryUnderWay,

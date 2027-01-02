@@ -8,13 +8,15 @@ import {
   repliedEntryOf,
 } from "../../agent-service-reads/open-questions";
 import {
-  askKeyOfEntry,
-  endedAskOf,
-  endedAsksBefore,
   handedActivityOf,
   handedWorkOfEntry,
   reactedThreadEntriesSince,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-activity-reads";
+import {
+  endedAskOf,
+  endedAsksBefore,
+} from "../../agent-service-reads/thread-history-reads";
+import { askKeyOfEntry } from "../../agent-service-reads/thread-reads";
 import { clock, MIN, realTime } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { parseJsonWith } from "../../core/json";

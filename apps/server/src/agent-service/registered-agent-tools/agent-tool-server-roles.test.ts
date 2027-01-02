@@ -5,7 +5,7 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import * as openQuestions from "../../agent-service-reads/open-questions";
 import * as threadReads from "../../agent-service-reads/thread-reads";
 import type { AgentPower } from "../../core/agent-role";

@@ -7,16 +7,18 @@ import {
   lastActiveWorkerOnMatter,
   openAssignmentsOfStoppedAgents,
 } from "../../agent-service-reads/agent-reads";
+import { runtimeOf } from "../../agent-service-reads/agent-selection-read";
 import {
   activeProjectOwnerOf,
   agentOf,
-  isFull,
   MAX_ACTIVE,
+} from "../../agent-service-reads/agent-service-read";
+import {
+  isFull,
   openAssignmentOfMatter,
   ownAssignmentOf,
-  runtimeOf,
   standingAgents,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/assignment-reads";
 import { holderOfMatter } from "../../agent-service-reads/move-read";
 import { requestedWorkSince } from "../../core/settings";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
@@ -39,8 +41,8 @@ import {
 import { readWorkerBrief } from "../assignments/role-agents";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
-import { closeOpenAssignment } from "../store/agent-service-writes";
 import { insertAgent } from "../store/agent-session-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import type { ReassignmentOrRuntimeSwitchFacts } from "./agent-moves";
 
 /** Why a start of his from Ask Life would not run now: read live, for the agent it would go to (none: one to register). */

@@ -21,7 +21,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { register, tellAssignment } from "../assignments/assignment-writes";
 import { askLife } from "../main-session/main-session";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
-import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-service-writes";
+import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-event-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,

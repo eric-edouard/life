@@ -1,12 +1,10 @@
 import { z } from "zod";
 
-import type {
-  AssignmentRow,
-  EventRow,
-} from "../../agent-service-reads/agent-service-read";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { consumedAsksOf } from "../../agent-service-reads/handed-work-reads";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
+import type { EventRow } from "../../agent-service-reads/turn-event-reads";
 import { asDataOf } from "../../core/data-tag";
 import { Refused } from "../../core/refused";
 import { ASK_TOLD } from "../../events/events";

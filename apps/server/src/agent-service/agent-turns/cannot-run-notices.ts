@@ -44,8 +44,8 @@ import { tellUnchecked } from "../assignments/reminder-assignment";
 import type { RunEnd } from "../contracts/contract";
 import { saveCursor, writing } from "../store/agent-service-writes";
 import { tellStillFailing } from "../store/handed-results";
+import { insertNoticeEntry } from "../store/thread-notice-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { insertNoticeEntry } from "../store/thread-writes";
 
 // An agent whose move failed or that can't run (docs/glossary.md, "Can't-run notice"): Life tells him once, on his
 // thread, in plain words, with why. Code and no model: the AI may be what is down. Raw errors go to Life's log alone.

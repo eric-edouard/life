@@ -1,9 +1,7 @@
 import type { Database } from "bun:sqlite";
 
-import {
-  HOST_UPDATED_CAUSE,
-  readHostUpdateWork,
-} from "../../agent-service-reads/agent-service-read";
+import { readHostUpdateWork } from "../../agent-service-reads/assignment-reads";
+import { HOST_UPDATED_CAUSE } from "../../agent-service-reads/turn-event-reads";
 import { clock, SECOND } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
@@ -26,9 +24,10 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import type { RunEnd } from "../contracts/contract";
 import { runtimeFor } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
-import { closeOpenAssignment, writing } from "../store/agent-service-writes";
+import { writing } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
+import { insertHostUpdatedEntry } from "../store/thread-notice-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { insertHostUpdatedEntry } from "../store/thread-writes";
 import type { PendingHostUpdatedEvent } from "./host-updated-state";
 import {
   buildHostUpdatedPrompt,

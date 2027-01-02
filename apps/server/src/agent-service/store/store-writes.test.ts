@@ -13,7 +13,6 @@ import {
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
 import {
-  markAssignmentDueNow,
   openAgentServiceStore,
   saveCursor,
   writeWait,
@@ -24,6 +23,7 @@ import {
   addAssignment,
   switchAgentSession,
 } from "./agent-session-writes";
+import { markAssignmentDueNow } from "./assignment-store-writes";
 import { claimTurn, rollbackUnbegunTurn } from "./turn-writes";
 
 const OPTIONS = JSON.stringify([{ id: "effort", value: "high" }]);

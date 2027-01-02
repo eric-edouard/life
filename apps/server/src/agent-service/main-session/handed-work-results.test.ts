@@ -2,10 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { existsSync, readFileSync } from "node:fs";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  assignmentOf,
-  selectQueuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import {
   hasUnreadResult,
   owedWorkOf,
@@ -17,8 +14,9 @@ import {
   handedActivityOf,
   handedWorkOfEntry,
   isHandedWorkRunning,
-  threadEntriesAskedIn,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-activity-reads";
+import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
+import { selectQueuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { MIN } from "../../core/clock";
 import { requestedWorkSince, setSettings } from "../../core/settings";
 import { WORK_REPORTED } from "../../events/events";
@@ -34,14 +32,14 @@ import { openAssignment, register } from "../assignments/assignment-writes";
 import { pollAnswers } from "../owner-requests/answer-poll";
 import { submitAgentRequest } from "../owner-requests/owner-request-asks";
 import {
-  closeOpenAssignment,
-  openAgentServiceStore,
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
-} from "../store/agent-service-writes";
+} from "../store/agent-event-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { moveHandedWork } from "../store/handed-results";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   advance,

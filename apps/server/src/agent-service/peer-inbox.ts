@@ -27,10 +27,13 @@ import {
 import { openAssignment } from "./assignments/assignment-writes";
 import { standingAgentOf, standUp } from "./assignments/role-agents";
 import { startThreadPushRetries } from "./main-session/thread-pushes";
+import { queue } from "./store/agent-event-writes";
 import type { AgentService } from "./store/agent-service-writes";
-import { queue } from "./store/agent-service-writes";
+import {
+  insertLateReplyEntry,
+  insertPeerEntry,
+} from "./store/thread-notice-writes";
 import { oweThreadPush } from "./store/thread-push-queue";
-import { insertLateReplyEntry, insertPeerEntry } from "./store/thread-writes";
 
 // Drains `SECRET_DIRS.peers/inbox.jsonl` and pending `ask_first` approval cards on the agent service tick:
 // - Approved cards dispatch the exact redacted text once via `POST /peer/send` in code (no second LLM turn, no blind

@@ -41,10 +41,10 @@ import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { advanceReassignmentsAndRuntimeSwitches } from "../moves/agent-moves";
 import {
-  markAssignmentDueNow,
   queue,
   saveSpokenAndForwardedOwnerAsksCursor,
-} from "../store/agent-service-writes";
+} from "../store/agent-event-writes";
+import { markAssignmentDueNow } from "../store/assignment-store-writes";
 import {
   holding,
   MATTER,

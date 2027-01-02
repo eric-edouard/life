@@ -9,11 +9,11 @@ import type { TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,
   assignmentOf,
-  HIS_ASK_CAUSES,
   openTurn,
 } from "./agent-service-read";
 import { WITHOUT_RESULT } from "./agent-service-schema";
 import { isReadsThread, READS_THREAD } from "./t3-thread-class";
+import { HIS_ASK_CAUSES } from "./turn-event-reads";
 
 // The agent service store's turns as spending reads them (`host/health/spending.ts`, the nightly's token rows), and how long handed work
 // takes (`estimateOf`): beside `agent-service-read.ts`, read-only. A turn keeps its matter at claim.

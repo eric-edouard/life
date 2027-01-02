@@ -10,11 +10,11 @@ import {
 import { appendFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
-import { endedAsksBefore } from "../../agent-service-reads/thread-reads";
+import { endedAsksBefore } from "../../agent-service-reads/thread-history-reads";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR, MIN } from "../../core/clock";
 import { writeJson } from "../../core/files";
 import {

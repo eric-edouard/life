@@ -1,5 +1,5 @@
 import { readAgentChoices } from "../../agent-service-reads/agent-choices";
-import { selectionOf } from "../../agent-service-reads/agent-service-read";
+import { selectionOf } from "../../agent-service-reads/agent-selection-read";
 import { SECOND } from "../../core/clock";
 import type { ProviderDiagnostic } from "../../core/developer-reporting";
 import { log } from "../../core/log";

@@ -3,7 +3,7 @@ import { describe, expect, it, onTestFinished, spyOn } from "bun:test";
 import { appendFile, rm } from "node:fs/promises";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR } from "../../core/clock";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import type { SourceEvent } from "../../records/source";

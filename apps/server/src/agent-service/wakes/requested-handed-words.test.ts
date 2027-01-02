@@ -1,10 +1,8 @@
 import { describe, expect, it } from "bun:test";
 
-import {
-  openAssignments,
-  selectQueuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+import { openAssignments } from "../../agent-service-reads/agent-service-read";
 import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
+import { selectQueuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { MIN } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import { tellAssignment } from "../assignments/assignment-writes";
@@ -17,7 +15,7 @@ import {
 import { readAssignmentOriginConversation } from "../main-session/main-session-handed-work";
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
-import { closeOpenAssignment } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { MATTER } from "../test-support/held-matter";
 import type { Fixture } from "../test-support/requested-controls-fixture";
 import {

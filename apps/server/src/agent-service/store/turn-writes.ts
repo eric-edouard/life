@@ -1,11 +1,11 @@
 import type { Database } from "bun:sqlite";
 
-import type { SelectedEvent } from "../../agent-service-reads/agent-service-read";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import type { SelectedEvent } from "../../agent-service-reads/turn-event-reads";
 import {
-  assignmentOf,
   eventRefOf,
   handedCountOf,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/turn-event-reads";
 import { MATTER_WOKE_EVENT } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { TurnOutcome } from "../../records/registered-agent";
@@ -353,6 +353,18 @@ export const upsertSpendingStopRequestLink = (
     db,
     "insert or replace into spending_stop_request (request_id, assignment_id, turn_id, approve_option, asked_at) values (?, ?, ?, ?, ?)",
     [d.requestId, d.assignmentId, d.turnId, d.approveOption, d.askedAt]
+  );
+
+/** Marks the agent service turn running on assignment `s`, if any, as heard from now, and how it ends (`outcome`) when given: a turn on another assignment of its agent is never touched. */
+export const markTurnHeard = (
+  db: Database,
+  s: { agent_id: string; id: string },
+  outcome?: "waited" | "finished"
+) =>
+  runWrite(
+    db,
+    "update turn set heard_at = ?, outcome = coalesce(?, outcome) where agent_id = ? and assignment_id = ? and ended_at is null",
+    [clock().toISOString(), outcome ?? null, s.agent_id, s.id]
   );
 
 /** Marks turn `turnId` as stopped for spending in-turn. */

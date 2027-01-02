@@ -3,7 +3,7 @@ import { text } from "../../host/connector/connector-http";
 import { LiveVoiceExchange } from "../../wire/live-voice";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import type { AgentService } from "../store/agent-service-writes";
-import { insertVoiceExchangeEntry } from "../store/thread-writes";
+import { insertVoiceExchangeEntry } from "../store/thread-notice-writes";
 
 /**
  * What a voice answered him without asking Life (`LIVE_VOICE_EXCHANGE_PATH`), from the gateway, by the local key: kept

@@ -1,8 +1,6 @@
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  filtersOf,
-  isOwnAssignmentOf,
-} from "../../agent-service-reads/agent-service-read";
+import { filtersOf } from "../../agent-service-reads/agent-service-read";
+import { isOwnAssignmentOf } from "../../agent-service-reads/assignment-reads";
 import { initiativeSince } from "../../core/settings";
 import { isOnOrAfter } from "../../events/event-channels";
 import type { Matchable } from "../../events/event-match";

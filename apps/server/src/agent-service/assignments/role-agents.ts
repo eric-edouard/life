@@ -1,19 +1,21 @@
+import { runtimeOf } from "../../agent-service-reads/agent-selection-read";
 import type {
   AgentRow,
   AssignmentRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
-  agentInRole,
   agentOf,
   assignmentOf,
-  isFull,
   MAX_ACTIVE,
-  newestWorkerOn,
   openAssignmentsOf,
   openTurn,
-  ownAssignmentOf,
-  runtimeOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  agentInRole,
+  isFull,
+  newestWorkerOn,
+  ownAssignmentOf,
+} from "../../agent-service-reads/assignment-reads";
 import type { AgentRole } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
@@ -26,7 +28,6 @@ import {
 } from "../runtimes/runtime-for";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  closeOpenAssignment,
   runAgentServiceTransaction,
   writing,
 } from "../store/agent-service-writes";
@@ -35,6 +36,7 @@ import {
   insertAgent,
   setAgentRuntime,
 } from "../store/agent-session-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { openAssignment, register } from "./assignment-writes";
 
 // The agent service's standing role (the main session): the one place its agent is found, or registered by the

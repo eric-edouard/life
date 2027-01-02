@@ -7,7 +7,16 @@ import { readPdfText } from "../../memory/units/message-files";
 import { chatTmpDir } from "../runtimes/plugin-chat-home";
 import type { ChatThread } from "../runtimes/plugin-chat-runtime";
 import type { ChatRecord } from "./plugin-chat-record";
-import { chatFailureOf } from "./plugin-chat-turn";
+
+export function chatFailureOf(why: string) {
+  if (/\b402\b|insufficient (funds|credits)/iu.test(why))
+    return "The chat account needs more credit. Try again.";
+  if (/\b429\b|rate limit/iu.test(why))
+    return "The chat provider is busy. Try again shortly.";
+  if (/\b404\b|no matching|no endpoints/iu.test(why))
+    return "No host accepted this model and its settings. Try again.";
+  return "The reply was interrupted. Try again.";
+}
 
 export const MAX_PLUGIN_CHAT_FILES = 10;
 export const MAX_PLUGIN_CHAT_FILE_BYTES = 10 * 1024 * 1024;

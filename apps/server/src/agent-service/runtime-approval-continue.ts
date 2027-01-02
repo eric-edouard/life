@@ -8,8 +8,8 @@ import { text } from "../host/connector/connector-http";
 import { markRuntimeApprovalContinued } from "../memory/needs-owner/submit-owner-request";
 import { mainSessionFetch } from "./main-session/main-session-requests";
 import { admissionOf } from "./runtimes/agent-tool-port-requests";
+import { queue } from "./store/agent-event-writes";
 import type { AgentService } from "./store/agent-service-writes";
-import { queue } from "./store/agent-service-writes";
 
 const Body = z.strictObject({
   id: z.string().min(1),

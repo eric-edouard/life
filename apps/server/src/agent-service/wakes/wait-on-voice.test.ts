@@ -2,7 +2,7 @@ import { afterEach, expect, setSystemTime, test } from "bun:test";
 
 import { z } from "zod";
 
-import { queuedEvents } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR, iso, MIN } from "../../core/clock";
 import { voiceChannelOf } from "../../events/event-channels";
 import {

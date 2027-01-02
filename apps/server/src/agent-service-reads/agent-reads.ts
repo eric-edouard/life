@@ -4,12 +4,7 @@ import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
 import type { AgentRow, TurnRow } from "./agent-service-read";
-import {
-  AGENT_SERVICE_RUN,
-  eventRefOf,
-  handedCountOf,
-  openAssignmentsOf,
-} from "./agent-service-read";
+import { AGENT_SERVICE_RUN, openAssignmentsOf } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import { moveOn } from "./move-read";
 import {
@@ -18,6 +13,7 @@ import {
   requestedWakeOf,
   wakingEventsOf,
 } from "./requested-work";
+import { eventRefOf, handedCountOf } from "./turn-event-reads";
 
 // The agent service store's reads behind an agent as read now (`host/agents/agents-now.ts`), the agents on a matter
 // (`host/agents/registered-agents.ts`), the action log's acts and his Undo of an answer. Raw rows only;

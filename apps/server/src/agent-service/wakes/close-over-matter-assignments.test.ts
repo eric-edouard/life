@@ -15,10 +15,10 @@ import {
   agentOf,
   assignmentOf,
   currentAssignmentOf,
-  queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { matterWorkOf } from "../../agent-service-reads/move-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { asksFor } from "../../host/acts/asks";

@@ -7,34 +7,30 @@ import { pushIdOf } from "../core/push-id";
 import { deletionsNow } from "../memory/corrections/corrections";
 import { threadEntryRefOf } from "../memory/refs/refs";
 import type { VisualBody } from "../wire/answer-blocks";
-import { blockSplitter, parseBlock, visualOf } from "../wire/answer-blocks";
-import { MAIN_ASK, readAgentServiceStore } from "./agent-service-read";
-import { hasTable } from "./agent-service-shape";
+import { readAgentServiceStore } from "./agent-service-read";
 import { askFileNamesSqlOf, isAskSqlOf } from "./ask-files";
+import { readThreadVisual } from "./thread-visual-reads";
+import { MAIN_ASK } from "./turn-event-reads";
 
+// External host callers still import these thread-activity reads through `thread-reads.ts`.
 export {
   askTimingOf,
   entriesOfCards,
   handedActivityOf,
-  handedWordsOfAssignment,
   handedWorkOfEntry,
   hasPendingEventMatching,
-  isHandedWorkRunning,
-  isQuietLineDeleted,
   quietLineOf,
   quietLineRefOf,
   quietLinesOf,
-  reactedThreadEntriesSince,
   readProviderTurnTimes,
-  toldNowKeys,
   toldNowSince,
   toldOnMatterOf,
   workerUpdatesSince,
 } from "./thread-activity-reads";
 
-// The agent service store's reads behind his thread: his thread entries and their handed work, his words told on a matter and
-// the agents' quiet lines. Raw rows only; the thread's shaping, its joins with memory and its wakes stay with their
-// callers (`host/life-thread/life-thread.ts`).
+// Core thread page & visibility reads behind his thread (`host/life-thread/life-thread.ts`).
+// Internal history, exchange, deletion, wake-window, and live-activity reads live in `thread-history-reads.ts`;
+// visual block parsing lives in `thread-visual-reads.ts`; activity & quiet-line reads live in `thread-activity-reads.ts`.
 
 export const SPOKEN_KEY = /^entry_[a-f0-9]{12}$/u;
 
@@ -60,51 +56,6 @@ export const deletedThreadEntriesOf = (
     )
     .all(JSON.stringify([...gone]));
 
-/** Live thread entry ids whose cited `refs` hold a deleted ref, not yet blanked. */
-export const unblankedDeletedRefEntryIdsOf = (
-  db: Database,
-  gone: ReadonlySet<string>
-) =>
-  db
-    .query<{ id: number }, [string]>(
-      `with gone as (select value from json_each(?))
-         select id from thread_entry
-         where deleted_at is null and refs != '[]'
-           and exists (select 1 from json_each(refs) where value in gone)
-         order by id`
-    )
-    .all(JSON.stringify([...gone]))
-    .map((r) => r.id);
-
-/** Whether `thread_entry` `entryId` is already blanked or hidden by `gone` (directly or via cited `refs`). */
-export const isThreadEntryDeleted = (
-  db: Database,
-  entryId: number,
-  gone: ReadonlySet<string>
-): boolean => {
-  if (gone.has(threadEntryRefOf(entryId))) {
-    return true;
-  }
-  const row = db
-    .query<{ deleted_at: string | null; refs: string }, [number]>(
-      "select deleted_at, refs from thread_entry where id = ?"
-    )
-    .get(entryId);
-  if (row === null) {
-    return false;
-  }
-  return (
-    row.deleted_at !== null ||
-    (row.refs !== "[]" && isGoneOf(gone, { id: entryId, refs: row.refs }))
-  );
-};
-
-/** Highest `thread_entry.id` in the store, or 0 when empty. */
-export const maxThreadEntryIdOf = (db: Database): number =>
-  db
-    .query<{ id: number | null }, []>("select max(id) as id from thread_entry")
-    .get()?.id ?? 0;
-
 /** The ask thread entry `id` came from, while the entry is not deleted. */
 export const askKeyOfEntry = (db: Database, id: number) =>
   db
@@ -113,40 +64,8 @@ export const askKeyOfEntry = (db: Database, id: number) =>
     )
     .get(id)?.key ?? undefined;
 
-/** When he tapped the Stop that spent ask key `key`, if one did. */
-export const askKeySpentAt = (db: Database, key: string) =>
-  db
-    .query<{ value: string }, [string]>(
-      "select value from cursor where name = ?"
-    )
-    .get(`ask_key_spent:${key}`)?.value;
-
-/** What `isRequestClosed` and `requestSendHoldOf` read of `thread_entry` `id`: its closed, unconfirmed and live-voice marks, wake and ask key. */
-export const requestCloseOf = (db: Database, id: number) =>
-  db
-    .query<
-      {
-        askKey: string | null;
-        isLiveVoice: number;
-        isMarked: number;
-        isPartlyUnconfirmed: number;
-        wakeStart: string | null;
-      },
-      [number]
-    >(
-      "select ask_key as askKey, wake_start as wakeStart, closed.name is not null as isMarked, unconfirmed.name is not null as isPartlyUnconfirmed, live_voice.name is not null as isLiveVoice from thread_entry left join cursor closed on closed.name = 'thread_request_closed:' || thread_entry.id left join cursor unconfirmed on unconfirmed.name = 'thread_partly_unconfirmed:' || thread_entry.id left join cursor live_voice on live_voice.name = 'thread_live_voice:' || thread_entry.id where id = ?"
-    )
-    .get(id);
-
-interface OwnerAskRow {
-  askKey: string | null;
-  id: number;
-  screen: string | null;
-  words: string;
-}
-
 /** Join for what he said to a voice that answered without asking Life (`insertVoiceExchangeEntry`), of the entry `id` names. */
-const joinVoiceExchangeSqlOf = (id: string) =>
+export const joinVoiceExchangeSqlOf = (id: string) =>
   `left join cursor voice_exchange on voice_exchange.name = 'voice_exchange:' || ${id}`;
 
 // An entry that ended with no words of its own was answered on his next message of the turn, else on the one before.
@@ -258,89 +177,6 @@ export const threadEntriesShownOf = (db: Database, ids: readonly number[]) => {
   }));
 };
 
-/** Extracts valid, closed `life:visual` blocks in zero-based order from a completed answer text. */
-export function extractThreadVisuals(answer: string): VisualBody[] {
-  const visuals: VisualBody[] = [];
-  const splitter = blockSplitter({
-    block: (f, isOpen) => {
-      if (isOpen || f.kind !== "visual") {
-        return;
-      }
-      const parsed = parseBlock(f);
-      if ("error" in parsed) {
-        return;
-      }
-      const visual = visualOf(parsed);
-      if (visual) {
-        visuals.push(visual);
-      }
-    },
-    words: () => undefined,
-  });
-  splitter.push(answer);
-  splitter.end();
-  return visuals;
-}
-
-/** Looks up the zero-based `index`-th closed `life:visual` block from an undeleted, completed thread entry. */
-export function readThreadVisual(
-  db: Database,
-  entryId: number,
-  index = 0,
-  gone: ReadonlySet<string> = deletionsNow().refs
-): VisualBody | undefined {
-  if (
-    !Number.isInteger(entryId) ||
-    entryId < 1 ||
-    !Number.isInteger(index) ||
-    index < 0
-  ) {
-    return undefined;
-  }
-  if (!hasTable(db, "thread_entry")) {
-    return undefined;
-  }
-  if (gone.has(`thread:${entryId}`)) {
-    return undefined;
-  }
-  const row = db
-    .query<{ answer: string | null; refs: string | null }, [number]>(
-      "select answer, refs from thread_entry where id = ? and deleted_at is null and answered_at is not null"
-    )
-    .get(entryId);
-  if (row === null || row.answer === null || row.answer === "") {
-    return undefined;
-  }
-  if (row.refs !== null && row.refs !== "") {
-    try {
-      const cited = JSON.parse(row.refs) as unknown;
-      if (
-        Array.isArray(cited) &&
-        cited.some((r) => typeof r === "string" && gone.has(r))
-      ) {
-        return undefined;
-      }
-    } catch {
-      return undefined;
-    }
-  }
-  return extractThreadVisuals(row.answer)[index];
-}
-
-/** The newest thread entry before `beforeEntry` that a begun turn of `(agentId, runtime, session)` already saw, or undefined. */
-export const lastEntrySeenBySession = (
-  db: Database,
-  agentId: string,
-  runtime: string,
-  session: string,
-  beforeEntry: number
-): number | undefined =>
-  db
-    .query<{ id: number | null }, [string, string, string, string, number]>(
-      "select max(e.id) as id from thread_entry e join turn t on t.id = e.turn_id where t.agent_id = ? and t.session = ? and (t.model = ? or t.model like ? || ':%') and t.begun_at is not null and e.id < ?"
-    )
-    .get(agentId, session, runtime, runtime, beforeEntry)?.id ?? undefined;
-
 /** Read-only store wrapper for `readThreadVisual` (safe when the agent service store is absent or unmigrated). */
 export const readThreadVisualFromStore = (
   entryId: number,
@@ -352,61 +188,6 @@ export const readThreadVisualFromStore = (
   );
   return res.state === "ok" ? res.value : undefined;
 };
-
-/** Retained asks that reached a turn, including failures. Keep screen data so callers can strip the automatic title. */
-export const recentOwnerAsksBefore = (
-  db: Database,
-  entry: number
-): OwnerAskRow[] =>
-  db
-    .query<OwnerAskRow, [number]>(
-      `select id, ask_key as askKey, words, screen from thread_entry where id < ? and deleted_at is null and turn_id is not null and words != '' order by id desc limit 10`
-    )
-    .all(entry);
-
-/** What was said on one entry of his thread: his words, their answer or why none, and their files' names; or, with no words, what an agent posted on entry `follows`. */
-export interface Exchange {
-  askKey: string | null;
-  acts: string;
-  answer: string | null;
-  error: string | null;
-  files: string | null;
-  follows: number | null;
-  heardByVoice: string | null;
-  id: number;
-  /** `first_message` on what Life said first (`firstMessagesSince`). */
-  kind: string | null;
-  refs: string;
-  words: string | null;
-}
-
-/** The `limit` newest exchanges before entry `entry` that ended, newest first, not deleted; a reminder's ring is none (`remindersTold`). */
-export const exchangesBefore = (
-  db: Database,
-  entry: number,
-  limit: number
-): Exchange[] =>
-  db
-    .query<Exchange, [number, number]>(
-      `select e.id, e.ask_key as askKey, e.words, e.answer, e.error, e.refs, e.follows, e.kind, e.acts, voice_exchange.value as heardByVoice, ${askFileNamesSqlOf("e")} as files from thread_entry e ${joinVoiceExchangeSqlOf("e.id")} where e.id < ? and e.deleted_at is null and e.kind is not 'reminder' and ((e.answered_at is not null and ${isAskSqlOf("e")}) or (e.words is null and e.answer is not null)) order by e.id desc limit ?`
-    )
-    .all(entry, limit);
-
-/** Life's own notices on his thread (`insertNoticeEntry`), not deleted: what each says, of which message on which matter. */
-export const noticesOf = (db: Database) =>
-  db
-    .query<{ answer: string; at: string; matter: string; message: string }, []>(
-      "select answer, asked_at as at, refs ->> 0 as message, refs ->> 1 as matter from thread_entry where words is null and follows is null and kind is null and answer is not null and deleted_at is null and refs ->> 1 is not null"
-    )
-    .all();
-
-/** Whether a notice of Life's own (`insertNoticeEntry`) was ever left on record `ref`: a deleted one counts. */
-export const hasNoticeOn = (db: Database, ref: string) =>
-  db
-    .query(
-      "select 1 from thread_entry where words is null and follows is null and kind is null and refs ->> 0 = ? limit 1"
-    )
-    .get(ref) !== null;
 
 /** Whether Life has spoken first since `sinceIso`: a deleted entry counts. */
 export const hasSpokenFirstSince = (db: Database, sinceIso: string) =>
@@ -459,45 +240,6 @@ export const firstMessagesSince = (
     )
     .all(sinceIso, withinMs);
 
-/** An ask and how it ended, when it ended without an answer. */
-export interface EndedAsk {
-  askedAt: string;
-  askKey: string | null;
-  acts: string;
-  refs: string;
-  error: string | null;
-  id: number;
-  words: string | null;
-}
-
-/** The `limit` newest entries of his before `entry`, newest first, not deleted; never a notice of Life's own (`insertNoticeEntry`). */
-export const endedAsksBefore = (
-  db: Database,
-  entry: number,
-  limit: number
-): EndedAsk[] =>
-  db
-    .query<EndedAsk, [number, number]>(
-      "select id, ask_key as askKey, asked_at as askedAt, words, error, acts, refs from thread_entry where id < ? and follows is null and deleted_at is null and (words is not null or answer is null) order by id desc limit ?"
-    )
-    .all(entry, limit);
-
-/** Entry `entry`'s words and how it ended, unless deleted. */
-export const endedAskOf = (db: Database, entry: number): EndedAsk | undefined =>
-  db
-    .query<EndedAsk, [number]>(
-      "select id, ask_key as askKey, asked_at as askedAt, words, error, acts, refs from thread_entry where id = ? and deleted_at is null"
-    )
-    .get(entry) ?? undefined;
-
-/** Whether entry `entry` still waits for its answer: neither ended nor deleted. */
-export const isEntryOpen = (db: Database, entry: number): boolean =>
-  db
-    .query(
-      "select 1 from thread_entry where id = ? and answered_at is null and deleted_at is null"
-    )
-    .get(entry) !== null;
-
 /** Whether any entry was asked before `at`. */
 export const hasThreadEntryBefore = (db: Database, at: string) =>
   Boolean(
@@ -512,14 +254,6 @@ export const isEntryUnderWay = (db: Database, entry: number): boolean =>
         where e.id = ? and (e.turn_id = t.id or (e.turn_id is null and julianday(e.asked_at) >= julianday(t.started_at)))`
     )
     .get(entry) !== null;
-
-/** What entry `entry` says and since when, unless deleted. */
-export const saidOnEntry = (db: Database, entry: number) =>
-  db
-    .query<{ at: string; said: string }, [number]>(
-      "select asked_at as at, answer as said from thread_entry where id = ? and deleted_at is null and answer is not null"
-    )
-    .get(entry);
 
 /** Entry `entry` unless deleted: its words, when, what it cited and its kind. */
 export const threadEntryOf = (db: Database, entry: number) =>

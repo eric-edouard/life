@@ -2,10 +2,8 @@ import { describe, expect, it } from "bun:test";
 
 import { z } from "zod";
 
-import {
-  agentInRole,
-  openTurn,
-} from "../../agent-service-reads/agent-service-read";
+import { openTurn } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_SESSION_PATH } from "../../host/connector/connector-http";

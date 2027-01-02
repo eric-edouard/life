@@ -3,13 +3,13 @@ import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 import {
   agentOf,
   assignmentOf,
-  handedSteps,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import {
   PARKED_FOR,
   parkedSessionOf,
 } from "../../agent-service-reads/move-read";
+import { handedSteps } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import type { AgentChange } from "../../records/registered-agent";
 import { settleAgentTurn } from "../agent-turns/settle-agent-turn";

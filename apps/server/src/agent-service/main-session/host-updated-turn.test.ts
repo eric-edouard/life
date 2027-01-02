@@ -13,8 +13,6 @@ import { join } from "node:path";
 import {
   agentOf,
   assignmentOf,
-  HOST_UPDATED_CAUSE,
-  MAIN_ASK,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
@@ -22,6 +20,10 @@ import {
   MAIN_THREAD,
   READS_THREAD,
 } from "../../agent-service-reads/t3-thread-class";
+import {
+  HOST_UPDATED_CAUSE,
+  MAIN_ASK,
+} from "../../agent-service-reads/turn-event-reads";
 import { sha256Hex } from "../../core/hash";
 import { setSettings, settings } from "../../core/settings";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";

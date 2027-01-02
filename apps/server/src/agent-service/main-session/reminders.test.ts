@@ -54,11 +54,11 @@ import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { ringReminder } from "../store/reminder-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 import {
   readOwedRemovals,
   readUnsentThreadPushes,
 } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
 import {
   advance,
   callAgentToolOf,
@@ -74,12 +74,8 @@ import { openItemsDigestOf } from "./main-session-open-items";
 import { messageOf, steeredOf } from "./main-session-prompt";
 import { mainSessionFetch } from "./main-session-requests";
 import { type TurnState, turnsIn } from "./main-session-turn-state";
-import {
-  answerReminder,
-  reminderLineOf,
-  ringDueReminders,
-  tapReminder,
-} from "./reminders";
+import { reminderLineOf } from "./reminder-state";
+import { answerReminder, ringDueReminders, tapReminder } from "./reminders";
 import { startThreadPushRetries } from "./thread-pushes";
 
 // His reminders from his words to his Done: set, rung by code, answered, put off, changed, stopped, late, travelled with and

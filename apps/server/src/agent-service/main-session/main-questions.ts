@@ -10,18 +10,16 @@ import { clock } from "../../core/clock";
 import { newId } from "../../core/hash";
 import { log } from "../../core/log";
 import { MAIN_QUESTION } from "../../events/events";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  queue,
-  runAgentServiceTransaction,
-} from "../store/agent-service-writes";
-import { oweThreadPush } from "../store/thread-push-queue";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import {
   deleteMainQuestion,
   insertMainQuestion,
   markMainQuestionRead,
   pruneSettledMainQuestions,
-} from "../store/thread-writes";
+} from "../store/thread-entry-maintenance";
+import { oweThreadPush } from "../store/thread-push-queue";
 import { checkedTextOf } from "./main-session-lines";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import { followEntry } from "./thread-entries";

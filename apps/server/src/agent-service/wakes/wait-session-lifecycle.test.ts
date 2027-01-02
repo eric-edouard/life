@@ -6,8 +6,8 @@ import { join } from "node:path";
 import {
   agentOf,
   openTurn,
-  queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { takeOwned } from "../../core/lock";
 import { MESSAGE_RECEIVED } from "../../events/events";

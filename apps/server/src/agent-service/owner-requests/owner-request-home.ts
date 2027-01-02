@@ -3,10 +3,12 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
-  intentionOf,
-  isOwnAssignmentOf,
   openAssignments,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  intentionOf,
+  isOwnAssignmentOf,
+} from "../../agent-service-reads/assignment-reads";
 import { stoppedCarrierOf } from "../../agent-service-reads/matter-wake-reads";
 import { pinnedAssignmentsOf } from "../../agent-service-reads/move-read";
 import {

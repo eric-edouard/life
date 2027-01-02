@@ -36,15 +36,17 @@ import type { ScheduleAction } from "../contracts/wake-rule";
 import { waitOf, withStandingOf } from "../contracts/wake-rule";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  clearAssignmentWait,
-  markTurnHeard,
-  openAssignmentMatterIds,
   runAgentServiceTransaction,
   saveCursor,
   saveMeaningSince,
   writeWait,
 } from "../store/agent-service-writes";
+import {
+  clearAssignmentWait,
+  openAssignmentMatterIds,
+} from "../store/assignment-store-writes";
 import { awaitResults } from "../store/handed-results";
+import { markTurnHeard } from "../store/turn-writes";
 import { readAssignmentWaitSchedule } from "./packet-records";
 
 /**

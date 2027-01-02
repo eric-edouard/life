@@ -5,10 +5,8 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
-  HIS_ASK_CAUSES,
   MAX_ACTIVE,
   openTurn,
-  SPENDING_STOP,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import {
@@ -16,6 +14,10 @@ import {
   spendStampOf,
 } from "../../agent-service-reads/agent-service-turn-reads";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
+import {
+  HIS_ASK_CAUSES,
+  SPENDING_STOP,
+} from "../../agent-service-reads/turn-event-reads";
 import { BoundedCache } from "../../core/cached";
 import { clock } from "../../core/clock";
 import { log } from "../../core/log";

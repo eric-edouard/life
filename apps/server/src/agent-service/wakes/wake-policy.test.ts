@@ -1,9 +1,6 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 
-import type {
-  AssignmentRow,
-  SelectedEvent,
-} from "../../agent-service-reads/agent-service-read";
+import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { hasMovedSince } from "../../agent-service-reads/handed-work-reads";
 import {
   requestedWakeOf,
@@ -11,6 +8,7 @@ import {
   subjectCursorOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
+import type { SelectedEvent } from "../../agent-service-reads/turn-event-reads";
 import { WAKE_EVENT_NAMES } from "../../agent-service-reads/wake-policy";
 import { DAY, HOUR, MIN } from "../../core/clock";
 import {
@@ -24,7 +22,8 @@ import {
   isHoldingHisWords,
   nextWakeOf,
 } from "../contracts/wake-rule";
-import { queue, saveCursor } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
+import { saveCursor } from "../store/agent-service-writes";
 import {
   ahead,
   on,

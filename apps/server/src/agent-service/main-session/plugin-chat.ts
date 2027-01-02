@@ -4,8 +4,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { clock } from "../../core/clock";
-import { log } from "../../core/log";
 import { HEADERS, text } from "../../host/connector/connector-http";
 import { withResolvedPluginIcon } from "../../wire/plugin-icon";
 import type {
@@ -17,50 +15,40 @@ import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import { chatHome, displayModelOf } from "../runtimes/plugin-chat-home";
 import type { ChatModelDisplay } from "../runtimes/plugin-chat-home";
 import {
-  deleteChatPendingUpload,
-  deleteChatThread,
   prepareChat,
   readChatThread,
-  startChatRuntime,
   uploadChatAttachment,
 } from "../runtimes/plugin-chat-runtime";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  isT3ThreadPurged,
-  purgeT3PendingUploads,
-  purgeT3ThreadFiles,
-} from "../store/t3-purge";
 import {
   parsePluginChatSendBody,
   readChatFileResponse,
   streamPluginChat,
 } from "./plugin-chat-http";
+import { createPluginChatLifecycle } from "./plugin-chat-lifecycle";
 import {
+  chatFailureOf,
   chatText,
   MAX_PLUGIN_CHAT_MESSAGE_CHARS,
   messagesOf,
   prepareChatFiles,
 } from "./plugin-chat-messages";
-import type { IncomingChatFile } from "./plugin-chat-messages";
+import type {
+  IncomingChatFile,
+  PreparedChatFile,
+} from "./plugin-chat-messages";
 import {
   addUpload,
-  budgetViewOf,
   chatPrefix,
   clearChatTmp,
-  finishDelete,
-  readBalance,
   readChat,
   readChatPreferences,
-  readModels,
-  readUploads,
-  removeUploads,
-  saveBalance,
   saveChat,
   savePreferences,
   Switches,
 } from "./plugin-chat-record";
-import type { ChatBudget, ChatRecord } from "./plugin-chat-record";
-import { chatFailureOf, chatPrompt, runChatTurn } from "./plugin-chat-turn";
+import type { ChatRecord } from "./plugin-chat-record";
+import { chatPrompt, runChatTurn } from "./plugin-chat-turn";
 import type { ChatStep } from "./plugin-chat-turn";
 
 const Send = z.strictObject({
@@ -91,61 +79,30 @@ const noPlugins: ChatPluginReader = {
   readPlugin: () => undefined,
 };
 const pluginsOf = (service: AgentService) => service.chatPlugins ?? noPlugins;
-let catalog:
-  | { id: string; models: ChatModelDisplay[]; until: number }
+
+let active:
+  | {
+      abort: AbortController;
+      id: string;
+      reply: string;
+      step?: ChatStep;
+      done: Promise<void>;
+    }
   | undefined;
-async function modelsFor(p: ChatPlugin, signal?: AbortSignal) {
-  if (catalog?.id === p.installId && catalog.until > clock().getTime())
-    return catalog.models;
-  const models = await readModels(p, signal);
-  catalog = { id: p.installId, models, until: clock().getTime() + 60000 };
-  return models;
-}
-let budget:
-  | { asking: boolean; id: string; until: number; value?: ChatBudget }
-  | undefined;
-/**
- * What is left, as last read. Only an open chat asks (`isOpen`): on the side, one read at a time, at most once a
- * minute and after each reply. Never a wait.
- */
-function budgetFor(plugins: ChatPluginReader, p: ChatPlugin, isOpen: boolean) {
-  const key = plugins.readKey(p);
-  if (!key) return undefined;
-  if (isOpen && budget?.id !== p.installId)
-    budget = { asking: false, id: p.installId, until: 0 };
-  const known = budget?.id === p.installId ? budget : undefined;
-  if (isOpen && known && !known.asking && known.until <= clock().getTime()) {
-    known.asking = true;
-    known.until = clock().getTime() + 60000;
-    void refreshBudget(known, p, key);
-  }
-  return known?.value && budgetViewOf(known.value);
-}
-async function refreshBudget(
-  known: NonNullable<typeof budget>,
-  p: ChatPlugin,
-  key: string
-) {
-  let value: ChatBudget | undefined;
-  try {
-    const balance = await readBalance(p, key);
-    // Another plugin took its place meanwhile.
-    if (budget !== known) return;
-    if (balance !== undefined) value = saveBalance(p.installId, balance);
-  } catch (error) {
-    // Unknown is shown as nothing.
-    log("agent-service.runtime", {
-      ok: false,
-      what: "chat plugin balance",
-      why: error instanceof Error ? error.name : "unknown",
-    });
-  } finally {
-    known.asking = false;
-  }
-  if (known.value?.left === value?.left) return;
-  known.value = value;
-  changed();
-}
+let mutating = false;
+let revision = 0;
+const changed = () => {
+  revision++;
+};
+
+const lifecycle = createPluginChatLifecycle({
+  getActive: () => active,
+  onChanged: changed,
+});
+
+const sameStep = (a: ChatStep | undefined, b: ChatStep | undefined) =>
+  a?.verb === b?.verb && a?.what === b?.what;
+
 async function prepare(
   plugins: ChatPluginReader,
   p: ChatPlugin,
@@ -160,68 +117,11 @@ async function prepare(
       signal?.aborted === true ||
       !key ||
       !plugins.readPlugin(p.installId) ||
-      readChat()?.deletion ||
-      deleting
+      lifecycle.hasDeletion()
     )
       throw new Error(missing);
     return { ...p.chat, key, models, model, access, signal };
   });
-}
-
-let active:
-  | {
-      abort: AbortController;
-      id: string;
-      reply: string;
-      step?: ChatStep;
-      done: Promise<void>;
-    }
-  | undefined;
-let mutating = false;
-let deleting: Promise<void> | undefined;
-let revision = 0;
-const changed = () => {
-  revision++;
-};
-
-const sameStep = (a: ChatStep | undefined, b: ChatStep | undefined) =>
-  a?.verb === b?.verb && a?.what === b?.what;
-
-async function cleanupPendingUploads(
-  withRpc: boolean,
-  onlyIds?: readonly string[]
-): Promise<boolean> {
-  try {
-    const ids = [...new Set(onlyIds ?? readUploads())];
-    if (ids.length === 0) return true;
-    if (withRpc) {
-      await Promise.allSettled(ids.map((id) => deleteChatPendingUpload(id)));
-    }
-    const remaining = new Set(purgeT3PendingUploads(ids));
-    const gone = ids.filter((id) => !remaining.has(id));
-    removeUploads(gone);
-    return remaining.size === 0;
-  } catch {
-    return false;
-  }
-}
-
-let retryTimer: ReturnType<typeof setTimeout> | undefined;
-function scheduleCleanupRetry() {
-  if (retryTimer !== undefined) return;
-  retryTimer = setTimeout(() => {
-    retryTimer = undefined;
-    if (readChat()?.deletion) {
-      resumeDelete();
-      return;
-    }
-    if (readUploads().length > 0 && active === undefined) {
-      void cleanupPendingUploads(true).then((ok) => {
-        if (!ok) scheduleCleanupRetry();
-      });
-    }
-  }, 5000);
-  retryTimer.unref();
 }
 
 async function state(plugins: ChatPluginReader, isOpen = false) {
@@ -249,7 +149,7 @@ async function state(plugins: ChatPluginReader, isOpen = false) {
       isReplying: false,
       unavailable: null,
     };
-  const models = p ? await modelsFor(p).catch(() => []) : [];
+  const models = p ? await lifecycle.modelsFor(p).catch(() => []) : [];
   let why = !p
     ? unavailable
     : !plugins.readKey(p)
@@ -270,7 +170,7 @@ async function state(plugins: ChatPluginReader, isOpen = false) {
   if (record?.threadId !== readChat()?.threadId || readChat()?.deletion)
     return await state(plugins, isOpen);
   const currentStep = active && !active.reply ? active.step : undefined;
-  const left = p && budgetFor(plugins, p, isOpen);
+  const left = p && lifecycle.budgetFor(plugins, p, isOpen);
   return {
     ...base,
     model:
@@ -289,52 +189,96 @@ async function state(plugins: ChatPluginReader, isOpen = false) {
   };
 }
 
-async function erase() {
-  await active?.done;
-  const record = readChat();
-  if (!record?.deletion) {
-    await cleanupPendingUploads(true);
-    return;
-  }
-  const { threadId } = record;
-  if (!isT3ThreadPurged(threadId, record.accepted === true)) {
-    await startChatRuntime();
-    if (record.accepted !== true && !isT3ThreadPurged(threadId, false)) {
-      await deleteChatThread(threadId);
-      record.accepted = true;
-      saveChat(record);
+async function resolveSendInput(
+  service: AgentService,
+  record: ChatRecord | undefined,
+  body: z.infer<typeof Send>,
+  switches: ChatRecord["switches"],
+  model: ChatModelDisplay,
+  incomingFiles: readonly IncomingChatFile[],
+  signal: AbortSignal
+): Promise<
+  | {
+      attachments: ChatAttachment[];
+      holds: ChatRecord["told"];
+      ok: true;
+      preparedFiles?: PreparedChatFile[];
+      prompt: string;
     }
-    const limit = clock().getTime() + 10000;
-    while (!isT3ThreadPurged(threadId, record.accepted === true)) {
-      if (clock().getTime() > limit) throw new Error("Waiting for deletion.");
-      await Bun.sleep(150);
-    }
+  | { ok: false; response: Response }
+> {
+  const isAborted = () => signal.aborted;
+  if (body.again !== undefined) {
+    if (!record || !record.ids.includes(body.again))
+      return { ok: false, response: text(missingMessage, 404) };
+    const thread = await readChatThread(record.threadId);
+    if (isAborted())
+      return {
+        ok: false,
+        response: text(lifecycle.hasDeletion() ? busy : stopped, 409),
+      };
+    const previous = thread.messages.find(
+      (m) => m.id === body.again && m.role === "user"
+    );
+    if (!previous) return { ok: false, response: text(missingMessage, 404) };
+    const attachments: ChatAttachment[] = (previous.attachments ?? []).map(
+      (a) => ({
+        id: a.id,
+        mimeType: a.mimeType,
+        name: a.name,
+        sizeBytes: a.sizeBytes,
+        type: a.type === "image" ? "image" : "file",
+      })
+    );
+    if (
+      !model.takesPictures &&
+      attachments.some(
+        (a) => a.type === "image" || a.mimeType.startsWith("image/")
+      )
+    )
+      return {
+        ok: false,
+        response: text("This model can’t read pictures.", 422),
+      };
+    if (previous.text.length > MAX_PLUGIN_CHAT_MESSAGE_CHARS)
+      return { ok: false, response: text(tooLong, 413) };
+    return {
+      attachments,
+      holds: record.told,
+      ok: true,
+      prompt: previous.text,
+    };
   }
-  if (!(await cleanupPendingUploads(true)))
-    throw new Error("Waiting for upload deletion.");
-  if (!purgeT3ThreadFiles(threadId))
-    throw new Error("Waiting for file deletion.");
-  finishDelete();
-  catalog = undefined;
-}
-function resumeDelete() {
-  if (retryTimer !== undefined) {
-    clearTimeout(retryTimer);
-    retryTimer = undefined;
-  }
-  if (deleting || !readChat()?.deletion) return;
-  deleting = erase()
-    .catch(() => {
-      const record = readChat();
-      if (record?.deletion) {
-        saveChat({ ...record, deletion: "retrying" });
-        scheduleCleanupRetry();
-      }
-    })
-    .finally(() => {
-      deleting = undefined;
-      changed();
-    });
+
+  const prepared = await prepareChatFiles(
+    incomingFiles,
+    model.takesPictures,
+    undefined,
+    signal
+  );
+  if (!prepared.ok)
+    return { ok: false, response: text(prepared.why, prepared.status) };
+  if (isAborted())
+    return {
+      ok: false,
+      response: text(lifecycle.hasDeletion() ? busy : stopped, 409),
+    };
+  const context = await chatPrompt(service, switches, !record, record?.told);
+  if (isAborted())
+    return {
+      ok: false,
+      response: text(lifecycle.hasDeletion() ? busy : stopped, 409),
+    };
+  const prompt = chatText(`${context.prefix}${prepared.prefix}`, body.text);
+  if (prompt.length > MAX_PLUGIN_CHAT_MESSAGE_CHARS)
+    return { ok: false, response: text(tooLong, 413) };
+  return {
+    attachments: [],
+    holds: context.holds,
+    ok: true,
+    preparedFiles: prepared.files,
+    prompt,
+  };
 }
 
 async function send(
@@ -356,13 +300,12 @@ async function send(
 
   const abort = new AbortController();
   const done = Promise.withResolvers<void>();
-  const job: {
-    abort: AbortController;
-    id: string;
-    reply: string;
-    step?: ChatStep;
-    done: Promise<void>;
-  } = { abort, id: body.id, reply: "", done: done.promise };
+  const job: NonNullable<typeof active> = {
+    abort,
+    id: body.id,
+    reply: "",
+    done: done.promise,
+  };
   active = job;
   let launched = false;
   const ownUploads: string[] = [];
@@ -372,76 +315,30 @@ async function send(
   };
   const settleOwnUploads = () => {
     if (ownUploads.length === 0) return;
-    void cleanupPendingUploads(true, ownUploads).then((ok) => {
-      if (!ok) scheduleCleanupRetry();
+    void lifecycle.cleanupPendingUploads(true, ownUploads).then((ok) => {
+      if (!ok) lifecycle.scheduleCleanupRetry();
     });
   };
   const isAborted = () => abort.signal.aborted;
-  const aborted = () => text(hasDeletion() ? busy : stopped, 409);
+  const aborted = () => text(lifecycle.hasDeletion() ? busy : stopped, 409);
   try {
-    const models = await modelsFor(p, abort.signal);
+    const models = await lifecycle.modelsFor(p, abort.signal);
     if (isAborted()) return aborted();
     const model = models.find((m) => m.id === body.model);
     if (!model) return text(missing, 409);
     const switches = record?.switches ?? body.switches;
 
-    let prompt: string;
-    let holds = record?.told;
-    let attachments: ChatAttachment[] = [];
-    let preparedFiles:
-      | Extract<
-          Awaited<ReturnType<typeof prepareChatFiles>>,
-          { ok: true }
-        >["files"]
-      | undefined;
-
-    if (body.again !== undefined) {
-      if (!record || !record.ids.includes(body.again))
-        return text(missingMessage, 404);
-      const thread = await readChatThread(record.threadId);
-      if (isAborted()) return aborted();
-      const previous = thread.messages.find(
-        (m) => m.id === body.again && m.role === "user"
-      );
-      if (!previous) return text(missingMessage, 404);
-      attachments = (previous.attachments ?? []).map((a) => ({
-        id: a.id,
-        mimeType: a.mimeType,
-        name: a.name,
-        sizeBytes: a.sizeBytes,
-        type: a.type === "image" ? "image" : "file",
-      }));
-      if (
-        !model.takesPictures &&
-        attachments.some(
-          (a) => a.type === "image" || a.mimeType.startsWith("image/")
-        )
-      )
-        return text("This model can’t read pictures.", 422);
-      prompt = previous.text;
-    } else {
-      const prepared = await prepareChatFiles(
-        incomingFiles,
-        model.takesPictures,
-        undefined,
-        abort.signal
-      );
-      if (!prepared.ok) return text(prepared.why, prepared.status);
-      if (isAborted()) return aborted();
-      const context = await chatPrompt(
-        service,
-        switches,
-        !record,
-        record?.told
-      );
-      if (isAborted()) return aborted();
-      holds = context.holds;
-      prompt = chatText(`${context.prefix}${prepared.prefix}`, body.text);
-      preparedFiles = prepared.files;
-    }
-
-    if (prompt.length > MAX_PLUGIN_CHAT_MESSAGE_CHARS)
-      return text(tooLong, 413);
+    const input = await resolveSendInput(
+      service,
+      record,
+      body,
+      switches,
+      model,
+      incomingFiles,
+      abort.signal
+    );
+    if (!input.ok) return input.response;
+    const { attachments, holds, preparedFiles, prompt } = input;
 
     await prepare(
       plugins,
@@ -488,8 +385,7 @@ async function send(
     const dispatched = Promise.withResolvers<boolean>();
     const allowed = () =>
       !abort.signal.aborted &&
-      !readChat()?.deletion &&
-      !deleting &&
+      !lifecycle.hasDeletion() &&
       !!plugins.readPlugin(p.installId) &&
       !!plugins.readKey(p);
     savePreferences({ model: storedModel, switches });
@@ -556,7 +452,7 @@ async function send(
         clearInterval(watch);
         active = undefined;
         // The reply was just paid for.
-        if (budget) budget.until = 0;
+        lifecycle.markBudgetStale();
         done.resolve();
         changed();
         settleOwnUploads();
@@ -577,30 +473,6 @@ async function send(
   }
 }
 
-async function beginDelete() {
-  const record = readChat();
-  if (record) {
-    if (!record.deletion) saveChat({ ...record, deletion: "deleting" });
-    active?.abort.abort();
-    resumeDelete();
-  } else {
-    if (active) {
-      active.abort.abort();
-      await active.done;
-    }
-    const after = readChat();
-    if (after) {
-      if (!after.deletion) saveChat({ ...after, deletion: "deleting" });
-      resumeDelete();
-    } else {
-      clearChatTmp();
-      if (!(await cleanupPendingUploads(true))) scheduleCleanupRetry();
-    }
-  }
-  changed();
-  return accepted();
-}
-
 async function mutate(
   service: AgentService,
   plugins: ChatPluginReader,
@@ -615,18 +487,18 @@ async function mutate(
     (body.id === active?.id || record?.ids.includes(body.id) === true)
   )
     return accepted();
-  if (active || record?.deletion || deleting) return text(busy, 409);
+  if (active || lifecycle.hasDeletion()) return text(busy, 409);
   const choice = op === "model" ? Model.safeParse(raw).data : body;
   if (!choice) return text("Check the message and model.", 400);
   const p = plugins.readPlugin(record?.installId);
   if (!p) return text(unavailable, 409);
   if (!plugins.readKey(p)) return text(noKey, 409);
   if (body) return await send(service, plugins, p, record, body, files);
-  const models = await modelsFor(p);
+  const models = await lifecycle.modelsFor(p);
   const model = models.find((m) => m.id === choice.model);
   if (!model) return text(missing, 409);
   const latest = readChat();
-  if (hasDeletion()) return text(busy, 409);
+  if (lifecycle.hasDeletion()) return text(busy, 409);
   const storedModel = { id: model.id, name: model.name };
   if (latest) saveChat({ ...latest, model: storedModel });
   savePreferences({
@@ -658,7 +530,7 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
         getActiveReply: () => active?.reply ?? "",
         getRevision: () => revision,
         initial,
-        isDeleting: () => Boolean(deleting),
+        isDeleting: () => lifecycle.isDeleting(),
         readState: () => state(plugins, true),
         signal: req.signal,
       });
@@ -666,7 +538,7 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
     if (op === "file") {
       return await readChatFileResponse(
         url.searchParams.get("id") ?? "",
-        Boolean(deleting),
+        lifecycle.isDeleting(),
         req.signal
       );
     }
@@ -674,8 +546,11 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
       active?.abort.abort();
       return accepted();
     }
-    if (op === "delete") return await beginDelete();
-    if (mutating || hasDeletion()) return text(busy, 409);
+    if (op === "delete") {
+      await lifecycle.beginDelete();
+      return accepted();
+    }
+    if (mutating || lifecycle.hasDeletion()) return text(busy, 409);
     const contentType = (req.headers.get("content-type") ?? "").toLowerCase();
     if (
       op === "send" &&
@@ -702,15 +577,13 @@ export async function pluginChatFetch(service: AgentService, req: Request) {
   }
 }
 
-const hasDeletion = () =>
-  Boolean(readChat()?.deletion) || deleting !== undefined;
-
 export async function startPluginChat(plugins: ChatPluginReader = noPlugins) {
   clearChatTmp();
-  if (!(await cleanupPendingUploads(false))) scheduleCleanupRetry();
+  if (!(await lifecycle.cleanupPendingUploads(false)))
+    lifecycle.scheduleCleanupRetry();
   const record = readChat();
   if (record?.deletion) {
-    resumeDelete();
+    lifecycle.resumeDelete();
     return;
   }
   const p = plugins.readPlugin(record?.installId);
@@ -719,8 +592,8 @@ export async function startPluginChat(plugins: ChatPluginReader = noPlugins) {
     return;
   }
   const last = record ?? readChatPreferences();
-  const models = await modelsFor(p);
-  if (hasDeletion() || active !== undefined) return;
+  const models = await lifecycle.modelsFor(p);
+  if (lifecycle.hasDeletion() || active !== undefined) return;
   await prepare(
     plugins,
     p,

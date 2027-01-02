@@ -63,9 +63,9 @@ import {
   isUnaskedReplyAssignmentOf,
 } from "../assignments/reply-assignment";
 import { readWorkerBrief } from "../assignments/role-agents";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  queue,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";

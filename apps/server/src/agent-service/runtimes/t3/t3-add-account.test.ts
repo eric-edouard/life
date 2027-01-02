@@ -14,8 +14,10 @@ import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
-import { AgentChoices } from "../../../agent-service-reads/agent-choices";
-import { builtInOf } from "../../../agent-service-reads/agent-service-read";
+import {
+  AgentChoices,
+  builtInOf,
+} from "../../../agent-service-reads/agent-choices";
 import { memoryCodexHome } from "../../../core/codex-login";
 import { AGENT_CHOICES } from "../../../core/paths";
 import { embeddedT3Dir } from "../../../core/platform";

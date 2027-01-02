@@ -9,10 +9,8 @@ import { changeSetting } from "../../host/settings/settings-gate";
 import { PARTLY_UNCONFIRMED } from "../../memory/owner-requests/send-outcome";
 import * as push from "../../phone-push/voice-server-push";
 import { MainSessionAsk, PENDANT_PAUSED } from "../../wire/main-session-wire";
-import {
-  openAgentServiceStore,
-  saveSpokenAndForwardedOwnerAsksCursor,
-} from "../store/agent-service-writes";
+import { saveSpokenAndForwardedOwnerAsksCursor } from "../store/agent-event-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
 import { recordThreadEntryProgress } from "../store/thread-writes";
 import { flush, setup } from "../test-support/test-agent-service";
 import { liveActivityOf } from "./live-activities";

@@ -12,13 +12,15 @@ import { sessionAgentFor } from "../assignments/session-agent";
 import type { Agent } from "../contracts/contract";
 import { chatInstance } from "../runtimes/plugin-chat-home";
 import { runtimeFor } from "../runtimes/runtime-for";
-import { closeOpenAssignment, writing } from "../store/agent-service-writes";
+import { writing } from "../store/agent-service-writes";
 import type { AgentService } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { answerNow } from "./main-session";
 import { carriedExchanges } from "./main-session-fresh";
 import { createToolStepTracker } from "./main-session-lines";
 import { situationDigestOf } from "./main-session-situation";
 import type { ToldSituation } from "./main-session-situation";
+import { chatFailureOf } from "./plugin-chat-messages";
 
 export interface ChatStep {
   verb: string;
@@ -54,16 +56,6 @@ export async function chatPrompt(
         ? asDataOf("carried_exchanges", history.join("\n")) + "\n\n"
         : "") + (situation?.text ?? ""),
   };
-}
-
-export function chatFailureOf(why: string) {
-  if (/\b402\b|insufficient (funds|credits)/iu.test(why))
-    return "The chat account needs more credit. Try again.";
-  if (/\b429\b|rate limit/iu.test(why))
-    return "The chat provider is busy. Try again shortly.";
-  if (/\b404\b|no matching|no endpoints/iu.test(why))
-    return "No host accepted this model and its settings. Try again.";
-  return "The reply was interrupted. Try again.";
 }
 
 export async function runChatTurn(

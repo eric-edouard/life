@@ -14,7 +14,7 @@ import {
 } from "../../host/life-thread/first-message";
 import type { AgentService } from "../store/agent-service-writes";
 import { saveCursor, writing } from "../store/agent-service-writes";
-import { insertFirstMessageEntry } from "../store/thread-writes";
+import { insertFirstMessageEntry } from "../store/thread-notice-writes";
 
 /**
  * He opened the app: Life's first message, when one waits and still stands (`readFirstMessageToSay`), becomes the

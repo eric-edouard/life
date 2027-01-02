@@ -10,11 +10,11 @@ import {
   activeAgents,
   agentOf,
   assignmentOf,
-  lastTurns,
   openTurn,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isClosedSubject } from "../../agent-service-reads/requested-work";
+import { lastTurns } from "../../agent-service-reads/turn-event-reads";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { requestAnswerEventIdOf } from "../../events/events";
@@ -32,11 +32,9 @@ import {
 } from "../contracts/wake-rule";
 import { withdrawOrphanedRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-for";
+import { deleteStaleRequestAnswers } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import {
-  deleteStaleRequestAnswers,
-  runAgentServiceTransaction,
-} from "../store/agent-service-writes";
+import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { endWaitingNotificationAsks } from "../store/thread-writes";
 import {

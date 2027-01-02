@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import {
   agentInRole,
   ownAssignmentOf,
-} from "../../agent-service-reads/agent-service-read";
+} from "../../agent-service-reads/assignment-reads";
 import { setSettings } from "../../core/settings";
 import * as lifeThread from "../../host/life-thread/life-thread";
 import { readCorrections } from "../../memory/corrections/corrections";

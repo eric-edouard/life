@@ -3,11 +3,11 @@ import {
   agentOf,
   currentAssignmentOf,
   focusCursorOf,
-  isFull,
   openAssignmentsOf,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
 import type { HandedKind } from "../../agent-service-reads/agent-service-turn-reads";
+import { isFull } from "../../agent-service-reads/assignment-reads";
 import {
   currentSubjectOf,
   subjectBoundaryOf,
@@ -41,12 +41,9 @@ import { MatterId } from "../../wire/matter-id";
 import { withdrawOpenRequests } from "../owner-requests/owner-request-asks";
 import { runtimeFor } from "../runtimes/runtime-for";
 import { revokeAgentTurnCredentials } from "../runtimes/session-tool-credentials";
+import { recordToldWork } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import {
-  closeOpenAssignment,
-  forgetShownSteps,
-  markTurnHeard,
-  recordToldWork,
   runAgentServiceTransaction,
   saveCursor,
 } from "../store/agent-service-writes";
@@ -55,6 +52,11 @@ import {
   insertAgent,
   repointAssignmentToMatter,
 } from "../store/agent-session-writes";
+import {
+  closeOpenAssignment,
+  forgetShownSteps,
+} from "../store/assignment-store-writes";
+import { markTurnHeard } from "../store/turn-writes";
 
 export {
   clearWatchOf,

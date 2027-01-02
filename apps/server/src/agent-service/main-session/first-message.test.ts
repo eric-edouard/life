@@ -20,9 +20,9 @@ import { z } from "zod";
 
 import {
   exchangesBefore,
-  latestAskedAtOf,
   noticesOf,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-history-reads";
+import { latestAskedAtOf } from "../../agent-service-reads/thread-reads";
 import { appendJsonl } from "../../core/jsonl";
 import {
   AGENT_SERVICE_STORE,

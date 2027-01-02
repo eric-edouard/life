@@ -2,10 +2,8 @@ import {
   HELD_FOR,
   holdingTurnStart,
 } from "../../agent-service-reads/main-turn-hold";
-import {
-  ownerAsksSince,
-  toldNowKeys,
-} from "../../agent-service-reads/thread-reads";
+import { toldNowKeys } from "../../agent-service-reads/thread-activity-reads";
+import { ownerAsksSince } from "../../agent-service-reads/thread-reads";
 import { clock, DAY, daysBefore, iso } from "../../core/clock";
 import { log } from "../../core/log";
 import { readPreferences } from "../../core/settings";
@@ -28,8 +26,8 @@ import { readPeople } from "../../memory/people/read-people";
 import { dayNow, dayStart } from "../../memory/time/zone-store";
 import type { AgentService } from "../store/agent-service-writes";
 import { writing } from "../store/agent-service-writes";
+import { insertToldNowEntry } from "../store/thread-notice-writes";
 import { oweThreadPush } from "../store/thread-push-queue";
-import { insertToldNowEntry } from "../store/thread-writes";
 import { startThreadPushRetries } from "./thread-pushes";
 
 // Delivers what the day pass chose to tell him now (docs/glossary.md, "tell now"). The model judged whether it is worth

@@ -12,15 +12,17 @@ import {
 } from "../../agent-service-reads/agent-reads";
 import {
   assignmentOf,
-  queuedEvents,
   readCursor,
   requestOwnersOf,
-  selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import {
   hasPendingEventMatching,
   reactedThreadEntriesSince,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-activity-reads";
+import {
+  queuedEvents,
+  selectQueuedEvents,
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR, iso } from "../../core/clock";
 import { MESSAGE_RECEIVED, SENT_BACK } from "../../events/events";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
@@ -32,7 +34,8 @@ import {
   explainedOf,
   planProblemsOf,
 } from "../../test-data/query-plan-fixture";
-import { openAgentServiceStore, queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
 import { seeding } from "../test-support/test-agent-service";
 import { pollAnswers } from "./answer-poll";

@@ -3,9 +3,9 @@ import { expect, test } from "bun:test";
 import {
   agentOf,
   openTurn,
-  selectQueuedEvents,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import { selectQueuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { register } from "../assignments/assignment-writes";

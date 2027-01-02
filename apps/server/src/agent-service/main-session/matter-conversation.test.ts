@@ -2,7 +2,7 @@ import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
 import { rmSync } from "node:fs";
 
 import { openTurn } from "../../agent-service-reads/agent-service-read";
-import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
+import { toldOnMatterOf } from "../../agent-service-reads/thread-activity-reads";
 import { clock, DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import type { Cursor } from "../../memory/asks/draft";

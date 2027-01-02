@@ -2,11 +2,9 @@ import {
   accountLabelOf,
   readAgentChoices,
 } from "../../agent-service-reads/agent-choices";
+import { selectionOf } from "../../agent-service-reads/agent-selection-read";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  readActiveAgentRuntimes,
-  selectionOf,
-} from "../../agent-service-reads/agent-service-read";
+import { readActiveAgentRuntimes } from "../../agent-service-reads/assignment-reads";
 import type { ParkedSession } from "../../agent-service-reads/move-read";
 import { agentProviderByDriverOrAlias } from "../../core/agent-providers";
 import { clock } from "../../core/clock";

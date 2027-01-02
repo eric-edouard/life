@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { insideDataTagOf } from "../../core/data-tag";
 import {

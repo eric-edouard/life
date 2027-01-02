@@ -1,18 +1,15 @@
 import type { Database } from "bun:sqlite";
 
-import { readCursor } from "../../agent-service-reads/agent-service-read";
 import type {
   Reminder,
   ShownReminder,
 } from "../../agent-service-reads/reminder-reads";
 import {
-  atTimesBefore,
   dueBefore,
   isAwaitingEvent,
   isPutOff,
   isRingOver,
   LATE_AFTER_MS,
-  nextTimeOf,
   openRemindersOf,
   reminderById,
   reminderPushIdOf,
@@ -21,16 +18,10 @@ import {
   skipOf,
   zoneOfReminder,
 } from "../../agent-service-reads/reminder-reads";
-import {
-  alarmStandingOf,
-  phonesHolding,
-} from "../../agent-service-reads/reminder-ringing";
+import { phonesHolding } from "../../agent-service-reads/reminder-ringing";
 import {
   dueRingOf,
-  everyOf,
-  isEveryTime,
   isJudgedSchedule,
-  isOnEvent,
   nextRingOf,
   zonedAt,
 } from "../../agent-service-reads/reminder-schedule";
@@ -39,10 +30,6 @@ import { log } from "../../core/log";
 import { recordRung } from "../../host/connector/reminder-ringing-writes";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { isReminderRef } from "../../memory/refs/refs";
-import {
-  notifyPhone,
-  notifyRemovals,
-} from "../../phone-push/voice-server-push";
 import type { ReminderAnswer } from "../../wire/main-session-wire";
 import {
   forgetReminderEvents,
@@ -54,18 +41,28 @@ import {
   blankReminders,
   clearRing,
   keepBefore,
-  restoreBefore,
   ringReminder,
-  unsayOnEntry,
   updateReminder,
 } from "../store/reminder-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 import { oweRemovals } from "../store/thread-push-queue";
-import { blankThreadEntries } from "../store/thread-writes";
+import {
+  againAfter,
+  finishRing,
+  lastSkippedOf,
+  LATER_MINUTES,
+  LATER_PASSED,
+  putOffRing,
+  reminderWordsOf,
+  stopReminder,
+  tellRingingPhones,
+  undoNewest,
+} from "./reminder-state";
 import { startThreadPushRetries } from "./thread-pushes";
 
 // His reminders ring here, from the tick, by code alone: no model, no turn, so they ring with the AI down, over budget or
-// in requests-only mode (docs/glossary.md, "reminder"). What he set is `change-reminder.ts`'s; one that waits for an event
-// or a good moment is told by the turn that judged it (`settle-reminder.ts`).
+// in requests-only mode (docs/glossary.md, "reminder"). Shared state transitions & formatting live in `reminder-state.ts`;
+// what he set is `change-reminder.ts`'s; one that waits for an event or a good moment is told by `settle-reminder.ts`.
 
 type Zoned = Temporal.ZonedDateTime;
 
@@ -79,22 +76,6 @@ const lateLineOf = (due: Zoned, now: Zoned) => {
     ? ""
     : `${due.toPlainDate().toLocaleString("en-GB", { day: "numeric", month: "short", weekday: "short" })}, `;
   return `Late: this was for ${day}${hm}.`;
-};
-
-/** What a ring says, in the thread and on his phone. */
-export const reminderWordsOf = (r: Reminder) =>
-  r.line === null ? r.title : `${r.title}\n\n${r.line}`;
-
-/** The last time his Later skipped, or where it stood. `last` is never the clock itself once it rings: that goes back in autumn and when he flies west. */
-const lastSkippedOf = (r: Reminder, here: Zoned) =>
-  dueRingOf(r.schedule, r.last, here) ?? r.last;
-
-/** The next ring of one unanswered, on the beat of the one for `due`: a phone ringing by itself counts the same moments. */
-export const againAfter = (due: string, minutes: number, now: Date) => {
-  const from = Date.parse(due);
-  const step = minutes * MIN;
-  const beats = Math.floor((now.getTime() - from) / step) + 1;
-  return new Date(from + beats * step).toISOString();
 };
 
 /** The schedule's time to ring now, if code is to ring it: from a judged one's time on a turn looks (`settle-reminder.ts`), and code only lets it go once it no longer matters. */
@@ -210,16 +191,6 @@ export function ringDueReminders({ db }: Pick<AgentService, "db">) {
   }
 }
 
-/**
- * His other iPhones set these reminders' rings too: once something of one stands, the silent push that closes cards takes
- * its notification there and has the phone ask again. Never waited for; an iPhone that gets none asks at its next contact.
- */
-export const tellRingingPhones = (ids: readonly string[]) => {
-  if (ids.length > 0) {
-    void notifyRemovals(ids.map(reminderPushIdOf), notifyPhone);
-  }
-};
-
 /** The reminders his deletion names, stopped and blanked, with the ring of theirs on the thread. */
 export const blankDeletedReminders = (db: Database) => {
   const ids = [...deletionsNow().refs].filter(isReminderRef);
@@ -305,9 +276,6 @@ const isOutrunByTheTick = (r: Reminder, dueMs: number, saidAt: Date) =>
   (r.stale_minutes === null ||
     saidAt.getTime() < dueMs + r.stale_minutes * MIN);
 
-/** Later with no moment said: an hour. */
-export const LATER_MINUTES = 60;
-
 /** His answer stands over a skip: the row says what he did, never that Life didn't ring. */
 const answerOverSkip = (db: Database, r: Reminder) => {
   if (r.entry_id !== null && skipOf(db, r)) {
@@ -315,109 +283,8 @@ const answerOverSkip = (db: Database, r: Reminder) => {
   }
 };
 
-/** The ring standing now put off to `at`. */
-export const putOffRing = (db: Database, r: Reminder, at: string) =>
-  updateReminder(db, r.id, {
-    again_at: at,
-    answered: "later",
-    answered_at: clock().toISOString(),
-    due_at: at,
-  });
-
-/** Reminder `r` stopped. `again_at` stays: put back, his Later still holds. */
-export const stopReminder = (db: Database, r: Reminder, now: Date) => {
-  if (r.state !== "stopped") {
-    updateReminder(db, r.id, {
-      ended_at: now.toISOString(),
-      revision: r.revision + 1,
-      state: "stopped",
-    });
-  }
-};
-
-/**
- * Takes back his newest change or answer: `before`, or why not. Put back on its old time, or a repeating one after a stop, it
- * goes on from now: what it missed was his choice. An old time that has passed, with no ring to answer, is refused.
- */
-export const undoNewest = (
-  db: Database,
-  r: Reminder,
-  before: string,
-  now: Date
-): string | undefined => {
-  const back = atTimesBefore(r, before);
-  const zone = zoneOfReminder(back);
-  const last = lastSkippedOf(back, zonedAt(now, zone));
-  const isRetimed =
-    back.zone !== r.zone ||
-    JSON.stringify(back.schedule) !== JSON.stringify(r.schedule);
-  if (
-    isRetimed &&
-    !isOnEvent(back.schedule) &&
-    r.entry_id === null &&
-    nextRingOf(back.schedule, zone, last) === undefined
-  ) {
-    return LATER_PASSED;
-  }
-  const skip = skipOf(db, r);
-  restoreBefore(db, r.id);
-  if (
-    skip &&
-    r.entry_id !== null &&
-    reminderById(db, r.id)?.answered === null
-  ) {
-    unsayOnEntry(db, {
-      entry: r.entry_id,
-      reminder: r.id,
-      words: reminderWordsOf(r),
-    });
-    saveCursor(db, skipCursorOf(r.entry_id), "undone");
-    // Ahead of its time there is nothing to answer yet (`moved`: this ring takes none), and it rings then.
-    if (Date.parse(skip.due) > now.getTime()) {
-      updateReminder(db, r.id, { answered: "moved" });
-    }
-  }
-  if (
-    isRetimed ||
-    (r.state === "stopped" && everyOf(r.schedule) !== undefined)
-  ) {
-    updateReminder(db, r.id, { last });
-  }
-  return undefined;
-};
-
-/** The ring standing now done: a repeating reminder waits for its next time or event, another is over. */
-export const finishRing = (db: Database, r: Reminder, now: Date) => {
-  const zone = zoneOfReminder(r);
-  // Done while put off: the times his Later skipped stay skipped.
-  const last =
-    r.answered === "later" ? lastSkippedOf(r, zonedAt(now, zone)) : r.last;
-  const next = nextRingOf(r.schedule, zone, last);
-  // Done while its Later is still ahead: `due_at` goes back to the ring he answered, never past now, or his phone's
-  // Done on the next time would look older than a ring that never happened.
-  const isAhead =
-    isPutOff(r) && r.due_at !== null && Date.parse(r.due_at) > now.getTime();
-  // After a second Later, or a change, what was kept before is ahead too.
-  const kept = r.before === null ? null : dueBefore(r.before);
-  const rang =
-    kept !== null && Date.parse(kept) <= now.getTime()
-      ? kept
-      : now.toISOString();
-  updateReminder(db, r.id, {
-    again_at: null,
-    ...(isAhead ? { due_at: rang } : {}),
-    answered: "done",
-    answered_at: now.toISOString(),
-    last,
-    ...(next || isEveryTime(r.schedule)
-      ? {}
-      : { ended_at: now.toISOString(), state: "done" }),
-  });
-};
-
 const REMINDER_GONE = "This reminder is gone.";
 const CHANGED = "This reminder changed since. Open Life to see it.";
-const LATER_PASSED = "That time has passed.";
 const RANG_AGAIN = "It rang again since. Answer the new one.";
 
 /** Whether his Undo saw the answer standing now. His phone's clock keeps an instant to a millisecond or so. */
@@ -570,63 +437,4 @@ export const tapReminder = (
   }
   const reminder = remindersShown(db, [tap.id], "", clock()).at(0) ?? null;
   return { done: why === undefined, reminder, why };
-};
-
-const wallOf = (z: Zoned) =>
-  `${z.toPlainDateTime().toString({ smallestUnit: "minute" }).replace("T", " ")} ${z.toLocaleString("en-GB", { weekday: "short" })} (${z.timeZoneId})`;
-
-/** The ring Life skipped, as the main session is told of it: never done by him. */
-export const skippedOccurrenceOf = (db: Database, r: Reminder) => {
-  const skip = skipOf(db, r);
-  return (
-    skip && {
-      skippedAsAlreadyDone: skip.why,
-      wasFor: wallOf(
-        Temporal.Instant.from(skip.due).toZonedDateTimeISO(zoneOfReminder(r))
-      ),
-    }
-  );
-};
-
-/** Reminder `r` as the main session is told of it: what it says, when it rings next, and how its last ring stands. */
-export const reminderLineOf = (db: Database, r: Reminder) => {
-  const skipped = skippedOccurrenceOf(db, r);
-  const isTakenBack =
-    r.answered === "moved" &&
-    r.entry_id !== null &&
-    readCursor(db, skipCursorOf(r.entry_id)) === "undone";
-  const next = r.state === "open" ? nextTimeOf(r) : undefined;
-  return {
-    id: r.id,
-    title: r.title,
-    ...(r.line === null ? {} : { line: r.line }),
-    ...(r.alarm === 1 && r.state === "open"
-      ? { alarm: alarmStandingOf(r) }
-      : {}),
-    said: r.said,
-    schedule: r.schedule,
-    zone: r.zone ?? "where he is",
-    ...(r.again_minutes === null
-      ? {}
-      : { ringsAgainEveryMinutes: r.again_minutes }),
-    ...(r.sound === null ? {} : { sound: r.sound }),
-    ...(r.stale_minutes === null
-      ? {}
-      : { stopsMatteringAfterMinutes: r.stale_minutes }),
-    state: r.state,
-    ...(!next
-      ? {}
-      : isJudgedSchedule(r.schedule) && r.again_at === null
-        ? { looksFrom: wallOf(next) }
-        : { next: wallOf(next) }),
-    ...(skipped ? { lastOccurrence: skipped } : {}),
-    ...(r.entry_id === null || skipped || isTakenBack
-      ? {}
-      : {
-          lastRing: {
-            answer: r.answered ?? "waiting for his answer",
-            entry: r.entry_id,
-          },
-        }),
-  };
 };

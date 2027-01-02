@@ -13,7 +13,7 @@ import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
 import { STARTS_PER_TICK } from "./contracts/wake-rule";
 import * as ownerRequestAsks from "./owner-requests/owner-request-asks";
-import { queue } from "./store/agent-service-writes";
+import { queue } from "./store/agent-event-writes";
 import type { TestAgentService } from "./test-support/test-agent-service";
 import { asgOf, seeding, setup } from "./test-support/test-agent-service";
 

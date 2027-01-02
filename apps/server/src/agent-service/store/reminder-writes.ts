@@ -1,6 +1,5 @@
 import type { Database, SQLQueryBindings } from "bun:sqlite";
 
-import { eventRefOf } from "../../agent-service-reads/agent-service-read";
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import {
   discreetCursorOf,
@@ -8,6 +7,7 @@ import {
   skipCursorOf,
 } from "../../agent-service-reads/reminder-reads";
 import type { Reminder } from "../../agent-service-reads/reminder-reads";
+import { eventRefOf } from "../../agent-service-reads/turn-event-reads";
 import { runWrite, saveCursor, writing } from "./agent-service-writes";
 import { dropOwedRemoval, oweThreadPush } from "./thread-push-queue";
 

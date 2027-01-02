@@ -33,13 +33,13 @@ import { parseTurnRef } from "../../voice-server/voice-turns";
 import type { VoiceRefusal } from "../../wire/main-session-wire";
 import { PressTurns, VOICE_REFUSAL } from "../../wire/main-session-wire";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
-import type { AgentService } from "../store/agent-service-writes";
 import {
   queue,
   readSpokenAndForwardedOwnerAsksCursor,
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
-} from "../store/agent-service-writes";
+} from "../store/agent-event-writes";
+import type { AgentService } from "../store/agent-service-writes";
 import { moveHandedWork } from "../store/handed-results";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking, wakeDismissalLineOf } from "./main-session";

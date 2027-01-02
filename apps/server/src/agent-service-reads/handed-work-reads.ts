@@ -5,8 +5,9 @@ import { z } from "zod";
 import { parseJsonWith } from "../core/json";
 import { requestedWorkSince } from "../core/settings";
 import { ASK_TOLD } from "../events/events";
-import type { SelectedEvent } from "./agent-service-read";
-import { handedCountOf, lastSweptEnd, readCursor } from "./agent-service-read";
+import { readCursor } from "./agent-service-read";
+import type { SelectedEvent } from "./turn-event-reads";
+import { handedCountOf, lastSweptEnd } from "./turn-event-reads";
 import { isHisOwn } from "./wake-policy";
 
 // What Life owes on work handed on from his thread (`handed_work`): where its result goes, the result and its delivery,

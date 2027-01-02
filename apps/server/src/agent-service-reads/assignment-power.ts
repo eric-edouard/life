@@ -23,17 +23,14 @@ import { parseRef } from "../memory/refs/refs";
 import { isReplyMatterKeyOf } from "../memory/replies/reply-matter";
 import { messageSenderOf } from "../memory/units/message-by-id";
 import { rolePolicyOf } from "./agent-role-policy";
-import type {
-  AgentRow,
-  AssignmentRow,
-  SelectedEvent,
-} from "./agent-service-read";
+import type { AgentRow, AssignmentRow } from "./agent-service-read";
 import { agentOf, assignmentOf } from "./agent-service-read";
 import {
   isStandingAskEvent,
   readHandedByTurn,
   readStandingAskOf,
 } from "./requested-work";
+import type { SelectedEvent } from "./turn-event-reads";
 import { isHisOwn, MATTER_WOKE_EVENT } from "./wake-policy";
 
 // An agent's power matches who started its work (SECURITY.md, "Agents"; the owner's yes of 17 Dec 2026): work he opened,

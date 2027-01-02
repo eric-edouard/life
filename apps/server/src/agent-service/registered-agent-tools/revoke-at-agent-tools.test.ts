@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeEach, expect, test } from "bun:test";
 import { existsSync, readFileSync, rmSync } from "node:fs";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { SECRETS, writeSecret } from "../../core/secret";
 import { setSettings } from "../../core/settings";
 import { readPairedApps } from "../../host/connector/oauth-store";

@@ -12,12 +12,10 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  queuedEvents,
-  readCursor,
-} from "../../agent-service-reads/agent-service-read";
+import { readCursor } from "../../agent-service-reads/agent-service-read";
 import { activeAssignmentOfMatter } from "../../agent-service-reads/matter-wake-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, MIN } from "../../core/clock";
 import { parseJsonWith } from "../../core/json";
 import { setSettings, settings } from "../../core/settings";
@@ -50,8 +48,8 @@ import {
 } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
 import { readWorkerBrief } from "../assignments/role-agents";
+import { queue } from "../store/agent-event-writes";
 import type { AgentService } from "../store/agent-service-writes";
-import { queue } from "../store/agent-service-writes";
 import { insertAgent, stopAgent } from "../store/agent-session-writes";
 import {
   advance,

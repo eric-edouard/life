@@ -10,7 +10,7 @@ import { readHostUpdateStatus } from "../../host/updates/host-update-status";
 import { appHere, enabledSources } from "../../memory/units/sources";
 import { signedOutProvidersAt } from "../runtimes/t3/t3-catalog";
 import { writing } from "../store/agent-service-writes";
-import { insertHostUpdateNoticeEntry } from "../store/thread-writes";
+import { insertHostUpdateNoticeEntry } from "../store/thread-notice-writes";
 
 function readUpdate(dir: string, now: number) {
   const snapshot = readHostUpdateStatus(dir, now);

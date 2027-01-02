@@ -3,11 +3,11 @@ import { rm } from "node:fs/promises";
 
 import {
   assignmentOf,
-  openAssignmentOfMatter,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../../agent-service-reads/assignment-reads";
 import { requestedWakeOf } from "../../agent-service-reads/requested-work";
-import { toldOnMatterOf } from "../../agent-service-reads/thread-reads";
+import { toldOnMatterOf } from "../../agent-service-reads/thread-activity-reads";
 import { HOUR, MIN } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { appendMatterEvent } from "../../memory/matters/matter-writer";
@@ -18,7 +18,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import { tellAssignment } from "../assignments/assignment-writes";
 import { openEntry } from "../main-session/thread-entries";
 import { pollAnswers } from "../owner-requests/answer-poll";
-import { closeOpenAssignment } from "../store/agent-service-writes";
+import { closeOpenAssignment } from "../store/assignment-store-writes";
 import { holding, MATTER } from "../test-support/held-matter";
 import type { Fixture } from "../test-support/requested-controls-fixture";
 import {

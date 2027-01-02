@@ -1,7 +1,7 @@
 import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
 
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
-import { quietLineOf } from "../../agent-service-reads/thread-reads";
+import { quietLineOf } from "../../agent-service-reads/thread-activity-reads";
 import { clock, HOUR } from "../../core/clock";
 import { agentsNow } from "../../host/agents/agents-now";
 import { register } from "../assignments/assignment-writes";
@@ -156,7 +156,7 @@ async function pauseFirstWait(waitForQueueAt = 2, advanceMs = 0) {
     }
     return people;
   });
-  const agentServiceStore = await import("./agent-service-writes");
+  const agentServiceStore = await import("./assignment-store-writes");
   const realOrder = agentServiceStore.inQuietLineOrder;
   const queued = Promise.withResolvers<void>();
   let orderCalls = 0;
@@ -204,7 +204,7 @@ it("concurrent quiet-line updates on one assignment keep submission order", asyn
   });
   const assignmentId = on(t.agentService, id).id;
   const gate = await pauseFirstWait(3, 20);
-  const agentServiceStore = await import("./agent-service-writes");
+  const agentServiceStore = await import("./assignment-store-writes");
   const realWrite = agentServiceStore.writeQuietLine;
   const revs: string[] = [];
   const writeSpy = spyOn(

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
-import { selectQueuedEvents } from "../../agent-service-reads/agent-service-read";
 import { listeningAssignments } from "../../agent-service-reads/requested-work";
+import { selectQueuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { HOUR } from "../../core/clock";
 import { setAssignmentWakeConditions } from "../assignments/assignment-writes";
 import type { Fixture } from "../test-support/requested-controls-fixture";

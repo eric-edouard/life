@@ -11,12 +11,14 @@ import {
   agentOf,
   assignmentOf,
   currentAssignmentOf,
-  lastTurns,
   openTurn,
-  queuedEvents,
-  selectQueuedEvents,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  lastTurns,
+  queuedEvents,
+  selectQueuedEvents,
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
 import { logEvents, logFileOf } from "../../core/log";
 import { setSettings } from "../../core/settings";

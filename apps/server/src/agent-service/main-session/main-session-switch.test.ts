@@ -7,7 +7,7 @@ import {
   test,
 } from "bun:test";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import type { MoveRow } from "../../agent-service-reads/move-read";
 import { latestMoveOf, movePhaseOf } from "../../agent-service-reads/move-read";
 import { clock, HOUR, MIN } from "../../core/clock";

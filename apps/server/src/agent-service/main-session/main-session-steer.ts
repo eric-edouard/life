@@ -1,6 +1,6 @@
 import { isAssistantEntry } from "../../agent-service-reads/forwarded-ask-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
-import { isEntryOpen } from "../../agent-service-reads/thread-reads";
+import { isEntryOpen } from "../../agent-service-reads/thread-history-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { threadEntryRefOf } from "../../memory/refs/refs";
 import type {

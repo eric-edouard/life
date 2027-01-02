@@ -4,15 +4,17 @@ import type { AssignmentRow } from "../../agent-service-reads/agent-service-read
 import {
   agentOf,
   assignmentOf,
-  isOpenTurnById,
-  MAIN_ASK,
   openTurn,
-  siblingOn,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { siblingOn } from "../../agent-service-reads/assignment-reads";
 import { lastToldAtOf } from "../../agent-service-reads/forwarded-ask-reads";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isRequestedAssignment } from "../../agent-service-reads/requested-work";
+import {
+  isOpenTurnById,
+  MAIN_ASK,
+} from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
 import { notDone } from "../../core/refused";
@@ -54,8 +56,8 @@ import {
 } from "../../memory/owner-requests/submitted-requests";
 import { readPeople } from "../../memory/people/read-people";
 import type { AgentService } from "../store/agent-service-writes";
-import { markTurnHeard } from "../store/agent-service-writes";
 import { owedNow } from "../store/handed-results";
+import { markTurnHeard } from "../store/turn-writes";
 import { answeredAskProblemOf, isStandingAskCard } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";
 import { resolveReviewFilesForTurn } from "./owner-request-review-files";

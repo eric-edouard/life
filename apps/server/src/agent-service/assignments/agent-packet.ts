@@ -1,14 +1,12 @@
 import type {
   AgentRow,
   AssignmentRow,
-  EventRow,
 } from "../../agent-service-reads/agent-service-read";
-import {
-  agentOf,
-  intentionOf,
-  queuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { intentionOf } from "../../agent-service-reads/assignment-reads";
 import { activeConnectedLifeNames } from "../../agent-service-reads/peer-reads";
+import type { EventRow } from "../../agent-service-reads/turn-event-reads";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import type { AgentPower } from "../../core/agent-role";
 import { asDataOf } from "../../core/data-tag";
 import { DEVELOPER_CONTACT } from "../../core/life-names";

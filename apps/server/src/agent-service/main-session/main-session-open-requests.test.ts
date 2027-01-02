@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, expect, spyOn, test } from "bun:test";
 
-import { agentInRole } from "../../agent-service-reads/agent-service-read";
+import { agentInRole } from "../../agent-service-reads/assignment-reads";
 import { clock, DAY } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import * as openRequests from "../../host/open-requests/open-requests";

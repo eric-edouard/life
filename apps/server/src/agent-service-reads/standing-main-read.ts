@@ -1,12 +1,9 @@
 import type { Database } from "bun:sqlite";
 
-import type { selectionOf } from "./agent-service-read";
-import {
-  agentInRole,
-  isActiveMainHandOver,
-  readAgentServiceStore,
-  runSelectionOf,
-} from "./agent-service-read";
+import type { selectionOf } from "./agent-selection-read";
+import { isActiveMainHandOver, runSelectionOf } from "./agent-selection-read";
+import { readAgentServiceStore } from "./agent-service-read";
+import { agentInRole } from "./assignment-reads";
 import { latestMoveOf, movePhaseOf } from "./move-read";
 
 /** Read-only snapshot of the standing `main` agent's effective selection, handover status, latest move and seen runtime. */

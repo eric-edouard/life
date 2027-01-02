@@ -3,9 +3,10 @@ import { describe, expect, it } from "bun:test";
 
 import { explainedOf } from "../test-data/query-plan-fixture";
 import { lastActiveWorkerOnMatter } from "./agent-reads";
-import { activeProjectOwnerOf, standingAgents } from "./agent-service-read";
+import { activeProjectOwnerOf } from "./agent-service-read";
 import { SCHEMA } from "./agent-service-schema";
 import { assignmentSpendOf } from "./agent-service-turn-reads";
+import { standingAgents } from "./assignment-reads";
 import {
   THREAD_PAGE,
   threadEntriesAskedIn,

@@ -4,18 +4,20 @@ import { rmSync } from "node:fs";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import {
   isQuietLineDeleted,
+  quietLinesOf,
+} from "../../agent-service-reads/thread-activity-reads";
+import {
   isThreadEntryDeleted,
   maxThreadEntryIdOf,
-  quietLinesOf,
   unblankedDeletedRefEntryIdsOf,
-} from "../../agent-service-reads/thread-reads";
+} from "../../agent-service-reads/thread-history-reads";
 import { clock } from "../../core/clock";
 import { readFileStamp } from "../../core/file-stamp";
 import { AGENT_SERVICE_PROMPT_SUGGESTION } from "../../core/paths";
 import { deletionsNow } from "../../memory/corrections/corrections";
 import { parseThreadEntryRef } from "../../memory/refs/refs";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
-import { blankThreadEntries } from "../store/thread-writes";
+import { blankThreadEntries } from "../store/thread-entry-maintenance";
 
 // His deletion on the Life thread: an entry a `deleted` correction names (`thread:<id>`, `deleteFromMemory`) or whose
 // cited `refs` hold a deleted ref is blanked in place by the agent service, the only writer of its store: words, answer,

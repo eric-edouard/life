@@ -19,13 +19,16 @@ import {
 } from "../agent-turns/run-agent-turn";
 import { closeTurnInTx } from "../agent-turns/settle-agent-turn";
 import type { AgentService } from "../store/agent-service-writes";
+import { openAgentServiceStore } from "../store/agent-service-writes";
+import {
+  recordSession,
+  resumeAgent,
+  stopAgent,
+} from "../store/agent-session-writes";
 import {
   closeOpenAssignment,
   moveAssignment,
-  openAgentServiceStore,
-  recordSession,
-} from "../store/agent-service-writes";
-import { resumeAgent, stopAgent } from "../store/agent-session-writes";
+} from "../store/assignment-store-writes";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { openAssignment, register } from "./assignment-writes";
 

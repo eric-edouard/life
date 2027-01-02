@@ -2,21 +2,16 @@ import {
   readAgentChoices,
   subscriptionReserveOf,
 } from "../../agent-service-reads/agent-choices";
+import { runSelectionOf } from "../../agent-service-reads/agent-selection-read";
 import type {
   AgentRow,
   AssignmentRow,
-  EventRow,
-  SelectedEvent,
 } from "../../agent-service-reads/agent-service-read";
 import {
   agentOf,
   assignmentOf,
-  isOwnAssignmentOf,
-  lastSweptEnd,
   openAssignments,
   openTurn,
-  runSelectionOf,
-  SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentSessionOf,
@@ -26,6 +21,7 @@ import {
   messageRefOfEvent,
   readAssignmentPower,
 } from "../../agent-service-reads/assignment-power";
+import { isOwnAssignmentOf } from "../../agent-service-reads/assignment-reads";
 import { isSessionClearOfDeletions } from "../../agent-service-reads/deleted-content-sessions";
 import { runtimeBlocksOf } from "../../agent-service-reads/move-read";
 import {
@@ -36,6 +32,14 @@ import {
   readIsHeld,
 } from "../../agent-service-reads/requested-work";
 import { isIsolatedThread } from "../../agent-service-reads/t3-thread-class";
+import type {
+  EventRow,
+  SelectedEvent,
+} from "../../agent-service-reads/turn-event-reads";
+import {
+  lastSweptEnd,
+  SPENDING_STOP,
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, MIN } from "../../core/clock";
 import { log } from "../../core/log";
 import { isOwnLife } from "../../core/platform";
@@ -90,8 +94,10 @@ import { spendingGateOf } from "../owner-requests/spending-stop";
 import { runtimeFor, runtimeRefusalOf } from "../runtimes/runtime-for";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
-import { bindResumedSession } from "../store/agent-service-writes";
-import { upsertRuntimeBlock } from "../store/agent-session-writes";
+import {
+  bindResumedSession,
+  upsertRuntimeBlock,
+} from "../store/agent-session-writes";
 import { unreadLinesOf } from "./agent-service-polls";
 
 // The due wakes (the agent service spec, section 6): which turns the wake rule (`assignmentWakeOf`) says are due now, and what

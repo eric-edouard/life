@@ -19,10 +19,10 @@ import {
 } from "../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../agent-service-reads/assignment-power";
 import {
-  threadEntriesAskedIn,
   toldNowKeys,
   toldNowSince,
-} from "../agent-service-reads/thread-reads";
+} from "../agent-service-reads/thread-activity-reads";
+import { threadEntriesAskedIn } from "../agent-service-reads/thread-reads";
 import {
   PEER_ASK_EVENT,
   PEER_REPLY_EVENT,
@@ -51,14 +51,13 @@ import { drainPeerInbox } from "./peer-inbox";
 import { agentToolCallerOf } from "./registered-agent-tools/agent-tool-caller";
 import { peerToolsOf } from "./registered-agent-tools/peer-tools";
 import { agentToolCapabilitiesOf } from "./registered-agent-tools/registered-agent-tool";
+import { queue } from "./store/agent-event-writes";
 import type { AgentService } from "./store/agent-service-writes";
-import { openAgentServiceStore, queue } from "./store/agent-service-writes";
+import { openAgentServiceStore } from "./store/agent-service-writes";
 import { insertAgent } from "./store/agent-session-writes";
+import { insertToldNowEntry } from "./store/thread-notice-writes";
 import { readUnsentThreadPushes } from "./store/thread-push-queue";
-import {
-  insertThreadEntryWithFiles,
-  insertToldNowEntry,
-} from "./store/thread-writes";
+import { insertThreadEntryWithFiles } from "./store/thread-writes";
 import { claimTurn } from "./store/turn-writes";
 
 const peerIdOf = (label: string) =>

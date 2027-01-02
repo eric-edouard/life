@@ -54,7 +54,7 @@ import {
   stopReminder,
   tellRingingPhones,
   undoNewest,
-} from "./reminders";
+} from "./reminder-state";
 
 // What the main session writes of his reminders, on his words (`change_reminder`): set, change, stop, and his answer in
 // words. Ringing is `reminders.ts`'s, by code.

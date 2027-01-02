@@ -1,15 +1,15 @@
 import { describe, expect, it, onTestFinished } from "bun:test";
 import { rm } from "node:fs/promises";
 
-import {
-  MAIN_ASK,
-  openTurn,
-  SPENDING_STOP,
-} from "../../agent-service-reads/agent-service-read";
+import { openTurn } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentSpendOf,
   matterDirectTurnsOf,
 } from "../../agent-service-reads/agent-service-turn-reads";
+import {
+  MAIN_ASK,
+  SPENDING_STOP,
+} from "../../agent-service-reads/turn-event-reads";
 import { clock, HOUR } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { MAIN_QUESTION } from "../../events/events";

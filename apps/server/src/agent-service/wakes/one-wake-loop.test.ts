@@ -8,11 +8,9 @@ import {
 } from "bun:test";
 import { rmSync } from "node:fs";
 
-import {
-  assignmentOf,
-  queuedEvents,
-} from "../../agent-service-reads/agent-service-read";
+import { assignmentOf } from "../../agent-service-reads/agent-service-read";
 import * as matterWakeReads from "../../agent-service-reads/matter-wake-reads";
+import { queuedEvents } from "../../agent-service-reads/turn-event-reads";
 import { clock, MIN } from "../../core/clock";
 import {
   readSettings,
@@ -33,7 +31,7 @@ import { MATTER_LOG } from "../../memory/store/memory-paths";
 import type { EventFilter } from "../../records/registered-agent";
 import { matterNowFixture } from "../../test-data/test-matters";
 import { openAssignment, register } from "../assignments/assignment-writes";
-import { queue } from "../store/agent-service-writes";
+import { queue } from "../store/agent-event-writes";
 import {
   ANA,
   advance,

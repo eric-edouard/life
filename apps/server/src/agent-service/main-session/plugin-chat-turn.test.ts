@@ -32,6 +32,7 @@ import * as purge from "../store/t3-purge";
 import { setup, flush } from "../test-support/test-agent-service";
 import { pluginChatFetch, startPluginChat } from "./plugin-chat";
 import {
+  chatFailureOf,
   chatText,
   MAX_PLUGIN_CHAT_FILE_BYTES,
   MAX_PLUGIN_CHAT_FILES,
@@ -48,7 +49,7 @@ import {
   readModels,
   saveBalance,
 } from "./plugin-chat-record";
-import { runChatTurn, chatFailureOf } from "./plugin-chat-turn";
+import { runChatTurn } from "./plugin-chat-turn";
 
 const askHost = readBalance;
 beforeEach(() => {

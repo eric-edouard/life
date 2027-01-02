@@ -1,8 +1,12 @@
 import { z } from "zod";
 
 import { firstThreadEntryOfTurn } from "../../agent-service-reads/agent-reads";
+import { isHandedWorkRunning } from "../../agent-service-reads/thread-activity-reads";
 import {
-  isHandedWorkRunning,
+  liveActivityRowsOf,
+  liveActivityThreadEntryOf,
+} from "../../agent-service-reads/thread-history-reads";
+import {
   threadEntriesShownOf,
   threadEntryProgressOf,
 } from "../../agent-service-reads/thread-reads";
@@ -34,10 +38,6 @@ import {
 import { presentThreadFailure } from "../../wire/main-session-wire";
 import type { AgentService } from "../store/agent-service-writes";
 import { saveCursor } from "../store/agent-service-writes";
-import {
-  liveActivityRowsOf,
-  liveActivityThreadEntryOf,
-} from "../store/thread-writes";
 import type { Ask } from "./main-session-prompt";
 import { turnsIn } from "./main-session-turn-state";
 import { usageContextOf } from "./main-turn-end";

@@ -4,18 +4,12 @@ import { z } from "zod";
 
 import type {
   AssignmentRow,
-  EventRow,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
 import {
   AGENT_SERVICE_RUN,
   COMPACTION,
   filtersOf,
-  handedCountOf,
-  HOST_UPDATED_CAUSE,
-  lastTurns,
-  MAIN_ASK,
-  SPENDING_STOP,
 } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
 import {
@@ -33,6 +27,14 @@ import {
   requestedWakeOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
+import type { EventRow } from "../../agent-service-reads/turn-event-reads";
+import {
+  handedCountOf,
+  HOST_UPDATED_CAUSE,
+  lastTurns,
+  MAIN_ASK,
+  SPENDING_STOP,
+} from "../../agent-service-reads/turn-event-reads";
 import {
   HIS_WORDS,
   isHisCardAnswer,

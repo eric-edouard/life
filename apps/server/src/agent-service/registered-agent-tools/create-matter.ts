@@ -2,10 +2,8 @@ import type {
   AssignmentRow,
   TurnRow,
 } from "../../agent-service-reads/agent-service-read";
-import {
-  agentOf,
-  openAssignmentOfMatter,
-} from "../../agent-service-reads/agent-service-read";
+import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { openAssignmentOfMatter } from "../../agent-service-reads/assignment-reads";
 import {
   forwardedAskReceiptOf,
   readForwardedOwnerAsk,

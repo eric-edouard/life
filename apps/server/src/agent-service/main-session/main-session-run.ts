@@ -1,13 +1,13 @@
 import { rmSync } from "node:fs";
 
-import {
-  agentOf,
-  MAIN_ASK,
-  selectionOf,
-  turnOf,
-} from "../../agent-service-reads/agent-service-read";
+import { selectionOf } from "../../agent-service-reads/agent-selection-read";
+import { agentOf, turnOf } from "../../agent-service-reads/agent-service-read";
 import { moveOn } from "../../agent-service-reads/move-read";
-import { isEntryOpen } from "../../agent-service-reads/thread-reads";
+import {
+  isEntryOpen,
+  latestRootThreadEntryOf,
+} from "../../agent-service-reads/thread-history-reads";
+import { MAIN_ASK } from "../../agent-service-reads/turn-event-reads";
 import { clock } from "../../core/clock";
 import { sha256Hex } from "../../core/hash";
 import { log } from "../../core/log";
@@ -46,10 +46,7 @@ import {
   endFullSession,
   updateAgentProfile,
 } from "../store/agent-session-writes";
-import {
-  latestRootThreadEntryOf,
-  unlinkThreadEntryTurn,
-} from "../store/thread-writes";
+import { unlinkThreadEntryTurn } from "../store/thread-writes";
 import type { ActiveAsk } from "./ask-registry";
 import { owePushIfAway } from "./ask-registry";
 import { mainSessionDigest } from "./main-session-digest";

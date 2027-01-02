@@ -10,7 +10,7 @@ import {
 } from "bun:test";
 import { rmSync } from "node:fs";
 
-import * as selection from "../../agent-service-reads/agent-service-read";
+import * as selection from "../../agent-service-reads/agent-selection-read";
 import { appendJsonl } from "../../core/jsonl";
 import { setSettings } from "../../core/settings";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
