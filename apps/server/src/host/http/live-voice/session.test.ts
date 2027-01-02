@@ -33,6 +33,8 @@ function opened(
   } = {}
 ) {
   const reports: LiveVoiceReport[] = [];
+  const asks: unknown[] = [];
+  const sent: string[] = [];
   const sockets: Bun.ServerWebSocket[] = [];
   const server = Bun.serve({
     fetch: (req, srv) =>
@@ -41,6 +43,7 @@ function opened(
     websocket: {
       message(ws, raw) {
         const text = String(raw);
+        sent.push(text);
         if (options.answers === false) return;
         if (text.includes('"setup"') || text.includes("session.update")) {
           ws.send(JSON.stringify(READY[provider]));
@@ -66,7 +69,10 @@ function opened(
     greets: false,
     instructions: "You are Life.",
     io: {
-      askLife: () => Promise.resolve({ text: "Yes." }),
+      askLife: (ask) => {
+        asks.push(ask);
+        return Promise.resolve({ text: "Yes." });
+      },
       lookUpName: () => Promise.resolve({ names: [] }),
       report: (report) => {
         reports.push(report);
@@ -94,6 +100,8 @@ function opened(
     await Bun.sleep(20);
   };
   return {
+    asks,
+    sent,
     ended: () => reports.filter((r) => r.kind === "ended"),
     reports,
     says,
@@ -171,6 +179,120 @@ const SAYS_WAIT: Record<Provider, unknown[]> = {
 };
 
 describe.each(PROVIDERS)("a %s conversation", (provider) => {
+  const ask = (id: string, words = "Change the pickup point.") =>
+    provider === "gemini"
+      ? [
+          {
+            toolCall: {
+              functionCalls: [{ args: { words }, id, name: "ask_life" }],
+            },
+          },
+        ]
+      : [
+          { type: "response.created" },
+          {
+            arguments: JSON.stringify({ words }),
+            call_id: id,
+            name: "ask_life",
+            type: "response.function_call_arguments.done",
+          },
+          { response: { status: "completed" }, type: "response.done" },
+        ];
+
+  test("no invented request from room noise or an empty transcript, and no reuse after a real question", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    await live.says(...ask("missing"));
+    expect(live.asks).toEqual([]);
+    expect(
+      live.sent.some((line) => line.includes("No words to ask Life."))
+    ).toBe(true);
+    await live.says(
+      ...(provider === "openai"
+        ? [
+            { item_id: "partial", type: "input_audio_buffer.committed" },
+            {
+              item_id: "partial",
+              delta: "Change it",
+              type: "conversation.item.input_audio_transcription.delta",
+            },
+            {
+              item_id: "partial",
+              transcript: " ",
+              type: "conversation.item.input_audio_transcription.completed",
+            },
+          ]
+        : [{ serverContent: { inputTranscription: { text: " " } } }]),
+      ...ask("blank")
+    );
+    expect(live.asks).toEqual([]);
+    await live.says(
+      STARTS_SPEAKING[provider],
+      STOPS_SPEAKING[provider],
+      ...SAYS_WAIT[provider],
+      ...ask("short", "Wait.")
+    );
+    expect(live.asks).toEqual([{ reading: "Wait.", words: "Oh wait." }]);
+    await live.says(...ask("repeated"));
+    expect(live.asks).toHaveLength(1);
+    live.session.end();
+  });
+
+  test("invalid tool arguments cannot dispatch even with a transcript", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    await live.says(...SAYS_WAIT[provider], ...ask("invalid", " "));
+    expect(live.asks).toEqual([]);
+    live.session.end();
+  });
+
+  test("closing or cancelling an unconfirmed tool call never dispatches it", async () => {
+    const live = opened(provider, { timings: { askLifeHeardWaitMs: 40 } });
+    await live.session.start();
+    if (provider === "gemini") {
+      await live.says(...SAYS_WAIT[provider], ...ask("old"), {
+        toolCallCancellation: { ids: ["old"] },
+      });
+    } else {
+      await live.says(
+        { item_id: "unfinished", type: "input_audio_buffer.committed" },
+        ...ask("old")
+      );
+      live.session.end();
+    }
+    await Bun.sleep(60);
+    expect(live.asks).toEqual([]);
+    live.session.end();
+  });
+
+  test("a typed correction stays separate when old audio arrives late", async () => {
+    const live = opened(provider);
+    await live.session.start();
+    live.session.read("Which entrance?");
+    await live.says(
+      ...LATE_GOODBYE[provider],
+      ...ask("typed", "Which entrance?")
+    );
+    expect(live.asks).toEqual([{ words: "Which entrance?" }]);
+    live.session.end();
+  });
+
+  test("a cut while waiting for transcription cannot borrow the next question", async () => {
+    const live = opened(provider, { timings: { askLifeHeardWaitMs: 40 } });
+    await live.session.start();
+    await live.says(
+      ...ask("old"),
+      STARTS_SPEAKING[provider],
+      ...SAYS_WAIT[provider]
+    );
+    await Bun.sleep(60);
+    expect(live.asks).toEqual([]);
+    await live.says(...ask("next", "Wait."));
+    await Bun.sleep(60);
+    expect(live.asks).toEqual([{ reading: "Wait.", words: "Oh wait." }]);
+    live.session.end();
+  });
+
   test("hangs up after its goodbye", async () => {
     const live = opened(provider);
     await live.session.start();

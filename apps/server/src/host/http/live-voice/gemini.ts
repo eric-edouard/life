@@ -245,9 +245,15 @@ export class GeminiLiveSession extends LiveVoiceSession {
     // His words come only once he stopped: until then this alone says he is speaking.
     if (isRecord(message.voiceActivity)) {
       if (message.voiceActivity.type === "ACTIVITY_START") {
+        this.beginSpeech();
         this.goodbyeSpokenOver();
       } else this.goodbyeSpeechStopped();
     }
+    const cancelled = isRecord(message.toolCallCancellation)
+      ? message.toolCallCancellation.ids
+      : undefined;
+    if (Array.isArray(cancelled) && cancelled.includes(this.input.callId))
+      this.beginSpeech();
     this.tellUsage(message.usageMetadata);
     if (
       isRecord(message.toolCall) &&
@@ -266,7 +272,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
     switch (call.name) {
       case "ask_life": {
         this.turnAsked = true;
-        this.running(this.ask(id, stringOrEmpty(args.words).trim()));
+        this.running(this.askLife(id, stringOrEmpty(args.words).trim()));
         return;
       }
       case "look_up_name": {
@@ -288,20 +294,23 @@ export class GeminiLiveSession extends LiveVoiceSession {
 
   private spoken(content: Record<string, unknown>): void {
     if (content.interrupted === true) {
+      if (this.input.callId !== undefined || this.sawVoiceSinceHeard)
+        this.beginSpeech();
       this.endTurn();
       this.cutPlayback();
     }
     const heard = isRecord(content.inputTranscription)
       ? stringOrEmpty(content.inputTranscription.text)
       : "";
-    if (heard.length > 0) {
+    if (heard.length > 0 && !this.input.typed) {
       if (this.sawVoiceSinceHeard || this.isGoodbyeSpokenOver()) {
         // Words after the voice spoke, or begun after its goodbye, are new ones: they take a goodbye back.
         if (heard.trim().length > 0) this.cancelGoodbye();
         this.currentHeard = "";
-        this.heardConsumedLen = 0;
+        this.beginSpeech();
         this.sawVoiceSinceHeard = false;
       }
+      this.input.words += heard;
       this.currentHeard += heard;
       this.tellHeard();
     }
@@ -324,20 +333,11 @@ export class GeminiLiveSession extends LiveVoiceSession {
     const isAnswered = this.sawVoiceSinceHeard || this.turnAsked;
     if (isAnswered && !this.pendingGoodbye) {
       this.currentHeard = "";
-      this.heardConsumedLen = 0;
+      if (!this.turnAsked) this.beginSpeech();
       this.sawVoiceSinceHeard = false;
     }
     this.turnCompleted();
     if (this.pendingGoodbye) this.goodbyeSaid();
-  }
-
-  private async ask(callId: string, modelWords: string): Promise<void> {
-    await this.waitForHisWords();
-    if (this.closed) return;
-    const fresh = this.currentHeard.slice(this.heardConsumedLen).trim();
-    const heard = fresh.length > 0 ? fresh : this.currentHeard.trim();
-    this.heardConsumedLen = this.currentHeard.length;
-    await this.askLife(callId, heard, modelWords);
   }
 
   private tellUsage(usage: unknown): void {
