@@ -597,3 +597,93 @@ test("pollEvents maps domain EventPollError refusals to MCP ProtocolError codes"
     read.mockRestore();
   }
 });
+
+test("abort during a stalled read (before or after deadline) immediately resolves and frees heldPolls slots", async () => {
+  const releases: (() => void)[] = [];
+  const read = spyOn(events, "pollMessagesReceived").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        releases.push(() =>
+          resolve({
+            cursor: "c1",
+            events: [],
+            hasMore: false,
+            nextPollMs: 1000,
+            resultType: "complete",
+            truncated: false,
+          })
+        );
+      })
+  );
+  try {
+    // 1. Disconnect during a stalled read resolves immediately without waiting for the read.
+    const c1 = new AbortController();
+    const p1 = waitForEvents(
+      { arguments: {}, cursor: null, name: "message.received" },
+      5000,
+      () => true,
+      c1.signal
+    );
+    await Bun.sleep(10);
+    const t0 = performance.now();
+    c1.abort();
+    expect(await p1).toBeUndefined();
+    expect(performance.now() - t0).toBeLessThan(200);
+
+    // 2. Deadline fires while the read is stalled, THEN client disconnects before the read settles:
+    // abort must still settle immediately and release the slot.
+    const c2 = new AbortController();
+    const p2 = pollEventsHeld(
+      { arguments: {}, cursor: "c0", name: "message.received", wait: 15 },
+      undefined,
+      { kind: "owner" },
+      c2.signal
+    );
+    await Bun.sleep(35);
+    const t1 = performance.now();
+    c2.abort();
+    expect(await p2).toEqual({ cursor: "c0", events: [] });
+    expect(performance.now() - t1).toBeLessThan(200);
+
+    // 3. Saturating MAX_HELD_POLLS (32) refuses the 33rd, and aborting one stalled hold frees a slot immediately.
+    const controllers = Array.from({ length: 32 }, () => new AbortController());
+    const holds = controllers.map((c) =>
+      waitForEvents(
+        { arguments: {}, cursor: null, name: "message.received" },
+        5000,
+        () => true,
+        c.signal
+      )
+    );
+    await Bun.sleep(15);
+    await expect(
+      waitForEvents(
+        { arguments: {}, cursor: null, name: "message.received" },
+        5000,
+        () => true,
+        new AbortController().signal
+      )
+    ).rejects.toThrow(/too many polls/);
+    controllers[0]?.abort();
+    await holds[0];
+    const recovery = new AbortController();
+    const recovered = waitForEvents(
+      { arguments: {}, cursor: null, name: "message.received" },
+      5000,
+      () => true,
+      recovery.signal
+    );
+    await Bun.sleep(10);
+    recovery.abort();
+    expect(await recovered).toBeUndefined();
+    for (const c of controllers.slice(1)) {
+      c.abort();
+    }
+    await Promise.all(holds.slice(1));
+  } finally {
+    for (const release of releases) {
+      release();
+    }
+    read.mockRestore();
+  }
+});

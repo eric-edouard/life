@@ -2490,9 +2490,6 @@
     "typescript/prefer-nullish-coalescing": {
       "count": 2
     },
-    "typescript/prefer-promise-reject-errors": {
-      "count": 1
-    },
     "typescript/strict-boolean-expressions": {
       "count": 3
     },
