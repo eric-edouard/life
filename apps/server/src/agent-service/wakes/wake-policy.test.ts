@@ -4,8 +4,11 @@ import type {
   AssignmentRow,
   SelectedEvent,
 } from "../../agent-service-reads/agent-service-read";
+import { hasMovedSince } from "../../agent-service-reads/handed-work-reads";
 import {
   requestedWakeOf,
+  subjectBoundaryOf,
+  subjectCursorOf,
   wakingEventsOf,
 } from "../../agent-service-reads/requested-work";
 import { WAKE_EVENT_NAMES } from "../../agent-service-reads/wake-policy";
@@ -21,8 +24,14 @@ import {
   isHoldingHisWords,
   nextWakeOf,
 } from "../contracts/wake-rule";
-import { queue } from "../store/agent-service-writes";
-import { ahead, on, seeding, setup } from "../test-support/test-agent-service";
+import { queue, saveCursor } from "../store/agent-service-writes";
+import {
+  ahead,
+  on,
+  seeding,
+  setup,
+  T0,
+} from "../test-support/test-agent-service";
 
 // Every event an agent can wake on, and what the wake rules answer for it, read through the rules themselves and never
 // through the table that feeds them (`agent-service-reads/wake-policy.ts`): recorded on the code before that table existed.
@@ -242,11 +251,13 @@ const ANSWERS: Record<string, Answer> = {
   ],
 };
 
+// Event arguments are evaluated before queued() sets the test clock.
+const eventAt = (ms: number) => new Date(T0 + ms).toISOString();
 const OLD = -DAY;
 /** The instants an event may carry; each case makes one of them recent and the rest old. */
 const FIELDS = ["received", "at", "answer.at", "revision.at"] as const;
 const withClock = (name: string, current: string) => {
-  const of = (field: string) => ahead(field === current ? HOUR : OLD);
+  const of = (field: string) => eventAt(field === current ? HOUR : OLD);
   return {
     name,
     payload: {
@@ -302,7 +313,7 @@ const wakeOf = (name: string, isDirect: boolean) => {
 
 /** Which of the starts due at once goes first (0 his answer, 2 last), or none when nothing admits the event. */
 const rankOf = async (name: string) => {
-  const { db, s } = await queued({ name });
+  const { db, s } = await queued(withClock(name, "answer.at"));
   const wake = assignmentWakeOf(
     db,
     s,
@@ -341,7 +352,10 @@ const admittedBy = async (name: string, mode: Mode): Promise<string> => {
 const answerOf = async (name: string): Promise<Answer> => {
   const plain = wakeOf(name, false);
   const { db, s } = await queued({ name });
-  const event: Pick<SelectedEvent, "name"> = { name };
+  const event: Pick<SelectedEvent, "name" | "payload"> = {
+    name,
+    payload: JSON.stringify(withClock(name, "answer.at").payload),
+  };
   return [
     plain.isAtOnce ? "at once" : "settles",
     plain.cause,
@@ -366,6 +380,103 @@ describe("wake policy", () => {
       expect(await answerOf(name)).toEqual(answer);
     });
   }
+
+  it("observing a completed setup cannot release held work or count as the owner's answer", async () => {
+    const name = "requestForOwner.answered";
+    const { db, s } = await queued({
+      name,
+      payload: { at: eventAt(HOUR), doneSeen: { state: "seen" } },
+      received: eventAt(2 * HOUR),
+    });
+    const wake = (held: boolean) =>
+      assignmentWakeOf(
+        db,
+        s,
+        () => held,
+        () => false
+      );
+    expect(wake(false)?.rank).toBe(1);
+    expect(wake(true)).toBeNull();
+    expect(hasMovedSince(db, s.id, ahead(MIN))).toBe(false);
+    const before = readSettings();
+    onTestFinished(() => writeSettings(SETTINGS, before));
+    const since = ahead(MIN);
+    setSettings({
+      agentService: {
+        ...before.agentService,
+        initiative: { since, requestedSince: since },
+      },
+    });
+    expect(requestedWakeOf(db, s).events).toHaveLength(1);
+    setSettings({
+      agentService: {
+        ...before.agentService,
+        initiative: { since: ahead(HOUR + MIN), requestedSince: since },
+      },
+    });
+    expect(requestedWakeOf(db, s).events).toHaveLength(0);
+  });
+
+  it("a late poll cannot bring an old observation into the current explicit wait", async () => {
+    const name = "requestForOwner.answered";
+    const before = readSettings();
+    onTestFinished(() => writeSettings(SETTINGS, before));
+    const { db, s } = await queued({
+      name,
+      payload: { at: eventAt(-DAY), doneSeen: { state: "seen" } },
+      received: eventAt(HOUR),
+    });
+    setSettings({
+      agentService: {
+        ...before.agentService,
+        requestedWorkSince: ahead(-HOUR),
+      },
+    });
+    expect(requestedWakeOf(db, s).events).toHaveLength(0);
+    seeding(db).run("update event set payload = ? where assignment_id = ?", [
+      JSON.stringify({ at: ahead(MIN), doneSeen: { state: "seen" } }),
+      s.id,
+    ]);
+    expect(requestedWakeOf(db, s).events).toHaveLength(1);
+    saveCursor(
+      db,
+      subjectCursorOf(s.id),
+      JSON.stringify(subjectBoundaryOf(db, "subject_new"))
+    );
+    expect(requestedWakeOf(db, s).events).toHaveLength(0);
+    seeding(db).run("update event set payload = ? where assignment_id = ?", [
+      JSON.stringify({
+        answer: { at: ahead(MIN), options: ["continue"] },
+        at: ahead(HOUR),
+        doneSeen: { state: "seen" },
+      }),
+      s.id,
+    ]);
+    expect(requestedWakeOf(db, s).events).toHaveLength(1);
+    setSettings({
+      agentService: {
+        ...before.agentService,
+        requestedWorkSince: ahead(2 * MIN),
+      },
+    });
+    expect(requestedWakeOf(db, s).events).toHaveLength(0);
+  });
+
+  it("an explicit answer still counts even with a later observation, missing evidence never does", () => {
+    const held = (data: unknown) =>
+      wakingEventsOf(
+        [{ name: "requestForOwner.answered", payload: JSON.stringify(data) }],
+        true
+      );
+    const seen = { at: ahead(HOUR), doneSeen: { state: "seen" } };
+    expect(held({ ...seen, answer: { at: ahead(MIN) } })).toHaveLength(1);
+    expect(held(seen)).toHaveLength(0);
+    expect(held({})).toHaveLength(0);
+    expect(held({ answer: { at: "invalid" } })).toHaveLength(0);
+    expect(
+      wakingEventsOf([{ name: "requestForOwner.answered", payload: "{" }], true)
+    ).toHaveLength(0);
+  });
 
   it("queues no event without a row: it does not compile", () => {
     const { agentService } = setup();

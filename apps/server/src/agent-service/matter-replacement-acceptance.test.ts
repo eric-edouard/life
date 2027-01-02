@@ -20,6 +20,7 @@ import {
 } from "../memory/matters/matter-index-reads";
 import { isMatterAuthorizedForUnattendedWork } from "../memory/matters/matter-subject";
 import { appendMatterEvent } from "../memory/matters/matter-writer";
+import { recordDoneSeenIfOpen } from "../memory/needs-owner/answer-owner-request";
 import { answerSubmittedRequest } from "../memory/needs-owner/answer-submitted-request";
 import { recordDelivered } from "../memory/owner-requests/record-delivered";
 import { agentQuestionsNow } from "../memory/owner-requests/submitted-requests";
@@ -47,6 +48,7 @@ import {
   verifyTurnCredential,
 } from "./runtimes/session-tool-credentials";
 import { openAgentServiceStore, writing } from "./store/agent-service-writes";
+import { enable } from "./test-support/requested-controls-fixture";
 import { advance, on, seeding, setup } from "./test-support/test-agent-service";
 
 const AT = "2026-12-12T10:00:00.000Z";
@@ -687,6 +689,26 @@ describe("matter and agent replacement acceptance", () => {
       queuedEvents(s.agentService.db, claimed?.id ?? "").map((e) => e.name)
     ).toContain("requestForOwner.answered");
   });
+
+  it.each([false, true])(
+    "an observed completion cannot claim a worker after finish (requests only %s)",
+    async (requested) => {
+      const s = setup();
+      const matterId = "matter_00000000ac24";
+      const { cardId, row } = await setupDurableMatterCard(s, matterId);
+      await endAssignment(s.agentService, row, "Waiting on owner decision");
+      await pollAnswers(s.agentService);
+      advance(MIN);
+      if (requested) enable();
+      await recordDoneSeenIfOpen(cardId, { state: "seen" });
+      expect(agentQuestionsNow().find((d) => d.id === cardId)?.state).toBe(
+        "seen"
+      );
+      advance(MIN);
+      await pollAnswers(s.agentService);
+      expect(openAssignmentOfMatter(s.agentService.db, matterId)).toBeNull();
+    }
+  );
 
   it("resumed Matter turns read deletion-safe working Markdown without legacy NOTES.md", async () => {
     const s = setup();
