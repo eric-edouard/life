@@ -340,6 +340,24 @@ class UnlockStoreTest {
         }
     }
 
+    /** See my computer kept offering Unlock to a computer that was open already, because its answer read as a failure. */
+    @Test fun aComputerOpenAlreadyIsNoFailureAndNoUnlock() = runBlocking {
+        val (store, _, scope) = harness()
+        try {
+            assertEquals(UnlockStore.Save.Kept, store.save("made-up") { null })
+            val transport = FakeUnlockTransport(start = { UnlockStartAnswer("refused", why = "not-locked") })
+            val ready = UnlockState.Ready(isUntried = false, isOpen = false)
+            var refreshes = 0
+            assertTrue(store.run(transport, isOutOfReach = false, state = ready) { refreshes++ } is HostUnlock.Outcome.AlreadyOpen)
+            assertEquals(1, refreshes)
+            assertTrue(transport.sealedSent.isEmpty())
+            transport.start = { UnlockStartAnswer("refused", why = "no-field") }
+            assertTrue(store.run(transport, isOutOfReach = false, state = ready) is HostUnlock.Outcome.Failed)
+        } finally {
+            scope.cancel()
+        }
+    }
+
     /** The owner's case: a phone that doesn't keep the password says so before the tap, and never answers with a settings label. */
     @Test fun aPhoneWithoutThePasswordAsksForItAndEveryRefusalSaysWhatToDo() = runBlocking {
         val (store, passwords, scope) = harness()

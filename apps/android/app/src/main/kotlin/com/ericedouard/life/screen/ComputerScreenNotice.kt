@@ -168,7 +168,8 @@ internal fun ComputerScreenNoticeView(
                                 scope.launch {
                                     try {
                                         when (val outcome = onUnlockHost()) {
-                                            is HostUnlock.Outcome.Unlocked -> onOpen()
+                                            // Opened meanwhile, what this page says is old: its screen can show.
+                                            is HostUnlock.Outcome.Unlocked, is HostUnlock.Outcome.AlreadyOpen -> onOpen()
                                             HostUnlock.Outcome.Cancelled -> Unit
                                             is HostUnlock.Outcome.Failed -> failure = outcome.why
                                         }
