@@ -348,6 +348,29 @@ describe("signing in", () => {
     });
   });
 
+  test("a poll for an earlier flow never accepts the next page's browser consent", async () => {
+    const t3 = fakeT3(
+      {},
+      {
+        "provider.auth.subscribe": [
+          waiting({
+            id: "another-page",
+            requiresConsent: true,
+            type: "browser",
+            url: "https://sign-in.example.test/other",
+          }),
+        ],
+      }
+    );
+    const step = await runProviderSetup(t3.client, {
+      flowId: "earlier",
+      instanceId: "alpha",
+      op: "sign-in-state",
+    });
+    expect(t3.calls.map((c) => c.tag)).toEqual(["provider.auth.subscribe"]);
+    expect(step).toEqual({ phase: "cancelled" });
+  });
+
   test("a device code, a paste-back and a terminal sign-in in T3's words", () => {
     expect(
       signInStepOf(

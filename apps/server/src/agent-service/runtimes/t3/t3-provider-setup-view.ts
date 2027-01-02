@@ -23,10 +23,15 @@ export const ProviderSetupAsk = z.discriminatedUnion("op", [
       "install",
       "remove-account",
       "sign-in",
-      "sign-in-state",
       "sign-out",
       "update",
     ]),
+  }),
+  z.strictObject({
+    // The phone follows only the flow it started, once T3 has assigned it an id.
+    flowId: z.string().min(1).optional(),
+    instanceId: z.string().min(1),
+    op: z.literal("sign-in-state"),
   }),
   z.strictObject({
     // The page he landed on (a redirect URL or a code), when T3's sign-in asks him to paste it back.

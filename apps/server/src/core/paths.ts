@@ -19,7 +19,10 @@ export const LIFE_SKILLS = [
   ["files", "reading, making or converting a document, sound or video"],
   ["frontend-design", "writing a web page's html"],
   ["project-work", "starting, building or testing a project"],
-  ["web-automation", "browsing or using a website"],
+  [
+    "web-automation",
+    "browsing or using a website (isolated browser, connected signed-in browser extensions, or a worker's Vault sign-in card; one failed route says nothing about the others)",
+  ],
 ] as const;
 export const lifeSkillFileOf = (name: (typeof LIFE_SKILLS)[number][0]) =>
   join(LIFE_CODE_DIR, "assets", "default-skills", name, "SKILL.md");
