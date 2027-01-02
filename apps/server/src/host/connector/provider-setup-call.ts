@@ -1,4 +1,6 @@
+import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
+import { isOn } from "../../core/outputs";
 import { AGENT_TOOL_PORT, PROVIDER_SETUP_PATH } from "./connector-http";
 import { localKey } from "./local-key";
 
@@ -10,11 +12,21 @@ import { localKey } from "./local-key";
 export const UNSURE_STATUS = 504;
 
 const SETUP_URL = `http://127.0.0.1:${AGENT_TOOL_PORT}${PROVIDER_SETUP_PATH}`;
+const AGENTS_OFF = "Agents are off, so there are no accounts to set up.";
+const UNREACHABLE = "Life could not reach your agents.";
 
 /** What became of an ask: its JSON, why nothing was done, why it may have been, or how its answer was lost. */
 export type ProviderSetupReply =
   | { json: unknown; kind: "done" }
   | { kind: "lost" | "refused" | "unsure"; why: string };
+
+const isAgentsOff = (): boolean => {
+  try {
+    return !isOn("agentService");
+  } catch {
+    return false;
+  }
+};
 
 /** Asks `body` (a `ProviderSetupAsk` as JSON) of the running agent service. */
 export async function callProviderSetup(
@@ -39,13 +51,16 @@ export async function callProviderSetup(
       why: await r.text(),
     };
   } catch (error) {
-    const why = errorOf(error).error;
-    // Nothing listening is the agent service not running; after any other loss (a timeout) it may have been done.
-    return /refused|unable to connect/iu.test(why)
-      ? {
-          kind: "refused",
-          why: "Agents are off, so there are no accounts to set up.",
-        }
-      : { kind: "lost", why: `Life could not reach your agents. (${why})` };
+    const failed = errorOf(error);
+    // Nothing listening means nothing was asked; only say agents are off when settings actually have them off.
+    if (/refused|unable to connect/iu.test(failed.error)) {
+      if (isAgentsOff()) {
+        return { kind: "refused", why: AGENTS_OFF };
+      }
+      log("run.error", { step: "provider-setup.call", ...failed });
+      return { kind: "refused", why: UNREACHABLE };
+    }
+    log("run.error", { step: "provider-setup.call", ...failed });
+    return { kind: "lost", why: UNREACHABLE };
   }
 }
