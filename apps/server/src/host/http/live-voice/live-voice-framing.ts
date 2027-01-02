@@ -116,7 +116,7 @@ export const openProviderSession = (
     : new GeminiLiveSession(params);
 
 /** Wraps signed 16-bit little-endian mono PCM in a standard 44-byte RIFF/WAVE header. */
-export function encodePcmAsWav(
+function encodePcmAsWav(
   pcm: Buffer,
   sampleRate = LIVE_VOICE_SAMPLE_RATE_HZ
 ): Uint8Array {
@@ -153,7 +153,7 @@ export const sumLiveVoiceUsage = (
 
 const encoder = new TextEncoder();
 
-export const liveVoiceLineOf = (event: LiveVoiceEvent): Uint8Array =>
+const liveVoiceLineOf = (event: LiveVoiceEvent): Uint8Array =>
   encoder.encode(`${JSON.stringify(event)}\n`);
 
 export const refusedLiveVoice = (
@@ -170,7 +170,7 @@ export const refusedLiveVoice = (
   id,
 });
 
-export interface LiveVoiceStream {
+interface LiveVoiceStream {
   attach: () => OpenedLiveVoice;
   closeSilent: () => void;
   closeWith: (ended: LiveVoiceEvent) => void;

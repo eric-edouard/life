@@ -7,7 +7,7 @@ code:
   - apps/ios/Life/Items/ArtifactPreviewPage.swift
   - apps/ios/LifeWire/Sources/LifeWire/Models/Memory/ArtifactPreview.swift
   - apps/server/src/agent-service/registered-agent-tools/artifact-tools.ts
-  - apps/server/src/agent-service/store/forwarded-ask-reads.ts
+  - apps/server/src/agent-service-reads/forwarded-ask-reads.ts
   - apps/server/src/host/artifacts/artifact-publication.ts
   - apps/server/src/host/artifacts/artifact-render.ts
   - apps/server/src/host/artifacts/artifact-store.ts
