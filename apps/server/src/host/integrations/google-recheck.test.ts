@@ -77,10 +77,9 @@ test("an explicit agent read sees Google revocation and repair outside Life with
     expect((await google("tool"))?.fixAt).toBe(link);
     expect(calls.map((c) => c.kind)).toEqual(["auth"]);
     state = "refused";
-    expect(await google("tool")).toMatchObject({
-      fixAt: link,
-      why: expect.stringContaining(account),
-    });
+    const refused = await google("tool");
+    expect(refused?.fixAt).toBe(link);
+    expect(refused?.why).toContain(account);
     state = "ok";
     expect((await google("tool"))?.state).toBe("working");
     for (state of ["offline", "unread"] as const) {
