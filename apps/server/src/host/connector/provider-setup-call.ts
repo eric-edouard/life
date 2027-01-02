@@ -1,4 +1,9 @@
-import { errorOf } from "../../core/log-line";
+import {
+  isAgentServiceEnabled,
+  isAgentServicePaused,
+} from "../../core/outputs";
+import { settings } from "../../core/settings";
+import { errorCodeOf } from "../../core/thrown-error";
 import { AGENT_TOOL_PORT, PROVIDER_SETUP_PATH } from "./connector-http";
 import { localKey } from "./local-key";
 
@@ -15,6 +20,22 @@ const SETUP_URL = `http://127.0.0.1:${AGENT_TOOL_PORT}${PROVIDER_SETUP_PATH}`;
 export type ProviderSetupReply =
   | { json: unknown; kind: "done" }
   | { kind: "lost" | "refused" | "unsure"; why: string };
+
+// A closed port alone cannot tell a pause from first setup or an outage.
+function refusedSetupReason(): string {
+  try {
+    const current = settings();
+    if (isAgentServicePaused(current)) {
+      return "Automatic work is off. You can turn it on in Settings › Automation in the Life app.";
+    }
+    if (!isAgentServiceEnabled(current)) {
+      return "Choose an AI account in Set up Life on your computer.";
+    }
+  } catch {
+    // An unreadable setting is no reason to send someone through setup.
+  }
+  return "Life couldn’t reach your agents.";
+}
 
 /** Asks `body` (a `ProviderSetupAsk` as JSON) of the running agent service. */
 export async function callProviderSetup(
@@ -39,13 +60,14 @@ export async function callProviderSetup(
       why: await r.text(),
     };
   } catch (error) {
-    const why = errorOf(error).error;
-    // Nothing listening is the agent service not running; after any other loss (a timeout) it may have been done.
-    return /refused|unable to connect/iu.test(why)
-      ? {
-          kind: "refused",
-          why: "Agents are off, so there are no accounts to set up.",
-        }
-      : { kind: "lost", why: `Life could not reach your agents. (${why})` };
+    // Only a refused connection proves the request never arrived. A lost reply may follow a change.
+    const code = errorCodeOf(error);
+    if (code === "ConnectionRefused" || code === "ECONNREFUSED") {
+      return { kind: "refused", why: refusedSetupReason() };
+    }
+    return {
+      kind: "lost",
+      why: "Life didn’t get an answer. Check your AI accounts before trying again.",
+    };
   }
 }
