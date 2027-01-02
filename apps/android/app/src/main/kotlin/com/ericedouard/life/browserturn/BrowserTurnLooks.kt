@@ -6,11 +6,15 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeError
 import kotlin.math.max
 import kotlin.math.roundToInt
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -22,6 +26,35 @@ internal val LifeError.endsBrowserTurn: Boolean
 internal fun browserTurnViewport(width: Float, height: Float) =
     BrowserTurnViewport(width.coerceIn(280f, 800f).roundToInt(), height.coerceIn(320f, 1600f).roundToInt())
 
+/** What to say once [sent] got this answer, of what never reached the page: [sent] itself, or what he did on a picture
+ * since replaced ([left]). [before] stays until his next one does or the page is another ([generation]: the last one's). */
+internal fun BrowserTurnAnswer.notLanded(
+    sent: BrowserTurnAction?, left: List<BrowserTurnAction>, generation: String?, before: String?,
+): String? {
+    val now = view?.generation ?: generation
+    val refused = sent.takeIf { applied == BrowserTurnAnswer.Applied.Stale || applied == BrowserTurnAnswer.Applied.Missed }
+    val lost = listOfNotNull(refused) + left.filter { it.generation != now }
+    return lost.firstNotNullOfOrNull { it.notLanded } ?: before.takeIf { sent == null && now == generation }
+}
+
+/** A look that only reads, given up once [acts] returns (null), so what he did leaves at once. Never one with an action:
+ * his computer may already have carried it out. */
+internal suspend fun <T : Any> unlessHeActs(acts: suspend () -> Unit, look: suspend () -> T): T? = coroutineScope {
+    val looking = async { look() }
+    val givesWay = launch {
+        acts()
+        looking.cancel()
+    }
+    try {
+        looking.await()
+    } catch (_: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        null
+    } finally {
+        givesWay.cancel()
+    }
+}
+
 /** One page he finishes himself, as the phone holds it (Kit's `BrowserTurn.Flow`): pure, every change a new one. */
 internal data class BrowserTurnFlow(
     val view: BrowserTurnView? = null,
@@ -31,6 +64,8 @@ internal data class BrowserTurnFlow(
     val ended: BrowserTurnAnswer.Outcome? = null,
     /** His computer is out of reach: the browser may still be open there. */
     val isLost: Boolean = false,
+    /** What he did never reached the page: said until his next one does, or the page is another. */
+    val notLanded: String? = null,
     /** He chose from the list, or put the list or the keyboard away: neither comes back by itself. */
     private val isInputAway: Boolean = false,
     /** Where he last pressed: a field inside another site's frame names its place in that frame, not on the page. */
@@ -97,6 +132,7 @@ internal data class BrowserTurnFlow(
             view = next,
             actions = left.filter { it.generation == next?.generation },
             isLost = false,
+            notLanded = answer.notLanded(sent, left, view?.generation, notLanded),
             isInputAway = isInputAway && !asksAgain,
             pressedY = pressedY.takeIf { !isOtherPage || sent is BrowserTurnAction.Press },
         )
@@ -143,11 +179,14 @@ internal class BrowserTurnLooks(
         private set
 
     private val due = Channel<Unit>(Channel.CONFLATED)
+    private val acted = Channel<Unit>(Channel.CONFLATED)
     private var looking: Job? = null
 
     fun act(change: (BrowserTurnFlow) -> BrowserTurnFlow) {
         flow = change(flow)
-        if (flow.actions.isNotEmpty()) lookNow()
+        if (flow.actions.isEmpty()) return
+        acted.trySend(Unit)
+        lookNow()
     }
 
     fun fits(room: BrowserTurnViewport) {
@@ -179,13 +218,15 @@ internal class BrowserTurnLooks(
     }
 
     private suspend fun lookOnce() = coroutineScope {
+        acted.tryReceive()
         val action = flow.actions.firstOrNull()
         val slow = launch {
             delay(SLOW_AFTER_MS)
             isSlow = true
         }
         try {
-            val answer = look(action, viewport)
+            val answer = (if (action != null) look(action, viewport) else unlessHeActs(acted::receive) { look(null, viewport) })
+                ?: return@coroutineScope
             flow = flow.after(answer, action)
             isTryingAgain = false
         } catch (e: LifeError) {

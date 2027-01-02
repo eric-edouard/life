@@ -112,6 +112,7 @@ struct BrowserTurnPage: View {
             await looks.follow(
                 $turn, of: presentation.card, viewport: { viewport }, send: { try await send($0, paired) })
         }
+        .onChange(of: turn.actions) { _, now in looks.giveWay(to: now) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillChangeFrameNotification)) { note in
             keyboardTop = (note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect)?.minY
         }
@@ -278,7 +279,7 @@ struct BrowserTurnPage: View {
                     }
                     .onDisappear { partsHeight = 0 }
             }
-            if let words = failure ?? cardWords {
+            if let words = failure ?? cardWords ?? turn.notLanded {
                 Text(words).font(.line).foregroundStyle(Palette.fg)
                     .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
                     .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
@@ -291,7 +292,8 @@ struct BrowserTurnPage: View {
         }
         .padding(.horizontal, Metrics.Spacing.s)
         .padding(.bottom, Metrics.Spacing.s)
-        .motion(Motion.standard, value: failure ?? cardWords)
+        .motion(Motion.standard, value: failure ?? cardWords ?? turn.notLanded)
+        .announces(turn.notLanded)
         .task(id: cardWords) {
             guard cardWords != nil else { return }
             do { try await Task.sleep(for: Self.cardWordsStay) } catch { return }

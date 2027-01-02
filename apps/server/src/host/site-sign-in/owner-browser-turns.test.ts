@@ -47,10 +47,19 @@ void mock.module("../platform/browser-view", () => ({
     if (shows === "broken") {
       throw new Error("Chrome closed");
     }
-    if (action?.generation === "now") {
-      shows = "none";
+    let applied: browserView.BrowserTurnApplied | undefined;
+    if (action !== undefined) {
+      if (action.generation === "now") {
+        shows = "none";
+        applied = "sent";
+      } else {
+        applied = "stale";
+      }
     }
-    return shows === "captcha" ? VIEW : undefined;
+    return {
+      ...(applied === undefined ? {} : { applied }),
+      ...(shows === "captcha" ? { view: VIEW } : {}),
+    };
   },
   shapeForCaptcha: nothing,
   unshapeForCaptcha: nothing,
@@ -76,16 +85,19 @@ void mock.module("../platform/browser-page-view", () => ({
     }
     state.isPopup = pageIsPopup;
     return {
-      canFillCard,
-      canGoBack: true,
-      generation: "p-1",
-      height: viewport?.height ?? 760,
-      host: pageViewHost,
-      isPopup: pageIsPopup,
-      isSecure: true,
-      picture: "cGFnZQ==",
-      url: `https://${pageViewHost}/checkout`,
-      width: viewport?.width ?? 400,
+      ...(action === undefined ? {} : { applied: "sent" as const }),
+      view: {
+        canFillCard,
+        canGoBack: true,
+        generation: "p-1",
+        height: viewport?.height ?? 760,
+        host: pageViewHost,
+        isPopup: pageIsPopup,
+        isSecure: true,
+        picture: "cGFnZQ==",
+        url: `https://${pageViewHost}/checkout`,
+        width: viewport?.width ?? 400,
+      },
     };
   },
 }));
@@ -624,4 +636,65 @@ test("POST /browser-turn and POST /browser-turn/card enforce auth, Mac link, str
       403
     );
   }
+});
+
+test("registered sign-in CAPTCHA queues a tap behind an in-flight poll instead of dropping it", async () => {
+  const { id: ref } = await submitOwnerRequest(
+    "planner",
+    {
+      ask: "Sign in",
+      context: "Sign in to example.com",
+      deadline: new Date(Date.now() + 20 * MIN).toISOString(),
+      onSilence: null,
+      options: [
+        { id: "ok", label: "Continue" },
+        { id: "no", label: "Cancel" },
+      ],
+      question: "Sign in to example.com?",
+      title: "Sign in to example.com",
+    },
+    undefined,
+    undefined,
+    { assignment: "asg_made_up" }
+  );
+  const { cardVersion } = await readOpenRequestForOwner(ref);
+  let releasePoll!: () => void;
+  const pollStarted = new Promise<void>((resolve) => {
+    const gate = new Promise<void>((done) => {
+      releasePoll = done;
+    });
+    const seen: (BrowserTurnAction | undefined)[] = [];
+    registerBrowserTurn(ref, {
+      cardVersion,
+      onCardClosed: nothing,
+      run: async (action) => {
+        seen.push(action);
+        if (action === undefined) {
+          resolve();
+          await gate;
+          return { outcome: "waiting", view: VIEW, why: "" };
+        }
+        return { applied: "sent", outcome: "waiting", view: VIEW, why: "" };
+      },
+    });
+  });
+
+  const poll = handleBrowserTurn({ cardVersion, ref });
+  await pollStarted;
+  // A second read-only poll bounces immediately while the first poll runs.
+  const overlappingPoll = await handleBrowserTurn({ cardVersion, ref });
+  expect(overlappingPoll.outcome).toBe("waiting");
+  expect(overlappingPoll.applied).toBeUndefined();
+  // A real tap waits cleanly in the queue and executes once the cancelled poll releases.
+  const tap = handleBrowserTurn({
+    action: { generation: "now", kind: "press", x: 10, y: 10 },
+    cardVersion,
+    ref,
+  });
+  releasePoll();
+  const [pollRes, tapRes] = await Promise.all([poll, tap]);
+  expect(pollRes.outcome).toBe("waiting");
+  expect(tapRes.applied).toBe("sent");
+  expect(tapRes.view).toEqual(VIEW);
+  unregisterBrowserTurn(ref);
 });
