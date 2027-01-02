@@ -1916,7 +1916,7 @@
   },
   "apps/server/src/host/agents/change-registered-agent.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 10
+      "count": 9
     }
   },
   "apps/server/src/host/agents/registered-agents.ts": {
@@ -4822,7 +4822,7 @@
   },
   "apps/server/src/memory/matters/held-matters.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 2
+      "count": 1
     }
   },
   "apps/server/src/memory/matters/instructions.ts": {

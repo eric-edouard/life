@@ -628,13 +628,14 @@ export const agentInRole = (
     .get(role);
 
 /** The newest worker (no role) registered on `brief`, with why its newest assignment's first turn never began, if it did not. None ever: null. */
+/** Newest worker registered on `brief` with an off-matter assignment (used by `roleStartBlockOf` to stop orphan-retry loops without blocking a matter worker's one retry). */
 export const newestWorkerOn = (
   db: Database,
   brief: string
 ): (AgentRow & Pick<AssignmentRow, "why_not_started">) | null =>
   db
     .query<AgentRow & Pick<AssignmentRow, "why_not_started">, [string]>(
-      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null order by a.created_at desc, s.opened_at desc limit 1"
+      "select a.*, s.why_not_started from agent a left join assignment s on s.agent_id = a.id where a.brief = ? and a.role is null and s.matter_id is null order by a.created_at desc, s.opened_at desc limit 1"
     )
     .get(brief);
 

@@ -53,7 +53,10 @@ import { dayNow } from "../../memory/time/zone-store";
 import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
 import { AgentChange, hasFixedSubject } from "../../records/registered-agent";
 import { presentPrePromptRefusal } from "../../wire/main-session-wire";
-import { tellMoveNotDone } from "../agent-turns/cannot-run-notices";
+import {
+  refusedSinceOf,
+  tellMoveNotDone,
+} from "../agent-turns/cannot-run-notices";
 import { stopAndSettleOpenTurn } from "../agent-turns/recover-agent-turns";
 import {
   clearWatchOf,
@@ -145,12 +148,12 @@ const resumeRefusal = (agentService: AgentService, id: string | undefined) => {
     return status;
   }
   const a = id !== undefined && id !== "" ? agentOf(agentService.db, id) : null;
-  if (
-    a?.project !== null &&
-    a?.project !== undefined &&
-    activeProjectOwnerOf(agentService.db, a.project) !== undefined
-  ) {
-    return `project ${a.project} already has an active owner`;
+  const owner =
+    a?.project !== null && a?.project !== undefined
+      ? activeProjectOwnerOf(agentService.db, a.project)
+      : undefined;
+  if (owner !== undefined) {
+    return `project ${a?.project} already has an active owner (${owner})`;
   }
   return isFull(agentService.db)
     ? `the agent service keeps ${MAX_ACTIVE} agents active at most`
@@ -190,12 +193,18 @@ function matterChoiceOf(
     opts.excludeAgent === undefined
       ? standingAgents(db)
       : standingAgents(db).filter((a) => a.id !== opts.excludeAgent);
-  const last = lastActiveWorkerOnMatter(db, matter);
+  const rawLast = lastActiveWorkerOnMatter(db, matter);
+  const last =
+    rawLast !== undefined &&
+    rawLast !== opts.excludeAgent &&
+    refusedSinceOf(db, rawLast) === undefined
+      ? rawLast
+      : undefined;
   return selectWorkerOf(standing)({
     allowed: scopeRecipientsOf(opts.scope),
     atCap: isFull(db),
     defaultRuntime: runtimeOf({}),
-    lastWorker: last === opts.excludeAgent ? undefined : last,
+    lastWorker: last,
     ownerPick: opts.ownerPick,
     projects: opts.projects,
     runsOn: scopeSelectionOf(opts.scope)?.instanceId,

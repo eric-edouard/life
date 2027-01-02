@@ -87,8 +87,9 @@ const isWorkerProfile = (a: Pick<StandingAgent, "role">) => a.role === null;
  * 1. Owner's per-matter pick (`ownerPick`), if active.
  * 2. Matter's last worker (`lastWorker`), if active and allowed by its scope (`runsOn`, `allowed`).
  * 3. Matter's project owner, if the matter is tagged with exactly one actively owned project and its scope allows that owner.
- * 4. Otherwise, a new worker on the scope's runtime (`runsOn ?? defaultRuntime`), subject to `allowed`.
- *    At the active-agent cap (`atCap`), the scope-allowed worker with the fewest open assignments takes it instead.
+ * 4. Otherwise, a new worker on the scope's runtime (`runsOn ?? defaultRuntime`), subject to `allowed` and `atCap`.
+ *    Whenever a new worker cannot be made (cap reached, no runtime chosen, or scope refuses that runtime),
+ *    the scope-allowed worker with the fewest open assignments takes it instead; only when none exists is the answer `none`.
  * Pure.
  */
 export const selectWorkerOf =
@@ -125,37 +126,38 @@ export const selectWorkerOf =
       }
     }
     const runtime = need.runsOn ?? need.defaultRuntime;
-    if (need.atCap) {
-      let best: StandingAgent | undefined;
-      for (const a of taken) {
-        if (
-          best === undefined ||
-          (a.openAssignments ?? 0) < (best.openAssignments ?? 0)
-        ) {
-          best = a;
-        }
+    const isScopeRefused =
+      (need.allowed !== undefined && need.allowed.length === 0) ||
+      (runtime !== undefined &&
+        runtime !== "" &&
+        need.allowed !== undefined &&
+        !need.allowed.includes(runtime));
+    if (
+      !isScopeRefused &&
+      need.atCap !== true &&
+      runtime !== undefined &&
+      runtime !== ""
+    ) {
+      return { kind: "new", runtime };
+    }
+    let best: StandingAgent | undefined;
+    for (const a of taken) {
+      if (
+        best === undefined ||
+        (a.openAssignments ?? 0) < (best.openAssignments ?? 0)
+      ) {
+        best = a;
       }
-      if (best !== undefined) {
-        return { agent: best, kind: "existing" };
-      }
-      return {
-        kind: "none",
-        reason:
-          runtime !== undefined &&
-          need.allowed !== undefined &&
-          !need.allowed.includes(runtime)
-            ? "scope_refused"
-            : "cap_reached",
-      };
     }
-    if (need.allowed !== undefined && need.allowed.length === 0) {
-      return { kind: "none", reason: "scope_refused" };
+    if (best !== undefined) {
+      return { agent: best, kind: "existing" };
     }
-    if (runtime === undefined || runtime === "") {
-      return { kind: "none", reason: "no_runtime" };
-    }
-    if (need.allowed !== undefined && !need.allowed.includes(runtime)) {
-      return { kind: "none", reason: "scope_refused" };
-    }
-    return { kind: "new", runtime };
+    return {
+      kind: "none",
+      reason: isScopeRefused
+        ? "scope_refused"
+        : need.atCap === true
+          ? "cap_reached"
+          : "no_runtime",
+    };
   };

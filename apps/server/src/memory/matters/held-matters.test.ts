@@ -64,7 +64,7 @@ test("the rule returns the hold that holds, with its agent and status, or undefi
   ).toBe(undefined);
 });
 
-test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else new worker; excludes system roles", () => {
+test("c1-reply-owed-default-agent: selectWorkerOf: ownerPick, active lastWorker, single project owner, else new worker; excludes system roles", () => {
   const standing = [
     {
       id: "agt_000000000000",
@@ -138,18 +138,9 @@ test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else n
     kind: "new",
     runtime: "claudeAgent",
   });
-  // Scope refusal refuses instead of spawning on a disallowed runtime.
-  expect(pick({ allowed: ["codex"], defaultRuntime: "claudeAgent" })).toEqual({
-    kind: "none",
-    reason: "scope_refused",
-  });
-  expect(pick({ allowed: [], defaultRuntime: "claudeAgent" })).toEqual({
-    kind: "none",
-    reason: "scope_refused",
-  });
-  // No runtime configured.
-  expect(pick({})).toEqual({ kind: "none", reason: "no_runtime" });
-  // At cap, the scope-allowed worker with the fewest open assignments takes it.
+  // When a new worker cannot be made (cap reached, no runtime chosen, or scope refuses that runtime),
+  // the scope-allowed worker with the fewest open assignments takes it; only with none is the answer `none`.
+  // 1. Cap reached.
   expect(pick({ atCap: true, defaultRuntime: "claudeAgent" })).toEqual({
     agent: standing[3],
     kind: "existing",
@@ -160,4 +151,39 @@ test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else n
       defaultRuntime: "claudeAgent",
     })
   ).toEqual({ kind: "none", reason: "cap_reached" });
+  // 2. No runtime chosen.
+  expect(pick({})).toEqual({ agent: standing[3], kind: "existing" });
+  expect(selectWorkerOf(standing.slice(0, 1))({})).toEqual({
+    kind: "none",
+    reason: "no_runtime",
+  });
+  // 3. Scope refuses the runtime to spawn on.
+  const codexWorker = {
+    id: "agt_000000000004",
+    name: "Codex worker",
+    openAssignments: 2,
+    role: null,
+    runtime: "codex",
+  } as const;
+  const codexLight = {
+    id: "agt_000000000005",
+    name: "Codex light",
+    openAssignments: 0,
+    role: null,
+    runtime: "codex",
+  } as const;
+  expect(
+    selectWorkerOf([...standing, codexWorker, codexLight])({
+      allowed: ["codex"],
+      defaultRuntime: "claudeAgent",
+    })
+  ).toEqual({ agent: codexLight, kind: "existing" });
+  expect(pick({ allowed: ["codex"], defaultRuntime: "claudeAgent" })).toEqual({
+    kind: "none",
+    reason: "scope_refused",
+  });
+  expect(pick({ allowed: [], defaultRuntime: "claudeAgent" })).toEqual({
+    kind: "none",
+    reason: "scope_refused",
+  });
 });
