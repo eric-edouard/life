@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import android.app.Application
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -44,11 +45,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand
@@ -395,7 +396,7 @@ internal fun SettingsModel.leave(out: WayOut, view: SettingsView, toasts: Toasts
 internal fun SkipSetupStep(app: App, place: Landing, onSkip: () -> Unit = {}) {
     val model = app.store.settingsModel
     val view = model.view
-    val phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app))
+    val phone = mapOf("notifications" to NotificationManagerCompat.from(app.getApplication<Application>()).areNotificationsEnabled())
     val steps = ListedSetupStep.skippable(place, view, phone)
     if (steps.isEmpty()) return
     var leaving by remember { mutableStateOf<String?>(null) }

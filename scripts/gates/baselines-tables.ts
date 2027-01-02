@@ -10,6 +10,7 @@ import { runInNewContext } from "node:vm";
 const CODE_TABLES_BY_FILE: Record<string, readonly string[]> = {
   "scripts/gates/android-layers.test.ts": [
     "CONNECTOR_FEATURE_EXCEPTIONS",
+    "PACKAGE_DAG_CAPS",
     "ROOT_IMPORT_CAPS",
     "UI_FORBIDDEN_EXCEPTIONS",
   ],

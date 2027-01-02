@@ -54,7 +54,7 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.JumpPill
 import com.ericedouard.life.ui.LocalDesign
-import com.ericedouard.life.shell.OnMore
+import com.ericedouard.life.ui.OnMore
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
@@ -249,7 +249,7 @@ internal fun Spinner(says: String, modifier: Modifier = Modifier) =
  * screen beyond that. */
 internal val LazyListState.belowPx: Int get() = layoutInfo.belowPx
 /** More than a screen above the newest words. */
-internal val LazyListState.isFarUp get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
+internal val LazyListState.isFarUp: Boolean get() = layoutInfo.run { belowPx > viewportEndOffset - afterContentPadding }
 private val LazyListLayoutInfo.belowPx: Int
     get() {
         val shown = visibleItemsInfo

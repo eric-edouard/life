@@ -92,6 +92,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.ChoiceRow
+import com.ericedouard.life.settings.CHANGE_PENDANT_TITLE
 import com.ericedouard.life.settings.LiveVoiceRow
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.PlainRow
@@ -180,8 +181,6 @@ internal fun PendantSettingsRows(app: App, view: SettingsView) {
         SettingsRow(app, SettingsPath.PendantChange, CHANGE_PENDANT_TITLE)
     }
 }
-
-internal const val CHANGE_PENDANT_TITLE = "Change phone or pendant"
 
 /** A new phone beside this one, another pendant for it, this pendant from another phone, or none any more. */
 @Composable

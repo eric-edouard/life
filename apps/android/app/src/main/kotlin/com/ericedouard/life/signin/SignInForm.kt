@@ -1,5 +1,7 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.browserturn.ApprovalKind
+
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

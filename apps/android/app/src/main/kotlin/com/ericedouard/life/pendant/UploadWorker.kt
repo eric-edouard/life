@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.attempt
+
 import android.content.Context
 import android.os.SystemClock
 import androidx.work.BackoffPolicy

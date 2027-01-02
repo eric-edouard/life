@@ -5,8 +5,6 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
-import com.ericedouard.life.signin.OnePasswordOtp
-import com.ericedouard.life.signin.SignInApproval
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject

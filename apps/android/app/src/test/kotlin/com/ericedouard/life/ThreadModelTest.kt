@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.connector.ReadCache
+
 import com.ericedouard.life.connector.OutOfReachReason
 
 import androidx.compose.runtime.snapshots.Snapshot

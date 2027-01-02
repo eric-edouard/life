@@ -1,10 +1,6 @@
 package com.ericedouard.life.pendant
 
-/** Pendant warning thresholds from phone settings so `pendant/` stays decoupled from `settings/`. */
-interface PendantThresholds {
-    val pendantBatteryWarning: Int?
-    val pendantStorageWarning: Int?
-}
+import com.ericedouard.life.connector.PendantThresholds
 
 /**
  * What the Pendant page says of the pendant at one moment: its state in one line, and each problem once with what to do.

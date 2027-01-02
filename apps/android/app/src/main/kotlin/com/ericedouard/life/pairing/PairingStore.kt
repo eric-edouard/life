@@ -2,30 +2,13 @@ package com.ericedouard.life.pairing
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.MacLinkAddress
 import com.ericedouard.life.maclink.PairLink
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.maclink.addressWords
-import com.ericedouard.life.answers.AnswerStore
-import com.ericedouard.life.cards.CardsTold
-import com.ericedouard.life.connection.HostMoveState
-import com.ericedouard.life.connection.ReachStore
-import com.ericedouard.life.connection.WebAddressProver
-import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.connector.TokenStore
-import com.ericedouard.life.health.HealthCursorStore
-import com.ericedouard.life.livevoice.LiveVoicePresenceStore
 import com.ericedouard.life.maclink.Seal
-import com.ericedouard.life.onboarding.SetupWalkCursor
-import com.ericedouard.life.settings.SettingsStore
-import com.ericedouard.life.push.NotificationSounds
-import com.ericedouard.life.push.NotificationWordingStore
-import com.ericedouard.life.thread.ReplyStore
-import com.ericedouard.life.thread.ReminderRingerStore
-import com.ericedouard.life.thread.ToldStore
-import com.ericedouard.life.signin.VaultKeyRetention
-import com.ericedouard.life.unlock.UnlockStore
-import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.maclink.addressWords
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
@@ -182,12 +165,29 @@ class PairingStore(
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
         val OF_COMPUTER = listOf("pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing")
+        /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing.
+         * Verified against every feature store's constant by `PairingStoreTest.ofPairingMatchesFeatureStorePrefixes`. */
         val OF_PAIRING = listOf(
-            AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
-            NotificationWordingStore.KEY, NotificationSounds.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
-            ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
-            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,
-            LiveVoicePresenceStore.PREFIX, VaultKeyRetention.PREFIX,
+            "answers/", // AnswerStore.PREFIX
+            "told", // ToldStore.NAME
+            "cardsTold", // CardsTold.NAME
+            "computerReach", // ReachStore.NAME
+            "hostMoveState", // HostMoveState.NAME
+            "settingsReminders", // SettingsStore.REMINDERS
+            "hostUpdate", // HostUpdates.NAME
+            "notificationWording", // NotificationWordingStore.KEY
+            "notificationSounds", // NotificationSounds.KEY
+            "pendingNotificationReply", // ReplyStore.KEY
+            "setupWalk.cursor", // SetupWalkCursor.KEY
+            "reminderPlanToSet", // ReminderRingerStore.PLAN_KEY
+            "reminderPlan", // ReminderRingerStore.PAST_KEY
+            "reminderAlarms", // ReminderRingerStore.ALARMS_KEY
+            "reminderWarnedInexact", // ReminderRingerStore.WARNED_INEXACT_KEY
+            "unlock.", // UnlockStore.PREFIX
+            "health.", // HealthCursorStore.PREFIX
+            "webAddress.", // WebAddressProver.PREFIX
+            "livevoice.", // LiveVoicePresenceStore.PREFIX
+            "vaultSyncRememberedKey/", // VaultKeyRetention.PREFIX
         )
     }
 }

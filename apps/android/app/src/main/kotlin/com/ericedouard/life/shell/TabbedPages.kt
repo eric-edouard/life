@@ -7,8 +7,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.App
-import com.ericedouard.life.cards.CardPage
-import com.ericedouard.life.matters.MatterPage
 import java.util.UUID
 import kotlinx.coroutines.flow.first
 
@@ -31,6 +29,9 @@ interface Page {
 
     /** Optional page key reported to Life when opened (`PhoneNotes`), so `thread` need not import feature pages. */
     val openedNoteName: String? get() = null
+
+    /** Whether this page shows requests directly (`CardPage`, `MatterPage`), so `TabbedPages` need not import them. */
+    val showsRequests: Boolean get() = false
 
     @Composable fun Content(app: App)
 }
@@ -109,7 +110,7 @@ class TabbedPages(
     val isThreadInFront: Boolean get() = isThreadOnTop && isInFront
 
     /** Whether what is on top shows requests: Life's thread, a card or a matter. */
-    val isRequestOnTop: Boolean get() = isThreadOnTop || top.page.let { it is CardPage || it is MatterPage }
+    val isRequestOnTop: Boolean get() = isThreadOnTop || top.page?.showsRequests == true
 
     /** Whether the app itself is before him: not the phone locked, or another app. */
     val isInFront: Boolean get() = awaySince == null

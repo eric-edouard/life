@@ -34,18 +34,6 @@ val ChatRow.unreadCount: String get() = if (unread > 999) "999+" else "$unread"
 fun ChatRow.isMuted(now: Instant): Boolean =
     marks.mutedUntil == "always" || marks.mutedUntil?.let(::wireInstant)?.let { it > now } == true
 
-/** "08:12" today, "Tue" within the week, "3 Dec" this year, "3 Dec 2025" before. */
-fun HisClock.rowTime(at: Instant, now: Instant): String {
-    val (day, today) = at.atZone(zone).toLocalDate() to now.atZone(zone).toLocalDate()
-    val pattern = when {
-        day >= today -> return time(at)
-        ChronoUnit.DAYS.between(day, today) <= 6 -> "EEE"
-        day.year == today.year -> "d MMM"
-        else -> "d MMM yyyy"
-    }
-    return DateTimeFormatter.ofPattern(pattern, Locale.ENGLISH).format(day)
-}
-
 /** Who is typing, in place of its second line; null: nobody. */
 fun ChatRow.typingLine(names: List<String>): String? = typingLine(names, isGroup)
 

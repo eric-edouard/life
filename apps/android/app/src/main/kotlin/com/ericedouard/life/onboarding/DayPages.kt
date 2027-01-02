@@ -3,12 +3,19 @@ package com.ericedouard.life.onboarding
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.rememberTextFieldState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import com.ericedouard.life.settings.ComputerStepStage
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -426,4 +433,34 @@ fun RecordingPrivacyOnboardingPage(
             }
         },
     )
+}
+
+/** A sign-in to Google or an AI account (`stepId`) over the page. `address`: the account it is for, empty for one more, null for the one the computer knows. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun PhoneSignInSheet(
+    app: App, words: ComputerMomentWords, address: String? = null, stepId: String = "google", atComputer: () -> Unit, close: () -> Unit,
+) = ModalBottomSheet(
+    onDismissRequest = close,
+    sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    containerColor = Brand.current.page,
+) {
+    Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp).padding(bottom = 28.dp)) {
+        PhoneSignInStep(
+            app, words, stepId = stepId, googleAddress = address, doneLabel = "Done", onAtComputer = atComputer, onDone = close,
+        )
+    }
+}
+
+/** His AI account's sign-in over the page, here or at the computer where it can't be done here. */
+@Composable
+internal fun AiSignInSheet(app: App, close: () -> Unit) {
+    var isAtComputer by remember { mutableStateOf(false) }
+    val words = remember {
+        val view = app.store.settingsModel.view
+        val stage = ComputerStepStage.of("agents", view, isOutOfReach = false)
+        ComputerMomentWords(title = stage.title, lead = stage.lead, doneTitle = stage.title, doneLead = "")
+    }
+    if (isAtComputer) ComputerStepSheet(app, "agents", opensAtOnce = true, close = close)
+    else PhoneSignInSheet(app, words, stepId = "agents", atComputer = { isAtComputer = true }, close = close)
 }

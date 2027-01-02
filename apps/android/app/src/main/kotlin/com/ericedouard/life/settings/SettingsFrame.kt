@@ -34,7 +34,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.READING_WIDTH
@@ -44,7 +43,9 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 
 /** A page of Settings: "Are you sure?" shows over these alone. */
-interface SettingsPlace : Page
+interface SettingsPlace : Page {
+    val isDetail: Boolean get() = false
+}
 
 /** One page of Settings: its title and question, then `content` once Life's settings were read, read again each time the
  * page comes to the front. `lead` needs no read, so it stands over all that one changes. `lost` is why
@@ -112,7 +113,7 @@ internal fun UpdateNeeded(app: App, words: String, primary: Boolean = false) {
 
 @Composable
 internal fun OpenUpdates(app: App, primary: Boolean, modifier: Modifier) =
-    Pill("Open Updates", primary, modifier) { app.pages.open(SettingsPathPage(SettingsPath.Updates)) }
+    Pill("Open Updates", primary, modifier) { app.openSettings(SettingsOpening(listOf(SettingsPath.Updates))) }
 
 /** A line of a page: quiet, or in `flag` when something needs him. */
 @Composable

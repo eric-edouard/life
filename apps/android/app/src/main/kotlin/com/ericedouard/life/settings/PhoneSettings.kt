@@ -3,7 +3,7 @@ package com.ericedouard.life.settings
 import android.app.UiModeManager
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.pendant.PendantThresholds
+import com.ericedouard.life.connector.PendantThresholds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.SerialName

@@ -57,11 +57,11 @@ import com.ericedouard.life.ui.small
 import kotlinx.serialization.json.JsonElement
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.AiOverview
-import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.hisClock
 import com.ericedouard.life.settings.IntegrationAppearance
 import com.ericedouard.life.settings.pluginSymbolDrawable
-import com.ericedouard.life.settings.phone.ComputerState
-import com.ericedouard.life.settings.phone.LaptopPicture
+import com.ericedouard.life.settings.ComputerState
+import com.ericedouard.life.settings.LaptopPicture
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.PrivacyPage
 import com.ericedouard.life.settings.Said

@@ -1,8 +1,9 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.search.GlobalSearch
-import com.ericedouard.life.settings.phone.CHANGE_PENDANT_TITLE
-import com.ericedouard.life.settings.phone.NewPhoneStage
+import com.ericedouard.life.ui.SearchMatch
+
+internal const val CHANGE_PENDANT_TITLE = "Change phone or pendant"
+internal const val NEW_PHONE_TITLE = "Move to a new phone"
 
 /** One line of All settings and of a search: a setting, or a page no setting leads to. */
 data class SettingsFind(
@@ -31,7 +32,7 @@ data class SettingsFind(
             page("Agents", SettingsArea.Automation, SettingsPath.Agents, "Run agents", "AI accounts"),
             page("Earlier instructions", SettingsArea.Automation, SettingsPath.History, "Preferences", "History"),
             page("Text size and spacing", SettingsArea.Phone, SettingsPath.TextAndSpacing, "Text and spacing", "Font", "Size"),
-            page(NewPhoneStage.NAME, SettingsArea.Phone, SettingsPath.NewPhone, "Change phones", "Switch phone", "Pair a phone", "Pairing code", "QR code"),
+            page(NEW_PHONE_TITLE, SettingsArea.Phone, SettingsPath.NewPhone, "Change phones", "Switch phone", "Pair a phone", "Pairing code", "QR code"),
             page("Permissions", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Permissions), "This phone allows"),
             page("Connection", SettingsArea.Computer, SettingsPath.Phone(PhonePage.Connection), "Server", "Offline"),
             page("Diagnostics", SettingsArea.Phone, SettingsPath.Phone(PhonePage.Diagnostics), "Log", "Report a problem"),
@@ -81,10 +82,10 @@ data class SettingsFind(
             view: SettingsView?,
             place: com.ericedouard.life.pendant.ReportedPendant.Place,
         ): List<SettingsFind> {
-            val tokens = GlobalSearch.tokens(words)
+            val tokens = SearchMatch.tokens(words)
             return all(view, withDeveloper = true, place = place).filter { found ->
                 found.key?.let { view?.setting(it) }?.matches(words) == true ||
-                    (found.also + found.title).any { GlobalSearch.matches(it, tokens) }
+                    (found.also + found.title).any { SearchMatch.matches(it, tokens) }
             }
         }
     }

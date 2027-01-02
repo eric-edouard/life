@@ -8,8 +8,8 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.changeNotificationSound
-import com.ericedouard.life.pendant.SyncSettingBridge
-import com.ericedouard.life.pendant.SyncSettingRefresh
+import com.ericedouard.life.connector.SyncSettingBridge
+import com.ericedouard.life.connector.SyncSettingRefresh
 import java.time.Instant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart

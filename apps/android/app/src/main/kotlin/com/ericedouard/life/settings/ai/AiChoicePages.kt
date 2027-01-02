@@ -1,6 +1,5 @@
 package com.ericedouard.life.settings.ai
 
-import com.ericedouard.life.settings.AccountShare
 import com.ericedouard.life.settings.OpenRouterModelPickerDialog
 import com.ericedouard.life.settings.OpenRouterPauseCard
 import com.ericedouard.life.settings.OpenRouterPickerJob

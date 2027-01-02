@@ -1,5 +1,7 @@
 package com.ericedouard.life.cards
 
+import com.ericedouard.life.push.Appointment
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent

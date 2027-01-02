@@ -98,11 +98,11 @@ class AnswerPartTest {
 
     /** Read under the words that link to it: a record. Messages, cards, people and matters have a page, and a web link is the phone's. */
     @Test fun onlyARecordOpensInPlace() {
-        for (ref in listOf("obs_0123456789ab", "ep_0123456789ab", "matter_0123456789ab/thread")) assertEquals(ref, recordOf("life:$ref"))
+        for (ref in listOf("obs_0123456789ab", "ep_0123456789ab", "matter_0123456789ab/thread")) assertEquals(ref, recordOf("life:$ref") { com.ericedouard.life.pageOf(it) is com.ericedouard.life.evidence.EvidencePage })
         for (link in listOf(
             "life:msg:whatsapp|1", "life:msg:whatsapp%7C1",
             "life:dec_0123456789ab", "life:person:ana", "life:matter_0123456789ab", "life://open?screen=thread", "life://pair?code=1", "https://a.test/obs_0123456789ab",
-        )) assertNull(link, recordOf(link))
+        )) assertNull(link, recordOf(link) { com.ericedouard.life.pageOf(it) is com.ericedouard.life.evidence.EvidencePage })
     }
 
     @Test fun aFenceInAQuoteIsABlockToo() =

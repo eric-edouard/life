@@ -8,12 +8,12 @@ import androidx.test.runner.lifecycle.Stage
 import androidx.test.uiautomator.By
 import androidx.test.uiautomator.UiDevice
 import com.ericedouard.life.App
+import com.ericedouard.life.CONNECTION
 import com.ericedouard.life.MainActivity
 import com.ericedouard.life.Store
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
 import com.ericedouard.life.settings.privacy.BackupKeys
-import com.ericedouard.life.shell.CONNECTION
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs

@@ -6,17 +6,16 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import androidx.core.net.toUri
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.Worker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.press.PressWording
+import com.ericedouard.life.connector.PressWording
 import com.ericedouard.life.shell.ScreenLink
 import java.util.concurrent.TimeUnit
 
@@ -46,7 +45,7 @@ class SystemPendantNotices(private val context: Context) : PendantNotices {
             .setContentTitle(PressWording.PRESSED)
             .setTimeoutAfter(180_000)
             .setContentIntent(PendingIntent.getActivity(context, 0,
-                Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), context, MainActivity::class.java),
+                MainScreenIntent.view(context, ScreenLink.THREAD_LINK),
                 PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT))
             .setAutoCancel(true)
         if (isPaused) builder.setContentText(PressWording.PAUSED_NOTIFICATION)
@@ -84,7 +83,7 @@ class DueAlert(context: Context, parameters: WorkerParameters) : Worker(context,
 /** A tap opens the Pendant page, whatever he left open. */
 internal fun pendantPage(context: Context): PendingIntent = PendingIntent.getActivity(
     context, 0,
-    Intent(Intent.ACTION_VIEW, ScreenLink.PENDANT_LINK.toUri(), context, MainActivity::class.java)
+    MainScreenIntent.view(context, ScreenLink.PENDANT_LINK)
         .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
     PendingIntent.FLAG_IMMUTABLE,
 )

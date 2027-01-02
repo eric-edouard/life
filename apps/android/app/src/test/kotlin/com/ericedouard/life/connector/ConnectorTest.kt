@@ -1,8 +1,8 @@
 package com.ericedouard.life.connector
 
-import com.ericedouard.life.messaging.readCodeSaves
-import com.ericedouard.life.messaging.changeCodeSaves
-import com.ericedouard.life.messaging.CodeSaves
+import com.ericedouard.life.connector.readCodeSaves
+import com.ericedouard.life.connector.changeCodeSaves
+import com.ericedouard.life.connector.CodeSaves
 import okhttp3.ResponseBody.Companion.toResponseBody
 import okhttp3.MediaType.Companion.toMediaType
 import com.ericedouard.life.maclink.PairLink

@@ -7,7 +7,7 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
-import com.ericedouard.life.messaging.CodeSaves
+import com.ericedouard.life.connector.CodeSaves
 import com.ericedouard.life.signin.VaultSync.Action
 import java.io.File
 import kotlinx.coroutines.CoroutineScope

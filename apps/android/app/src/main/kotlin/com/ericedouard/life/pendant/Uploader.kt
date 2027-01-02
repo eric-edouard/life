@@ -1,9 +1,12 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.attempt
+
 import com.ericedouard.life.press.markWake
 import com.ericedouard.life.press.Presses
 import com.ericedouard.life.press.Press
 
+import com.ericedouard.life.connector.sha256Hex
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.api.apis.DefaultApi
 import com.ericedouard.life.api.infrastructure.ClientError
@@ -18,7 +21,6 @@ import com.ericedouard.life.voice.QuietRangeWriter
 import com.ericedouard.life.voice.QuietRangesAPI
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.time.Instant
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -134,7 +136,7 @@ class Uploader(
         val isLimitless = source == LIMITLESS_SOURCE
         val metadata = PageBatch(
             codec = if (isLimitless) PageBatch.Codec.limitless else PageBatch.Codec.omi,
-            sha256 = MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) },
+            sha256 = sha256Hex(bytes),
             pages = batch.map { (page, record) ->
                 PageBatchPagesInner(
                     index = page, length = record.size.toLong(), startMs = if (isLimitless) clock.openedAt(page, LimitlessPage(record)) else null,

@@ -93,10 +93,9 @@ import com.ericedouard.life.cards.PeopleWalkPage
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.openPeopleRefs
 import com.ericedouard.life.cards.rowLongPressLaterEffect
-import com.ericedouard.life.spokenask.HeyLifeAskRow
 import java.time.Instant
 import java.time.LocalDate
-import com.ericedouard.life.shell.OnMore
+import com.ericedouard.life.ui.OnMore
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadTimeline.Line
 import com.ericedouard.life.ui.Brand
@@ -126,7 +125,7 @@ import kotlinx.coroutines.flow.filterNotNull
  * at the bottom does the thread follow (`keepBottom`), in the same frame.
  */
 @Composable
-fun ThreadScreen(app: App, padding: PaddingValues) {
+fun ThreadScreen(app: App, padding: PaddingValues, heyLifeBanner: @Composable (Modifier) -> Unit = {}) {
     val model = app.thread
     val localRemainders by app.store.answers.localRemainders.collectAsStateWithLifecycle()
     val pending by app.store.presses.pending.collectAsStateWithLifecycle()
@@ -651,7 +650,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
             Spinner("Reading earlier messages", Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding() + EDGE))
         }
         AnswerNews(model, app.pages.isThreadInFront, Modifier.align(Alignment.TopCenter).padding(top = padding.calculateTopPadding()))
-        val heyLifeState by app.store.heyLife.state.collectAsStateWithLifecycle()
         val pillStripPx = with(density) { ThreadPillOverlap.STRIP_HEIGHT_DP.dp.roundToPx() }
         val answerBandPx = with(density) { ThreadPillOverlap.ANSWER_BAND_DP.dp.roundToPx() }
         val hideFloatingPills by remember(list, lines, volumePlan, headerOffset, pillStripPx, answerBandPx) {
@@ -670,7 +668,6 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 }
             }
         }
-        val isHeyLifeStopping by app.store.heyLife.isStopping.collectAsStateWithLifecycle()
         // One stack over the field, so the button never covers an ask on its way.
         Column(
             Modifier.align(Alignment.BottomCenter).padding(bottom = padding.calculateBottomPadding() + 8.dp),
@@ -686,16 +683,7 @@ fun ThreadScreen(app: App, padding: PaddingValues) {
                 val target = unread?.first?.takeIf { unreadStart != UnreadStart.OnScreen }
                 model.go(if (target != null) Jump.Target.Row(target) else Jump.Target.Bottom)
             }
-            heyLifeState?.takeIf { it.showsBanner }?.let { active ->
-                HeyLifeAskRow(
-                    state = active,
-                    isStopping = isHeyLifeStopping,
-                    onCancel = { app.store.heyLife.cancelAsk() },
-                    onSend = { app.store.heyLife.sendPreview() },
-                    onStop = { askId -> app.store.heyLife.stopAsk(askId) },
-                    modifier = Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter),
-                )
-            }
+            heyLifeBanner(Modifier.widthIn(max = READING_WIDTH).padding(horizontal = gutter))
         }
     }
 }

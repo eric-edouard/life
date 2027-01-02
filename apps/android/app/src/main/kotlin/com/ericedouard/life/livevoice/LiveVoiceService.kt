@@ -10,8 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.IBinder
 import androidx.core.content.ContextCompat
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.shell.ScreenLink
 
@@ -43,7 +42,7 @@ class LiveVoiceService : Service() {
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_ID, "Live voice", NotificationManager.IMPORTANCE_LOW),
         )
-        val openIntent = Intent(Intent.ACTION_VIEW, ScreenLink.THREAD_LINK.toUri(), this, MainActivity::class.java)
+        val openIntent = MainScreenIntent.view(this, ScreenLink.THREAD_LINK)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val openPending = PendingIntent.getActivity(this, 0, openIntent, PendingIntent.FLAG_IMMUTABLE)
 

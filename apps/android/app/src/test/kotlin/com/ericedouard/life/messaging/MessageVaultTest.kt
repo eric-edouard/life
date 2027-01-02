@@ -1,5 +1,9 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.parseCodeSaves
+
+import com.ericedouard.life.connector.CodeSaves
+
 import com.ericedouard.life.connector.LifeError
 import java.nio.file.Files
 import java.security.KeyPair
@@ -243,7 +247,7 @@ class MessageVaultTest {
             copies.prepare(record, null, recovery)
             val lost = runCatching {
                 copies.sync(file, recovery, { null }) { change ->
-                    assertEquals(CodeSaves.Record(record), change.save)
+                    assertEquals(record.toCodeSaveRecord(), change.save)
                     throw LifeError.Unreachable
                 }
             }
@@ -253,7 +257,7 @@ class MessageVaultTest {
             val restarted = VaultCopies.read(file)
             assertTrue(runCatching { restarted.unlock(SyntheticKey().apply { enroll() }) }.isFailure)
             val unlocked = restarted.unlock(device)
-            val sent = CodeSaves.Record(record)
+            val sent = record.toCodeSaveRecord()
             assertEquals(sent, restarted.reconcile(null, unlocked).single().save)
             assertNotNull(restarted.pending)
             assertTrue(restarted.saves.records.isEmpty())
@@ -267,12 +271,12 @@ class MessageVaultTest {
             assertNull(restarted.pending)
             assertEquals(sent, restarted.reconcile(null, unlocked).single().save)
             val replacementSave = recovery.seal(message, Instant.now())
-            val committed = CodeSaves(recovery.identity, listOf(CodeSaves.Record(replacementSave)), listOf(record.id))
+            val committed = CodeSaves(recovery.identity, listOf(replacementSave.toCodeSaveRecord()), listOf(record.id))
             val racing = VaultCopies.read(file)
             racing.prepare(replacementSave, record.id, recovery)
             val dropped = runCatching {
                 racing.sync(file, recovery, { host }) { change ->
-                    assertEquals(CodeSaves.Record(replacementSave), change.save)
+                    assertEquals(replacementSave.toCodeSaveRecord(), change.save)
                     assertNull(change.unlessCommitted)
                     assertFalse(Json.encodeToString(change).contains("unlessCommitted"))
                     throw LifeError.Unreachable
@@ -342,7 +346,7 @@ class MessageVaultTest {
             assertTrue(retry.labels.isEmpty())
             assertNull(retry.pending)
             val pending = recovery.seal(message, Instant.now())
-            val newer = CodeSaves.Record(recovery.seal(message, Instant.now()))
+            val newer = recovery.seal(message, Instant.now()).toCodeSaveRecord()
             stale.prepare(pending, record.id, recovery)
             val latest = CodeSaves(recovery.identity, listOf(newer), listOf(record.id))
             assertTrue(stale.reconcile(latest, recovery).isEmpty())

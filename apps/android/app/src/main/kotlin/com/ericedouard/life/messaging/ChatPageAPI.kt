@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.voice.TimedWords
+
 import com.ericedouard.life.connector.ChatPicture
 
 import com.ericedouard.life.answers.Draft

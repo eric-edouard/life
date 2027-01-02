@@ -7,6 +7,7 @@ import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.failingAsLifeError
+import com.ericedouard.life.settings.ComputerSystem
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingsMap

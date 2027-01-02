@@ -3,7 +3,7 @@ package com.ericedouard.life.thread
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OutOfReachReason
-import com.ericedouard.life.spokenask.HeyLifeCueRouter
+import com.ericedouard.life.connector.PressWording
 import com.ericedouard.life.thread.ThreadEntry.Phase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -158,7 +158,7 @@ private fun ThreadModel.adopt(newest: ThreadPage) {
                 // One this launch never tried is history, not news.
                 if (ask.key !in tried) continue
                 if (record.error == LIFE_STOPPED) continue
-                if (record.error != null && !(record.words.isNullOrBlank() && HeyLifeCueRouter.isCalmWakeDismissal(record.error))) asksFailed++
+                if (record.error != null && !(record.words.isNullOrBlank() && PressWording.isCalmWakeDismissal(record.error))) asksFailed++
                 else if (record.replyEntry == null) {
                     if (!hadBegun) answersBegun++
                     answersLanded++

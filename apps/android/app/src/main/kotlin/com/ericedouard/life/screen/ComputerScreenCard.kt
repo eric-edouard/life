@@ -42,8 +42,6 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.RequestForOwner.Option.ComputerFocus
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.answer
-import com.ericedouard.life.cards.CardPage
-import com.ericedouard.life.cards.cardToAnswer
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.toasts.Toast
@@ -134,6 +132,8 @@ internal class ComputerScreenCardHost(
     val cardToAnswer: (String) -> com.ericedouard.life.answers.RequestForOwner?,
     val checkCard: (String) -> Unit,
     val refresh: () -> Job,
+    val openCard: (String) -> Unit = {},
+    val cardPageRef: (Page?) -> String? = { null },
 )
 
 /** The card behind his computer's screen while it is open: his Done, and how the card ends. */
@@ -182,7 +182,7 @@ internal class ComputerScreenCard(
     fun open(page: Page) {
         if (host.pages.top.page != page) return
         host.pages.back()
-        host.pages.open(CardPage(launch.ref))
+        host.openCard(launch.ref)
     }
 
     /** Leaves `page` once (guarded against tap + timeout + Back), and pops the card underneath when finished. */
@@ -193,9 +193,9 @@ internal class ComputerScreenCard(
         }
         if (host.pages.top.page != page) return
         host.pages.back()
-        val under = host.pages.top.page as? CardPage ?: return
+        val underRef = host.cardPageRef(host.pages.top.page) ?: return
         val isOver = finish is ComputerScreenFinish.Done || finish is ComputerScreenFinish.Solved
-        val shown = RequestThreadItem.latestRef(under.ref, host.threadCard)
+        val shown = RequestThreadItem.latestRef(underRef, host.threadCard)
         if (isOver && shown == launch.ref) host.pages.back()
     }
 }

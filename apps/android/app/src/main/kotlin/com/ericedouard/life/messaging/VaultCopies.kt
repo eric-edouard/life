@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.CodeSaves
+
 import com.ericedouard.life.connector.LifeError
 import java.io.File
 import java.nio.file.Files
@@ -69,7 +71,7 @@ internal class VaultCopies private constructor(
             val prior = state.records.single { it.id == replacing }
             check(recovery.restore(prior.decoded()).message.id == next.id)
         }
-        change = CodeSaves.Change(state.vault, CodeSaves.Record(record), replacing)
+        change = CodeSaves.Change(state.vault, record.toCodeSaveRecord(), replacing)
     }
 
     fun remove(id: String) {
@@ -154,3 +156,9 @@ internal suspend fun VaultCopies.sync(
         }
     }
 }
+
+internal fun VaultRecovery.Record.toCodeSaveRecord(): CodeSaves.Record =
+    CodeSaves.Record(id, Base64.getEncoder().encodeToString(sealed))
+
+internal fun CodeSaves.Record.decoded(): VaultRecovery.Record =
+    VaultRecovery.Record(id, Base64.getDecoder().decode(sealed))
