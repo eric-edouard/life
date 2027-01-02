@@ -238,7 +238,7 @@ extension LifeThread {
         guard let bounds = heyLife.sent(ask: shown.id, words: preview.words, localKey: key) else { return nil }
         return ask(
             preview.words, screen: screen(ofSpokenAsk: shown.id), wakeStart: bounds.wakeStart,
-            speechStart: min(bounds.start, bounds.wakeStart), closed: heyLife.isClosed(ask: shown.id),
+            speechStart: min(bounds.start, bounds.wakeStart), byTap: true, closed: heyLife.isClosed(ask: shown.id),
             at: bounds.end,
             key: key)
     }

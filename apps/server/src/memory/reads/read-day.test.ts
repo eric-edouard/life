@@ -364,7 +364,7 @@ describe("read_day opt-in summary", (): void => {
       expect(summary).toContain("- units: 1");
       const cursor = DAY_CURSOR_PATTERN.exec(summary)?.groups?.cursor;
       expect(cursor).toBeDefined();
-      if (!cursor) {
+      if (typeof cursor !== "string" || cursor === "") {
         throw new Error("missing cursor");
       }
       const unitsOnly = await readDay(day, { cursor, sections: ["units"] });
@@ -432,7 +432,7 @@ describe("read_day oversized section pagination", (): void => {
       expect(page1).toContain("More:");
       const nextCursor = DAY_CURSOR_PATTERN.exec(page1)?.groups?.cursor;
       expect(nextCursor).toMatch(DAY_OFFSET_CURSOR);
-      if (!nextCursor) {
+      if (typeof nextCursor !== "string" || nextCursor === "") {
         throw new Error("missing continuation cursor");
       }
       const fetchMore = async (
@@ -453,7 +453,7 @@ describe("read_day oversized section pagination", (): void => {
         expect(page.length).toBeLessThan(MAX_PAGE_CHARS);
         expect(page).not.toContain("changed since cursor");
         const next = DAY_CURSOR_PATTERN.exec(page)?.groups?.cursor;
-        if (!next) {
+        if (typeof next !== "string" || next === "") {
           return [...collected, page];
         }
         return await fetchMore(next, [...collected, page], hop + 1);

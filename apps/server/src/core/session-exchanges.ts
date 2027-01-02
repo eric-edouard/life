@@ -68,7 +68,7 @@ export function changesOf(
   name: string,
   args: unknown
 ): Pick<Exchange, "command" | "files"> {
-  const a = (typeof args === "object" && args) || {};
+  const a = typeof args === "object" && args !== null ? args : {};
   const at = (k: string) => (a as Record<string, unknown>)[k];
   const patch = typeof args === "string" ? args : at("input");
   const kind = Object.hasOwn(TOOL_KINDS, name) ? TOOL_KINDS[name] : undefined;
@@ -150,8 +150,12 @@ function outcomeOf(r: ToolResult): Pick<Exchange, "failing" | "outcome"> {
   const exit = EXIT.exec(r.text);
   const code = exit?.[1];
   const outcome =
-    code === undefined ? r.isError === true && "failed" : `exit ${code}`;
-  if (!outcome) {
+    code === undefined
+      ? r.isError === true
+        ? "failed"
+        : undefined
+      : `exit ${code}`;
+  if (outcome === undefined) {
     return {};
   }
   const failing =
@@ -178,7 +182,13 @@ function withOutcomes(items: readonly Parsed[]): Exchange[] {
       return [];
     }
     const { id, ...e } = i;
-    const r = id && e.command ? results.get(id) : undefined;
+    const r =
+      typeof id === "string" &&
+      id !== "" &&
+      typeof e.command === "string" &&
+      e.command !== ""
+        ? results.get(id)
+        : undefined;
     return [r ? { ...e, ...outcomeOf(r) } : e];
   });
 }

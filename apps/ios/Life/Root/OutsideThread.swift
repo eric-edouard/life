@@ -88,6 +88,8 @@ enum OutsideThread {
     /// His computer's screen and his hands on it, over everything (`ComputerScreenPage`); opened for a card, framed on what
     /// it asks him to do there.
     case computerScreen(ComputerScreenPresentation? = nil)
+    /// Full-screen handed-over browser turn (`BrowserTurnPage`): checkout, 3-D Secure bank check, works while locked.
+    case browserTurn(BrowserTurnPresentation)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
@@ -578,7 +580,7 @@ struct ModalLevel: ViewModifier {
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen: return top
+        case .camera, .computerScreen, .browserTurn: return top
         default: return nil
         }
     }
@@ -586,7 +588,7 @@ struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .confirm, .filesPicker: return nil
+        case .camera, .computerScreen, .browserTurn, .confirm, .filesPicker: return nil
         default: return top
         }
     }
@@ -605,6 +607,7 @@ struct ModalLevel: ViewModifier {
                 let page = AnyView(
                     sheetEnvironment.apply(
                         to: sheetPage(shown.what)
+                            .environment(\.isInNavigationStack, false)
                             .presentedPage(shown.what) { door.closeModal(from: level) }
                             .scrollEdgeEffectStyle(.soft, for: .vertical)
                             .modifier(Self(level: level + 1)),
@@ -623,6 +626,7 @@ struct ModalLevel: ViewModifier {
                             door.closeModal(from: level)
                             if !attachments.isEmpty { picked(attachments) }
                         }
+                        .environment(\.isInNavigationStack, false)
                         .id(shown.id)
                         .modifier(Self(level: level + 1)),
                         life: life, door: door, pageZoom: zoom)
@@ -630,6 +634,7 @@ struct ModalLevel: ViewModifier {
                     let page = AnyView(
                         sheetEnvironment.apply(
                             to: sheetPage(shown.what)
+                                .environment(\.isInNavigationStack, false)
                                 // A link that replaces an open sheet starts afresh, never on the old one's state.
                                 .id(shown.id)
                                 .presentedPage(shown.what) { door.closeModal(from: level) }
@@ -715,9 +720,19 @@ struct ModalLevel: ViewModifier {
                 answerRequest: { request, onState in
                     await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
                 },
-                refreshItems: { await life.refreshItemsChecked(onlyNews: true) },
-                savedCards: ComputerScreenSavedCards(
-                    saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now)
+                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
+            ) { door.closeModal(from: level) }
+        case .browserTurn(let presentation):
+            BrowserTurnPage(
+                presentation: presentation,
+                paired: life.pairedLife,
+                savedCards: BrowserTurnSavedCards(
+                    saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now),
+                send: { try await life.browserTurn($0, for: $1) },
+                sendCard: { await life.fillBrowserTurnCard($0, for: $1) },
+                answerRequest: { request, paired, onState in
+                    await life.answerOnComputerScreen(request, for: paired, settled: onState)
+                }
             ) { door.closeModal(from: level) }
         case .messageVersions(let message):
             MessageVersionsSheet(message: message).fittedSheet()

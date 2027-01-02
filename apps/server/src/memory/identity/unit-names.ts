@@ -31,6 +31,10 @@ export const holdsName = (
   text: string,
   names: readonly (string | undefined)[]
 ) =>
-  names.some(
-    (n) => n && nameKey(n) && ` ${nameKey(text)} `.includes(` ${nameKey(n)} `)
-  );
+  names.some((n) => {
+    if (typeof n !== "string" || n === "") {
+      return false;
+    }
+    const key = nameKey(n);
+    return key !== "" && ` ${nameKey(text)} `.includes(` ${key} `);
+  });

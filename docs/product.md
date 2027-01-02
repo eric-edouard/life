@@ -460,10 +460,17 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   is never a notification's one tap (his ruling D1 of 17 Dec 2026). Matching logins sit above the form, unranked: 1Password's
   ("Sign in with 1Password · <item> · <account>") and those saved on this phone for the card's exact address ("Sign in with
   saved login · <account>"); with none, "Bring it from your password app" opens the import and what comes is offered there at once. A saved login's tap asks Face ID (on Android, fingerprint, face or screen lock), then sends through the form; cancelled, nothing is sent.
-- A CAPTCHA card (a `captcha` need, his "Allow, on the card" of 31 Dec 2026) draws the CAPTCHA's picture right on the card, over
+- A CAPTCHA card (a `browser` need in `captcha` mode, his "Allow, on the card" of 31 Dec 2026) draws the CAPTCHA's picture right on the card, over
   one quiet "Skip this site" and a line saying where his taps go. It has no Something else and no Later: the page waits
   30 minutes at most. Solved, Life settles the card ("CAPTCHA solved"). Ended, it says why, with Try again while the card is open. On an
   expanded notification it has its words and Skip alone.
+- A handed-over page (a `browser` need in `page` mode: a checkout, his bank's check; his pick of 2 Jan 2027) opens from
+  the card's "Open checkout" over the whole screen, his computer locked or not. The page stands between two bars, never
+  under them: Back, its real address and Close above; Fill card and "I paid" below (on a Mac, a line that Fill card works
+  on his phone). The keyboard comes for the field he taps and never resizes the page; its lists and questions are the
+  phone's own; a window the site opens says "New window", with Close window in Fill card's place. Close, another app or the
+  system's Back keep the browser open and answer nothing. "I paid" closes it and reads "Marked as paid": Life never says
+  that he paid. Ended before that, it tells him to check his bank before trying again.
 - Signed in with a password he typed, a toast says "Signed in to <host>" with "Save login" (or "Update login" when one
   is saved for that address and account) for 8 seconds; Save keeps it in this phone's Keychain, behind Face ID (on
   Android, sealed by a Keystore key behind the same check as above, which Save asks too), never synced or restored to another device, then "Login saved". With no passcode or no account the toast has no button.
@@ -484,7 +491,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   or Android's own prompt (fingerprint, face or screen lock) in the Android app, and
   answers with `ownerVerified: true`, while cancelling or failing sends nothing and says why under the card. With no passcode or
   screen lock, known from the system alone, the line says where to set one; Android adds "Open security settings" (iOS gives apps no link
-  there). Back with one set, the line goes and the card waits for a new tap and a new check. An Unlock refused for want of Face ID, Touch ID or a fingerprint does the same. Android also says when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
+  there). Back with one set, the line goes and the card waits for a new tap and a new check. A reason under any card, and its button, keep their room as he tries again, so nothing moves. An Unlock refused for want of Face ID, Touch ID or a fingerprint does the same. Android also says when the card changed or Life went out of reach meanwhile. Out of reach, `It's me` goes and the card
   reads "Confirming needs your computer." Any other app gets the server's refusal ("Confirm on your phone or Mac. …", then where to update).
 - Asked during his own Ask Life ask typed on his iPhone (not spoken, not Siri, not a worker's), the check is confirmed in
   place on the live answer. Life streams a `face_id` line with the card's `ref` and `cardVersion`. The row waits for

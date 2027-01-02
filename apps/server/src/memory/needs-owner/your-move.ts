@@ -41,7 +41,9 @@ import {
 
 /** The day a step is due: its `when` as a whole date (never a yearly one), past or ahead; none otherwise. */
 const dueOf = (when?: string) =>
-  when && isoDate.safeParse(when).success ? when : undefined;
+  typeof when === "string" && when !== "" && isoDate.safeParse(when).success
+    ? when
+    : undefined;
 
 type MoveStep = Pick<MatterStepNow, "at" | "day" | "kind" | "when" | "with">;
 
@@ -113,7 +115,9 @@ export function yourMoveOf<S extends MoveStep>(
       b.step.at.localeCompare(a.step.at)
   );
   const [since] = his.map((h) => h.step.day).toSorted();
-  return first && since ? { ...first, ...how, since } : undefined;
+  return first && typeof since === "string" && since !== ""
+    ? { ...first, ...how, since }
+    : undefined;
 }
 
 /** Whether the matter gate holds matter `v` back (hidden or quiet), or its card is hidden, whether or not a step is his: automatic assignment's `move_hidden`. Pure. */
@@ -154,12 +158,16 @@ export function observationPlacesOf(
 ) {
   const at = new Map<string, string | null>();
   for (const a of appointments) {
-    for (const o of a.place ? a.observations : []) {
+    for (const o of typeof a.place === "string" && a.place !== ""
+      ? a.observations
+      : []) {
       at.set(o, at.has(o) && at.get(o) !== a.place ? null : a.place);
     }
   }
   return new Map(
-    [...at].flatMap(([o, place]) => (place ? [[o, place] as const] : []))
+    [...at].flatMap(([o, place]) =>
+      typeof place === "string" && place !== "" ? [[o, place] as const] : []
+    )
   );
 }
 
@@ -264,7 +272,9 @@ function contextOf(
 ) {
   return [
     LIFE_OWNER_REQUESTS["your move"].context,
-    next?.waitsOn && `Also waiting on: ${literalOf(next.waitsOn)}.`,
+    typeof next?.waitsOn === "string" && next.waitsOn !== ""
+      ? `Also waiting on: ${literalOf(next.waitsOn)}.`
+      : undefined,
     last,
   ]
     .filter(Boolean)
@@ -285,7 +295,7 @@ function lastMentionedOf(
     return null;
   }
   const chat = line && titles.get(line.unit);
-  const words = `${plain(newest.day)}${chat ? `, in your chat with ${literalOf(chat)}` : ""}`;
+  const words = `${plain(newest.day)}${typeof chat === "string" && chat !== "" ? `, in your chat with ${literalOf(chat)}` : ""}`;
   return `Last mentioned ${isOpenableRef(newest.ref, undefined, true) ? `[${words}](life:${newest.ref})` : words}.`;
 }
 
@@ -301,7 +311,14 @@ const amountNeedOf = (
   payer: string | undefined
 ): RequestNeed[] => {
   const amount = stepAmountOf(step.text) ?? stepAmountOf(step.quote);
-  return amount ? [{ ...amount, ...(payer && { payer }) }] : [];
+  return amount
+    ? [
+        {
+          ...amount,
+          ...(typeof payer === "string" && payer !== "" && { payer }),
+        },
+      ]
+    : [];
 };
 
 type OwnerStepCardInputs = YourMoveInputs & {
@@ -317,11 +334,14 @@ const moveNeedsOf = (
 ): ReturnType<typeof needsShownOf> => {
   // A place name `redact` would hide part of is not shown at all.
   const place = locationOf({ name: c.places?.get(step.ref) ?? null });
-  const urls = place ? mapUrlsOf({ name: place }) : undefined;
+  const urls =
+    typeof place === "string" && place !== ""
+      ? mapUrlsOf({ name: place })
+      : undefined;
   return needsShownOf(
     [
       ...amountNeedOf(step, c.payerOf?.(matterId)),
-      ...(place
+      ...(typeof place === "string" && place !== ""
         ? [
             {
               kind: "place" as const,
@@ -347,7 +367,7 @@ const canStartMoveOf = (
   >
 ): boolean =>
   // Automatic assignment takes only a running matter of his: a dormant one keeps its Start.
-  !(move.isMoveHidden || move.isQuiet) &&
+  !(move.isMoveHidden || move.isQuiet === true) &&
   c.heldByAgents !== null &&
   !move.held &&
   !c.dismissed.has(v.id) &&
@@ -456,11 +476,15 @@ export function withPayeeAccountsOf<
   return checks.map((c) => {
     const needs = c.needs ?? [];
     const text =
-      c.kind === "your move" && c.subject && amountOf(needs)
+      c.kind === "your move" &&
+      typeof c.subject === "string" &&
+      c.subject !== "" &&
+      amountOf(needs)
         ? sourceTextOf(c.subject)
         : undefined;
-    const iban = text && parseIban(text);
-    return iban
+    const iban =
+      typeof text === "string" && text !== "" ? parseIban(text) : undefined;
+    return typeof iban === "string" && iban !== ""
       ? {
           ...c,
           needs: [

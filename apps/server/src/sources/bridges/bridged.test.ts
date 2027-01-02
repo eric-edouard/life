@@ -338,12 +338,12 @@ test("an incoming missed bridge call leaves the owner's outgoing start open", ()
   expect(read(1000)).toEqual([[false, { seconds: 0, video: false }]]);
 });
 
-test.each([
+test.each<[string, [string, string]]>([
   ["incoming then outgoing", [ANA, ME]],
   ["outgoing then incoming", [ME, ANA]],
 ])(
   "an ambiguous end followed by an incoming miss reports only the two original starts (%s)",
-  (_label, senders) => {
+  (_label, [firstSender, secondSender]) => {
     const { event, synapse } = stores();
     const archive = mkdtempSync(join(tmpdir(), "archive-"));
     const [line, instagram] = NETWORKS;
@@ -351,8 +351,8 @@ test.each([
     const at = 1_800_000_000_000;
     const notice = (sender: string, body: string, time: number) =>
       event("m.room.message", sender, { body, msgtype: "m.notice" }, {}, time);
-    notice(senders[0] as string, "ana started an audio call", at);
-    notice(senders[1] as string, "kit started an audio call", at + 200);
+    notice(firstSender, "ana started an audio call", at);
+    notice(secondSender, "kit started an audio call", at + 200);
     notice(ANA, "Audio call ended", at + 300);
     notice(ANA, "You missed an audio call", at + 400);
     copyBridged("line", archive, Date.now(), synapse);

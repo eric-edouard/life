@@ -1,10 +1,10 @@
 package com.ericedouard.life.screen
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -23,19 +23,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.ericedouard.life.R
+import com.ericedouard.life.browserturn.BrowserTurnCardPart
 import com.ericedouard.life.signin.AddCardDialog
 import com.ericedouard.life.signin.PaymentCard
 import com.ericedouard.life.signin.SavedCard
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.VaultRefusal
+import com.ericedouard.life.signin.expires
 import com.ericedouard.life.signin.loginImportSummary
 import com.ericedouard.life.signin.name
-import com.ericedouard.life.signin.expires
 import com.ericedouard.life.signin.rememberLoginImport
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
@@ -48,30 +51,42 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /** What of it a page may ask for; a card with no code or name kept has none to give. */
-internal val PaymentCard.parts: List<ComputerScreen.CardPart>
+internal val PaymentCard.parts: List<BrowserTurnCardPart>
     get() = listOfNotNull(
-        ComputerScreen.CardPart(ComputerScreen.CardPart.Kind.Number, number),
-        ComputerScreen.CardPart(ComputerScreen.CardPart.Kind.Expiry, "%02d/%02d".format(Locale.ROOT, expiry.monthValue, expiry.year % 100)),
-        code?.let { ComputerScreen.CardPart(ComputerScreen.CardPart.Kind.Code, it) },
-        holder.takeIf { it.isNotEmpty() }?.let { ComputerScreen.CardPart(ComputerScreen.CardPart.Kind.Holder, it) },
+        BrowserTurnCardPart(BrowserTurnCardPart.Kind.Number, number),
+        BrowserTurnCardPart(
+            BrowserTurnCardPart.Kind.Expiry,
+            "%02d/%02d".format(Locale.ROOT, expiry.monthValue, expiry.year % 100),
+        ),
+        code?.let { BrowserTurnCardPart(BrowserTurnCardPart.Kind.Code, it) },
+        holder.takeIf { it.isNotEmpty() }?.let { BrowserTurnCardPart(BrowserTurnCardPart.Kind.Holder, it) },
     )
 
+internal sealed interface BrowserTurnCardFillOutcome {
+    data class Filled(val parts: Set<BrowserTurnCardPart.Kind>) : BrowserTurnCardFillOutcome
+    data class Failed(val why: String) : BrowserTurnCardFillOutcome
+}
+
 /**
- * "Fill card" on his computer's screen (the iPhone's `ComputerScreenCardFill`): his card typed into the shop's page after his
- * check, all at once, then part by part into the fields he taps when Life could not tell them. He presses Pay himself. The
- * card is held here only meanwhile.
+ * "Fill card" on a handed-over browser turn (`POST /browser-turn/card`, matching iOS `BrowserTurnCardFill`):
+ * his card typed into the shop's page after his check, all at once, then part by part into the fields he taps
+ * when Life could not tell them. He presses Pay himself. The card is held here only meanwhile.
  */
-internal class ComputerScreenCardFill(private val fill: suspend (parts: List<ComputerScreen.CardPart>, isTapped: Boolean) -> ComputerScreenView.CardFillOutcome) {
+internal class BrowserTurnCardFill(
+    private val fill: suspend (parts: List<BrowserTurnCardPart>, isTapped: Boolean) -> BrowserTurnCardFillOutcome,
+) {
     enum class Step { Ready, Filling, ByHand, Filled }
 
     var step by mutableStateOf(Step.Ready)
         private set
+
     /** The parts he may put in a field himself. */
-    var byHand by mutableStateOf<List<ComputerScreen.CardPart.Kind>>(emptyList())
+    var byHand by mutableStateOf<List<BrowserTurnCardPart.Kind>>(emptyList())
         private set
     private var card: PaymentCard? = null
-    private var placed = emptySet<ComputerScreen.CardPart.Kind>()
-    /** What comes back for a screen he left is no longer his to use. */
+    private var placed = emptySet<BrowserTurnCardPart.Kind>()
+
+    /** What comes back for a page he left is no longer his to use. */
     private var round = 0
 
     /** Fills the page with the card `read` gives after his check. Answers what to tell him; null: the screen shows it. */
@@ -89,15 +104,11 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
         val outcome = fill(opened.parts, false)
         if (asked != round) return null
         return when (outcome) {
-            is ComputerScreenView.CardFillOutcome.Failed -> {
+            is BrowserTurnCardFillOutcome.Failed -> {
                 step = Step.Ready
                 outcome.why
             }
-            ComputerScreenView.CardFillOutcome.NeedsUpdate -> {
-                step = Step.Ready
-                null
-            }
-            is ComputerScreenView.CardFillOutcome.Filled -> {
+            is BrowserTurnCardFillOutcome.Filled -> {
                 card = opened
                 placed = outcome.parts
                 settle()
@@ -106,7 +117,7 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
     }
 
     /** His tap on a part, for the field he tapped on the page. */
-    suspend fun put(kind: ComputerScreen.CardPart.Kind): String? {
+    suspend fun put(kind: BrowserTurnCardPart.Kind): String? {
         val part = card?.parts?.firstOrNull { it.part == kind }
         if (step != Step.ByHand || part == null) return null
         val asked = round
@@ -114,15 +125,11 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
         val outcome = fill(listOf(part), true)
         if (asked != round) return null
         return when (outcome) {
-            is ComputerScreenView.CardFillOutcome.Failed -> {
+            is BrowserTurnCardFillOutcome.Failed -> {
                 step = Step.ByHand
                 outcome.why
             }
-            ComputerScreenView.CardFillOutcome.NeedsUpdate -> {
-                step = Step.ByHand
-                null
-            }
-            is ComputerScreenView.CardFillOutcome.Filled -> {
+            is BrowserTurnCardFillOutcome.Filled -> {
                 placed = placed + outcome.parts
                 val next = settle()
                 if (outcome.parts.isEmpty()) "Tap the field on the page first" else next
@@ -130,7 +137,7 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
         }
     }
 
-    /** The screen is gone or away: the card goes with it. */
+    /** The page is gone or away: the card goes with it. */
     fun letGo() {
         round++
         placed = emptySet()
@@ -143,7 +150,7 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
     private fun settle(): String? {
         val held = card ?: return null
         val kinds = held.parts.map { it.part }
-        if (!kinds.all { it == ComputerScreen.CardPart.Kind.Holder || it in placed }) {
+        if (!kinds.all { it == BrowserTurnCardPart.Kind.Holder || it in placed }) {
             byHand = kinds
             step = Step.ByHand
             return null
@@ -155,9 +162,16 @@ internal class ComputerScreenCardFill(private val fill: suspend (parts: List<Com
     }
 }
 
-/** The key: with several cards he picks one, with none he adds one. `scope` outlives it: he may open the keyboard meanwhile. */
+/** The button under the page: ink when it can be filled, its spinner in place, quiet and ticked once filled. */
 @Composable
-internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, saved: SavedLogins, scope: CoroutineScope, say: (String) -> Unit) {
+internal fun BrowserTurnFillCard(
+    fill: BrowserTurnCardFill,
+    saved: SavedLogins,
+    scope: CoroutineScope,
+    isReady: Boolean,
+    say: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     var cards by remember { mutableStateOf<List<SavedCard>>(emptyList()) }
     var isPicking by remember { mutableStateOf(false) }
     var isAdding by remember { mutableStateOf(false) }
@@ -178,18 +192,17 @@ internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, sa
         }
     }
 
-    ComputerScreenCardParts(fill, scope, say)
-    Box(Modifier.align(Alignment.CenterHorizontally)) {
+    val isFilled = fill.step == BrowserTurnCardFill.Step.Filled
+    Box(modifier) {
         Pill(
-            when (fill.step) {
-                ComputerScreenCardFill.Step.Filled -> "Filled ✓"
-                ComputerScreenCardFill.Step.Filling -> "Filling…"
-                else -> "Fill card"
-            },
-            primary = fill.step == ComputerScreenCardFill.Step.Ready || fill.step == ComputerScreenCardFill.Step.Filling,
-            modifier = Modifier.overScreen(),
+            if (isFilled) "Filled" else "Fill card",
+            primary = isReady && !isFilled,
+            modifier = Modifier.fillMaxWidth(),
+            enabled = isReady,
+            isBusy = fill.step == BrowserTurnCardFill.Step.Filling,
+            mark = if (isFilled) R.drawable.ic_tick else null,
         ) {
-            if (fill.step == ComputerScreenCardFill.Step.Filling) return@Pill
+            if (fill.step == BrowserTurnCardFill.Step.Filling) return@Pill
             scope.launch {
                 // None known may be none read yet.
                 if (cards.isEmpty()) cards = saved.cards()
@@ -202,10 +215,13 @@ internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, sa
         }
         DropdownMenu(expanded = isPicking, onDismissRequest = { isPicking = false }) {
             cards.forEach { card ->
-                DropdownMenuItem(text = { Text(card.name + " · " + card.expires) }, onClick = {
-                    isPicking = false
-                    use(card)
-                })
+                DropdownMenuItem(
+                    text = { Text(card.name + " · " + card.expires) },
+                    onClick = {
+                        isPicking = false
+                        use(card)
+                    },
+                )
             }
         }
     }
@@ -217,13 +233,23 @@ internal fun ColumnScope.ComputerScreenFillCard(fill: ComputerScreenCardFill, sa
     }
 }
 
-/** The parts of his card, for the fields Life could not tell: he taps a field on the page, then what goes in it. */
+/** The parts of his card, for fields Life could not tell: he taps a field on the page, then what goes in it. */
 @Composable
-private fun ColumnScope.ComputerScreenCardParts(fill: ComputerScreenCardFill, scope: CoroutineScope, say: (String) -> Unit) {
+internal fun BrowserTurnCardParts(
+    fill: BrowserTurnCardFill,
+    scope: CoroutineScope,
+    say: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     if (fill.byHand.isEmpty()) return
     val brand = Brand.current
     Column(
-        Modifier.align(Alignment.CenterHorizontally).widthIn(max = 520.dp).fillMaxWidth().overScreen(RoundedCornerShape(Brand.panel)).padding(horizontal = 14.dp, vertical = 10.dp),
+        modifier
+            .widthIn(max = 520.dp)
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(Brand.panel))
+            .background(brand.card)
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         BasicText(
@@ -237,7 +263,10 @@ private fun ColumnScope.ComputerScreenCardParts(fill: ComputerScreenCardFill, sc
                     Modifier
                         .weight(1f)
                         .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
-                        .clickable(enabled = fill.step != ComputerScreenCardFill.Step.Filling, role = Role.Button) { scope.launch { fill.put(kind)?.let(say) } },
+                        .clickable(
+                            enabled = fill.step != BrowserTurnCardFill.Step.Filling,
+                            role = Role.Button,
+                        ) { scope.launch { fill.put(kind)?.let(say) } },
                     contentAlignment = Alignment.Center,
                 ) {
                     BasicText(kind.label, style = body(brand.ink), maxLines = 1)
@@ -247,10 +276,10 @@ private fun ColumnScope.ComputerScreenCardParts(fill: ComputerScreenCardFill, sc
     }
 }
 
-private val ComputerScreen.CardPart.Kind.label
+private val BrowserTurnCardPart.Kind.label
     get() = when (this) {
-        ComputerScreen.CardPart.Kind.Number -> "Number"
-        ComputerScreen.CardPart.Kind.Expiry -> "Expiry"
-        ComputerScreen.CardPart.Kind.Code -> "Code"
-        ComputerScreen.CardPart.Kind.Holder -> "Name"
+        BrowserTurnCardPart.Kind.Number -> "Number"
+        BrowserTurnCardPart.Kind.Expiry -> "Expiry"
+        BrowserTurnCardPart.Kind.Code -> "Code"
+        BrowserTurnCardPart.Kind.Holder -> "Name"
     }

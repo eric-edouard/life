@@ -205,7 +205,7 @@ export function namingOf(
     answered: voices.flatMap((v) => {
       const own = ownAnswerOf(v);
       return own?.kind === "person" &&
-        !hidden?.has(voiceKey(v.jobId, v.speakerLabel))
+        hidden?.has(voiceKey(v.jobId, v.speakerLabel)) !== true
         ? (refOf(own.personId) ?? [])
         : [];
     }),
@@ -266,23 +266,26 @@ export function namingOf(
   const lifeCould = new Set(speakersOf(baseSigns));
   const unnamed = part.voices.map((v, n) => {
     const key = voiceKey(jobAt(n), v.label);
-    if (hidden?.has(key)) {
+    if (hidden?.has(key) === true) {
       return true;
     }
     if (v.owner) {
       return false;
     }
-    if (!v.name) {
+    if (typeof v.name !== "string" || v.name === "") {
       return true;
     }
     const ref = voicePersonOf(c.people.resolve, v.from, v.name);
     return (
-      rows.get(key)?.basis === "recognized" && !(ref && lifeCould.has(ref))
+      rows.get(key)?.basis === "recognized" &&
+      !(typeof ref === "string" && ref !== "" && lifeCould.has(ref))
     );
   });
   const likely = topSoundMatchesOf(
     part.voices.flatMap((v, n) =>
-      unnamed[n] ? [rows.get(voiceKey(jobAt(n), v.label))?.likeness ?? []] : []
+      unnamed[n] === true
+        ? [rows.get(voiceKey(jobAt(n), v.label))?.likeness ?? []]
+        : []
     ),
     refOf,
     c.people.isOrganization
@@ -290,10 +293,12 @@ export function namingOf(
   const possible = speakersOf({ ...baseSigns, likely });
   const could = new Set(possible);
   const keys = part.keys.map((k, n) =>
-    unnamed[n] ? unnamedTurnKey(turnRefOf(k), part.voices[n]?.label ?? "") : k
+    unnamed[n] === true
+      ? unnamedTurnKey(turnRefOf(k), part.voices[n]?.label ?? "")
+      : k
   );
   // The `V` each recording voice is stored as, the one numbering `voiceGuessesOf` reads back.
-  const stored = voiceTokensOf(keys.filter((_, n) => unnamed[n]));
+  const stored = voiceTokensOf(keys.filter((_, n) => unnamed[n] === true));
   // The hidden run asks only the parts holding a voice it hid.
   if (
     stored.size === 0 ||
@@ -303,7 +308,7 @@ export function namingOf(
   }
   const groups = voiceGroupsOf(
     part.voices.map((v, n) =>
-      unnamed[n] ? voiceKey(jobAt(n), v.label) : null
+      unnamed[n] === true ? voiceKey(jobAt(n), v.label) : null
     ),
     (v) => c.queue.get(v)?.id
   );
@@ -315,7 +320,7 @@ export function namingOf(
         l.personId,
         c.names.get(l.personId)
       );
-      if (person && could.has(person)) {
+      if (typeof person === "string" && person !== "" && could.has(person)) {
         best.set(person, Math.max(best.get(person) ?? 0, l.score));
       }
     }
@@ -353,11 +358,11 @@ export function namingOf(
     ),
     people: possible.map((ref) => ({
       brief: briefOf(ref, part, [began, ended], c, calendar.get(ref)),
-      ...(chats.get(ref)?.length ? { chats: chats.get(ref) } : {}),
+      ...((chats.get(ref)?.length ?? 0) > 0 ? { chats: chats.get(ref) } : {}),
       name: c.people.nameOf(ref),
       ref,
     })),
-    ...(place ? { place } : {}),
+    ...(typeof place === "string" && place !== "" ? { place } : {}),
     voices: [...groups.members].map(([token, recorded]) => {
       const item = c.queue.get([...recorded.keys()][0] ?? "");
       const evidence = item
@@ -368,9 +373,12 @@ export function namingOf(
             new Set(part.keys.map((k) => recordingJobOf(k)))
           )
         : [];
+      const itemName = item?.name;
       return {
         ...(evidence.length > 0 ? { evidence } : {}),
-        ...(item?.name ? { heard: item.name } : {}),
+        ...(typeof itemName === "string" && itemName !== ""
+          ? { heard: itemName }
+          : {}),
         likeness: likenessOf([...recorded.keys()]),
         voice: token,
       };
@@ -380,8 +388,13 @@ export function namingOf(
   const noOne = new Set(
     part.voices.flatMap((v, n) => {
       const key = voiceKey(jobAt(n), v.label);
-      const own = unnamed[n] && !hidden?.has(key) && ownAnswerOf(rows.get(key));
-      return own && own.kind !== "person" ? [groups.lineTokens[n] ?? ""] : [];
+      const own =
+        unnamed[n] === true && hidden?.has(key) !== true
+          ? ownAnswerOf(rows.get(key))
+          : undefined;
+      return own !== undefined && own !== null && own.kind !== "person"
+        ? [groups.lineTokens[n] ?? ""]
+        : [];
     })
   );
   const members = new Map(
@@ -454,7 +467,7 @@ async function readConversationVoices(parts: SpokenPart[]) {
  */
 function isStored(part: SpokenPart, index: ReturnType<typeof readReplyIndex>) {
   const keys = part.keys.map((k, n) =>
-    part.voices[n]?.name || part.voices[n]?.owner
+    (part.voices[n]?.name ?? "") !== "" || part.voices[n]?.owner === true
       ? k
       : unnamedTurnKey(turnRefOf(k), part.voices[n]?.label ?? "")
   );
@@ -494,7 +507,10 @@ function namingsOf(
     return n ? [{ n, part }] : [];
   });
   const asked: NamingAsked[] = namings
-    .filter(({ n }) => again || !hasReplyFor(n.keys, VOICE_NAMING_READ, index))
+    .filter(
+      ({ n }) =>
+        again === true || !hasReplyFor(n.keys, VOICE_NAMING_READ, index)
+    )
     .map(({ n, part }) => ({
       at: part.at,
       call: {
@@ -544,7 +560,8 @@ export async function readVoiceNamingWork(
     .map((parts) => ({
       due: parts.filter(
         (part) =>
-          part.voices.some((v) => !v.owner) && (again || !isStored(part, index))
+          part.voices.some((v) => !v.owner) &&
+          (again === true || !isStored(part, index))
       ),
       parts,
     }))
@@ -607,12 +624,12 @@ export async function voiceNaming(
     step ?? (await begin("voice-naming", "main", { prompts: [PROMPT] }));
   const byTime = { at: (a: NamingAsked) => a.at, size: () => 1 };
   const queued = newestWithin(
-    work.asked.filter((a) => a.queued),
+    work.asked.filter((a) => a.queued === true),
     cap,
     byTime
   );
   const rest = newestWithin(
-    work.asked.filter((a) => !a.queued),
+    work.asked.filter((a) => a.queued !== true),
     Math.max(0, cap - queued.length),
     byTime
   );

@@ -59,20 +59,24 @@ const EVENT_CHANNEL_NAMES = new Set([
  * channels. One rule for the agent service's call wakes (`pollCalls`) and what a wait is shown to hear (`messageLineOf`). Pure.
  */
 export const callFilterOf = (f: EventFilter): EventFilter | null => {
+  const hasText = (s: string | undefined): s is string =>
+    s !== undefined && s !== "";
   const apps = f.channels?.filter((n) => !EVENT_CHANNEL_NAMES.has(n));
-  if (f.quantity || f.latitude !== undefined || apps?.length === 0) {
+  if (hasText(f.quantity) || f.latitude !== undefined || apps?.length === 0) {
     return null;
   }
   const window = {
-    ...(f.after && { after: f.after }),
-    ...(f.before && { before: f.before }),
+    ...(hasText(f.after) ? { after: f.after } : {}),
+    ...(hasText(f.before) ? { before: f.before } : {}),
   };
-  if (f.person || f.chat) {
-    return f.person
+  if (hasText(f.person) || hasText(f.chat)) {
+    return hasText(f.person)
       ? { person: f.person, ...window }
       : { chat: f.chat, ...window };
   }
-  return f.text_matches || f.from_me || f.account ? null : f;
+  return hasText(f.text_matches) || f.from_me === true || hasText(f.account)
+    ? null
+    : f;
 };
 
 /** A call as a filter sees it: who was on it, never who dialed; not his own message and no text. */
@@ -138,9 +142,12 @@ export function readEndedCalls(
         const call = e.phoneCall;
         const span = call?.answeredElsewhere
           ? pickedUp.get(e.at)
-          : call?.seconds && callSpanOf(e);
+          : call?.seconds !== undefined && call.seconds !== 0
+            ? callSpanOf(e)
+            : undefined;
         if (
-          !(call && span) ||
+          call === undefined ||
+          span === undefined ||
           Date.parse(span.until) > now ||
           Date.parse(span.until) < now - CALLS_BACK
         ) {
@@ -182,7 +189,7 @@ function pickedUpSpansOf(rings: string[], watchDir: string) {
     for (const rang of rings) {
       const at = iso(Date.parse(rang));
       const until = pickedUpCallEndOf(store, at);
-      if (until) {
+      if (typeof until === "string" && until !== "") {
         spans.set(rang, { at, until });
       }
     }

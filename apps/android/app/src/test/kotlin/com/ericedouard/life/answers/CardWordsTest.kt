@@ -76,9 +76,10 @@ class CardWordsTest {
         val card = decoded<RequestForOwner>(
             """{"ref":"dec_1","cardVersion":"v1","group":"agent question","title":"example.com is showing a CAPTCHA","question":"Solve it?","asker":"worker","clips":[],"likelyPeople":[],"links":[],
             "options":[{"id":"skip","label":"Skip this site"}],"recommended":"skip",
-            "needs":[{"kind":"captcha","line":"CAPTCHA on example.com","browser":"web_0123456789abcdef","site":"example.com"}]}""",
+            "needs":[{"kind":"browser","mode":"captcha","line":"CAPTCHA on example.com","browser":"web_0123456789abcdef","site":"example.com"}]}""",
         )
         assertEquals("example.com", card.captchaSite)
+        assertNull(card.browserPageSite)
         assertEquals(emptyList<NeedPart>(), card.needParts)
         assertNull(card.filledPick)
         assertFalse(card.takesSomethingElse)
@@ -87,5 +88,19 @@ class CardWordsTest {
         assertNull(CardNotification.onlyInLife(card))
         assertNull(CardNotification.answer(CardNotification.LATER, null, card))
         assertNull(CardNotification.answer(CardNotification.REPLY, "ok", card))
+    }
+
+    @Test fun aBrowserPageCardIdentifiesItsSiteAndPlainDoneOption() {
+        val card = decoded<RequestForOwner>(
+            """{"ref":"dec_2","cardVersion":"v1","group":"agent question","title":"Pay €42 at shop.example","question":"Finish checkout?","asker":"worker","clips":[],"likelyPeople":[],"links":[],
+            "options":[{"id":"paid","label":"I paid"},{"id":"no","label":"Didn’t pay","plainNo":true},{"id":"see","label":"See my computer","showsComputer":true}],"recommended":"paid",
+            "needs":[{"kind":"browser","mode":"page","line":"Checkout on shop.example","browser":"web_0123456789abcdef","site":"shop.example"}]}""",
+        )
+        assertEquals("shop.example", card.browserPageSite)
+        assertNull(card.captchaSite)
+        assertEquals(emptyList<NeedPart>(), card.needParts)
+        assertNull(card.filledPick)
+        assertFalse(card.takesLater)
+        assertEquals("paid", card.browserPageDone?.id)
     }
 }

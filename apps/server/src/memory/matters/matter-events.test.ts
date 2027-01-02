@@ -62,7 +62,7 @@ const watchOf = (at: string, until?: string) =>
       ends: false,
       expects: "The landlord's transfer of the deposit",
       triggers: [{ person: "person:landlord-one" }],
-      ...(until && { until }),
+      ...(typeof until === "string" && until !== "" && { until }),
     },
   });
 

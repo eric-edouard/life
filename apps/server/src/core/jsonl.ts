@@ -192,7 +192,7 @@ const foldAppended = <T, F>(
     start: () => F;
   } & Partial<RowFilter<T>>
 ): F => {
-  const key = `${path}\0${fold.start}\0${fold.add}${fold.key === undefined ? "" : `\0${fold.key}`}`;
+  const key = `${path}\0${fold.start.toString()}\0${fold.add.toString()}${fold.key === undefined ? "" : `\0${fold.key}`}`;
   const last = reads.get(key) as
     | { acc: F; bytes: number; cursor: FileCursor }
     | undefined;

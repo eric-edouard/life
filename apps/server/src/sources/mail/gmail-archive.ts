@@ -9,10 +9,12 @@ import {
   hasGrant,
   latestGoogleAccountsIfRead,
 } from "../../core/gog";
+import { parseJsonWith } from "../../core/json";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { settings } from "../../core/settings";
-import type { SourceEvent, SourceFile } from "../../records/source";
+import type { SourceEvent } from "../../records/source";
+import { SourceFile } from "../../records/source";
 import type { Row } from "../archive/archived";
 import {
   ARCHIVE,
@@ -290,7 +292,7 @@ export async function readGmailFileBytes(
 ) {
   const [, id = "", partId = ""] = GMAIL_FILE.exec(ref) ?? [];
   if (!(id && existsSync(archiveDb("gmail", archive)))) {
-    return;
+    return undefined;
   }
   if (lastRaw?.id !== id) {
     const db = openArchiveReadOnly("gmail", archive);
@@ -305,8 +307,8 @@ export async function readGmailFileBytes(
         db.close();
       }
     })();
-    if (!account) {
-      return;
+    if (account === undefined || account === "") {
+      return undefined;
     }
     const got = await gogJson<{ message?: { raw?: string } }>(
       "gmail",
@@ -317,8 +319,8 @@ export async function readGmailFileBytes(
     ).catch((error: unknown) => {
       log("file.read", { ...errorOf(error), ok: false, ref });
     });
-    if (!got?.message?.raw) {
-      return;
+    if (got?.message?.raw === undefined || got.message.raw === "") {
+      return undefined;
     }
     lastRaw = {
       id,
@@ -433,14 +435,18 @@ export function readGmail(
       bindings: before === undefined ? [] : [before.toISOString()],
       more: (r) => ({
         account: r.account.toLowerCase(),
-        files: JSON.parse(r.files ?? "[]") as SourceFile[],
+        files: parseJsonWith(
+          r.files ?? "[]",
+          SourceFile.array(),
+          "gmail files"
+        ),
         text: gmailTextOf(r.text, r.chatName),
         ...(r.bulk ? { bulk: true } : {}),
         ...(isToSelf(r.sender ?? "", r.recipients, mine)
           ? { marked: true as const }
           : {}),
         ...recipientsFieldOf(r.recipients),
-        ...(r.eventId
+        ...(r.eventId !== null && r.eventId !== ""
           ? {
               sendId: `gmail:${r.eventId.startsWith("export:") ? r.eventId.slice("export:".length) : r.eventId}`,
             }

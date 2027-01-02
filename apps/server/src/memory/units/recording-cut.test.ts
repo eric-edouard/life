@@ -276,7 +276,7 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
     "c-call-live",
     1,
     1,
-    async () => "",
+    () => Promise.resolve(""),
     undefined,
     CALL
   );
@@ -287,7 +287,14 @@ test("cut to a call: a turn ref opens at the span's first turn, and a page on ke
 test("only a recording takes a span", async () => {
   const refused = await Promise.all(
     ["msg:whatsapp|x", "person:test-ana/now"].map((id) =>
-      openById(id, undefined, undefined, async () => "", undefined, CALL)
+      openById(
+        id,
+        undefined,
+        undefined,
+        () => Promise.resolve(""),
+        undefined,
+        CALL
+      )
     )
   );
   for (const r of refused) {

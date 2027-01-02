@@ -19,9 +19,9 @@ export function fullReleaseNotesOf(raw: string): string {
 }
 
 /**
- * Copies the approved untruncated `release-notes.md` into `destDir/release-notes.md`.
- * Falls back cleanly to an empty `release-notes.md` on local builds or `workflow_dispatch` rehearsals where
- * `LIFE_RELEASE_NOTES_FILE` is unset or absent.
+ * Copies the untruncated release notes into `destDir/release-notes.md`.
+ * Writes an empty file only when `LIFE_RELEASE_NOTES_FILE` is unset (local dev builds).
+ * Throws if an explicit notes file is missing or yields an empty body so a release build never ships empty notes.
  */
 export async function copyReleaseNotes(
   destDir: string,
@@ -29,10 +29,17 @@ export async function copyReleaseNotes(
 ): Promise<string> {
   await mkdir(destDir, { recursive: true });
   const dest = join(destDir, "release-notes.md");
-  const content =
-    sourceFile !== undefined && sourceFile !== "" && existsSync(sourceFile)
-      ? fullReleaseNotesOf(await readFile(sourceFile, "utf-8"))
-      : "";
+  if (sourceFile === undefined || sourceFile === "") {
+    await writeFile(dest, "", "utf-8");
+    return dest;
+  }
+  if (!existsSync(sourceFile)) {
+    throw new Error(`Release notes file not found: ${sourceFile}`);
+  }
+  const content = fullReleaseNotesOf(await readFile(sourceFile, "utf-8"));
+  if (content === "") {
+    throw new Error(`Release notes file is empty: ${sourceFile}`);
+  }
   await writeFile(dest, content, "utf-8");
   return dest;
 }

@@ -31,7 +31,8 @@
         "needs": [
           {
             "browser": "web_0123456789abcdef",
-            "kind": "captcha",
+            "kind": "browser",
+            "mode": "captcha",
             "site": "example.com",
             "line": "CAPTCHA on example.com"
           }

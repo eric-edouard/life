@@ -354,6 +354,7 @@ export const AGENT_TOOLS = [
       if (
         (ask.wakeStart !== undefined ||
           ask.speechStart !== undefined ||
+          ask.byTap !== undefined ||
           ask.closed !== undefined ||
           ask.isPartlyUnconfirmed !== undefined) &&
         call.isHisPhone !== true

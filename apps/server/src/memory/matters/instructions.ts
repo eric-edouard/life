@@ -122,7 +122,9 @@ const MATTER_ID = /\bmatter_[0-9a-f]{12}\b/gu;
 const subjectsOf = (s: InstructionSubject) =>
   new Set([
     "all",
-    ...(s.matter ? [`matter:${s.matter}`] : []),
+    ...(typeof s.matter === "string" && s.matter !== ""
+      ? [`matter:${s.matter}`]
+      : []),
     ...(s.people ?? []).map((p) => `person:${p.replace(PERSON_PREFIX, "")}`),
     ...(s.projects ?? []).map((p) => `project:${p}`),
     ...(s.channels ?? []).map((c) => `channel:${c}`),
@@ -133,7 +135,13 @@ export const isLiveOf = (
   i: Pick<Instruction, "id" | "until">,
   replaced: ReadonlySet<string>,
   now: Date
-) => !(replaced.has(i.id) || (i.until && Date.parse(i.until) <= now.getTime()));
+) =>
+  !(
+    replaced.has(i.id) ||
+    (typeof i.until === "string" &&
+      i.until !== "" &&
+      Date.parse(i.until) <= now.getTime())
+  );
 
 /** `i` with each matter it names, by its scope words or its code effect, read as the one it was since folded into (`readMergedInto`). Pure. */
 export const onMattersNow = (
@@ -160,7 +168,10 @@ export const withInstructionLock: <T>(run: () => T) => T = <T>(
 type Replacements = Pick<OwnerInstruction, "replaces" | "alsoReplaces">;
 export const predecessorsOf: (i: Replacements) => string[] = (
   i: Replacements
-): string[] => [...(i.replaces ? [i.replaces] : []), ...(i.alsoReplaces ?? [])];
+): string[] => [
+  ...(typeof i.replaces === "string" && i.replaces !== "" ? [i.replaces] : []),
+  ...(i.alsoReplaces ?? []),
+];
 
 /** A history entry can only replace the latest version the owner saw, including an ended one.
  * A fork or deletion breaks the chain rather than guessing which version to overwrite. */
@@ -400,7 +411,11 @@ const matterBelongsToAbout = (
   about: string
 ): boolean =>
   subjectsOf({
-    channels: matter.primary.channel ? [matter.primary.channel] : [],
+    channels:
+      typeof matter.primary.channel === "string" &&
+      matter.primary.channel !== ""
+        ? [matter.primary.channel]
+        : [],
     people: matter.people,
     projects: matter.projects,
   }).has(about);
@@ -532,7 +547,8 @@ const USE: Record<StandingStep, string> = {
 
 /** One line in force as a model reads it: when, where (his scope words), current wording and what code also does. Pure. */
 const standingLineOf = (i: OwnerInstruction, step: StandingStep) => {
-  const until = i.until ? ` Until ${i.until}.` : "";
+  const until =
+    typeof i.until === "string" && i.until !== "" ? ` Until ${i.until}.` : "";
   const into = i.effect?.into
     ? ` into ${i.effect.into.name ?? i.effect.into.chat} (${i.effect.into.channel}:${i.effect.into.chat})`
     : "";

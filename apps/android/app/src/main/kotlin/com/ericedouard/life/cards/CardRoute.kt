@@ -69,6 +69,7 @@ import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterPage
 import com.ericedouard.life.people.NetworkIdentityRow
+import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsOpening
@@ -337,6 +338,7 @@ class CardPage(
                             onOpenMedia = { items, idx -> app.pages.open(RequestMediaPagerPage(items, idx)) },
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
+                            onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
                             onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
                             onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->

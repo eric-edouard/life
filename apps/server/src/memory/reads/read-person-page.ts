@@ -132,22 +132,29 @@ export function heldLines(
   const sources = [...Map.groupBy(units, (u) => u.source)].sort(
     (a, b) => total(b[1]) - total(a[1])
   );
-  const inSpan = units.filter((u) => !span || u.m.startsWith(span));
+  const inSpan = units.filter(
+    (u) => typeof span !== "string" || span === "" || u.m.startsWith(span)
+  );
   const byPeriod = Map.groupBy(inSpan, (u) => u.m);
-  const dated = timeline.filter((t) => !span || t.day.startsWith(span));
+  const dated = timeline.filter(
+    (t) => typeof span !== "string" || span === "" || t.day.startsWith(span)
+  );
   const periods = [
     ...new Set([...byPeriod.keys(), ...dated.map((t) => t.day.slice(0, 7))]),
   ].sort();
   const count = (p: string, kind: Dated["kind"]) =>
     dated.filter((t) => t.kind === kind && t.day.startsWith(p)).length;
   const [first] = periods;
-  const coverage = first
-    ? readCoverage(
-        db,
-        `${first}-01`,
-        span && `${span}-12-31` < dayNow() ? `${span}-12-31` : dayNow()
-      )
-    : { days: new Map(), sources: [] };
+  const coverage =
+    typeof first === "string" && first !== ""
+      ? readCoverage(
+          db,
+          `${first}-01`,
+          typeof span === "string" && span !== "" && `${span}-12-31` < dayNow()
+            ? `${span}-12-31`
+            : dayNow()
+        )
+      : { days: new Map(), sources: [] };
   const theirs = coverage.sources.filter((c) =>
     sources.some(([s]) => s === c.name)
   );
@@ -167,7 +174,7 @@ export function heldLines(
     );
   };
   return [
-    ...(span
+    ...(typeof span === "string" && span !== ""
       ? []
       : [
           "What Life holds about them (older chats are only in the archive: `chats` with `who` and `from`):",
@@ -176,10 +183,12 @@ export function heldLines(
               `- ${s}: ${total(rows)} units, ${rows.map((r) => r.first).sort()[0]} to ${rows
                 .map((r) => r.last)
                 .sort()
-                .at(-1)}${since(s) ? ` (Life holds it since ${since(s)})` : ""}`
+                .at(
+                  -1
+                )}${(since(s) ?? "") !== "" ? ` (Life holds it since ${since(s)})` : ""}`
           ),
         ]),
-    ...(sourcesOnly
+    ...(sourcesOnly === true
       ? []
       : [
           "By month (not seen, unknown: days a source of theirs was not captured, or Life cannot tell; never quiet days):",
@@ -191,7 +200,7 @@ export function heldLines(
             return `- ${p}: ${total(here)} units${by.length > 0 ? ` (${by.join(", ")})` : ""}, ${count(p, "observation")} observations, ${count(p, "episode")} episodes${gapsOf(p)}`;
           }),
         ]),
-    ...(span
+    ...(typeof span === "string" && span !== ""
       ? []
       : ["Not in Life: calls, and time together that wasn't recorded."]),
   ];
@@ -204,8 +213,8 @@ async function answeredEarly(
   offered: readonly string[]
 ) {
   const bad = partErrorOf(o, offered);
-  if (bad || o.part !== "conversation") {
-    return bad ? [`(${bad})`] : null;
+  if ((typeof bad === "string" && bad !== "") || o.part !== "conversation") {
+    return typeof bad === "string" && bad !== "" ? [`(${bad})`] : null;
   }
   if (name !== OWNER.slice("person:".length)) {
     return ["(only person:me has conversation parts)"];
@@ -220,7 +229,11 @@ async function answeredEarly(
 /** The ref a part read can open again: a person Life knows, whose id a ref can hold; never a name only heard. */
 export function personRefOf(known: string | undefined, id: string) {
   const ref = `person:${id}`;
-  return known && SubjectRef.safeParse(ref).success ? ref : undefined;
+  return typeof known === "string" &&
+    known !== "" &&
+    SubjectRef.safeParse(ref).success
+    ? ref
+    : undefined;
 }
 
 /**
@@ -251,12 +264,17 @@ export async function person(
     Promise.resolve({ matters: [], requestsForOwner: [] }),
   extraSituationRefs: (ref: string) => readonly string[] = () => []
 ): Promise<string | Record<string, unknown>> {
-  if (!name) {
+  if (typeof name !== "string" || name === "") {
     return await peopleList(await readPeople(), await open(), o.query);
   }
   // Pages go by whole local days: a day is never cut between two answers.
   const before = o.before?.slice(0, 10);
-  const part = o.part ?? (before || o.span ? "evidence" : "now");
+  const part =
+    o.part ??
+    ((typeof before === "string" && before !== "") ||
+    (typeof o.span === "string" && o.span !== "")
+      ? "evidence"
+      : "now");
   const early = await answeredEarly(name, { before, part, span: o.span }, [
     ...CORE_READ_PARTS,
     ...Object.keys(personal),
@@ -275,7 +293,7 @@ export async function person(
   const ref = `person:${id}`;
   const partRef = personRefOf(known, id);
   if (part === "latest") {
-    return partRef
+    return typeof partRef === "string" && partRef !== ""
       ? await readLatest(partRef, before, folks)
       : asData(['(no part "latest" for someone only heard)']);
   }
@@ -283,14 +301,17 @@ export async function person(
     return readReachPart(partRef, folks, o.span);
   }
   // The person's own page, by its id: never one whose file name only holds the name.
-  const file = known && Bun.file(pagePath(`person:${known}`));
+  const file =
+    typeof known === "string" && known !== ""
+      ? Bun.file(pagePath(`person:${known}`))
+      : undefined;
   const found =
     file && (await file.exists()) ? { text: await file.text() } : null;
   const mapped = truth.people.find((p) => p.id === id);
   const voicePersonId = mapped?.handles.voice;
   const episodes = withoutHiddenEpisodes(await readEpisodesWith(ref, refOf));
   // What each part needs, read before the index opens (nothing awaits while it is).
-  const isNow = part === "now" && !!partRef;
+  const isNow = part === "now" && typeof partRef === "string" && partRef !== "";
   // `now` builds only the parts it offers a preview of (`knows`).
   const asked = isNow ? offersOf(personal).map((x) => x.part) : [part];
   const built: PartInputs["personal"][] = [];
@@ -316,13 +337,18 @@ export async function person(
   return await withStore((store) => {
     // A name on no page nor directory entry: the voice server's speakers it is part of.
     const voices = speakers(store);
-    const heard = known
-      ? []
-      : voices.filter((s) => nameKey(s.name).includes(nameKey(name)));
-    if (!(known || heard.length > 0)) {
+    const heard =
+      typeof known === "string" && known !== ""
+        ? []
+        : voices.filter((s) => nameKey(s.name).includes(nameKey(name)));
+    if (!((typeof known === "string" && known !== "") || heard.length > 0)) {
       return noOne(name, people, voices, folks.partyOf);
     }
-    if (!partRef && part !== "now" && part !== "evidence") {
+    if (
+      (typeof partRef !== "string" || partRef === "") &&
+      part !== "now" &&
+      part !== "evidence"
+    ) {
       return asData([
         `(no part "${part}" for someone only heard: read them with \`before\`)`,
       ]);
@@ -333,7 +359,9 @@ export async function person(
         store,
         ref,
         episodes,
-        voicePersonId ? [voicePersonId] : heard.map((s) => s.id),
+        typeof voicePersonId === "string" && voicePersonId !== ""
+          ? [voicePersonId]
+          : heard.map((s) => s.id),
         voiceNames(truth)
       );
       const page = () => pageBlock(db, found?.text ?? null, "in the evidence");
@@ -355,7 +383,7 @@ export async function person(
             ? namedTimeline(db, ref)
             : undefined,
       };
-      if (!partRef) {
+      if (typeof partRef !== "string" || partRef === "") {
         return heardEvidence(inputs);
       }
       if (!gathered) {
@@ -500,7 +528,7 @@ function readReachPart(
   people: People,
   span = "0"
 ) {
-  if (!partRef) {
+  if (typeof partRef !== "string" || partRef === "") {
     return asData(['(no part "reach" for someone only heard)']);
   }
   return reachPageOf(readReachOf(partRef, people), Number(span), partRef);
@@ -538,7 +566,7 @@ async function peopleList(
         rowOf(people.partyOf(ref), standing, matters, asks.has(ref))
       )
     );
-  if (!query) {
+  if (typeof query !== "string" || query === "") {
     return { people: rowsOf(refs) };
   }
   const holds = holdsAll(query);

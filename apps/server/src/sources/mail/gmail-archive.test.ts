@@ -4,6 +4,7 @@ import { existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import type { GogRunner, GoogleAccount } from "../../core/gog";
 import { GMAIL_SCOPE } from "../../core/gog";
 import { openReadOnly } from "../../core/sqlite";
 import {
@@ -213,8 +214,9 @@ test("bulk mail is the list header's, and a mail he sent only to himself is mark
   at(0);
   await gmailCopier({ accounts: () => [ME], archive, run: g.run })();
   // Gmail reads every account its copy and gog hold while its source is on, so Mail leaves them out.
-  const held = (address: string) =>
-    [{ address, scopes: [GMAIL_SCOPE], valid: true }] as never;
+  const held = (address: string): GoogleAccount[] => [
+    { address, scopes: [GMAIL_SCOPE], valid: true },
+  ];
   expect([
     accountsGmailReads(archive, true),
     accountsGmailReads(archive, true, held(ME.toUpperCase())),
@@ -411,8 +413,8 @@ test("a mail from his other address reads as his, not as the account it was copi
   await gmailCopier({ accounts: () => [ME, OTHER], archive, run: g.run })();
   expect(
     readAll(archive)
-      .map((e) => [e.id, e.fromMe, e.sender, e.account])
-      .sort()
+      .map((e) => [e.id, e.fromMe, e.sender, e.account] as const)
+      .sort((a, b) => a[0].localeCompare(b[0]))
   ).toEqual([
     ["gmail:th-g0/g0.mid@mail.example.com", false, "ana@example.com", OTHER],
     ["gmail:th-g1/g1.mid@mail.example.com", true, "me", ME],
@@ -488,16 +490,16 @@ test("a refused backfill get pauses that backfill before its cursor moves", asyn
   g.pages.set(`${ME}|`, { ids: ["b"], next: "p2" });
   const archive = dir();
   const copy = gmailCopier({ accounts: () => [ME], archive, run: g.run });
-  const run = g.run as unknown as (cmd: string[]) => Promise<unknown>;
+  const baseRun: GogRunner = g.run;
   // Searches answer, but every get is refused: the token was revoked between the two.
-  const refusing = (cmd: string[]) =>
+  const refusing: GogRunner = (cmd, o) =>
     cmd[2] === "get"
       ? Promise.resolve({ ...ok, code: 1, stderr: "invalid_grant" })
-      : run(cmd);
+      : baseRun(cmd, o);
   const refused = gmailCopier({
     accounts: () => [ME],
     archive,
-    run: refusing as never,
+    run: refusing,
   });
   at(0);
   await expect(refused()).rejects.toThrow("invalid_grant");
@@ -599,7 +601,7 @@ function pagedLiveFixture(page2Error: string) {
   g.live.set(ME, ["seed"]);
   g.messages.set("seed", got("seed", { internalDate: T0 - HOUR_MS }));
   const archive = dir();
-  const baseRun = g.run as unknown as (cmd: string[]) => Promise<unknown>;
+  const baseRun: GogRunner = g.run;
   const cutoffs: string[] = [];
   let failPage2 = true as boolean;
   const ordered = [
@@ -609,10 +611,10 @@ function pagedLiveFixture(page2Error: string) {
   for (const { at: sent, id } of ordered) {
     g.messages.set(id, got(id, { internalDate: sent }));
   }
-  const run = (cmd: string[]) => {
+  const run: GogRunner = (cmd, o) => {
     const query = cmd[4] ?? "";
     if (!query.startsWith("after:")) {
-      return baseRun(cmd);
+      return baseRun(cmd, o);
     }
     const cutoff = query.split(" ")[0] ?? "";
     cutoffs.push(cutoff);
@@ -640,7 +642,7 @@ function pagedLiveFixture(page2Error: string) {
     heal: () => {
       failPage2 = false;
     },
-    options: { accounts: () => [ME], archive, run: run as never },
+    options: { accounts: () => [ME], archive, run },
   };
 }
 
@@ -686,13 +688,13 @@ test("an interrupted first pass stays historical until it completes, then later 
   g.messages.set("m2", got("m2", { internalDate: T0 - 2 * HOUR_MS }));
   g.messages.set("live1", got("live1", { internalDate: T0 + 60_000 }));
   const archive = dir();
-  const baseRun = g.run as unknown as (cmd: string[]) => Promise<unknown>;
+  const baseRun: GogRunner = g.run;
   let failPage2 = true as boolean;
   let phase: "first" | "live" = "first";
-  const run = (cmd: string[]) => {
+  const run: GogRunner = (cmd, o) => {
     const query = cmd[4] ?? "";
     if (!LIVE_SEARCH.test(query)) {
-      return baseRun(cmd);
+      return baseRun(cmd, o);
     }
     if (phase === "live") {
       return Promise.resolve({
@@ -721,7 +723,7 @@ test("an interrupted first pass stays historical until it completes, then later 
       }),
     });
   };
-  const options = { accounts: () => [ME], archive, run: run as never };
+  const options = { accounts: () => [ME], archive, run };
 
   at(0);
   await expect(gmailCopier(options)()).rejects.toThrow(

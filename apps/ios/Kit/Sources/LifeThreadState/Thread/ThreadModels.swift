@@ -60,6 +60,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var wakeStart: Date?
     /// Actual captured audio start of a tapped or verified "Hey Life" send (may precede `wakeStart` by pre-roll).
     public var speechStart: Date?
+    /// He explicitly tapped Send on the "Hey Life" preview, so Life skips intent screening.
+    public var byTap: Bool?
     /// That request ended for good because he turned to something else: Life leaves its message card for his Send.
     public var closed: Bool?
     /// Some kept words after his confirmed "Hey Life" greeting were not in a turn confirmed as his voice: Life leaves its message card for his Send.

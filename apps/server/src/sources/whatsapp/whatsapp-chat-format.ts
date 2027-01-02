@@ -171,7 +171,7 @@ function messageOf(
   deletedAt: string | null
 ): ChatMessage {
   const preview = parseChatJson(
-    details.findLast((d) => d.preview)?.preview,
+    details.findLast((d) => d.preview !== null && d.preview !== "")?.preview,
     StoredChatPreview.nullable(),
     null
   );
@@ -199,7 +199,7 @@ function messageOf(
     at: r.at,
     call: callOf(r),
     chat,
-    deleted: deletedAt ? { at: deletedAt } : null,
+    deleted: deletedAt !== null && deletedAt !== "" ? { at: deletedAt } : null,
     delivery: null,
     edited: editedOf(r, versions),
     files,
@@ -208,7 +208,10 @@ function messageOf(
     kind,
     link,
     reactions: [],
-    replyTo: replyTo ? archivedMessageId("whatsapp", r.chat, replyTo) : null,
+    replyTo:
+      replyTo !== null && replyTo !== undefined && replyTo !== ""
+        ? archivedMessageId("whatsapp", r.chat, replyTo)
+        : null,
     sender: r.fromMe ? "me" : sender(r.sender ?? ""),
     senderName: null,
     sticker: isSticker

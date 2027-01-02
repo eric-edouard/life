@@ -1543,6 +1543,38 @@ test("Settings explains a paused choice and keeps a missing choice by name", asy
   }
 });
 
+test("readSettingsView does not fetch live OpenRouter catalog when OpenRouter is inactive and no Pi account is connected", async () => {
+  const previousKey = process.env.OPENROUTER_API_KEY;
+  process.env.OPENROUTER_API_KEY = "sk-or-test-unused-key";
+  const read = spyOn(auth, "readOpenRouterCatalog").mockResolvedValue(
+    undefined
+  );
+  const choices = spyOn(catalog, "readAgentChoices").mockReturnValue({
+    at: new Date().toISOString(),
+    instances: [
+      {
+        instanceId: "claudeAgent",
+        driver: "claudeAgent",
+        label: "Claude",
+        models: [{ id: "claude-sonnet", name: "Sonnet", options: [] }],
+      },
+    ],
+  });
+  try {
+    setSettings({ engine: "claude", agentService: {} });
+    clearDisplayProbes();
+    await readSettingsView({ section: "ai" }, () =>
+      Promise.resolve(new Map<string, MacStepStatus>())
+    );
+    expect(read).not.toHaveBeenCalled();
+  } finally {
+    if (previousKey === undefined) delete process.env.OPENROUTER_API_KEY;
+    else process.env.OPENROUTER_API_KEY = previousKey;
+    read.mockRestore();
+    choices.mockRestore();
+  }
+});
+
 test("missing saved providers leave AI settings available for explicit replacement", async () => {
   const offline = spyOn(globalThis, "fetch").mockRejectedValue(
     new Error("offline")

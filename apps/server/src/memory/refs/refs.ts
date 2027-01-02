@@ -60,7 +60,7 @@ export const threadEntryRefOf = (id: number) => `thread:${id}`;
 /** The thread entry a ref names (`threadEntryRefOf`), or none. Pure. */
 export const parseThreadEntryRef = (ref: string) => {
   const n = THREAD_ENTRY.exec(ref)?.[1];
-  return n ? Number(n) : undefined;
+  return typeof n === "string" && n !== "" ? Number(n) : undefined;
 };
 /** Whether a ref is a reminder's: its id, as its rings on the thread and a deletion name it. */
 export const isReminderRef = (ref: string) => /^rem_[0-9a-f]+$/u.test(ref);
@@ -304,7 +304,10 @@ export const shownCardOf = <
   card: C & { options: readonly O[] }
 ) => ({
   ...card,
-  ...(card.draft?.to
+  ...(card.draft !== null &&
+  card.draft !== undefined &&
+  typeof card.draft.to === "string" &&
+  card.draft.to !== ""
     ? {
         draft: {
           ...card.draft,

@@ -62,7 +62,9 @@ test("language-rule-one-table: what is translated for him, regional tags and no 
     ["de", true],
     ["zh-Hant", true],
   ]);
-  expect(table[1]?.cases.every(([, translated]) => !translated)).toBe(true);
+  expect(table[1]?.cases.every(([, translated]) => translated === false)).toBe(
+    true
+  );
   expectWire("language-rule", table);
 });
 

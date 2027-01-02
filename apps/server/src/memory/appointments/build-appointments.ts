@@ -87,7 +87,7 @@ export function observationsAheadOf(
     (o) =>
       observationStatusOf(o, statusInputs).state === "active" &&
       (held.has(o.id) ||
-        (o.when
+        (typeof o.when === "string" && o.when !== ""
           ? o.when >= today && o.modality !== "conditional"
           : o.modality === "plan" && o.date >= since))
   );
@@ -178,7 +178,7 @@ function isOriginalArrival(
   zone: string | undefined,
   from: string
 ) {
-  if (!zone) {
+  if (typeof zone !== "string" || zone === "") {
     return false;
   }
   const local = a.allDay ? null : wall(from, zone);
@@ -218,7 +218,7 @@ function citedReceiptsOf(
       const key = eventKey({ id: o.source.ref, source: o.source.channel });
       const lines = (events.byMessage.get(key) ?? []).flatMap((id) => {
         const line = events.byAppointment.get(id);
-        return line?.messages?.includes(key) &&
+        return line?.messages?.includes(key) === true &&
           (line.op === "created" || line.op === "refused")
           ? [line]
           : [];
@@ -315,7 +315,7 @@ function verifiedInputsOf(
   receipts: ReadonlyMap<string, CitedReceipt> | undefined
 ) {
   const unverifiedReceipts = [...(receipts?.values() ?? [])].filter(
-    (r) => r.unverified
+    (r) => r.unverified === true
   );
   const unverifiedFacts = new Set(unverifiedReceipts.flatMap((r) => r.facts));
   const unverifiedIds = new Set(
@@ -327,7 +327,7 @@ function verifiedInputsOf(
   const entries = active.map((a) => a.entry);
   const indexMap = new Map(active.map((a, i) => [a.index, i]));
   const verifiedReceipts = [...(receipts ?? [])].filter(
-    ([, receipt]) => !receipt.unverified
+    ([, receipt]) => receipt.unverified !== true
   );
   const withReceipts = new Map(published);
   const missing = entries.map(() => new Set<string>());
@@ -425,7 +425,7 @@ export function checkedAppointments(
             1;
         return {
           eligible:
-            split || ctx.receipts?.get(h.id)?.isGone
+            split || ctx.receipts?.get(h.id)?.isGone === true
               ? atStart(h.id)
               : undefined,
           facts,
@@ -449,7 +449,7 @@ export function checkedAppointments(
   ) => {
     const candidates = [...(original ?? []), ...matches(a, heldId)];
     const id = candidates.find((candidate) => !taken.has(candidate));
-    if (id) {
+    if (typeof id === "string" && id !== "") {
       taken.add(id);
     }
     return id;
@@ -457,10 +457,13 @@ export function checkedAppointments(
   // night-never-creates (his answer 4): a reading is one Life holds or found from messages, moved or kept; one that is
   // neither, or cancelled in later messages, goes.
   const kept = entries.flatMap(({ facts, ...a }, i): Appointment[] => {
+    const existingId = ids[i];
     const id =
-      ids[i] && ctx.hasEvent?.(ids[i]) !== false
-        ? ids[i]
-        : (arrivalOf(a, ids[i], missing[i]) ?? ids[i]);
+      typeof existingId === "string" &&
+      existingId !== "" &&
+      ctx.hasEvent?.(existingId) !== false
+        ? existingId
+        : (arrivalOf(a, existingId, missing[i]) ?? existingId);
     return id !== undefined && id !== "" && ctx.cancelled?.has(id) !== true
       ? [{ ...a, id, observations: facts, timeGuessed: false }]
       : [];

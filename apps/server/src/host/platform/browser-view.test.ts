@@ -2,6 +2,7 @@ import { expect, test } from "bun:test";
 
 import { z } from "zod";
 
+import { createPageTurnState, lookAtPageView } from "./browser-page-view";
 import type { Send } from "./browser-pipe";
 import { lookAtCaptchaView } from "./browser-view";
 
@@ -155,4 +156,77 @@ test("a mid-drag mouseMoved failure still dispatches mouseReleased in finally", 
   ).rejects.toThrow("CDP drag move failed");
   expect(mouseEvents[1]?.type).toBe("mousePressed");
   expect(mouseEvents.at(-1)?.type).toBe("mouseReleased");
+});
+
+test("closeTab on the only open tab and select on a disabled option leave checkout open", async () => {
+  const closedTargets: string[] = [];
+  const fakePage = { pageId: "tab-1" };
+  const send: Send = (method, params) => {
+    if (method === "Target.attachToTarget") {
+      return Promise.resolve({ sessionId: "sess-1" });
+    }
+    if (method === "Target.closeTarget") {
+      closedTargets.push(
+        typeof params.targetId === "string" ? params.targetId : ""
+      );
+      return Promise.resolve({});
+    }
+    if (method === "Page.getNavigationHistory") {
+      return Promise.resolve({
+        currentIndex: 0,
+        entries: [{ id: 1, url: "https://shop.example/checkout" }],
+      });
+    }
+    if (method === "Page.captureScreenshot") {
+      return Promise.resolve({ data: "cGFnZQ==" });
+    }
+    if (method === "Page.getFrameTree") {
+      return Promise.resolve({
+        frameTree: { frame: { id: "main" } },
+      });
+    }
+    if (method === "Page.createIsolatedWorld") {
+      return Promise.resolve({ executionContextId: 7 });
+    }
+    if (method === "Runtime.evaluate") {
+      return Promise.resolve({ result: { value: "disabled" } });
+    }
+    if (method === "Target.getTargets") {
+      return Promise.resolve({ targetInfos: [] });
+    }
+    return Promise.resolve({});
+  };
+
+  const state = createPageTurnState();
+  const browser = {
+    answerDialog: () => Promise.resolve(),
+    browser: {
+      context: {
+        activePage: () => fakePage,
+        pages: () => [fakePage],
+      },
+    },
+    pendingDialog: () => undefined,
+    send,
+  };
+
+  const afterCloseTab = await lookAtPageView(
+    browser,
+    state,
+    { generation: "tab-1:400x760", kind: "closeTab" },
+    { height: 760, width: 400 },
+    true
+  );
+  expect(closedTargets).toEqual([]);
+  expect(afterCloseTab?.host).toBe("shop.example");
+  expect(afterCloseTab?.isPopup).toBe(false);
+
+  const afterDisabledSelect = await lookAtPageView(
+    browser,
+    state,
+    { generation: "tab-1:400x760", index: 0, kind: "select" },
+    { height: 760, width: 400 },
+    true
+  );
+  expect(afterDisabledSelect?.host).toBe("shop.example");
 });

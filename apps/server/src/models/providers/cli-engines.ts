@@ -72,12 +72,17 @@ export async function runModelCli(
   const cwd = await mkdtemp(join(tmpdir(), "life-llm-"));
   const timeout = o.timeoutMs ?? MODEL_TIMEOUT_MS;
   const started = performance.now();
-  const result = await exec(args(cwd), {
-    cwd,
-    env: o.env,
-    stdin: o.stdin,
-    timeout,
-  }).finally(() => rm(cwd, { force: true, recursive: true }));
+  let result: Awaited<ReturnType<typeof exec>>;
+  try {
+    result = await exec(args(cwd), {
+      cwd,
+      env: o.env,
+      stdin: o.stdin,
+      timeout,
+    });
+  } finally {
+    await rm(cwd, { force: true, recursive: true });
+  }
   const { code, killed, stdout, stderr } = result;
   if (code !== 0) {
     // A CLI wrapper can translate the timeout signal into an ordinary exit 143.

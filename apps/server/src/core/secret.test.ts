@@ -1,8 +1,17 @@
 import { expect, test } from "bun:test";
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import {
   loadSignInKeys,
+  publishPrivate,
   readOpenRouterKey,
   readSignInKeys,
   SECRETS,
@@ -80,5 +89,28 @@ test("a sign-in's key is merged into its file and loaded over the environment's 
     } else {
       process.env.OPENROUTER_API_KEY = old;
     }
+  }
+});
+
+test("publishPrivate create creates atomically once, returns an existing valid winner, and rejects an invalid existing file", () => {
+  const dir = mkdtempSync(join(tmpdir(), "life-secret-create-"));
+  const path = join(dir, "backup.key");
+  const parse = (raw: string) => raw.trim() || undefined;
+  try {
+    expect(publishPrivate(path, "first-key", "create", parse)).toBe(
+      "first-key"
+    );
+    expect(readFileSync(path, "utf8")).toBe("first-key");
+    // A concurrent creator loses linkSync(EEXIST) and receives the winner without overwriting it.
+    expect(publishPrivate(path, "second-key", "create", parse)).toBe(
+      "first-key"
+    );
+    expect(readFileSync(path, "utf8")).toBe("first-key");
+    // An existing whitespace-only file is never silently replaced.
+    writeFileSync(path, "  \n");
+    expect(() => publishPrivate(path, "third-key", "create", parse)).toThrow();
+    expect(readFileSync(path, "utf8")).toBe("  \n");
+  } finally {
+    rmSync(dir, { force: true, recursive: true });
   }
 });

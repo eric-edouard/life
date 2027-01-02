@@ -31,7 +31,10 @@ function collectMatterRefs(matters: readonly MatterNow[]) {
   const refs = new Set<string>();
   const voiceInstants: string[] = [];
   for (const m of matters) {
-    if (!m.mergedInto && m.closed?.ending !== "dropped") {
+    if (
+      (typeof m.mergedInto !== "string" || m.mergedInto === "") &&
+      m.closed?.ending !== "dropped"
+    ) {
       addMatterRefs(m, refs, voiceInstants);
     }
   }

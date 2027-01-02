@@ -76,9 +76,9 @@ const assetRow = (pk: number, a: Asset) => [
   a.trashed ?? 0,
   a.hidden ?? 0,
   a.screenshot ?? 0,
-  a.burst ? 2 : 0,
+  a.burst === true ? 2 : 0,
   a.uuid.slice(0, 1).toUpperCase(),
-  a.noFile ? null : `${a.uuid}.heic`,
+  a.noFile === true ? null : `${a.uuid}.heic`,
   a.cloudGuid ?? null,
   a.width ?? null,
   a.height ?? null,
@@ -125,7 +125,7 @@ function library(assets: Asset[], faces: [string, number][] = []) {
       "insert into ZADDITIONALASSETATTRIBUTES values (?, ?, ?, ?, ?, null, ?, ?, ?, ?, ?)",
       attributesRow(pk, a)
     );
-    if (a.caption) {
+    if (a.caption !== undefined && a.caption !== "") {
       db.run("insert into ZASSETDESCRIPTION values (?, ?)", [pk, a.caption]);
     }
     search.run("insert into items values (?, ?)", [

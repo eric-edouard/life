@@ -73,7 +73,8 @@ export function redact(text: string): string {
 /** Whether an IBAN's characters (no spaces) pass its mod-97 check (ISO 13616). */
 const isValidIban = (iban: string) =>
   BigInt(
-    [...`${iban.slice(4)}${iban.slice(0, 4)}`]
+    `${iban.slice(4)}${iban.slice(0, 4)}`
+      .split("")
       .map((c) => Number.parseInt(c, 36))
       .join("")
   ) %

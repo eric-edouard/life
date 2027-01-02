@@ -49,7 +49,7 @@ const moveOf = (id: string, due?: string, askAgainAt?: string) =>
     group: "your move",
     kind: "your move",
     ref: `move:${id}/obs_000000000091`,
-    ...(due ? { deadline: due } : {}),
+    ...(typeof due === "string" && due !== "" ? { deadline: due } : {}),
     matter: { id, name: "Data agreement" },
     options: [{ id: "not-yet" }],
     subject: "obs_000000000091",

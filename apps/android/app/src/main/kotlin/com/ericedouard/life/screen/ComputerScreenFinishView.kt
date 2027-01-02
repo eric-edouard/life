@@ -52,7 +52,7 @@ internal fun ComputerScreenFinishView(
     val reduceMotion = isReducedMotion
     val risePx = if (reduceMotion) 0f else with(LocalDensity.current) { 12.dp.toPx() }
     val (word, why) = when (finish) {
-        is ComputerScreenFinish.Done -> finish.label to null
+        is ComputerScreenFinish.Done -> finish.label to finish.why
         is ComputerScreenFinish.Solved -> "Solved" to finish.why
         ComputerScreenFinish.Elsewhere, ComputerScreenFinish.Expired -> null to null
     }

@@ -285,7 +285,6 @@ class ComputerScreenControlTest {
         val writes = mutableListOf<ClipboardWrite>()
         var readResult: () -> ClipboardContent = { ClipboardContent(ClipboardKind.Empty) }
         var writeError: LifeError? = null
-        var cardError: LifeError? = null
         val view = ComputerScreenView(
             scope = this,
             watch = { hear -> for (h in stream) hear(h) },
@@ -296,7 +295,6 @@ class ComputerScreenControlTest {
                 writes += it
                 writeError?.let { error -> throw error }
             },
-            giveCard = { cardError?.let { error -> throw error } ?: setOf(ComputerScreen.CardPart.Kind.Number) },
         )
 
         view.open()
@@ -348,13 +346,6 @@ class ComputerScreenControlTest {
         assertEquals(4, writes.size)
         writeError = LifeError.TimedOut
         assertEquals(ComputerScreenView.ClipboardPasteOutcome.Failed(LifeError.TimedOut.reason), view.pasteToComputer("unsure"))
-        assertNull(view.updateNeeded)
-        val number = listOf(ComputerScreen.CardPart(ComputerScreen.CardPart.Kind.Number, "4242424242424242"))
-        cardError = LifeError.Failed("old card", 404, needsUpdate = true)
-        assertEquals(ComputerScreenView.CardFillOutcome.NeedsUpdate, view.fillCard(number, isTapped = false))
-        assertEquals("old card", view.updateNeeded)
-        cardError = null
-        assertEquals(ComputerScreenView.CardFillOutcome.Filled(setOf(ComputerScreen.CardPart.Kind.Number)), view.fillCard(number, isTapped = false))
         assertNull(view.updateNeeded)
         assertEquals(ComputerScreenView.Phase.Live, view.phase)
         stream.close()

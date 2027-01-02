@@ -45,18 +45,19 @@
     "line": "In Grab"
   },
   {
+    "browser": "web_0123456789abcdef",
+    "kind": "browser",
+    "mode": "captcha",
+    "site": "example.com",
+    "line": "CAPTCHA on example.com"
+  },
+  {
     "kind": "call",
     "name": "Kit Rowan",
     "number": "+33199001234",
     "role": "Notary",
     "source": "Kit's mail of 20 Nov",
     "line": "Call Kit Rowan, +33 1 99 00 12 34"
-  },
-  {
-    "browser": "web_0123456789abcdef",
-    "kind": "captcha",
-    "site": "example.com",
-    "line": "CAPTCHA on example.com"
   },
   {
     "end": "2036-12-01T12:00:00+07:00",

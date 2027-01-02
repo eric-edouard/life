@@ -27,7 +27,7 @@ import {
   UNITS,
 } from "./memory-paths";
 
-test("a fact check is rated only once he was shown it, with his why; the eval reads partly and skip as nothing, outdated as true", async () => {
+test("a fact check is rated only once he was shown it, with his why; the eval reads partly and skip as nothing, outdated as true", () => {
   const shown = (ref: string) => ({
     at: "2026-10-29T21:00:00Z",
     date: "2026-10-28",
@@ -45,7 +45,7 @@ test("a fact check is rated only once he was shown it, with his why; the eval re
     "obs_fac700000003",
     "obs_fac700000004",
   ] as const;
-  await appendJsonl(FACT_CHECKS, FactCheck, [
+  appendJsonl(FACT_CHECKS, FactCheck, [
     shown(right),
     shown(half),
     shown(old),
@@ -56,7 +56,7 @@ test("a fact check is rated only once he was shown it, with his why; the eval re
       {
         answer: a,
         at: "2026-10-30T09:00:00.000Z",
-        ...(note ? { note } : {}),
+        ...(typeof note === "string" && note !== "" ? { note } : {}),
         ref,
         schemaVersion: 1,
       },

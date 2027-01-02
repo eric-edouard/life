@@ -82,7 +82,7 @@ const historiesStep = {
       return ctx.historyWork ? await histories(ctx.historyWork) : { failed: 0 };
     }
     const pending = await readHistoryWork(await deps.people(), {
-      estimate: !opts.force,
+      estimate: opts.force !== true,
       from: opts.from,
       refuseWhenOff: opts.refuseWhenOff,
       today: dayNow(),
@@ -90,7 +90,7 @@ const historiesStep = {
     if (!pending) {
       return { failed: 1 };
     }
-    if (!opts.force) {
+    if (opts.force !== true) {
       return { ...pending.counts, failed: 0 };
     }
     return await histories(pending);

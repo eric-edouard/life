@@ -17,7 +17,10 @@ import {
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { HOUR, MIN } from "../../core/clock";
+import { parseJsonWith } from "../../core/json";
 import { untilAnswers } from "../../core/proc";
 import { SECRETS } from "../../core/secret";
 import type { Network } from "../shared/networks";
@@ -52,47 +55,55 @@ const ERRORS = {
 };
 
 // Intercept at the transport so the real login calls run without a listening socket.
-const bridge = spyOn(globalThis, "fetch").mockImplementation((async (
-  input: string | URL | Request,
-  init?: RequestInit
-): Promise<Response> => {
-  const req = new Request(input, init);
-  const path = new URL(req.url).pathname.replace("/_matrix/provision/v3/", "");
-  if (path === "whoami") {
-    return Response.json({ logins: [{ state: { state_event: state } }] });
-  }
-  if (path.startsWith("login/start/")) {
-    starts += 1;
-    return Response.json({
-      login_id: "L1",
-      step_id: FORM,
-      type: "user_input",
-    });
-  }
-  if (path === `login/step/L1/${FORM}/user_input`) {
-    return answer === "pin"
-      ? Response.json({
-          instructions:
-            "Open LINE and enter this PIN on your mobile device: 482913",
-          login_id: "L1",
-          step_id: "wait",
-          type: "display_and_wait",
-        })
-      : Response.json({
-          instructions: ERRORS[answer],
+const bridge = spyOn(globalThis, "fetch").mockImplementation(
+  Object.assign(
+    async (
+      input: Parameters<typeof fetch>[0],
+      init?: Parameters<typeof fetch>[1]
+    ): Promise<Response> => {
+      const req = new Request(input, init);
+      const path = new URL(req.url).pathname.replace(
+        "/_matrix/provision/v3/",
+        ""
+      );
+      if (path === "whoami") {
+        return Response.json({ logins: [{ state: { state_event: state } }] });
+      }
+      if (path.startsWith("login/start/")) {
+        starts += 1;
+        return Response.json({
           login_id: "L1",
           step_id: FORM,
           type: "user_input",
         });
-  }
-  const linked = await new Promise<boolean>((done) => {
-    wait = done;
-  });
-  wait = undefined;
-  return linked
-    ? Response.json({ login_id: "L1", step_id: "ok", type: "complete" })
-    : Response.json({ error: "verification failed" }, { status: 500 });
-}) as typeof fetch);
+      }
+      if (path === `login/step/L1/${FORM}/user_input`) {
+        return answer === "pin"
+          ? Response.json({
+              instructions:
+                "Open LINE and enter this PIN on your mobile device: 482913",
+              login_id: "L1",
+              step_id: "wait",
+              type: "display_and_wait",
+            })
+          : Response.json({
+              instructions: ERRORS[answer],
+              login_id: "L1",
+              step_id: FORM,
+              type: "user_input",
+            });
+      }
+      const linked = await new Promise<boolean>((done) => {
+        wait = done;
+      });
+      wait = undefined;
+      return linked
+        ? Response.json({ login_id: "L1", step_id: "ok", type: "complete" })
+        : Response.json({ error: "verification failed" }, { status: 500 });
+    },
+    { preconnect: globalThis.fetch.preconnect }
+  )
+);
 
 const config = join(BRIDGES, "line", "config.yaml");
 const kept = existsSync(config) ? readFileSync(config, "utf-8") : undefined;
@@ -122,11 +133,17 @@ afterAll(() => {
   }
 });
 
-const forms = () => JSON.parse(readFileSync(SECRETS.networkForms, "utf-8"));
+const formsSchema = z.record(z.string(), z.record(z.string(), z.string()));
+const forms = () =>
+  parseJsonWith(
+    readFileSync(SECRETS.networkForms, "utf-8"),
+    formsSchema,
+    "network forms"
+  );
 const at = (ms: number) => setSystemTime(T0 + ms);
 /** Waits for `done`, by the real clock (the test's is set): a loaded Mac only makes it slower. */
 const until = (done: () => boolean, what: string) =>
-  untilAnswers(async () => done() || undefined, what, 10_000, 5);
+  untilAnswers(() => Promise.resolve(done() || undefined), what, 10_000, 5);
 
 /** Ends the bridge's wait for his PIN once it holds one, then waits until its end has `landed`. */
 async function endWait(linked: boolean, landed: () => boolean) {
@@ -144,7 +161,7 @@ describe("remembering a LINE login", () => {
     rememberForm(line, FORM, { password: "typo" }, { step_id: FORM });
     expect(existsSync(SECRETS.networkForms)).toBe(false);
     remember();
-    expect(forms().line.password).toBe("pw");
+    expect(forms().line?.password).toBe("pw");
     await signBackIn(() => undefined);
     expect(starts).toBe(0);
   });
@@ -193,7 +210,7 @@ describe("recovery after a login error", () => {
     at(11 * MIN);
     answer = "offline";
     await signBackIn(() => undefined);
-    expect(forms().line.password).toBe("pw");
+    expect(forms().line?.password).toBe("pw");
     expect(starts).toBe(1);
     // Regression case debt-2159: a failed call waited the full 3 hours.
     at(21 * MIN);

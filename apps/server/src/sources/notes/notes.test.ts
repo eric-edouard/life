@@ -226,7 +226,7 @@ test("a version reads as what it changed: the first whole, an edit and a tick as
     readAppleNotes(new Date(since), undefined, { archive: dir }).map((e) => [
       e.chatName,
       e.text.length > 100 ? e.text.length : e.text,
-      e.deleted ? "deleted" : e.sender,
+      e.deleted === true ? "deleted" : e.sender,
     ]);
   expect(shown(0)).toStrictEqual([
     ["Note 1", "Trip\n[ ] Passport\n[ ] Tickets", "me"],
@@ -277,7 +277,8 @@ describe("capture-bounded-ingest", () => {
     const db = new Database(join(source, "NoteStore.sqlite"));
     const notes = listNotes(db);
     try {
-      expect(notes.next().value?.pk).toBe(1);
+      const first = notes.next();
+      expect(first.done === false ? first.value.pk : undefined).toBe(1);
       save(NOTES_PAGE + EXTRA_NOTES, noteData("locked"), { locked: 1 });
       const ids = Array.from(notes, (n) => n.pk);
       expect(ids).toHaveLength(NOTES_PAGE + EXTRA_NOTES - 1);

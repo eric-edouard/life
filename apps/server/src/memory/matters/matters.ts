@@ -217,7 +217,10 @@ export async function readMatterRecords(
   }
   return {
     ...(await keptMatterRecords.promise),
-    stamp: people.peopleStamp ? stamp : undefined,
+    stamp:
+      typeof people.peopleStamp === "string" && people.peopleStamp !== ""
+        ? stamp
+        : undefined,
   };
 }
 
@@ -307,7 +310,11 @@ export const readThreadBook = async (
       )
     : readStepHolders(
         await readStepObservationRefs(
-          [id, ...(linked ? [linked] : []), ...units],
+          [
+            id,
+            ...(typeof linked === "string" && linked !== "" ? [linked] : []),
+            ...units,
+          ],
           peopleReadsOf(people)
         )
       );
@@ -384,7 +391,11 @@ export function nextStepNow(
   const d =
     openRequestsForOwner.find(
       (x) => x.matter !== undefined && x.matter === v.id
-    ) ?? openRequestsForOwner.find((x) => x.subject && refs.has(x.subject));
+    ) ??
+    openRequestsForOwner.find(
+      (x) =>
+        typeof x.subject === "string" && x.subject !== "" && refs.has(x.subject)
+    );
   return d
     ? {
         kind: "wait_owner_request" as const,
@@ -492,7 +503,11 @@ function synthesizeStep(
     quote: source?.quote ?? titleOfMatter(m),
     ref,
     text: step?.text ?? m.goal,
-    when: step?.due ?? (m.deadline ? localDate(m.deadline) : undefined),
+    when:
+      step?.due ??
+      (typeof m.deadline === "string" && m.deadline !== ""
+        ? localDate(m.deadline)
+        : undefined),
     with: m.people[0],
   };
 }
@@ -561,7 +576,10 @@ function projectMatter(
   const openSteps = steps.filter(isOpenStep);
   const { lifecycle } = m;
   const open = isOpenMatter(m);
-  const deadline = m.deadline ? localDate(m.deadline) : undefined;
+  const deadline =
+    typeof m.deadline === "string" && m.deadline !== ""
+      ? localDate(m.deadline)
+      : undefined;
   const status = statusOf(
     { deadline, lifecycle, openSteps, since: localDate(m.lastEventAt), steps },
     today
@@ -591,7 +609,9 @@ function projectMatter(
     ...(m.askAgainAt === undefined ? {} : { askAgainAt: m.askAgainAt }),
     ...(asleepUntil === undefined ? {} : { asleepUntil }),
     ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
-    ...(isClosingMatter(m) && m.closingRefs?.length
+    ...(isClosingMatter(m) &&
+    m.closingRefs !== undefined &&
+    m.closingRefs.length > 0
       ? { endingRecords: m.closingRefs.map((r) => r.ref) }
       : {}),
     goal: { at: contentAt, by: "life", text: m.goal },

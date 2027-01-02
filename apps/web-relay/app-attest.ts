@@ -71,7 +71,7 @@ export function verifyAttestation(check: AttestationCheck): void {
       Buffer.isBuffer(authData) &&
       authData.length >= 55 &&
       x5c.length >= 2 &&
-      x5c.every(Buffer.isBuffer)
+      x5c.every((cert): cert is Buffer => Buffer.isBuffer(cert))
     )
   ) {
     throw new Error("attestation incomplete");
@@ -102,8 +102,11 @@ function appleLeafOf(
   rootPem: string,
   now: number
 ) {
-  const leaf = new X509Certificate(leafDer as Buffer);
-  const intermediate = new X509Certificate(intermediateDer as Buffer);
+  if (!(leafDer && intermediateDer)) {
+    throw new Error("attestation incomplete");
+  }
+  const leaf = new X509Certificate(leafDer);
+  const intermediate = new X509Certificate(intermediateDer);
   const root = new X509Certificate(rootPem);
   for (const [child, parent] of [
     [leaf, intermediate],
@@ -164,7 +167,7 @@ export function cborOf(bytes: Uint8Array): unknown {
       return info;
     }
     const size = [1, 2, 4][info - 24];
-    if (!size) {
+    if (size === undefined) {
       throw new Error("CBOR length unsupported");
     }
     return take(size).reduce((n, b) => n * 256 + b, 0);

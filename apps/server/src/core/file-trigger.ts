@@ -95,10 +95,12 @@ export function onFileChange(t: FileTrigger): () => void {
   let againByFallback = false;
   let watcher: FSWatcher | undefined;
   let stopped = false;
+  const isStopped = () => stopped;
+  const hasStat = t.statEveryMs !== undefined && t.statEveryMs !== 0;
 
   const runNow = async (byFallback = false) => {
     // A heard change still settling: its own run, at the end of its wait, covers any other.
-    if (stopped || timer) {
+    if (isStopped() || timer) {
       return;
     }
     if (running) {
@@ -112,8 +114,10 @@ export function onFileChange(t: FileTrigger): () => void {
     running = true;
     try {
       const ran = await t.run(byFallback);
-      if (ran?.againInMs !== undefined && !stopped) {
-        later = setTimeout(() => runNow(), ran.againInMs);
+      if (ran?.againInMs !== undefined && !isStopped()) {
+        later = setTimeout(() => {
+          void runNow();
+        }, ran.againInMs);
       }
     } catch (e) {
       log("run.error", { ...errorOf(e), step: t.job });
@@ -137,17 +141,17 @@ export function onFileChange(t: FileTrigger): () => void {
     }
     again = false;
     if (againByFallback) {
-      runNow(true);
+      void runNow(true);
     } else {
       settle();
     }
   };
   /** The run `debounceMs` from now, unless one is already settling. */
   const settle = () => {
-    if (!(timer || stopped)) {
+    if (!(timer || isStopped())) {
       timer = setTimeout(() => {
         timer = undefined;
-        runNow();
+        void runNow();
       }, t.debounceMs);
     }
   };
@@ -160,13 +164,13 @@ export function onFileChange(t: FileTrigger): () => void {
   const arm = () => {
     watcher?.close();
     watcher = undefined;
-    if (stopped || t.statEveryMs) {
+    if (isStopped() || hasStat) {
       return;
     }
     try {
       watcher = watch(t.dir, (_, file) => {
         // No name (some platforms): any change in the folder may be one of its files'.
-        if (!file || t.named(file)) {
+        if (typeof file !== "string" || file === "" || t.named(file)) {
           onEvent();
         }
       });
@@ -193,7 +197,7 @@ export function onFileChange(t: FileTrigger): () => void {
       log("trigger.missed", {
         file: changedOf(heard, now).join(","),
         job: t.job,
-        watching: watcher !== undefined || Boolean(t.statEveryMs),
+        watching: watcher !== undefined || hasStat,
       });
       heard = now;
       unheard = undefined;
@@ -203,13 +207,13 @@ export function onFileChange(t: FileTrigger): () => void {
   /** When the previous fallback ran: a change it found and no event has reported since is judged now. */
   let lastLook = Number.NEGATIVE_INFINITY;
   const fallback = () => {
-    if (stopped) {
+    if (isStopped()) {
       return;
     }
-    if (!(watcher || t.statEveryMs)) {
+    if (!(watcher || hasStat)) {
       arm();
     }
-    if (t.statEveryMs) {
+    if (hasStat) {
       // Read by stat: the fallback's own stat hears a change the next look would have, never a miss.
       look();
     }
@@ -218,7 +222,7 @@ export function onFileChange(t: FileTrigger): () => void {
     // A run already due (a heard change settling, or one the job asked for later) covers the fallback: it keeps its
     // wait. Otherwise it always runs (or once the current run ends): the fallback never waits on the watch.
     if (!(timer || later)) {
-      runNow(true);
+      void runNow(true);
     }
   };
   /** Read by stat: a change is heard as a watch event would be. */
@@ -229,9 +233,9 @@ export function onFileChange(t: FileTrigger): () => void {
   };
 
   arm();
-  runNow();
+  void runNow();
   const every = setInterval(fallback, t.fallbackMs);
-  const looks = t.statEveryMs ? setInterval(look, t.statEveryMs) : undefined;
+  const looks = hasStat ? setInterval(look, t.statEveryMs) : undefined;
   return () => {
     stopped = true;
     clearInterval(every);

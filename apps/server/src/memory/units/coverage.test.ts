@@ -35,7 +35,12 @@ const coverageOfDay = (
       sources: [],
       today: "2026-11-20",
       ...o,
-    }).map((c) => [c.name, c.why ? `${c.state}: ${c.why}` : c.state])
+    }).map((c) => [
+      c.name,
+      typeof c.why === "string" && c.why !== ""
+        ? `${c.state}: ${c.why}`
+        : c.state,
+    ])
   );
 
 test("a day is captured only when something says so: a unit that day, or a publication that read the source", () => {

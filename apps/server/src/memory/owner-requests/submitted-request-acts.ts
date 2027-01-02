@@ -45,7 +45,11 @@ export const voidedBy = (
     ...d,
     ...outcome,
     // The event his Undo removed is no outcome any more: a later `adds` writes again.
-    ...(l.kind === "answer-withdrawn" && l.removed ? { added: undefined } : {}),
+    ...(l.kind === "answer-withdrawn" &&
+    typeof l.removed === "string" &&
+    l.removed !== ""
+      ? { added: undefined }
+      : {}),
     answer: undefined,
     // Its time passed unanswered (`failMissedScheduledSend`), else what its answer fired.
     firedSchedule: d.schedule ?? d.firedSchedule,
@@ -326,7 +330,11 @@ export function sendsAheadEndOf(
   const ends = new Map<string, number>();
   const waiting = moving
     .filter(
-      (d) => d.answer && !d.send && !d.sendStarted && actDueOf(d) === "send"
+      (d) =>
+        d.answer !== undefined &&
+        d.send === undefined &&
+        d.sendStarted === undefined &&
+        actDueOf(d) === "send"
     )
     .toSorted(
       (a, b) => Date.parse(a.answer?.at ?? "") - Date.parse(b.answer?.at ?? "")
@@ -337,9 +345,9 @@ export function sendsAheadEndOf(
     const ahead = cards.filter(
       (x) =>
         x !== p &&
-        x.answer &&
+        x.answer !== undefined &&
         Date.parse(x.answer.at) <= at &&
-        (!x.send || Date.parse(x.send.at) > at) &&
+        (x.send === undefined || Date.parse(x.send.at) > at) &&
         actDueOf(x) === "send" &&
         key !== undefined &&
         chatKeyOf(x) === key
@@ -361,12 +369,15 @@ export function actEndsAtOf(
 ) {
   const act = actDueOf(d);
   if (!(act && d.answer) || actOutcomeOf(d, act)) {
-    return;
+    return undefined;
   }
   if (act === "send" && !d.sendStarted && aheadEnd !== undefined) {
     return aheadEnd + ACT_GRACE;
   }
-  const from = (act === "send" && d.sendStarted?.at) || d.answer.at;
+  const from =
+    act === "send" && d.sendStarted !== undefined
+      ? d.sendStarted.at
+      : d.answer.at;
   return Date.parse(from) + ACT_RULES[act].limitMs(d) + ACT_GRACE;
 }
 

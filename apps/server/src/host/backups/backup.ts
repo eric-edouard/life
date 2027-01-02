@@ -12,7 +12,7 @@ import {
 import { dirname, join, resolve } from "node:path";
 
 import { clock, HOUR, MIN } from "../../core/clock";
-import { readJson, whileBusy, writeJson } from "../../core/files";
+import { isThere, readJson, whileBusy, writeJson } from "../../core/files";
 import {
   checkHostTakeover,
   isOtherHostActive,
@@ -45,7 +45,7 @@ import {
   resticForgetArgs,
 } from "../../core/restic";
 import { runWithResticLockRecovery } from "../../core/restic-locks";
-import { SECRETS, writeSecret } from "../../core/secret";
+import { publishPrivate, SECRETS } from "../../core/secret";
 import { expand, setSettings, settings } from "../../core/settings";
 import { localTime } from "../../memory/time/zone-store";
 import type { BackupStatus } from "../health/backup-status";
@@ -155,19 +155,48 @@ const passwordOf = (target: { password?: string }) =>
     ? { RESTIC_PASSWORD_COMMAND: target.password }
     : { RESTIC_PASSWORD_FILE: SECRETS.backupKey };
 
+const parseRecoveryKey = (raw: string): string | undefined =>
+  raw.trim() || undefined;
+
+function createOrReadRecoveryKey(): { created: boolean; key: string } {
+  const kept = readRecoveryKey();
+  if (kept !== undefined) return { created: false, key: kept };
+  const minted = randomBytes(32).toString("base64url");
+  const key = publishPrivate(
+    SECRETS.backupKey,
+    minted,
+    "create",
+    parseRecoveryKey
+  );
+  return { created: key === minted, key };
+}
+
 /** This computer's one recovery key: the one it has, else a new one. A key that can't be read throws, never replaced. */
 function recoveryKeyOf(): string {
-  const kept = readRecoveryKey();
-  if (kept !== undefined) return kept;
-  const key = randomBytes(32).toString("base64url");
-  writeSecret("backupKey", key);
-  return key;
+  return createOrReadRecoveryKey().key;
 }
 
 /** The recovery key for a new install, unconfirmed from the start when it is made here. */
 function recoveryKeyForNewInstall(): string {
-  if (readRecoveryKey() === undefined) writeFileSync(KEY_UNSAVED, "");
-  return recoveryKeyOf();
+  const { created, key } = createOrReadRecoveryKey();
+  if (created) {
+    mkdirSync(dirname(KEY_UNSAVED), { recursive: true });
+    try {
+      writeFileSync(KEY_UNSAVED, "", { flag: "wx" });
+    } catch (error) {
+      if (
+        !(
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "EEXIST"
+        )
+      ) {
+        throw error;
+      }
+    }
+  }
+  return key;
 }
 
 /**
@@ -221,10 +250,12 @@ function startBackup(
 }
 
 /** This computer's recovery key, or none: whether anyone keeps it elsewhere or not. */
-const readRecoveryKey = (): string | undefined =>
-  (existsSync(SECRETS.backupKey)
-    ? readFileSync(SECRETS.backupKey, "utf-8").trim()
-    : "") || undefined;
+const readRecoveryKey = (): string | undefined => {
+  if (!isThere(SECRETS.backupKey)) return undefined;
+  const key = readFileSync(SECRETS.backupKey, "utf-8").trim();
+  if (!key) throw new Error("backup: the recovery key file is empty");
+  return key;
+};
 
 /** The key he hasn't saved yet, for setup's window on this computer alone; refused once he said he saved it. */
 function readUnsavedKey(): string {

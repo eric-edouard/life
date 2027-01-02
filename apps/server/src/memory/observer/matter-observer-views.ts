@@ -70,7 +70,7 @@ const stepSummary = (m: MatterNow, onlyOpen: boolean): ShownStep[] =>
   m.steps
     .filter((s) => !(onlyOpen && s.ending))
     .map((s) => ({
-      ...(s.due ? { due: s.due } : {}),
+      ...(typeof s.due === "string" && s.due !== "" ? { due: s.due } : {}),
       kind: s.kind ?? "to_do",
       ref: s.refs[0]?.ref ?? s.id,
       text: s.text ?? m.goal,

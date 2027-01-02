@@ -411,7 +411,7 @@ test.each([
       (s) => (s === "+1" ? "person:ann" : null)
     );
     expect([...days.values()].flatMap((d) => [...d.values()])).toEqual(
-      seconds
+      typeof seconds === "number" && seconds !== 0
         ? [
             {
               chat: { got: 0, sent: 0 },

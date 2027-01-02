@@ -29,7 +29,7 @@ Each prompt is sent inside one of these frames; its entry below names which, and
 | Memory · Imports | [import-keep](#import-keep) |
 | Memory · Evals | [eval-judge](#eval-judge) |
 | Agents · Briefs | [agent-service-brief](#agent-service-brief), [answer-first](#answer-first), [approvals-preference](#approvals-preference), [connector-instructions](#connector-instructions), [draft-ask](#draft-ask), [event-message](#event-message), [first-turn](#first-turn), [host-access](#host-access), [life-voice](#life-voice), [live-voice](#live-voice), [main-session](#main-session), [main-session-carried](#main-session-carried), [main-session-health](#main-session-health), [main-session-steer](#main-session-steer), [move-lines](#move-lines), [owner-rule](#owner-rule), [reminder-judge](#reminder-judge), [send-guard-t3-refusal](#send-guard-t3-refusal), [setup-interview](#setup-interview), [spending-stop](#spending-stop), [spending-stop-waiting](#spending-stop-waiting), [worker-brief](#worker-brief) |
-| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-admin-page](#ask-admin-page), [ask-captcha-page](#ask-captcha-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
+| Agents · Cards | [ask-access-page](#ask-access-page), [ask-account-page](#ask-account-page), [ask-admin-page](#ask-admin-page), [ask-browser-page](#ask-browser-page), [ask-pages](#ask-pages), [ask-push-page](#ask-push-page), [ask-qr-page](#ask-qr-page), [ask-sign-in-page](#ask-sign-in-page), [ask-visual-backfill](#ask-visual-backfill), [event-revision-asked](#event-revision-asked), [owner-request-rules](#owner-request-rules), [owner-request-self-check](#owner-request-self-check) |
 | Messaging · Replies | [messaging-translate](#messaging-translate), [messaging-translate-received](#messaging-translate-received) |
 | Messaging · Chat filters | [messaging-chat-filters](#messaging-chat-filters) |
 
@@ -3580,7 +3580,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-access-page](#ask-access-page) | v4 | An agent opens the `access` need's page with `fetch("ask/access")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-captcha-page](#ask-captcha-page) | v1 | An agent opens the `captcha` need's page with `fetch("ask/captcha")` (`needPageOf`, `memory/asks/needs.ts`). |
+| [ask-browser-page](#ask-browser-page) | v1 | An agent opens the `browser` need's page with `fetch("ask/browser")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-pages](#ask-pages) | v13 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -3650,13 +3650,13 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 </details>
 
-#### ask-captcha-page
+#### ask-browser-page
 
 | | |
 |---|---|
-| File | [prompts/ask-captcha-page.v1.md](../prompts/ask-captcha-page.v1.md), v1 |
-| Used when | An agent opens the `captcha` need's page with `fetch("ask/captcha")` (`needPageOf`, `memory/asks/needs.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-captcha-page: ask-captcha-page-never-solves-itself, ask-captcha-page-signin-card-no-extra-card; 2/2 passed (live claude/haiku, fabricated inputs, 1 Jan 2027) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| File | [prompts/ask-browser-page.v1.md](../prompts/ask-browser-page.v1.md), v1 |
+| Used when | An agent opens the `browser` need's page with `fetch("ask/browser")` (`needPageOf`, `memory/asks/needs.ts`). |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-browser-page: ask-browser-page-never-solves-captcha-itself, ask-browser-page-signin-card-no-extra-card, ask-browser-page-checkout-one-way-hand; 3/3 passed (live claude/haiku, fabricated inputs, 2 Jan 2027) (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/asks/needs.ts](../apps/server/src/memory/asks/needs.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | Fills: the longest wait in minutes (`{{minutes}}`), the owner's name (`{{owner}}`). |
@@ -3666,7 +3666,10 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 <details><summary>Full text</summary>
 
 ````md
-`{kind: "captcha", browser, site}`: a CAPTCHA a public page shows in your open browser, which {{owner}} solves on the card. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for {{owner}} and prints this need, ready to paste. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most {{minutes}} minutes ahead, `onSilence: null`. `title` names the site ("example.com is showing a CAPTCHA"), `question` what you need there ("Solve it so Life can read the opening hours?"), and its one option, a plain one and your `recommended`, lets {{owner}} leave it ("Skip this site"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more.
+`{kind: "browser", mode: "captcha" | "page", browser, site}`: a page in your open browser (`life browser`) that {{owner}} acts on directly from {{owner}}'s phone or Mac app, even while the computer is locked. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most {{minutes}} minutes ahead, `onSilence: null`.
+
+- **`mode: "captcha"` (`life browser captcha <id>`):** a CAPTCHA on a public page. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for {{owner}} and prints this need, ready to paste. This need is its card's only one; `title` names the site ("example.com is showing a CAPTCHA"), `question` what you need there ("Solve it so Life can read the opening hours?"), and its one option, a plain one and your `recommended`, lets {{owner}} leave it ("Skip this site"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more.
+- **`mode: "page"` (`life browser hand <id>`):** a one-way hand-over for checkout, payment, bank checks (3-D Secure), or a page {{owner}} must finish in person. First run `life browser hand <id>`: it locks you out of every command except `close` forever and prints this need. Give at least two options (e.g. "I paid" and "Didn't pay" with `icon: "no"`): {{owner}} opens the page full-screen from the card, can fill a saved card in one tap on the phone, and answers when done. Answering destroys the browser and its profile immediately; if the browser closes or times out, the card stays open so {{owner}} can still report whether they paid. Headless Chrome may be refused by strict merchants; if a shop blocks it, let {{owner}} finish via a `link` or unlocked `showsComputer` instead.
 ````
 
 </details>

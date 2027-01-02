@@ -156,13 +156,11 @@ const addOpenBrowserCommands = (cmd: Command, slot: ExitSlot): void => {
     cmd,
     "start <url>",
     slot,
-    async (url: string, { shop }: { shop?: boolean }) =>
+    async (url: string) =>
       await useOpenBrowser({
         kind: "start",
-        ...(shop === true ? { isShopping: true } : {}),
         url: await resolveInputUrl(url),
-      }),
-    { options: ["--shop"] }
+      })
   );
   addSub(cmd, "hand <id>", slot, (id: string) =>
     useOpenBrowser({ id, kind: "hand" })

@@ -63,10 +63,19 @@ export function readBplist(bytes: Uint8Array): Plist {
         return Array.from({ length: size }, (_, i) => ref(i));
       case 13:
         return Object.fromEntries(
-          Array.from({ length: size }, (_, i) => [
-            ref(i) as string,
-            ref(size + i),
-          ])
+          Array.from({ length: size }, (_, i) => {
+            const key = ref(i);
+            if (
+              typeof key !== "string" &&
+              typeof key !== "number" &&
+              typeof key !== "boolean"
+            ) {
+              throw new TypeError(
+                "binary property list dictionary key is not a primitive"
+              );
+            }
+            return [String(key), ref(size + i)];
+          })
         );
       default:
         throw new Error(`binary property list type ${type} not read`);
@@ -95,12 +104,23 @@ export function readBplist(bytes: Uint8Array): Plist {
   return read(Number(view.getBigUint64(trailer + 16)));
 }
 
+const isDict = (v: Plist | undefined): v is Record<string, Plist> =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  !(v instanceof Uint8Array);
+
+const isUid = (v: Plist | undefined): v is Uid =>
+  isDict(v) && "uid" in v && typeof v.uid === "number";
+
 /** An NSKeyedArchiver archive: its root object, and `deref`, which follows a `Uid` to the object it names. */
 export function readKeyedArchive(bytes: Uint8Array) {
-  const archive = readBplist(bytes) as { $objects: Plist[]; $top: Plist };
+  const raw = readBplist(bytes);
+  if (!isDict(raw) || !Array.isArray(raw.$objects) || !isDict(raw.$top)) {
+    throw new Error("not an NSKeyedArchiver archive");
+  }
+  const objects = raw.$objects;
   const deref = (v: Plist | undefined): Plist | undefined =>
-    v && typeof v === "object" && "uid" in v
-      ? archive.$objects[(v as Uid).uid]
-      : v;
-  return { deref, root: deref((archive.$top as { root: Plist }).root) };
+    isUid(v) ? objects[v.uid] : v;
+  return { deref, root: deref(raw.$top.root) };
 }

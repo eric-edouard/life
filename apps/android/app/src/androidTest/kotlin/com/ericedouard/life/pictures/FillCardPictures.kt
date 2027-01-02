@@ -7,6 +7,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -42,22 +43,20 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
 import com.ericedouard.life.answers.HostUnlock
+import com.ericedouard.life.browserturn.BrowserTurnCardPart.Kind
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.screen.BrowserTurnCardFill
+import com.ericedouard.life.screen.BrowserTurnCardFillOutcome
+import com.ericedouard.life.screen.BrowserTurnCardParts
+import com.ericedouard.life.screen.BrowserTurnFillCard
 import com.ericedouard.life.screen.ComputerScreen
-import com.ericedouard.life.screen.ComputerScreen.CardPart.Kind
 import com.ericedouard.life.screen.ComputerScreenBottomBar
-import com.ericedouard.life.screen.ComputerScreenCard
-import com.ericedouard.life.screen.ComputerScreenCardFill
-import com.ericedouard.life.screen.ComputerScreenCardHost
-import com.ericedouard.life.screen.ComputerScreenFillCard
 import com.ericedouard.life.screen.ComputerScreenHands
-import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.screen.ComputerScreenNoticeView
 import com.ericedouard.life.screen.ComputerScreenView
 import com.ericedouard.life.screen.ScreenIconButton
-import com.ericedouard.life.shell.TabbedPages
+import kotlinx.coroutines.MainScope
 import com.ericedouard.life.signin.PaymentCard
-import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.ui.LifeTheme
@@ -65,7 +64,6 @@ import com.ericedouard.life.ui.Pill
 import java.io.File
 import java.time.Instant
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -74,7 +72,7 @@ import kotlinx.serialization.json.put
 import org.junit.Rule
 import org.junit.Test
 
-/** What stands over and under his computer's screen: a made-up screen sends no video here. */
+/** What stands over and under his computer's screen and checkout: a made-up screen sends no video here. */
 class FillCardPictures {
     @get:Rule val rule = createComposeRule()
 
@@ -85,31 +83,26 @@ class FillCardPictures {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val card = PaymentCard.of("4242424242424242", "Ines Made-Up", "2039-08", "123", Instant.parse("2026-12-31T12:00:00Z"))!!
 
-    private fun filled(vararg kinds: Kind) = ComputerScreenCardFill { _, _ -> ComputerScreenView.CardFillOutcome.Filled(kinds.toSet()) }
+    private fun filled(vararg kinds: Kind) = BrowserTurnCardFill { _, _ -> BrowserTurnCardFillOutcome.Filled(kinds.toSet()) }
 
     @Test fun fillCard() {
         val states = listOf(filled(), filled(Kind.Number, Kind.Expiry), filled(Kind.Number, Kind.Expiry, Kind.Code))
         runBlocking { states.drop(1).forEach { it.fill { card } } }
-        val screen = ComputerScreen.Screen(1, listOf(ComputerScreen.Display(1, "Main")), 1200, 800, canControl = true, supportsPhoneScreen = true)
         val store = Store.of(instrumentation.targetContext)
-        val host = ComputerScreenCardHost(store.answers, TabbedPages(), Toasts(), { null }, { null }, {}, { Job() })
-        val paid = ComputerScreenCard(
-            host, ComputerScreenLaunch("dec_000000000001", "0", "Buy the ticket", doneOptionId = "paid", doneButtonLabel = "I paid"),
-            mutableStateOf(emptyMap()),
-        )
         var scale by mutableFloatStateOf(1f)
         rule.setContent {
             LifeTheme(Design.builtIn, hasHaptics = { false }) {
                 CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
-                    Column(Modifier.width(380.dp).background(Brand.current.page).testTag("states"), Arrangement.spacedBy(24.dp)) {
+                    Column(Modifier.width(380.dp).background(Brand.current.page).padding(12.dp).testTag("states"), Arrangement.spacedBy(24.dp)) {
                         val scope = rememberCoroutineScope()
                         for (fill in states) {
-                            val view = remember { ComputerScreenView(MainScope(), watch = {}, give = { true }) }
-                            ComputerScreenBottomBar(
-                                view, ComputerScreenHands(view), screen, {}, {}, {}, card = paid,
-                                fillCard = { ComputerScreenFillCard(fill, store.savedLogins, scope) {} },
-                                isDoneNext = fill.step == ComputerScreenCardFill.Step.Filled, onRefocus = null, modifier = Modifier.padding(12.dp),
-                            )
+                            Column(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                BrowserTurnCardParts(fill, scope, {})
+                                Row(Modifier.fillMaxWidth(), Arrangement.spacedBy(8.dp)) {
+                                    BrowserTurnFillCard(fill, store.savedLogins, scope, isReady = true, say = {}, modifier = Modifier.weight(1f))
+                                    Pill("I paid", primary = false, Modifier.weight(1f)) {}
+                                }
+                            }
                         }
                     }
                 }
@@ -117,7 +110,7 @@ class FillCardPictures {
         }
         for ((size, name) in listOf(1f to "fill-card", 1.5f to "fill-card-large-text")) {
             scale = size
-            keep(name, "Fill card before, for a field Life can't tell, and filled.", if (size == 1f) "as the phone is" else "larger text")
+            keep(name, "Fill card before, for a field Life can't tell, and filled beside quiet I paid.", if (size == 1f) "as the phone is" else "larger text")
         }
     }
 
@@ -187,7 +180,7 @@ class FillCardPictures {
         val view = remember { ComputerScreenView(MainScope(), watch = {}, give = { true }) }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             ComputerScreenBottomBar(
-                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, fillCard = null, isDoneNext = false, onRefocus = null,
+                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, isDoneNext = false, onRefocus = null,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp), onSetUpControl = onSetUp,
             )
         }
@@ -216,7 +209,7 @@ class FillCardPictures {
         }
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
             ComputerScreenBottomBar(
-                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, fillCard = null, isDoneNext = false, onRefocus = null,
+                view, ComputerScreenHands(view), screen, {}, {}, {}, card = null, isDoneNext = false, onRefocus = null,
                 modifier = Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp),
             )
         }

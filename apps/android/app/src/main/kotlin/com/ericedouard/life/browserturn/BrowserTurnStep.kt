@@ -30,6 +30,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
@@ -54,6 +55,11 @@ import kotlinx.coroutines.launch
 const val SOLVE_THE_CAPTCHA = "Solve the CAPTCHA to continue"
 
 fun browserTurnCaption(site: String) = "Your taps go to $site, open in Life’s browser on your computer."
+
+/** Its picture; null when it can't be read. */
+internal fun BrowserTurnView.image(): ImageBitmap? = runCatching {
+    Base64.decode(picture, Base64.DEFAULT).let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+}.getOrNull()
 
 /** Pure UI state for an active browser turn so `browserturn` stays decoupled from feature stores. */
 data class BrowserTurnSnapshot(
@@ -149,7 +155,7 @@ private fun BrowserTurnSurface(
     val brand = Brand.current
     val view = snapshot.view
     val image = remember(view?.picture) {
-        view?.let { Base64.decode(it.picture, Base64.DEFAULT) }?.let { BitmapFactory.decodeByteArray(it, 0, it.size) }?.asImageBitmap()
+        view?.image()
     }
     // The room a CAPTCHA's first box takes, until its picture is here.
     val width = view?.width ?: 304.0
@@ -226,6 +232,7 @@ private fun BrowserTurnSurface(
                                 strokeWidth = 4.dp.toPx(),
                                 cap = StrokeCap.Round,
                             )
+                        else -> Unit
                     }
                 }
                 liveDrag?.let { (from, to) ->

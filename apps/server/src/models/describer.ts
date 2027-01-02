@@ -96,7 +96,7 @@ const isUp = () =>
 /** The server up, downloading the model first when this Mac has none: its describe function and its stop. */
 export async function startDescriber() {
   const server = llamaServer();
-  if (!server) {
+  if (typeof server !== "string" || server === "") {
     throw new Error("llama-server is not installed (LIFE_LLAMA_SERVER)");
   }
   const [model, projector] = await Promise.all(
@@ -140,7 +140,7 @@ export async function startDescriber() {
   };
   try {
     const until = performance.now() + START_TIMEOUT;
-    while (true) {
+    for (;;) {
       if (proc.exitCode !== null || performance.now() > until) {
         throw new Error("llama-server did not start");
       }

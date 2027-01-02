@@ -4,9 +4,9 @@ import { existsSync, statSync } from "node:fs";
 import { openReadOnly } from "@life/server/src/core/sqlite";
 import type { Db } from "@voice/db";
 import { connect, migrateDb } from "@voice/db";
-import { events, ownRecorderOfSql } from "@voice/db/schema";
+import { ownRecorderOfSql } from "@voice/db/schema";
 import type { SQL } from "drizzle-orm";
-import { desc, eq, sql } from "drizzle-orm";
+import { sql } from "drizzle-orm";
 
 import { isJobHeldSql } from "./held-jobs";
 import { clearCopiedSearch } from "./passages";
@@ -238,15 +238,6 @@ export function readLiveRanges(db: Db) {
         ${sql.raw(ownRecorderOfSql("source_id"))} as recorder
       from conversations where retired_at is null`
   );
-}
-
-export function lastArchiveCheck(db: Db) {
-  return db
-    .select({ fields: events.fields })
-    .from(events)
-    .where(eq(events.name, "archive.checked"))
-    .orderBy(desc(events.at), desc(sql`rowid`))
-    .get();
 }
 
 // The page ranges of `rows` (a source's, as `source_id, pages`) starting at or before the end of an

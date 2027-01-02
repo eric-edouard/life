@@ -39,7 +39,9 @@ export function withQuoteOf(
   }
   const where = literalOf(q.where ?? "an earlier message");
   const source =
-    q.ref && isOpenableRef(q.ref, isUnitRead, q.isHeld)
+    typeof q.ref === "string" &&
+    q.ref !== "" &&
+    isOpenableRef(q.ref, isUnitRead, q.isHeld)
       ? `[${where}](life:${q.ref})`
       : where;
   // Each recorded line stays a line of the quote (a hard break, `\` at its end), and literal.
@@ -48,5 +50,5 @@ export function withQuoteOf(
     .split(LINE_BREAK)
     .map((l) => `>${l.trim() ? ` ${literalOf(l)}` : ""}`)
     .join("\\\n");
-  return `${context ? `${context}\n\n` : ""}${quoted}\n\n*${source}*`;
+  return `${typeof context === "string" && context !== "" ? `${context}\n\n` : ""}${quoted}\n\n*${source}*`;
 }

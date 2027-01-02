@@ -104,7 +104,9 @@ test("a send joins the room, then puts exactly the text once under its transacti
       await matrixSend("fake", { at, roomOf: (c) => c }).send(
         { chat: "!r:life.local", text: "See you at 8" },
         "dec_000000000001",
-        (ids) => handed.push([seen.length, ids])
+        (ids) => {
+          handed.push([seen.length, ids]);
+        }
       )
     ).toEqual(["fake:!r:life.local/1234"]);
     // Handed once the PUT returned (join and PUT seen), before the bridge's confirmation, with Life's id of its message.
@@ -123,7 +125,7 @@ test("a send joins the room, then puts exactly the text once under its transacti
       })
     ).toBe(2 * 10_000 + 60_000 + 1000);
   } finally {
-    server.stop();
+    await server.stop();
   }
   expect(seen.map((r) => [r.method, r.path])).toEqual([
     ["POST", "/_matrix/client/v3/join/!r%3Alife.local"],
@@ -175,8 +177,8 @@ test("a send says whether anything left: a room it can't join sends nothing, an 
       )
     ).rejects.toThrow("not sent");
   } finally {
-    refused.server.stop();
-    silent.server.stop();
+    await refused.server.stop();
+    await silent.server.stop();
   }
 });
 
@@ -245,8 +247,8 @@ test("a chat the bridge holds no room for opens by its handle: the network says 
       path.send({ chat: "a-group", text: "hi" }, "dec_000000000007")
     ).rejects.toThrow("not sent: provnet holds no room");
   } finally {
-    server.stop();
-    homeserver.server.stop();
+    await server.stop();
+    await homeserver.server.stop();
     rmSync(join(BRIDGES, "provnet"), { force: true, recursive: true });
   }
   expect(seen.filter((r) => r.includes("create_dm"))).toEqual([
@@ -403,8 +405,14 @@ test("a message or sender the bridge doesn't know is refused: another chat's id,
 test("each event goes as its exact body: a reply, a mention (escaped, linked, listed), a file with its caption and without, a reaction", async () => {
   const home = fakeHomeserver();
   const path = pathWith({ "!full": FULL }, home, ["$ev1"]);
-  const put = () =>
-    JSON.parse(home.seen.findLast((r) => r.method === "PUT")?.body ?? "");
+  const put = (): Record<string, unknown> => {
+    const raw: unknown = JSON.parse(
+      home.seen.findLast((r) => r.method === "PUT")?.body ?? "{}"
+    );
+    return typeof raw === "object" && raw !== null
+      ? Object.fromEntries(Object.entries(raw))
+      : {};
+  };
   try {
     expect(
       await path.send(
@@ -512,7 +520,7 @@ test("each event goes as its exact body: a reply, a mention (escaped, linked, li
       "m.relates_to": { event_id: "$t1", key: "👍", rel_type: "m.annotation" },
     });
   } finally {
-    home.server.stop();
+    await home.server.stop();
   }
 });
 
@@ -533,8 +541,8 @@ test("a reaction the bridge never recorded may have gone, though a message of th
     ).rejects.toThrow("not sent: the homeserver refused the file: 413");
     expect(refused.seen.some((r) => r.method === "PUT")).toBe(false);
   } finally {
-    home.server.stop();
-    refused.server.stop();
+    await home.server.stop();
+    await refused.server.stop();
   }
 });
 
@@ -546,13 +554,15 @@ test("several parts: each handed with its id as its PUT returns, before the brid
       pathWith({ "!full": FULL }, home).send(
         { chat: ROOM_, files: [file("a"), file("b")], text: "The menu" },
         "dec_000000000019",
-        (ids) => handed.push([home.seen.length, ids])
+        (ids) => {
+          handed.push([home.seen.length, ids]);
+        }
       )
     ).rejects.toThrow(
       "may have gone: 1 of its 2 parts were sent, the next may have gone (the homeserver took it ($ev2)"
     );
   } finally {
-    home.server.stop();
+    await home.server.stop();
   }
   // join, two uploads, then each PUT: handed then, with Life's id of its event (the raw event where the homeserver
   // holds no number for it, as `idOf` gives it).
@@ -564,10 +574,14 @@ test("several parts: each handed with its id as its PUT returns, before the brid
   // Regression case (5 Dec 2026 review): the next refused, Life's ids of the parts that went ride on the error, for his
   // Undo (`unsend` finds no raw Matrix event); none above, where the next may have gone.
   const refused = fakeHomeserver(200, 200, ["$ev1"], 2);
-  const e = await pathWith({ "!full": FULL }, refused)
-    .send({ chat: ROOM_, files: [file("a"), file("b")] }, "dec_000000000020")
-    .catch((error: unknown) => error)
-    .finally(() => refused.server.stop());
+  let e: unknown;
+  try {
+    e = await pathWith({ "!full": FULL }, refused)
+      .send({ chat: ROOM_, files: [file("a"), file("b")] }, "dec_000000000020")
+      .catch((error: unknown) => error);
+  } finally {
+    await refused.server.stop();
+  }
   expect(e).toMatchObject({ sentIds: [`fake:${ROOM_}/101`] });
 });
 

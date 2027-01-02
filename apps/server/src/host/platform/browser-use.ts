@@ -11,8 +11,6 @@ const WebUrl = z.url({ protocol: /^https?$/u });
 export const BrowserUse = z.discriminatedUnion("kind", [
   z
     .object({
-      /** To buy something: a browser that can be handed to the owner at checkout (`hand`). */
-      isShopping: z.literal(true).optional(),
       kind: z.literal("start"),
       url: WebUrl,
     })
