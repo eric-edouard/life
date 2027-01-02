@@ -1087,4 +1087,44 @@ class HeyLifeLiveTest {
             scope.cancel()
         }
     }
+
+    @Test fun cutAndVerifyWarmsRequestEndOnlyWhenAllowedAndNotDictatingOrQuiet() = runBlocking {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            suspend fun runCase(dictating: Boolean, quiet: Boolean): Int {
+                var warmed = 0
+                val coord = HeyLifeLiveCoordinator(
+                    scope = scope,
+                    pairingId = { "p1" },
+                    audioWindow = { _, _ -> HeyLifeAudioWindow(byteArrayOf(1, 2), 1_000L, 2_200L) },
+                    isDictating = { dictating },
+                    isQuiet = { _, _ -> quiet },
+                    fetchWords = { HeyLifeWords(text = "Hey Life check my schedule") },
+                    fetchRequestEnd = {
+                        warmed++
+                        HeyLifeRequestEndReading.Request(last = 1)
+                    },
+                    fetchVerified = { HeyLifeVerified(text = "Hey Life check my schedule") },
+                    sendVerified = { _, _ -> HeyLifeSendOutcome.Accepted },
+                    nowMs = { 2_200L },
+                    livePollMs = 15L,
+                    quietEndMs = 60_000L,
+                    speculativeQuietMs = 60_000L,
+                )
+                coord.onWake(1_000L, 1_300L)
+                coord.onSpeechFrame(1_000L, isVoice = true, frameMs = 600L)
+                delay(40L)
+                // Quiet cut at 1.2 s past lastVoice (1_600 -> 2_800), with previewToMs (2_200) >= throughMs (1_600).
+                coord.onSpeechFrame(2_800L, isVoice = false, frameMs = 100L)
+                delay(30L)
+                return warmed
+            }
+
+            assertEquals("must warm requestEnd when preview covers speechEnd and allowed", 1, runCase(dictating = false, quiet = false))
+            assertEquals("must never warm requestEnd during active dictation", 0, runCase(dictating = true, quiet = false))
+            assertEquals("must never warm requestEnd during a quiet range", 0, runCase(dictating = false, quiet = true))
+        } finally {
+            scope.cancel()
+        }
+    }
 }

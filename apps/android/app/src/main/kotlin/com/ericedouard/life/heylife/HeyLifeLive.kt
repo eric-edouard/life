@@ -622,8 +622,12 @@ class HeyLifeLiveCoordinator(
         warmRequestEndJob?.cancel()
         warmRequestEndJob = null
         val previewWords = session.state?.words?.trim()?.takeIf { it.isNotEmpty() }
+        val currentWakeStart = session.state?.wakeStartMs
         val pTo = previewToMs
-        if (!isContinuation && !closed && previewWords != null && throughMs != null && pTo != null && pTo >= throughMs) {
+        if (!isContinuation && !closed && !isDictating() && previewWords != null &&
+            currentWakeStart != null && throughMs != null && pTo != null && pTo >= throughMs &&
+            !isQuiet(currentWakeStart, maxOf(pTo, windowEndMs ?: throughMs))
+        ) {
             warmRequestEndJob = scope.launch {
                 try {
                     fetchRequestEnd(listOf(previewWords))

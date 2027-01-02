@@ -4,7 +4,7 @@ Created: 2027-01-02
 Updated: 2027-01-02
 Branch: t3/faster-hey-life-start
 Thread: mcp:4bd9aa57-3303-495a-894b-466f153253e0
-PRs: pending
+PRs: #7086
 
 Work-Outcome: Cut end-to-end latency from last spoken word to request start across voice-server verification, server intent screening/batch wake hearing, and iPhone/Mac/Android live capture without weakening speaker verification, false-start guards, or mid-sentence cut protection.
 Work-Outcome: Prove before/after speedups and preserved accuracy end-to-end on real historical wake-word recordings (run locally against an isolated read-only snapshot; synthetic tests committed to the public repo).
