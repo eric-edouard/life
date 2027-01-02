@@ -41,7 +41,7 @@ code:
   - apps/server/src/wire/settings/setting-rows.json
 ---
 
-Life runs several background processes on the owner's computer—message archiving, the phone and assistant gateway, the event watcher, and optional agents and bridges—and the desktop app starts and supervises them.
+Life runs several background processes on the owner's computer (message archiving, the phone and assistant gateway, the event watcher, and optional agents and bridges), and the desktop app starts and supervises them.
 
 Life handles four failure modes separately: crashed processes restart with exponential backoff, hung jobs are reported without being killed so writes are not corrupted, system sleep is prevented when enabled by the owner, and offline model jobs wait without burning retries and resume from saved checkpoints.
 
@@ -83,13 +83,13 @@ Life handles four failure modes separately: crashed processes restart with expon
 
 6. **Job health tracking** (Computer): Records each recurring job's last success, consecutive failures, and runtime against its timeout.
 
-   A healthy process can still have a failing job, so each job (such as copying one network or polling the voice server) tracks its own status and limit—for example, under 5 minutes for copying a source, and up to 8 hours for the nightly run.
+   A healthy process can still have a failing job, so each job (such as copying one network or polling the voice server) tracks its own status and limit: for example, under 5 minutes for copying a source, and up to 8 hours for the nightly run.
 
    Three consecutive failures or a run exceeding its limit turns status red, and a job never overlaps itself. Overtime jobs are reported rather than killed so concurrent writers cannot corrupt data. If any run holds the memory lock for more than 3 hours, Life sends a report.
 
 7. **Offline detection** (Computer): Checks whether the AI provider is reachable before starting model runs so offline periods wait without counting as failures.
 
-   The probe sends no credentials or text and times out after 5 seconds. Because the nightly run allows only 3 attempts per day, skipping runs when offline—and not counting mid-run disconnects as attempts—prevents an evening offline from exhausting the day's retries.
+   The probe sends no credentials or text and times out after 5 seconds. Because the nightly run allows only 3 attempts per day, skipping runs when offline (and not counting mid-run disconnects as attempts) prevents an evening offline from exhausting the day's retries.
 
    Unread messages stay queued until the provider responds again, while local work (such as copying messages already on disk) continues normally.
 
@@ -129,7 +129,4 @@ Life handles four failure modes separately: crashed processes restart with expon
 
   Alerts cover crash loops, jobs that failed 3 times or exceeded their runtime limit, and unreadable sources (a quiet source is not flagged red). Each lasting problem sends one phone notification; if no phone is paired or delivery fails, it appears once on the computer while Life retries the phone on the next check. Because a powered-off computer cannot report itself, the paired phone handles that alert. See [Encrypted phone connection](private-connection.md).
 
-## Next steps
-
-- [Install on Mac](../../get-started/install-on-mac.md#privacy-and-security): privacy and security details for the desktop host
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Install on Mac](../../get-started/install-on-mac.md#privacy-and-security).

@@ -102,7 +102,7 @@ To preserve edits and deletions on bridged networks, a local Matrix server recei
 
   Prioritizing new mail ensures a large mailbox backfills gradually without delaying today's messages. Drafts and spam are excluded. Messages later deleted in Gmail remain in Life's local archive. Life stores message text and attachment names, downloading an attachment only when it needs to be read.
 
-  If Google rejects a request or is unreachable, only that account backs off—starting at 1 minute and doubling up to 15 minutes. Each pass searches from 1 day before the last completed pass so mail surfaced late by Google is still captured.
+  If Google rejects a request or is unreachable, only that account backs off, starting at 1 minute and doubling up to 15 minutes. Each pass searches from 1 day before the last completed pass so mail surfaced late by Google is still captured.
 
 - **Bridges on Windows** (Computer): Runs the same six mautrix bridges and local Matrix server on Windows, feeding the same 5-second archive.
 
@@ -118,7 +118,4 @@ To preserve edits and deletions on bridged networks, a local Matrix server recei
 
   Brief database locks resolve on their own, whereas prolonged failures risk losing deleted messages. Life records failure start and end timestamps, raises an alert after 1 hour, includes persistent failures in the nightly report, and preserves the failure window across restarts.
 
-## Next steps
-
-- [Connect a network](../../messaging/connect-a-network.md#privacy-and-security): privacy and security details for messaging bridges and mail
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Connect a network](../../messaging/connect-a-network.md#privacy-and-security).

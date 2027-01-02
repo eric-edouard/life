@@ -87,7 +87,7 @@ Local transcription is the default and requires a Mac with Apple silicon, macOS 
 
 3. **Speech selection** (Phone): Labels each second as speech or non-speech and keeps speech with 1 second of margin on both sides.
 
-   On iPhone, two detectors run together—Silero (a small speech model) and Apple's sound classifier—marking a second as speech if either triggers, since each catches speech the other misses. Loudness is not used because tests showed it dropped real phone calls. Pauses under 3 seconds stay intact, unanalyzed seconds default to speech, and out-loud playback is excluded from speech uploads while remaining in the raw recording. On Android, the voice server performs speech selection instead.
+   On iPhone, two detectors run together, Silero (a small speech model) and Apple's sound classifier, marking a second as speech if either triggers, since each catches speech the other misses. Loudness is not used because tests showed it dropped real phone calls. Pauses under 3 seconds stay intact, unanalyzed seconds default to speech, and out-loud playback is excluded from speech uploads while remaining in the raw recording. On Android, the voice server performs speech selection instead.
 
 4. **Speech upload** (Phone): Uploads chunks of up to about 90 seconds of speech to the voice server, cutting at a pause when possible.
 
@@ -97,7 +97,7 @@ Local transcription is the default and requires a Mac with Apple silicon, macOS 
 
    The voice server saves the assembled block audio before starting transcription so retries never need the phone. Quiet ranges are re-checked here and before every send in case one arrived late.
 
-6. **Transcriber mode** (Owner): Routes each block according to the owner's chosen mode—on the computer (default), cloud for other languages, or cloud for everything.
+6. **Transcriber mode** (Owner): Routes each block according to the owner's chosen mode: on the computer (default), cloud for other languages, or cloud for everything.
 
    Both cloud modes require three things to agree: the owner's setting, a host permission for that exact mode, and an OpenRouter API key. If any one is missing, the voice server falls back to local transcription; an existing key alone grants no cloud permission. The mode is re-read before each send so changes apply to queued blocks. Turning transcription off pauses processing without losing queued blocks.
 
@@ -124,9 +124,6 @@ Local transcription is the default and requires a Mac with Apple silicon, macOS 
 - **Transcription fast track** (Voice server): During a Hey Life request, the phone streams live audio chunks to the local word model alone (skipping speaker and language detection) so provisional words appear while the owner speaks. These words are a preview only; the stored transcript comes later from the full pipeline, which prioritizes that recording segment. Phone wake-word detection is off by default. See [Hey Life](hey-life.md).
 - **Cloud transcription** (Outside service): Uses Microsoft's MAI Transcribe 2.5 via OpenRouter, requesting zero data retention and forbidding data collection. Up to 100 spelling-hint words (the owner's vocabulary followed by known people's names) accompany the audio; local models do not use this list. Because calls are billed by use, a send that may have been billed is never retried (in mixed mode, unanswered turns stay blank).
 - **Speaker identification** (Voice server): Replaces anonymous labels such as "speaker 0" and "speaker 1" with confirmed people. Runs locally on the computer by default and never uses the cloud, even when the transcript came from cloud transcription. See [Speaker identification](speakers.md).
-- **Storage and recompression** (Stored locally): Stores new blocks at roughly 24 kbit/s and recompresses up to 200 blocks nightly after 04:00—to 16 kbit/s at 30 days and 12 kbit/s at 90 days—replacing a file only if duration matches and size shrinks (requires `ffmpeg`; otherwise files stay as recorded). Raw recordings older than 30 days are removed from the computer only after a separate backup copy succeeds; without a backup folder, all raw recordings stay. See [Encrypted backups and restore](backups.md).
+- **Storage and recompression** (Stored locally): Stores new blocks at roughly 24 kbit/s and recompresses up to 200 blocks nightly after 04:00 (to 16 kbit/s at 30 days and 12 kbit/s at 90 days), replacing a file only if duration matches and size shrinks (requires `ffmpeg`; otherwise files stay as recorded). Raw recordings older than 30 days are removed from the computer only after a separate backup copy succeeds; without a backup folder, all raw recordings stay. See [Encrypted backups and restore](backups.md).
 
-## Next steps
-
-- [Transcription and speakers (Privacy and security)](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security): what audio and text are stored locally or sent to cloud providers
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Transcription and speakers (Privacy and security)](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).

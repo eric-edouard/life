@@ -53,7 +53,7 @@ code:
 
 Life stores the owner's memory on the owner's own Mac or Windows PC in local files the owner can open and copy. There is no Life account and no Life server holding a copy of the memory.
 
-Some data must leave the computer: an AI model reads text, a phone receives notifications, and an approved message reaches its recipient. Each outbound path has a specific protection enforced in code wherever possible—no Git remote, tool-free memory model calls, end-to-end encryption, ID-only push notifications, single-use send approval, and encrypted backups.
+Some data must leave the computer: an AI model reads text, a phone receives notifications, and an approved message reaches its recipient. Each outbound path has a specific protection enforced in code wherever possible: no Git remote, tool-free memory model calls, end-to-end encryption, ID-only push notifications, single-use send approval, and encrypted backups.
 
 > **Warning:** Four limits apply by design:
 > - The chosen AI provider reads the text sent to it under its own terms.
@@ -85,7 +85,7 @@ For the complete inventory of outbound hosts, recipients, opt-outs, download ver
 
 5. **Chosen AI provider** (Outside service): Receives text for model calls under the owner's own account and cannot access Life's files directly.
 
-   The owner selects the provider—a Claude or ChatGPT subscription, or an API-key service—making the largest outbound path always the owner's choice. Before memory calls, Life strips lines matching passwords, codes, key blocks, bank accounts, and card numbers (pattern-based, so it can miss unlabeled secrets). Memory calls receive no tools, and code verifies returned quotes against the source.
+   The owner selects the provider (a Claude or ChatGPT subscription, or an API-key service), making the largest outbound path always the owner's choice. Before memory calls, Life strips lines matching passwords, codes, key blocks, bank accounts, and card numbers (pattern-based, so it can miss unlabeled secrets). Memory calls receive no tools, and code verifies returned quotes against the source.
 
    On OpenRouter, Life selects zero-retention hosts whenever a model has one. Models that may retain data are flagged and receive nothing until the owner explicitly picks them. See [AI accounts and models](ai-models.md).
 
@@ -95,7 +95,7 @@ For the complete inventory of outbound hosts, recipients, opt-outs, download ver
 
 7. **Agents held to drafts** (Computer): Instructs agents to hand outgoing replies over as drafts rather than sending directly.
 
-   No code prevents a full-power agent from sending through its own tools—Life's pre-tool check protects Life itself—because a full-power agent runs with the owner's computer access. Read-only turns (for stranger-triggered work) cannot send at all. See [Agent permissions](agent-limits.md).
+   No code prevents a full-power agent from sending through its own tools (Life's pre-tool check protects Life itself) because a full-power agent runs with the owner's computer access. Read-only turns (for stranger-triggered work) cannot send at all. See [Agent permissions](agent-limits.md).
 
 8. **Owner approval** (Owner): Authorizes one exact draft to one specific chat, once; silence never sends.
 
@@ -125,11 +125,11 @@ For the complete inventory of outbound hosts, recipients, opt-outs, download ver
 
 13. **Encrypted backup** (Outside service): Uploads an encrypted backup to a cloud folder chosen by the owner (off by default).
 
-    The computer encrypts data before writing to the folder, so the cloud provider holds unreadable bytes. Life generates the backup key on the computer; each paired phone saves its own copy, and setup displays the key only when backup is on and no phone will store it. The key is never stored inside the backup—if both the computer and saved key are lost, the backup cannot be opened. See [Encrypted backups and restore](backups.md).
+    The computer encrypts data before writing to the folder, so the cloud provider holds unreadable bytes. Life generates the backup key on the computer; each paired phone saves its own copy, and setup displays the key only when backup is on and no phone will store it. The key is never stored inside the backup. If both the computer and saved key are lost, the backup cannot be opened. See [Encrypted backups and restore](backups.md).
 
 14. **Reports to the developer** (Outside service): Sends fixed error and usage categories with no personal content, off by default with independent switches (existing installs keep their settings).
 
-    Separate switches govern error reports, feature usage, and setup progress (which stops after setup). Each uses a random ID that rotates whenever toggled off and on. Code accepts only fixed-list names and values—no messages, names, accounts, or error text. The EU reporting provider sees IP address and timestamp; builds without a project token send nothing.
+    Separate switches govern error reports, feature usage, and setup progress (which stops after setup). Each uses a random ID that rotates whenever toggled off and on. Code accepts only fixed-list names and values: no messages, names, accounts, or error text. The EU reporting provider sees IP address and timestamp; builds without a project token send nothing.
 
 15. **Public list of what leaves** (GitHub): Documents every outbound host in `docs/SECURITY.md` and enforces it with an automated test.
 
@@ -139,7 +139,4 @@ For the complete inventory of outbound hosts, recipients, opt-outs, download ver
 
     The Mac app and updates are signed and notarized by Apple, and GitHub workflow builds carry public provenance attestations. Windows packages are unsigned, so the Windows app verifies update checksums against the release feed. A separate workflow (`.github/workflows/relay-proof.yml`) compares the public relay source against running Fly images and signs matching verification receipts. See [Signed, verifiable releases](releases.md).
 
-## Next steps
-
-- [Privacy and security overview](../../privacy-and-security/overview.md): user-facing guide to Life's privacy controls and guarantees
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Privacy and security overview](../../privacy-and-security/overview.md).

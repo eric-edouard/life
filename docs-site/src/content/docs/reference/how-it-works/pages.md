@@ -34,17 +34,17 @@ Pages update only during the nightly run and pause when AI subscription allowanc
 
 1. **Changed facts input** (Local storage): Supplies facts of importance `2` or `3` (on a 1–3 scale) added, replaced, or corrected since the last page update.
 
-   Conditional statements—such as “if the flat is free, we move”—are excluded. See [Fact extraction](facts.md).
+   Conditional statements (such as “if the flat is free, we move”) are excluded. See [Fact extraction](facts.md).
 
 2. **Page assignment** (Computer): Decides which people and areas receive a page and assigns every fact to exactly one page.
 
    The owner and every life area get a page. A person gets a page when the owner is in regular contact with them or used to be, measured over up to 3 years of contact; people in the owner's directory receive a page until classified.
 
-   Each fact routes to one page—first to the single person it concerns, else to its project's area, else to the owner's page—preventing duplicate copies from drifting out of sync. A page that no longer qualifies is removed from the folder while its underlying facts and prior versions remain in local history. See [Identity matching](identity.md).
+   Each fact routes to one page (first to the single person it concerns, else to its project's area, else to the owner's page), preventing duplicate copies from drifting out of sync. A page that no longer qualifies is removed from the folder while its underlying facts and prior versions remain in local history. See [Identity matching](identity.md).
 
 3. **Changed page selection** (Computer): Applies deterministic aging rules, records manual owner edits, and skips pages with no changed facts.
 
-   Before any model call, code moves aged lines into the **Earlier** section—after 21 days for **Now**, 60 days for health, and 1 year for a relationship—along with lines whose supporting fact was replaced. Lines whose facts were all deleted are removed. Any manual edits the owner made to the page file are captured before regeneration runs.
+   Before any model call, code moves aged lines into the **Earlier** section (after 21 days for **Now**, 60 days for health, and 1 year for a relationship), along with lines whose supporting fact was replaced. Lines whose facts were all deleted are removed. Any manual edits the owner made to the page file are captured before regeneration runs.
 
 4. **Model page edits** (Outside service): Proposes targeted additions, completions, or rewrites for changed facts while leaving untouched lines verbatim.
 
@@ -52,7 +52,7 @@ Pages update only during the nightly run and pause when AI subscription allowanc
 
 5. **Page line verification** (Computer): Rejects proposed lines missing a valid fact ID, repeating existing text, adding nothing new, or exceeding 45 words.
 
-   Valid lines from the same response are kept. Verification proves that each cited fact exists and belongs to that page—not that the wording summarizes it flawlessly—so citations remain visible. Pages are capped at 800 words for a person or area and 2,000 words for the owner, moving the oldest lines to **Earlier** first.
+   Valid lines from the same response are kept. Verification proves that each cited fact exists and belongs to that page, not that the wording summarizes it flawlessly, so citations remain visible. Pages are capped at 800 words for a person or area and 2,000 words for the owner, moving the oldest lines to **Earlier** first.
 
 6. **Stored page file** (Local storage): Saves each page as a plain local text file with supporting fact IDs attached to every line.
 
@@ -76,7 +76,7 @@ Pages update only during the nightly run and pause when AI subscription allowanc
 
 ## Other paths
 
-- **Personal add-ons** (Local storage): Enables optional personal sections and texts—**About me** (views and health), **Relationships** (dynamics with a close person), **Personas**, and **Histories** (multi-month arcs)—all off by default.
+- **Personal add-ons** (Local storage): Enables optional personal sections and texts: **About me** (views and health), **Relationships** (dynamics with a close person), **Personas**, and **Histories** (multi-month arcs). All are off by default.
 
   Turning an add-on off hides its text without deleting anything.
 
@@ -84,7 +84,4 @@ Pages update only during the nightly run and pause when AI subscription allowanc
 
   Life compares the page file against its last generated output to capture manual edits. In conversation, saying “That is wrong” removes a fact everywhere and “That is over” moves it to history; the page updates on the next nightly run. See [Deletion and correction](deletion.md).
 
-## Next steps
-
-- [Memory processing pipeline](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security): privacy and security details for pages and situations
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Memory processing pipeline](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security).

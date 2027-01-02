@@ -61,10 +61,10 @@ Life can notify you directly about new messages and reactions from your connecte
 
 Open **Settings → Interruptions → Sounds**, or tap the **Sound** row inside a chat's info. Tap a sound to preview and select it, or tap **New sound** to describe one not in the list.
 
-You can also ask Life's agent directly — for example, "Make work messages sound like a marimba." Life applies custom sounds across iPhone, Mac, and Android:
+You can also ask Life's agent directly, for example: "Make work messages sound like a marimba." Life applies custom sounds across iPhone, Mac, and Android:
 
 - **Sound sources**: The agent uses one of the five sounds Life ships, generates or finds another, or resets to your device's default sound. Every sound is under 30 seconds.
-- **Precedence**: The most specific sound wins — the request's, reminder's, or answer's own sound, then the chat's, the person's, the messaging app's, and the notification kind's. Life may pick a sound for a single request, reminder, or answer; ask it to always use the same one if you prefer.
+- **Precedence**: The most specific sound wins: the request's, reminder's, or answer's own sound, then the chat's, the person's, the messaging app's, and the notification kind's. Life may pick a sound for a single request, reminder, or answer; ask it to always use the same one if you prefer.
 - **Fallback behavior**: A custom sound never makes a silent notification audible. If your phone cannot fetch the sound file from your computer in time, your device's default sound plays.
 - **Android categories**: Each sound appears as its own Android notification category. Turning off the ordinary category also stops its custom sounds.
 

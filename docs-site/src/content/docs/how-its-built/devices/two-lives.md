@@ -30,7 +30,7 @@ Both hosts communicate over iroh using `life/peer-pair/1` for pairing and `life/
 - **Ask me first** (default): holds the exact draft answer on a card until the owner responds. Tapping **Send answer** sends that text once. If delivery fails, Life reports the failure to the owner and does not retry; when the asking Life is still reachable, it sends a one-time `delivery_failed` notice.
 - **Answer directly**: allows the agent to send the answer without waiting for approval, within the owner's written instructions. The agent can still choose to ask first. The exchange is logged in the owner's conversation.
 
-If the owner selects **Don't share** (or the approval card expires or is withdrawn), Life records the decline locally and sends a one-time `declined` notice to the requesting Life, unless the peer is paused or hidden. On the requesting side, an incoming `declined` notice—or 24 hours without an answer—ends the question with a stated outcome in the conversation and wakes any open asking agent.
+If the owner selects **Don't share** (or the approval card expires or is withdrawn), Life records the decline locally and sends a one-time `declined` notice to the requesting Life, unless the peer is paused or hidden. On the requesting side, an incoming `declined` notice (or 24 hours without an answer) ends the question with a stated outcome in the conversation and wakes any open asking agent.
 
 ## Replies and hidden people
 

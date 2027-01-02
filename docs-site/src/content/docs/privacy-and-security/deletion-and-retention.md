@@ -25,7 +25,7 @@ Once confirmed:
 - Life hides selected instructions and clears selected conversation entries shortly afterward.
 - Life attempts to remove linked to-dos; if that fails, they remain in your to-do app.
 
-> **Note:** Matches listed as retained remain readable. Even when the words match exactly, deleting a saved line can leave an instruction in effect and the original conversation visible. An offline device may also display old content until it refreshes, and a deletion list can miss a copy worded differently—search again afterward to confirm.
+> **Note:** Matches listed as retained remain readable. Even when the words match exactly, deleting a saved line can leave an instruction in effect and the original conversation visible. An offline device may also display old content until it refreshes, and a deletion list can miss a copy worded differently. Search again afterward to confirm.
 
 ## What remains
 

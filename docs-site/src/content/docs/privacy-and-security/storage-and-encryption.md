@@ -48,7 +48,7 @@ The memory's version history is a local Git repository. Life refuses to commit n
 
 When opened from Applications on macOS 26 or later, Life encrypts its empty folder at first launch without prompting or requiring a backup first. If macOS refuses, setup continues without encryption. Setup and **Settings → Computer → Encryption** explain why whenever your Mac cannot encrypt.
 
-> **Tip:** After a restart, macOS may prompt for a password to open Life's volume. You can close that dialog—Life opens the volume itself. To prevent the prompt from reappearing, open **Encryption** on your paired phone, tap **Stop asking**, and approve with your computer's password.
+> **Tip:** After a restart, macOS may prompt for a password to open Life's volume. You can close that dialog. Life opens the volume itself. To prevent the prompt from reappearing, open **Encryption** on your paired phone, tap **Stop asking**, and approve with your computer's password.
 
 ### Enable encryption on an existing Mac install
 

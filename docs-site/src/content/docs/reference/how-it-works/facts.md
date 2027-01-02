@@ -42,7 +42,7 @@ Life reads each day's conversations, messages, emails, and notes with an AI mode
 
 Extraction runs every 30 minutes during the day and in a longer nightly pass starting at 05:00. Both passes cover the last 7 days to catch late recordings or offline periods, and unchanged units are never sent to the model again.
 
-> **Note:** A verified quote confirms that the words appeared in the source, not that they are true or interpreted accurately. Each observation stores a confidence score and a source link so the owner can review or correct it.
+A verified quote confirms that the words appeared in the source, not that they are true or interpreted accurately. Each observation stores a confidence score and a source link so the owner can review or correct it.
 
 ## Steps
 
@@ -82,7 +82,7 @@ Extraction runs every 30 minutes during the day and in a longer nightly pass sta
 
 5. **Observation extraction** (Outside service): Proposes facts from each episode with an exact source quote. Most episodes produce 0 to 5 facts.
 
-   Each proposed fact has one of eight types—to-do, promise, waiting for someone, choice, about a person, preference, idea, or news—along with a statement, quote, dates, people involved, importance, confidence, and status (certain, planned, reported, or conditional).
+   Each proposed fact has one of eight types (to-do, promise, waiting for someone, choice, about a person, preference, idea, or news), along with a statement, quote, dates, people involved, importance, confidence, and status (certain, planned, reported, or conditional).
 
    Each model call reads up to 40,000 characters, always keeping units whole. The model also sees earlier facts about the same people so it can correct them, never as primary evidence. Today's chats are read during the day, while recorded conversations are read only after they end.
 
@@ -128,7 +128,4 @@ Extraction runs every 30 minutes during the day and in a longer nightly pass sta
 
   Refusals stay in the run record so repeated model mistakes can be identified and fixed.
 
-## Next steps
-
-- [Memory processing pipeline](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security): privacy and security details for fact extraction
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Memory processing pipeline](../../how-its-built/memory/a-day-becomes-memory.md#privacy-and-security).

@@ -43,7 +43,7 @@ The fast model evaluates only the initial request, never a follow-up. Once a req
 
 ## End-of-request detection
 
-The owner can turn and address another person without pausing. The fast model identifies the last line directed at Life. When two consecutive model responses name the same cutoff line and speech continues past it, Life closes the request at that line and excludes later speech — sending the question to Life while dropping the side remark.
+The owner can turn and address another person without pausing. The fast model identifies the last line directed at Life. When two consecutive model responses name the same cutoff line and speech continues past it, Life closes the request at that line and excludes later speech, sending the question to Life while dropping the side remark.
 
 ## Unverified speakers
 

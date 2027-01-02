@@ -13,7 +13,7 @@ code:
   - apps/server/src/host/connector/connector-http.ts
 ---
 
-Ask Life runs as one continuous session with an AI provider. On each turn, Life attaches current state as data alongside the owner's ask—full context on the first turn, and only changes on later turns—so the model answers from current information without re-fetching it.
+Ask Life runs as one continuous session with an AI provider. On each turn, Life attaches current state as data alongside the owner's ask (full context on the first turn, and only changes on later turns) so the model answers from current information without re-fetching it.
 
 <!-- visual: context-every-turn -->
 

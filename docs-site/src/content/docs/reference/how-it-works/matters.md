@@ -33,11 +33,11 @@ code:
   - prompts/memory-matters-behind.v*.md
 ---
 
-A matter tracks an open outcome for the owner that can reach a clear finish—such as a deposit paid, a repair completed, or a reply sent—together with its reason, next steps, people involved, and active waits.
+A matter tracks an open outcome for the owner that can reach a clear finish (such as a deposit paid, a repair completed, or a reply sent), together with its reason, next steps, people involved, and active waits.
 
 Because an AI model can misread a message or evaluate it mid-exchange, the model only proposes changes. Deterministic code verifies every quote and multi-digit number against original sources, and a single serialized writer applies accepted changes. Open matters are later checked against finished episodes during the day and reviewed again overnight.
 
-> **Note:** Owner controls always override model readings. Matters involving money, legal affairs, health, or promises are protected and cannot be dropped without new evidence. Quote verification confirms that the cited text exists, not that the model interpreted it accurately.
+Owner controls always override model readings. Matters involving money, legal affairs, health, or promises are protected and cannot be dropped without new evidence. Quote verification confirms that the cited text exists, not that the model interpreted it accurately.
 
 ## Steps
 
@@ -51,7 +51,7 @@ Because an AI model can misread a message or evaluate it mid-exchange, the model
 
 3. **Evidence verification** (Computer): Verifies every quote against its source and rejects numbers of 3 or more digits absent from the source or existing matter.
 
-   Code checks each cited source for the exact quote. At least one source must be primary—someone's words or a record such as a payment—never a summary written by Life alone.
+   Code checks each cited source for the exact quote. At least one source must be primary (someone's words or a record such as a payment), never a summary written by Life alone.
 
    Any number of 3 or more digits (such as an amount, year, or reference code) must appear in the cited sources or already exist in the matter; shorter numbers such as “two weeks” are left to the model. Rejected parts return to the model once with the reason, while accepted parts proceed.
 
@@ -63,7 +63,7 @@ Because an AI model can misread a message or evaluate it mid-exchange, the model
 
 5. **Serialized matter writer** (Computer): Applies accepted changes atomically after verifying the matter did not change mid-read.
 
-   All writes pass through one writer that dry-runs changes on a copy first. If the matter changed while the model was running—for example, because the owner answered—the write is rejected and the material is re-evaluated.
+   All writes pass through one writer that dry-runs changes on a copy first. If the matter changed while the model was running (for example, because the owner answered), the write is rejected and the material is re-evaluated.
 
    Every change records its actor (owner, model, or code). Fields set by the owner stay locked until the owner edits them, and a reopened matter can close again only on evidence newer than the reopening.
 
@@ -73,13 +73,13 @@ Because an AI model can misread a message or evaluate it mid-exchange, the model
 
 7. **Matter state index** (Local storage): Stores the computed current state of every matter for fast reads by the app and agents.
 
-   Normally, the index applies only newly appended log lines. It rebuilds completely if damaged, after a format change, or when the owner deletes content cited by a matter—at which point changes resting on deleted words no longer count. See [Deletion and correction](deletion.md).
+   Normally, the index applies only newly appended log lines. It rebuilds completely if damaged, after a format change, or when the owner deletes content cited by a matter, at which point changes resting on deleted words no longer count. See [Deletion and correction](deletion.md).
 
 8. **Event wait matching** (Computer): Matches incoming messages, payments, and dates against matter waits about once a minute without a model.
 
    A matter can wait for a message from a person, a payment within a range, an ended call, a recorded conversation, the owner's arrival at a place (from one building up to a city), or a date.
 
-   A precise match—such as a payment within the expected range—can close the matter directly, and one payment settles at most one matter. Other matches notify the agent of who, when, and where without passing message text. Messages that arrived while Life was offline are checked once Life reconnects. See [Agent turns and waits](agent-work.md).
+   A precise match (such as a payment within the expected range) can close the matter directly, and one payment settles at most one matter. Other matches notify the agent of who, when, and where without passing message text. Messages that arrived while Life was offline are checked once Life reconnects. See [Agent turns and waits](agent-work.md).
 
 9. **Closed matter state** (Local storage): Marks a matter as done or dropped while keeping its full history and sources; the owner can reopen it at any time.
 
@@ -97,11 +97,11 @@ Because an AI model can misread a message or evaluate it mid-exchange, the model
 
   The review checks open single steps and matters whose check date has arrived, and code closes any matter supported only by mail the owner moved to junk or trash.
 
-  An unprotected matter with no remaining steps, no active waits, and 7 days without news closes as quiet—unless it is deferred with **Later** or owned by the owner. A matter judged unimportant for the first time cannot be dropped in the same review; only a later review can drop it.
+  An unprotected matter with no remaining steps, no active waits, and 7 days without news closes as quiet, unless it is deferred with **Later** or owned by the owner. A matter judged unimportant for the first time cannot be dropped in the same review; only a later review can drop it.
 
 - **Owner controls** (Owner): Lets the owner take over, defer with **Later**, edit steps, drop, or reopen a matter.
 
-  Choosing **I'm handling it** stops automated work and notifications on that matter; its agent runs only on the owner's direct words or answer. Replying in the draft's chat or manually editing a draft triggers the same takeover. Choosing **Let Life handle it** returns control—time alone never does.
+  Choosing **I'm handling it** stops automated work and notifications on that matter; its agent runs only on the owner's direct words or answer. Replying in the draft's chat or manually editing a draft triggers the same takeover. Choosing **Let Life handle it** returns control. Time alone never does.
 
   Choosing **Later** hides a matter until the specified time, or (if no time is set) until something changes, such as new evidence or an earlier deadline.
 
@@ -109,7 +109,4 @@ Because an AI model can misread a message or evaluate it mid-exchange, the model
 
   Life asks the owner to settle a pending closure only when the matter involves money, legal affairs, health, or a promise and no other evidence can resolve it.
 
-## Next steps
-
-- [Matters](../../matters-and-plans/matters.md#privacy-and-security): privacy and security details for matter tracking
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Matters](../../matters-and-plans/matters.md#privacy-and-security).

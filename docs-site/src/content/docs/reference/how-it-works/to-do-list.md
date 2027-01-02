@@ -23,7 +23,7 @@ code:
 
 To-do sync keeps Apple Reminders or Google Tasks aligned with Life so items Life adds appear in the owner's list app and items the owner checks off there close automatically in Life.
 
-Because external list apps expose only current state—and can respond slowly or drop responses—attributing each change is the central design problem. If Life mistook its own write for an owner edit, it could close unfinished work. Life avoids this by logging its intent to a local ledger before calling the list app; any state difference absent from that ledger came from the owner.
+Because external list apps expose only current state (and can respond slowly or drop responses), attributing each change is the central design problem. If Life mistook its own write for an owner edit, it could close unfinished work. Life avoids this by logging its intent to a local ledger before calling the list app; any state difference absent from that ledger came from the owner.
 
 To-do sync is off until the owner picks a backend (connecting a Google account during setup selects Google Tasks if no backend was chosen). Apple Reminders is Mac-only, using Life.app's bundled EventKit helper against Reminders' local store. Life uses one backend at a time and modifies the list only on the owner's words or tap. Automatic adding is a separate permission that is off by default.
 
@@ -51,7 +51,7 @@ To-do sync is off until the owner picks a backend (connecting a Google account d
 
 3. **Duplicate check** (Computer): Skips adding an item if an open item with the same title already exists or if an earlier write attempt is still unconfirmed.
 
-   Titles are compared case-insensitively and without Latin accents, keeping letters and digits across all scripts, against Life's own ledger rather than the external app (which can lag by seconds). A single lock serializes writes across all Life processes, and an automated test enforces that only one function writes to the list—preventing a past concurrency bug that created 147 duplicate items.
+   Titles are compared case-insensitively and without Latin accents, keeping letters and digits across all scripts, against Life's own ledger rather than the external app (which can lag by seconds). A single lock serializes writes across all Life processes, and an automated test enforces that only one function writes to the list, preventing a past concurrency bug that created 147 duplicate items.
 
 4. **Pre-write intent log** (Stored locally): Appends an intent line to Life's ledger before calling the list app.
 
@@ -67,13 +67,13 @@ To-do sync is off until the owner picks a backend (connecting a Google account d
 
 7. **List polling** (Computer): Reads Reminders within seconds of local store changes and polls Google Tasks every minute, skipping shared lists.
 
-   On macOS, Life checks Reminders' local files every 5 seconds, waits 3 seconds after a change, and reads—plus a full read every hour to catch anything missed. Shared Reminders lists (or lists whose sharing status cannot be determined) are skipped so another person's items are never read. Google Tasks is polled every minute.
+   On macOS, Life checks Reminders' local files every 5 seconds, waits 3 seconds after a change, and reads, plus a full read every hour to catch anything missed. Shared Reminders lists (or lists whose sharing status cannot be determined) are skipped so another person's items are never read. Google Tasks is polled every minute.
 
 8. **Change attribution** (Computer): Compares each item against Life's last recorded write; any unexplained difference is attributed to the owner.
 
    Items Life modified within the past 30 seconds are skipped temporarily because Reminders surfaces changes roughly 2 seconds late, then checked once that window passes. Values from an unconfirmed write are accepted as-is rather than attributed to the owner. Ticked or deleted items count as closed by the owner; items that vanished without being ticked or deleted (such as moving to a shared list) close nothing. The first read baselines the entire list so existing items are not treated as new changes.
 
-9. **Append-only ledger** (Stored locally): Appends every change to one ledger file—Life's changes with the owner's quoted words, direct owner edits without.
+9. **Append-only ledger** (Stored locally): Appends every change to one ledger file: Life's changes with the owner's quoted words, direct owner edits without.
 
    Omitting quoted words from app-originated edits ensures a to-do item can never be mistaken for an instruction or request. Life computes the current list from this ledger so agents and the daily overview read it immediately without waiting on the external app.
 
@@ -87,7 +87,4 @@ To-do sync is off until the owner picks a backend (connecting a Google account d
 - **Unconfirmed write timeout** (Computer): After 1 minute without a backend response, the outcome is marked unknown rather than failed and is never retried automatically (to prevent duplicates). The intent stays open in the ledger, the agent is told the write may have succeeded, and new items with the same title are blocked for 1 hour until a subsequent read resolves the state.
 - **Direct owner edit** (Owner): Ticking, editing, adding, or removing items directly in Reminders or Google Tasks updates title, note, date, list, priority, and state in Life's ledger. Direct edits record list state only: adding an item titled "Reply to contact" never causes an agent to draft a message.
 
-## Next steps
-
-- [To-dos, reminders and calendar (Privacy and security)](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security): what data is read, stored, and shared for to-do sync
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [To-dos, reminders and calendar (Privacy and security)](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security).

@@ -66,11 +66,11 @@ Sync runs only when you start it and requires your computer to be reachable; sav
 
 ## Bring your logins
 
-- **iPhone**: pick Apple Passwords, 1Password, or Google Chrome. Life opens that app and shows each tap in a small floating window. The app then sends the logins—and any payment cards you pick—straight to Life with no file.
+- **iPhone**: pick Apple Passwords, 1Password, or Google Chrome. Life opens that app and shows each tap in a small floating window. The app then sends the logins (and any payment cards you pick) straight to Life with no file.
 - **Android**: tap **Choose the app** in setup, or **Bring logins** in Settings, and pick your password app from Android's list.
 - **Mac app and other apps**: export a CSV file and choose it in Life (Life shows how). Anyone who opens that file can read your passwords, so delete it afterwards.
 
-You review which logins and cards arrived—never their passwords or card numbers—and Life keeps only the ones you save. If you cancel the review, your choices stay so you can save again. If Life cannot use a file, you can choose another.
+You review which logins and cards arrived (never their passwords or card numbers), and Life keeps only the ones you save. If you cancel the review, your choices stay so you can save again. If Life cannot use a file, you can choose another.
 
 For the same site and account, Life keeps your saved password or the first one that arrived; editing an entry's name does not mean its password changed. If two cards look alike, Life asks you to unlock the saved card to compare them, and different cards get separate entries.
 

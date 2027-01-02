@@ -35,9 +35,9 @@ code:
   - apps/server/src/host/http/tools/host-tools.ts
 ---
 
-After scanning a single QR code, the phone app reaches the host on the owner's Mac or Windows PC from home Wi-Fi, another network, or mobile data—with no VPN, Tailscale, domain name, or open router port.
+After scanning a single QR code, the phone app reaches the host on the owner's Mac or Windows PC from home Wi-Fi, another network, or mobile data, with no VPN, Tailscale, domain name, or open router port.
 
-Because a home computer rarely has a directly callable address, Life uses iroh, an open-source networking library: each device holds a key pair, and the phone locates the computer by its public key. A public iroh relay forwards encrypted bytes until the two devices establish a direct path; the relay cannot read the traffic. Knowing the public key alone grants no access—the host accepts only phone IDs that proved the secret in the QR code, and every request still requires a valid access token.
+Because a home computer rarely has a directly callable address, Life uses iroh, an open-source networking library: each device holds a key pair, and the phone locates the computer by its public key. A public iroh relay forwards encrypted bytes until the two devices establish a direct path; the relay cannot read the traffic. Knowing the public key alone grants no access. The host accepts only phone IDs that proved the secret in the QR code, and every request still requires a valid access token.
 
 The encrypted link is on by default, starts at the first pairing, and uses the same mechanism on both iPhone and Android. Its relay address is fixed in code.
 
@@ -71,9 +71,9 @@ The encrypted link is on by default, starts at the first pairing, and uses the s
 
 6. **Phone id check** (Computer): Compares the caller's cryptographically verified ID against the paired phone list and closes unknown connections before reading any request.
 
-   iroh verifies that the caller holds the private key behind its ID, so IDs cannot be spoofed. If the host cannot read its paired-phones list, it closes the connection as well. Two narrow exceptions exist—a phone proving a pairing code, and the web relay identified by its fixed ID—neither of which can use the phone protocol. See [Security and privacy](security.md).
+   iroh verifies that the caller holds the private key behind its ID, so IDs cannot be spoofed. If the host cannot read its paired-phones list, it closes the connection as well. Two narrow exceptions exist (a phone proving a pairing code, and the web relay identified by its fixed ID), neither of which can use the phone protocol. See [Security and privacy](security.md).
 
-7. **Requests over the link** (Computer): Opens an independent stream per request—tools, recordings, files, notification text, and screen control—piped to local host ports.
+7. **Requests over the link** (Computer): Opens an independent stream per request (tools, recordings, files, notification text, and screen control) piped to local host ports.
 
    Tools and files route through the gateway, which validates an access token on every request. Only paired phones can upload recordings, which the gateway forwards to the voice server using a separate local key. Streams apply backpressure so large uploads do not exhaust memory; uploads have no total time limit, but fail after 60 seconds without progress. See [Computer control](screen-control.md).
 
@@ -87,7 +87,7 @@ The encrypted link is on by default, starts at the first pairing, and uses the s
 
 - **Phone keys** (Phone): Generates one per-installation secret in protected storage and derives the phone's device keys from it.
 
-  An iPhone derives two keys—one for the main app and one for the notification extension—so both processes can connect simultaneously; Android derives one key. The secret is stored in the iPhone Keychain or sealed by Android Keystore. If the iPhone Keychain is still locked after a reboot, the phone waits rather than connecting under a new identity. See [Notification privacy](notification-privacy.md).
+  An iPhone derives two keys (one for the main app and one for the notification extension) so both processes can connect simultaneously; Android derives one key. The secret is stored in the iPhone Keychain or sealed by Android Keystore. If the iPhone Keychain is still locked after a reboot, the phone waits rather than connecting under a new identity. See [Notification privacy](notification-privacy.md).
 
 - **Direct path** (Phone): Switches traffic over an open connection from the relay to a direct peer-to-peer path whenever iroh finds one.
 
@@ -95,7 +95,7 @@ The encrypted link is on by default, starts at the first pairing, and uses the s
 
 - **Unreachable computer** (Phone): Reports whether the phone is offline or the computer is unreachable, and since when.
 
-  Previously loaded pages remain visible while actions requiring the computer are blocked. When the phone has network access but cannot reach the computer for 2 minutes, it sends a notification—and another when the computer returns—subject to when the phone OS lets the app run.
+  Previously loaded pages remain visible while actions requiring the computer are blocked. When the phone has network access but cannot reach the computer for 2 minutes, it sends a notification (and another when the computer returns), subject to when the phone OS lets the app run.
 
 - **HTTPS fallback** (Phone): Keeps older pairings created before the encrypted link working over their paired HTTPS address.
 
@@ -105,7 +105,4 @@ The encrypted link is on by default, starts at the first pairing, and uses the s
 
   Revoking a phone removes its sign-in and IDs from the host, rejecting its tokens immediately and closing any active link or screen view within about 1 second. Turning off the **Connector** switch (on by default) stops the encrypted link, relay traffic, and web address together; toggling it off from the phone disconnects that phone too, so it must be re-enabled at the computer.
 
-## Next steps
-
-- [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security): privacy and security details for device pairing
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).

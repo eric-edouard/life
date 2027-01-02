@@ -20,7 +20,7 @@ The pairing QR code contains the connector address, a 6-character code, and a 32
 1. The phone opens `life/pair/1` and sends the code, the secret, and its endpoint ids. The host responds `ok` or `refused` and admits those ids for sign-in.
 2. The phone signs in with the same code and secret, which spends the code and pairs the ids.
 
-An endpoint id is the public key of a device's iroh identity; iroh verifies that the caller holds the matching private key. An iPhone registers two ids—one for the app and one for its notification extension—while Android registers one.
+An endpoint id is the public key of a device's iroh identity; iroh verifies that the caller holds the matching private key. An iPhone registers two ids (one for the app and one for its notification extension), while Android registers one.
 
 > **Warning:** The 6-character code alone can authorize an ordinary app. Only the 32-byte secret grants `phone` permissions. Keep the QR code private while the code is valid.
 

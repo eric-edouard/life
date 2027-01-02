@@ -23,7 +23,7 @@ Life stores agent state and matter data on the host, while the embedded T3 serve
 | Embedded T3 server (a pinned T3 version with Life's patches) | Session state, transcript history, streaming, tool calls, and usage. Listens on the host only |
 | AI provider | Model and account executing inference |
 
-Life calls every provider through one interface, `Runtime`. If the chosen account cannot run, the turn is refused with a reason—Life does not fall back to another provider on its own. The only exception is Ask Life: when its usual account reaches a usage limit, it can continue on the **Backup AI** the owner chose.
+Life calls every provider through one interface, `Runtime`. If the chosen account cannot run, the turn is refused with a reason. Life does not fall back to another provider on its own. The only exception is Ask Life: when its usual account reaches a usage limit, it can continue on the **Backup AI** the owner chose.
 
 ## Switch procedure and timeouts
 

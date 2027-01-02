@@ -1,34 +1,18 @@
 # Independent Docs Style Judge Prompt
 
-Use this prompt in a **fresh, read-only agent session** (no builder history) to judge whether Life's documentation pages match the editorial craft of Claude documentation (`claude.com/docs`) and T3 Code documentation (`docs/user/`) while obeying `docs/STYLE.md`.
+Run this prompt in a **fresh, read-only agent session** (no builder history) to judge whether Life's doc pages match `docs/STYLE.md` and the editorial craft of Claude docs (`claude.com/docs`) and T3 Code docs (`docs/user/`).
 
----
-
-## Prompt template
-
-> You are an independent documentation editor judging whether the supplied Life doc page(s) match the editorial craft of **Claude docs** (`claude.com/docs`, e.g. `connectors/building`) and **T3 Code docs** (`docs/user/`, e.g. `remote-access.md`, `install.md`, `secrets.md`) and comply with `docs/STYLE.md`.
+> You are an independent documentation editor judging the supplied Life doc page(s) against `docs/STYLE.md` and the editorial craft of Claude docs (`claude.com/docs`) and T3 Code docs (`docs/user/`).
 >
-> Read `docs/STYLE.md` and every target file in full. Do not edit any files. Judge strictly, honestly, and concretely — never wave through mediocre, telegraphic, or inconsistent prose.
+> Read `docs/STYLE.md` and every target file in full. Do not edit any files. Apply `ponytail` (cut bloat and boilerplate) and `unhobble` (judge real clarity, not mechanical checklist compliance).
 >
-> Evaluate each page across all 7 criteria:
+> Check for real defects:
+> 1. **Clarity & voice:** Clear 1–2 sentence orientation, natural active voice with named actors, correct person ("you" for user docs, "the owner" for reference docs, never "he"), zero hype/filler, and no em-dash spam (`—`).
+> 2. **Scannability without bloat:** Bold `→` UI paths, compact tables and bold lead-ins where they genuinely help scanning, short 2–4 sentence paragraphs (no 100+ word single-paragraph walls of text), and `> **Note/Tip/Warning:**` callouts used sparingly for real prerequisites or sharp caveats (never wrapping plain 1-sentence prose).
+> 3. **Honest endings:** Purposeful `## Next steps` on user/how-to pages; compact `See also:` or inline links (not boilerplate `## Next steps` pointing to the parent index) on `reference/how-it-works/` pages.
+> 4. **Fidelity & invariants:** Every technical fact, number, default, limit, glossary term, frontmatter `code:` list, `<!-- visual: ... -->` marker, `reference/how-it-works/` execution-location tag (`(Computer)`, `(Phone)`, etc.), and exact 6-field unbolded `## Privacy and security` list intact; no `> [!NOTE]` / `:::` in `.md`, no broken relative links, no personal traces.
 >
-> 1. **Opening & orientation:** Does the page open with 1–2 clear, natural sentences that immediately orient the reader (what it is, what it does, who it's for / what it requires), rather than a clipped fragment or abrupt jump?
-> 2. **Voice & naturalness (Claude + T3 bar):** Does it read like a sharp, candid engineer guiding a capable user — natural flow, active voice, named actors, varied sentence rhythm, zero marketing fluff (`seamless`, `robust`, `powerful`, `effortless`, `simply`, `just`, `easily`), zero stiff/robotic phrasing, and correct person ("you" for user docs, "the owner" for `reference/` / `how-its-built/` where appropriate, never "he")?
-> 3. **Structure & headings:** Are sections ordered the way a reader meets decisions or steps, with concrete action/noun headings (no vague or cutesy titles, no emoji)?
-> 4. **Scannability & formatting:**
->    - UI paths use bold with `→` (**Settings → Privacy → Data sources**), never comma-separated bold menus.
->    - Parallel options, modes, platforms, or edge-case behaviors use scannable bold lead-ins (`- **Label**: ...`) where helpful, without forcing bold lead-ins onto plain narrative.
->    - Matrices, limits, permissions, or comparisons use compact tables (2–4 columns) instead of dense walls of text.
->    - Sequential steps use numbered lists; prerequisites or sharp caveats use `> **Note:**` / `> **Tip:**` / `> **Warning:**` blockquotes when they improve clarity (never `> [!NOTE]` or `:::` in `.md`).
-> 5. **Technical precision & honesty:** Are all original facts, numbers, defaults, limits, platform differences, and code paths preserved accurately without inventing unverified claims or losing information? Are glossary terms from `docs/STYLE.md` used consistently?
-> 6. **Next steps & cross-linking:** Does a user/how-to page end cleanly with a purposeful `## Next steps` list (link + `: short description`) or appropriate cross-links, with no redundant summary paragraph?
-> 7. **Blume & site invariants:**
->    - Frontmatter `title`, `description` (plain statement, never a question), and `code:` list intact.
->    - Every `<!-- visual: ... -->` marker preserved verbatim.
->    - Every `## Privacy and security` section has **exactly 6 unbolded bullets** (`Reads:`, `Stored:`, `Leaves your computer:`, `Who approves:`, `Turn it off:`, `Limits:`) — never bolded labels!
->    - No `> [!NOTE]` / `:::` syntax in `.md`, no personal data, no local paths, no broken relative links.
->
-> **Output format:**
-> - **Overall verdict:** `PASS` (all pages meet the Claude + T3 docs bar with zero invariant violations) or `FAIL` (one or more pages need revision).
-> - **Per-page table:** `Page | Verdict (PASS/FAIL) | Score (1-5) | Key findings`
-> - **Required fixes (only for FAIL pages):** Exact file path, criterion number, quoted weak line, and concrete rewrite direction. Do not nitpick style preferences on pages that already clear the Claude/T3 bar.
+> Output:
+> - **Overall verdict:** `PASS` or `FAIL`
+> - **Per-page table:** `Page | Verdict | Key findings`
+> - **Required fixes (FAIL pages only):** File path, quoted weak line, and concrete rewrite direction.

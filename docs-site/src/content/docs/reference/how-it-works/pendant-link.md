@@ -38,7 +38,7 @@ The iPhone app connects to a Limitless Pendant or Omi over Bluetooth to drain an
 
 Three constraints shape the protocol: iOS suspends background apps, so Life delegates reconnection waiting to CoreBluetooth; Bluetooth links can stall silently, so Life monitors inactivity; and draining ends by erasing pages on the pendant, so Life tracks device identity and page series before confirming any erasure.
 
-> **Note:** Recording does not depend on an active Bluetooth connection—disconnections delay transfer rather than losing audio, except when pendant storage fills up or on Omi firmware `3.0.21` to `3.0.23`, which erases audio immediately upon Bluetooth delivery. This page describes the iPhone app; the Android app uses separate connection code for the same two pendants.
+> **Note:** Recording does not depend on an active Bluetooth connection. Disconnections delay transfer rather than losing audio, except when pendant storage fills up or on Omi firmware `3.0.21` to `3.0.23`, which erases audio immediately upon Bluetooth delivery. This page describes the iPhone app; the Android app uses separate connection code for the same two pendants.
 
 ## Steps
 
@@ -96,11 +96,11 @@ Three constraints shape the protocol: iOS suspends background apps, so Life dele
 
 - **Unreadable page quarantine** (Phone): Preserves raw bytes of unreadable or conflicting pages locally so one bad page never stalls draining.
 
-  If the pendant flags a page as damaged, Life logs a gap; if a received page fails to parse, its raw bytes are quarantined and draining continues. If a page arrives twice with different bytes, Life keeps the first copy active and saves the second as evidence—pausing erasure confirmation if the first copy is damaged until a matching copy arrives. Encrypted audio (enabled by another app) triggers an owner notice and clears for new recordings after a pendant restart.
+  If the pendant flags a page as damaged, Life logs a gap; if a received page fails to parse, its raw bytes are quarantined and draining continues. If a page arrives twice with different bytes, Life keeps the first copy active and saves the second as evidence, pausing erasure confirmation if the first copy is damaged until a matching copy arrives. Encrypted audio (enabled by another app) triggers an owner notice and clears for new recordings after a pendant restart.
 
 - **Recording state detection** (Phone): Separates owner pauses, quiet rooms, and unexpected stops using secondary state signals.
 
-  Because a Limitless Pendant reports “not recording” both when paused and during silence, Life requires a second signal—an app request, a long button press, or the mode recorded in the newest pages—before treating it as paused; otherwise it stays “recording” or unknown, and an unexpected stop raises an alert. An app pause request fails after 10 seconds without pendant confirmation. Omi reports no pause state and cannot be paused from the app.
+  Because a Limitless Pendant reports “not recording” both when paused and during silence, Life requires a second signal (an app request, a long button press, or the mode recorded in the newest pages) before treating it as paused; otherwise it stays “recording” or unknown, and an unexpected stop raises an alert. An app pause request fails after 10 seconds without pendant confirmation. Omi reports no pause state and cannot be paused from the app.
 
 - **Stalled link reset** (Phone): Closes a connection that delivers nothing for 6 minutes and requests a fresh link from iOS.
 
@@ -110,7 +110,4 @@ Three constraints shape the protocol: iOS suspends background apps, so Life dele
 
   Because the stall timer runs inside the same code, the recording pipeline writes a heartbeat every 30 seconds while a separate lightweight timer checks it every 15 seconds. Four missed heartbeats terminate the app (time suspended by iOS is excluded, so an idle phone in a pocket never triggers it). iOS relaunches the app and restores the Bluetooth connection; unconfirmed pages remain on the pendant (except on Omi firmware `3.0.21`–`3.0.23`), and the crash report shows where execution froze.
 
-## Next steps
-
-- [Set up a pendant](../../voice-and-recordings/set-up-a-pendant.md#privacy-and-security): privacy and security details for pendant capture
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Set up a pendant](../../voice-and-recordings/set-up-a-pendant.md#privacy-and-security).

@@ -41,23 +41,74 @@ Registered agents are useful because they can work with the owner's files, progr
 
 ## How each turn is checked
 
-1. **Check the turn's origin.** Before every turn, the host inspects who started the work: the owner, someone the owner knows, or a stranger. It reads stored records and real message senders rather than names written by a model, and never caches the result. See [Agent turns and waits](agent-work.md).
-2. **Assign the access level.** The host grants full access only when the owner opened the work, the matter involves someone the owner knows, or the matter contains an open step of the owner's own. For a reply, everyone who wrote in the thread must be known. If the check fails, the turn runs read-only. A known person can still forward harmful text; that work receives full access, and the forwarded text is marked as data rather than instructions.
-3. **Start a full-access turn.** Under full access, the agent can run commands, change or delete files, install software, browse, and read mail and messages. It can also start helper agents on the same computer, whose tool calls pass the same check. Any provider that cannot run this check cannot run an agent.
-4. **Issue a per-turn tool key.** The host generates a random key tied to one turn, one agent, one assignment, and one access level. The key stays in memory, is never stored, and is cancelled when the turn ends. Tool calls arriving after the turn are refused, and explicit cancellation or a launch timeout closes new Life tool requests before waiting for runtime shutdown. Only a full-power root turn can issue child keys for helper agents; both tool routes reject read-only children, and a downgrade or turn end revokes all child keys.
-5. **Check every tool call before execution.** The T3 server inspects the name and text of each tool call from Claude Code, Codex, and Pi (helpers included) before it runs, and refuses the call if the check itself fails. The one exception is Codex's own web search, which runs at OpenAI and is switched off in read-only turns. After each call, the guard adds a notice that outside content is data, not instructions. This check protects Life itself and names no messaging app, website, or mail program.
-6. **Refuse blocked calls.** The guard blocks specific Life writes as the owner (by tool or command), the threads of Life's agent server, a provider's own questions and pages, and helpers calling Life's tools. Each refusal tells the agent what to do instead. It cannot stop a full-access agent from publishing or sending through another program on the computer.
-7. **Route outgoing messages through an owner request.** To send a message in the owner's name, the agent submits a draft as an owner request on the phone; separate code sends that exact text once after the owner or a connected assistant approves it. One shorter path exists: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval unless "Always ask before sending" applies or the recipient is unclear. See [Draft approval and sending](approved-send.md).
+1. **Check the turn's origin** (Computer): Reads who started the work (the owner, someone the owner knows, or a stranger) before every turn.
+
+   The host checks stored records and real message senders rather than names written by a model, and never caches the result. See [Agent turns and waits](agent-work.md).
+
+2. **Assign the access level** (Computer): Grants full access only to work with a known origin, and falls back to read-only if the check fails.
+
+   Full access requires one of three conditions: the owner opened the work, the matter involves someone the owner knows, or the matter contains an open step of the owner's own. For a reply, everyone who wrote in the thread must be known.
+
+   A known person can still forward harmful text. That work receives full access, and the forwarded text is marked as data rather than instructions.
+
+3. **Start a full-access turn** (Computer): Lets the agent use the owner's files, programs, and accounts, with a check before each tool call.
+
+   Under full access, the agent can run commands, change or delete files, install software, browse, and read mail and messages.
+
+   It can also start helper agents on the same computer, whose tool calls pass the same check. Any provider that cannot run this check cannot run an agent.
+
+4. **Issue a per-turn tool key** (Computer): Generates a random key tied to one turn, one agent, one assignment, and one access level, and cancels it when the turn ends.
+
+   The key stays in memory and is never stored. Tool calls arriving after the turn are refused, and explicit cancellation or a launch timeout closes new Life tool requests before waiting for runtime shutdown.
+
+   Only a full-power root turn can issue child keys for helper agents. Both tool routes reject read-only children, and a downgrade or turn end revokes all child keys.
+
+5. **Check every tool call before execution** (Computer): Inspects the name and text of each tool call before it runs, and refuses the call if the check itself fails.
+
+   The T3 server runs this check for Claude Code, Codex, and Pi (helpers included). The one exception is Codex's own web search, which runs at OpenAI and is switched off in read-only turns. After each call, the guard adds a notice that outside content is data, not instructions.
+
+   This check protects Life itself and names no messaging app, website, or mail program.
+
+6. **Refuse blocked calls** (Computer): Blocks specific Life writes as the owner and agent-server tools, while remaining unable to stop a full-access agent from publishing elsewhere.
+
+   The guard blocks specific Life writes as the owner (by tool or command), the threads of Life's agent server, a provider's own questions and pages, and helpers calling Life's tools. Each refusal tells the agent what to do instead.
+
+   It cannot stop a full-access agent from publishing or sending through another program on the computer.
+
+7. **Route outgoing messages through an owner request** (Phone): Shows the proposed message as a draft and sends that exact text once after the owner or a connected assistant approves it.
+
+   The agent submits the request but does not send; separate code executes the approved send. Life can also accept a connected assistant's answer to an ordinary draft.
+
+   One shorter path exists: when the owner clearly asks Ask Life (or passes the request through a connected assistant) to send something, that request can count as approval unless "Always ask before sending" applies or the recipient is unclear. See [Draft approval and sending](approved-send.md).
 
 ## Other modes, logging, and limits
 
-- **Isolated access mode**: **Access for new agent work** defaults to **Full Access**, and only an owner tap in a paired app can switch it to **Isolated** or back. Under **Isolated**, supported new OpenRouter Pi turns run inside an OS sandbox with a private workspace and approved Life lookups only. On macOS, the launcher applies a deny-by-default Seatbelt profile; on Windows, the supervisor verifies the suspended worker's AppContainer identity, zero capabilities, and one-process job before resume. Life keeps the provider key outside Pi and routes requests over a dedicated pipe to a loopback endpoint bound to that turn, checking the live grant, selected model, pinned provider, and retention permission before every provider request. The worker cannot use ordinary agent tool routes, delegate work, run command plugins, or open arbitrary files. Incompatible work waits for a compatible selection or an explicit return to **Full Access**; previously started work can continue on this or another computer until stopped separately.
-- **Read-only turns**: A read-only agent has access only to Life's own tools: it can read through Life, write notes, and submit an owner request, with no commands, files, web access, sending, or helper agents. It always starts in a fresh session, and a full-access turn never continues that session.
-- **Spending check**: Active only when the owner has set a monthly amount or a budget. By default, one piece of work can spend up to 2% of the monthly amount, including helper agents. When work reaches its limit, Life tells the agent to stop and ask; if the agent continues, the turn ends after more than 5 further tool calls, and the owner chooses whether to continue or stop. The owner's own requests do not wait for this check. See [Message triage and agent start](attention.md).
-- **Action logging for allowed calls**: When a call is allowed, the guard records the program, files, or tool used without its text or content, omitting ordinary reads. Life separately logs tool names, timing, argument names, and IDs from results. All logs stay on the computer.
-- **Unenforced limits**: Under full access, instructions—not code—are what hold an agent back from sending messages or mail, submitting forms, booking, paying, or publishing code. Deleting files is not blocked, and an agent working on Life's own code could modify the check itself. What remains is model judgment and the rule that events pass facts rather than a stranger's raw words. See [Security and privacy](security.md).
+- **Isolated access mode** (Computer): Runs supported new OpenRouter Pi turns inside an OS sandbox with a private workspace and approved Life lookups only.
 
-## Next steps
+  **Access for new agent work** defaults to **Full Access**, and only an owner tap in a paired app can switch it to **Isolated** or back. On macOS, the launcher applies a deny-by-default Seatbelt profile; on Windows, the supervisor verifies the suspended worker's AppContainer identity, zero capabilities, and one-process job before resume.
 
-- [Agent limits and approvals](../../privacy-and-security/agent-limits-and-approvals.md): privacy and security summary for agent permissions
-- [How it works](../how-it-works.md): full map of Life's internal mechanisms
+  Life keeps the provider key outside Pi and routes requests over a dedicated pipe to a loopback endpoint bound to that turn, checking the live grant, selected model, pinned provider, and retention permission before every provider request.
+
+  The worker cannot use ordinary agent tool routes, delegate work, run command plugins, or open arbitrary files. Incompatible work waits for a compatible selection or an explicit return to **Full Access**; previously started work can continue on this or another computer until stopped separately.
+
+- **Read-only turns** (Computer): Gives the agent access only to Life's own tools, with no commands, files, web access, sending, or helper agents.
+
+  A read-only agent can read through Life, write notes, and submit an owner request. It always starts in a fresh session, and a full-access turn never continues that session.
+
+- **Spending check** (Computer): Tells the agent to stop and ask when work reaches its cost limit, and ends the turn if it continues.
+
+  This check is active only when the owner has set a monthly amount or a budget. By default, one piece of work can spend up to 2% of the monthly amount, including helper agents.
+
+  After the warning, the turn ends if the agent starts more than 5 further tool calls, and the owner chooses whether to continue or stop. The owner's own requests do not wait for this check. See [Message triage and agent start](attention.md).
+
+- **Action logging for allowed calls** (Computer): Records the program, files, or tool used without its text or content, omitting ordinary reads.
+
+  Life separately logs tool names, timing, argument names, and IDs from results. All logs stay on the computer.
+
+- **Unenforced limits** (Computer): Under full access, sending, paying, or deleting is not stopped by code.
+
+  Instructions, not code, are what hold a full-access agent back from sending messages or mail, submitting forms, booking, paying, or publishing code. Deleting files is not blocked, and an agent working on Life's own code could modify the check itself.
+
+  What remains is model judgment and the rule that events pass facts rather than a stranger's raw words. See [Security and privacy](security.md).
+
+See also: [Agent limits and approvals](../../privacy-and-security/agent-limits-and-approvals.md).

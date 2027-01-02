@@ -9,7 +9,7 @@ code:
   - apps/server/src/host/processes/voice.ts
 ---
 
-Install Life on your Mac from the `.dmg` installer and walk through the setup window. Setup walks you through each macOS permission Life can use. Every permission is optional: if you skip one, only the features that depend on it stay off.
+Install Life on your Mac from the `.dmg` installer and open it to begin setup. Setup walks you through each macOS permission Life can use. Every permission is optional: if you skip one, only the features that depend on it stay off.
 
 ## Install
 
@@ -18,7 +18,7 @@ Install Life on your Mac from the `.dmg` installer and walk through the setup wi
 3. Install the phone app and scan the QR code: [Install on iPhone](install-on-iphone.md) or [Install on Android](install-on-android.md).
 4. To reach your Mac when you are away, open **Settings → Computer → Computer sleep** on your phone and choose **Never**. Low battery or heat can still put the Mac to sleep.
 
-> **Note:** Messaging connections and the voice server keep running after you quit Life.
+Messaging connections and the voice server keep running after you quit Life.
 
 ## Permissions
 

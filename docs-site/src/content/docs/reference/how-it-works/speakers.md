@@ -42,7 +42,7 @@ code:
 
 Speaker identification replaces anonymous labels such as "speaker 1" in transcripts with real names, applying each confirmed name to both past and future recordings.
 
-Because a voice sounds different across rooms, phone calls, and short utterances—and a wrong name is worse than none—assigning a name requires both sufficient likeness and a clear margin over the next candidate. Only answers from the owner or a connected assistant teach a voice profile; automatic matches never train profiles, preventing a single mistake from reinforcing itself.
+Because a voice sounds different across rooms, phone calls, and short utterances, and a wrong name is worse than none, assigning a name requires both sufficient likeness and a clear margin over the next candidate. Only answers from the owner or a connected assistant teach a voice profile; automatic matches never train profiles, preventing a single mistake from reinforcing itself.
 
 Speaker identification is on by default and runs entirely on the owner's computer; voice measurements never leave for a cloud service. On macOS, it requires Apple silicon and macOS 14. Optional AI context suggestions are controlled by a separate setting that is off by default.
 
@@ -55,13 +55,13 @@ Speaker identification is on by default and runs entirely on the owner's compute
 | Owner turn-by-turn check, 6+ seconds | 0.6 | Nearest to owner |
 | Owner turn-by-turn check, under 6 seconds | 0.5 | Clear lead |
 | Same-conversation anchor | 0.7 (or top match in conversation) | 0.15 over others in conversation |
-| Unnamed voice clustering | 0.68 average | — |
+| Unnamed voice clustering | 0.68 average | None |
 
 ## Steps
 
 1. **Voice separation** (Voice server): Splits each ~2-minute speech block into turns labeled `speaker 0`, `speaker 1`, and so on.
 
-   Locally, Nemotron 3 assigns who speaks when; in full cloud transcription mode, the cloud service does it. Labels apply only within a single block (`speaker 0` in the next block may be someone else), and separation can merge two people or split one—errors that later steps are built to handle. See [Recording transcription](transcription.md).
+   Locally, Nemotron 3 assigns who speaks when; in full cloud transcription mode, the cloud service does it. Labels apply only within a single block (`speaker 0` in the next block may be someone else), and separation can merge two people or split one, errors that later steps are built to handle. See [Recording transcription](transcription.md).
 
 2. **Clean turn selection** (Voice server): Selects up to 200 non-overlapping turns per block, each at least 1.5 seconds long.
 
@@ -77,7 +77,7 @@ Speaker identification is on by default and runs entirely on the owner's compute
 
 5. **Same-conversation matching** (Voice server): Re-evaluates unclear voices against speakers already confirmed in the same conversation.
 
-   Two people with nearly identical voices are rarely in the same room. If the closest match was already named in the conversation and leads other speakers there by at least 0.15—or reaches 0.7 likeness to a named speaker there—the voice takes that name. Only owner answers or direct matches of at least 0.65 can anchor this step, and names inferred here never chain to name another voice.
+   Two people with nearly identical voices are rarely in the same room. If the closest match was already named in the conversation and leads other speakers there by at least 0.15, or reaches 0.7 likeness to a named speaker there, the voice takes that name. Only owner answers or direct matches of at least 0.65 can anchor this step, and names inferred here never chain to name another voice.
 
 6. **Unnamed voice clustering** (Voice server): Nightly and after each owner answer, groups similar unnamed voices across all conversations so the owner is asked once per person.
 
@@ -85,7 +85,7 @@ Speaker identification is on by default and runs entirely on the owner's compute
 
 7. **Speaker naming request** (Owner): Presents short audio clips and transcript lines to ask who an unnamed voice belongs to.
 
-   A voice qualifies once it reaches 300 words, or 10 exchanges with the owner and 1 minute of speech—filtering out brief passers-by and media voices. Each request shows up to 3 clips (playing only on tap) and likely candidates if any, excluding clips from deleted recordings. Unanswered requests leave the voice unnamed.
+   A voice qualifies once it reaches 300 words, or 10 exchanges with the owner and 1 minute of speech, filtering out brief passers-by and media voices. Each request shows up to 3 clips (playing only on tap) and likely candidates if any, excluding clips from deleted recordings. Unanswered requests leave the voice unnamed.
 
 8. **Owner confirmation** (Owner): The owner names the speaker or marks the voice as **A stranger**, **TV or video**, or **Don't ask again**.
 
@@ -101,11 +101,8 @@ Speaker identification is on by default and runs entirely on the owner's compute
 
 ## Other paths
 
-- **Owner voice enrollment** (Owner): The owner either records 8 to 20 seconds on iPhone (checked for a single speaker) or speaks near the pendant and confirms a clip Life found (the flow used by Mac and Windows setup). The first confirmed clip requires at least 3 seconds of solo speech; once the owner has at least one 3-second sample, owner-confirmed clips of 1.5 seconds or more also count. Playing or locating a clip saves nothing—only an explicit yes does, and an AI agent cannot grant it. Computers that only recognize voices skip direct recording but still support clip confirmation.
+- **Owner voice enrollment** (Owner): The owner either records 8 to 20 seconds on iPhone (checked for a single speaker) or speaks near the pendant and confirms a clip Life found (the flow used by Mac and Windows setup). The first confirmed clip requires at least 3 seconds of solo speech; once the owner has at least one 3-second sample, owner-confirmed clips of 1.5 seconds or more also count. Playing or locating a clip saves nothing. Only an explicit yes does, and an AI agent cannot grant it. Computers that only recognize voices skip direct recording but still support clip confirmation.
 - **Voice profiles** (Stored locally): Stores one average voice vector per conversation per person, built strictly from owner-confirmed samples, and compares incoming turns against the two most similar conversation averages so phone audio and room audio do not blur together. Confirmed clips of at least 3 seconds count (1.5 seconds or more for the owner after the first 3-second sample). Voices marked **A stranger** are stored as negative examples.
 - **Context-based suggestion** (Computer): Off by default. When enabled, an AI model suggests who an unnamed voice might be using the conversation text, calendar, messages, and calls, along with a confidence score. It runs nightly and during the day once an unnamed voice reaches 150 words or the conversation closes, capped at 40 calls per night and 50 per day. A guess never creates a person, alters a transcript, or trains a voice profile; it appears as the top candidate in the naming request, and high-confidence guesses appear in search and reading labeled "named by Life".
 
-## Next steps
-
-- [Transcription and speakers (Privacy and security)](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security): what data is read, stored, and shared for speaker identification
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Transcription and speakers (Privacy and security)](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).

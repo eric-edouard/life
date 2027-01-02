@@ -48,7 +48,7 @@ When an agent starts, it receives the sender, timestamp, and chat location, and 
 
 ## Waits and subsequent turns
 
-A wait defines a person, payment, place, or other event to watch for, along with an end date. Matching events normally wait for 60 quiet seconds and for 10 minutes since the previous turn before waking an agent. An exact match—such as a payment within a specified range—can close the matter without starting an agent turn.
+A wait defines a person, payment, place, or other event to watch for, along with an end date. Matching events normally wait for 60 quiet seconds and for 10 minutes since the previous turn before waking an agent. An exact match (such as a payment within a specified range) can close the matter without starting an agent turn.
 
 One wait type uses a model: a condition expressed by meaning. The triage step evaluates incoming messages against that condition.
 

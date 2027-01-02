@@ -17,7 +17,7 @@ code:
 
 Life runs agents on your computer to research, prepare drafts, and work on tasks. Start work by telling Ask Life what you want done or tapping **Start** on a matter card, and stop any agent at any time.
 
-Ask Life may also speak first. When you open the phone app, it can show one short message about what matters now—at most once a day—with references to the records it uses.
+Ask Life may also speak first. When you open the phone app, it can show one short message about what matters now (at most once a day), with references to the records it uses.
 
 ## Start, steer, and stop an agent
 

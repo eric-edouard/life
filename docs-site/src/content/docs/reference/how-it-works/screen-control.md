@@ -46,7 +46,7 @@ The computer paces video frames to match the phone's confirmations so a slow con
 
 Computer control is off by default and works from iPhone or Android on a Mac or a Windows PC with an HEVC video encoder. Captured frames and typed text are never stored.
 
-> **Warning:** Computer control grants full interactive access to the unlocked computer with no hidden apps and no biometric prompt. Anyone holding the owner's unlocked phone can use it. Only the paired phone app over the private link can open a session—agents and paired assistants cannot.
+> **Warning:** Computer control grants full interactive access to the unlocked computer with no hidden apps and no biometric prompt. Anyone holding the owner's unlocked phone can use it. Only the paired phone app over the private link can open a session. Agents and paired assistants cannot.
 
 ## Platform differences
 
@@ -118,9 +118,6 @@ Computer control is off by default and works from iPhone or Android on a Mac or 
 - **Fill card** (Phone): When an agent hands over a checkout page in Life's browser on a Mac, the phone offers **Fill card** to type a saved payment card from **Your Vault** into the page. The phone releases the card only after biometrics or the screen lock, sending it over the private link to the computer, which types the number, expiry, security code, and name without saving them. The owner reviews the total and presses the shop's pay button; Life never submits payment. Month and year in separate fields are not recognized automatically.
 - **Locked computer** (Phone): If the computer is locked, the phone reports it. On a Mac, it can offer **Unlock** (a separate Face ID check, off by default), opening the screen once unlocked. A Windows PC must be unlocked at the PC.
 - **Session end** (Computer): The session closes on **Close**, **Stop**, screen lock, phone revocation, leaving the app, or 10 seconds without a message from the phone. The host checks every second that the switch is enabled and the phone remains paired. Before exiting, the helper releases any held mouse buttons; if force-killed, the host launches it once more solely to release them so the computer is not left stuck mid-drag.
-- **Session audit log** (Stored locally): The host records one line noting that the phone used the computer, the duration, and why the session ended—with no frames, typed text, or app names. On both Mac and Windows, while awake and unlocked, **Settings → Computer** also shows a small still preview refreshed roughly every 5 seconds while that screen is in front; it uses the same access checks but allows no input, shows no indicator, and writes no audit line.
+- **Session audit log** (Stored locally): The host records one line noting that the phone used the computer, the duration, and why the session ended, with no frames, typed text, or app names. On both Mac and Windows, while awake and unlocked, **Settings → Computer** also shows a small still preview refreshed roughly every 5 seconds while that screen is in front; it uses the same access checks but allows no input, shows no indicator, and writes no audit line.
 
-## Next steps
-
-- [Screen and clipboard (Privacy and security)](../../control-your-computer/screen-and-clipboard.md#privacy-and-security): what data is read, stored, and shared during screen control
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Screen and clipboard (Privacy and security)](../../control-your-computer/screen-and-clipboard.md#privacy-and-security).

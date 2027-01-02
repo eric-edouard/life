@@ -44,7 +44,7 @@ code:
 
 App updates install a new version of Life, back up each local store before converting it to a new format, and enforce a strict one-way boundary so an older app never runs against converted data.
 
-The risk in an update is not the download—it is data conversion. Life records an exact boundary on disk: if the new version fails before crossing it, the recovery program restores the previous version; once crossed, only the new version (or a newer release) may continue. During startup, a minimal gateway stays open so the paired phone can display live progress or report a problem.
+The risk in an update is not the download: it is data conversion. Life records an exact boundary on disk: if the new version fails before crossing it, the recovery program restores the previous version; once crossed, only the new version (or a newer release) may continue. During startup, a minimal gateway stays open so the paired phone can display live progress or report a problem.
 
 The owner can accept an update from the paired phone or directly at the computer.
 
@@ -56,7 +56,7 @@ The owner can accept an update from the paired phone or directly at the computer
 
 ## Steps
 
-1. **Release feed check** (Computer): Polls the public release feed—every hour on macOS via Sparkle, and at startup plus every 6 hours on Windows.
+1. **Release feed check** (Computer): Polls the public release feed every hour on macOS via Sparkle, and at startup plus every 6 hours on Windows.
 
    Neither platform downloads updates automatically unless the owner enabled **Download updates ahead**. Update checks are on by default and can be turned off, which also stops offers on the phone. See [Signed, verifiable releases](releases.md).
 
@@ -66,7 +66,7 @@ The owner can accept an update from the paired phone or directly at the computer
 
 3. **Owner update choice** (Owner): Chooses **Update**, **Later**, or **Skip**. Nothing downloads or installs before **Update** (unless **Download updates ahead** is on, in which case the verified download is already ready and the phone says so).
 
-   The phone sends only the choice and the offer identifier—never a version number or download URL—leaving the computer to resolve the offer. The choice is valid for 60 seconds and accepted only from a paired phone. If the connection drops after tapping **Update**, the phone waits and re-reads status without resending the choice.
+   The phone sends only the choice and the offer identifier (never a version number or download URL), leaving the computer to resolve the offer. The choice is valid for 60 seconds and accepted only from a paired phone. If the connection drops after tapping **Update**, the phone waits and re-reads status without resending the choice.
 
 4. **Download verification** (Computer): Verifies the downloaded file, then waits for active background work to finish before installing.
 
@@ -76,7 +76,7 @@ The owner can accept an update from the paired phone or directly at the computer
 
 5. **Previous app backup** (Stored locally): Copies the currently installed app and logs every update phase so recovery survives crashes and power cuts.
 
-   A separate recovery program—running outside the app folder and registered to start at login—copies the installed app, verifies a fingerprint of all its files, and writes each phase to disk. It requires free space equal to several times the update size. If preconditions fail (such as low disk space), phone-initiated updates are refused; the owner can still install at the computer without automatic rollback. Updates accepted directly at a Mac skip this copy.
+   A separate recovery program, running outside the app folder and registered to start at login, copies the installed app, verifies a fingerprint of all its files, and writes each phase to disk. It requires free space equal to several times the update size. If preconditions fail (such as low disk space), phone-initiated updates are refused; the owner can still install at the computer without automatic rollback. Updates accepted directly at a Mac skip this copy.
 
 6. **Startup minimal gateway** (Computer): Starts first to serve only update status and sign-in renewal to the paired phone while stores remain unconverted.
 
@@ -104,16 +104,13 @@ The owner can accept an update from the paired phone or directly at the computer
 
 12. **Update summary message** (Computer): Posts one conversation message and sends one notification summarizing what changed.
 
-    A read-only AI turn on the owner's account reads the bundled release notes (unable to send, edit files, or run commands) and follows standing instructions—staying silent if instructed not to report updates. If no AI account is available, Life posts a plain summary; if agents are off, no message is sent. Each update is reported once. See [Question answering](answer.md).
+    A read-only AI turn on the owner's account reads the bundled release notes (unable to send, edit files, or run commands) and follows standing instructions, staying silent if instructed not to report updates. If no AI account is available, Life posts a plain summary; if agents are off, no message is sent. Each update is reported once. See [Question answering](answer.md).
 
 ## Other paths
 
 - **Rollback to previous version** (Computer): If the new version fails before the write boundary, the recovery program re-verifies the saved app copy, restores the previous version, and verifies its health check. Because no data was converted, no store restore is needed. The app reports the rollback and stops offering the failed version. Unavailable for updates accepted directly at a Mac (which make no saved copy).
 - **Forward repair mode** (Computer): If the new version fails after the write boundary (or if a release changes store formats and fails its health check), Life keeps the new version rather than rolling back onto converted data and retries conversion on the next startup. The minimal gateway stays open, the phone reports that repair is needed, pre-conversion store copies stay on disk, and a newer release can be accepted at the computer to fix the issue.
-- **Second Mac update** (Computer): Automatically tracks the host's version from GitHub while the host's update checks are enabled. The host reports its version and update-check setting on every heartbeat; the second Mac checks every minute and uses Sparkle to download and install the matching signed release without a click (retrying failed updates every 15 minutes or after wake). Sparkle refuses downgrades, and manual checks from the second Mac's menu never exceed the host's version. After 3 failures on the same version—or if the app is not writable by the user account—it stops retrying and prompts on the second Mac. No recovery watcher runs because a second Mac converts no stored data.
+- **Second Mac update** (Computer): Automatically tracks the host's version from GitHub while the host's update checks are enabled. The host reports its version and update-check setting on every heartbeat; the second Mac checks every minute and uses Sparkle to download and install the matching signed release without a click (retrying failed updates every 15 minutes or after wake). Sparkle refuses downgrades, and manual checks from the second Mac's menu never exceed the host's version. After 3 failures on the same version, or if the app is not writable by the user account, it stops retrying and prompts on the second Mac. No recovery watcher runs because a second Mac converts no stored data.
 - **Phone app update** (Phone): Phone and computer exchange supported connection protocol ranges. If they do not overlap, the phone shows which side to update first (displaying "Step 1 of 2" when both need updates). On iPhone, the button opens TestFlight (where automatic updates install new builds without interaction); on Android, the button downloads the new APK for the owner to install. See [Signed, verifiable releases](releases.md).
 
-## Next steps
-
-- [Updates (Privacy and security)](../../maintenance/updates.md#privacy-and-security): what leaves the computer during update checks and how to control them
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Updates (Privacy and security)](../../maintenance/updates.md#privacy-and-security).

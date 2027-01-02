@@ -29,7 +29,7 @@ Each profile is stored as one JSON file in `memory/communication-styles/` and de
 
 Life samples up to the newest 120 chat messages and 30 emails from both sides, truncating chat messages at 500 characters and emails at 800 characters. Calls, reactions, newsletters, and messages deleted from Life are excluded. A message deleted by its sender in the messaging app can still appear in the sample.
 
-Life excludes any chat message or email that matches a draft Life sent—matched by chat and text for chats, or by Gmail send ID or recipient and body for emails. Parts rewritten by the owner stay in the sample. Owner-typed text is included unless it was translated before sending.
+Life excludes any chat message or email that matches a draft Life sent (matched by chat and text for chats, or by Gmail send ID or recipient and body for emails). Parts rewritten by the owner stay in the sample. Owner-typed text is included unless it was translated before sending.
 
 ## Verification and limits
 

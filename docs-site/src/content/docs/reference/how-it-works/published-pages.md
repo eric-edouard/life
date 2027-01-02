@@ -39,7 +39,7 @@ Public pages are unlisted and have no password: anyone with the link can open th
 
 1. **Request for a page** (Owner): The owner asks for a page in conversation, such as a game or a shareable report.
 
-   Asking for a shareable page also counts as approval to publish it, with no second confirmation by default. A connected assistant can send the same request in the owner's name, and Life cannot distinguish who typed the words. If a page contains private details the owner did not clearly intend to make public, the agent is instructed to show a preview and ask first—a model judgment, not a code check.
+   Asking for a shareable page also counts as approval to publish it, with no second confirmation by default. A connected assistant can send the same request in the owner's name, and Life cannot distinguish who typed the words. If a page contains private details the owner did not clearly intend to make public, the agent is instructed to show a preview and ask first (a model judgment, not a code check).
 
    The owner can set global defaults for published pages: Life's look or a neutral look, the footer text, and a light/dark switch in the preview. See [Question answering](answer.md).
 
@@ -63,9 +63,9 @@ Public pages are unlisted and have no password: anyone with the link can open th
 
 5. **Proof of the owner's request** (Computer): The publishing tool refuses unless the agent cites a request from the owner or a connected assistant in the conversation.
 
-   Ask Life must quote words from the current request, and code verifies the quote. Another agent must reference the request forwarded to it from the conversation. A read-only agent—the highest access granted to work started by a stranger's message—cannot publish.
+   Ask Life must quote words from the current request, and code verifies the quote. Another agent must reference the request forwarded to it from the conversation. A read-only agent (the highest access granted to work started by a stranger's message) cannot publish.
 
-   > **Note:** As documented in `docs/SECURITY.md`, an agent with full access runs under the owner's computer account and could edit the public-pages list outside this tool. This check stops prompt injection from strangers and accidental publishes, not a hostile local program. See [Agent permissions](agent-limits.md).
+   As documented in `docs/SECURITY.md`, an agent with full access runs under the owner's computer account and could edit the public-pages list outside this tool. This check stops prompt injection from strangers and accidental publishes, not a hostile local program. See [Agent permissions](agent-limits.md).
 
 6. **List of public pages** (Stored locally): A small file maps each public link to one page and the exact version it serves.
 
@@ -102,7 +102,4 @@ Public pages are unlisted and have no password: anyone with the link can open th
 - **Preview on the iPhone** (Phone): The paired iPhone downloads one draft version over the encrypted phone link and renders it with no network access. Only the owner's phone or Mac app can download drafts; connected assistants are refused. The phone re-verifies the fingerprint before opening the page in a separate web view that stores nothing, blocks all network requests, runs scripts only inside an inner frame, and blocks outbound links. If any check or barrier fails, the phone shows an error instead. See [Encrypted phone connection](private-connection.md).
 - **Page takedown** (Owner): When the owner asks to take a page down, the host requires the same proof of the owner's request, removes the entry from the public list, and keeps the draft private on the computer. The link stops working on the next request and never works again; republishing later generates a new link. Turning off the connector makes all public pages unreachable immediately. Neither action recalls copies a visitor already saved.
 
-## Next steps
-
-- [Publish a web page (Privacy and security)](../../agents-and-ai/publish-a-web-page.md#privacy-and-security): what data is read, stored, and shared when publishing pages
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Publish a web page (Privacy and security)](../../agents-and-ai/publish-a-web-page.md#privacy-and-security).

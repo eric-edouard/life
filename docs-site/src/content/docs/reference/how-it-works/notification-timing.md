@@ -25,7 +25,7 @@ code:
   - apps/server/src/phone-push/voice-server-push.ts
 ---
 
-When an agent submits an owner request, most requests appear in the app as soon as Life checks them (or after 10 minutes if the check cannot run; inline Face ID holds stay out of the list). Deterministic code—never an AI model—decides whether the phone notifies immediately, waits for a better moment, or stays silent.
+When an agent submits an owner request, most requests appear in the app as soon as Life checks them (or after 10 minutes if the check cannot run; inline Face ID holds stay out of the list). Deterministic code, never an AI model, decides whether the phone notifies immediately, waits for a better moment, or stays silent.
 
 An agent provides only a delivery wish and a deadline. Identical inputs always yield the same verdict, every decision is logged with its reason, and yesterday's requests can be replayed under other interruption levels.
 
@@ -49,7 +49,7 @@ By default, the interruption level is **Life decides**, busy signals hold a noti
 
    A standing rule can target a person, chat, project, matter, or everything, and can include an expiration time. Narrower and newer rules take precedence, and quiet beats interrupt when both still apply. When a quiet rule expires, held notifications are re-evaluated.
 
-   An immediate follow-up to something the owner just did passes at once at any level and time—unless the agent explicitly wished for no notification. See [Message triage and agent start](attention.md).
+   An immediate follow-up to something the owner just did passes at once at any level and time, unless the agent explicitly wished for no notification. See [Message triage and agent start](attention.md).
 
 5. **Interruption level** (Computer): Filters agent delivery wishes according to the owner's chosen interruption level.
 
@@ -65,7 +65,7 @@ By default, the interruption level is **Life decides**, busy signals hold a noti
 
    A calendar event holds notifications until it ends (when a calendar is configured). Phone Focus or a call counts when reported within the last 20 minutes, and pendant speech counts within the last 5 minutes; those three signals re-check after 15 minutes. Writing to Life in the last 2 minutes marks the moment as free.
 
-   Unreadable signals are omitted rather than guessed—if the phone is unreachable, Life does not hold notifications for Focus, while iOS still enforces Focus locally. The owner can also batch notifications at chosen times. For non-urgent replies, Life waits until the hour the owner typically replies to that person if enough history exists. Urgent requests skip any wait that would extend past their deadline.
+   Unreadable signals are omitted rather than guessed. If the phone is unreachable, Life does not hold notifications for Focus, while iOS still enforces Focus locally. The owner can also batch notifications at chosen times. For non-urgent replies, Life waits until the hour the owner typically replies to that person if enough history exists. Urgent requests skip any wait that would extend past their deadline.
 
 7. **Hold state log** (Local storage): Appends each hold decision, reason, and next check time to request history, re-evaluating immediately on rule or level changes.
 
@@ -87,7 +87,7 @@ By default, the interruption level is **Life decides**, busy signals hold a noti
 
 - **In-app request display** (Phone): Shows checked requests in the app regardless of notification holds; inline Face ID holds remain hidden.
 
-  Holds delay only push notifications—opening the app always shows waiting requests. If the timing rules cannot run (for example, because the agent service stopped), the request appears after 10 minutes with its notification left undecided. If checking a single request fails, it appears in-app and retries 15 minutes later.
+  Holds delay only push notifications. Opening the app always shows waiting requests. If the timing rules cannot run (for example, because the agent service stopped), the request appears after 10 minutes with its notification left undecided. If checking a single request fails, it appears in-app and retries 15 minutes later.
 
 - **Level replay preview** (Phone): Replays yesterday's logged decisions across all three interruption levels in Settings so the owner can see what would have notified.
 
@@ -97,7 +97,4 @@ By default, the interruption level is **Life decides**, busy signals hold a noti
 
   Precedence is fixed: the per-network switch in **Settings → Interruptions → Message notifications**, then hidden, archived, filtered, and muted state, then chat, person, and group defaults (**All**, **Quiet**, **Off**), then standing quiet and interrupt instructions. Reading, muting, archiving, hiding, or disabling a chat sends a silent removal push (`chat.messages.removed`) to clear notifications on other devices.
 
-## Next steps
-
-- [Notifications](../../matters-and-plans/notifications.md#privacy-and-security): privacy and security details for notifications
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).

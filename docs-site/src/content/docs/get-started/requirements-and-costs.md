@@ -22,7 +22,7 @@ Life runs on a Mac or Windows PC that stays awake, paired with an iPhone or Andr
 | iPhone | iOS 26.5 or newer. Apple Watch requires watchOS 27 |
 | Android phone | Android 13 or newer. Wear OS watches require Android 13 |
 
-> **Note:** Life works while your computer is awake. When your computer sleeps or is off, your phone cannot reach your memory.
+Life works while your computer is awake. When your computer sleeps or is off, your phone cannot reach your memory.
 
 ## Free disk space
 

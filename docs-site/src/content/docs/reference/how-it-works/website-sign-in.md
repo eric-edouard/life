@@ -44,11 +44,11 @@ code:
   - prompts/ask-sign-in-page.v*.md
 ---
 
-Website sign-in lets the owner authenticate to a site behind a login—such as a customer portal holding an invoice—without ever exposing the password to an AI model. The agent requests access through a card, the owner types or selects a saved login on the phone, and narrow host code enters the credentials into a separate, headless browser on the computer.
+Website sign-in lets the owner authenticate to a site behind a login (such as a customer portal holding an invoice) without ever exposing the password to an AI model. The agent requests access through a card, the owner types or selects a saved login on the phone, and narrow host code enters the credentials into a separate, headless browser on the computer.
 
 The agent receives page text (and, when explicitly requested, bounded interactive access), never the password, cookies, or direct browser control. By default, access is read-only, expires after 30 minutes, and is bound to a single card unless the owner chooses **Stay signed in on your computer**. It works on macOS and Windows with Life's bundled browser, from iPhone or Android.
 
-> **Note:** These limits govern Life's sign-in route. As documented in `docs/SECURITY.md`, an agent with full access can still invoke other programs on the computer.
+These limits govern Life's sign-in route. As documented in `docs/SECURITY.md`, an agent with full access can still invoke other programs on the computer.
 
 ## Session limits at a glance
 
@@ -72,7 +72,7 @@ The agent receives page text (and, when explicitly requested, bounded interactiv
 
 3. **Sign-in card** (Phone): Displays the site URL and task so the owner can type credentials, pick a saved login, or decline.
 
-   Saved logins are offered only when their URL matches the card's exact address (never a different subdomain); if multiple saved logins match, none is pre-selected. Because the agent chose the URL, the owner should verify the site name—code guarantees credentials go only to the card's URL, not that it is the site the owner intended.
+   Saved logins are offered only when their URL matches the card's exact address (never a different subdomain); if multiple saved logins match, none is pre-selected. Because the agent chose the URL, the owner should verify the site name. Code guarantees credentials go only to the card's URL, not that it is the site the owner intended.
 
 4. **Saved login** (Phone): Reads saved logins from the iPhone or Mac Keychain, or Android Keystore, requiring biometrics or the device passcode on every use.
 
@@ -82,7 +82,7 @@ The agent receives page text (and, when explicitly requested, bounded interactiv
 
    Life verifies the bundled browser's signature on macOS and file digests on Windows, leaving the owner's regular browser and open accounts untouched. Controlling the browser over a private pipe rather than a local network port prevents other local programs from attaching to it. The temporary profile is deleted when the browser closes unless the owner chose to stay signed in.
 
-6. **Exact URL check and fill** (Computer): Verifies that the active page matches the card's exact scheme, host, and port—and that the expected field is focused—immediately before typing.
+6. **Exact URL check and fill** (Computer): Verifies that the active page matches the card's exact scheme, host, and port, and that the expected field is focused, immediately before typing.
 
    For the browser's entire lifetime, Life blocks navigation and form submissions to other origins. Scripts on the signed-in site can still issue some HTTPS `GET` or `HEAD` background requests, images and scripts from other secure origins may load, and WebSocket connections sit outside this guard (as noted in `docs/SECURITY.md`, only the site's own scripts can open them).
 
@@ -90,7 +90,7 @@ The agent receives page text (and, when explicitly requested, bounded interactiv
 
 7. **Sign-in result check** (Computer): Polls the page for up to 8 seconds to classify the outcome: signed in, verification code needed, CAPTCHA shown, refused, or unclear.
 
-   "Signed in" means the sign-in form disappeared with no error message—not definitive proof, so the agent is told to verify the first page itself. Only then is the card marked answered and the agent woken. If the login form reappears or the outcome is unclear, the browser closes and the card stays open with a secret-free reason so the owner can retry.
+   "Signed in" means the sign-in form disappeared with no error message. That is not definitive proof, so the agent is told to verify the first page itself. Only then is the card marked answered and the agent woken. If the login form reappears or the outcome is unclear, the browser closes and the card stays open with a secret-free reason so the owner can retry.
 
 8. **Verification code** (Phone): If the site requests a one-time code, the owner types it on the same card or confirms **Use 1Password code** (when the login came from 1Password and has a single code; missing or ambiguous codes stay manual).
 
@@ -100,7 +100,7 @@ The agent receives page text (and, when explicitly requested, bounded interactiv
 
    Standard cards expose no click, type, or submit tool. Only when a card explicitly requested and received interactive access can the agent perform bounded same-origin actions (click, non-password type, select, press).
 
-   For files hosted on another domain (such as an invoice link or redirect), Life downloads them over HTTPS without the owner's credentials—blocking localhost and private networks—and keeps only PDFs, images, or Office files up to 10 MB. The agent sees only the external host name, cannot supply arbitrary URLs, and gets an error if the external host also requires sign-in.
+   For files hosted on another domain (such as an invoice link or redirect), Life downloads them over HTTPS without the owner's credentials (blocking localhost and private networks) and keeps only PDFs, images, or Office files up to 10 MB. The agent sees only the external host name, cannot supply arbitrary URLs, and gets an error if the external host also requires sign-in.
 
    Every call re-verifies that the agent is in an active full-access turn on the requesting assignment and that the card remains answered. Page text is delivered as untrusted data, though Life cannot prevent side effects if a site mutates state on a plain page load. See [Agent permissions](agent-limits.md).
 
@@ -110,13 +110,10 @@ The agent receives page text (and, when explicitly requested, bounded interactiv
 
 ## Other paths
 
-- **CAPTCHA** (Phone): Sends only a screenshot of the CAPTCHA to the phone and relays taps back to the browser; no agent or AI model sees or solves it. Runs within the same 30-minute window and closes if the card is answered another way. Displaying the challenge contacts its provider (Google reCAPTCHA, hCaptcha, or Cloudflare Turnstile), which receives IP address, browser details, page URL, and taps—never the password. A site may still reject the browser after a solved CAPTCHA.
+- **CAPTCHA** (Phone): Sends only a screenshot of the CAPTCHA to the phone and relays taps back to the browser; no agent or AI model sees or solves it. Runs within the same 30-minute window and closes if the card is answered another way. Displaying the challenge contacts its provider (Google reCAPTCHA, hCaptcha, or Cloudflare Turnstile), which receives IP address, browser details, page URL, and taps, never the password. A site may still reject the browser after a solved CAPTCHA.
 - **Kept sign-in** (Computer): Enabling **Stay signed in on your computer** preserves the browser profile in an owner-only folder outside Life backups and Time Machine (still readable by programs running under the owner's account). Any full-access agent on an open assignment can open the site's exact address and download files (read-only, no clicking or typing), launching the browser per read and closing it afterward; a read-only card's browser closes immediately after sign-in. Each read re-checks full-access assignment status, no task-level domain refusal, an active paired owner app, and no sign-out; if the site ended the session, the agent submits a new card. Session-only cookies are extended to 400 days (site-set expiry dates stay untouched), a new sign-in to the same site and account replaces the kept profile after success, and signing out in Settings or undoing the card deletes it.
 - **Domain refusal** (Owner): Any answer other than signing in blocks all further sign-in cards, codes, and password resets for that domain across all agents and accounts in the task; only undoing the answer lifts the block (an unanswered card neither blocks nor allows). Agents are also instructed not to seek alternate routes to that login, though outside Life's tools that is an instruction rather than a barrier.
 - **Typed login** (Phone): Sent over the paired link exclusively from the owner's phone or Mac app; the computer never stores, logs, or echoes the password in errors. After a successful sign-in, the phone offers for 8 seconds to save the login, holding the password in phone memory for at most 10 minutes and dropping it on failure. See [Encrypted phone connection](private-connection.md).
 - **1Password vault login** (Outside service): Optional and off until connected. Requires 1Password CLI 2.18 or later and a single-vault token stored on the computer (read-only access recommended). The card initially receives only item titles and usernames; on tap, host code fetches that single login and re-verifies the URL without writing anything to 1Password. Disconnecting closes every browser opened with it, while kept sign-ins stay until signed out.
 
-## Next steps
-
-- [Website sign-in (Privacy and security)](../../agents-and-ai/website-sign-in.md#privacy-and-security): what credentials and site data are stored or shared
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Website sign-in (Privacy and security)](../../agents-and-ai/website-sign-in.md#privacy-and-security).

@@ -45,7 +45,7 @@ Public releases of Life are built from verified, tagged commits on GitHub runner
 | Windows | Unsigned | Yes | Host verifies size and SHA-256 checksum against feed |
 | iPhone (TestFlight) | Signed on maintainer's Mac | No | Distributed through Apple TestFlight |
 
-> **Note:** A provenance attestation proves which commit and workflow built a file, not that the code is bug-free. Life does not guarantee byte-for-byte reproducible builds.
+A provenance attestation proves which commit and workflow built a file, not that the code is bug-free. Life does not guarantee byte-for-byte reproducible builds.
 
 ## Steps
 
@@ -103,7 +103,7 @@ Public releases of Life are built from verified, tagged commits on GitHub runner
     gh attestation verify <file> --repo <life-repo>
     ```
 
-    Success confirms that the exact file was built by a workflow in Life's repository. If no attestation is found, the file was modified, came from another source, or was published manually—the command cannot distinguish between those cases. On macOS, the Developer ID signature and Apple notarization can still be verified directly.
+    Success confirms that the exact file was built by a workflow in Life's repository. If no attestation is found, the file was modified, came from another source, or was published manually. The command cannot distinguish between those cases. On macOS, the Developer ID signature and Apple notarization can still be verified directly.
 
 11. **Pre-install update check** (Computer): The installed app verifies each downloaded update and installs only after the owner accepts.
 
@@ -119,7 +119,4 @@ Public releases of Life are built from verified, tagged commits on GitHub runner
 - **Windows build and check** (GitHub): Runs on a GitHub runner only when Windows files changed. The job installs Life silently and verifies setup, the phone connection, and local speech. Because Windows packages are unsigned, Windows may display "Unknown publisher"; the GitHub attestation still proves build origin. If any selected platform fails, neither platform is published.
 - **iPhone release** (Outside service): The maintainer's Mac verifies the approved tag, archives unsigned from a clean copy of that commit, signs at export with the App Store Connect key and the tag's declared entitlements, and uploads to TestFlight only if the iPhone app changed. The internal test group can receive the build before desktop releases go public. If delivery fails before an upload starts, the promoter launches one "TestFlight repair" agent that can fix the cause and retry up to 3 times; an uncertain upload is never retried and is settled against Apple. Once the GitHub release is public, the build enters Apple's beta review for the external test group, where TestFlight installs updates according to each user's setting.
 
-## Next steps
-
-- [Updates (Privacy and security)](../../maintenance/updates.md#privacy-and-security): what leaves the computer during update checks and how to turn them off
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Updates (Privacy and security)](../../maintenance/updates.md#privacy-and-security).

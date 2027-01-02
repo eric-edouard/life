@@ -7,7 +7,7 @@ Reference: the writing style guide for every doc page in this repository and on 
 - **Speak directly to the reader.** User docs (`docs-site/` outside `reference/how-it-works/`, `docs/use/`, `README.md`) address the reader as **you**. Internal reference and step-by-step architecture docs (`docs-site/src/content/docs/reference/`, `docs/` developer pages) use **the owner**. Never use "he" or a gendered pronoun for the user.
 - **Warm competence, zero fluff.** Write like a clear, candid engineer walking a smart user through a real tool. Avoid stiff or telegraphic fragments ("Setup asks for permissions, each one yours to skip"), and avoid marketing copy, wordplay, teasers, riddles, metaphors, or dramatic one-liners.
 - **Active voice with named actors.** Name what performs the action: "The voice server deletes the audio", not "The audio goes away". "Life checks your permissions before starting", not "Permissions are checked".
-- **No filler or hype.** Cut *seamless, robust, powerful, effortless, simply, just, easily, unlock, leverage, magic, smart, brain, heart, engine, journey*, and *"not just X, but Y"*. Say what the thing actually does.
+- **No filler, hype, or em-dash spam.** Cut *seamless, robust, powerful, effortless, simply, just, easily, unlock, leverage, magic, smart, brain, heart, engine, journey*, and *"not just X, but Y"*. Avoid em-dashes: use periods, commas, colons, or parentheses instead (like Claude's docs). Say what the thing actually does.
 - **State limits plainly, once, where they apply.** Don't apologize for a limit and don't repeat it across sections. State real numbers, defaults, timeouts, and platform differences right where the reader meets them.
 - **Say what the code does today.** Check every claim against the code before writing it. Never describe a plan or an unshipped feature.
 
@@ -15,24 +15,25 @@ Reference: the writing style guide for every doc page in this repository and on 
 
 Every page has one clear job (getting started, how-to, concept/architecture, or reference) and guides the reader in the order they meet decisions or steps.
 
-1. **Frontmatter (`docs-site/`):** Keep `title` (1–5 words, naming the feature or process), `description` (one plain sentence stating what the page covers — never a question), and `code:` (the exact repo paths or globs this page describes).
+1. **Frontmatter (`docs-site/`):** Keep `title` (1–5 words, naming the feature or process), `description` (one plain sentence stating what the page covers, never a question), and `code:` (the exact repo paths or globs this page describes).
 2. **Opening orientation (1–2 short paragraphs):** Immediately tell the reader what this feature or mechanism does, what goes in and what comes out, and who it's for or what it requires. Never open with a cryptic fragment or jump straight into step 1 without context.
 3. **Decision-oriented headings:** Name sections with concrete actions or nouns in the order the reader needs them (`## Requirements`, `## Install`, `## Choose where ...`, `## Manage or revoke access`, `## Limits and edge cases`, `## Troubleshooting`). Keep headings crisp and scannable; no emoji in headings.
 4. **Short paragraphs with natural rhythm:** Keep paragraphs to 2–4 sentences, one idea per paragraph, with varied sentence lengths.
 5. **Show before telling:** Put a command, UI path, or concrete example first, followed by the short sentence explaining what it does.
 6. **One fact, one place:** When a topic belongs to another page, state the one-sentence summary and link to that page instead of repeating its steps.
 7. **Privacy and security card (feature pages on `docs-site/`):** Every user-facing feature page ends its body with `## Privacy and security` using the exact 6-field unbolded list required by `docs-site/src/life-markdown.ts` (see [Blume and site invariants](#blume-and-site-invariants)).
-8. **Purposeful `## Next steps`:** End user and how-to pages with a compact `## Next steps` bullet list (2–4 links, each followed by `: short description of what you'll do or learn there`), matching Claude docs. Never add a closing paragraph that merely restates the page.
+8. **Purposeful `## Next steps` (user and how-to pages only):** End user and how-to pages that have real follow-up actions with a compact `## Next steps` bullet list (2–4 links, each followed by `: short description`). Do **not** slap mechanical `## Next steps` onto reference specs (`reference/how-it-works/*.md`) when the only link is back to the parent index: use a compact `See also:` line or inline links instead. Never add a closing paragraph that restates the page.
 
 ## Scannability and formatting
 
 Mirror the visual rhythm of Claude docs and T3 Code docs so readers can scan a page in five seconds and still read every detail comfortably:
 
-- **UI paths use `→` in bold:** Write **Settings → Privacy → Data sources** and **Settings → AI usage → Agent AI**, never comma-separated **Settings**, **Privacy**, **Data sources**. Bold is for UI labels, buttons, menus, and settings — plus scannable lead-in labels on option/behavior lists.
+- **UI paths use `→` in bold:** Write **Settings → Privacy → Data sources** and **Settings → AI usage → Agent AI**, never comma-separated **Settings**, **Privacy**, **Data sources**. Bold is for UI labels, buttons, menus, and settings, plus scannable lead-in labels on option/behavior lists.
 - **Bold lead-in labels on option and behavior lists:** Use `- **Label**: explanation` when listing parallel choices, modes, platforms, or edge cases where the reader scans for their specific case (for example, `- **Desktop host**: ...`, `- **Token refresh**: ...`, `- **Editing a message**: ...`). Do **not** force bold lead-ins onto plain narrative bullets or simple flat inventories.
 - **Tables for matrices and comparisons:** Use compact Markdown tables (2–4 columns) for permissions, limits, modes, platform differences, event types, and command cheat sheets. Keep cell text short and parallel.
 - **Numbered lists for sequential procedures:** Use `1.`, `2.`, `3.` whenever order matters. Keep each step to one clear action and its immediate result.
-- **Blockquote callouts for prerequisites and caveats:** In `.md` pages, use plain blockquotes with a bold prefix — `> **Note:** ...`, `> **Tip:** ...`, or `> **Warning:** ...` — to highlight prerequisites, side-paths, or sharp caveats without cluttering the main flow. Never use GitHub alert syntax (`> [!NOTE]`) or `:::` directives in `.md` files (Blume `--strict` rejects them in `.md`).
+- **Blockquote callouts only for real prerequisites and sharp caveats:** In `.md` pages, use plain blockquotes with a bold prefix (`> **Note:** ...`, `> **Tip:** ...`, or `> **Warning:** ...`) sparingly, only for prerequisites, side-paths, or real risks. Never wrap ordinary 1-sentence prose in `> **Note:**`. Never use GitHub alert syntax (`> [!NOTE]`) or `:::` directives in `.md` files (Blume `--strict` rejects them in `.md`).
+- **Preserve execution-location tags in `reference/how-it-works/`:** Keep `(Computer)`, `(Phone)`, `(Outside service)`, `(Stored on your computer)`, `(You)`, `(Pendant)`, and `(Voice server)` on steps and break multi-sentence steps into short 2–4 sentence sub-paragraphs.
 - **Examples:** Use a concrete one-line example only where a rule would otherwise be unclear. Never invent recurring fictional characters ("Mia asks Tom...") or use real personal data.
 
 ## Before and after examples

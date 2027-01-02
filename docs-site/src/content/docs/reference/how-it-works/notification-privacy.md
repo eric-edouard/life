@@ -35,7 +35,7 @@ code:
   - apps/voice-server/src/store/push-tokens.ts
 ---
 
-Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they never carry personal text—only a device token, notification type, priority level, and an opaque 16-character ID (including incoming chat notifications, which hash the chat reference). The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link, falling back to generic text if the computer is unreachable.
+Standard push notifications for iPhone and Android pass through Apple or Google and Life's push relay, so they never carry personal text: only a device token, notification type, priority level, and an opaque 16-character ID (including incoming chat notifications, which hash the chat reference). The phone fetches the actual text directly from the owner's computer over an end-to-end encrypted link, falling back to generic text if the computer is unreachable.
 
 On iPhone, Live Activities for requests started via “Hey Life” or typed in the app use compressed snapshots encrypted with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata, and a fixed start alert, with no plaintext fallback. Turning off Live Activities for Life in iPhone Settings causes the app to clear its Live Activity tokens on the computer (immediately, or on reconnect if offline) so Life stops sending updates.
 
@@ -95,13 +95,10 @@ On iPhone, Live Activities for requests started via “Hey Life” or typed in t
 
 - **Encrypted Live Activity push** (Voice server): Compresses and encrypts the owner's request, current step, first answer line, and working agents with a per-iPhone AES-256-GCM key before sending through the push relay and Apple.
 
-  Because iOS updates Live Activities directly from push payloads, the host enrolls a separate key per paired iPhone (over the paired link, or via a separate QR secret for direct HTTPS pairing) and stores only the grant-bound key, token digests, and ordering receipts in private host state (`activity-bindings`, excluded from export and restore). The iPhone stores its device-only decryption key in the Keychain and keeps a copy in its private App Group folder—readable only by Life and its extensions after first unlock and excluded from backups—because iOS denies Live Activity renderers Keychain access.
+  Because iOS updates Live Activities directly from push payloads, the host enrolls a separate key per paired iPhone (over the paired link, or via a separate QR secret for direct HTTPS pairing) and stores only the grant-bound key, token digests, and ordering receipts in private host state (`activity-bindings`, excluded from export and restore). The iPhone stores its device-only decryption key in the Keychain and keeps a copy in its private App Group folder (readable only by Life and its extensions after first unlock and excluded from backups), because iOS denies Live Activity renderers Keychain access.
 
   Each encrypted snapshot carries the question, latest step, first answer line or end reason, and up to three working agents (task title, step, and provider); questions from Siri or other apps are excluded. The push relay and Apple see only the push token, topic, size, event, priority, generation, sequence, timing, ciphertext, and a fixed start alert, with no plaintext fallback.
 
   Updates send on every change and every 5 minutes as a heartbeat; after about 11 minutes without an update, the phone shows “No news from your computer”. Before each push, the voice server queries the host over loopback (`GET /paired-phones/status/:clientId`) for the key and pairing status, sending nothing if the phone is revoked or the host is unreachable. A deleted thread entry authorizes only a wordless dismissal. Turning off Live Activities for Life in iPhone Settings clears the phone's tokens on the computer (immediately, or upon reconnecting if offline) and stops updates.
 
-## Next steps
-
-- [Notifications](../../matters-and-plans/notifications.md#privacy-and-security): privacy and security details for notifications
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [Notifications](../../matters-and-plans/notifications.md#privacy-and-security).

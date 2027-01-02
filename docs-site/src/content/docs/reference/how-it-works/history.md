@@ -44,7 +44,7 @@ Exports from ChatGPT, Claude, WhatsApp, and Instagram stay on the owner's comput
 
 2. **Duration and cost estimate** (Computer): Counts items in the selected period and estimates runtime and per-use cost where applicable.
 
-   Life applies fixed token averages per item type—for example, 600 tokens for a message and 9,000 for a recorded conversation (a token is a piece of a word, the unit AI providers meter)—and assumes 2 million tokens per hour.
+   Life applies fixed token averages per item type, such as 600 tokens for a message and 9,000 for a recorded conversation (a token is a piece of a word, the unit AI providers meter), and assumes 2 million tokens per hour.
 
    A dollar estimate is shown only for metered pay-per-use providers; for subscriptions, Life notes that usage is included. The estimate is approximate and excludes output tokens written by the model.
 
@@ -96,11 +96,8 @@ Exports from ChatGPT, Claude, WhatsApp, and Instagram stay on the owner's comput
 
 - **Unrecognized format handling** (Owner): Offers a structure-only draft email to the developer when an export cannot be parsed, containing no message content.
 
-  Services change export formats without notice. The draft includes only file name patterns, field names, and counts—never message text. It is offered once, requires a connected email account, and leaves the computer only if the owner sends it.
+  Services change export formats without notice. The draft includes only file name patterns, field names, and counts, never message text. It is offered once, requires a connected email account, and leaves the computer only if the owner sends it.
 
   Recognized exports that Life cannot parse yet are kept on disk and retried after an update; unrecognized unreadable files are rejected and not kept. See [App updates](updates.md).
 
-## Next steps
-
-- [History and imports](../../sources/history-and-imports.md#privacy-and-security): privacy and security details for backfill and archive imports
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [History and imports](../../sources/history-and-imports.md#privacy-and-security).

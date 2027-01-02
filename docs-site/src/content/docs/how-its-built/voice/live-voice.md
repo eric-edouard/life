@@ -9,7 +9,7 @@ code:
   - apps/server/src/host/http/live-voice-routes.ts
 ---
 
-When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, the host opens a single realtime connection to the configured provider — Google Gemini or OpenAI — using the owner's API key. Life passes its voice prompt (`prompts/live-voice.v5.md`) and the last six exchanges of the Life chat, then closes the provider connection when the conversation ends. The phone never holds the API key.
+When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, the host opens a single realtime connection to the configured provider (Google Gemini or OpenAI) using the owner's API key. Life passes its voice prompt (`prompts/live-voice.v5.md`) and the last six exchanges of the Life chat, then closes the provider connection when the conversation ends. The phone never holds the API key.
 
 Only one live voice conversation runs at a time; opening another replaces the active one.
 
@@ -25,7 +25,7 @@ The voice model has three tools:
 
 Every 3 seconds, Life compares the newest 20 thread entries. Any entry answered or posted since the conversation started is forwarded to the voice model as background, excluding entries written by this conversation and entries about anything the owner hid.
 
-The voice speaks Life's answer to a live question when the Ask Life session finishes it — either through the turn's final reply or via `answer_follow_up`. An earlier partial update sent with `deliver_part` appears in the chat and reaches the voice only as background. Life's host instructions (`prompts/host-access.v4.md`) follow this rule so an urgent answer ends the turn while a worker handles any remaining work.
+The voice speaks Life's answer to a live question when the Ask Life session finishes it, either through the turn's final reply or via `answer_follow_up`. An earlier partial update sent with `deliver_part` appears in the chat and reaches the voice only as background. Life's host instructions (`prompts/host-access.v4.md`) follow this rule so an urgent answer ends the turn while a worker handles any remaining work.
 
 When the voice answers directly without calling Ask Life, Life stores a thread entry of kind `voice_exchange` with no owner words. It starts no turn, triggers no notification, and cannot back any action, send, or deletion. The Ask Life session reads it along with the next question.
 
@@ -41,7 +41,7 @@ When the voice answers directly without calling Ask Life, Life stores a thread e
 
 API keys are stored in a private file on the host, configured only from a paired phone or Mac app over the Mac link, and verified with the provider before saving. A setting changed mid-conversation applies to the next one; switching live voice off ends the running conversation immediately.
 
-While a voice provider is ready, the Ask Life session is offered `start_live_voice`. Calling it stamps `startsLiveVoice: true` on the stored thread entry so the foreground app — or a tap on the notification — opens the live conversation.
+While a voice provider is ready, the Ask Life session is offered `start_live_voice`. Calling it stamps `startsLiveVoice: true` on the stored thread entry so the foreground app (or a tap on the notification) opens the live conversation.
 
 ## Next steps
 

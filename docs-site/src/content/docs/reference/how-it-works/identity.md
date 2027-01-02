@@ -30,7 +30,7 @@ code:
   - prompts/memory-episodes.v*.md
 ---
 
-Life resolves identifiers from different sources—phone numbers, WhatsApp IDs, email addresses, and voice speakers—to one person at read time, and scores closeness to decide who receives a person page.
+Life resolves identifiers from different sources (phone numbers, WhatsApp IDs, email addresses, and voice speakers) to one person at read time, and scores closeness to decide who receives a person page.
 
 Because merging two distinct people corrupts their pages, identity sources follow a strict priority order: the owner's corrections first, then the owner's directory, then copied contact cards, and AI model guesses last. When evidence conflicts, Life refuses to merge records automatically and asks the owner instead.
 
@@ -65,7 +65,7 @@ Identity is computed on read rather than baked into stored facts. A single corre
 
    A contact card links to a directory entry when they share a phone number or email address, an exact full name, or both first name and birthday. A card with only a nickname never links to someone whose known numbers differ.
 
-   If a card's name points to one person while its number points to another, Life links neither and asks the owner; until then, each number in the directory continues resolving to its own person. Records are never merged or rewritten—Life only records which record reads as which, so any link can be undone later.
+   If a card's name points to one person while its number points to another, Life links neither and asks the owner; until then, each number in the directory continues resolving to its own person. Records are never merged or rewritten. Life only records which record reads as which, so any link can be undone later.
 
 5. **Duplicate detection** (Computer): Flags pairs that share a full name without a shared identifier, without merging them automatically.
 
@@ -113,7 +113,4 @@ Identity is computed on read rather than baked into stored facts. A single corre
 
   People in the owner's directory receive a page until classified, and formerly close people keep their pages as history. Facts about everyone else remain in memory and stay searchable. See [Page and situation generation](pages.md).
 
-## Next steps
-
-- [People and organizations](../../memory/people-and-organizations.md#privacy-and-security): privacy and security details for identity matching and contacts
-- [How it works](../how-it-works.md): overview of every subsystem in Life
+See also: [People and organizations](../../memory/people-and-organizations.md#privacy-and-security).

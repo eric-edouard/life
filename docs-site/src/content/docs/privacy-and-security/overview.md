@@ -36,7 +36,7 @@ Agents run on your computer with your own user permissions unless you switch **A
 
 ## If you lose your computer
 
-> **Warning:** Without folder encryption—or on a Mac before you delete the readable original—anyone who can read your computer's files can read your memory. Even with folder encryption enabled, programs running as your user can read the files, and on a Mac with FileVault off and automatic sign-in on, someone holding the whole disk may recover the key.
+> **Warning:** Without folder encryption (or on a Mac before you delete the readable original), anyone who can read your computer's files can read your memory. Even with folder encryption enabled, programs running as your user can read the files, and on a Mac with FileVault off and automatic sign-in on, someone holding the whole disk may recover the key.
 
 1. Sign Life out from your external accounts on another device: Google, each linked messaging network, your AI provider, and 1Password.
 2. Restore your backup on a new computer using your recovery key. See [Back up and restore](../maintenance/back-up-and-restore.md).

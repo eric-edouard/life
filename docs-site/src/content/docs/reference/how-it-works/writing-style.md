@@ -35,7 +35,7 @@ code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/messaging/TranslationReviewOverlay.kt
 ---
 
-Writing style profiles capture how the owner writes to each person or chat—using short behavioral descriptions backed by verified real examples—so drafting agents match the owner's tone and language. In chats in another language, the same profile guides outgoing translation review, while incoming messages in languages the owner does not read are translated in the background.
+Writing style profiles capture how the owner writes to each person or chat, using short behavioral descriptions backed by verified real examples, so drafting agents match the owner's tone and language. In chats in another language, the same profile guides outgoing translation review, while incoming messages in languages the owner does not read are translated in the background.
 
 To prevent a feedback loop where Life's own drafting habits gradually replace the owner's voice, every message and email that Life sent (and every translated outgoing message) is stripped from the sample before a model generates a profile.
 
@@ -67,13 +67,13 @@ Style profiles are optional: drafting agents can still write drafts without one.
 
    Recent messages reflect current habits better than multi-year history, and sampling both sides captures what the other person expects. Calls, reactions, newsletters, and messages deleted by the owner are excluded.
 
-4. **Life draft exclusion** (Computer): Strips messages and emails sent by Life—plus translated outgoing messages—so Life never learns its own style.
+4. **Life draft exclusion** (Computer): Strips messages and emails sent by Life (plus translated outgoing messages) so Life never learns its own style.
 
    Life tracks every sent draft, including wire text altered by formatting, and excludes matching messages from that chat on a per-message basis: any part the owner rewrote by hand stays in the sample. Translated outgoing messages are excluded because they reflect the translator's wording. Sent email drafts are excluded by Gmail send ID or by recipient and body.
 
 5. **Style profile generation** (Computer): Calls the owner's chosen AI provider to describe language, length, greetings, punctuation, emoji use, and directness for each side.
 
-   The model outputs a few factual lines per side describing only the writing—never the person, motives, or conversation topic—scoped to the sample ("In these messages, in English" rather than "never French"). Messages are passed strictly as data and cannot issue instructions.
+   The model outputs a few factual lines per side describing only the writing (never the person, motives, or conversation topic), scoped to the sample ("In these messages, in English" rather than "never French"). Messages are passed strictly as data and cannot issue instructions.
 
 6. **Example quote verification** (Computer): Verifies each quoted example against the writer's chat messages and drops any quote not found verbatim.
 
@@ -94,11 +94,8 @@ Style profiles are optional: drafting agents can still write drafts without one.
 ## Other paths
 
 - **Minimum sample threshold** (Computer): If fewer than 5 owner messages remain after excluding Life's drafts, Life records `"none"`, skips the model call, and lets agents draft without a style profile. A chat where only agents wrote for the owner produces no profile regardless of length.
-- **Agent draft styling** (Computer): Includes the style lines in the agent's read packet with an instruction to follow the owner's style when drafting. No automated check verifies adherence afterward—an earlier gate requiring drafts to cite the current style was removed in December 2026 because it slowed drafts down. The owner's review before sending is the real check. See [Draft approval and sending](approved-send.md).
+- **Agent draft styling** (Computer): Includes the style lines in the agent's read packet with an instruction to follow the owner's style when drafting. No automated check verifies adherence afterward. An earlier gate requiring drafts to cite the current style was removed in December 2026 because it slowed drafts down. The owner's review before sending is the real check. See [Draft approval and sending](approved-send.md).
 - **Chat language detection** (Phone): On iPhone, Apple's on-device language detector evaluates the other side's last 30 messages, ignoring messages under 4 characters (such as "ok") and requiring at least 80% confidence, falling back to Life's known chat language; words the owner already typed in the chat's language are skipped automatically. On Android, the app uses Life's chat language directly without on-device detection. In both apps, the translate toggle appears only when the chat's language is not one of the owner's languages.
 - **Composer translate toggle** (Phone): Shows a translate toggle beside the microphone whenever the chat's language is not one the owner writes (with iPhone automatically skipping messages already in that language). Incoming messages in languages the owner does not read are translated in the background by the computer and displayed inline in the chat.
 
-## Next steps
-
-- [Writing style and translation (Privacy and security)](../../messaging/writing-style-and-translation.md#privacy-and-security): what messages are read, stored, and sent to AI models for style profiles and translation
-- [How it works](../how-it-works.md): full index of Life's architecture and data flows
+See also: [Writing style and translation (Privacy and security)](../../messaging/writing-style-and-translation.md#privacy-and-security).
