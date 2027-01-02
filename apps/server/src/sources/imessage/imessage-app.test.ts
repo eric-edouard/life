@@ -414,6 +414,29 @@ test("a reply, a reaction and mentions are refused; an osascript error cannot pr
   });
 });
 
+test("a failed check before sending keeps the draft open without permission advice", async () => {
+  const f = fixture();
+  const calls: string[][] = [];
+  const p = messagesAppSend({
+    db: f.path,
+    run: (cmd) => {
+      calls.push(cmd);
+      return Promise.resolve({ ...GOOD, stdout: "preparation_failed\n" });
+    },
+  });
+  const result = p.send({ chat: "+15550100", text: "test" }, "t");
+  await expect(result).rejects.toMatchObject({
+    kind: "not_sent",
+    message: "not sent: Messages didn't answer",
+  });
+  await expect(result).rejects.not.toHaveProperty(
+    "reason",
+    "messages_automation"
+  );
+  expect(calls).toHaveLength(1);
+  expect(calls[0]?.[2]).toContain('return "preparation_failed"');
+});
+
 test("only a refusal before sending offers Automation access for Messages", async () => {
   for (const [result, denied] of [
     [{ ...GOOD, stdout: "automation_refused\n" }, true],

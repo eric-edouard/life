@@ -48,7 +48,7 @@ const BEFORE_SEND = `on run {g, t}
     tell application "Messages" to count accounts
   on error why number n
     if n is -1743 then return "automation_refused"
-    error why number n
+    return "preparation_failed"
   end try`;
 /** What osascript is given to hand one message over: it is killed (`may have gone`) after it. */
 const HAND_OVER_MS = 10_000;
@@ -203,7 +203,11 @@ export function messagesApp({
     if (r.killed || r.code !== 0) {
       throw mayHaveGone("Messages didn't answer: read the chat");
     }
-    if (r.stdout?.trim() === "automation_refused") {
+    const result = r.stdout?.trim();
+    if (result === "preparation_failed") {
+      throw notSent("Messages didn't answer");
+    }
+    if (result === "automation_refused") {
       throw notSent("Life isn’t allowed to use Messages on your computer", {
         reason: "messages_automation",
       });
