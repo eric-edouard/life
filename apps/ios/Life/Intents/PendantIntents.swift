@@ -2,6 +2,7 @@ import CaptureTypes
 import AppIntents
 import Capture
 import Incidents
+import LifeWire
 import SwiftUI
 
 /// "Am I recording?" Answers from the last snapshot the app wrote, so it never claims fresher than the evidence.
