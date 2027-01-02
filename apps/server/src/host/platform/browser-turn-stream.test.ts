@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { createPageTurnState } from "./browser-page-view";
 import type { Listen, Send } from "./browser-pipe";
+import type { KeptBrowser } from "./browser-sessions";
 import {
   closeBrowserSessions,
   openOwnerBrowserStream,
@@ -395,7 +396,7 @@ test("second viewer takeover cleanly ends first stream with 'Opened on another d
   const fake = makeFakeBrowser();
   const startAnswer = await runBrowserUse(
     { kind: "start", url: "https://shop.example/checkout" },
-    () => Promise.resolve(fake.browser)
+    () => Promise.resolve(fake.browser as unknown as KeptBrowser)
   );
   const id =
     "text" in startAnswer

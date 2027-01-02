@@ -548,8 +548,10 @@ export const startBrowserTurnStream = (
     armSettle();
   };
 
+  const isAborted = (): boolean => signal?.aborted === true;
+
   const start = async (): Promise<void> => {
-    if (isEnded() || signal?.aborted === true) {
+    if (isEnded() || isAborted()) {
       close("closed", "");
       return;
     }
@@ -557,7 +559,7 @@ export const startBrowserTurnStream = (
     if (previousStopped !== undefined) {
       await previousStopped;
     }
-    if (isEnded() || signal?.aborted === true) {
+    if (isEnded() || isAborted()) {
       close("closed", "");
       return;
     }

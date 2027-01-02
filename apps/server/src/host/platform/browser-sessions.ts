@@ -33,16 +33,8 @@ import type { CardPart } from "./card-field";
 import { typeCard, typeTapped } from "./card-field";
 import { validateCheckoutUrl } from "./checkout-url";
 
-// Life's isolated headless browser, kept open between an agent's `life browser` commands: a throwaway profile with no
-// sign-in, one per `start`, closed after `IDLE_MS` without a use. The agent is the one model here: it reads the page's
-// accessibility tree and names an element by its id. Chrome may give that id to another element once the page changed,
-// so an act goes on only while the same document still shows the element as the agent saw it.
-//
-// Two owner holds share this lifecycle:
-// - `captcha`: reversible hold while the owner solves a CAPTCHA on a card (`life browser captcha`), then the browser
-//   returns to the agent.
-// - `page`: one-way hand-over for checkout, bank checks, or any full page (`life browser hand`): works while the
-//   computer is locked on Mac and Windows; no agent reads or acts in it ever again, and closing the card destroys it.
+// Life's isolated headless browser (`life browser`): throwaway profile, no sign-in, closed after `IDLE_MS`.
+// Owner holds: `captcha` (reversible CAPTCHA solve) and `page` (one-way checkout/3DS hand-over, works while locked).
 
 const IDLE_MS = 5 * MIN;
 /** How long the owner has a browser handed to him (`mode: "page"`). */
@@ -59,7 +51,7 @@ const ERROR_PAGE = "chrome-error:";
 const TIMED_OUT = /timed out/iu;
 
 /** What a session needs of the browser it keeps. */
-type KeptBrowser = Pick<
+export type KeptBrowser = Pick<
   IsolatedBrowserSession,
   | "answerDialog"
   | "close"
@@ -796,13 +788,12 @@ export const runBrowserUse = async (
     if (open.has(use.id)) {
       clearTimeout(session.idle);
       const hold = ownerHoldOf(use.id);
-      if (hold === undefined) {
-        session.idle = idleTimerOf(use.id, IDLE_MS);
-      } else if (hold.mode === "page") {
-        session.idle = idleTimerOf(use.id, HIS_MS, "timedOut");
-      } else {
-        session.idle = ownerHoldTimerOf(use.id);
-      }
+      session.idle =
+        hold === undefined
+          ? idleTimerOf(use.id, IDLE_MS)
+          : hold.mode === "page"
+            ? idleTimerOf(use.id, HIS_MS, "timedOut")
+            : ownerHoldTimerOf(use.id);
     }
   }
 };
