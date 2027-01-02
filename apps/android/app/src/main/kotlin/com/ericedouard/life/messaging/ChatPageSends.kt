@@ -48,7 +48,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
-import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
@@ -281,18 +280,14 @@ internal fun ChatPageSends(
                         LaunchedEffect(ref, draft.cardVersion, slot.active == null) {
                             if (slot.active == null) sends.takesSweep(draft, openDrafts)
                         }
-                        var seen by remember(ref) { mutableStateOf(draft) }
                         // What changed since his Send was refused for it, by the version it is said of.
                         var changedLine by remember(ref) { mutableStateOf<Pair<String, String>?>(null) }
-                        LaunchedEffect(draft) {
-                            if (seen.cardVersion != draft.cardVersion) {
-                                if (tapped != null && (action as? ActionState.Failed)?.failure?.reason == ActionFailure.DRAFT_CHANGED) {
-                                    changedLine = draft.cardVersion to
-                                        draftChangedLine(seen.draft, draft.draft, isTimeChanged = seen.sendAt != draft.sendAt)
-                                }
+                        var seenVersion by remember(ref) { mutableStateOf(draft.cardVersion) }
+                        LaunchedEffect(draft.cardVersion) {
+                            if (seenVersion != draft.cardVersion) {
+                                seenVersion = draft.cardVersion
                                 tappedByRef.remove(ref)
                             }
-                            seen = draft
                         }
                         val activeEdit = app.draftEdits.activeEdit()?.takeIf { it.ref == ref }
                         val overlayWords = if (slot.active == null) app.draftEdits.editedWords(ref, draft.cardVersion) else null
@@ -466,13 +461,21 @@ internal fun ChatPageSends(
                                         changedLine = null
                                         app.draftEdits.closeChange()
                                         app.store.scope.launch {
-                                            sends.answerDraft(
+                                            val end = sends.answerDraft(
                                                 ChatAnswer.Card(request),
                                                 ref = ref,
                                                 // One with its time ahead stays the draft it is: nothing goes now.
                                                 shown = draft.takeIf { it.sendAt == null },
                                                 channel = draftChannel,
                                             )
+                                            if (!end.isDraftChanged) return@launch
+                                            // Read now, never left to the poll: the next tap sends the draft as it reads.
+                                            model.refresh()
+                                            val now = model.drafts.firstOrNull { it.requestForOwner == ref } ?: return@launch
+                                            if (now.cardVersion != draft.cardVersion) {
+                                                changedLine = now.cardVersion to
+                                                    draftChangedLine(draft.draft, now.draft, isTimeChanged = draft.sendAt != now.sendAt)
+                                            }
                                         }
                                     },
                                 )

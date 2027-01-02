@@ -40,6 +40,9 @@ data class ActionFailure(
     /** The one rule on whether a screen offers it again. */
     val canTryAgain: Boolean get() = isRetryAllowed && !mayHaveHappened
 
+    /** Life refused it because the draft is no longer the one he saw: the same tap can only fail again. */
+    val isDraftChanged: Boolean get() = reason == DRAFT_CHANGED
+
     /** No byte of any try left this phone (`MCPClient` tells such a call from one cut off), so nothing can have gone. */
     val hasNeverLeft: Boolean get() = kind == CallError.Unreachable.kind || kind == CallError.UNSENT
 

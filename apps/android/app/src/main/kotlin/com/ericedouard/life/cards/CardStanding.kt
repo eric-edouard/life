@@ -374,11 +374,11 @@ fun RequestForOwner.sendBlock(state: ActionState?, given: AnswerRequest?): SendB
 }
 
 /** The word on the button of `option`: a send that someone's message stopped goes anyway, one whose last try surely sent
- * nothing is tried again. */
+ * nothing is tried again, unless the draft changed. */
 fun RequestForOwner.buttonLabel(option: Option, state: ActionState?, given: AnswerRequest?, isTapMayBeLost: Boolean = false): String = when {
     !option.outgoing -> option.label
     sendBlock(state, given) != null -> "Send anyway"
-    state is ActionState.Failed && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost) == DraftDelivery.NotSent -> "Try again"
+    state is ActionState.Failed && !state.failure.isDraftChanged && given != null && given.cardVersion == cardVersion && isSend(given) && DraftDelivery.of(state, isTapMayBeLost = isTapMayBeLost) == DraftDelivery.NotSent -> "Try again"
     // After a restart, or from another device: Life's own record of it.
     (state == null || state == ActionState.Idle) && notSent?.canRetry == true && notSent.wrote == null -> "Try again"
     draft?.replacesMessage != null -> "Approve edit"
