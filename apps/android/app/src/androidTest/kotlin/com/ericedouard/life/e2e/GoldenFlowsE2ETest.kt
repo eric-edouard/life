@@ -15,6 +15,7 @@ import java.security.MessageDigest
 import java.security.PrivateKey
 import java.util.UUID
 import android.os.Build
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.net.toUri
 import androidx.lifecycle.ViewModelProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -138,8 +139,9 @@ class GoldenFlowsE2ETest {
 
             tap("Continue")
             tap("Allow notifications")
-            click(By.res(java.util.regex.Pattern.compile(".*:id/permission_deny_button")), "Deny notifications")
+            denyFirstRequest()
             see("No alerts for now")
+            assertFalse("declining must not allow alerts", NotificationManagerCompat.from(context).areNotificationsEnabled())
             assertFalse(device.hasObject(By.text("Allow notifications")))
             tap("Go on")
             see("Allow location")
@@ -657,6 +659,21 @@ class GoldenFlowsE2ETest {
                 if (attempt == TRIES - 1) throw e
             }
         }
+    }
+
+    /** One tap on Android's prompt can be lost: tap until it closes. Asked again after a refusal, its button has another
+     * id (`permission_deny_and_dont_ask_again_button`), so a second request stays up and fails the test. */
+    private fun denyFirstRequest() {
+        val deny = By.res(Pattern.compile(".*:id/permission_deny_button"))
+        find(deny, "Don’t allow")
+        repeat(TRIES) {
+            try {
+                device.findObject(deny)?.click()
+            } catch (_: StaleObjectException) {
+            }
+            if (device.wait(Until.gone(deny), 5_000L)) return
+        }
+        error("Android's prompt stayed up after $TRIES taps (${screenSummary()})")
     }
 
     /** Where `words` stand now, or null: looked up again when the screen is redrawn between finding and measuring them. */
