@@ -98,7 +98,7 @@ class ThreadUxDriftAT0bTest {
             setupSteps = listOf(com.ericedouard.life.settings.ListedSetupStep("ai", "AI", "Life remembers", state = com.ericedouard.life.settings.ListedSetupStep.State.Needed)),
             aiOverview = AiOverview(
                 memory = AiOverview.Memory("Not set up"),
-                askLife = AiOverview.User("Off"),
+                askLife = AiOverview.User("Off", setup = "needed"),
                 agents = AiOverview.User("Off"),
             ),
         )
@@ -109,7 +109,7 @@ class ThreadUxDriftAT0bTest {
         val deferredPill = MainSessionPillPresentation.of(status = null, settings = deferredSettings, now = now)
         assertFalse(deferredPill.hasKnownModel)
         assertEquals("AI not set up", deferredPill.modelTitle)
-        assertFalse(MainSessionPillPresentation.needsAISetup(null))
+        assertNull(MainSessionPillPresentation.offTitle(null))
         val stale = MainSessionPillPresentation.of(status = cached, settings = deferredSettings, now = now)
         assertFalse(stale.hasKnownModel)
         assertEquals("AI not set up", stale.talkBackLabel)

@@ -50,7 +50,7 @@ import kotlinx.serialization.Serializable
         val hasNoAccount: Boolean? = null,
         /** Its account is known not to run. Null is no proof that it does: nothing may have been read. */
         val isUnready: Boolean? = null,
-        /** Why Ask Life is off, `needed` or `paused`; null while it is on, and from a computer that doesn't say. */
+        /** Why Ask Life is off, `needed` or `paused`; null while it is on. */
         val setup: String? = null,
     ) {
         /** A move to another account, under way or failed. */

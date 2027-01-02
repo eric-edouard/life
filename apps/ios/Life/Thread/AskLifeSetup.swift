@@ -94,9 +94,6 @@ struct SetupBeforeFirstAsk: View {
             AskLifeSettingsPill(area: .aiUsage)
         case .ready:
             line("Ask Life anything")
-        case .unknown where MainSessionPillPresentation.needsAISetup(settings):
-            line("Set up AI in Settings to ask Life questions.")
-            AskLifeSettingsPill(area: .aiUsage)
         case .unknown:
             line("Life couldn’t check your AI account.")
             AskLifeSettingsPill(area: .aiUsage)

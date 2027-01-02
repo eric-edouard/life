@@ -270,8 +270,8 @@ struct MainSessionPillTests {
             ],"aiOverview":{
               "at":"2026-12-21T22:30:00Z",
               "memory":{"provider":"Not set up","status":"Choose an AI account"},
-              "askLife":{"effective":"Off","configured":"Agents are turned off","source":"unset"},
-              "agents":{"effective":"Off","configured":"Agents are turned off"}
+              "askLife":{"effective":"Off","configured":"Not set up yet","setup":"needed","source":"unset"},
+              "agents":{"effective":"Off","configured":"Not set up yet"}
             }}
             """)
         let cached = try ThreadRead.parsed(
@@ -285,7 +285,7 @@ struct MainSessionPillTests {
             status: nil, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
         #expect(!deferredPill.hasKnownModel)
         #expect(deferredPill.modelTitle == "AI not set up")
-        #expect(!MainSessionPillPresentation.needsAISetup(nil))
+        #expect(MainSessionPillPresentation.offTitle(nil) == nil)
         let stale = MainSessionPillPresentation(
             status: session, settings: deferred, isCompacting: false, isWorking: false, isOutOfReach: false, now: base)
         #expect(!stale.hasKnownModel)

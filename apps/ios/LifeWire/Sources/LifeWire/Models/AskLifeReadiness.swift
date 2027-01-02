@@ -8,7 +8,7 @@ public enum AskLifeReadiness: Sendable, Equatable {
     case needsAccount
     /// It is on, and its account is among those the computer can run.
     case ready
-    /// Anything else, an older computer that only says "Off" included: never a reason to offer setup.
+    /// Anything else, unread or unproven: never a reason to offer setup.
     case unknown
 
     public init(_ settings: SettingsView?) {
@@ -18,8 +18,6 @@ public enum AskLifeReadiness: Sendable, Equatable {
         }
         if let setup = ask.setup {
             self = setup == .needed ? .needsSetup : setup == .paused ? .paused : .unknown
-        } else if ask.effective == "Off" {
-            self = .unknown
         } else if ask.hasNoAccount == true {
             self = .needsAccount
         } else {

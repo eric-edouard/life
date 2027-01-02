@@ -26,13 +26,13 @@ class ThreadPictures : Pictures() {
         "thread-deferred-ai", "Life", "First conversation after choosing Set up later.", Light, Dark, LargeText,
         life = {
             val overview = Json.parseToJsonElement(
-                """{"memory":{"provider":"Not set up"},"askLife":{"effective":"Off"},"agents":{"effective":"Off"}}"""
+                """{"memory":{"provider":"Not set up"},"askLife":{"effective":"Off","setup":"needed"},"agents":{"effective":"Off"}}"""
             )
             val settings = checkNotNull(MadeUpLife.fixture("read_settings")).with("aiOverview" to overview)
             MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread(emptyList()), "read_settings" to settings))
         },
     ) {
-        see("Set up AI in Settings to ask Life questions.")
+        see("Set up AI to ask Life questions.")
         seeIcon("AI not set up")
     }
 
