@@ -43,13 +43,15 @@ struct OpenRouterModelPickerSheet: View {
     let explicitModels: [OpenRouterPickerModel]?
     /// Model id currently paused for retention, so "Use <model>" stays active to accept it.
     let pausedModelId: String?
+    /// Pre-pushed model for standalone previews and demos (`OpenRouterPickerDemo`).
+    let initialInspected: OpenRouterPickerModel?
     let onPick: (OpenRouterPickerModel, String?) -> Void
     let close: () -> Void
 
     @Environment(ReadStore<SettingsView>.self) private var settings
     @State private var query = ""
     @State private var sort: Sort = .strongest
-    @State private var inspected: OpenRouterPickerModel?
+    @State private var path: [String]
 
     init(
         currentId: String?,
@@ -64,9 +66,10 @@ struct OpenRouterModelPickerSheet: View {
         self.job = job
         self.explicitModels = models
         self.pausedModelId = pausedModelId
+        self.initialInspected = initialInspected
         self.onPick = onPick
         self.close = close
-        _inspected = State(initialValue: initialInspected)
+        _path = State(initialValue: initialInspected.map { [$0.id] } ?? [])
     }
 
     private var models: [OpenRouterPickerModel] {
@@ -78,36 +81,44 @@ struct OpenRouterModelPickerSheet: View {
     private var trimmedQuery: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Group {
-            if let detail = inspected {
-                OpenRouterModelDetailView(
-                    model: detail,
-                    isCurrent: isCurrent(detail),
-                    isPausedForRetention: pausedModelId != nil
-                        && (detail.catalogId == pausedModelId || detail.savedId == pausedModelId),
-                    alternative: OpenRouterPickerCatalog.alternative(for: detail, in: models),
-                    job: job,
-                    onBack: { Motion.animate { inspected = nil } },
-                    onSelectAlternative: { alt in Motion.animate { inspected = alt } },
-                    onUse: {
-                        onPick(detail, detail.acceptsRetentionId)
-                        close()
-                    },
-                    onClose: close
-                )
-            } else {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-                    Text("What you send isn’t normally stored. Some models are marked “May keep a copy”.")
-                        .font(.body15).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                    searchField
-                    if trimmedQuery.isEmpty {
-                        browsedList
-                    } else {
-                        searchedList
-                    }
+        PageRouter(path: $path) {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+                Text("What you send isn’t normally stored. Some models are marked “May keep a copy”.")
+                    .font(.body15).foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+                searchField
+                if trimmedQuery.isEmpty {
+                    browsedList
+                } else {
+                    searchedList
                 }
-                .sheetScroll { SheetHeader(title: job.title, close: close) }
+            }
+            .sheetScroll { SheetHeader(title: job.title, close: close) }
+            .navigationDestination(for: String.self) { id in
+                if let detail = models.first(where: { $0.id == id })
+                    ?? (initialInspected?.id == id ? initialInspected : nil)
+                {
+                    OpenRouterModelDetailView(
+                        model: detail,
+                        isCurrent: isCurrent(detail),
+                        isPausedForRetention: pausedModelId != nil
+                            && (detail.catalogId == pausedModelId || detail.savedId == pausedModelId),
+                        alternative: OpenRouterPickerCatalog.alternative(for: detail, in: models),
+                        job: job,
+                        onSelectAlternative: { alt in
+                            if !path.isEmpty {
+                                path[path.count - 1] = alt.id
+                            } else {
+                                path.append(alt.id)
+                            }
+                        },
+                        onUse: {
+                            onPick(detail, detail.acceptsRetentionId)
+                            close()
+                        },
+                        onClose: close
+                    )
+                }
             }
         }
         .fittedSheet()
@@ -255,7 +266,7 @@ struct OpenRouterModelPickerSheet: View {
     private func modelButton(_ model: OpenRouterPickerModel, subtitle: String?) -> some View {
         let current = isCurrent(model)
         return Button {
-            Motion.animate { inspected = model }
+            path.append(model.id)
         } label: {
             OpenRouterModelRow(model: model, subtitle: subtitle, isCurrent: current)
         }
@@ -342,7 +353,6 @@ private struct OpenRouterModelDetailView: View {
     let isPausedForRetention: Bool
     let alternative: OpenRouterPickerModel?
     let job: OpenRouterModelPickerSheet.Job
-    let onBack: () -> Void
     let onSelectAlternative: (OpenRouterPickerModel) -> Void
     let onUse: () -> Void
     let onClose: () -> Void
@@ -351,88 +361,80 @@ private struct OpenRouterModelDetailView: View {
 
     var body: some View {
         let copy = OpenRouterPickerCatalog.retentionCopy(for: model.retention)
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(model.name).font(.settingsTitle).foregroundStyle(Palette.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                if !model.maker.isEmpty {
-                    Text("by \(model.maker)").font(.body15).foregroundStyle(Palette.muted)
-                }
-            }
-
-            if model.retention != .unknown {
-                OpenRouterRetentionPicture(retention: model.retention)
-                    .id(model.id)
-            }
-
-            VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                Text(copy.title).font(.header).foregroundStyle(Palette.fg)
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(copy.body).font(.body15).foregroundStyle(Palette.muted)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .combine)
-
-            VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                if let price = OpenRouterPickerCatalog.detailPriceLine(model) {
-                    factRow("Price", price)
-                }
-                factRow("Used for", "Memory and agents")
-            }
-
-            if let warning = job.warning(for: model.tier) {
-                SettingsNoteLine(text: warning)
-            }
-
-            if let alternative {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                    Text("Also strong, not normally stored").font(.lineStrong).foregroundStyle(Palette.muted)
-                    Button {
-                        onSelectAlternative(alternative)
-                    } label: {
-                        OpenRouterModelRow(
-                            model: alternative,
-                            subtitle: OpenRouterPickerCatalog.priceLine(alternative),
-                            isCurrent: false)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(model.name).font(.settingsTitle).foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !model.maker.isEmpty {
+                        Text("by \(model.maker)").font(.body15).foregroundStyle(Palette.muted)
                     }
-                    .buttonStyle(SpringPressStyle(pressedScale: 0.98))
                 }
-                .padding(.top, Metrics.Spacing.xs)
+
+                if model.retention != .unknown {
+                    OpenRouterRetentionPicture(retention: model.retention)
+                        .id(model.id)
+                }
+
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    Text(copy.title).font(.header).foregroundStyle(Palette.fg)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Text(copy.body).font(.body15).foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .combine)
+
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    if let price = OpenRouterPickerCatalog.detailPriceLine(model) {
+                        factRow("Price", price)
+                    }
+                    factRow("Used for", "Memory and agents")
+                }
+
+                if let warning = job.warning(for: model.tier) {
+                    SettingsNoteLine(text: warning)
+                }
+
+                if let alternative {
+                    VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                        Text("Also strong, not normally stored").font(.lineStrong).foregroundStyle(Palette.muted)
+                        Button {
+                            onSelectAlternative(alternative)
+                        } label: {
+                            OpenRouterModelRow(
+                                model: alternative,
+                                subtitle: OpenRouterPickerCatalog.priceLine(alternative),
+                                isCurrent: false)
+                        }
+                        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+                    }
+                    .padding(.top, Metrics.Spacing.xs)
+                }
             }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.bottom, Metrics.Spacing.l)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .sheetScroll {
-            HStack {
-                Button(action: onBack) {
-                    Glyph(.back, size: 18)
-                        .foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        .glassEffect(.bar.interactive(), in: .circle)
-                        .contentShape(.circle)
+        .scrollBounceBehavior(.basedOnSize)
+        .scrollDismissesKeyboard(.interactively)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.visible, for: .navigationBar)
+        .toolbar { CloseItem(close: onClose) }
+        .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
+            Group {
+                if isCurrent && !isPausedForRetention {
+                    Text("In use")
+                        .font(.bodyStrong)
+                        .foregroundStyle(Palette.ok)
+                        .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
+                        .background(Palette.tint, in: .capsule)
+                } else {
+                    ActionPill(isCompact: false, title: "Use \(model.name)", isBusy: false, action: onUse)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Back")
-                Spacer(minLength: 0)
-                Button(action: onClose) {
-                    Glyph(.close, size: 24)
-                        .foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                        .glassEffect(.bar.interactive(), in: .circle)
-                        .contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(GlanceCopy.close)
             }
-            .toolbar(.hidden, for: .navigationBar)
-        } buttons: {
-            if isCurrent && !isPausedForRetention {
-                Text("In use")
-                    .font(.bodyStrong)
-                    .foregroundStyle(Palette.ok)
-                    .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
-                    .background(Palette.tint, in: .capsule)
-            } else {
-                ActionPill(isCompact: false, title: "Use \(model.name)", isBusy: false, action: onUse)
-            }
+            .padding(.horizontal, Metrics.gutter)
+            .padding(.vertical, Metrics.Spacing.l)
         }
     }
 

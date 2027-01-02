@@ -11,7 +11,6 @@ struct ChatPageBar: ViewModifier {
     var zoomFrom: String?
     @Environment(\.dismiss) private var dismiss
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.nativeTopBarCenterY) private var nativeTopBarCenterY
     @Environment(\.isEveryAppInstalled) private var isEveryAppInstalled
@@ -42,7 +41,11 @@ struct ChatPageBar: ViewModifier {
 
     private var headerRow: some View {
         HStack(spacing: Metrics.Spacing.s) {
-            if !hasTrailingSideBar { back }
+            InlineBackButton {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                dismiss()
+            }
             head.pageZoomSource(zoomFrom)
             if isDuoPortrait {
                 if !opens.isEmpty { ChatOpenButtons(opens: opens) }
@@ -60,14 +63,9 @@ struct ChatPageBar: ViewModifier {
     func body(content: Content) -> some View {
         content
             // The Duo's rail is the system's, and holds its Back.
-            .toolbar(hasTrailingSideBar ? .visible : .hidden, for: .navigationBar)
-            .background {
-                if !hasTrailingSideBar {
-                    SwipesBackWithoutBar {
-                        UIApplication.shared.sendAction(
-                            #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-                    }
-                }
+            .customHeaderBackNavigation {
+                UIApplication.shared.sendAction(
+                    #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
             }
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
                 if isDesktop {
@@ -98,167 +96,6 @@ struct ChatPageBar: ViewModifier {
                         .ignoresSafeArea(.container, edges: .top)
                 }
             }
-    }
-
-    private var back: some View {
-        Button {
-            UIApplication.shared.sendAction(
-                #selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-            dismiss()
-        } label: {
-            Glyph(.back).foregroundStyle(Palette.fg)
-                .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.bar.interactive(), in: .circle)
-        .accessibilityLabel("Back")
-    }
-}
-
-/// The system refuses its swipe back on a page whose bar or Back is hidden (a chat's, search's): this keeps the edge
-/// pop enabled and, for plain-pushed pages without a zoom transition, lets a mid-screen rightward swipe pop too.
-struct SwipesBackWithoutBar: UIViewControllerRepresentable {
-    var onWillDisappear: () -> Void = {}
-
-    func makeUIViewController(context: Context) -> Controller { Controller(onWillDisappear: onWillDisappear) }
-    func updateUIViewController(_ controller: Controller, context: Context) {
-        controller.onWillDisappear = onWillDisappear
-    }
-    static func dismantleUIViewController(_ controller: Controller, coordinator: ()) { controller.tearDown() }
-
-    final class Controller: UIViewController {
-        var onWillDisappear: () -> Void
-        private var allowances: [SwipeAllowance] = []
-        private var midScreenPop: MidScreenPop?
-
-        init(onWillDisappear: @escaping () -> Void) {
-            self.onWillDisappear = onWillDisappear
-            super.init(nibName: nil, bundle: nil)
-        }
-
-        @available(*, unavailable) required init?(coder: NSCoder) { fatalError("made in code") }
-
-        override func viewDidAppear(_ animated: Bool) {
-            super.viewDidAppear(animated)
-            guard allowances.isEmpty, let navigationController else { return }
-            allowances = [
-                navigationController.interactivePopGestureRecognizer,
-                navigationController.interactiveContentPopGestureRecognizer,
-            ].compactMap(\.self).map {
-                SwipeAllowance(swipe: $0, pages: navigationController)
-            }
-            if navigationController.topViewController?.preferredTransition == nil, midScreenPop == nil {
-                midScreenPop = MidScreenPop(pages: navigationController)
-            }
-        }
-
-        override func viewWillDisappear(_ animated: Bool) {
-            super.viewWillDisappear(animated)
-            onWillDisappear()
-            tearDown()
-        }
-
-        func tearDown() {
-            for allowance in allowances { allowance.giveBack() }
-            allowances = []
-            midScreenPop?.remove()
-            midScreenPop = nil
-        }
-    }
-}
-
-/// A rightward horizontal swipe from the middle of a plain-pushed chat pops it when the system's content pop is
-/// withheld behind a hidden navigation bar.
-private final class MidScreenPop: NSObject, UIGestureRecognizerDelegate {
-    private let pan = UIPanGestureRecognizer()
-    private weak var pages: UINavigationController?
-
-    init(pages: UINavigationController) {
-        self.pages = pages
-        super.init()
-        pan.maximumNumberOfTouches = 1
-        pan.delegate = self
-        pan.addTarget(self, action: #selector(handle(_:)))
-        pages.view.addGestureRecognizer(pan)
-    }
-
-    func remove() { pan.view?.removeGestureRecognizer(pan) }
-
-    @objc private func handle(_ recognizer: UIPanGestureRecognizer) {
-        guard recognizer.state == .ended, let pages, pages.viewControllers.count > 1,
-            pages.transitionCoordinator == nil
-        else { return }
-        let moved = recognizer.translation(in: pages.view).x
-        let speed = recognizer.velocity(in: pages.view).x
-        if moved > 60 || speed > 400 { pages.popViewController(animated: true) }
-    }
-
-    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        guard let pages, pages.viewControllers.count > 1, pages.transitionCoordinator == nil,
-            let pan = recognizer as? UIPanGestureRecognizer
-        else { return false }
-        // Let the system's interactive edge pop own the left edge, and never steal drags from an editable composer.
-        let location = pan.location(in: pages.view)
-        guard location.x >= 30 else { return false }
-        if let hit = pages.view.hitTest(location, with: nil),
-            sequence(first: hit as UIResponder?, next: { $0?.next }).contains(where: {
-                ($0 as? UITextView)?.isEditable == true || $0 is UITextField
-            })
-        {
-            return false
-        }
-        let speed = pan.velocity(in: pages.view)
-        return speed.x > 0 && abs(speed.x) > 1.5 * abs(speed.y)
-    }
-
-    func gestureRecognizer(
-        _: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer
-    ) -> Bool {
-        guard let pages, other !== pan, other is UIPanGestureRecognizer, let view = other.view else { return false }
-        return view !== pages.view && view.isDescendant(of: pages.view) && !(view is UIScrollView)
-    }
-
-    func gestureRecognizer(
-        _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-    ) -> Bool {
-        other is UIPanGestureRecognizer && other.view is UIScrollView && !(other.view is UITextView)
-    }
-}
-
-/// Stands before one swipe's own delegate and answers whether it may begin while the system bar is hidden.
-private final class SwipeAllowance: NSObject, UIGestureRecognizerDelegate {
-    private let swipe: UIGestureRecognizer
-    private let before: (any UIGestureRecognizerDelegate)?
-    private weak var pages: UINavigationController?
-
-    init(swipe: UIGestureRecognizer, pages: UINavigationController) {
-        self.swipe = swipe
-        self.pages = pages
-        before = swipe.delegate
-        super.init()
-        swipe.isEnabled = true
-        swipe.delegate = self
-    }
-
-    func giveBack() {
-        if swipe.delegate === self { swipe.delegate = before }
-    }
-
-    func gestureRecognizer(_: UIGestureRecognizer, shouldReceive _: UITouch) -> Bool {
-        true
-    }
-
-    func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
-        guard (pages?.viewControllers.count ?? 0) > 1, pages?.transitionCoordinator == nil else { return false }
-        guard let pan = recognizer as? UIPanGestureRecognizer else { return true }
-        let speed = pan.velocity(in: pan.view)
-        return speed.x > 0 && abs(speed.x) > abs(speed.y)
-    }
-
-    func gestureRecognizer(
-        _: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer
-    ) -> Bool {
-        other is UIPanGestureRecognizer && other.view is UIScrollView && !(other.view is UITextView)
     }
 }
 
