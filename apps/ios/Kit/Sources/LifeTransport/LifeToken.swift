@@ -3,14 +3,33 @@ import Foundation
 import MacLink
 import Synchronization
 
-/// Where this phone keeps its pairing with Life: the endpoint (not secret) in the app group's defaults, the tokens in
-/// the Keychain, both readable by the notification extension. The tokens are one item, so a refresh replaces both of
-/// them at once.
+/// Where this phone keeps its pairing with Life: the endpoint (not secret) in the app group's defaults and mirrored
+/// beside the tokens in the Keychain (`ThisDeviceOnly`), both readable by the notification extension. Keeping the
+/// endpoint inside the Keychain item lets a same-phone delete and reinstall recover the still-valid pairing without
+/// re-scanning a QR code.
 public final class LifeToken: TokenStore {
     /// Never renamed: a phone's pairing is stored under them.
     static let endpointKey = "lifeEndpoint"
     private static let revokedKey = "macPairingWasRevoked"
     static let account = "life-tokens"
+
+    /// What the Keychain item holds: backward-compatible with earlier JSON holding tokens alone, plus the mirrored
+    /// endpoint for same-phone reinstall recovery.
+    private struct StoredTokens: Codable {
+        let access: String
+        let refresh: String
+        let expiresAt: Date
+        let endpoint: LifeEndpoint?
+
+        init(_ credentials: LifeCredentials) {
+            access = credentials.tokens.access
+            refresh = credentials.tokens.refresh
+            expiresAt = credentials.tokens.expiresAt
+            endpoint = credentials.endpoint
+        }
+
+        var tokens: LifeTokens { LifeTokens(access: access, refresh: refresh, expiresAt: expiresAt) }
+    }
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
     nonisolated(unsafe) private let defaults: UserDefaults
@@ -52,6 +71,7 @@ public final class LifeToken: TokenStore {
     private var canPairAtLaunch: Bool {
         destination == .mac && !wasRevoked
             && defaults.data(forKey: Self.endpointKey) == nil
+            && load() == nil
     }
 
     /// Never replace an endpoint, even if its Keychain is temporarily unreadable.
@@ -65,15 +85,33 @@ public final class LifeToken: TokenStore {
 
     public func load() -> LifeCredentials? {
         cached.withLock { cached in
-            guard let data = defaults.data(forKey: Self.endpointKey),
-                let endpoint = try? JSONDecoder.json().decode(LifeEndpoint.self, from: data)
-            else { cached = nil; return nil }
-            if let cached, cached.endpoint == endpoint { return cached }
+            let defaultsEndpoint: LifeEndpoint? = defaults.data(forKey: Self.endpointKey).flatMap {
+                try? JSONDecoder.json().decode(LifeEndpoint.self, from: $0)
+            }
+            if let defaultsEndpoint, let cached, cached.endpoint == defaultsEndpoint { return cached }
             cached = nil
+            if defaultsEndpoint == nil, destination == .mac, wasRevoked { return nil }
             guard let held = readKeychain(Self.account),
-                let tokens = try? JSONDecoder.json().decode(LifeTokens.self, from: Data(held.utf8))
+                let stored = try? JSONDecoder.json().decode(StoredTokens.self, from: Data(held.utf8))
             else { return nil }
-            let credentials = LifeCredentials(endpoint: endpoint, tokens: tokens)
+            let endpoint: LifeEndpoint
+            if let defaultsEndpoint {
+                endpoint = defaultsEndpoint
+                if stored.endpoint != defaultsEndpoint,
+                    let backfilled = try? JSONEncoder().encode(
+                        StoredTokens(LifeCredentials(endpoint: defaultsEndpoint, tokens: stored.tokens)))
+                {
+                    _ = saveKeychain(String(decoding: backfilled, as: UTF8.self), Self.account)
+                }
+            } else if let recovered = stored.endpoint {
+                endpoint = recovered
+                if let encoded = try? JSONEncoder().encode(recovered) {
+                    defaults.set(encoded, forKey: Self.endpointKey)
+                }
+            } else {
+                return nil
+            }
+            let credentials = LifeCredentials(endpoint: endpoint, tokens: stored.tokens)
             cached = credentials
             return credentials
         }
@@ -86,10 +124,10 @@ public final class LifeToken: TokenStore {
 
     public func save(_ credentials: LifeCredentials) -> Bool {
         guard let endpoint = try? JSONEncoder().encode(credentials.endpoint),
-            let tokens = try? JSONEncoder().encode(credentials.tokens)
+            let stored = try? JSONEncoder().encode(StoredTokens(credentials))
         else { return false }
-        // The tokens first: a Keychain write failure leaves the previous pairing intact.
-        guard saveKeychain(String(decoding: tokens, as: UTF8.self), Self.account) else { return false }
+        // The Keychain item first: a Keychain write failure leaves the previous pairing intact.
+        guard saveKeychain(String(decoding: stored, as: UTF8.self), Self.account) else { return false }
         defaults.set(endpoint, forKey: Self.endpointKey)
         if destination == .mac { defaults.removeObject(forKey: Self.revokedKey) }
         cached.withLock { $0 = nil }
@@ -97,8 +135,9 @@ public final class LifeToken: TokenStore {
     }
 
     public func clear() {
-        if destination == .phone, let endpoint = load()?.endpoint { ActivityEnrollment.device.forget(endpoint) }
-        if destination == .mac, defaults.data(forKey: Self.endpointKey) != nil {
+        let endpoint = load()?.endpoint
+        if destination == .phone, let endpoint { ActivityEnrollment.device.forget(endpoint) }
+        if destination == .mac, defaults.data(forKey: Self.endpointKey) != nil || endpoint != nil {
             defaults.set(true, forKey: Self.revokedKey)
             MacLinkSecret.forgetDesktopIdentity(delete: deleteKeychain)
         }

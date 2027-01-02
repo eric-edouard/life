@@ -100,8 +100,13 @@ public actor CoreBluetoothTransport: PendantTransport {
         guard central.state == .poweredOn else { return }
         // Background scans must name a service; foreground ones do too, to save power.
         let kinds: [DeviceKind] = kind.map { [$0] } ?? DeviceKind.allCases
+        let services = kinds.map { CBUUID(string: $0.advertisedService) }
         endPicking()
-        central.scanForPeripherals(withServices: kinds.map { CBUUID(string: $0.advertisedService) })
+        central.scanForPeripherals(withServices: services)
+        // A bonded pendant already connected at the iOS Bluetooth level stops advertising; reclaim it without a reset.
+        for connected in central.retrieveConnectedPeripherals(withServices: services) {
+            didDiscover(connected, name: connected.name, rssi: 0)
+        }
     }
 
     public func stopScan() {
@@ -133,7 +138,13 @@ public actor CoreBluetoothTransport: PendantTransport {
         guard central.state == .poweredOn else { return }
         guard
             let target = peripheral?.identifier == id
-                ? peripheral : discovered[id] ?? central.retrievePeripherals(withIdentifiers: [id]).first
+                ? peripheral
+                : discovered[id]
+                    ?? central.retrievePeripherals(withIdentifiers: [id]).first
+                    ?? central.retrieveConnectedPeripherals(withServices: [
+                        serviceUUID, omiAudioServiceUUID, omiStorageUUID,
+                    ])
+                    .first { $0.identifier == id }
         else {
             // An id from another iPhone, or one iOS forgot: no connect can be pending, only a scan finds the pendant.
             // Answering "disconnected" made the machine connect again at once, forever.

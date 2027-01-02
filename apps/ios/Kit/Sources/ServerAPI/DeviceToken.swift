@@ -2,6 +2,7 @@ import Foundation
 import MacLink
 
 /// The existing voice address pins pending recordings to their computer. Life owns authentication.
+/// Mirrored in the device-only Keychain so a same-phone reinstall keeps the voice pairing alongside `LifeToken`.
 public struct DeviceToken: Sendable {
     /// Never renamed: a phone's pairing is stored under them.
     static let serverKey = "pairedServer"
@@ -9,14 +10,38 @@ public struct DeviceToken: Sendable {
     /// The Mac link the server is reached over (`mac`, `relay`), beside it; absent: directly.
     static let macLinkKey = "pairedServerMacLink"
     static let account = "device-token"
+    static let pairingAccount = "voice-pairing"
+
+    private struct StoredPairing: Codable {
+        let server: URL
+        let macLink: MacLinkAddress?
+    }
 
     /// UserDefaults is thread-safe; the SDK just doesn't mark it Sendable.
     nonisolated(unsafe) private let defaults: UserDefaults
-    private let keychain: Keychain
+    private let readKeychain: @Sendable (String) -> String?
+    private let saveKeychain: @Sendable (String, String) -> Bool
+    private let deleteKeychain: @Sendable (String) -> Void
 
     public init(defaults: UserDefaults, keychain: Keychain) {
+        self.init(
+            defaults: defaults,
+            readKeychain: { keychain.read($0) },
+            saveKeychain: { keychain.save($0, account: $1) },
+            deleteKeychain: { keychain.delete($0) }
+        )
+    }
+
+    internal init(
+        defaults: UserDefaults,
+        readKeychain: @escaping @Sendable (String) -> String?,
+        saveKeychain: @escaping @Sendable (String, String) -> Bool,
+        deleteKeychain: @escaping @Sendable (String) -> Void
+    ) {
         self.defaults = defaults
-        self.keychain = keychain
+        self.readKeychain = readKeychain
+        self.saveKeychain = saveKeychain
+        self.deleteKeychain = deleteKeychain
     }
 
     /// The app's: its own defaults and its Keychain.
@@ -24,13 +49,16 @@ public struct DeviceToken: Sendable {
 
     /// The paired server: the address alone grants no access.
     public var paired: URL? {
-        defaults.url(forKey: Self.serverKey)
+        if let server = defaults.url(forKey: Self.serverKey) { return server }
+        return restoreFromKeychain()?.server
     }
 
     public var macLink: MacLinkAddress? {
-        defaults.stringArray(forKey: Self.macLinkKey).flatMap {
-            $0.count == 2 ? MacLinkAddress(mac: $0[0], relay: $0[1]) : nil
+        if let parts = defaults.stringArray(forKey: Self.macLinkKey) {
+            return parts.count == 2 ? MacLinkAddress(mac: parts[0], relay: parts[1]) : nil
         }
+        if defaults.url(forKey: Self.serverKey) != nil { return nil }
+        return restoreFromKeychain()?.macLink
     }
 
     /// Snapshot of the currently paired Voice server, and optional Mac link.
@@ -45,19 +73,46 @@ public struct DeviceToken: Sendable {
     /// Keep the address only after a successful authenticated probe.
     public func pair(_ pairing: Pairing) -> Bool {
         retireCredential()
+        writeMirror(server: pairing.server, macLink: pairing.macLink)
         defaults.set(pairing.macLink.map { [$0.mac, $0.relay] }, forKey: Self.macLinkKey)
         defaults.set(pairing.server, forKey: Self.serverKey)
         return true
     }
 
+    /// Backfills the device-only Keychain mirror for an already-paired phone upgrading from a defaults-only build.
+    public func mirrorIfNeeded() {
+        guard let server = defaults.url(forKey: Self.serverKey), readKeychain(Self.pairingAccount) == nil else {
+            return
+        }
+        let link = defaults.stringArray(forKey: Self.macLinkKey).flatMap {
+            $0.count == 2 ? MacLinkAddress(mac: $0[0], relay: $0[1]) : nil
+        }
+        writeMirror(server: server, macLink: link)
+    }
+
     /// Removes credentials only; recordings and their upload cursors stay on the phone.
     public func clear() {
         if let serverID = pinned?.serverID { defaults.set(serverID, forKey: Self.lastServerIDKey) }
-        keychain.delete(Self.account)
+        deleteKeychain(Self.account)
+        deleteKeychain(Self.pairingAccount)
         defaults.removeObject(forKey: Self.serverKey)
         defaults.removeObject(forKey: Self.macLinkKey)
     }
 
     /// The upload identity is URL and link only, so no queue keys change.
-    public func retireCredential() { keychain.delete(Self.account) }
+    public func retireCredential() { deleteKeychain(Self.account) }
+
+    private func writeMirror(server: URL, macLink: MacLinkAddress?) {
+        guard let data = try? JSONEncoder().encode(StoredPairing(server: server, macLink: macLink)) else { return }
+        _ = saveKeychain(String(decoding: data, as: UTF8.self), Self.pairingAccount)
+    }
+
+    private func restoreFromKeychain() -> StoredPairing? {
+        guard let text = readKeychain(Self.pairingAccount),
+            let stored = try? JSONDecoder().decode(StoredPairing.self, from: Data(text.utf8))
+        else { return nil }
+        defaults.set(stored.macLink.map { [$0.mac, $0.relay] }, forKey: Self.macLinkKey)
+        defaults.set(stored.server, forKey: Self.serverKey)
+        return stored
+    }
 }
