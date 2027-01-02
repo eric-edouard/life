@@ -35,7 +35,7 @@ extension SettingsView.StorageEncryption {
         case "key_not_saved": "Save your recovery key first."
         case "no_backup", "no_voice_backup", "key", "key_unreadable": "Turn on backup first."
         case "approval": "Not approved on your computer"
-        case "unsupported_os", "unsupported_filesystem": "Encryption isn’t available on this computer."
+        case "unsupported_os", "unsupported_filesystem": cannotEncrypt ?? "Encryption isn’t available on this computer."
         case "pending_restart": "Restart your computer first."
         case nil: nil
         default: "Life couldn’t copy its files."
@@ -75,9 +75,23 @@ struct EncryptionSheet: View {
                 } else if state.state == "waiting" {
                     LabeledContent("Computer") { Text(state.words) }.foregroundStyle(Palette.fg)
                 } else if state.state == "on" {
-                    Text("Life’s files are encrypted. Restarts work as before, with nothing to type.")
+                    if state.asksAtRestart == true {
+                        Text(
+                            "Life’s files are encrypted. After a restart, your computer may show a window asking for a password to open them. You can close it: Life opens them by itself."
+                        )
+                    } else {
+                        Text("Life’s files are encrypted. Restarts work as before, with nothing to type.")
+                    }
                     LabeledContent("Computer") { Text("On").foregroundStyle(state.statusColor) }.foregroundStyle(
                         Palette.fg)
+                    if state.asksAtRestart == true {
+                        if PhoneServices.canUnlockComputer {
+                            Text("Approve once with your computer’s password, and it stops asking.")
+                            approval("Stop asking")
+                        } else {
+                            Text("Stop it from Life on your phone.")
+                        }
+                    }
                     if let bytes = state.originalBytes {
                         LabeledContent("Unencrypted original") {
                             Text("Still here, \(sizeOf(bytes))").foregroundStyle(Palette.flag)
@@ -110,16 +124,10 @@ struct EncryptionSheet: View {
                             .foregroundStyle(Palette.fg)
                     }
                     if PhoneServices.canUnlockComputer, state.canEncrypt == true {
-                        if !life.isMacPasswordKept {
-                            SignInField(
-                                prompt: "Computer password", text: $password, content: .password, isSecret: true)
-                        }
-                        Button(state.problem == nil && note == nil ? "Encrypt Life’s files" : "Try again") {
-                            submit(nil)
-                        }
-                        .buttonStyle(.pill(.filled))
-                        .disabled(!life.isMacPasswordKept && password.isEmpty)
-                    } else if window == .local, state.mac == true, state.canEncrypt != true {
+                        approval(state.problem == nil && note == nil ? "Encrypt Life’s files" : "Try again")
+                    } else if window == .local, state.mac == true, state.canEncrypt != true,
+                        state.cannotEncrypt == nil
+                    {
                         Button("Try again", action: refresh).buttonStyle(.pill(.filled))
                     }
                 }
@@ -135,6 +143,15 @@ struct EncryptionSheet: View {
         .onChange(of: phase) { if phase == .background { password = "" } }
         .onDisappear { password = "" }
         .task(id: busy) { await followMove() }
+    }
+
+    @ViewBuilder private func approval(_ label: String) -> some View {
+        if !life.isMacPasswordKept {
+            SignInField(prompt: "Computer password", text: $password, content: .password, isSecret: true)
+        }
+        Button(label) { submit(nil) }
+            .buttonStyle(.pill(.filled))
+            .disabled(!life.isMacPasswordKept && password.isEmpty)
     }
 
     private func confirm(_ swap: Int64) {
@@ -177,7 +194,9 @@ struct EncryptionSheet: View {
                     var reported = false
                     var wasUpdating = false
                     let answer = try await life.macPassword.approve(
-                        typed: typed, link: link, reason: "Encrypt Life’s files", keepTyped: false
+                        typed: typed, link: link,
+                        reason: settings.value?.storageEncryption?.asksAtRestart == true
+                            ? "Stop your computer asking for a password" : "Encrypt Life’s files", keepTyped: false
                     ) { secret in
                         let result = try await life.changeEncryption(
                             password: secret, deleteOriginal: nil, for: target.target)

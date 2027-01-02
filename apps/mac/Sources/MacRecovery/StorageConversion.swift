@@ -82,7 +82,7 @@ public struct StorageConversion: Sendable {
         storage.folder.deletingLastPathComponent().appending(
             path: storage.folder.lastPathComponent + " Before Encryption", directoryHint: .isDirectory)
     }
-    private var journalFile: URL { storage.control.appending(path: "conversion.json") }
+    var journalFile: URL { storage.control.appending(path: "conversion.json") }
     private var failureFile: URL { storage.control.appending(path: "conversion-failed.json") }
     /// Where the volume waits while the copy goes in.
     private var staging: URL { storage.control.appending(path: "New", directoryHint: .isDirectory) }
@@ -170,7 +170,10 @@ public struct StorageConversion: Sendable {
             var journal = Journal(
                 id: id, name: "Life-" + UUID().uuidString.prefix(8), uuid: "", step: .making, jobs: [])
             try Files.saveDurably(journal, journalFile)
-            let made = make(&journal, recoveryKey)
+            let made = make(&journal) { key, uuid in
+                try storage.seal(key: key, with: recoveryKey)
+                return machine.approve(Self.line(uuid)) ? .success(()) : .failure(.approval)
+            }
             guard case .success = made else {
                 if case .failure(let why) = made { refuse(id, why) }
                 undo(journal, nil)
@@ -186,7 +189,10 @@ public struct StorageConversion: Sendable {
         }
     }
 
-    private func make(_ journal: inout Journal, _ recoveryKey: String) -> Result<Void, Refusal> {
+    /// The volume, unmounted and its key in the Keychain; then what `secure` asks.
+    func make(
+        _ journal: inout Journal, secure: (_ key: String, _ uuid: String) throws -> Result<Void, Refusal>
+    ) -> Result<Void, Refusal> {
         do {
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             guard let container = info(Self.disk(of: storage.folder))?["APFSContainerReference"] as? String,
@@ -201,8 +207,7 @@ public struct StorageConversion: Sendable {
             try Files.saveDurably(journal, journalFile)
             _ = machine.disks(["unmount", uuid], nil)
             guard machine.saveKey(key, uuid) else { return .failure(.key) }
-            try storage.seal(key: key, with: recoveryKey)
-            return machine.approve(Self.line(uuid)) ? .success(()) : .failure(.approval)
+            return try secure(key, uuid)
         } catch {
             HelperRead.log(error)
             return .failure(.volume)
@@ -247,7 +252,7 @@ public struct StorageConversion: Sendable {
         do {
             if journal.step == .making {
                 undo(journal, nil)
-                return true
+                return mayStart
             }
             if journal.step == .ready {
                 if let refusal = try copy(&journal) {
@@ -399,9 +404,12 @@ public struct StorageConversion: Sendable {
         return storage.forget()
     }
 
-    private func undo(_ journal: Journal, _ why: Refusal?) {
+    func undo(_ journal: Journal, _ why: Refusal?) {
+        if journal.isNewLife == true { clearPlace() }
         let uuid = journal.uuid.isEmpty ? info(journal.name)?["VolumeUUID"] as? String : journal.uuid
         let isGone = uuid.map(delete) ?? true
+        // Again: only removing the volume may have freed the folder.
+        if journal.isNewLife == true { clearPlace() }
         for name in ["key.sealed", "host-update"] { Files.remove(storage.control.appending(path: name)) }
         rmdir(staging.path)
         machine.resume(journal.jobs)

@@ -36,10 +36,11 @@ on your Lock Screen. Remove a lost phone’s pairing to block future access.
 
 ## What stays on disk?
 
-Life can encrypt its folder on your computer: memory, message copies, recordings and its keys. On macOS 26
-or later you approve it once on your phone. Windows does it by itself on editions and NTFS drives that
-support it, so not on Windows Home. Both need a verified backup and a saved recovery key first. On a Mac,
-the old readable copy stays until you delete it.
+Life can encrypt its folder on your computer: memory, message copies, recordings and its keys. A new
+install does it by itself before setup, on macOS 26 or later and on Windows editions and NTFS drives that
+support it, so not on Windows Home. If yours can't, Life says so. An install that already has files needs a
+verified backup and a saved recovery key first. Windows then does it by itself. On a Mac you approve it
+once on your phone, and the old readable copy stays until you delete it.
 
 Programs running as you can still read these files while you are signed in, even after you quit Life. Turn on
 FileVault or BitLocker too, and lock your computer when you leave. Life always encrypts Vault saves and

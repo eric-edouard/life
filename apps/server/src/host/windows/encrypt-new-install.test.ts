@@ -19,6 +19,7 @@ import { KEY_UNSAVED } from "../platform/backup-target";
 import {
   FILE_ATTRIBUTE_ENCRYPTED,
   hasWinFlag,
+  readStorageEncryptionStatus,
   storageEncryptionStatusFileOf,
   windowsEfsOps,
 } from "../platform/storage-encryption-windows";
@@ -105,6 +106,27 @@ test("encrypt-new-install: no copy, no encryption, and the next start tries agai
   const key = readFileSync(SECRETS.backupKey, "utf8");
   expect(start()).toEqual(["copy true", "folder"]);
   expect(readFileSync(SECRETS.backupKey, "utf8")).toBe(key);
+});
+
+test("encrypt-new-install: a Windows that never can says so, instead of asking for a backup first", () => {
+  const status = (ops: WinEfsOps) =>
+    readStorageEncryptionStatus(
+      {
+        backupOn: false,
+        hasBackupKey: true,
+        hasVerifiedBackup: false,
+        hasVerifiedVoiceBackup: false,
+        hasVoiceRecordings: false,
+        isKeyUnsaved: true,
+      },
+      { isWindows: true, machineDir, ops }
+    );
+  const { ops, start } = fakeWindows();
+  start(true, false);
+  expect(status(ops)).toEqual({ reason: "no_backup", state: "off" });
+  ops.probeUnsupported = () => true;
+  start(true, false);
+  expect(status(ops)).toEqual({ reason: "unsupported_os", state: "off" });
 });
 
 test("encrypt-new-install: an install that holds anything is left to the backup gate, with no key made", () => {
