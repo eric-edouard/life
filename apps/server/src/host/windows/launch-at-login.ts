@@ -13,8 +13,8 @@ export interface RunKeyResult {
   stdout?: string;
 }
 
-/** `reg` with `args`: the one way Life edits the registry, quietly and without a window. */
-const reg = (...args: string[]): RunKeyResult => {
+/** `reg` with `args`: the one way Life reads and edits the registry, quietly and without a window. */
+export const reg = (...args: string[]): RunKeyResult => {
   const result = Bun.spawnSync(["reg", ...args], {
     stderr: "pipe",
     stdout: "pipe",

@@ -1224,6 +1224,7 @@ describe("restoreFromMove", () => {
 
     // With --takeover + valid key: restores Life + Voice, rewrites settings.backup (stripping legacy password).
     let voiceImportedFrom = "";
+    writeFileSync(join(machineDir, "backup-key-unsaved"), "");
     const result = await restoreFromMove(
       { folder: cloud, key: "my-key", takeover: true },
       {
@@ -1284,6 +1285,8 @@ describe("restoreFromMove", () => {
     expect(readFileSync(join(install.state, "backup.key"), "utf8")).toBe(
       "my-key"
     );
+    // The key he moved with is kept already: this computer's own first key no longer waits for anyone.
+    expect(existsSync(join(machineDir, "backup-key-unsaved"))).toBe(false);
     expect(readActiveHostLease(repo)?.hostId).toBe(result.hostId);
     expect(readActiveHostLease(repo)?.state).toBe("active");
   });

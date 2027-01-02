@@ -8,7 +8,7 @@ code:
   - apps/server/src/host/connector/oauth-store.ts
 ---
 
-Life keeps your memory on your computer and encrypts traffic between your computer and your phone. Once backups are verified, Life can encrypt its folder on your computer: after your approval on a Mac with macOS 26 or later, and automatically with Windows EFS on supported Windows editions. Otherwise Life does not encrypt those files. Agents run on your computer with your own access unless you switch **Access for new agent work** to **Isolated**.
+Life keeps your memory on your computer and encrypts traffic between your computer and your phone. Life can encrypt its folder on your computer: from the first start with Windows EFS on supported Windows editions, and on a Mac with macOS 26 or later once backups are verified and you approve. Otherwise Life does not encrypt those files. Agents run on your computer with your own access unless you switch **Access for new agent work** to **Isolated**.
 
 ## What Life protects against
 
