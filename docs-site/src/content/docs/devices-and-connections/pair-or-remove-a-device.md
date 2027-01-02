@@ -49,6 +49,7 @@ Removing a phone ends its access to Life, including screen control and recording
 ## What can go wrong
 
 - Code expired or too many tries: close the dialog and choose **Pair an app** again.
+- iPhone camera refused: tap **Open iPhone Settings**, allow **Camera**, then scan again, or paste the link from your computer.
 - Phone stays offline: check that your computer is awake and **Other apps can connect** (**App connections** on Android) is on in **Settings**, **Computer**, **Connection and setup**, **Connection**.
 
 ## Privacy and security

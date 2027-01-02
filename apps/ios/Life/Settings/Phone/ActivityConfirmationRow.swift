@@ -1,5 +1,5 @@
 import ActivityKit
-import AVFoundation
+import LifeOnboarding
 import LifeTransport
 import LifeUI
 import LifeWire
@@ -16,6 +16,7 @@ struct ActivityConfirmationRow: View {
     @State private var code: ActivityConfirmation?
     @State private var step = Step.row
     @State private var refusal: String?
+    @State private var camera = ScannerCamera()
 
     var body: some View {
         VStack(spacing: Metrics.Spacing.zero) {
@@ -30,6 +31,8 @@ struct ActivityConfirmationRow: View {
                         panel(offer)
                         if step != .ready && step != .working {
                             Button(PhoneCopy.cancel) { reset() }.buttonStyle(.pill(.quiet))
+                            // Under the buttons, so none moves when it comes.
+                            SettingsFailure(text: refusal ?? camera.refusal)
                         }
                     }
                     .padding(.vertical, Metrics.Spacing.m)
@@ -39,6 +42,8 @@ struct ActivityConfirmationRow: View {
         .animation(Motion.standard, value: step)
         .task(id: reachability.pairedLife) { await observeAvailability() }
         .onChange(of: scenePhase) { refreshWhenActive() }
+        .resumesScan(camera, start: startScanning)
+        .onChange(of: step) { camera.leave() }
     }
 
     private func observeAvailability() async {
@@ -91,8 +96,8 @@ struct ActivityConfirmationRow: View {
                 text:
                     "On your computer, click the L in the taskbar, then Pair an app, then Lock Screen updates. Click Show code."
             )
-            SettingsFailure(text: refusal)
-            Button(step == .expired ? "Scan again" : "Scan") { scan() }.buttonStyle(.pill(.filled))
+            Button(camera.title(step == .expired ? "Scan again" : "Scan")) { camera.tap(start: startScanning) }
+                .buttonStyle(.pill(.filled))
         case .scanning:
             InlineQRPreview(
                 isActive: true,
@@ -118,7 +123,6 @@ struct ActivityConfirmationRow: View {
             )
             .aspectRatio(1, contentMode: .fit)
             .clipShape(.rect(cornerRadius: Metrics.Radius.sheet, style: .continuous))
-            SettingsFailure(text: refusal)
         case .confirm:
             SettingsGroupTitle(title: "Turn on Lock Screen updates?")
             SettingsAside(text: "Continue only if this code is on your own computer.")
@@ -140,8 +144,7 @@ struct ActivityConfirmationRow: View {
         case .failed:
             SettingsGroupTitle(title: "Couldn’t confirm")
             Button(PhoneCopy.tryAgain) { step = .working }.buttonStyle(.pill(.filled))
-            Button("Scan again") { scan() }.buttonStyle(.pill(.quiet))
-            SettingsFailure(text: refusal)
+            Button(camera.title("Scan again")) { camera.tap(start: startScanning) }.buttonStyle(.pill(.quiet))
         case .ready:
             SettingsGroupTitle(title: "iPhone confirmed")
             SettingsAside(text: "Your pairing hasn’t changed.")
@@ -152,18 +155,9 @@ struct ActivityConfirmationRow: View {
         }
     }
 
-    private func scan() {
-        Task {
-            let from = step
-            let allowed = await AVCaptureDevice.requestAccess(for: .video)
-            guard step == from else { return }
-            if allowed {
-                code = nil
-                refusal = nil
-                step = .scanning
-            } else {
-                refusal = "Allow the camera in iOS Settings to scan."
-            }
-        }
+    private func startScanning() {
+        guard [.instructions, .expired, .failed].contains(step) else { return }
+        (code, refusal) = (nil, nil)
+        step = .scanning
     }
 }

@@ -1,5 +1,5 @@
-import AVFoundation
 import LifeNavigation
+import LifeOnboarding
 import LifeReadState
 import LifeUI
 import LifeWire
@@ -301,6 +301,7 @@ private struct InviteCountdown: View {
 private struct LifeInviteEntry: View {
     let accept: (String) -> Void
     @State private var isScanning = false
+    @State private var camera = ScannerCamera()
     @State private var refusal: String?
 
     var body: some View {
@@ -313,24 +314,24 @@ private struct LifeInviteEntry: View {
             }
             SetupStage(
                 title: "Use their code", lead: "Ask them to open an invite in Life, then scan it or paste it here.",
-                failure: refusal, button: isScanning || !InlineQRPreview.isAvailable ? nil : "Scan the code",
+                button: isScanning || !InlineQRPreview.isAvailable ? nil : camera.title("Scan the code"),
                 id: AID.lifeNext, act: scan,
                 picture: { if !isScanning { LifePicture(name: nil, line: .connecting(.apart)) } })
             PasteKey(isLarge: true, onPaste: read)
+            // Under both ways in, so neither moves when it comes.
+            SettingsFailure(text: refusal ?? camera.refusal).multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
+        .resumesScan(camera, start: startScanning)
         .motion(Motion.standard, value: isScanning)
     }
 
     private func scan() {
-        Task {
-            if await AVCaptureDevice.requestAccess(for: .video) {
-                (isScanning, refusal) = (true, nil)
-            } else {
-                refusal = "Allow the camera in iOS Settings to scan."
-            }
-        }
+        refusal = nil
+        camera.tap(start: startScanning)
     }
+
+    private func startScanning() { (isScanning, refusal) = (true, nil) }
 
     private func read(_ text: String) {
         guard let token = ConnectedLifeInvite.token(in: text), ConnectedLifeInvite.inviter(of: token) != nil else {

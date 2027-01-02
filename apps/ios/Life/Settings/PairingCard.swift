@@ -1,4 +1,4 @@
-import AVFoundation
+import LifeOnboarding
 import LifeReadState
 import LifeUI
 import LifeWire
@@ -215,6 +215,7 @@ struct PairingCard: View {
     @Environment(\.openURL) private var openURL
     @State private var refusal: String?
     @State private var isScanning = false
+    @State private var camera = ScannerCamera()
 
     private var phase: PairOffer.Phase { life.pairOffer?.phase ?? .confirming }
 
@@ -237,24 +238,31 @@ struct PairingCard: View {
                             InlineQRPreview(isActive: true, onCode: scanned)
                                 .aspectRatio(1, contentMode: .fit).clipShape(.rect(cornerRadius: Metrics.Radius.block))
                         } else {
-                            Button("Scan QR code") { scan() }.buttonStyle(.pill(.filled))
+                            Button(camera.title("Scan QR code")) { scan() }.buttonStyle(.pill(.filled))
                         }
                     }
                     LocalPairButton(life: life, refusal: $refusal)
                     PairLinkPaste(refusal: $refusal)
-                    if let refusal { Text(refusal).font(.line).foregroundStyle(Palette.muted) }
+                    if let refusal = refusal ?? camera.refusal {
+                        Text(refusal).font(.line).foregroundStyle(Palette.muted)
+                    }
                     PairingPrivacyPolicyLink()
                 }
             }
             .faces(life.pairOffer == nil ? 0 : phase == .confirming ? 1 : 2)
         }
+        .resumesScan(camera, start: startScanning)
+        .onChange(of: life.pairOffer?.id) { camera.leave() }
     }
 
-    private func scan() { Task { await startScanning() } }
+    private func scan() {
+        refusal = nil
+        camera.tap(start: startScanning)
+    }
 
-    private func startScanning() async {
-        let isAllowed = await AVCaptureDevice.requestAccess(for: .video)
-        if isAllowed { isScanning = true } else { refusal = "Allow the camera in iOS Settings to scan." }
+    private func startScanning() {
+        guard life.pairOffer == nil else { return }
+        (isScanning, refusal) = (true, nil)
     }
 
     /// Only a pairing link goes on, to `RootView`, which asks before it applies (the same way a paste does).
@@ -317,6 +325,7 @@ struct PairingPage: View {
     @Environment(\.openURL) private var openURL
     @State private var refusal: String?
     @State private var isScanning = false
+    @State private var camera = ScannerCamera()
 
     private var phase: PairOffer.Phase { life.pairOffer?.phase ?? .confirming }
 
@@ -347,10 +356,11 @@ struct PairingPage: View {
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, Metrics.Spacing.s)
                             .fixedSize(horizontal: false, vertical: true)
-                        Button("Scan") { beginScanning() }.buttonStyle(.pill(.filled))
+                        Button(camera.title("Scan")) { scan() }.buttonStyle(.pill(.filled))
                     }
                     Button("Paste a link instead") { pasteLink() }.buttonStyle(.pill(.quiet))
-                    SettingsFailure(text: refusal).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+                    SettingsFailure(text: refusal ?? camera.refusal).multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
                     PairingPrivacyPolicyLink()
                 }
             }
@@ -358,9 +368,11 @@ struct PairingPage: View {
         .task {
             if InlineQRPreview.isAvailable, life.autoStartPairingScanner, life.pairOffer == nil, !isScanning {
                 life.autoStartPairingScanner = false
-                await startScanning()
+                scan()
             }
         }
+        .resumesScan(camera, start: startScanning)
+        .onChange(of: life.pairOffer?.id) { camera.leave() }
     }
 
     private var title: String {
@@ -371,16 +383,14 @@ struct PairingPage: View {
         }
     }
 
-    private func beginScanning() { Task { await startScanning() } }
+    private func scan() {
+        refusal = nil
+        camera.tap(start: startScanning)
+    }
 
-    private func startScanning() async {
-        let isAllowed = await AVCaptureDevice.requestAccess(for: .video)
-        if isAllowed {
-            refusal = nil
-            isScanning = true
-        } else {
-            refusal = "Allow the camera in iOS Settings to scan."
-        }
+    private func startScanning() {
+        guard life.pairOffer == nil else { return }
+        (isScanning, refusal) = (true, nil)
     }
 
     private func scanned(_ raw: String) {
