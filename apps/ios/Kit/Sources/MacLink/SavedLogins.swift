@@ -274,9 +274,12 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
     /// Recheck the reviewed value immediately before replacing it. An insert can never update a duplicate.
     public func saveFromSync(
-        _ login: ImportCandidate, replacing old: (ref: Data, password: String)?, context: LAContext
-    ) -> Bool {
-        guard hasPasscode(), let held = available(requireComplete: true) else { return false }
+        _ login: ImportCandidate, replacing old: (ref: Data, password: String)?, context: LAContext,
+        check: () throws -> Void
+    ) async rethrows -> Bool {
+        let metadata = await readAvailableMetadata(requireComplete: true)
+        try check()
+        guard let held = metadata, hasPasscode() else { return false }
         let matches = held.filter { $0.origin == login.origin && $0.account == login.account }
         if let old {
             guard matches.map(\.ref) == [old.ref] else { return false }

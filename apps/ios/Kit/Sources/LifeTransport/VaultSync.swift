@@ -334,7 +334,9 @@ import Observation
                 await Task.yield()
                 try check()
                 attemptedWrite = true
-                guard Self.importItem(item, logins, cards, context) else { throw VaultSyncError.local }
+                guard try await Self.importItem(item, logins, cards, context, check) else {
+                    throw VaultSyncError.local
+                }
             }
             if !remoteChanges.isEmpty {
                 // Start from all authenticated live records so unsupported cards, expired cards and duplicates stay intact.

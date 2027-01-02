@@ -37,6 +37,7 @@ import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -525,23 +526,25 @@ private fun LoginPlateRow(
                     VaultLetterTile(entry.login.site)
                     Column(Modifier.weight(1f)) {
                         BasicText(entry.login.site, style = body(brand.ink))
-                        AnimatedContent(
-                            targetState = Triple(isDeleted, deleteFailed, entry.login.account),
-                            transitionSpec = { Motion.replaces(reducedMotion) },
-                            label = "loginDetailReplace",
-                        ) { (deleted, failed, account) ->
-                            val detailText = when {
-                                deleted -> "Deleted"
-                                failed -> "Couldn’t delete this login."
-                                else -> account
+                        key(entry.id) {
+                            AnimatedContent(
+                                targetState = Triple(isDeleted, deleteFailed, entry.login.account),
+                                transitionSpec = { Motion.replaces(reducedMotion) },
+                                label = "loginDetailReplace",
+                            ) { (deleted, failed, account) ->
+                                val detailText = when {
+                                    deleted -> "Deleted"
+                                    failed -> "Couldn’t delete this login."
+                                    else -> account
+                                }
+                                val color = if (failed && !deleted) brand.flag else brand.muted
+                                BasicText(
+                                    detailText,
+                                    maxLines = if (deleted || failed) Int.MAX_VALUE else 1,
+                                    overflow = TextOverflow.MiddleEllipsis,
+                                    style = small(color),
+                                )
                             }
-                            val color = if (failed && !deleted) brand.flag else brand.muted
-                            BasicText(
-                                detailText,
-                                maxLines = if (deleted || failed) Int.MAX_VALUE else 1,
-                                overflow = TextOverflow.MiddleEllipsis,
-                                style = small(color),
-                            )
                         }
                     }
                 }

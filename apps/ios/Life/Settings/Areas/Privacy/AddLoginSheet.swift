@@ -68,9 +68,11 @@ struct AddLoginSheet: View {
         .onChange(of: scenePhase) { _, next in
             if next == .background {
                 password = ""
-            } else if next == .active, isPasscodeMissing {
-                Task { isPasscodeMissing = !(await SavedLogins.readDeviceHasPasscode()) }
             }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active, isPasscodeMissing else { return }
+            isPasscodeMissing = !(await SavedLogins.readDeviceHasPasscode())
         }
         .onChange(of: [website, username, password]) { problem = nil }
         .onDisappear { (website, username, password) = ("", "", "") }

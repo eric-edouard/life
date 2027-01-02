@@ -152,17 +152,21 @@ extension VaultSync {
     }
 
     static func importItem(
-        _ entry: Entry, _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext
-    ) -> Bool {
+        _ entry: Entry, _ logins: SavedLogins, _ cards: SavedCards?, _ context: LAContext, _ check: () throws -> Void
+    ) async throws -> Bool {
         switch (entry.remote, entry.local?.item) {
         case (.login(let value), .login(let old)):
-            return logins.saveFromSync(value, replacing: entry.local.map { ($0.ref, old.password) }, context: context)
+            return try await logins.saveFromSync(
+                value, replacing: entry.local.map { ($0.ref, old.password) }, context: context, check: check)
         case (.login(let value), nil):
-            return logins.saveFromSync(value, replacing: nil, context: context)
+            return try await logins.saveFromSync(
+                value, replacing: nil, context: context, check: check)
         case (.card(let value), .card(let old)):
-            return cards?.saveFromSync(value, replacing: entry.local.map { ($0.ref, old) }, context: context) == true
+            return try await cards?.saveFromSync(
+                value, replacing: entry.local.map { ($0.ref, old) }, context: context, check: check) == true
         case (.card(let value), nil):
-            return cards?.saveFromSync(value, replacing: nil, context: context) == true
+            return try await cards?.saveFromSync(
+                value, replacing: nil, context: context, check: check) == true
         default: return false
         }
     }

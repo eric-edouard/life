@@ -175,11 +175,12 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// A matching face alone never identifies a card. Check the protected number and the reviewed details too.
     public func saveFromSync(
-        _ card: PaymentCard, replacing old: (ref: Data, card: PaymentCard)?, context: LAContext
-    ) -> Bool {
-        guard hasPasscode(), !card.expiry.isPast(Date()), let held = available(requireComplete: true) else {
-            return false
-        }
+        _ card: PaymentCard, replacing old: (ref: Data, card: PaymentCard)?, context: LAContext,
+        check: () throws -> Void
+    ) async rethrows -> Bool {
+        let metadata = await readAvailableMetadata(requireComplete: true)
+        try check()
+        guard let held = metadata, hasPasscode(), !card.expiry.isPast(Date()) else { return false }
         var position = 1
         var replacement: [String: Any]?
         for saved in held where saved.face == card.face {

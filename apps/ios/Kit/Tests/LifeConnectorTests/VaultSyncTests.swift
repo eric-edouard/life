@@ -91,6 +91,9 @@ private final class LoginItems: SavedLoginItems {
 
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
         if let override = readStatus.withLock({ $0 }) { return (override, nil) }
+        if query[kSecReturnData as String] as? Bool != true, Thread.isMainThread {
+            listedOnMain.withLock { $0 = true }
+        }
         guard let value = password.withLock({ $0 }) else { return (errSecItemNotFound, nil) }
         if query[kSecReturnData as String] as? Bool == true {
             guard query[kSecUseAuthenticationContext as String] is LAContext else { return (errSecAuthFailed, nil) }
@@ -100,7 +103,6 @@ private final class LoginItems: SavedLoginItems {
             kSecAttrServer as String: "example.test", kSecAttrProtocol as String: kSecAttrProtocolHTTPS,
             kSecAttrAccount as String: "demo@example.test", kSecValuePersistentRef as String: ref,
         ]
-        if Thread.isMainThread { listedOnMain.withLock { $0 = true } }
         let extras = (0..<extraCount.withLock { $0 }).map { index in
             var extra = row
             extra[kSecAttrServer as String] = "site-\(index).test"
@@ -492,6 +494,7 @@ private final class FakeKeyItems: SavedLoginItems {
     await visit.run(entry: recoveryV1)
     await visit.run(visit.newItems)
     #expect(visit.sync.rows?.first?.state == .synced && visit.items.writes.withLock { $0 } == 1)
+    #expect(!visit.items.listedOnMain.withLock { $0 })
 }
 
 @MainActor @Test func vaultDuplicateComputerRevisionsStayOutOfBulkSync() async throws {
