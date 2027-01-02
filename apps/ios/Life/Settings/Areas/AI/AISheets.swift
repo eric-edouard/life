@@ -27,6 +27,7 @@ enum AISheet {
     case scopes
     case scope(String)
     case agent(String)
+    case agentAccess
 }
 
 extension OutsideThreadDoor {
@@ -36,9 +37,13 @@ extension OutsideThreadDoor {
             open(.aiSheet(.scopes), zoom: zoom)
             return true
         }
+        if key == SettingsMap.agentAccess {
+            open(.aiSheet(.agentAccess), zoom: zoom)
+            return true
+        }
         switch SettingsMap.aiPage(of: key) {
         case .limits: open(.aiSheet(.limit(key)), zoom: zoom)
-        case let page? where key != SettingsMap.memoryEffort && key != SettingsMap.agentAccess:
+        case let page? where key != SettingsMap.memoryEffort:
             openSettings(.ai(page), zoom: zoom)
         default: return false
         }
@@ -69,6 +74,7 @@ struct AISheetView: View {
         case .scopes: AIScopesSheet(close: close)
         case .scope(let id): AIScopeSheet(id: id, close: close)
         case .agent(let id): AgentSheet(id: id, close: close)
+        case .agentAccess: AgentAccessSheet(close: close)
         }
     }
 }
@@ -540,8 +546,320 @@ struct AIModelSheet: View {
     }
 }
 
+/// The three access modes for new agent work. Absent or unknown values default to Full Access.
+enum AgentAccessMode: String, CaseIterable, Identifiable {
+    case full
+    case ask
+    case isolated
+
+    var id: String { rawValue }
+
+    init(settingValue: SettingValue?) {
+        switch settingValue?.text {
+        case Self.ask.rawValue: self = .ask
+        case Self.isolated.rawValue: self = .isolated
+        default: self = .full
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .full: "Full Access"
+        case .ask: "Ask me first"
+        case .isolated: "Isolated"
+        }
+    }
+
+    var applyLabel: String {
+        switch self {
+        case .full: "Use Full Access"
+        case .ask: "Ask me first"
+        case .isolated: "Use Isolated"
+        }
+    }
+
+    func detail(hasOpenRouter: Bool) -> String {
+        switch self {
+        case .full: "Agents never stop to ask"
+        case .ask: "Asks on your phone before commands, file changes and app actions"
+        case .isolated:
+            hasOpenRouter
+                ? "Read only. Agents can’t finish work that changes something"
+                : "Read only. Needs OpenRouter"
+        }
+    }
+
+    var spokenFlow: String {
+        switch self {
+        case .full: "Agents read, run commands, change files and use apps without stopping."
+        case .ask: "Agents read freely, then stop at your phone before each command, file change and app action."
+        case .isolated: "Agents read, and stop there."
+        }
+    }
+
+    static func rowDetail(for setting: Setting) -> String {
+        if setting.isUnavailable { return "Unknown" }
+        return Self(settingValue: setting.value).title
+    }
+}
+
+/// 3-way Agent Access picker: choosing updates the diagram first, and the primary button applies the change.
+struct AgentAccessSheet: View {
+    let close: () -> Void
+    @State private var selected: AgentAccessMode?
+    @State private var isSaving = false
+    @State private var isConnectingOpenRouter = false
+    @State private var isOpenRouterUnready = false
+    @State private var isOpeningAccounts = false
+    @State private var failure: String?
+    @State private var openRouterUpdate: String?
+    @ScaledMetric(relativeTo: .body) private var radioSize: CGFloat = 24
+    @Environment(LifeStore.self) private var life
+    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(OutsideThreadDoor.self) private var door
+
+    var body: some View {
+        let view = settings.value
+        let setting = view?.setting(SettingsMap.agentAccess)
+        let current = AgentAccessMode(settingValue: setting?.value)
+        let active = selected ?? current
+        let hasOpenRouter = hasOpenRouterAccount(in: view)
+        let needsOpenRouter = active == .isolated && !hasOpenRouter
+        let isSame = active == current
+
+        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
+            if let setting, !setting.isUnavailable {
+                AgentAccessFlowDiagram(mode: active)
+
+                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
+                    ForEach(AgentAccessMode.allCases) { mode in
+                        optionRow(mode, isSelected: active == mode, hasOpenRouter: hasOpenRouter)
+                    }
+                }
+                .disabled(isSaving || isConnectingOpenRouter)
+
+                Text("Applies to new tasks. A task already running keeps the access it started with.")
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if needsOpenRouter {
+                    Button("Connect OpenRouter", action: confirmOpenRouter)
+                        .buttonStyle(.pill(.filled, isBusy: isConnectingOpenRouter))
+                        .disabled(isConnectingOpenRouter || life.isOutOfReach)
+                } else if isSame {
+                    Button("In use now") {}
+                        .buttonStyle(.pill(.quiet))
+                        .disabled(true)
+                } else {
+                    Button(active.applyLabel) { apply(active, to: setting) }
+                        .buttonStyle(.pill(.filled, isBusy: isSaving))
+                        .disabled(isSaving || life.isOutOfReach)
+                }
+
+                SettingsFailure(text: failure)
+                if isOpenRouterUnready, !hasOpenRouter {
+                    SettingsFailure(text: "OpenRouter isn’t ready yet. Set it up in Life on your computer.")
+                    Button("Open on your computer", action: openAccounts)
+                        .buttonStyle(.pill(.quiet, isBusy: isOpeningAccounts))
+                        .disabled(isOpeningAccounts || life.isOutOfReach)
+                }
+                if let openRouterUpdate {
+                    SettingsUpdateNeeded(text: openRouterUpdate) { door.openUpdates() }
+                }
+            } else if setting != nil {
+                Text("Unknown").font(.rowTitle).foregroundStyle(Palette.fg)
+            } else {
+                ReadWait(state: settings[""])
+            }
+        }
+        .sheetScroll { SheetHeader(title: "Agent access", close: close) }
+        .fittedSheet()
+        .onChange(of: setting?.value) {
+            selected = nil
+            failure = nil
+            isOpenRouterUnready = false
+        }
+        .task { await life.refreshSettings() }
+    }
+
+    private func hasOpenRouterAccount(in view: SettingsView?) -> Bool {
+        guard let choices = view?.setting(SettingsMap.agentAI)?.choices else { return false }
+        return AgentMenu(choices: choices, value: .null).accounts.compactMap(\.agent)
+            .contains { $0.instanceId == AIAccountChangeRequest.openRouter }
+    }
+
+    private func optionRow(_ mode: AgentAccessMode, isSelected: Bool, hasOpenRouter: Bool) -> some View {
+        Button {
+            Motion.animate {
+                selected = mode
+                failure = nil
+                isOpenRouterUnready = false
+            }
+        } label: {
+            HStack(spacing: Metrics.Spacing.m) {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.optical) {
+                    Text(mode.title).font(.rowTitle).foregroundStyle(Palette.fg)
+                    Text(mode.detail(hasOpenRouter: hasOpenRouter))
+                        .font(.line)
+                        .foregroundStyle(Palette.muted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                ZStack {
+                    Circle().fill(isSelected ? Palette.fg : Palette.tint)
+                    if isSelected {
+                        Glyph(.tick, size: 12).foregroundStyle(Palette.bg)
+                    }
+                }
+                .frame(width: radioSize, height: radioSize)
+            }
+            .padding(.vertical, Metrics.Spacing.s)
+            .frame(minHeight: Metrics.Settings.row)
+            .contentShape(.rect)
+        }
+        .buttonStyle(SpringPressStyle(pressedScale: 0.98))
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityIdentifier(AID.settingsRow("\(SettingsMap.agentAccess).\(mode.rawValue)"))
+    }
+
+    private func apply(_ mode: AgentAccessMode, to setting: Setting) {
+        guard !isSaving else { return }
+        (isSaving, failure) = (true, nil)
+        Task {
+            let ended = await life.changeSetting(setting, to: .string(mode.rawValue), confirmed: true)
+            (failure, isSaving) = (ended.refusal, false)
+            if ended == .saved { close() }
+        }
+    }
+
+    private func confirmOpenRouter() {
+        door.open(
+            .confirm(
+                .init(
+                    title: "Turn on OpenRouter?",
+                    message:
+                        "Ask Life and your agents will use OpenRouter. You pay by use. What you send isn’t normally stored. Some models are marked “May keep a copy”.",
+                    action: "Turn on"
+                ) { Task { await connectOpenRouter() } }), zoom: .system)
+    }
+
+    private func connectOpenRouter() async {
+        guard !isConnectingOpenRouter else { return }
+        (isConnectingOpenRouter, failure, openRouterUpdate, isOpenRouterUnready) = (true, nil, nil, false)
+        let result = await life.turnOnOpenRouter()
+        isConnectingOpenRouter = false
+        switch result {
+        case .failed(let why), .unsure(let why): failure = why
+        case .needsUpdate(let why): openRouterUpdate = why
+        case .done:
+            isOpenRouterUnready = !hasOpenRouterAccount(in: settings.value)
+        }
+    }
+
+    private func openAccounts() {
+        guard !isOpeningAccounts else { return }
+        (isOpeningAccounts, failure) = (true, nil)
+        Task {
+            failure = await life.openMacSetupStep("agents")
+            isOpeningAccounts = false
+        }
+    }
+}
+
+/// Visual flow showing what agents do in each access mode: Read, Command, File, App, with phone stops for Ask me first.
+private struct AgentAccessFlowDiagram: View {
+    let mode: AgentAccessMode
+    @ScaledMetric(relativeTo: .body) private var stepCircleSize: CGFloat = 36
+    @ScaledMetric(relativeTo: .footnote) private var stopBadgeSize: CGFloat = 26
+
+    private let steps: [(label: String, mark: Glyph.Mark)] = [
+        ("Read", .search),
+        ("Command", .computer),
+        ("File", .doc),
+        ("App", .apps),
+    ]
+
+    var body: some View {
+        VStack(spacing: Metrics.Spacing.s) {
+            ZStack {
+                connectorLine
+                HStack(spacing: Metrics.Spacing.zero) {
+                    ForEach(Array(steps.enumerated()), id: \.offset) { index, step in
+                        let isDimmed = mode == .isolated && index > 0
+                        VStack(spacing: Metrics.Spacing.xs) {
+                            Text(step.label)
+                                .font(.meta)
+                                .foregroundStyle(Palette.muted)
+                            ZStack {
+                                Circle().fill(Palette.bg)
+                                Glyph(step.mark, size: 16).foregroundStyle(Palette.fg)
+                            }
+                            .frame(width: stepCircleSize, height: stepCircleSize)
+                        }
+                        .opacity(isDimmed ? 0.28 : 1)
+                        .frame(maxWidth: .infinity)
+                    }
+                }
+            }
+            if mode == .ask {
+                stopBadge
+                    .hidden()
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        GeometryReader { proxy in
+                            ForEach(1...3, id: \.self) { slot in
+                                stopBadge
+                                    .position(
+                                        x: proxy.size.width * CGFloat(slot) / 4,
+                                        y: proxy.size.height / 2)
+                            }
+                        }
+                    }
+                    .transition(.opacity)
+            }
+        }
+        .padding(.horizontal, Metrics.Spacing.m)
+        .padding(.vertical, Metrics.Spacing.l)
+        .frame(maxWidth: .infinity)
+        .background(Palette.tile, in: RoundedRectangle(cornerRadius: Metrics.Settings.tileRadius))
+        .motion(Motion.standard, value: mode)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(mode.spokenFlow)
+        .accessibilityAddTraits(.isImage)
+    }
+
+    private var stopBadge: some View {
+        ZStack {
+            Circle().fill(Palette.flag)
+            Glyph(.phone, size: 12).foregroundStyle(Palette.bg)
+        }
+        .frame(width: stopBadgeSize, height: stopBadgeSize)
+    }
+
+    private var connectorLine: some View {
+        GeometryReader { proxy in
+            let w = proxy.size.width
+            let y = proxy.size.height - stepCircleSize / 2
+            let stepW = w / 4
+            let startX = stepW * 0.5
+            let endX = mode == .isolated ? stepW * 1.05 : stepW * 3.5
+            Path { path in
+                path.move(to: CGPoint(x: startX, y: y))
+                path.addLine(to: CGPoint(x: endX, y: y))
+            }
+            .stroke(
+                mode == .isolated ? Palette.muted.opacity(0.45) : Palette.fg.opacity(0.45),
+                style: StrokeStyle(lineWidth: 2, lineCap: .round))
+        }
+    }
+}
+
 #if DEBUG
     #Preview("Account") { AIPreview.showing(.normal) { AIAccountSheet(id: "claude", close: { /* made up */  }) } }
+    #Preview("Agent access") { AIPreview.showing(.normal) { AgentAccessSheet(close: { /* made up */  }) } }
     #Preview("Account, credit") {
         AIPreview.showing(.normal) {
             AIAccountSheet(id: AccountShare.memoryID, spending: AIPreview.spending, close: { /* made up */  })

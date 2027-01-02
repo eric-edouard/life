@@ -68,6 +68,9 @@ struct AskActionsSection: View {
     @State private var isStillWorking = false
     /// The card opened on a phone without the computer's password: the line that says so keeps its room once it is kept.
     @State private var beganWithoutPassword = false
+    @State private var isContinuingRuntimeApproval = false
+    @State private var isContinuedRuntimeApproval = false
+    @State private var continueRuntimeApprovalError: String?
 
     /// Which answer is running or last ran comes from `runs.cardAnswer(on:)` first (so answers started from a
     /// notification, widget, Watch, or before leaving/reopening show the same sequence), falling back to `tapped`.
@@ -180,6 +183,31 @@ struct AskActionsSection: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
 
+            if drawsAnswers, ask.canContinueRuntimeApproval {
+                VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+                    if isContinuedRuntimeApproval {
+                        HStack(spacing: Metrics.Spacing.s) {
+                            Glyph(.tick, size: 16).foregroundStyle(Palette.ok)
+                            Text("Continuing task").font(.rowTitle).foregroundStyle(Palette.ok)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: PillStyle.Size.large.rawValue)
+                        .background(Palette.tint, in: Capsule())
+                    } else {
+                        Button("Continue task") { continueRuntimeApproval() }
+                            .buttonStyle(.pill(.filled, isBusy: isContinuingRuntimeApproval))
+                            .disabled(isContinuingRuntimeApproval || life.isOutOfReach)
+                            .accessibilityIdentifier(AID.askAnswer(ask.ref, "continue"))
+                    }
+                    if let continueRuntimeApprovalError {
+                        Text(continueRuntimeApprovalError)
+                            .font(.line)
+                            .foregroundStyle(Palette.flag)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .appears(Motion.fade)
+            }
+
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
                 SentLine(
                     phase: action.isRunning ? .undoing : .confirming(ask.undoLine ?? ""),
@@ -197,6 +225,21 @@ struct AskActionsSection: View {
         .task(id: life.runs.heardAt(.answer(ref: ask.ref))) { await watchStillWorking() }
         .onChange(of: calendarRecheck) { last, now in recheckCalendar(after: last, now: now) }
         .onAppear { beganWithoutPassword = offersUnlock && lacksPassword }
+    }
+
+    private func continueRuntimeApproval() {
+        guard !isContinuingRuntimeApproval, !isContinuedRuntimeApproval else { return }
+        (isContinuingRuntimeApproval, continueRuntimeApprovalError) = (true, nil)
+        let ref = ask.ref
+        Task {
+            let reason = await life.continueRuntimeApproval(id: ref)
+            isContinuingRuntimeApproval = false
+            if let reason {
+                continueRuntimeApprovalError = reason
+            } else {
+                isContinuedRuntimeApproval = true
+            }
+        }
     }
 
     private var calendarRecheck: CalendarRecheck {

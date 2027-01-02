@@ -303,6 +303,13 @@ extension MCPClient {
             "plugins/propose-action", body: Body(pluginId: pluginId, action: action, params: params), timeout: 25)
     }
 
+    func continueRuntimeApproval(id: String) async throws {
+        let encoded = id.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? id
+        _ = try await files(
+            method: "POST", path: "requests/\(encoded)/continue",
+            body: Data("{}".utf8), type: "application/json", timeout: 25)
+    }
+
     private func getJSON<Answer: Decodable>(_ path: String, timeout: TimeInterval) async throws -> Answer {
         let data = try await files(method: "GET", path: path, body: nil, type: nil, timeout: timeout)
         return try JSONDecoder.json().decode(Answer.self, from: data)

@@ -187,7 +187,7 @@ object SettingsMap {
 
     /** Changed in a sheet made for that setting alone, over the page that lists it. */
     private val ownSheets =
-        setOf("backup", UNLOCK_FROM_PHONE, ASK_LIFE_AI) + limits
+        setOf("backup", UNLOCK_FROM_PHONE, ASK_LIFE_AI, AGENT_ACCESS) + limits
 
     /** The step at the computer a switch does nothing without. Never sleep, backup, speech to text and unlock say theirs
      * on their own page or sheet. */

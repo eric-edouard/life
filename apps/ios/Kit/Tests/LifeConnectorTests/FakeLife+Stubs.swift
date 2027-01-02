@@ -26,4 +26,8 @@ extension FakeLife {
     ) throws -> PluginActionProposalResponse {
         throw MCPError.refused("Plugin actions are unavailable")
     }
+
+    internal func continueRuntimeApproval(id _: String) throws {
+        throw MCPError.refused("Continue task is unavailable")
+    }
 }

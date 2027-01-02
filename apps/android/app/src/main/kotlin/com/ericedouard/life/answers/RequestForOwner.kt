@@ -152,10 +152,25 @@ enum class AnswerIcon(override val wire: String) : WireWord {
     val computerHandoff: ComputerHandoff? = null,
     /** Stamped by Life for a plugin approval card (`wire/plugin-card.ts`); null for all other cards. */
     val plugin: PluginCard? = null,
+    /** Stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`), never by an agent tool. */
+    val runtimeApproval: RuntimeApproval? = null,
+    /** Set once the owner taps Continue task on a lapsed or withdrawn runtime approval card. */
+    val continuedAt: String? = null,
     /** Optional bespoke visual shown in place of dense prose; malformed/oversized payloads decode as null. */
     @Serializable(with = LossyVisualReader::class) val visual: CardVisual? = null,
 ) {
     @Serializable data class PurchaseReport(val attempt: String, val outcome: String)
+
+    /** Metadata stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`). */
+    @Serializable data class RuntimeApproval(
+        val threadId: String,
+        val requestId: String,
+        val turnId: Int? = null,
+        val requestKind: String? = null,
+        val source: String,
+        val assignmentId: String? = null,
+        val matterId: String? = null,
+    )
 
     @Serializable data class Option(
         val id: String,
