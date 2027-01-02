@@ -1,11 +1,11 @@
-import { closeSync, openSync, statfsSync } from "node:fs";
+import { statfsSync } from "node:fs";
 import { isDeepStrictEqual } from "node:util";
 
 import { z } from "zod";
 
 import { forgetCached } from "../../core/cached";
 import { clock, MIN } from "../../core/clock";
-import { TCC_DB } from "../../core/file-access";
+import { readFullDiskGrant } from "../../core/file-access";
 import { writeJson } from "../../core/files";
 import type { readImessageAutomation } from "../../core/imessage-automation";
 import {
@@ -91,21 +91,10 @@ const helper = (): string => {
 /** Read-only bootstrap for `life app`: no helper, gateway or protected file contents. */
 export function readFullDiskAccessBootstrap(
   windows = isWindowsHost,
-  probe: () => void = () => closeSync(openSync(TCC_DB, "r"))
+  probe?: () => void
 ): boolean | null {
   if (windows) return null;
-  try {
-    probe();
-    return true;
-  } catch (error) {
-    // Only permission errors establish a refusal. A missing probe or an I/O failure proves nothing.
-    return typeof error === "object" &&
-      error !== null &&
-      "code" in error &&
-      (error.code === "EACCES" || error.code === "EPERM")
-      ? false
-      : null;
-  }
+  return readFullDiskGrant(probe);
 }
 
 export const readFullDiskAccess = (): AccessStatus | undefined => {

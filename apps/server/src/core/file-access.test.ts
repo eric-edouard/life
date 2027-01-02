@@ -3,7 +3,7 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-import { hasFullDiskAccessFor } from "./file-access";
+import { hasFullDiskAccessFor, readFullDiskAccessFor } from "./file-access";
 import { readOnlyKept } from "./sqlite";
 
 // Demo, 11 Dec 2026: with Full Disk Access off, a read of WhatsApp's or Messages' store threw on its stat or stopped
@@ -22,7 +22,8 @@ describe("full disk access", (): void => {
         join(dir, "MessagesBackup", "chat.db"),
         join(dir, "other.db"),
       ].map((path) => hasFullDiskAccessFor(path, [guarded], probe));
-    // Off: the probe does not open.
+    // A missing probe blocks the store without claiming that permission was refused.
+    expect(readFullDiskAccessFor(guarded, [guarded], probe)).toBeNull();
     expect(asked()).toStrictEqual([false, false, true, true]);
     // On: it opens.
     await writeFile(probe, "");
