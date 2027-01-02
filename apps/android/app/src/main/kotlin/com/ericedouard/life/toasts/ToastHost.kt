@@ -68,12 +68,20 @@ import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
-/** Floating toast overlay under the top bar, newest first: never pushes page content down, and a touch beside a toast
- * reaches the page. `saidOnPage`: the subject the page in front says itself; what stands about it waits, undrawn, for another page. */
+/** Floating toast overlay under the top bar (or above the foot when `atBottom`), newest first: never pushes page content down,
+ * and a touch beside a toast reaches the page. `saidOnPage`: the subject the page in front says itself; what stands about it waits, undrawn, for another page. */
 @Composable
-fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier, saidOnPage: String? = null, standingNotice: @Composable () -> Unit = {}) {
+fun ToastHost(
+    toasts: Toasts,
+    modifier: Modifier = Modifier,
+    saidOnPage: String? = null,
+    atBottom: Boolean = false,
+    standingNotice: @Composable () -> Unit = {},
+) {
     val reducedMotion = isReducedMotion
     val slidePx = with(LocalDensity.current) { TOAST_TRAVEL.roundToPx() }
+    val travel = if (atBottom) slidePx else -slidePx
+    val origin = TransformOrigin(0.5f, if (atBottom) 1f else 0f)
     val active = toasts.stack.drawn.filterNot { it.millis == null && it.subject == saidOnPage }
     val states = remember { mutableStateMapOf<Int, MutableTransitionState<Boolean>>() }
     var entries by remember { mutableStateOf<List<ToastStack.Entry<Toast>>>(emptyList()) }
@@ -104,15 +112,15 @@ fun ToastHost(toasts: Toasts, modifier: Modifier = Modifier, saidOnPage: String?
     val enter = if (reducedMotion) {
         fadeIn(Motion.Standard)
     } else {
-        slideInVertically(Motion.toastSpec<IntOffset>()) { -slidePx } +
-            scaleIn(Motion.Toast, initialScale = TOAST_SCALE, transformOrigin = TransformOrigin(0.5f, 0f)) +
+        slideInVertically(Motion.toastSpec<IntOffset>()) { travel } +
+            scaleIn(Motion.Toast, initialScale = TOAST_SCALE, transformOrigin = origin) +
             fadeIn(Motion.Toast)
     }
     val exit = if (reducedMotion) {
         fadeOut(Motion.Standard)
     } else {
-        slideOutVertically(Motion.toastSpec<IntOffset>()) { -slidePx } +
-            scaleOut(Motion.Toast, targetScale = TOAST_SCALE, transformOrigin = TransformOrigin(0.5f, 0f)) +
+        slideOutVertically(Motion.toastSpec<IntOffset>()) { travel } +
+            scaleOut(Motion.Toast, targetScale = TOAST_SCALE, transformOrigin = origin) +
             fadeOut(Motion.Toast)
     }
 

@@ -70,12 +70,15 @@ class OfflineBackupPictures : Pictures() {
             return top
         }
         at("last-known-backup", "Backup", "Last known, under a saved key that did not move.", "backup", Light, LargeText, life = ::computer) { lose() }
-        at("returned-backup", "Backup", "Back in reach: the saved key never moved.", "backup", life = ::computer) {
+        at("returned-backup", "Backup", "Back in reach: the saved key never moved, and Back online sits clear of it.", "backup", life = ::computer) {
             val top = lose()
             away.set(false)
             waitFor("the computer, back", within = NOTICED_MILLIS) { !has(LAST_KNOWN) }
             see("Stopped working")
             seeKeyRowAt(top)
+            see(BACK_ONLINE)
+            seeClearOf(ROW, BACK_ONLINE)
+            seeClearOf(BACK_ONLINE, ASK)
         }
         // A revealed key is not pictured: he goes back, where the toast held off Backup stands.
         at("lost-while-revealed", "Settings", "Off Backup, the toast says the computer isn’t answering.", "backup", LargeText, life = ::computer) {
@@ -123,6 +126,15 @@ class OfflineBackupPictures : Pictures() {
         seeNoKey()
     }
 
+    private fun seeClearOf(upper: String, lower: String) {
+        val device = UiDevice.getInstance(instrumentation)
+        val upperBounds = checkNotNull(device.findObject(By.textContains(upper))) { "“$upper” is not on screen" }.visibleBounds
+        val lowerBounds = checkNotNull(device.findObject(By.textContains(lower))) { "“$lower” is not on screen" }.visibleBounds
+        check(lowerBounds.top >= upperBounds.bottom) {
+            "“$lower” (${lowerBounds.top}..${lowerBounds.bottom}) overlaps “$upper” (${upperBounds.top}..${upperBounds.bottom})"
+        }
+    }
+
     /** Anywhere in what is on screen: `seeNo` only finds words that stand alone. */
     private fun Walk.seeNoKey() = check(!has(SAMPLE)) { "the key is on screen" }
 
@@ -143,6 +155,8 @@ class OfflineBackupPictures : Pictures() {
         const val SAMPLE = "synthetic-offline-sample"
         const val ROW = "Show backup key"
         const val LAST_KNOWN = "Last known, from before"
+        const val BACK_ONLINE = "Back online"
+        const val ASK = "Ask for any change"
         /** What only the toast offers. */
         const val TOAST = "I see a code"
         /** The thread's reads are half a minute apart. */
