@@ -47,6 +47,14 @@ class FinishStageTest {
         )
         assertNull(FinishWindow.of(FinishStep.NeverSleep, isRepair = false, system = ComputerSystem.Windows))
         assertNull(FinishWindow.of(FinishStep.Screen, isRepair = false, system = ComputerSystem.Windows))
+        assertEquals(
+            FinishWindow("Find anything you saw", "Add your language", "Set up Life"),
+            FinishWindow.of(FinishStep.Screen, isRepair = false, system = ComputerSystem.Windows, use = ScreenUse.Find),
+        )
+        assertEquals(
+            FinishWindow("Find anything you saw", "Turn it on"),
+            FinishWindow.of(FinishStep.Screen, isRepair = false, system = ComputerSystem.Mac, use = ScreenUse.Find),
+        )
         assertEquals(ComputerSystem.Windows, ComputerSystem.of(HostUpdate.Platform.Windows))
         assertEquals(ComputerSystem.Mac, ComputerSystem.of(HostUpdate.Platform.Mac))
         assertEquals(ComputerSystem.Unknown, ComputerSystem.of(null))
@@ -70,9 +78,11 @@ class FinishStageTest {
         assertEquals("Use this computer from your phone", title("host.screenOnPhone"))
         fun ask(system: ComputerSystem) = FinishStage.of(
             FinishStep.Screen, view("computer_screen", MacStep.Status.Needed, "screen.remembersWords", true), isOutOfReach = false, system = system,
-        ).title
-        assertEquals("Add text reading", ask(ComputerSystem.Windows))
-        assertEquals("Allow Screen Recording", ask(ComputerSystem.Mac))
+        )
+        assertEquals("Add text reading", ask(ComputerSystem.Windows).title)
+        assertEquals("Confirm in Windows if asked", ask(ComputerSystem.Windows).lines.last().words)
+        assertEquals("Allow Screen Recording", ask(ComputerSystem.Mac).title)
+        assertEquals("Allow Life when your computer asks", ask(ComputerSystem.Mac).lines.last().words)
     }
 
     @Test fun statesFollowStepSettingLockAndReach() {

@@ -222,7 +222,7 @@ public struct FinishStage: Hashable, Sendable {
         case .backup: "Save the recovery key it shows"
         case .screen:
             system == .windows && use == .find
-                ? "Windows adds it, which can take a minute" : "Allow Life when your computer asks"
+                ? "Confirm in Windows if asked" : "Allow Life when your computer asks"
         }
     }
 }

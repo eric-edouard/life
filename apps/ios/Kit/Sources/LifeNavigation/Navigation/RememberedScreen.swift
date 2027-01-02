@@ -20,6 +20,9 @@ public struct RememberedScreen: Equatable, Sendable {
         (self.windows, self.system) = (windows, system)
     }
 
+    /// What its button does about what it needs.
+    public var fix: String { system == .windows ? "Add" : "Allow" }
+
     public var line: String? {
         if !isOn { return "Find anything you saw on it" }
         if isWaiting { return "Waiting for your computer" }

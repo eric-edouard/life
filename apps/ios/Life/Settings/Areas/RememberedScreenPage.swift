@@ -39,7 +39,7 @@ struct RememberedScreenRow: View {
                     .accessibilityIdentifier(AID.settingsRow(SettingsMap.remembersScreen))
                     .pageZoomSource(source)
                     if screen.needsHim {
-                        GlassKey(title: "Allow", isDisabled: reachability.isOutOfReach) {
+                        GlassKey(title: screen.fix, isDisabled: reachability.isOutOfReach) {
                             door.open(.finishAtComputer(.screen), zoom: .system)
                         }
                     }
@@ -94,7 +94,7 @@ struct RememberedScreenPage: View {
                                 .font(.line).foregroundStyle(Palette.muted)
                                 .fixedSize(horizontal: false, vertical: true)
                             ComputerStepButton(
-                                step: FinishStep.screen.rawValue, title: "Allow", isWaiting: screen.isWaiting)
+                                step: FinishStep.screen.rawValue, title: screen.fix, isWaiting: screen.isWaiting)
                         }
                     }
                 }

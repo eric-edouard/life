@@ -131,6 +131,9 @@ data class RememberedScreen(
     private val windows: Int?,
     private val system: ComputerSystem = ComputerSystem.Unknown,
 ) {
+    /** What its button does about what it needs. */
+    val fix: String get() = if (system == ComputerSystem.Windows) "Add" else "Allow"
+
     val line: String?
         get() = when {
             !isOn -> "Find anything you saw on it"

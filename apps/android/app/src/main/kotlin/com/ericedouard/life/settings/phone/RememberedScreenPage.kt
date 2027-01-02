@@ -110,7 +110,7 @@ internal fun RememberedScreenRow(
         Modifier.clickable(role = Role.Button, onClick = open), isFlagged = screen.needsHim,
         trailing = {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                if (screen.needsHim) RowButton("Allow", TITLE) { isAllowing = true }
+                if (screen.needsHim) RowButton(screen.fix, TITLE) { isAllowing = true }
                 if (isEditableInRow(setting, shown)) {
                     Switch(
                         shown?.isOn == true, { settings.change(setting, JsonPrimitive(it)) },
@@ -132,7 +132,7 @@ internal fun RememberedScreenContent(
     view: SettingsView, settings: SettingsModel, model: ScreenTodayModel, system: ComputerSystem, isOff: Boolean,
     isUpdatingComputer: Boolean = false,
     outOfReachReason: OutOfReachReason? = null,
-    excludeOther: () -> Unit, allow: @Composable () -> Unit,
+    excludeOther: () -> Unit, allow: @Composable (words: String) -> Unit,
 ) {
     val screen = RememberedScreen.of(view, model.today?.count, system, settings::shown)
     FollowsToday(model)
@@ -150,7 +150,7 @@ internal fun RememberedScreenContent(
         settings.refusal(setting.key)?.let { Said(it, isProblem = true) }
         if (screen.needsHim || screen.isWaiting) {
             Said("Nothing new is remembered until then. What’s there stays.")
-            if (screen.needsHim) allow()
+            if (screen.needsHim) allow(screen.fix)
         }
     }
     val today = model.today

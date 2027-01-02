@@ -207,7 +207,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                 isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
                 outOfReachReason = app.thread.outOfReachReason,
                 excludeOther = { app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS)))) },
-            ) { OnComputer(app, COMPUTER_SCREEN_STEP, "Allow", isPrimary = true) }
+            ) { words -> OnComputer(app, COMPUTER_SCREEN_STEP, words, isPrimary = true) }
         }
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) {
