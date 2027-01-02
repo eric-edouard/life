@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   activeProjectOwnerOf,
+  agentChangeOf,
   agentOf,
   assignmentOf,
   MAX_ACTIVE,
@@ -20,8 +21,11 @@ import {
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { openWritable } from "../../core/sqlite";
+import { ask } from "../../host/acts/asks";
+import { readProjectAreas } from "../../memory/identity/read-truth";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -53,7 +57,7 @@ import {
   withBook,
 } from "../test-support/test-agent-service";
 import { routeMatterWakes } from "../wakes/arrival-route";
-import { startOnHisWords } from "./agent-changes";
+import { applyAgentChanges, startOnHisWords } from "./agent-changes";
 
 // Lane A (plan/2027-01-02-ask-life-one-owner.md): one owner per piece of work, project owners,
 // overlapping unrelated turns, serialized project turns, and v34->v35 migration. Made-up people and projects only.
@@ -498,6 +502,46 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
       )
     ).toHaveProperty("error");
     expect(standingAgents(db)).toHaveLength(before);
+  });
+
+  test("his ask for a project's owner runs on its area's choice, even while the default can't run", async () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const project = join(OWNER_DATA_DIR, "truth", "projects", "kiosk.md");
+    mkdirSync(dirname(project), { recursive: true });
+    writeFileSync(
+      project,
+      "---\nid: kiosk\nname: Kiosk\nschemaVersion: 1\narea: market\nstatus: waiting\n---\n\nA made-up kiosk.\n"
+    );
+    try {
+      expect(readProjectAreas().get("kiosk")).toBe("market");
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "not-installed" },
+          scopes: { "area:market": { selection: { instanceId: "fake" } } },
+        },
+      });
+      const { id } = ask(
+        {
+          at: clock().toISOString(),
+          quote: "Look after the kiosk",
+          ref: "test:kiosk-owner",
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          agentChange: { action: "start", project: "kiosk" },
+          confidence: "high",
+        },
+        "connector",
+        "test"
+      );
+      await applyAgentChanges(agentService);
+      expect(agentChangeOf(db, id)?.error).toBeNull();
+      const owner = must(activeProjectOwnerOf(db, "kiosk"), "owner");
+      expect(agentOf(db, owner)?.runtime).toBe("fake");
+    } finally {
+      rmSync(project, { force: true });
+    }
   });
 
   test("one sentence starts an owner for each project it names, and new words reach an owner whose first assignment closed", () => {

@@ -110,7 +110,10 @@ export function selectionOf(
 
 /** The T3 instance a start runs on (`selectionOf`); none when nothing is set. */
 export const runtimeOf = (
-  c: Pick<AgentChange, "runtime"> & { role?: AgentRole | null }
+  c: Pick<AgentChange, "runtime"> & {
+    role?: AgentRole | null;
+    scope?: readonly string[];
+  }
 ) => selectionOf(c)?.instanceId;
 
 /** What agent `a` runs on for work in `scope` (`selectionOf`): its instance, its own model and options, else what its scope's choice, its role's or the default setting names on that instance, else his `instanceDefaults` for it, else his built-in default, else the instance's default. */
