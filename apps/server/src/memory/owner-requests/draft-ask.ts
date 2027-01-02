@@ -26,7 +26,7 @@ import type { People } from "../people/read-people";
 import { readPeople } from "../people/read-people";
 import { fileKindOf, messageWordsOf } from "../units/read-files";
 import { enabledSources } from "../units/sources";
-import { oneLineOf, speakerOf } from "../units/units";
+import { mailLineOf, speakerOf } from "../units/units";
 import {
   archiveOnlyOf,
   checkForwardDigest,
@@ -111,7 +111,9 @@ function recentOf(
       .map(async (e) => {
         const words = messageWordsOf(e.text);
         // The body line is chosen, then redacted whole, then cut.
-        const text = mail ? mailLineOf(e, redact) : redact(words);
+        const text = mail
+          ? mailLineOf(words, e.chatName, redact)
+          : redact(words);
         const file = mail ? undefined : e.files?.[0];
         return {
           at: e.at,
@@ -123,23 +125,6 @@ function recentOf(
       })
   );
 }
-
-/** The line of a mail its card shows, its own words: redacted whole, then cut, by whoever gives it to a model. */
-export const mailLineOf = (
-  e: Pick<SourceEvent, "chatName" | "text">,
-  shown: (words: string) => string = (words) => words
-) => oneLineOf(shown(bodyOf(messageWordsOf(e.text), e.chatName)), 200);
-
-/** A mail's first body line: its text opens with its subject line when it has one. */
-const bodyOf = (text: string, subject?: string) => {
-  const [first = "", ...rest] = text.split("\n");
-  return (
-    (typeof subject === "string" && subject !== "" && first.includes(subject)
-      ? rest
-      : [first, ...rest]
-    ).find((l) => l.trim()) ?? ""
-  );
-};
 
 /**
  * Where a draft goes and the message it answers: a chat's (`resolveDraftChat`), or a mail's, which has no chat (`to` is

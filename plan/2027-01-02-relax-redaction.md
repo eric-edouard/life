@@ -14,7 +14,7 @@ The owner, 2 Jan 2027: "We need to RELAX the redactor rules it's not the first t
 
 1. **What a model, log or outside service gets:** one engine (`hideSecrets`) for source text and speech. It hides the value and keeps the words. A label assigning a value hides it up to the end of the sentence, unless the next word is one an ordinary sentence uses there. On a line that names a password or code, what is made like one is hidden wherever it stands. An unknown value stays hidden.
 2. **Card numbers and IBANs** are checked (check digit, grouping or label), as speech already did, so a WhatsApp mention, a ticket or a timestamp is not one.
-3. **What he sees:** his phone and Mac app get a card's chat lines as his chat has them, read again by id (`withOwnChatWords`, gated by `isOwnersApp`). Deletions and cuts apply. Never an agent, a ChatGPT or Claude connector, the live voice provider, or a payment card, whose details need evidence. Nothing stored changes, and cards already sent show right.
+3. **What he sees:** his phone and Mac app get a card's chat lines as his chat has them, read again by id (`withOwnChatWords`, the paired phone or Mac app alone). Deletions and cuts apply. Never an agent, a ChatGPT or Claude connector, the live voice provider, or a payment card, whose details need evidence. Nothing stored changes, and cards already sent show right.
 4. No setting, no migration, no reprocessing. Recent units are rebuilt by the normal nightly.
 
 Accepted loss: a password that is a plain word with no assignment ("use tulip as the password") passes. Whole-line removal was the only thing that caught it, and is what he asked to end.

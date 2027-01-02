@@ -3,12 +3,10 @@ import { REMOVED_MARK } from "../../core/redact";
 import type { RecentMessage, StoredDraft } from "../../memory/asks/draft";
 import { shownRecentFileNameOf } from "../../memory/asks/draft";
 import { isPaymentCard } from "../../memory/asks/needs";
-import { mailLineOf } from "../../memory/owner-requests/draft-ask";
 import { readMessageById } from "../../memory/units/message-by-id";
 import { messageWordsOf } from "../../memory/units/read-files";
+import { mailLineOf } from "../../memory/units/units";
 import type { SourceEvent } from "../../records/source";
-import type { Caller } from "../connector/tool-call";
-import { isOwnersApp } from "../connector/tool-call";
 
 /** A request read mints tokens for archived chat files and cleans opaque UUID filenames; the asked line and approved draft remain untouched. */
 export function withRequestChatFiles<C extends object>(
@@ -73,7 +71,7 @@ export function withRequestChatFiles<C extends object>(
  */
 export const withOwnChatWords =
   (
-    call: Pick<Caller, "isHisPhone" | "isMacApp">,
+    app: { isHisPhone?: boolean; isMacApp?: boolean },
     read: typeof readMessageById = readMessageById
   ) =>
   <C extends object>(
@@ -84,7 +82,7 @@ export const withOwnChatWords =
     const { draft } = card;
     // A payment card names only the payee details its evidence proves (`payment-card-prose.ts`).
     if (
-      !isOwnersApp(call) ||
+      (app.isHisPhone !== true && app.isMacApp !== true) ||
       draft === undefined ||
       draft === null ||
       isPaymentCard(card)
@@ -121,7 +119,9 @@ export const withOwnChatWords =
             ...m,
             text:
               m.id === undefined
-                ? ownOf(m.text, onMessage, mailLineOf)
+                ? ownOf(m.text, onMessage, (e) =>
+                    mailLineOf(wholeOf(e), e.chatName)
+                  )
                 : ownOf(m.text, m.id, wholeOf),
           })),
         }),

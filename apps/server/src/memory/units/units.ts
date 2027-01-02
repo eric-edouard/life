@@ -87,6 +87,20 @@ export const clip = (s: string, max = SUMMARY_MAX) => {
 export const oneLineOf = (s: string, max: number) =>
   clip(s.replaceAll(/\s+/g, " ").trim(), max);
 
+/** A mail's first body line (its text opens with its subject line when it has one), as `shown` gives it, whole before any cut. */
+export const mailLineOf = (
+  words: string,
+  subject?: string,
+  shown = (line: string) => line
+) => {
+  const [first = "", ...rest] = words.split("\n");
+  const lines =
+    subject !== undefined && subject !== "" && first.includes(subject)
+      ? rest
+      : [first, ...rest];
+  return oneLineOf(shown(lines.find((l) => l.trim()) ?? ""), 200);
+};
+
 /** A reaction target quote, absent after every word was cut. */
 export const reactionQuoteOf = (onText?: string) =>
   typeof onText === "string" && onText !== ""
