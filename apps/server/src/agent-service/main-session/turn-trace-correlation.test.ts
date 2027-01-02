@@ -164,7 +164,7 @@ describe("end-to-end managed turn trace correlation", (): void => {
     expect(readStatuses).toStrictEqual([true, true]);
     const traceId = capturedAgent?.agentToolConnection.traceId;
     expect(traceId).toMatch(TRACE_HEX);
-    if (!(capturedAgent && traceId)) {
+    if (!(capturedAgent && typeof traceId === "string" && traceId !== "")) {
       throw new Error("missing turn traceId");
     }
     const { ops, tools } = await collectCorrelatedLogSpans(traceId);

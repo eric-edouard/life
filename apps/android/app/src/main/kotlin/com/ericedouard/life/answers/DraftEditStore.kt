@@ -97,9 +97,10 @@ class DraftEditStore(
         calendarSteps.remove(ref)
         if (!hasCalendar) return
         val old = "answer:$ref:${left.length}:$left:"
-        fields.keys.filter { it.startsWith(old) }.forEach { key ->
-            fields.remove(key)?.let { fields["answer:$ref:${version.length}:$version:" + key.removePrefix(old)] = it }
+        answerWords.keys.filter { it.startsWith(old) }.forEach { key ->
+            answerWords.remove(key)?.let { answerWords["answer:$ref:${version.length}:$version:" + key.removePrefix(old)] = it }
         }
+        onDropAnswerTargets { it.startsWith(old) }
     }
 
     /** The version of each card he left to choose its calendar: his words for it follow to the next one. */

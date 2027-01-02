@@ -78,7 +78,7 @@ test("a call is a Request on the socket and its Exit is its answer; a Failure is
   f.sockets[0]?.frame({
     _tag: "Exit",
     exit: { _tag: "Failure", cause: "no" },
-    requestId: f.sockets[0]?.sent[1]?.id,
+    requestId: f.sockets[0].sent[1]?.id,
   });
   await expect(refused).rejects.toMatchObject({ kind: "refused" });
   expect(f.posts).toEqual(["/oauth/token", "/api/auth/websocket-ticket"]);

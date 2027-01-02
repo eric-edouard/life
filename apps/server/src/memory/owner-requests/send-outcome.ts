@@ -1,3 +1,4 @@
+import { HOUR } from "../../core/clock";
 import { refusalOfWords } from "../../core/refused";
 import type {
   SendFailed,
@@ -32,6 +33,17 @@ export const LIVE_VOICE_HELD =
 /** Why a message asked in a turn begun before he deleted something waits for his own Send (`sendHoldOf`): that turn still holds what he deleted. */
 export const DELETED_HELD =
   "he deleted something since this request began, so Life waits for his own Send on the card.";
+
+/** Why a message asked via a connected assistant waits for his own Send (`sendHoldOf`): only his own Life app or voice approves an unattended send. */
+export const ASSISTANT_ASK_HELD =
+  "this request came from a connected assistant, so Life waits for his own Send on the card.";
+
+/** How long past `sendAt` a scheduled card may still fire before expiring as missed. */
+export const SCHEDULED_SEND_WINDOW_MS = 2 * HOUR;
+
+/** The `not sent:` reason of a scheduled card whose 2 h window passed: the computer was off or asleep, or its chat stayed busy. */
+export const MISSED_SCHEDULED_SEND =
+  "not sent: its time passed before your computer could send it";
 
 /** Why a send on his ask waits for his own Send after all, else undefined. */
 export type HeldNow = () => string | undefined;

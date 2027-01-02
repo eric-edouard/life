@@ -91,7 +91,7 @@ test("c1-open-matter-no-truth: main session create_matter opens a matter from ve
     .get()?.n;
 
   // Off-turn calls are still refused.
-  expect(
+  await expect(
     createMatter(agentService, s, undefined, { said: "Buy a yacht instead" })
   ).rejects.toThrow("acts only on a turn of his words");
 
@@ -181,7 +181,7 @@ test("c1-open-matter-no-truth: worker create_matter requires a received ask.told
     .get()?.n;
 
   // Unreceived ask is refused.
-  expect(
+  await expect(
     createMatter(agentService, s, null, { ask: "ask_unknown" })
   ).rejects.toThrow("Not done: no told ask ask_unknown was received here.");
 

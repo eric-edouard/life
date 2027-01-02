@@ -294,7 +294,7 @@ test("a question to an agent returns its reply as data; an act refuses `said` ta
     folder: t.dir,
     runtime: "claude",
   });
-  if (!ownAssignmentOf(t.agentService.db, plumber)) {
+  if ((ownAssignmentOf(t.agentService.db, plumber) ?? "") === "") {
     openAssignment(t.agentService, plumber, { openedBy: "owner" });
   }
   const place = ownAssignmentOf(t.agentService.db, plumber) ?? "";

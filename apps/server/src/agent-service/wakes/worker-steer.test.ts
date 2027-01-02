@@ -273,7 +273,9 @@ test("steered-step-by-id: a reminder's run starts with no refusal, though its st
   const turn = openTurn(agentService.db, id);
   watchTurnRun(agentService, turn?.id ?? 0, {
     begun: Promise.resolve(),
-    ended: new Promise(() => undefined),
+    ended: new Promise(() => {
+      // Never settles.
+    }),
     step: () => "1",
   });
   await finishAssignmentViaTool(agentService, id);

@@ -43,7 +43,11 @@ import {
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
 import { hasOptionMarkWhere } from "../owner-requests/request-submission";
 import type { HeldNow } from "../owner-requests/send-outcome";
-import { isNothingSentOf } from "../owner-requests/send-outcome";
+import {
+  isNothingSentOf,
+  MISSED_SCHEDULED_SEND,
+  SCHEDULED_SEND_WINDOW_MS,
+} from "../owner-requests/send-outcome";
 import type { SubmittedRequestForOwner } from "../owner-requests/submitted-request-events";
 import {
   Added,
@@ -390,6 +394,14 @@ export async function answerSubmittedRequest(
       });
       if (fromScheduled !== undefined && card.state !== "scheduled") {
         throw noLongerOpen(`${id} is ${card.state}.`);
+      }
+      if (
+        fromScheduled === "fire" &&
+        (card.schedule === undefined ||
+          atNow.getTime() >=
+            Date.parse(card.schedule.sendAt) + SCHEDULED_SEND_WINDOW_MS)
+      ) {
+        throw notDone(MISSED_SCHEDULED_SEND.replace(/^not sent: /, ""));
       }
       // Only a Face ID check is answered while held: his phone's Ask Life confirms it inline before it is ever shown.
       if (

@@ -29,7 +29,10 @@ test("case start-refused-on-unconverted-instructions: the agent service parks (t
   const held = spyOn(lock, "hold").mockResolvedValue(undefined);
   const opened = spyOn(writes, "openAgentServiceStore");
   const told = Promise.withResolvers<void>();
-  const said = spyOn(console, "error").mockImplementation(() => told.resolve());
+  const said = spyOn(process.stderr, "write").mockImplementation(() => {
+    told.resolve();
+    return true;
+  });
   const jobs = WATCH_JOBS.map((job) => spyOn(job, "start"));
   try {
     // It parks for good: the race ends on the line it prints once parked.

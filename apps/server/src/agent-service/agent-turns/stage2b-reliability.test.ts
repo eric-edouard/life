@@ -420,11 +420,11 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
   // Calling spendingStopInTurn again in the same already-stopped turn returns null.
-  expect(await spendingStopInTurn(agentService, agent, 0.5)).toBeNull();
+  expect(spendingStopInTurn(agentService, agent, 0.5)).toBeNull();
 
   // 3. Agent asks a real spending-stop card, owner picks "stop" (decline): must NOT authorize next step!
   const declinedCard = await submitAgentRequest(
@@ -446,7 +446,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "still waiting for"
   );
   expect(turnOf(agentService.db, woken)?.stopped_spending).toBeNull();
@@ -460,7 +460,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
       [agent, s.id, clock().toISOString()]
     ).lastInsertRowid
   );
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
 
@@ -479,7 +479,7 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
   );
   recordDelivered(unrelatedCard.id, { rules: ["test"], verdict: "deliver" });
   await answerSubmittedRequest(unrelatedCard.id, ["keep_going"]);
-  expect(await spendingStopInTurn(agentService, agent, 0.1)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 0.1)).toContain(
     "past its spending stop of 2.00"
   );
 
@@ -498,9 +498,9 @@ test("spend-approval wait binding: unpublished, sent-back, declined, or unrelate
     [agent, s.id, clock().toISOString()]
   );
   // 2.50 + 1.50 = 4.00 < 4.50 → allowed!
-  expect(await spendingStopInTurn(agentService, agent, 1.5)).toBeNull();
+  expect(spendingStopInTurn(agentService, agent, 1.5)).toBeNull();
   // 2.50 + 2.00 = 4.50 >= 4.50 → stops at 4.50!
-  expect(await spendingStopInTurn(agentService, agent, 2)).toContain(
+  expect(spendingStopInTurn(agentService, agent, 2)).toContain(
     "past its spending stop of 4.50"
   );
 });

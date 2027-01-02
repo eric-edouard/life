@@ -1,6 +1,5 @@
 package com.ericedouard.life.cards
 
-import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
@@ -72,7 +71,7 @@ class MissingCalendarTest {
         val store = DraftEditStore()
         val before = CardAnswer("dec_row", "v1", null, "Something else", "Rowing class", null)
         store.openAnswer(before)
-        store.field(before.target).setTextAndPlaceCursorAtEnd("Ask the coach first")
+        store.setAnswerWords(before.target, "Ask the coach first")
         store.choosesCalendar("dec_row", "v1")
         store.cardVersionChanged("dec_row", "v1")
         assertEquals(before, store.answer)
@@ -80,11 +79,11 @@ class MissingCalendarTest {
         store.cardVersionChanged("dec_row", "version-2", hasCalendar = true)
         assertNull(store.answer)
         val after = before.copy(cardVersion = "version-2")
-        assertEquals("Ask the coach first", store.field(after.target).text.toString())
+        assertEquals("Ask the coach first", store.answerWords(after.target))
 
         // A later change is not the calendar's.
         store.cardVersionChanged("dec_row", "v3", hasCalendar = true)
-        assertEquals("", store.field(before.copy(cardVersion = "v3").target).text.toString())
+        assertEquals("", store.answerWords(before.copy(cardVersion = "v3").target))
     }
 
     @Test fun wordsLeftWithoutChoosingACalendarNeverFollowAnotherChange() {
@@ -97,11 +96,11 @@ class MissingCalendarTest {
         val store = DraftEditStore()
         val before = CardAnswer("dec_row", "v1", null, "Something else", "Rowing class", null)
         store.openAnswer(before)
-        store.field(before.target).setTextAndPlaceCursorAtEnd("Ask the coach first")
+        store.setAnswerWords(before.target, "Ask the coach first")
         store.choosesCalendar("dec_row", "v1")
         for (next in listOf(other, chosen)) {
             store.cardVersionChanged("dec_row", next.cardVersion, next.hasCalendar)
-            assertEquals("", store.field(before.copy(cardVersion = next.cardVersion!!).target).text.toString())
+            assertEquals("", store.answerWords(before.copy(cardVersion = next.cardVersion!!).target))
         }
     }
 }

@@ -321,7 +321,15 @@ async function finishLaunchedTurn(
       if (ref !== null && ref.length > 0) {
         await runtimeFor(agentService, options.agent.runtime)
           ?.stop(ref)
-          .catch(() => undefined);
+          .catch((error: unknown) => {
+            log("agent-service.runtime", {
+              ...errorOf(error),
+              ok: false,
+              ref,
+              turn,
+              what: "stop",
+            });
+          });
       }
     } else {
       await dispatched.cancel();
