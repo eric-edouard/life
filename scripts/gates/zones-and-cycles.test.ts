@@ -324,6 +324,15 @@ const AGENT_SERVICE_DDL_FILES = new Set([
 const RESTORE_COPY = "apps/server/src/host/backups/store-copies.ts";
 const RESTORE_WRITER =
   /export function rehomeRestoredAgentServiceNotes\([\s\S]*?\n\}\n/u;
+/** What the turn replay harness may do with agent service SQL, each on a copy or read-only (the owner's yes of 2 Jan 2027). */
+const TURN_REPLAY_SQL = new Set([
+  "scripts/evals/replay-turns.ts: read",
+  "scripts/evals/replay-turns.ts: write",
+  "scripts/evals/simulate-staffing.ts: read",
+  "scripts/evals/turn-replay-mcp.ts: read",
+  "scripts/evals/turn-replay-mcp.ts: write",
+  "scripts/evals/turn-replay-session.ts: read",
+]);
 
 const literalsOf = (text: string): string[] => text.match(STRING_LITERAL) ?? [];
 const hasLiteral = (text: string, sql: RegExp): boolean =>
@@ -352,7 +361,7 @@ const agentServiceSqlBreaksOf = (f: string, text: string): string[] => {
       hasLiteral(checked, AGENT_SERVICE_SQL) &&
       "read",
   ].flatMap((b: string | false): string[] =>
-    b === false ? [] : [`${f}: ${b}`]
+    b === false || TURN_REPLAY_SQL.has(`${f}: ${b}`) ? [] : [`${f}: ${b}`]
   );
 };
 
