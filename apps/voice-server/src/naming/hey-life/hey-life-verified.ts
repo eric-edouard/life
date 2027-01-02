@@ -45,8 +45,10 @@ import {
 import type { CandidateSample } from "../spoken-ask/turn-voices";
 import {
   isVoiceCheckLocal,
+  MIN_CLEAN_SAMPLES,
   QUIET_SLACK_MS,
   turnVoicesOf,
+  WAKE_MIN_CLEAN_SAMPLES,
 } from "../spoken-ask/turn-voices";
 import {
   anchoredWordsOf,
@@ -99,7 +101,12 @@ export function heyLifeCandidatesOf(
   {
     check = "everything",
     continuation = false,
-  }: { check?: Switches["heyLifeCheck"]; continuation?: boolean } = {}
+    greetingMinSamples = WAKE_MIN_CLEAN_SAMPLES,
+  }: {
+    check?: Switches["heyLifeCheck"];
+    continuation?: boolean;
+    greetingMinSamples?: number;
+  } = {}
 ): HeyLifeCandidates | { why: NotVerified } {
   const { owners, touching, words, wordTurns } = placedWordsOf(heard);
   if (words.length === 0) {
@@ -116,7 +123,10 @@ export function heyLifeCandidatesOf(
     if (matches.length === 0) {
       return { why: "no_wake" };
     }
-    const rangesByTurn = cleanRangesOf(heard, words, owners);
+    const greetingTurns = new Set(matches.map((m) => m.turnIndex));
+    const rangesByTurn = cleanRangesOf(heard, words, owners, (i) =>
+      greetingTurns.has(i) ? greetingMinSamples : MIN_CLEAN_SAMPLES
+    );
     const validMatches = matches.filter(
       (m) => greetingSampleTurnOf(m, heard.turns, rangesByTurn) !== undefined
     );
@@ -625,7 +635,10 @@ function recoveredGreetingOf(
     ...rest,
   ];
   if (anchoredWakeOf(joinedOf(words).text)?.start !== 0) return undefined;
-  const sampled = heyLifeCandidatesOf({ turns: heard.turns, words }, { check });
+  const sampled = heyLifeCandidatesOf(
+    { turns: heard.turns, words },
+    { check, greetingMinSamples: MIN_CLEAN_SAMPLES }
+  );
   if ("why" in sampled) return undefined;
   // Never borrow a later sample, even from the same speaker label.
   const turn = sampled.owners[0];

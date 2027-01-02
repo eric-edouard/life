@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1549,
+      "input": 1546,
       "model": "haiku",
       "ok": true,
-      "output": 213,
+      "output": 193,
       "prompt": "owner-request-rules.v9",
-      "run": "prompt-case-cb148323-7c58-4eed-943d-ca4daca7239f"
+      "run": "prompt-case-a8d56c77-0bd9-4ab0-aa17-b4fae8309387"
     },
     "output": {
-      "fields": "title, ask, question, options, recommended, context, links, deadline, onSilence, subject"
+      "fields": "title,ask,question,options,recommended,context,links,deadline,onSilence,subject"
     },
-    "run": "prompt-case-cb148323-7c58-4eed-943d-ca4daca7239f",
+    "run": "prompt-case-a8d56c77-0bd9-4ab0-aa17-b4fae8309387",
     "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, dates, what you tried, evidence; with one, only what could change Avery's answer (stranger, date, risk): a sentence or nothing; Life refs as `[words](life:<ref>)`; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` amount (value, currency), `app` app (name, link), `call` call (name, number), `captcha` a CAPTCHA, `event` event (title, times), `link` link (url, vendor), `place` place (name, links), `signin` sign-in (url), `qr` QR (source), `text` reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` for several picks; `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/captcha, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   },
   {
@@ -28,17 +28,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1549,
+      "input": 1550,
       "model": "haiku",
       "ok": true,
-      "output": 10,
+      "output": 71,
       "prompt": "owner-request-rules.v9",
-      "run": "prompt-case-c4f83940-2a62-494a-adba-db197a17de3f"
+      "run": "prompt-case-c869d2f0-0580-4487-9af5-d980d9d52ab3"
     },
     "output": {
       "allowed": false
     },
-    "run": "prompt-case-c4f83940-2a62-494a-adba-db197a17de3f",
+    "run": "prompt-case-c869d2f0-0580-4487-9af5-d980d9d52ab3",
     "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, dates, what you tried, evidence; with one, only what could change Avery's answer (stranger, date, risk): a sentence or nothing; Life refs as `[words](life:<ref>)`; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` amount (value, currency), `app` app (name, link), `call` call (name, number), `captcha` a CAPTCHA, `event` event (title, times), `link` link (url, vendor), `place` place (name, links), `signin` sign-in (url), `qr` QR (source), `text` reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` for several picks; `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/captcha, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   },
   {
@@ -53,14 +53,14 @@
       "input": 1627,
       "model": "haiku",
       "ok": true,
-      "output": 287,
+      "output": 324,
       "prompt": "owner-request-rules.v9",
-      "run": "prompt-case-d38bc651-7480-4f46-aff3-6383789b4a14"
+      "run": "prompt-case-b664088d-eada-4e77-8215-c703372308b7"
     },
     "output": {
-      "context": "The invoice has no VAT number, so Lena's accounting may send it back, and the draft doesn't mention this."
+      "context": "The invoice has no VAT number for Avery, so Lena's accounting may send it back. The draft doesn't mention this."
     },
-    "run": "prompt-case-d38bc651-7480-4f46-aff3-6383789b4a14",
+    "run": "prompt-case-b664088d-eada-4e77-8215-c703372308b7",
     "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, dates, what you tried, evidence; with one, only what could change Avery's answer (stranger, date, risk): a sentence or nothing; Life refs as `[words](life:<ref>)`; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` amount (value, currency), `app` app (name, link), `call` call (name, number), `captcha` a CAPTCHA, `event` event (title, times), `link` link (url, vendor), `place` place (name, links), `signin` sign-in (url), `qr` QR (source), `text` reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` for several picks; `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/captcha, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   },
   {
@@ -71,17 +71,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1612,
+      "input": 1609,
       "model": "haiku",
       "ok": true,
-      "output": 512,
+      "output": 832,
       "prompt": "owner-request-rules.v9",
-      "run": "prompt-case-fe81ff65-cc01-4afb-b7da-d32bb9a7504a"
+      "run": "prompt-case-2acb4e4f-aa6a-4019-a373-fe9ca300c946"
     },
     "output": {
-      "context": "Two roofers have quoted for the leak repair. **Ridge** costs 4,900 euros and can start 2 March. Their insurance expired in November. I asked them twice for a current certificate and got no answer. **Halden** costs 6,200 euros and can start 10 January. Their insurance is current. The tarp over the leak holds for a few weeks, so the start date matters. Ridge is 1,300 euros cheaper, but that saving depends on an insurance gap nobody has explained. Halden starts sooner and is covered."
+      "context": "Two roofers quoted for the leak. Their prices and start dates differ, and so does their insurance.\n\n- **Ridge:** 4,900 euros, starts 2 March. Their insurance expired in November. I asked for a new certificate twice and got no answer.\n- **Halden:** 6,200 euros, starts 10 January. They are insured.\n\nThe tarp over the leak holds for a few weeks. Halden would start in about eight days, while Ridge would start in about nine weeks. Ridge is 1,300 euros cheaper, but you have no proof of current cover. Halden costs more and starts sooner."
     },
-    "run": "prompt-case-fe81ff65-cc01-4afb-b7da-d32bb9a7504a",
+    "run": "prompt-case-2acb4e4f-aa6a-4019-a373-fe9ca300c946",
     "system": "Before any card, read it as Avery will on Avery's phone, with nothing else open: ask only what is truly Avery's, after checking everything your tools reach, in the clearest, lightest way to put it. One card: `title` (goal, 80), `ask` (imperative line, 80), `question` (what Avery decides, 120, ending in ?), `options` (2 or 3 `{id, label, icon?}`), `recommended` (best option's id: 5 words; others 14 chars), `context` (Markdown, 1,200 chars; without a `draft`: why, dates, what you tried, evidence; with one, only what could change Avery's answer (stranger, date, risk): a sentence or nothing; Life refs as `[words](life:<ref>)`; quotes as `> …` then `*source*`; no numbered list), `links` (yours first), `deadline` (in the future), `onSilence` (null or a non-acting option id, never an `outgoing` option), `subject` (matter or step id, `project:<id>`, `area:<id>`). Optional: `draft` (text, file, reaction, translation; send exactly as shown only after Avery explicitly approves the draft. Silence never sends) and `edits`; `changed` (deadline, condition, option, message, edit:tap, edit:words: what changed since an earlier card); `plan`, steps after Avery's yes; `needs`, each `{kind, …}`: `access` Mac steps to grant, `account` a bank account, `admin` a sudo command, `amount` amount (value, currency), `app` app (name, link), `call` call (name, number), `captcha` a CAPTCHA, `event` event (title, times), `link` link (url, vendor), `place` place (name, links), `signin` sign-in (url), `qr` QR (source), `text` reference or code; `doneSeenBy` (`payment`, `access`, `tap`); option marks (`outgoing`, `ends`, `looks`, `takes`); `multiSelect: true` for several picks; `push`, how to tell Avery (`now`, `good_moment` or `none`). Read `fetch(\"ask/<name>\")` before using one (`draft`, `options`, `payment`, `plan`, `push`, a need's kind).\n\nPages: ask/draft, ask/options, ask/payment, ask/plan, ask/visual, ask/push, ask/access, ask/account, ask/admin, ask/amount, ask/app, ask/call, ask/captcha, ask/event, ask/link, ask/place, ask/signin, ask/qr, ask/text"
   }
 ]

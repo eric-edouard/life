@@ -186,7 +186,7 @@ private fun RequestForOwner.isOneTapHere(
     loadedReviewFileIDs: Set<String>? = null,
 ): Boolean =
     (option.takes == null || option.takes == Option.Takes.PERSON_OR_NAME || option.takes == Option.Takes.NOTE) &&
-        !option.signsIn && !option.runsAdmin && !option.showsComputer && !option.adds &&
+        !option.signsIn && !option.runsAdmin && !option.showsComputer &&
         !isProofBlocked(option, failedReviewFileIDs, loadedReviewFileIDs) &&
         !createsOrganizationBySheet(option) && (!multiSelect || option.plainNo) &&
         (!option.outgoing || canSend(DRAWN_DRAFT_FIELDS, failedReviewFileIDs, loadedReviewFileIDs))

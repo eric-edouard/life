@@ -249,7 +249,8 @@ that only delays the ask (the pendant dropped, offline, the computer not answeri
 keeps it, and Life's entry moves it on once his words get through; an answer stays nonterminal while follow-up speech
 can still join (bounded by the join window and any in-flight transcription), then ends and stays 5 minutes, a final
 reason 15, or until he swipes it away (a deliberate dismissal is never revived for that ask). With no news it says so
-(before an entry after 3 minutes, while answering after 11).
+(before an entry after 3 minutes, while answering after 11). Words still waiting for the recording 30 seconds past his
+last word, or refused by it, stay with the plain reason in place of the spinner, and his tap on Send asks.
 In the background (iOS refuses the phone a start there) one notification says the same at once, replaced in place,
 gone by itself 15 minutes after its last change, or as soon as the Mac's activity shows and the app is awake to see
 it; asleep, both stay until the app next runs. Offline, the Mac hears nothing: the notification stays and says why. In
@@ -410,6 +411,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
   confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
+  An event card with no calendar set offers "Choose calendar", which opens that setting over the card and adds nothing
+  (Life's `missingCalendar`). Back on the card Life reads it again, his typed words kept, and only a new tap on Add adds
+  the event. Android also requires the current card version and a live connection. It never queues an Add.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
   A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
@@ -898,6 +902,8 @@ On either desktop, first setup offers screen access after the AI, and Settings l
 "Remember the screen" is a switch of Settings → Computer on the phone and of this computer's panel in Life's window on it. Its line says how many windows Life read today, or what it still needs ("Needs Screen Recording", with Allow). A tap on it opens one level down, the same on each: his day as a line with a mark for each window; "Forget recent screen", where picking a time shrinks the marks that would go and lists their titles before one Forget button, with "You can't undo this."; and the apps Life reads, where a tap excludes one or reads it again. Under them is what is always skipped, and that Safari's private windows can slip through.
 
 An agent's card that needs his hands on the computer can offer "See my computer", which opens the computer's screen over the card; closing it returns to the card, still open.
+
+When the computer's Life is too old to show its screen, share its clipboard or fill a card, the viewer says so in place with Open Updates. On iPhone Updates opens over the viewer, which waits under it; on Android Back opens the screen again. What he tapped is never repeated by itself.
 
 While a shop's page is in his hands there (a shopping browser), "Fill card" stands beside the keyboard's button, cream: his check, then his card is in the page and the key says "Filled". Several cards: he picks one. None: "Add a card" opens. The card's own answer ("I paid") stays quiet until then. When Life can't tell a field, one line asks him to tap an empty field on the page, with Number, Expiry, Code and Name under it (only what the card has); each goes into the field he tapped. A card kept without its code says "Type the security code yourself". He presses Pay himself. Not in the Mac app, which keeps no cards.
 

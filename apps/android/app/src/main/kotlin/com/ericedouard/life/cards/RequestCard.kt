@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -80,8 +81,10 @@ import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.deadlineLine
 import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.effect
+import com.ericedouard.life.answers.hasCalendar
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
+import com.ericedouard.life.answers.isMissingCalendar
 import com.ericedouard.life.answers.isPayment
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.isRecipientGuessed
@@ -90,6 +93,7 @@ import com.ericedouard.life.answers.isSentInPart
 import com.ericedouard.life.answers.captchaSite
 import com.ericedouard.life.answers.laterEffect
 import com.ericedouard.life.answers.line
+import com.ericedouard.life.answers.needsCalendar
 import com.ericedouard.life.answers.needsFoot
 import com.ericedouard.life.answers.phoneSignInNetwork
 import com.ericedouard.life.answers.recipientName
@@ -153,6 +157,7 @@ fun RequestCard(
     onOpenMedia: ((List<RequestMediaItem>, Int) -> Unit)? = null,
     adminRuns: AdminRuns? = null,
     onOpenEncryption: (() -> Unit)? = null,
+    onChooseCalendar: (() -> Unit)? = null,
     onOpenComputerScreen: ((ComputerScreenLaunch) -> Unit)? = null,
     onLocalActivityChanged: ((Boolean) -> Unit)? = null,
     onSignInNetwork: ((String) -> Unit)? = null,
@@ -207,7 +212,7 @@ fun RequestCard(
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
     LaunchedEffect(ask.ref, card?.cardVersion, ask.takesHandEdit) {
-        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit })
+        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit }, card?.hasCalendar == true)
     }
     var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
     val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords
@@ -601,6 +606,11 @@ fun RequestCard(
             if (!(isSendWaiting && option.outgoing) && !card.isProofBlocked(option, failedReviewFileIDs, activeLoadedReviewIDs)) {
                 tappedId = option.id
                 when {
+                    card.needsCalendar(option) -> {
+                        tappedId = null
+                        draftEdits?.choosesCalendar(card.ref, card.cardVersion)
+                        onChooseCalendar?.invoke()
+                    }
                     card.asker == "life" && option.id == "open_encryption" -> {
                         tappedId = null
                         onOpenEncryption?.invoke()
@@ -657,7 +667,7 @@ fun RequestCard(
             return@Column
         }
         fun label(option: Option): String =
-            card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
+            if (card.needsCalendar(option)) CHOOSE_CALENDAR else card.buttonLabel(option, state, given, isTapMayBeLost = given?.let(answers::isTapMayBeLost) == true)
                 .let { said -> if (option.outgoing && said == option.label) sendAt?.let { clock.sendLabel(said, it) } ?: said else said }
         val isAnyBusy = (state?.isRunning == true || (isRelaunchBusy && !isOutOfReach)) && activeTappedId != null
         val isAnyConfirmed = doneTick != null && activeTappedId != null
@@ -824,7 +834,7 @@ fun RequestCard(
                     SomethingElse()
                 }
             }
-        } else {
+        } else key(card.isMissingCalendar) { // A press begun on Choose calendar never ends on Add.
             val recommended = card.primaryOption(failedReviewFileIDs, activeLoadedReviewIDs)?.takeIf { it in mainOptions }
             val others = mainOptions.filter { it != recommended }
             if (card.isReplyToALife) {
@@ -969,6 +979,9 @@ fun RequestCard(
         }
     }
 }
+
+/** What an event card's Add says while no calendar is set for it. */
+internal const val CHOOSE_CALENDAR = "Choose calendar"
 
 /** A round key beside a draft: his pencil, or the sparkle that asks Life. */
 @Composable

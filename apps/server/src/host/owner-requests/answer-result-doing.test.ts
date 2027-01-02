@@ -149,6 +149,9 @@ test("Add stays open when the calendar is off, even on a fresh read, and require
   await expect(answerWithResult(id, seen, tap)).rejects.toMatchObject({
     kind: "card_moved",
   });
+  expect(await readOpenRequestForOwner(id)).toMatchObject({
+    needs: [{ kind: "event", missingCalendar: true }],
+  });
   const off = await readAdd(id);
   await expect(answerWithResult(id, off, tap)).rejects.toMatchObject({
     kind: "not_done",
@@ -156,6 +159,9 @@ test("Add stays open when the calendar is off, even on a fresh read, and require
   expect(readSubmittedRequestById(id)?.state).toBe("open");
 
   setSettings({ appointmentsCalendar: other });
+  expect(JSON.stringify(await readOpenRequestForOwner(id))).not.toContain(
+    '"missingCalendar"'
+  );
   await expect(answerWithResult(id, off, tap)).rejects.toMatchObject({
     kind: "card_moved",
   });
