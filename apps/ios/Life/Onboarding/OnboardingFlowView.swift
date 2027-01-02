@@ -13,6 +13,7 @@ struct OnboardingFlowView: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
     @State private var hasStarted = false
     /// Back after a close: where to go on waits for what the computer and iPhone say now.
@@ -50,6 +51,17 @@ struct OnboardingFlowView: View {
         .haptic(.success, trigger: walk) { was, now in
             SetupPage.phonePages.contains { now.lights($0, since: was) }
         }
+        .customHeaderBackNavigation(handlesSwipe: false)
+        .toolbar {
+            if hasTrailingSideBar, canGoBack, !flow.isTransitioning {
+                if canClose {
+                    CloseItem(close: goBack)
+                } else {
+                    RailBackItem(action: goBack)
+                }
+            }
+        }
+        .ensuringNavigationStack()
         .onAppear(perform: start)
         .task { await onboarding.refresh() }
         .onChange(of: scenePhase) {
@@ -84,14 +96,11 @@ struct OnboardingFlowView: View {
             }
             HStack {
                 if canGoBack {
-                    Button(action: goBack) {
-                        Glyph(.back, size: Metrics.Spacing.xl).foregroundStyle(Palette.fg)
-                            .frame(width: Metrics.tapTarget, height: Metrics.tapTarget)
-                            .glassEffect(.bar.interactive(), in: .circle)
-                            .contentShape(.circle)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel(canClose ? "Close" : GlanceCopy.back)
+                    InlineBackButton(
+                        label: canClose ? "Close" : GlanceCopy.back,
+                        markSize: Metrics.Spacing.xl,
+                        action: goBack
+                    )
                     .transition(Motion.fade)
                 }
                 Spacer(minLength: 0)

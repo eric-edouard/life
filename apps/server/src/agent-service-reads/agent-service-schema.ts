@@ -24,9 +24,11 @@ create table if not exists agent (
   created_at text not null,
   ended_at text,
   outcome text,
-  stopped_at text
+  stopped_at text,
+  project text
 );
 create unique index if not exists one_agent_per_role on agent (role) where role is not null and status in ('active', 'stopped');
+create unique index if not exists one_agent_per_project on agent (project) where project is not null and status = 'active';
 create index if not exists agent_by_status on agent (status, ended_at);
 create table if not exists assignment (
   id text primary key,

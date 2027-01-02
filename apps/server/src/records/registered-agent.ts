@@ -242,6 +242,8 @@ export const AgentChange = z
     name: z.string().min(1).max(60).optional(),
     /** Its model's options, by T3's ids (an effort, a mode), as the agent choices list them. */
     options: z.array(SelectionOption).min(1).optional(),
+    /** A project id from `truth/` (start): makes this worker the lasting owner of that project. */
+    project: z.string().min(1).optional(),
     /** A T3 instance id, as the agent choices list it (`ModelSelection.instanceId`). */
     runtime: InstanceId.optional(),
     steps: z.array(z.string().min(1)).min(1).optional(),

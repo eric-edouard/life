@@ -3,7 +3,7 @@ title: "Encrypted phone connection"
 description: "The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open."
 code:
   - docs/SECURITY.md
-  - apps/android/app/src/main/kotlin/com/ericedouard/life/Pairing.kt
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/Pairing.kt
   - apps/android/app/src/main/kotlin/com/ericedouard/life/maclink/MacLinkSecret.kt
   - apps/ios/Kit/Sources/LifeReadState/LifeConnection.swift
   - apps/ios/Kit/Sources/LifeTransport/Credentials.swift
@@ -16,7 +16,7 @@ code:
   - apps/ios/Life/DesignSystem/OutOfReachNotice.swift
   - apps/ios/Life/Pendant/IncidentNotifier.swift
   - apps/ios/Life/Root/RootView.swift
-  - apps/ios/Life/Settings/Areas/ComputerConnectionPage.swift
+  - apps/ios/Life/Settings/Areas/Computer/ComputerConnectionPage.swift
   - apps/ios/Life/Settings/PairingCard.swift
   - apps/ios/project.yml
   - apps/server/src/core/secret.ts

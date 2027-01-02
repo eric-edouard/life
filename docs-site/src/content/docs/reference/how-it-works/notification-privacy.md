@@ -5,8 +5,8 @@ code:
   - apps/ios/Kit/Sources/Glance/ActivityKeys.swift
   - apps/ios/Kit/Sources/ServerAPI/PushToken.swift
   - apps/ios/Life/Connector/LifeStore.swift
-  - apps/ios/LifeWire/Sources/LifeWire/Models/NotificationRoute.swift
-  - apps/ios/LifeWire/Sources/LifeWire/Models/NotificationWording.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/Chat/NotificationRoute.swift
+  - apps/ios/LifeWire/Sources/LifeWire/Models/Chat/NotificationWording.swift
   - apps/ios/LifeWire/Sources/LifeWire/Models/OwnerRequestNotification.swift
   - apps/ios/NotificationService/NotificationService.swift
   - apps/ios/NotificationContent/NotificationChatMessageView.swift

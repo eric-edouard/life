@@ -6,7 +6,9 @@ internal struct PageRouter<Element: Hashable, Content: View>: View {
     @ViewBuilder internal var content: () -> Content
 
     internal var body: some View {
-        NavigationStack(path: $path, root: content)
-            .scrollEdgeEffectStyle(.soft, for: .vertical)
+        NavigationStack(path: $path) {
+            content().environment(\.isInNavigationStack, true)
+        }
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
     }
 }

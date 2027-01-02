@@ -2,7 +2,7 @@
 title: "Notification timing"
 description: "Decides with deterministic rules whether and when an owner request triggers a phone notification: now, later or never."
 code:
-  - apps/ios/Life/Settings/Areas/InterruptionsPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/InterruptionsPage.swift
   - apps/server/src/agent-service/owner-requests/answered-ask.ts
   - apps/server/src/agent-service/owner-requests/gate.ts
   - apps/server/src/agent-service/owner-requests/owner-request-asks.ts

@@ -2,6 +2,7 @@ package com.ericedouard.life.signin
 
 import android.content.SharedPreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.PhoneProtection
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import java.security.SecureRandom
@@ -65,7 +66,7 @@ internal fun siteOf(url: String?): String? = url?.toHttpUrlOrNull()?.takeIf { it
 class SavedLogins(
     private val prefs: SharedPreferences,
     private val key: LoginKey,
-    private val hasScreenLock: () -> Boolean,
+    val hasScreenLock: () -> Boolean,
     private val scope: CoroutineScope,
     /** The longest a typed password waits, through any code step. */
     private val waitMillis: Long = 600_000,
@@ -78,7 +79,7 @@ class SavedLogins(
 
     sealed interface Read {
         class Password(val words: String) : Read
-        data class Not(val why: String) : Read
+        data class Not(val why: String, val refusal: VaultRefusal? = null) : Read
     }
 
     /** `password` null: nothing secret is kept, for want of a screen lock or an account. */
@@ -170,7 +171,7 @@ class SavedLogins(
         val wrapCipher = withContext(Dispatchers.IO) { key.cipher(wrappedBytes.copyOf(LoginKey.IV)).also { if (it == null && !syncing) lose() } }
             ?: return Read.Not(LOST)
         return when (val outcome = check(reason, wrapCipher)) {
-            is Outcome.NotPassed -> Read.Not(outcome.why)
+            is Outcome.NotPassed -> Read.Not(outcome.why, refusalOf(outcome))
             is Outcome.Passed -> withContext(Dispatchers.IO) {
                 wrapCipher.updateAAD(BATCH_WRAP_AAD)
                 val batchKeyBytes = wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
@@ -198,11 +199,18 @@ class SavedLogins(
         }
     }
 
-    /** One card whole, after his check; null if he cancels, it can't be read, or it has expired since. */
-    suspend fun card(card: SavedCard, reason: String, now: Instant = Instant.now()): PaymentCard? = try {
-        (openWrapped(card.sealed, card.wrappedKey, boundTo(card), reason) as? Read.Password)?.let {
-            val secret = Json.decodeFromString<CardSecret>(it.words)
-            PaymentCard.of(secret.number, secret.holder, card.expiry, secret.code, now)
+    /** One card whole, after his check; null if he cancels, it can't be read, or it has expired since. `refused` hears why, when
+     * known. */
+    suspend fun card(card: SavedCard, reason: String, now: Instant = Instant.now(), refused: (VaultRefusal) -> Unit = {}): PaymentCard? = try {
+        when (val read = openWrapped(card.sealed, card.wrappedKey, boundTo(card), reason)) {
+            is Read.Not -> {
+                read.refusal?.let(refused)
+                null
+            }
+            is Read.Password -> {
+                val secret = Json.decodeFromString<CardSecret>(read.words)
+                PaymentCard.of(secret.number, secret.holder, card.expiry, secret.code, now)
+            }
         }
     } catch (e: CancellationException) {
         throw e
@@ -241,13 +249,14 @@ class SavedLogins(
         if (candidates.isEmpty() && cards.isEmpty()) return ImportBatchResult(0, 0, 0, 0)
         fun counts(cardsSaved: Int, cardsSkipped: Int, cardsFailed: Int) =
             if (cards.isEmpty()) null else ImportBatchResult(cardsSaved, 0, cardsSkipped, cardsFailed)
-        if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size))
+        if (!hasScreenLock()) return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size), VaultRefusal.NoScreenLock)
         val heldCards = cards()
         val known = mutableSetOf<Pair<String, java.time.YearMonth>>()
         for (saved in heldCards) {
             if (cards.none { saved.isFor(it.face) }) continue
-            val opened = card(saved, "Check for a matching card")
-                ?: return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size))
+            var refusal: VaultRefusal? = null
+            val opened = card(saved, "Check for a matching card", refused = { refusal = it })
+                ?: return ImportBatchResult(0, 0, 0, candidates.size, counts(0, 0, cards.size), refusal)
             known += opened.number to opened.expiry
         }
         val newCards = cards.filter { known.add(it.number to it.expiry) }
@@ -438,7 +447,8 @@ class SavedLogins(
             if (reusedWrapped != null) {
                 val wrappedBytes = Base64.getDecoder().decode(reusedWrapped)
                 val wrapCipher = withContext(Dispatchers.IO) { checkNotNull(key.cipher(wrappedBytes.copyOf(LoginKey.IV))) }
-                if (check(savingWords(toWrite, newCards), wrapCipher) !is Outcome.Passed) return failed
+                val outcome = check(savingWords(toWrite, newCards), wrapCipher)
+                if (outcome is Outcome.NotPassed) return failed.copy(refusal = refusalOf(outcome))
                 activeBatchKey = withContext(Dispatchers.IO) {
                     wrapCipher.updateAAD(BATCH_WRAP_AAD)
                     wrapCipher.doFinal(wrappedBytes, LoginKey.IV, wrappedBytes.size - LoginKey.IV)
@@ -448,7 +458,8 @@ class SavedLogins(
                 val wrapCipher = withContext(Dispatchers.IO) {
                     if (expected != null && !hasNothing()) checkNotNull(key.cipher(null)) else cipherToSave()
                 }
-                if (check(savingWords(toWrite, newCards), wrapCipher) !is Outcome.Passed) return failed
+                val outcome = check(savingWords(toWrite, newCards), wrapCipher)
+                if (outcome is Outcome.NotPassed) return failed.copy(refusal = refusalOf(outcome))
                 wrappedKey = withContext(Dispatchers.IO) {
                     wrapCipher.updateAAD(BATCH_WRAP_AAD)
                     Base64.getEncoder().encodeToString(wrapCipher.iv + wrapCipher.doFinal(activeBatchKey))
@@ -561,6 +572,13 @@ class SavedLogins(
         private const val LOGINS = "savedLogins"
         private const val CARDS = "savedCards"
         private const val WERE_LOST = "savedLoginsLost"
+
+        private fun refusalOf(outcome: Outcome.NotPassed): VaultRefusal? = when {
+            outcome == Outcome.NotPassed.cancelled -> VaultRefusal.Cancelled
+            outcome.missing == PhoneProtection.ScreenLock -> VaultRefusal.NoScreenLock
+            outcome.isLockout -> VaultRefusal.TooManyTries
+            else -> null
+        }
 
         /** Sealed into each password, so it opens as that login's alone. */
         private fun boundTo(site: String, account: String) = "$site\n$account".toByteArray()

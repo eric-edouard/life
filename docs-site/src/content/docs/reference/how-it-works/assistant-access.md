@@ -4,7 +4,7 @@ description: "Exposes Life to approved external assistants (Claude, ChatGPT and 
 code:
   - apps/ios/Kit/Sources/LifeTransport/WebAddressProof.swift
   - apps/ios/Life/Connector/LifeStore+WebAddress.swift
-  - apps/ios/Life/Settings/Areas/ConnectedAppsPage.swift
+  - apps/ios/Life/Settings/Areas/Messaging/ConnectedAppsPage.swift
   - apps/ios/Life/Settings/ConnectorAddress.swift
   - apps/server/src/host/connector/mac-link.ts
   - apps/server/src/host/connector/oauth-store.ts

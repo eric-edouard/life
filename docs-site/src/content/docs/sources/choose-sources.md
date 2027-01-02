@@ -2,8 +2,8 @@
 title: Choose sources
 description: Data sources Life can read on Mac and Windows, and how to hide or disable a source.
 code:
-  - apps/ios/Kit/Sources/LifeNavigation/Navigation/SettingsMap.swift
-  - apps/ios/Life/Settings/Areas/PrivacySheets.swift
+  - apps/ios/Kit/Sources/LifeSettingsMeta/Settings/SettingsMap.swift
+  - apps/ios/Life/Settings/Areas/Privacy/PrivacySheets.swift
   - apps/server/src/memory/units/source-registry.ts
   - apps/server/src/sources/shared/contract.ts
 ---

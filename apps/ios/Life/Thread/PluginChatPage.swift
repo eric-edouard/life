@@ -21,6 +21,7 @@ struct PluginChatPage: View {
     @Environment(\.layoutDirection) private var direction
     @Environment(\.phoneLayout) private var phoneLayout
     @Environment(\.systemRailEdge) private var rail
+    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.softwareKeyboardUp) private var isKeyboardUp
     @FocusState private var focused: Bool
     @State private var ownerID = UUID()
@@ -35,7 +36,6 @@ struct PluginChatPage: View {
     private var chat: PluginChat { session.chat }
     /// What the pill opens to. Without it the pill is the model menu itself.
     private var budget: PluginChat.Budget? { session.showsDeletion ? nil : chat.budget }
-    private var hasTrailingSideBar: Bool { phoneLayout == .foldedDuo && rail == .trailing }
     private var maxColumnWidth: CGFloat {
         readingWidth.isFinite ? max(0, readingWidth - Metrics.Spacing.l * 2) : .infinity
     }
@@ -80,103 +80,110 @@ struct PluginChatPage: View {
         return fallback
     }
 
+    private var interceptBack: (() -> Void)? {
+        session.asksBeforeLeaving ? { back() } : nil
+    }
+
     var body: some View {
-        GeometryReader { bounds in
-            ScrollView {
-                if session.showsDeletion {
-                    Text(
-                        chat.deletion == "retrying"
-                            ? "Couldn’t finish deleting this chat. Life will try again." : "Deleting…"
-                    )
-                    .multilineTextAlignment(.center).padding()
-                } else if session.sending && chat.messages.isEmpty && !chat.isReplying {
-                    StepsLine(stage: waitStage(default: .sending))
-                        .padding(Metrics.Spacing.l).readingWidth()
-                } else if chat.messages.isEmpty && !chat.isReplying {
-                    if let reason = chat.unavailable {
-                        Text(verbatim: reason).foregroundStyle(Palette.muted)
-                            .multilineTextAlignment(.center).padding()
-                    } else {
-                        switches
-                    }
-                } else {
-                    transcript
-                }
-            }
-            .defaultScrollAnchor(chat.asksBeforeLeaving ? .bottom : .center, for: .alignment)
-            .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(chat.isReplying ? .top : .bottom, for: .sizeChanges)
-            .scrollPosition($position)
-            .onScrollGeometryChange(for: CGFloat.self) {
-                max(0, $0.containerSize.height)
-            } action: { _, height in
-                if answerRoom.height != height { answerRoom.height = height }
-            }
-            .onChange(of: chat.messages.last(where: { $0.by == "owner" })?.id) { _, id in
-                guard id != nil else { return }
-                Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
-            }
-            .scrollDismissesKeyboard(.interactively)
-            .scrollEdgeEffectStyle(.soft, for: .vertical)
-            .contentMargins(.leading, catalog.number("thread.gutter"), for: .scrollContent)
-            .contentMargins(
-                .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"),
-                for: .scrollContent
-            )
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .contentShape(.rect)
+        scrollBody
+            .background(Palette.bg.ignoresSafeArea())
+            .foregroundStyle(Palette.fg)
             .simultaneousGesture(
                 DragGesture(minimumDistance: 24).onEnded { drag in
                     let right = direction == .leftToRight
-                    let edge = right ? drag.startLocation.x : bounds.size.width - drag.startLocation.x
+                    let edge = right ? drag.startLocation.x : pageWidth - drag.startLocation.x
                     let travel = right ? drag.translation.width : -drag.translation.width
                     if edge < Metrics.tapTarget && travel > max(60, abs(drag.translation.height)) { back() }
-                })
-        }
-        .background(Palette.bg)
-        .foregroundStyle(Palette.fg)
-        .toolbar(.hidden, for: .navigationBar)
-        .navigationBarBackButtonHidden()
-        .safeAreaBar(edge: .top) { header }
-        .safeAreaBar(edge: .bottom) { footer }
-        .onGeometryChange(for: CGFloat.self) {
-            $0.size.width
-        } action: {
-            pageWidth = $0
-        }
-        .overlay(alignment: .top) { budgetPill }
-        .onChange(of: budget == nil) { _, isMissing in
-            if isMissing { door.isPluginChatPillOpen = false }
-        }
-        .onChange(of: door.isPluginChatPillOpen) { _, isOpen in
-            if isOpen { focused = false }
-        }
-        .onDisappear { door.isPluginChatPillOpen = false }
-        .onAppear {
-            if demoOpensPill { door.isPluginChatPillOpen = true }
-            if !didSeedAttachments {
-                didSeedAttachments = true
-                if !initialAttachments.isEmpty { attachments = initialAttachments }
-                if !demoThumbnails.isEmpty { thumbnails = demoThumbnails }
+                },
+                including: (!hasTrailingSideBar || session.asksBeforeLeaving) ? .all : .subviews
+            )
+            .customHeaderBackNavigation(handlesSwipe: false, interceptingBack: interceptBack)
+            .safeAreaBar(edge: .top) { header }
+            .safeAreaBar(edge: .bottom) { footer }
+            .onGeometryChange(for: CGFloat.self) {
+                $0.size.width
+            } action: {
+                pageWidth = $0
             }
-            session.onClearLocal = {
-                attachments.forEach { $0.upload.dropFile() }
-                inFlightAttachments.forEach { $0.upload.dropFile() }
-                attachments = []
-                inFlightAttachments = []
-                thumbnails = [:]
+            .overlay(alignment: .top) { budgetPill }
+            .onChange(of: budget == nil) { _, isMissing in
+                if isMissing { door.isPluginChatPillOpen = false }
+            }
+            .onChange(of: door.isPluginChatPillOpen) { _, isOpen in
+                if isOpen { focused = false }
+            }
+            .onDisappear { door.isPluginChatPillOpen = false }
+            .onAppear {
+                if demoOpensPill { door.isPluginChatPillOpen = true }
+                if !didSeedAttachments {
+                    didSeedAttachments = true
+                    if !initialAttachments.isEmpty { attachments = initialAttachments }
+                    if !demoThumbnails.isEmpty { thumbnails = demoThumbnails }
+                }
+                session.onClearLocal = {
+                    attachments.forEach { $0.upload.dropFile() }
+                    inFlightAttachments.forEach { $0.upload.dropFile() }
+                    attachments = []
+                    inFlightAttachments = []
+                    thumbnails = [:]
+                }
+            }
+            .task(id: phase == .active ? session.revision : nil) {
+                if phase == .active { await session.follow() }
+            }
+            .onChange(of: session.gone) { _, gone in
+                if gone, case .pluginChat(let top) = door.lifePath.last?.what, top === session { back() }
+            }
+            .accessibilityAction(.escape) {
+                guard door.isPluginChatPillOpen else { return back() }
+                Motion.animate(Motion.toast) { door.isPluginChatPillOpen = false }
+            }
+    }
+
+    private var scrollBody: some View {
+        ScrollView {
+            if session.showsDeletion {
+                Text(
+                    chat.deletion == "retrying"
+                        ? "Couldn’t finish deleting this chat. Life will try again." : "Deleting…"
+                )
+                .multilineTextAlignment(.center).padding()
+            } else if session.sending && chat.messages.isEmpty && !chat.isReplying {
+                StepsLine(stage: waitStage(default: .sending))
+                    .padding(Metrics.Spacing.l).readingWidth()
+            } else if chat.messages.isEmpty && !chat.isReplying {
+                if let reason = chat.unavailable {
+                    Text(verbatim: reason).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center).padding()
+                } else {
+                    switches
+                }
+            } else {
+                transcript
             }
         }
-        .task(id: phase == .active ? session.revision : nil) {
-            if phase == .active { await session.follow() }
+        .defaultScrollAnchor(chat.asksBeforeLeaving ? .bottom : .center, for: .alignment)
+        .defaultScrollAnchor(.bottom, for: .initialOffset)
+        .defaultScrollAnchor(chat.isReplying ? .top : .bottom, for: .sizeChanges)
+        .scrollPosition($position)
+        .onScrollGeometryChange(for: CGFloat.self) {
+            max(0, $0.containerSize.height)
+        } action: { _, height in
+            if answerRoom.height != height { answerRoom.height = height }
         }
-        .onChange(of: session.gone) { _, gone in
-            if gone, case .pluginChat(let top) = door.lifePath.last?.what, top === session { back() }
+        .onChange(of: chat.messages.last(where: { $0.by == "owner" })?.id) { _, id in
+            guard id != nil else { return }
+            Motion.animate(Motion.standard) { position.scrollTo(edge: .bottom) }
         }
-        .accessibilityAction(.escape) {
-            guard door.isPluginChatPillOpen else { return back() }
-            Motion.animate(Motion.toast) { door.isPluginChatPillOpen = false }
-        }
+        .scrollDismissesKeyboard(.interactively)
+        .scrollEdgeEffectStyle(.soft, for: .vertical)
+        .contentMargins(.leading, catalog.number("thread.gutter"), for: .scrollContent)
+        .contentMargins(
+            .trailing, hasTrailingSideBar ? Metrics.Spacing.xs : catalog.number("thread.gutter"),
+            for: .scrollContent
+        )
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .contentShape(.rect)
     }
 
     private func back() {
@@ -350,16 +357,10 @@ struct PluginChatPage: View {
                     closedPill.hidden()
                 }
             }
-            .padding(.horizontal, Metrics.tapTarget + Metrics.Spacing.s)
+            .padding(.horizontal, hasTrailingSideBar ? Metrics.Spacing.zero : Metrics.tapTarget + Metrics.Spacing.s)
             HStack {
-                Button(action: back) {
-                    Glyph(.back).foregroundStyle(Palette.fg)
-                        .frame(width: Metrics.tapTarget, height: Metrics.tapTarget).contentShape(.circle)
-                }
-                .buttonStyle(.plain)
-                .glassEffect(.bar.interactive(), in: .circle)
-                .accessibilityLabel("Back")
-                .keyboardShortcut("[", modifiers: .command)
+                InlineBackButton(action: back)
+                    .keyboardShortcut("[", modifiers: .command)
                 Spacer()
             }
         }

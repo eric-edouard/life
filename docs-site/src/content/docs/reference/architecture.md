@@ -34,7 +34,7 @@ Life runs on your Mac or Windows PC as a local server paired with your phone app
 | `apps/mac/` | Swift | The macOS launcher and menu-bar host that supervises local processes and updates. |
 | `apps/windows-screen/` | Rust | `life-screen` on Windows: streams the screen to the phone, takes its input and reads the words on screen. |
 | `apps/web-relay/` | TypeScript | Passes TLS traffic to a host's public address without decrypting it; TLS ends on your computer. |
-| `apps/push-relay/` | TypeScript | Delivers push tokens, types, priorities and IDs to Apple and Google (plus readable Live Activity text on iPhone). |
+| `apps/push-relay/` | TypeScript | Delivers push tokens, types, priorities and IDs to Apple and Google (plus AES-256-GCM encrypted Live Activity snapshots on iPhone, with no plaintext fallback). |
 | `apps/claude-plugin/` | Skill files | Skills that Life ships to the Claude app. |
 | `apps/design/`, `apps/landing/` | TypeScript, HTML | A viewer for the design files, used in development, and the static pages at `hostedbyme.app`. |
 

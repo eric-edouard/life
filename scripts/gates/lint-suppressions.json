@@ -688,9 +688,6 @@
   "apps/server/src/agent-service/main-session/spoken-and-told-asks.test.ts": {
     "typescript/no-unsafe-member-access": {
       "count": 1
-    },
-    "typescript/no-unsafe-return": {
-      "count": 1
     }
   },
   "apps/server/src/agent-service/main-session/start-stages.test.ts": {
@@ -1953,7 +1950,7 @@
   },
   "apps/server/src/host/agents/change-registered-agent.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 10
+      "count": 9
     }
   },
   "apps/server/src/host/agents/registered-agents.ts": {
@@ -5018,14 +5015,9 @@
       "count": 1
     }
   },
-  "apps/server/src/memory/matters/held-matters.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/server/src/memory/matters/held-matters.ts": {
     "typescript/strict-boolean-expressions": {
-      "count": 4
+      "count": 1
     }
   },
   "apps/server/src/memory/matters/instructions.ts": {
@@ -5334,7 +5326,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 31
+      "count": 30
     }
   },
   "apps/server/src/memory/needs-owner/open-steps-asked.test.ts": {

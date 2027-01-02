@@ -548,7 +548,6 @@ struct VoiceNamePickerPresentation {
 }
 
 struct VoiceNamePickerSheet: View {
-    private static let closeButtonSize: CGFloat = 34
     private static let clearButtonSize: CGFloat = 24
 
     let presentation: VoiceNamePickerPresentation
@@ -577,21 +576,6 @@ struct VoiceNamePickerSheet: View {
     var body: some View {
         let list = filtered
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            HStack {
-                Text("Who is this?")
-                    .font(.header)
-                    .foregroundStyle(Palette.fg)
-                Spacer(minLength: 0)
-                Button(action: close) {
-                    Glyph(.close, size: 15)
-                        .foregroundStyle(Palette.fg)
-                        .frame(width: Self.closeButtonSize, height: Self.closeButtonSize)
-                        .background(Palette.tint, in: .circle)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Close")
-            }
-
             HStack(spacing: Metrics.Spacing.s) {
                 Glyph(.search, size: 15)
                     .foregroundStyle(Palette.muted)
@@ -637,7 +621,7 @@ struct VoiceNamePickerSheet: View {
             .scrollDismissesKeyboard(.immediately)
         }
         .padding(.horizontal, Metrics.gutter)
-        .padding(.top, Metrics.Spacing.l)
+        .sheetBars { SheetHeader(title: "Who is this?", font: .header, close: close) }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.raised)

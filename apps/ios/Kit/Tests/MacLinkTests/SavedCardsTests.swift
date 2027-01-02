@@ -81,11 +81,28 @@ private func card(_ number: String = visa, _ year: Int = 2031, _ month: Int = 4,
 @MainActor @Test func noPasscodeOrACancelledFaceIDGivesNoCard() async throws {
     let items = FakeSavedLoginItems()
     let made = try #require(card())
-    #expect(await SavedCards(items: items, hasPasscode: { false }).add([made]).failed == 1)
+    let refused = await SavedCards(items: items, hasPasscode: { false }).add([made])
+    #expect(refused.failed == 1 && refused.refusal == .noPasscode)
     #expect(items.added.isEmpty)
     items.readFailure = errSecUserCanceled
     let saved = SavedCard(face: made.face, ref: Data("a".utf8), position: 1)
-    #expect(await SavedCards(items: items, hasPasscode: { true }).card(saved, reason: "Pay", now: now) == nil)
+    let cards = SavedCards(items: items, hasPasscode: { true })
+    items.rows = [
+        [kSecAttrAccount as String: "Visa|4242|2031-04", kSecValuePersistentRef as String: Data("a".utf8)]
+    ]
+    let cases: [(OSStatus, VaultRefusal?)] = [(errSecUserCanceled, .cancelled), (errSecInteractionNotAllowed, nil)]
+    for (status, expected) in cases {
+        items.readFailure = status
+        var refusal: VaultRefusal?
+        let read = await cards.card(saved, reason: "Pay", now: now, refused: { refusal = $0 })
+        #expect(read == nil && refusal == expected)
+        #expect(
+            await cards.add([made])
+                == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 1, refusal: expected))
+    }
+    items.unavailable.withLock { $0 = true }
+    #expect(await cards.add([made]) == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 1))
+    #expect(items.added.isEmpty)
 }
 
 @Test func aTransferKeepsItsCardsAndCountsWhatItLeaves() {

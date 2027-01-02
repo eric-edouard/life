@@ -402,16 +402,19 @@ function nowOf(
   };
 }
 
+/** How many stopped or recently ended agents `agentsNow` lists. */
+const MAX_PAST = 50;
+
 /**
- * Every registered agent worth showing: the active ones, the newest stopped ones (50 each at most), and those ended in the
- * last 7 days (a handed-over agent is not listed: its successor is). `isForWakes` also reads what only `wakesOn` needs
- * (the chats a waiting agent has seen).
+ * Every registered agent worth showing: the active ones (up to `MAX_ACTIVE`), the newest stopped ones (50 at most),
+ * and those ended in the last 7 days (50 at most; a handed-over agent is not listed: its successor is). `isForWakes`
+ * also reads what only `wakesOn` needs (the chats a waiting agent has seen).
  */
 export function agentsNow(db: Database, now: number, isForWakes = false) {
   const rows = [
     ...activeAgents(db),
-    ...stoppedAgents(db, MAX_ACTIVE),
-    ...agentsEndedSince(db, new Date(now - 7 * DAY).toISOString(), MAX_ACTIVE),
+    ...stoppedAgents(db, MAX_PAST),
+    ...agentsEndedSince(db, new Date(now - 7 * DAY).toISOString(), MAX_PAST),
   ];
   const around = readAround(db);
   // Reserved agents (`reminders`, `peers`) are internal and never shown on his agent list.

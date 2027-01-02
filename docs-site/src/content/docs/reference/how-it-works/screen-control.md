@@ -9,7 +9,7 @@ code:
   - apps/ios/Life/ComputerScreen/ComputerScreenPage.swift
   - apps/ios/Life/ComputerScreen/ComputerScreenPicture.swift
   - apps/ios/Life/ComputerScreen/ComputerScreenSurface.swift
-  - apps/ios/Life/Settings/Areas/ComputerStill.swift
+  - apps/ios/Life/Settings/Areas/Computer/ComputerStill.swift
   - apps/mac/Sources/LifeScreen/Capture.swift
   - apps/mac/Sources/LifeScreen/Encoder.swift
   - apps/mac/Sources/LifeScreen/Hands.swift
