@@ -35,7 +35,7 @@ Turn on **Remember the screen** in **Settings**, **Computer**, **Remember the sc
 ## Privacy and security
 
 - Reads: App and domain durations (Screen Time), or visible text from the active window (screen words).
-- Stored: Stored locally on your computer, not encrypted by Life. Screenshots are not saved to disk.
+- Stored: Stored locally on your computer. Screenshots are not saved to disk. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Screen Time text goes to your AI provider when building memory. Screen words leave only when you search or ask Life. A second Mac sends extracted text only, never screenshots.
 - Who approves: You turn on **Remember the screen** and grant **Screen Recording** on Mac.
 - Turn it off: Turn off **Remember the screen** in **Settings**, **Computer**, **Remember the screen**, or turn off Screen Time in **Settings**, **Privacy**, **Data sources**. Kept entries remain unless you forget or delete them.

@@ -20,6 +20,7 @@ code:
   - apps/server/src/host/site-sign-in/kept-sign-ins.ts
   - apps/server/src/host/site-sign-in/one-password-op.ts
   - apps/server/src/host/site-sign-in/one-password-vault.ts
+  - apps/server/src/host/site-sign-in/page-captcha.ts
   - apps/server/src/host/site-sign-in/sign-in-by-his-word.ts
   - apps/server/src/host/site-sign-in/sign-in-files.ts
   - apps/server/src/host/site-sign-in/signed-in-page.ts
@@ -32,6 +33,7 @@ code:
   - apps/server/src/memory/owner-requests/owner-request-problems.ts
   - apps/server/src/memory/owner-requests/sign-in-refusals.ts
   - prompts/agent-service-brief.v*.md
+  - prompts/ask-captcha-page.v*.md
   - prompts/ask-sign-in-page.v*.md
 ---
 

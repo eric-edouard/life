@@ -38,7 +38,7 @@ Open **Settings**, **Privacy**, **Data sources**, tap a source and choose:
 ## Privacy and security
 
 - Reads: Only enabled sources, through the permissions and sign-ins you grant.
-- Stored: Archived copies and the memory built from them stay on your computer, not encrypted by Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Archived copies and the memory built from them stay on your computer. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Life strips known card numbers, IBANs and labelled secrets from text sent to your AI provider. It does not filter images or PDFs.
 - Who approves: You can change each source and grant permissions. Agents cannot change sources.
 - Turn it off: Set a source to **Off** in **Settings**, **Privacy**, **Data sources**, or revoke its OS permission.

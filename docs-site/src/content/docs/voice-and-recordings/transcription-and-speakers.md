@@ -40,11 +40,11 @@ Your computer builds local voiceprints to match speakers across recordings. It a
 ## Privacy and security
 
 - Reads: Recorded audio from your pendant and voice notes from chats.
-- Stored: Recordings, transcripts and voiceprints stay on your computer, not encrypted by Life. **Practice “Hey Life”** clips save only when you record them.
+- Stored: Recordings, transcripts and voiceprints stay on your computer. **Practice “Hey Life”** clips save only when you record them. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: No audio leaves for transcription when both **Speech to text** and **“Hey Life” questions** are set to **On your computer**. They are separate settings. Cloud modes send audio and up to 100 spelling hints (your **Custom words**, then names and nicknames of people Life knows) to Microsoft on Azure through OpenRouter with a zero retention request. Voiceprints stay on your computer.
 - Who approves: You choose the transcription mode, enroll your voice and confirm suggested speaker names.
 - Turn it off: Set **Speech to text** and **“Hey Life” questions** to **On your computer**.
-- Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Life stores voiceprints on your computer without encrypting them.
+- Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Voiceprints are encrypted only when folder encryption is on.
 
 [OpenRouter’s privacy settings](https://openrouter.ai/docs/guides/features/zdr#allowing-or-excluding-safety-retention) can allow a provider to store audio for abuse checks even when Life requests zero retention. Choose **ZDR only** for both model groups to exclude those providers.
 

@@ -31,7 +31,7 @@ Life keeps edited and deleted messages from linked messaging networks once it co
 ## Privacy and security
 
 - Reads: Messages, edits and deletions from linked bridges and Gmail.
-- Stored: Every version, in archive files on your computer, not encrypted by Life. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Every version, in archive files on your computer. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Archiving sends nothing out. Later, memory processing sends redacted text to your AI provider.
 - Who approves: You choose which networks and accounts to connect.
 - Turn it off: Turn off a source in **Settings**, **Privacy**, **Data sources**, or remove the network. Existing archive copies stay on your computer.

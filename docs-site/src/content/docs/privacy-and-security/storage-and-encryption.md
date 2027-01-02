@@ -9,9 +9,17 @@ code:
   - apps/server/src/host/platform/mac-storage.ts
   - apps/server/src/host/platform/storage-encryption-windows.ts
   - apps/server/src/host/health/storage-encryption-gate.ts
+  - apps/server/src/host/acts/encrypt-by-his-word.ts
+  - apps/server/src/host/http/storage-routes.ts
+  - apps/server/src/host/owner-requests/encryption-ask.ts
   - apps/server/src/host/http/code-save-routes.ts
+  - apps/mac/Sources/LifeApp/StorageConverting.swift
+  - apps/mac/Sources/LifeApp/StorageOpening.swift
+  - apps/mac/Sources/LifeApp/StorageState.swift
   - apps/mac/Sources/MacRecovery/Storage*.swift
   - apps/ios/Life/Settings/Areas/EncryptionSheet.swift
+  - apps/ios/LifeSettingsUI/Sources/LifeSettingsCore/EncryptionWindow.swift
+  - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/EncryptionPage.kt
   - apps/server/src/memory/store/commit-memory.ts
   - apps/ios/Kit/Sources/MacLink/Keychain.swift
   - apps/ios/Kit/Sources/MacLink/SavedLogins.swift

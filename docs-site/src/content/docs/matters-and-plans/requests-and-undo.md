@@ -22,7 +22,7 @@ When Life or an agent needs a decision, it shows one card with choices. You can 
 - Your move: a step you owe, where you can mark it done, drop it, say not yet, or start an agent.
 - Access: names a permission your computer needs, such as Full Disk Access, and the steps to grant it.
 - Fixes: something that worked and stopped, such as a signed-out account, which Life could not repair itself.
-- Security checks: website sign-in, unlocking your Mac, administrator commands, or Face ID. On iPhone, a Face ID check stays inline in Ask Life for 20 seconds before pushing as a card.
+- Security checks: website sign-in, CAPTCHAs, unlocking your Mac, administrator commands, or Face ID. On iPhone, a Face ID check stays inline in Ask Life for 20 seconds before pushing as a card.
 
 On a draft card you can edit the text or tell Life what to change. If a card changed while you were reading it, Life refuses the stale tap and shows the updated card.
 

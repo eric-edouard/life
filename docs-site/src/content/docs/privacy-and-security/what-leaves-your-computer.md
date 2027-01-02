@@ -29,7 +29,7 @@ Choose **Set up later** on a new computer to pair your phone without connecting 
 | An assistant you connect, such as ChatGPT or Claude | The memory, chats, files and other results it asks for | Off until you connect one | **Revoke** it in **Settings**, **Security**, **Connected apps** |
 | Transcription by Microsoft, through OpenRouter | Recordings, and up to 100 spelling hints: your **Custom words**, then names and nicknames of people Life knows | Off | Set **Speech to text** to **On your computer**. On iPhone, also set **“Hey Life” questions** |
 
-Cloud transcription costs extra. **Cloud** can send whole recordings. **Cloud for some languages** sends parts that Life identifies as needing cloud transcription. It can misidentify a language. These settings also apply when your iPhone asks your computer to finish dictation. **“Hey Life” questions** has its own setting. If you choose cloud speech there, Life can send audio from the greeting to the end of the recording block even when other speech stays local.
+Cloud transcription costs extra. **Cloud** can send whole recordings. **Cloud for some languages** sends parts that Life identifies as needing cloud transcription. It can misidentify a language. These settings also apply when your phone asks your computer to finish dictation. **“Hey Life” questions** has its own setting. If you choose cloud speech there, Life can send audio from the greeting to the end of the recording block even when other speech stays local.
 
 Life looks for and removes payment card numbers, IBANs and labelled secrets from the text it prepares for AI. The filter matches known patterns. It can miss a secret written another way. It does not check images, PDFs or files an agent opens.
 
@@ -46,6 +46,7 @@ Models marked **May keep a copy** have different terms. A provider may keep even
 | Messaging networks you link | Your sign-in, messages you approve, reactions and edits | Off | Sign out of the network |
 | Google | Requests for the mail, calendar, contacts and tasks you connect, emails you approve and events you add | Off | Disconnect Google |
 | 1Password | Requests for logins in the one vault you connect | Off | Disconnect 1Password |
+| Google reCAPTCHA, hCaptcha or Cloudflare Turnstile | Your IP address, browser details, page address and puzzle presses when a sign-in or public page shows a CAPTCHA (never your password) | Off until you solve a CAPTCHA | Decline or skip the card |
 
 Read receipts and typing indicators are off for each network until you turn them on.
 

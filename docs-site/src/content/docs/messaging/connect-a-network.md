@@ -3,6 +3,7 @@ title: Connect a network
 description: Linking WhatsApp, LINE, Instagram, Messenger, LinkedIn and Telegram through local bridges, and the account risks.
 code:
   - apps/server/src/host/bridges/bridges.ts
+  - apps/server/src/host/bridges/linking-code-taken.ts
   - apps/server/src/host/bridges/network-sign-in.ts
   - apps/server/src/host/bridges/sign-in-browser.ts
   - apps/server/src/host/bridges/bridge-programs.ts
@@ -22,7 +23,7 @@ Link WhatsApp, LINE, Instagram, Messenger, LinkedIn or Telegram in **Settings**,
 
 | Network | Sign-in | Notes |
 | --- | --- | --- |
-| WhatsApp | QR code or phone code | First sync pulls up to 50 recent chats, 200 messages each |
+| WhatsApp | QR code or phone code | First sync pulls up to 50 recent chats, 200 messages each. If WhatsApp takes a phone code without finishing within a minute, Life offers the QR code |
 | Telegram | QR code or phone code, plus 2FA password | Needs your own Telegram API keys from my.telegram.org on your computer if not bundled |
 | LINE | Email, password and PIN | LINE allows one desktop session, signing out your other LINE desktop app |
 | Instagram, Messenger, LinkedIn | Temporary browser window | The window's data is discarded once you are signed in |
@@ -36,7 +37,7 @@ Networks can sign out bridge sessions, request verification or restrict accounts
 ## Privacy and security
 
 - Reads: Messages, edits, deletions, reactions and media from linked networks.
-- Stored: Bridge data and sessions stay on your computer, unencrypted by Life. LINE email and password are stored locally for automatic reconnect. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
+- Stored: Bridge data and sessions stay on your computer (encrypted only when folder encryption is on). LINE email and password are stored locally for automatic reconnect. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Traffic goes directly to each network. First setup downloads Python and server packages from Astral and PyPI.
 - Who approves: You, on your computer or paired phone app. Connected assistants cannot link networks.
 - Turn it off: Open **Settings**, **Phone**, **Text and messaging**, **Messaging networks**, choose the network and tap **Remove**, or unlink the session in that network's app. Archived messages stay on your computer.
