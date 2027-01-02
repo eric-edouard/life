@@ -269,7 +269,7 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
     const r = await call("answer_request_for_owner", args, PLAIN);
     expect(r.content[0]?.text).toBe(TYPED_ANSWER_REFUSAL);
   }
-  using errors = spyOn(console, "error").mockImplementation(() => undefined);
+  using errors = spyOn(process.stderr, "write").mockReturnValue(true);
   expect(
     await runCommander(buildMemoryCommand, [
       "answer-request-for-owner",
@@ -279,7 +279,7 @@ test("typed-card-only-from-his-app: his open typed card is answered from his pho
       cardVersion,
     ])
   ).toBe(1);
-  expect(errors).toHaveBeenCalledWith(TYPED_ANSWER_REFUSAL);
+  expect(errors).toHaveBeenCalledWith(`${TYPED_ANSWER_REFUSAL}\n`);
   expect(sends).not.toHaveBeenCalled();
   expect(
     agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true }).find(
