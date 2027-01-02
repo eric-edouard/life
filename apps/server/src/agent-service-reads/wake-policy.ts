@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import {
   CONVERSATION_RECORDED,
   OWNER_DAY_STARTED,
@@ -47,7 +49,7 @@ interface WakePolicy {
   cause: "answer" | "event" | typeof MAIN_QUESTION;
   /** Wakes the agent at once; any other waits until its chat settles. */
   isAtOnce: boolean;
-  /** His own act: his words, his answer to a card or the change he asked of one. It alone wakes the agent of a matter he holds. */
+  /** Can carry his act. A card also needs evidence in its payload. */
   isHisOwn: boolean;
   /** His words to an agent: told, asked or reacted to. An assignment is never closed over them unread. */
   isHisWords: boolean;
@@ -124,10 +126,47 @@ export const HIS_WORDS = WAKE_EVENT_NAMES.filter(
   (name) => wakePolicyOf(name).isHisWords
 );
 
-/** Whether event `e` is his own: his words or his answer to a card. Pure. */
-export const isHisOwn = (e: Pick<EventRow, "name">): boolean =>
-  wakePolicyOf(e.name).isHisOwn;
+const Action = z.object({ at: z.iso.datetime() });
+const CardEvidence = z.object({
+  answer: Action.optional(),
+  revision: Action.optional(),
+  doneSeen: z.object({ state: z.literal("seen") }).optional(),
+  at: z.iso.datetime().optional(),
+});
+
+type CardTime =
+  | { ownerAt: string; seenAt?: never }
+  | { seenAt: string; ownerAt?: never };
+
+/** A settled card can carry an observation instead of an answer. Only a dated answer or revision is an act of his. */
+export function cardTimeOf(name: string, data: unknown): CardTime | undefined {
+  const { actedAt } = wakePolicyOf(name);
+  if (actedAt !== "answer" && actedAt !== "revision") return undefined;
+  let payload: unknown;
+  try {
+    payload = typeof data === "string" ? JSON.parse(data) : data;
+  } catch {
+    return undefined;
+  }
+  const card = CardEvidence.safeParse(payload).data;
+  const ownerAt = card?.[actedAt]?.at;
+  if (ownerAt !== undefined) return { ownerAt };
+  return actedAt === "answer" && card?.doneSeen && card.at !== undefined
+    ? { seenAt: card.at }
+    : undefined;
+}
+
+type WakeEvent = Pick<EventRow, "name" | "payload">;
+
+/** Whether event `e` is his own: his words or his dated answer to a card. Pure. */
+export const isHisOwn = (e: WakeEvent): boolean => {
+  const policy = wakePolicyOf(e.name);
+  return (
+    policy.isHisWords ||
+    (policy.isHisOwn && cardTimeOf(e.name, e.payload)?.ownerAt !== undefined)
+  );
+};
 
 /** Whether event `e` is his answer to a card or the change he asked of it: his own, but not his words. */
-export const isHisCardAnswer = (e: Pick<EventRow, "name">): boolean =>
+export const isHisCardAnswer = (e: WakeEvent): boolean =>
   isHisOwn(e) && !wakePolicyOf(e.name).isHisWords;

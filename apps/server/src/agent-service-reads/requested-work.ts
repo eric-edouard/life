@@ -38,6 +38,7 @@ import {
 import { isAwaitedResult } from "./handed-work-reads";
 import { moveOn } from "./move-read";
 import {
+  cardTimeOf,
   isHisCardAnswer,
   isHisOwn,
   MATTER_WOKE_EVENT,
@@ -53,13 +54,10 @@ const SubjectBoundary = z.object({
 });
 type SubjectBoundary = z.infer<typeof SubjectBoundary>;
 
-const When = z.object({ at: z.string().optional() }).optional();
-/** The facts `ownerActionAt` reads of an event's payload; a field of another shape is another event's. */
+/** The facts `wakeTimeOf` reads of an event's payload; a field of another shape is another event's. */
 const OwnerAction = z
   .object({
-    answer: When.catch(undefined),
     at: z.string().optional().catch(undefined),
-    revision: When.catch(undefined),
     subject: z.string().nullish().catch(undefined),
     subjectRef: z.string().optional().catch(undefined),
   })
@@ -82,30 +80,24 @@ const WokenFor = z.object({
 
 // The service can have queued work, overdue deadlines and unpolled answers at activation.
 // A poll timestamp proves receipt only. His action has its own timestamp in the payload.
-const ownerActionAt = (
+const wakeTimeOf = (
   e: SelectedEvent,
   subject: AssignmentRow["matter_id"],
   subjectRef?: string
-): string | undefined => {
+): { ownerAt?: string; seenAt?: string } => {
   const { actedAt } = wakePolicyOf(e.name);
-  if (actedAt === "received") {
-    return e.receivedAt;
+  if (actedAt === "received") return { ownerAt: e.receivedAt };
+  if (actedAt === "answer" || actedAt === "revision") {
+    // A card without dated evidence cannot become fresh at poll time.
+    return cardTimeOf(e.name, e.payload) ?? { ownerAt: "" };
   }
+  if (actedAt === undefined) return {};
   const p = parseJsonWith(e.payload, OwnerAction, e.name);
-  const at = p?.at ?? "";
-  switch (actedAt) {
-    case "answer":
-      return p?.answer?.at ?? "";
-    case "revision":
-      return p?.revision?.at ?? "";
-    case "subject":
-      return p?.subject === subject ? at : "";
-    case "subjectRef":
-      return p?.subjectRef === subjectRef ? at : "";
-    case undefined:
-    default:
-      return undefined;
-  }
+  const matches =
+    actedAt === "subject"
+      ? p?.subject === subject
+      : p?.subjectRef === subjectRef;
+  return { ownerAt: matches ? (p?.at ?? "") : "" };
 };
 
 const readBoundary = (
@@ -130,10 +122,10 @@ const initiativeEvents = (
   const cutoff = Date.parse(period.since);
   const boundary = readBoundary(db, s.id);
   return events.filter((e) => {
-    const action = ownerActionAt(e, s.matter_id, boundary?.ref);
-    if (action !== undefined) {
-      return Date.parse(action) >= Date.parse(period.requestedSince);
-    }
+    const { ownerAt, seenAt } = wakeTimeOf(e, s.matter_id, boundary?.ref);
+    if (ownerAt !== undefined)
+      return Date.parse(ownerAt) >= Date.parse(period.requestedSince);
+    if (seenAt !== undefined) return Date.parse(seenAt) >= cutoff;
     if (wakePolicyOf(e.name).isSettledAt) {
       return Date.parse(JSON.parse(e.payload).at) >= cutoff;
     }
@@ -456,10 +448,10 @@ export const requestedWakeOf = (
         // Named by the wait itself (`isAwaitedResult`) or a correlated reply to this assignment's own `ask_peer_life`.
         return Date.parse(e.receivedAt) >= cutoff;
       }
-      const at = ownerActionAt(e, s.matter_id, boundary?.ref);
-      if (at !== undefined) {
-        return Date.parse(at) >= cutoff;
-      }
+      const { ownerAt, seenAt } = wakeTimeOf(e, s.matter_id, boundary?.ref);
+      if (ownerAt !== undefined) return Date.parse(ownerAt) >= cutoff;
+      if (seenAt !== undefined)
+        return wait !== undefined && Date.parse(seenAt) >= Date.parse(wait);
       return (
         (wait !== undefined && Date.parse(e.receivedAt) >= Date.parse(wait)) ||
         (isFirst &&
@@ -569,7 +561,7 @@ export const canResumeWork = (
 };
 
 /** The events that may wake an agent on a matter: all, or on one he holds (`control: "owner"`) his own alone (`isHisOwn`); the rest stay queued until his hand-back. Pure. */
-export const wakingEventsOf = <E extends Pick<EventRow, "name">>(
+export const wakingEventsOf = <E extends Pick<EventRow, "name" | "payload">>(
   events: E[],
   isOwnerHolding: boolean
 ): E[] => (isOwnerHolding ? events.filter(isHisOwn) : events);
