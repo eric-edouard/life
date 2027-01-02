@@ -75,7 +75,7 @@ internal struct SetupUnlockTests {
                 unlockDaemonStatus: { rigBox?.daemonStatus ?? .notRegistered },
                 registerUnlockDaemon: {
                     rigBox?.registeredCount += 1
-                    if rigBox?.daemonStatus == .notRegistered, rigBox?.failsRegistration == false {
+                    if [.notRegistered, .notFound].contains(rigBox?.daemonStatus), rigBox?.failsRegistration == false {
                         rigBox?.daemonStatus = .requiresApproval
                     }
                     return rigBox?.daemonStatus ?? .notRegistered
@@ -209,16 +209,29 @@ internal struct SetupUnlockTests {
         #expect(rig.unregisterCount == 1 && rig.writes.isEmpty)
     }
 
-    @Test("Missing helper, registration failure, unknown access and a failed save never advance")
-    func failedPrerequisites() async throws {
-        let rig = try Rig(started: true)
+    @Test("A new Mac, where macOS has never seen the helper, can set up unlock")
+    func neverRegisteredHelper() async throws {
+        let rig = try Rig(started: false)
         await rig.supervisor.refresh()
         rig.daemonStatus = .notFound
         await rig.setup.enterUnlock()
-        #expect(rig.setup.unlockAction == .retry)
-        rig.daemonStatus = .notRegistered
+        #expect(rig.setup.unlockAnswer == "Set up unlock")
         rig.failsRegistration = true
         await rig.setup.answerUnlock()
+        #expect(rig.setup.saveWhy != nil)
+        #expect(rig.setup.unlockAnswer == "Try again")
+        rig.failsRegistration = false
+        await rig.setup.answerUnlock()
+        #expect(rig.registeredCount == 2)
+        #expect(rig.setup.unlockAction == .loginItems)
+    }
+
+    @Test("Registration failure, unknown access and a failed save never advance")
+    func failedPrerequisites() async throws {
+        let rig = try Rig(started: true)
+        await rig.supervisor.refresh()
+        rig.failsRegistration = true
+        await rig.setup.enterUnlock()
         await rig.setup.answerUnlock()
         #expect(rig.registeredCount == 1)
         #expect(rig.setup.saveWhy != nil)
