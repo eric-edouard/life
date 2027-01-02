@@ -38,7 +38,8 @@ Also: the encryption offer waits until the move has the room it needs.
      on your phone."
    Everything else stays, "Not now" included. `cardVersion` is the stored card's, so the other answers still work.
 3. **Before the read's `version`**, so an app that updates gets the whole card at its next read, never "unchanged".
-4. Applied in `read_pending_owner_requests`, `read_life_conversation` (open cards), `read_matter` and `fetch`.
+4. Applied in `read_pending_owner_requests`, `read_life_conversation` (open cards, Life's own included),
+   `read_matter`, `read_people_and_organizations` and `fetch`.
 5. **Every refusal says the next step**, for a tap on a card read before this, and for an app older than an older act.
 6. **The offer waits for room**: free space at least Life's folder plus 10 GiB, the same rule as
    `StorageConversion.prepare`. Measured only when encryption is possible and was never offered. The measured need is
