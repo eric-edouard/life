@@ -66,7 +66,7 @@ test("a matter respects its scope for existing workers and new workers; his own 
   const standing = [
     { id: "agt_codex", name: null, role: null, runtime: "codex" },
     { id: "agt_claude", name: null, role: null, runtime: "claudeAgent" },
-  ];
+  ] as const;
   const select = selectWorkerOf(standing);
   // With no lastWorker or project owner, spawns a new worker on the scope's/default runtime.
   expect(select({ defaultRuntime: "codex" })).toEqual({

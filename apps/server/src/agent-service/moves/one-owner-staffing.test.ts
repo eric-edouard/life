@@ -117,7 +117,7 @@ const openMatter = (
       title,
       ...(over.matterKey !== undefined ? { matterKey: over.matterKey } : {}),
     },
-    MATTER_LOG
+    { file: MATTER_LOG }
   );
 };
 
@@ -400,7 +400,7 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
         role: null,
         runtime: "other",
       },
-    ];
+    ] as const;
     expect(
       selectWorkerOf(standing)({
         allowed: ["fake"],
@@ -486,23 +486,17 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
     const { agentService } = makeEnv();
     const { db } = agentService;
     openMatter(M_CARD, "Confirm delivery");
-    const submitted = await submitOwnerRequest(
-      AGENT_SERVICE_ID,
-      {
-        context: "The courier asked to confirm delivery.",
-        deadline: new Date(clock().getTime() + 3_600_000).toISOString(),
-        options: [
-          { id: "yes", label: "Yes" },
-          { id: "no", label: "No" },
-        ],
-        question: "Confirm?",
-        subject: M_CARD,
-        title: "Confirm delivery",
-      },
-      undefined,
-      undefined,
-      { matter: M_CARD }
-    );
+    const submitted = await submitOwnerRequest(AGENT_SERVICE_ID, {
+      context: "The courier asked to confirm delivery.",
+      deadline: new Date(clock().getTime() + 3_600_000).toISOString(),
+      options: [
+        { id: "yes", label: "Yes" },
+        { id: "no", label: "No" },
+      ],
+      question: "Confirm?",
+      subject: M_CARD,
+      title: "Confirm delivery",
+    });
     await pollAnswers(agentService);
     advance(1000);
     await answerSubmittedRequest(submitted.id, ["yes"]);
@@ -618,7 +612,7 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
       "replyWorker"
     );
     const replyAsg = must(openAssignmentsOf(db, replyWorker.id)[0], "replyAsg");
-    expect(await readAssignmentPower(db, replyAsg, people)).toBe("reads");
+    expect(await readAssignmentPower(db, replyAsg)).toBe("reads");
 
     // 3. Unauthorized stranger non-reply matter spawns no worker at all.
     const countBefore = standingAgents(db).length;

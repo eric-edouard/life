@@ -594,7 +594,7 @@ async function readMatterStaffing(
   const areaOf = (p: string) =>
     people.truth.projects.find((q) => q.id === p)?.area;
   return {
-    name: shortMatterTitleOf(v.goal.text) || undefined,
+    name: shortMatterTitleOf(v.goal?.text) || undefined,
     projects: v.projects,
     scope: scopeOf(v, areaOf),
   };

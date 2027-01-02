@@ -69,7 +69,7 @@ test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else n
     {
       id: "agt_000000000000",
       name: "Main",
-      role: "main" as const,
+      role: "main",
       runtime: "claudeAgent",
     },
     {
@@ -95,7 +95,7 @@ test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else n
       role: null,
       runtime: "claudeAgent",
     },
-  ];
+  ] as const;
   const pick = selectWorkerOf(standing);
   // Owner pick wins while active; system role ignored.
   expect(
