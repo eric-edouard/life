@@ -10,6 +10,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { clock } from "../../core/clock";
+import type { Caller } from "../../host/connector/tool-call";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
 import * as draftAsk from "../../memory/owner-requests/draft-ask";
@@ -30,7 +31,9 @@ import { forwardOwnerAskToAgent } from "../main-session/main-session-handed-work
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
 import { agentToolCallerOf } from "../registered-agent-tools/agent-tool-caller";
+import { agentToolCapabilitiesOf } from "../registered-agent-tools/registered-agent-tool";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
+import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ANA,
   ahead,
@@ -51,6 +54,18 @@ import { wakeDue } from "./wake-due";
 // assignment, and what is due on its other ones.
 
 afterEach(() => setSystemTime());
+
+/** A call of worker `id` on its registered agent tools, with its real capabilities. */
+const workerCallOf = (
+  agentService: TestAgentService["agentService"],
+  id: string
+): Caller => ({
+  agent: id,
+  can: agentToolCapabilitiesOf(agentOf(agentService.db, id)),
+  reader: { id, kind: "agent" },
+  report: () => undefined,
+  server: { mode: "registered-agent-tools" },
+});
 
 /** A worker whose first turn is under way. */
 async function running() {
@@ -724,13 +739,7 @@ test("sendNow is refused on a scheduled deadline wake after a steer and after an
     agentOf(agentService.db, id),
     on(agentService, id),
     openTurn(agentService.db, id),
-    {
-      agent: id,
-      isHisPhone: false,
-      isOwnerApp: false,
-      isTrusted: false,
-      token: "",
-    },
+    workerCallOf(agentService, id),
     "full"
   );
   const resolveDraftSpy = spyOn(draftAsk, "resolveDraft").mockResolvedValue({
@@ -793,13 +802,7 @@ test("sendNow is refused on a scheduled deadline wake after a steer and after an
       agentOf(agentService.db, id),
       on(agentService, id),
       restartedTurn,
-      {
-        agent: id,
-        isHisPhone: false,
-        isOwnerApp: false,
-        isTrusted: false,
-        token: "",
-      },
+      workerCallOf(agentService, id),
       "full"
     );
     const afterInterrupt = await restartedCaller.sendOnHisAsk?.(
