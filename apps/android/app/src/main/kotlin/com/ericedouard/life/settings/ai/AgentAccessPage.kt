@@ -109,6 +109,7 @@ data object AgentAccessPage : SettingsPlace {
         var isSaving by remember { mutableStateOf(false) }
         var failure by remember { mutableStateOf<String?>(null) }
         var askOpenRouter by remember { mutableStateOf(false) }
+        var isOpenRouterUnready by remember { mutableStateOf(false) }
         val scope = rememberCoroutineScope()
         val acts = app.store.aiAccounts
         val isOpenRouterBusy = acts.busy == AiAccountAct.OPEN_ROUTER
@@ -122,6 +123,7 @@ data object AgentAccessPage : SettingsPlace {
         LaunchedEffect(setting.value) {
             selected = null
             failure = null
+            isOpenRouterUnready = false
         }
 
         Column(Modifier.fillMaxWidth().inset, verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -137,6 +139,7 @@ data object AgentAccessPage : SettingsPlace {
                         onSelect = {
                             selected = mode
                             failure = null
+                            isOpenRouterUnready = false
                         },
                     )
                 }
@@ -200,6 +203,8 @@ data object AgentAccessPage : SettingsPlace {
             }
         }
 
+        if (isOpenRouterUnready && !hasOpenRouter) OpenRouterNotReady(app)
+
         if (askOpenRouter) {
             AreYouSure(
                 "Turn on OpenRouter?",
@@ -209,7 +214,11 @@ data object AgentAccessPage : SettingsPlace {
             ) { isYes ->
                 askOpenRouter = false
                 if (isYes) {
-                    acts.turnOnOpenRouter(setting.readFrom, checkedAt = view.readAt)
+                    isOpenRouterUnready = false
+                    acts.turnOnOpenRouter(setting.readFrom, checkedAt = view.readAt) {
+                        val updatedChoices = app.store.settingsModel.view?.setting(SettingsMap.AGENT_AI)?.choices.orEmpty()
+                        isOpenRouterUnready = !hasOpenRouterAccount(updatedChoices)
+                    }
                 }
             }
         }

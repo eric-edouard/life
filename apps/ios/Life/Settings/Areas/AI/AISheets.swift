@@ -609,8 +609,11 @@ struct AgentAccessSheet: View {
     @State private var selected: AgentAccessMode?
     @State private var isSaving = false
     @State private var isConnectingOpenRouter = false
+    @State private var isOpenRouterUnready = false
+    @State private var isOpeningAccounts = false
     @State private var failure: String?
     @State private var openRouterUpdate: String?
+    @ScaledMetric(relativeTo: .body) private var radioSize: CGFloat = 24
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
@@ -655,6 +658,12 @@ struct AgentAccessSheet: View {
                 }
 
                 SettingsFailure(text: failure)
+                if isOpenRouterUnready, !hasOpenRouter {
+                    SettingsFailure(text: "OpenRouter isn’t ready yet. Set it up in Life on your computer.")
+                    Button("Open on your computer", action: openAccounts)
+                        .buttonStyle(.pill(.quiet, isBusy: isOpeningAccounts))
+                        .disabled(isOpeningAccounts || life.isOutOfReach)
+                }
                 if let openRouterUpdate {
                     SettingsUpdateNeeded(text: openRouterUpdate) { door.openUpdates() }
                 }
@@ -669,6 +678,7 @@ struct AgentAccessSheet: View {
         .onChange(of: setting?.value) {
             selected = nil
             failure = nil
+            isOpenRouterUnready = false
         }
         .task { await life.refreshSettings() }
     }
@@ -684,6 +694,7 @@ struct AgentAccessSheet: View {
             Motion.animate {
                 selected = mode
                 failure = nil
+                isOpenRouterUnready = false
             }
         } label: {
             HStack(spacing: Metrics.Spacing.m) {
@@ -702,7 +713,7 @@ struct AgentAccessSheet: View {
                         Glyph(.tick, size: 12).foregroundStyle(Palette.bg)
                     }
                 }
-                .frame(width: 24, height: 24)
+                .frame(width: radioSize, height: radioSize)
             }
             .padding(.vertical, Metrics.Spacing.s)
             .frame(minHeight: Metrics.Settings.row)
@@ -737,13 +748,23 @@ struct AgentAccessSheet: View {
 
     private func connectOpenRouter() async {
         guard !isConnectingOpenRouter else { return }
-        (isConnectingOpenRouter, failure, openRouterUpdate) = (true, nil, nil)
+        (isConnectingOpenRouter, failure, openRouterUpdate, isOpenRouterUnready) = (true, nil, nil, false)
         let result = await life.turnOnOpenRouter()
         isConnectingOpenRouter = false
         switch result {
         case .failed(let why), .unsure(let why): failure = why
         case .needsUpdate(let why): openRouterUpdate = why
-        case .done: break
+        case .done:
+            isOpenRouterUnready = !hasOpenRouterAccount(in: settings.value)
+        }
+    }
+
+    private func openAccounts() {
+        guard !isOpeningAccounts else { return }
+        (isOpeningAccounts, failure) = (true, nil)
+        Task {
+            failure = await life.openMacSetupStep("agents")
+            isOpeningAccounts = false
         }
     }
 }
@@ -751,6 +772,8 @@ struct AgentAccessSheet: View {
 /// Visual flow showing what agents do in each access mode: Read, Command, File, App, with phone stops for Ask me first.
 private struct AgentAccessFlowDiagram: View {
     let mode: AgentAccessMode
+    @ScaledMetric(relativeTo: .body) private var stepCircleSize: CGFloat = 36
+    @ScaledMetric(relativeTo: .footnote) private var stopBadgeSize: CGFloat = 26
 
     private let steps: [(label: String, mark: Glyph.Mark)] = [
         ("Read", .search),
@@ -774,7 +797,7 @@ private struct AgentAccessFlowDiagram: View {
                                 Circle().fill(Palette.bg)
                                 Glyph(step.mark, size: 16).foregroundStyle(Palette.fg)
                             }
-                            .frame(width: 36, height: 36)
+                            .frame(width: stepCircleSize, height: stepCircleSize)
                         }
                         .opacity(isDimmed ? 0.28 : 1)
                         .frame(maxWidth: .infinity)
@@ -782,19 +805,20 @@ private struct AgentAccessFlowDiagram: View {
                 }
             }
             if mode == .ask {
-                HStack(spacing: Metrics.Spacing.zero) {
-                    Spacer().frame(maxWidth: .infinity)
-                    ForEach(0..<3, id: \.self) { _ in
-                        ZStack {
-                            Circle().fill(Palette.flag)
-                            Glyph(.phone, size: 12).foregroundStyle(Palette.bg)
+                stopBadge
+                    .hidden()
+                    .frame(maxWidth: .infinity)
+                    .overlay {
+                        GeometryReader { proxy in
+                            ForEach(1...3, id: \.self) { slot in
+                                stopBadge
+                                    .position(
+                                        x: proxy.size.width * CGFloat(slot) / 4,
+                                        y: proxy.size.height / 2)
+                            }
                         }
-                        .frame(width: 26, height: 26)
-                        .frame(maxWidth: .infinity)
                     }
-                    Spacer().frame(maxWidth: .infinity)
-                }
-                .transition(.opacity)
+                    .transition(.opacity)
             }
         }
         .padding(.horizontal, Metrics.Spacing.m)
@@ -807,10 +831,18 @@ private struct AgentAccessFlowDiagram: View {
         .accessibilityAddTraits(.isImage)
     }
 
+    private var stopBadge: some View {
+        ZStack {
+            Circle().fill(Palette.flag)
+            Glyph(.phone, size: 12).foregroundStyle(Palette.bg)
+        }
+        .frame(width: stopBadgeSize, height: stopBadgeSize)
+    }
+
     private var connectorLine: some View {
         GeometryReader { proxy in
             let w = proxy.size.width
-            let y = proxy.size.height - 18
+            let y = proxy.size.height - stepCircleSize / 2
             let stepW = w / 4
             let startX = stepW * 0.5
             let endX = mode == .isolated ? stepW * 1.05 : stepW * 3.5
