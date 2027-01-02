@@ -1,12 +1,13 @@
 {
   "aiOverview": {
     "agents": {
-      "configured": "Agents are turned off",
+      "configured": "Not set up yet",
       "effective": "Off"
     },
     "askLife": {
-      "configured": "Agents are turned off",
+      "configured": "Not set up yet",
       "effective": "Off",
+      "setup": "needed",
       "source": "unset"
     },
     "at": "2026-11-18T10:00:00.000Z",
@@ -37,7 +38,7 @@
   },
   "phonePaired": false,
   "restartAfterSeconds": 5,
-  "settingsFingerprint": "3d6d5708dd52d90405c86840b5b21de1b952dcb8cbe7d4b0c2c76e7a363154f4",
+  "settingsFingerprint": "dbd1ae7b3a389eded86a3e972402597f8fce190adcc83861611f2594c377a3ef",
   "setup": {
     "addressSuffix": ".hostedbyme.app",
     "aiPicks": [
