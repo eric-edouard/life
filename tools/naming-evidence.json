@@ -359,20 +359,20 @@
       "n1-doors": "merge-scripts",
       "n4-cost-fields": "observation-modality"
     },
-    "sha256": "97536b18811c4d74c18007528a309333786c381f0f119ad90f3c5891eeed262c"
+    "sha256": "d8898ef93f21f38f9bc873659bae25881aed2932a1ff2007388b9d7a89dbcea0"
   },
   "docs/glossary/memory.md": {
     "contracts": {
       "n1-doors": "merge-scripts",
       "n4-cost-fields": "observation-modality"
     },
-    "sha256": "4e497ec0efa911616e679902c81e5353e0f35c31d70391736899b4f4410a3466"
+    "sha256": "2fae96dc2922dcc1e9ff44380149dba9dac9f1cf9b19252564c103c3521eb702"
   },
   "docs/glossary/running-and-delivery.md": {
     "contracts": {
       "n1-doors": "merge-scripts"
     },
-    "sha256": "5d35511287b944d373acf5b7f416e9407af6d2f49585f317508d3950a81464c9"
+    "sha256": "5d4fb82d298ee93d9cef16176342d17a81dd4e5aa61c8a83c2530a1fcb362454"
   },
   "docs/prompts.md": {
     "contracts": {
