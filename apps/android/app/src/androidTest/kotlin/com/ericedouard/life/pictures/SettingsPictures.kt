@@ -1,5 +1,9 @@
 package com.ericedouard.life.pictures
 
+import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -96,6 +100,25 @@ class SettingsPictures : Pictures() {
     }
 
     @Test fun choice() = at("settings-choice", "Settings, Interruptions", "One of a few choices, what it would have made of yesterday, then what waits quietly.", "interruptions", Light, Dark, LargeText, Wide, life = ::withYesterday) { see("Pick a time") }
+
+    /** Made off, as a channel he turned off in Android's settings reads. */
+    @Test fun blockedChannel() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel("news", "Other news", NotificationManager.IMPORTANCE_NONE))
+        InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.POST_NOTIFICATIONS)
+        try {
+            at("settings-channel-off", "Settings, Interruptions, one kind off in Android", "The one kind of notification Android blocks, which a tap opens in its settings.", "interruptions", Light, Dark, LargeText, life = ::withYesterday) {
+                see("Notifications off in Android settings")
+            }
+            at("settings-channel-open", "Android’s settings for that kind", "Android's own page for the blocked kind, a tap away.", "interruptions", life = ::withYesterday) {
+                tap("Other news")
+                waitUntilUnsaid("Notifications off in Android settings")
+            }
+        } finally {
+            context.getSystemService(NotificationManager::class.java).deleteNotificationChannel("news")
+        }
+    }
 
     @Test fun exceptions() = at("settings-exceptions", "Settings, Interruptions, exceptions", "His exceptions in his words, a way to add one, and what the choice leaves out.", "interruptions", Light, LargeText, life = ::withYesterday) {
         scrollTo("Add exception")

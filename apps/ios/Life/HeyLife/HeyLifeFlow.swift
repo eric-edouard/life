@@ -38,6 +38,8 @@ import Timeline
         case noAnswer(String?)
         /// Voice setup can't be done from here, and why.
         case refused(String)
+        /// One side is proven too old for it, and which.
+        case needsUpdate(String)
 
         /// The stage's name in usage reports; nil has none.
         fileprivate var reportName: String? {
@@ -51,7 +53,7 @@ import Timeline
             case .saving: "saving"
             case .practiceSaved: "practice_saved"
             case .micOff: "mic_denied"
-            case .noAnswer, .refused: "failed"
+            case .noAnswer, .refused, .needsUpdate: "failed"
             case .known, .ready: "ready"
             case .standing, .tooShort, .notSaved, .trying, .heard, .notHeard, .notSure, .cannotAnswer: nil
             }
@@ -231,8 +233,10 @@ import Timeline
 
     private static func stage(after error: any Error) -> Stage {
         switch error {
+        case let reply as ServerClient.ClientError where reply.lacksVoiceSetup:
+            .needsUpdate(OwnerVoiceStatus.olderComputerLine)
         case let reply as ServerClient.ClientError where reply.refusesVoiceSetup:
-            .refused("Your computer doesn’t offer voice setup. Update Life there, then check again.")
+            .refused("Your computer didn’t allow voice setup from here.")
         case ServerClient.ClientError.server(401, _, _), ServerClient.ClientError.notPaired:
             .refused("Check this iPhone’s pairing with Life on your computer.")
         case ServerClient.ClientError.server, is DecodingError:
@@ -265,7 +269,7 @@ import Timeline
             case .unavailable:
                 report("unavailable")
                 go(.refused(status.unavailableLine))
-            case .unknown: go(.refused("Update Life on your iPhone and computer to set up your voice."))
+            case .unknown: go(.needsUpdate(status.unknownLine ?? ""))
             }
         }
         guard status.state == .ready else { return }
@@ -580,7 +584,7 @@ import Timeline
         case .unavailable:
             report("unavailable")
             go(.refused(status.unavailableLine))
-        case .unknown: go(.refused("Update Life on your iPhone and computer to set up your voice."))
+        case .unknown: go(.needsUpdate(status.unknownLine ?? ""))
         }
     }
 
@@ -607,7 +611,7 @@ import Timeline
             report("unavailable")
             canPractice = false
             stand()
-        case .unknown: go(.refused("Update Life on your iPhone and computer to teach “Hey Life”."))
+        case .unknown: go(.needsUpdate("Update Life on this device to teach “Hey Life”."))
         }
     }
 

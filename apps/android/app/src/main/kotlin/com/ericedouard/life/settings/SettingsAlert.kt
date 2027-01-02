@@ -6,7 +6,7 @@ import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonPrimitive
 import com.ericedouard.life.settings.phone.SettingsReminders
 
-private const val FULL_DISK_ACCESS = "permission:full_disk_access"
+internal const val FULL_DISK_ACCESS = "permission:full_disk_access"
 
 /** Where a fix lands: never a general page (the iPhone's `SettingsFix.Landing`). */
 sealed interface Landing {

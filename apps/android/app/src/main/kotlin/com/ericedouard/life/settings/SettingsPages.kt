@@ -202,12 +202,12 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, "Remember the screen", "Find anything you saw on your computer.", SettingsAsk.of(SettingsArea.Computer)) {
             RememberedScreenContent(
                 it, app.store.settingsModel, app.store.screenToday,
-                isWindows = ComputerSystem.of(app.hostUpdates.status?.platform) == ComputerSystem.Windows,
+                system = ComputerSystem.of(app.hostUpdates.status?.platform),
                 isOff = app.isLifeReached == false,
                 isUpdatingComputer = app.hostUpdates.isUpdatingComputer,
                 outOfReachReason = app.thread.outOfReachReason,
                 excludeOther = { app.openSettings(SettingsOpening(listOf(SettingsPath.Value(SettingsMap.EXCLUDED_APPS)))) },
-            ) { OnComputer(app, COMPUTER_SCREEN_STEP, "Allow", isPrimary = true) }
+            ) { words -> OnComputer(app, COMPUTER_SCREEN_STEP, words, isPrimary = true) }
         }
     SettingsPath.ComputerSetup ->
         SettingsFrame(app, "Computer setup", "These steps finish at the computer", SettingsAsk.of(SettingsArea.Computer)) {
@@ -224,6 +224,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
     }
     SettingsPath.Vault -> VaultPage(app)
+    SettingsPath.VaultSync -> com.ericedouard.life.signin.VaultSyncPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
@@ -317,6 +318,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
                     provider, isOutOfReach,
                     change = { key ->
                         val (sent, _) = app.store.settingsModel.changeTogether { it.changeLiveVoiceKey(provider.id, key) } ?: return@LiveVoiceKeyRows null
+                        if (key != null && sent.isSuccess) app.store.liveVoice.keyTaken(provider.id)
                         app.store.liveVoice.refreshAvailability()
                         (sent.exceptionOrNull() as LifeError?)?.reason
                     },
@@ -454,7 +456,7 @@ internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
             WhileInFront { app.hostUpdates.refresh() }
             SettingsRow(app, SettingsPath.Updates, "Updates", app.hostUpdates.summary, isFlagged = app.hostUpdates.hasFailed)
             RememberedScreenRow(
-                view, model, app.store.screenToday,
+                view, model, app.store.screenToday, ComputerSystem.of(app.hostUpdates.status?.platform),
                 open = { app.openSettings(SettingsOpening(listOf(SettingsPath.RememberedScreen))) },
             ) { close -> ComputerStepSheet(app, COMPUTER_SCREEN_STEP, opensAtOnce = true, close = close) }
             view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechRow(app, it) }
@@ -585,6 +587,7 @@ private fun MessageNotificationsScreen(app: App) {
             isNotificationsAllowed = isAllowed,
             openPermissions = { app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Permissions)))) },
             openNetworks = { app.openSettings(SettingsOpening(listOf(SettingsPath.MessagingNetworks))) },
+            blockedChannels = { BlockedChannelRows(MESSAGE_CHANNELS, view, app.store.sounds, app.store.reminderRingerStore) },
         )
     }
 }

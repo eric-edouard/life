@@ -46,7 +46,7 @@ import Wire
             oauth: LifeOAuth(session: session, now: { epoch }), now: { epoch })
         return MCPLifeAPI(client: MCPClient(session: life, urlSession: session))
     }
-    await #expect(throws: MCPError.refused("Update Life on your computer to do this from your iPhone.")) {
+    await #expect(throws: MCPError.needsUpdate("Update Life on your computer to do this from here.")) {
         try await api(answering: "Tool change_ai_account not found").changeAIAccount(request)
     }
     #expect(try await api(answering: "Internal error").changeAIAccount(request) == request.unsure)

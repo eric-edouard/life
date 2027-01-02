@@ -63,7 +63,7 @@ More controls live under **Connection and setup**.
 | **Sleep now** | Puts the computer to sleep. Only someone at the computer can wake it |
 | **Keep awake while agents work** | Prevents sleep while an agent is running |
 | **Backup** | Sets the cloud folder for nightly encrypted backups |
-| **Encryption** | Encrypts Life's folder on macOS 26 or later after your approval and verified backups, or shows Windows EFS status |
+| **Encryption** | Shows whether Life's folder is encrypted, or why it can't be. On a Mac that already had Life, turns it on after verified backups and your approval |
 | **Updates** | Checks GitHub for Life updates |
 | **Agent program updates** | Auto-updates bundled agent programs |
 | **Remember the screen** | Reads and remembers words from your front window |

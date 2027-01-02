@@ -87,7 +87,10 @@ final class Stub: URLProtocol, @unchecked Sendable {
                 url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)
         else { return }
         // Answered as a plain 302: a stub cannot make URLSession ask its delegate (`NoRedirect` is tested apart).
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        // A bare failure comes before any answer: no status line, as a connection refused or lost gives none.
+        if reply.failure == nil || !reply.headers.isEmpty || !reply.chunks.isEmpty {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        }
         for chunk in reply.chunks { client?.urlProtocol(self, didLoad: chunk) }
         if let failure = reply.failure {
             client?.urlProtocol(self, didFailWithError: URLError(failure))
@@ -139,7 +142,7 @@ func resultMessage(_ text: String, isError: Bool = false) -> String {
         #"{"jsonrpc":"2.0","id":1,"result":{"content":\#(String(decoding: content, as: UTF8.self)),"isError":\#(isError)}}"#
 }
 
-private let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+let fixtures = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
     .deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
     .appending(path: "fixtures")
 

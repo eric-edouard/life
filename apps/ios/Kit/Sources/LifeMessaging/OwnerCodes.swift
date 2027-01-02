@@ -174,7 +174,7 @@ public final class OwnerCodes {
                     saved = journal.saves.records.compactMap { record in
                         journal.labels[record.id].map { Item(row: $0, record: record) }
                     }
-                    checkingDeletions = !journal.saves.deleted.isEmpty
+                    checkingDeletions = journal.cancelling != nil || !journal.saves.deleted.isEmpty
                     pending = journal.pending != nil
                 }
                 try await bind(next)
@@ -454,7 +454,7 @@ public final class OwnerCodes {
         let known = try matches(binding, scope)
         if offline && !known { if item != nil { throw VaultFailure.stale }; return }
         if let local = journal, let host, local.saves.vault != host.vault {
-            guard local.isEmpty else { throw VaultFailure.stale }
+            guard local.canAdopt(sameComputer: known) else { throw VaultFailure.stale }
             journal = nil
         }
         if journal == nil {
@@ -471,7 +471,7 @@ public final class OwnerCodes {
                 for record in host.records { _ = try newKey.restore(record) }
             }
             let key = deviceKey("copies." + newKey.identity)
-            journal = try VaultCopies.enroll(newKey, key: key, at: local, reason: reason)
+            journal = try VaultCopies.enroll(newKey, key: key, at: local, reason: reason, sameComputer: known)
         }
         guard var journal else { throw VaultFailure.stale }
         let key = deviceKey("copies." + journal.saves.vault)

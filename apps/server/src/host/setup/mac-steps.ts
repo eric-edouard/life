@@ -161,11 +161,15 @@ export async function readMacStepStatuses(
     }[]
   > = integrationsNow,
   isAdded = matrixService.isBridgeAdded,
-  hasLearned = () => existsSync(OBSERVATIONS)
+  hasLearned = () => existsSync(OBSERVATIONS),
+  readTextReading = hostPlatform.screenAccess.ocrStatus
 ) {
   // Each read only when a step asks for it: the integrations are the slow one.
   const needs = (is: (s: MacStep) => boolean) => steps.some(is);
-  const [integrations, access, backup] = await Promise.all([
+  const readsScreenHere =
+    currentSettings.screen?.remembersWords === true &&
+    currentSettings.screen.source !== "satellite";
+  const [integrations, access, backup, textReading] = await Promise.all([
     needs(
       (s): boolean => ["ai", "google"].includes(s.id) || s.page === "messaging"
     )
@@ -182,6 +186,9 @@ export async function readMacStepStatuses(
     needs((s): boolean => s.id === "backup")
       ? readBackupStep(currentSettings, new Date(now)).then(statusOf)
       : ("needed" as const),
+    readsScreenHere && needs((s): boolean => s.id === "computer_screen")
+      ? readTextReading?.()
+      : undefined,
   ]);
   const stateOf = (id: string) =>
     macStepStatusOf(integrations.find((i) => i.id === id));
@@ -254,11 +261,13 @@ export async function readMacStepStatuses(
       case "computer_screen": {
         // Off is his choice, and a hand he refused leaves only its own part off: never asked for again. Either
         // of the two he turned on, without the screen's permission (never given, or lapsed), does nothing at all.
-        const { host, screen } = currentSettings;
-        return [
-          host?.screenOnPhone,
-          screen?.remembersWords === true && screen.source !== "satellite",
-        ].includes(true) &&
+        // Windows asks for none, but reads no words without its text reading for his language.
+        if (textReading?.ok === false) {
+          return "needed";
+        }
+        return [currentSettings.host?.screenOnPhone, readsScreenHere].includes(
+          true
+        ) &&
           access !== undefined &&
           access.statuses.screen_recording !== "done"
           ? "needed"

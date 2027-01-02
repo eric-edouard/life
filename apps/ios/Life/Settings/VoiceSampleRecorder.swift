@@ -12,11 +12,13 @@ import ServerAPI
         case unclear
         /// His computer learned from it: what it says of his voice now.
         case kept(OwnerVoiceStatus)
+        /// This app is proven too old for its computer's answer, and why.
+        case needsUpdate(String)
 
         /// The stage's name in usage reports, the ones Your voice uses; nil has none.
         var reportName: String? {
             switch self {
-            case .idle, .unclear, .kept: nil
+            case .idle, .unclear, .kept, .needsUpdate: nil
             case .opening: "starting"
             case .listening: "recording"
             case .closing: "stopping"
@@ -47,7 +49,7 @@ import ServerAPI
     var isRecording: Bool {
         switch phase {
         case .opening, .listening, .closing: true
-        case .idle, .review, .saving, .refused, .unclear, .kept: false
+        case .idle, .review, .saving, .refused, .unclear, .kept, .needsUpdate: false
         }
     }
 
@@ -122,7 +124,7 @@ import ServerAPI
             case .ready: go(.kept(status))
             case .busy, .unavailable: go(.review(sample), note: status.unknownLine)
             case .needed, .retry: go(.unclear)
-            case .unknown: go(.idle, note: status.unknownLine)
+            case .unknown: go(.needsUpdate(status.unknownLine ?? ""))
             }
         }
     }

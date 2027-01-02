@@ -16,6 +16,8 @@ public enum MCPError: Error, Equatable, Sendable {
     case invalidArguments(String)
     /// What he asked to remove is gone already (`life/refusal` `already_removed`).
     case alreadyRemoved
+    /// One side is proven too old for this, and nothing ran: the words say which, Updates is the way on.
+    case needsUpdate(String)
     /// A 5xx, a JSON-RPC error, an answer that is not what was asked.
     case failed(String)
     /// No internet from here at all: nothing was sent, and trying again at once cannot help.
@@ -29,8 +31,8 @@ public enum MCPError: Error, Equatable, Sendable {
     /// The task that asked was cancelled (its screen left): not a failure of Life's or of the connection.
     case cancelled
 
-    /// Life answered in a shape this app can't read (an older app, or a newer Life): what he can do about it.
-    public static let unreadable = MCPError.failed("Update the app or try again")
+    /// Life answered in a shape this app can't read: nothing says which side is at fault, so neither do the words.
+    public static let unreadable = MCPError.failed("This app couldn’t read Life’s answer. Try again.")
 
     private static func thisDevice(_ phone: String) -> String {
         ProcessInfo.processInfo.isMacCatalystApp ? "device" : phone
@@ -45,7 +47,7 @@ public enum MCPError: Error, Equatable, Sendable {
         case .notPaired: "This \(Self.thisDevice("iPhone")) is not paired with Life."
         case .unknownPhone: "Your computer doesn’t know this \(Self.thisDevice("phone")) right now."
         case .wrongCode: "That pairing code did not match, or it expired."
-        case .refused(let why), .failed(let why), .invalidArguments(let why): why
+        case .refused(let why), .failed(let why), .invalidArguments(let why), .needsUpdate(let why): why
         case .alreadyRemoved: "Already removed from memory"
         case .streamDropped: "The connection dropped before Life answered."
         case .cancelled: "Cancelled."
@@ -66,7 +68,8 @@ public enum MCPError: Error, Equatable, Sendable {
     /// `life.call.failed`): its kind, never its words (which may be Life's own text).
     public var kind: String {
         switch self {
-        case .refused, .invalidArguments, .alreadyRemoved, .notPaired, .unknownPhone, .wrongCode: "refused"
+        case .refused, .invalidArguments, .alreadyRemoved, .needsUpdate, .notPaired, .unknownPhone, .wrongCode:
+            "refused"
         case .timedOut: "timedOut"
         case .streamDropped: "dropped"
         case .unreachable: "unreachable"
@@ -78,7 +81,7 @@ public enum MCPError: Error, Equatable, Sendable {
     /// Whether Life said no (any refusal, its arguments' included): what it refused is final, nothing ran.
     public var isRefusal: Bool {
         switch self {
-        case .refused, .invalidArguments, .alreadyRemoved: true
+        case .refused, .invalidArguments, .alreadyRemoved, .needsUpdate: true
         default: false
         }
     }

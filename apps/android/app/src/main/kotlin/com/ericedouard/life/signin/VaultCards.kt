@@ -128,7 +128,7 @@ internal fun AddCardDialog(saved: SavedLogins, bringFromApp: () -> Unit, onDismi
         title = { Text("Add a card") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), Arrangement.spacedBy(10.dp)) {
-                Text("It stays on this phone. You approve each use.", style = small(Brand.current.muted))
+                Text("Saved here unless you choose to sync. You approve each use.", style = small(Brand.current.muted))
                 field(number, "Card number", ContentType.CreditCardNumber, KeyboardType.Number)
                 field(holder, "Name on the card", ContentType.PersonFullName, KeyboardType.Text)
                 field(expiry, "Expires MM/YY", ContentType.CreditCardExpirationDate, KeyboardType.Number)

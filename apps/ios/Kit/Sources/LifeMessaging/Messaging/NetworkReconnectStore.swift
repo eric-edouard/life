@@ -9,6 +9,8 @@ public final class NetworkReconnectStore {
         case done
         case failed(String)
         case idle
+        /// This app is too old for the step asked: Updates is the way on.
+        case needsUpdate(String)
         case sending(BridgeSignInStep)
         case starting
         case step(BridgeSignInStep)
@@ -18,8 +20,11 @@ public final class NetworkReconnectStore {
             switch phase {
             case .done: self = .done
             case .failed(let reason): self = .failed(reason)
+            case .needsUpdate(let reason): self = .needsUpdate(reason)
             case .sending(let step): self = .sending(step)
             case .starting: self = .starting
+            // The network's own keys are typed at the computer, whatever this app's version.
+            case .step(let step) where step.type == .appKeys: self = .failed("Finish this sign-in on your computer.")
             case .step(let step): self = .step(step)
             case .waiting(let step): self = .waiting(step)
             }
@@ -30,6 +35,7 @@ public final class NetworkReconnectStore {
             case .done: .done
             case .failed(let reason): .failed(reason)
             case .idle: nil
+            case .needsUpdate(let reason): .needsUpdate(reason)
             case .sending(let step): .sending(step)
             case .starting: .starting
             case .step(let step): .step(step)
@@ -67,6 +73,7 @@ public final class NetworkReconnectStore {
         switch MCPError.of(error) {
         case .refused(let why), .invalidArguments(let why):
             .failed(BridgeSignInMachine.cleanRefusal(why))
+        case .needsUpdate(let why): .needsUpdate(why)
         case .offline: .failed("This iPhone has no internet connection.")
         case .unreachable, .timedOut, .streamDropped: .failed("Your computer isn’t answering right now. Try again.")
         case .notPaired: .failed("This phone isn’t paired with your computer.")
@@ -114,8 +121,8 @@ public final class NetworkReconnectStore {
             initial: first,
             config: .init(
                 network: network,
-                unsupportedSteps: [.appKeys, .unknown],
-                needsUpdate: "This sign-in step needs a newer Life app. Update Life, then try again.",
+                unsupportedSteps: [.unknown],
+                needsUpdate: "Update Life on this device to finish this sign-in.",
                 unreadable: "Life’s sign-in response couldn’t be read."
             ),
             hooks: .init(

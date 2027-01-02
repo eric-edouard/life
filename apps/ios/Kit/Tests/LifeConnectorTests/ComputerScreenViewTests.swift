@@ -674,6 +674,30 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(parts.queryItems == [URLQueryItem(name: "view", value: "view-1/a?b=c")])
     }
 
+    /// Only a missing route proves the computer older: a refusal or a failure there says nothing of its version.
+    @Test func onlyAMissingScreenRouteNeedsAnUpdate() async throws {
+        let host = newHost()
+        let urlSession = Stub.session(host: host) { _ in .json("{}") }
+        let life = LifeSession(
+            store: MemoryStore(credentials(host: host, access: "access-1")),
+            oauth: LifeOAuth(session: urlSession, now: { epoch }), now: { epoch })
+        let mcp = MCPClient(session: life, urlSession: urlSession)
+        for (status, isOlder) in [(403, false), (404, true), (500, false)] {
+            do {
+                _ = try await mcp.readComputerClipboard(view: "view-1") { request, _ in
+                    let url = try #require(request.url)
+                    let response = try #require(
+                        HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil))
+                    return (Data(), response)
+                }
+                Issue.record("\(status) answered")
+            } catch {
+                let needsUpdate = if case .needsUpdate = MCPError.of(error) { true } else { false }
+                #expect(needsUpdate == isOlder, "\(status)")
+            }
+        }
+    }
+
     @Test func phoneScreenClampsDimensionsSwitchesAndSurfacesFallbackNotice() async throws {
         // Clamping: portrait preserved, landscape normalized, tiny/huge clamped to even bounds.
         #expect(ComputerScreen.PhoneScreen.clamped(width: 393, height: 852) == .init(width: 392, height: 852))

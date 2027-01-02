@@ -97,6 +97,14 @@ struct NetworkSignInStageTests {
         #expect(!NetworkSignInStage("telegram", label: "Telegram", phase: asks).lead.contains("password"))
     }
 
+    /// A proven older app opens Updates, the computer reached or not; any other failure only tries again.
+    @Test func onlyAnOlderAppOpensUpdates() {
+        let older = NetworkSignInStage("telegram", label: "Telegram", phase: .needsUpdate("Update Life"))
+        #expect(older.button == "Open Updates" && older.act == .openUpdates && !older.asksComputer)
+        let failed = NetworkSignInStage("telegram", label: "Telegram", phase: .failed("Not now"))
+        #expect(failed.button == "Try again" && failed.act == .start && failed.asksComputer)
+    }
+
     /// What he sent ticks his step; WhatsApp's "Get a code" waits for the code.
     @Test func whatHeDidIsTicked() throws {
         let marks = { source, phase in

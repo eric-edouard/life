@@ -698,6 +698,35 @@ export function encryptPathsIfWindowsEncrypted(
   return { failed };
 }
 
+/** Why Windows can never encrypt here, or undefined when it can. Asks Windows itself, so only after it failed. */
+const inabilityOf = (
+  machineDir: string,
+  ops: WinEfsOps,
+  root = volumeRootOf(machineDir)
+): "unsupported_filesystem" | "unsupported_os" | undefined =>
+  root !== undefined && ops.supportsEncryption(root) === false
+    ? "unsupported_filesystem"
+    : ops.probeUnsupported(machineDir)
+      ? "unsupported_os"
+      : undefined;
+
+/** Keeps why a new install could not be encrypted, when Windows never can: setup and Settings say so. */
+export function recordInability(
+  machineDir = MACHINE_DIR,
+  ops = windowsEfsOps()
+): void {
+  const reason = inabilityOf(machineDir, ops);
+  if (reason === undefined) return;
+  persistStatus(storageEncryptionStatusFileOf(machineDir), {
+    at: clock().toISOString(),
+    durationMs: 0,
+    encryptedBytes: 0,
+    encryptedFiles: 0,
+    status: { reason, state: "off" },
+    totalFiles: 0,
+  });
+}
+
 /**
  * O(1) truthful status read for `appAnswer()` (used by Windows setup and Mac `life app`).
  * Checks eligibility first; if already encrypted on disk when eligibility is later lost, still reports true disk state.
@@ -725,6 +754,14 @@ export function readStorageEncryptionStatus(
       stored?.status !== undefined &&
       (stored.status.state === "on" || stored.status.state === "partial") &&
       isRootAlreadyEncrypted(machineDir, options.ops)
+    ) {
+      return stored.status;
+    }
+    // A backup would not help there: never ask for one first.
+    if (
+      isWin &&
+      stored?.status.state === "off" &&
+      stored.status.reason.startsWith("unsupported_")
     ) {
       return stored.status;
     }

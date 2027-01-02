@@ -23,6 +23,11 @@ class PermissionRefusals(
         }
     }
 
+    /** Allowed outside a question of ours, in the system's settings: the refusal is over. */
+    fun allowed(permission: String) {
+        if (wasRefused(permission)) prefs.edit(commit = true) { remove(key(permission)) }
+    }
+
     /** Whether his answer leaves only Android's Settings to allow it. */
     fun isForGood(permission: String, isGranted: Boolean, isExplained: Boolean): Boolean {
         if (isGranted) {

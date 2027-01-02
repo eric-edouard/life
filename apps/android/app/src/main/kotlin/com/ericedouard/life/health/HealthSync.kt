@@ -28,7 +28,10 @@ enum class HealthAvailability {
 enum class HealthStatus {
     Unavailable,
     UpdateRequired,
+    /** Health Connect didn't say: neither on nor refused. */
+    Unread,
     NeedsPermission,
+    Refused,
     Off,
     Partial,
     On,
@@ -38,7 +41,8 @@ enum class HealthStatus {
         get() = when (this) {
             Unavailable -> "Not available on this phone"
             UpdateRequired -> "Update Health Connect"
-            NeedsPermission -> "Off"
+            Unread -> "Couldn’t check"
+            NeedsPermission, Refused -> "Off"
             Off -> "Off in Life"
             Partial -> "On (partial)"
             On -> "On"
@@ -47,14 +51,13 @@ enum class HealthStatus {
     val isActive: Boolean get() = this == On || this == Partial
 
     companion object {
-        fun of(availability: HealthAvailability, granted: Set<String>, isEnabled: Boolean): HealthStatus {
+        fun of(availability: HealthAvailability, access: HealthAccess.State, isEnabled: Boolean): HealthStatus {
             if (availability == HealthAvailability.Unavailable) return Unavailable
             if (availability == HealthAvailability.UpdateRequired) return UpdateRequired
-            val hasSleep = HealthPermissions.READ_SLEEP in granted
-            val hasWorkout = HealthPermissions.READ_EXERCISE in granted
-            if (!hasSleep && !hasWorkout) return NeedsPermission
+            if (!access.isAllowed) return if (access.isUnread) Unread else if (access.isRefused) Refused else NeedsPermission
             if (!isEnabled) return Off
-            return if (hasSleep && hasWorkout) On else Partial
+            val hasBoth = HealthPermissions.READ_SLEEP in access.granted && HealthPermissions.READ_EXERCISE in access.granted
+            return if (hasBoth) On else Partial
         }
     }
 }

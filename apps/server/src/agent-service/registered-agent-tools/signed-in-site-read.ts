@@ -7,6 +7,7 @@ import { notDone } from "../../core/refused";
 import type { SiteAct } from "../../host/site-sign-in/signed-in-page";
 import { callSignedInSite } from "../../host/site-sign-in/signed-in-site-call";
 import { isSignedInBy } from "../../memory/owner-requests/requests-for-owner";
+import { isPendingOrHeld } from "../../memory/owner-requests/submitted-request-state";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
 import { assignmentRequestsOf } from "../owner-requests/owner-request-asks";
 import type { AgentService } from "../store/agent-service-writes";
@@ -76,9 +77,19 @@ const signedInCardOf = async (
   if (card === undefined) {
     throw notDone(`${requestId} is not one of this assignment's requests.`);
   }
-  if (card.answer === undefined || !isSignedInBy(card.answer, card.options)) {
+  if (card.answer === undefined && !isPendingOrHeld(card)) {
     throw notDone(
-      `${requestId} is not answered with its sign-in: he has not signed in, or he declined or undid it.`
+      `${requestId} is closed without a sign-in. Stop waiting and report that access was not granted.`
+    );
+  }
+  if (card.answer === undefined) {
+    throw notDone(
+      `${requestId} is not answered with its sign-in: wait for the owner to finish this card. Do not start another sign-in.`
+    );
+  }
+  if (!isSignedInBy(card.answer, card.options)) {
+    throw notDone(
+      `${requestId} is not answered with its sign-in: the owner declined or undid access. Stop using this session.`
     );
   }
   return card;

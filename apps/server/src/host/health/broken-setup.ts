@@ -9,6 +9,7 @@ import type { BrokenSetup } from "../../memory/owner-requests/requests-for-owner
 import type { BackupProblem } from "./backup-status";
 import type { Card } from "./card";
 import { isCrashLoopCard } from "./crash-card";
+import type { MissingSetup } from "./job-status";
 
 // Broken setup (docs/glossary.md): what worked, stopped, and Life's own repair did not bring back. Decided by code from
 // what Life already checks, never by a model. The gateway looks (`look-for-broken-setup.ts`) and stores it here; the fix
@@ -28,7 +29,7 @@ const SIGNED_OUT = "fix:signed-out/";
 const SAYS_HOW = "fix:broken/card/";
 
 /** The parts whose own check says nothing of whether they ever worked: each look keeps those that did. */
-const PARTS = ["access", "ai", "voice"] as const;
+const PARTS = ["access", "ai", "computer_screen", "voice"] as const;
 export type Part = (typeof PARTS)[number];
 
 /**
@@ -54,6 +55,8 @@ export interface SetupRead {
   report: { check: Check; needsSignIn?: boolean };
   /** The status cards confirmed red (`readConfirmedRed`), each past its own wait, and the problems above that say it already. */
   red: readonly RedCard[];
+  /** Remember the screen on this computer: `missing` is what it can't read without. */
+  screen: { check: Check; missing?: MissingSetup };
   /** The networks whose bridge signed him out (`readSignIns`, which itself keeps one it couldn't read). */
   signedOut: readonly { label: string; name: string }[];
   voice: Check;
@@ -309,6 +312,15 @@ const causesOf = (
     ref: "fix:broken/report",
     title: "Your nightly report isn’t arriving",
   },
+  {
+    check: r.screen.check,
+    line:
+      r.screen.missing === "text_reading"
+        ? "Windows can’t read text in your language."
+        : "Your computer took back Screen Recording.",
+    ref: "fix:broken/computer_screen",
+    title: "Life stopped remembering your screen",
+  },
 ];
 
 /** A check that failed comes after a copy was made, so it is said before `isNeverMade`. */
@@ -357,6 +369,7 @@ export function keptAfter(before: KeptBroken, read: SetupRead): KeptBroken {
   const isUp = {
     access: read.access === "works",
     ai: read.ai.check === "works",
+    computer_screen: read.screen.check === "works",
     voice: read.voice === "works",
   };
   const worked = PARTS.filter(

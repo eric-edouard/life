@@ -128,6 +128,22 @@ class MessagingPictures : Pictures() {
         see("Inês Carvalho")
     }
 
+    @Test fun accessMissing() = picture(
+        "chats-access-missing", "Messaging", "iMessage can’t be read: what is missing, and the way to allow it.", Light, Dark, LargeText, life = ::withoutAccess,
+    ) {
+        tap("Messaging")
+        see("iMessage needs access")
+        see("Allow access")
+    }
+
+    @Test fun allowingAccess() = picture(
+        "chats-allow-access", "Messaging, allowing access", "The permission’s own step, over his chats. Nothing opens on the computer before he taps.", Light, life = ::withoutAccess,
+    ) {
+        tap("Messaging")
+        tap("Allow access")
+        see("Open it on my computer")
+    }
+
     @Test fun chat() = picture(
         "chat", "A chat", "Two people on one chat: a quoted reply, an edit, a deleted message, reactions, a link, a call, days and what is new.",
         Light, Dark, LargeText, Wide, life = { withChats(PAGE to MadeUpChats.martas) },
@@ -380,6 +396,11 @@ class MessagingPictures : Pictures() {
 
     private fun withChats(vararg more: Pair<String, String>) = life(
         MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures, *more,
+    )
+
+    private fun withoutAccess() = life(
+        MadeUpChats.list.replace(""""source":"instagram","label":"Instagram"""", """"source":"imessage","label":"iMessage""""),
+        "read_integrations" to """[{"id":"source:imessage","name":"iMessage","group":"messaging","state":"waiting_on_user","requirements":[{"kind":"permission","check":"full_disk_access","done":false}]}]""",
     )
 
     private fun life(chats: String, vararg more: Pair<String, String>) =

@@ -213,7 +213,7 @@ final class PermissionsStore {
             return .known
         } catch {
             _ = report(error)
-            return .refused("iOS didn’t ask. Try again, or allow it in iOS Settings.")
+            return .refused(DestinationCopy.systemDidNotAsk)
         }
         if kind == .appleHealth { await refresh() } else { await refreshAllButHealth() }
         let status =

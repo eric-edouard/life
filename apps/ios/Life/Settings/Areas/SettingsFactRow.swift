@@ -83,6 +83,19 @@ struct SettingsFailure: View {
     }
 }
 
+/// Why it can't be done until one side is updated, and the way to it.
+struct SettingsUpdateNeeded: View {
+    let text: String
+    let open: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            SettingsFailure(text: text)
+            Button(PhoneCopy.openUpdates, action: open).buttonStyle(.pill(.quiet))
+        }
+    }
+}
+
 /// `SettingsSwitchLine` over one of Life's settings: his tap shows at once, asks first when the setting's rules do, and
 /// goes back with Life's reason when it refuses.
 struct SettingsLiveSwitch: View {

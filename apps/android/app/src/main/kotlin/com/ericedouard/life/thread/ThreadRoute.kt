@@ -55,6 +55,7 @@ import com.ericedouard.life.settings.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPage
@@ -130,8 +131,7 @@ fun ThreadRoute(app: App) {
                 AskedFrom(tab = if (isInterviewing) INTERVIEW_TAB else THREAD_TAB),
                 prompt = when {
                     canAnswer -> "Ask Life anything"
-                    MainSessionPillPresentation.needsAISetup(app.store.settingsModel.view) -> "AI not set up"
-                    else -> "Ask Life"
+                    else -> MainSessionPillPresentation.offTitle(app.store.settingsModel.view) ?: "Ask Life"
                 },
             ) {
                 focus.clearFocus()
@@ -283,6 +283,14 @@ fun ThreadRoute(app: App) {
     }
 }
 
+/** Opens the place that settles why Ask Life can't answer, and changes nothing there. */
+internal fun App.openAskLifeSetup(step: FailedAskSetupStep) = when (step) {
+    FailedAskSetupStep.SetUpAi -> openOnComputer("ai")
+    FailedAskSetupStep.Automation -> openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.Automation))))
+    FailedAskSetupStep.AiUsage -> openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
+    FailedAskSetupStep.Again -> {}
+}
+
 internal fun App.canStartFirstConversation(): Boolean =
     MainSessionPillPresentation.canStartFirstConversation(
         status = thread.page?.mainSession,
@@ -324,15 +332,20 @@ internal fun SetupLineNotice(app: App) {
     shown?.let { line ->
         SetupLineRow(line) {
             when (line) {
-                is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
-                    is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
-                    SetupFix.Backup -> app.pages.open(BackupPage)
-                    SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
-                }
+                is SetupLine.Problem -> app.openFix(line.request)
                 is SetupLine.Several -> app.pages.open(SettingsPage)
                 is SetupLine.Fixed -> {}
             }
         }
+    }
+}
+
+/** A broken setup's fix, from its line, its notification or Settings; any other request opens its card (the iPhone's `openFix`). */
+internal fun App.openFix(request: RequestForOwner) {
+    when (val fix = SetupFix.of(request)) {
+        is SetupFix.Page -> openSettings(SettingsOpening(listOf(fix.path)))
+        SetupFix.Backup -> pages.open(BackupPage)
+        SetupFix.Card, null -> pages.open(CardPage(request.ref))
     }
 }
 

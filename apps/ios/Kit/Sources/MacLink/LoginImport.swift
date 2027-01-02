@@ -267,3 +267,30 @@ public enum LoginImport {
         return (rows, false)
     }
 }
+
+/// Masks an account identifier for review lists while keeping enough context to recognize it.
+func maskImportAccount(_ account: String) -> String {
+    let trimmed = account.trimmingCharacters(in: .whitespacesAndNewlines)
+    guard !trimmed.isEmpty else { return "" }
+    if let at = trimmed.firstIndex(of: "@") {
+        let local = trimmed[..<at]
+        let domain = trimmed[at...]
+        guard let first = local.first else { return String(domain) }
+        return "\(first)•••\(domain)"
+    }
+    guard let first = trimmed.first, let last = trimmed.last else { return trimmed }
+    return trimmed.count <= 2 ? "\(first)•••" : "\(first)•••\(last)"
+}
+
+/// Keep the same number as the owner narrows the search.
+public func importAccountLabels(_ candidates: [ImportCandidate]) -> [String: String] {
+    let groups = Dictionary(grouping: candidates) { $0.origin.text + "|" + maskImportAccount($0.account) }
+    var labels: [String: String] = [:]
+    for group in groups.values {
+        for (index, login) in group.enumerated() {
+            let suffix = group.count > 1 ? " · Account \(index + 1)" : ""
+            labels[login.id] = maskImportAccount(login.account) + suffix
+        }
+    }
+    return labels
+}
