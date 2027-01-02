@@ -9,29 +9,30 @@ import { OWNER_REQUESTS_VERSION } from "./submitted-request-events";
 // The calendar write of a request's `adds` option (his word of 21 Nov 2026): the host's writer, its limit and the
 // `added` line `answer-submitted-request.ts` stores, once, never retried.
 
-export type EventTarget = Required<Pick<Added, "account" | "calendar">>;
+export type EventCalendarTarget = Required<Pick<Added, "account" | "calendar">>;
 
 /** Only event cards have a destination. Null means no calendar can be used. An actual write keeps its recorded destination. */
 export function eventTargetOf(
-  d: Pick<SubmittedRequestForOwner, "needs" | "added">,
+  d: Pick<SubmittedRequestForOwner, "needs" | "added" | "answer">,
   read = settings
-): EventTarget | null | undefined {
+): EventCalendarTarget | null | undefined {
   if (!eventOf(d.needs)) return undefined;
-  const target = d.added ?? read().appointmentsCalendar;
-  if (
-    target?.account === undefined ||
-    target.calendar === undefined ||
-    !target.account.trim() ||
-    !target.calendar.trim()
-  )
-    return null;
+  // An answered card must never show a later choice, even during a write or after a crash.
+  if (d.added || d.answer) {
+    const { account, calendar } = d.added ?? {};
+    return account !== undefined && calendar !== undefined
+      ? { account, calendar }
+      : undefined;
+  }
+  const target = read().appointmentsCalendar;
+  if (!target || !target.account.trim() || !target.calendar.trim()) return null;
   return { account: target.account, calendar: target.calendar };
 }
 
 /** Writes the event of the request `d` into his calendar (host: `addEventByHisWord`): the event's id and the calendar it went to; throws when it could not. */
 export type AddEventByHisWord = (
   d: Omit<SubmittedRequestForOwner, "state">,
-  target: EventTarget
+  target: EventCalendarTarget
 ) => Promise<
   Required<Pick<Added, "account" | "calendar" | "eventId">> &
     Pick<Added, "popupsConfirmed">

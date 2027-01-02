@@ -30,7 +30,7 @@ import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
 import { eventTargetOf } from "../owner-requests/owner-request-add";
 import type {
-  EventTarget,
+  EventCalendarTarget,
   AddEventByHisWord,
 } from "../owner-requests/owner-request-add";
 import { NEWER_STILL_GOING } from "../owner-requests/owner-request-after-answer";
@@ -369,7 +369,8 @@ async function settleOnAnswer(
   kind: "added" | "ended",
   d: Omit<SubmittedRequestForOwner, "state">,
   run: () => Promise<unknown>,
-  onStep?: OnStep
+  onStep?: OnStep,
+  eventTarget?: EventCalendarTarget
 ) {
   // An add gives its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
@@ -381,7 +382,10 @@ async function settleOnAnswer(
         >,
         ended: {},
       })[kind],
-    (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })
+    (e: unknown) => ({
+      ...eventTarget,
+      error: e instanceof Error ? e.message : String(e),
+    })
   );
   const line = {
     at: clock().toISOString(),
@@ -785,7 +789,7 @@ async function actOnAnswer(
     add?: AddEventByHisWord;
     deliver: typeof sendDraft;
     end?: EndByHisWord;
-    eventTarget?: EventTarget | null;
+    eventTarget?: EventCalendarTarget | null;
     freshen?: Freshen;
     heldNow?: HeldNow;
     look?: LookForDone;
@@ -809,7 +813,8 @@ async function actOnAnswer(
               "added",
               stored,
               () => add(stored, eventTarget),
-              onStep
+              onStep,
+              eventTarget
             ),
           ]
         : [],
