@@ -1,5 +1,6 @@
 package com.ericedouard.life.pictures
 
+import android.os.SystemClock
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -49,56 +50,82 @@ class DraftPictures : Pictures() {
     )
 
     /** Regression case `guessed-recipient-has-a-way`. */
-    @Test fun guessedThenConfirmed() {
-        val isConfirmed = AtomicBoolean()
-        picture(
-            "draft-guessed-confirmed", "A card", "He said who it is and came back: the same draft, its Send there, and nothing sent.", Light,
-            life = {
-                isConfirmed.set(false)
-                MadeUpLife(
-                    onRead = { guessedThread(isConfirmed.get()) },
-                    onTool = { tool, _ -> if (tool != "answer_request_for_owner") null else MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false },
-                )
-            },
-        ) {
-            expandDraft()
-            scrollTo("Check who")
-            check(!has("Send it")) { "Send stands while Life guesses" }
-            tap("Check who")
-            see("Is +33600000001 the watchmaker?")
-            tap("Yes")
-            scrollTo("Send it")
-            see("See you at eight")
-            check(answers.size == 1 && "person:inf_kit" in answers.single()) { "More than who it is was answered: $answers" }
-        }
+    @Test fun guessedThenConfirmed() = picture(
+        "draft-guessed-confirmed", "A card", "He said who it is and came back: the same draft, its Send ready to tap, and nothing sent.", Light,
+        life = { guessedLife() },
+    ) {
+        sayWho(networkSays = "Ben")
+        scrollTo("Send it")
+        see("See you at eight")
+        seeNo("Pair again")
+        check(answers.size == 1 && "person:inf_kit" in answers.single()) { "More than who it is was answered: $answers" }
+    }
+
+    /** The same case: a held Send looks there but takes no tap, so only a tap that leaves the phone proves it is free. */
+    @Test fun guessedThenSent() = picture(
+        "draft-guessed-sending", "A card", "He said who it is, then tapped Send: it spins in place. Only that tap sent the draft.", Light,
+        life = { guessedLife() },
+    ) {
+        sayWho(networkSays = "Ben")
+        scrollTo("Send it")
+        check(answers.size == 1) { "Something went before his tap on Send: $answers" }
+        tap("Send it")
+        waitFor("his Send") { answers.size == 2 }
+        check("dec_made_up_draft" in answers.last() && "\"send\"" in answers.last()) { "Not the draft's Send: $answers" }
     }
 
     /** Who it goes to comes before the network's sign-in: one way out at a time. */
-    @Test fun guessedBeforeSignIn() {
-        val isConfirmed = AtomicBoolean()
-        picture(
-            "draft-guessed-signed-out", "A card", "He said who it is, and WhatsApp is signed out: that line came only then, and nothing sent.", Light,
-            life = {
-                isConfirmed.set(false)
-                MadeUpLife(
-                    mapOf("read_chat_list" to """{"version":"1","chats":[],"networkReach":[{"source":"whatsapp","label":"WhatsApp","state":"signed_out","why":"WhatsApp signed this computer out"}]}"""),
-                    onRead = { guessedThread(isConfirmed.get()) },
-                    onTool = { tool, _ -> if (tool != "answer_request_for_owner") null else MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false },
-                )
-            },
-        ) {
-            tap("Messaging")
-            tap("Life")
-            expandDraft()
-            scrollTo("Check who")
+    @Test fun guessedBeforeSignIn() = picture(
+        "draft-guessed-signed-out", "A card", "He said who it is, and WhatsApp is signed out: why, and Reconnect beside it, came only then. Send waits, and nothing sent.", Light,
+        life = {
+            guessedLife(
+                "read_chat_list" to PAIRED_TO_SEND.replace("\"state\": \"ready\"", "\"state\": \"signed_out\", \"why\": \"WhatsApp signed this computer out\""),
+                "read_integrations" to """[{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","requirements":[],"state":"waiting_on_user","setup":"sign_in_again","needsSignIn":true,"canReconnectFromPhone":true}]""",
+            )
+        },
+    ) {
+        // Messaging offers Reconnect: the phone knows both the sign-out and its way back before the card opens.
+        sayWho(networkSays = "Reconnect") {
             seeNo("WhatsApp signed this computer out.")
-            tap("Check who")
-            see("Is +33600000001 the watchmaker?")
-            tap("Yes")
-            scrollTo("WhatsApp signed this computer out.")
-            check(!has("Check who")) { "The question stands after his answer" }
-            check(answers.size == 1) { "More than who it is was answered: $answers" }
+            seeNo("Reconnect")
         }
+        scrollTo("WhatsApp signed this computer out.")
+        see("Reconnect")
+        check(!has("Check who")) { "The question stands after his answer" }
+        check(answers.size == 1 && "person:inf_kit" in answers.single()) { "More than who it is was answered: $answers" }
+    }
+
+    /** Opens the draft once Messaging said `networkSays`, so what it knows of the network is read, and answers who it is. */
+    private fun Walk.sayWho(networkSays: String, whileGuessed: Walk.() -> Unit = {}) {
+        tap("Messaging")
+        see(networkSays)
+        tap("Life")
+        expandDraft()
+        scrollTo("Check who")
+        check(!has("Send it")) { "Send stands while Life guesses" }
+        whileGuessed()
+        tap("Check who")
+        see("Is +33600000001 the watchmaker?")
+        tap("Yes")
+    }
+
+    private fun guessedLife(vararg says: Pair<String, String>): MadeUpLife {
+        val isConfirmed = AtomicBoolean()
+        return MadeUpLife(
+            mapOf("read_chat_list" to PAIRED_TO_SEND) + says,
+            onRead = { guessedThread(isConfirmed.get()) },
+            onTool = { tool, body ->
+                when {
+                    tool != "answer_request_for_owner" -> null
+                    "person:inf_kit" in body -> MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false
+                    else -> {
+                        // Long enough for the picture of it going.
+                        SystemClock.sleep(SENDING_MILLIS)
+                        MadeUpLife.fixture("answer_request_for_owner_sent")!!.replace("dec_000000000001", "dec_made_up_draft") to false
+                    }
+                }
+            },
+        )
     }
 
     private fun guessedThread(isConfirmed: Boolean): String {
@@ -366,7 +393,7 @@ class DraftPictures : Pictures() {
         ).let { if (state == null) it else JsonObject(it + ("state" to JsonPrimitive(state))) }
         val answered = answer?.let { MadeUpLife.fixture("answer_request_for_owner_$it")!!.replace("dec_000000000001", "dec_made_up_draft").let(said) }
         return MadeUpLife(
-            mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card))) +
+            mapOf("read_life_conversation" to MadeUpDay.thread(listOf(card)), "read_chat_list" to PAIRED_TO_SEND) +
                 listOfNotNull(answered?.let { "answer_request_for_owner" to it }),
             plain = plain,
             onTool = onTool,
@@ -375,6 +402,10 @@ class DraftPictures : Pictures() {
 
     private companion object {
         const val TITLE = "Answer them today"
+        const val SENDING_MILLIS = 10_000L
+
+        /** His chats from a phone that may send, WhatsApp ready. The default list's phone may not, which holds every Send. */
+        val PAIRED_TO_SEND = MadeUpLife.fixture("read_chat_list_draft_send")!!
         const val GUESSED = """{"channel":"whatsapp","to":"Kit Moreau","text":"See you at eight"}"""
         const val THREE = """{"channel":"whatsapp","to":"Kit Moreau","bubbles":["On my way","Ten minutes","Want anything from the bakery?"]}"""
 
