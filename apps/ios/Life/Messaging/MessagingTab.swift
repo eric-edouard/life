@@ -71,7 +71,7 @@ struct MessagingTab: View {
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 let destination = OverlayPage(door: door, page: page)
                 // A chat already reserves the tabs below its composer; full-screen pages (files) hide tabs.
-                if case .chatPage = page.what {
+                if case .messaging(.chatPage) = page.what {
                     destination
                 } else if page.what.hidesTabs {
                     destination

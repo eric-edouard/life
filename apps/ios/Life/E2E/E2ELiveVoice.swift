@@ -106,11 +106,11 @@
         /// `E2E_LIVE_VOICE`: the voice he talks with, `openai` or `gemini`.
         static func configureIfRequested(_ life: LifeStore) {
             guard let provider = ProcessInfo.processInfo.environment["E2E_LIVE_VOICE"] else { return }
-            life.liveVoiceInfo = LiveVoiceInfo(
+            life.liveVoice.info = LiveVoiceInfo(
                 id: provider, name: "Live voice",
                 appearance: IntegrationAppearance(accent: .solid("#8AB4F8"), symbol: "wave"))
-            life.liveVoiceDemoDriver = (ScriptedLiveVoiceNetwork(events: events), ScriptedLiveVoiceAudio())
-            life.liveVoiceVoices.demo = demoVoicesLarge
+            life.liveVoice.demoDriver = (ScriptedLiveVoiceNetwork(events: events), ScriptedLiveVoiceAudio())
+            life.liveVoice.voices.demo = demoVoicesLarge
         }
     }
 #endif

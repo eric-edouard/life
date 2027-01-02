@@ -9,6 +9,7 @@ import SwiftUI
 /// part before the next arrives. What is asked comes from `SetupWalk` alone: nothing done or answered is asked again.
 struct OnboardingFlowView: View {
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(CaptureStore.self) private var capture
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
@@ -164,7 +165,7 @@ struct OnboardingFlowView: View {
         case .pendant: DayPendantPage(isLit: isLit, leave: leave)
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
         case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
-        case .logins: DayLoginsPage(isLit: isLit, hasImports: life.vaultAdditions > 0, leave: leave)
+        case .logins: DayLoginsPage(isLit: isLit, hasImports: vault.additions > 0, leave: leave)
         case .unlock: DayUnlockPage(isLit: isLit, setUp: life.askForUnlockPassword, leave: leave)
         case .awake, .backup, .past, .answers, .google, .chats, .plate: EmptyView()
         }

@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 import Intents
+@testable import LifeNotifications
 @testable import LifeWire
 import Testing
 import UniformTypeIdentifiers

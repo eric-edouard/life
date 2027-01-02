@@ -65,14 +65,14 @@ struct AIPlaceTiles: View {
             PlaceTileGrid {
                 PlaceTile(
                     title: "AI accounts", words: overview?.accounts.map { "\($0.count) signed in" } ?? "Unknown",
-                    zooming: { door.open(.aiSheet(.accounts), zoom: .from($0)) }
+                    zooming: { door.open(.settings(.aiSheet(.accounts)), zoom: .from($0)) }
                 ) { AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark) }
                 PlaceTile(
                     title: "Backup AI",
                     words: backup.map { backup in
                         backup.name.map { backup.unused == nil ? $0 : "Not used now" } ?? "Nobody"
                     } ?? "Unknown",
-                    zooming: { door.open(.aiSheet(.backup), zoom: .from($0)) }
+                    zooming: { door.open(.settings(.aiSheet(.backup)), zoom: .from($0)) }
                 ) { relay(backup, overview) }
                 PlaceSettingTile(key: SettingsMap.accountDefaults, words: chosen) { _ in
                     AIMarks(marks: accountMarks(overview), size: Metrics.Settings.aiPlaceMark)
@@ -286,7 +286,7 @@ struct AIModelsPage: View {
             ? "Unknown" : AISelection(own)?.words(in: choices, withAccount: false) ?? "Default model"
         let cardSource = zoomID(zoomScope, "account-\(id)")
         return Button {
-            door.open(.aiSheet(.model(id, name: name)), zoom: .from(cardSource))
+            door.open(.settings(.aiSheet(.model(id, name: name))), zoom: .from(cardSource))
         } label: {
             VStack(alignment: .leading, spacing: Metrics.Spacing.row) {
                 ProductTile(

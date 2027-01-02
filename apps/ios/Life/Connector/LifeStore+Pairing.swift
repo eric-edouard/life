@@ -84,9 +84,7 @@ extension LifeStore {
                 appEvent("life_activity.binding_clear_failed", [:])
             }
         }
-        showsHiddenInLife = false
-        hiddenContent.reset()
-        hiddenResetEpoch &+= 1
+        hidden.resetForPairingChange()
         ClipAudio.clear()
         SettingsRepairs.startOver(in: .standard)
         SettingsReminders.startOver(in: .standard)
@@ -94,16 +92,16 @@ extension LifeStore {
         homeGlance.clear()
         watch?.clear(now: now())
         cache.clear()
-        forgetSearch()
+        searchHistory.forgetAll()
         ThreadNotificationCache.clearExchanges(in: AppGroup.defaults)
         ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         thread.startOver()
-        liveVoiceSession.end()
-        liveVoiceSession.dismissProblem()
+        liveVoice.session.end()
+        liveVoice.session.dismissProblem()
         if let target = pairedTarget {
-            restoreRememberedLiveVoice(for: target)
+            liveVoice.restoreRemembered(for: target)
         } else {
-            clearRememberedLiveVoice()
+            liveVoice.clearRemembered()
         }
         cards.startOver()
         uploads.startOver()

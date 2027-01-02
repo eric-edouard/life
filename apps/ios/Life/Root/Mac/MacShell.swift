@@ -73,7 +73,7 @@ private struct MacShell<Root: View, Detail: View>: View {
     private var settingsIndex: Int? { door.settingsHomeIndex }
     private var pendantAboveSettingsIndex: Int? {
         guard let settingsIdx = settingsIndex,
-            let pendantIdx = path.lastIndex(where: { if case .pendant = $0.what { true } else { false } }),
+            let pendantIdx = path.lastIndex(where: { if case .pendant(.home) = $0.what { true } else { false } }),
             pendantIdx > settingsIdx
         else { return nil }
         return pendantIdx
@@ -85,14 +85,14 @@ private struct MacShell<Root: View, Detail: View>: View {
     private var selectedSidebarTab: AppTab? { door.coverIndex == nil ? tab : nil }
     private var activeChatHasPushedPage: Bool {
         guard door.coverIndex == nil, let index = door.visibleChatIndex,
-            case .chatPage = path[index].what
+            case .messaging(.chatPage) = path[index].what
         else { return false }
         return path.count > index + 1
     }
 
     private var activeChatWantsContext: Bool {
         guard door.coverIndex == nil, let index = door.visibleChatIndex,
-            case .chatPage = path[index].what
+            case .messaging(.chatPage) = path[index].what
         else { return false }
         return path.count > index + 1 || hiddenContext != path[index].id
     }
@@ -402,7 +402,7 @@ private struct MacShell<Root: View, Detail: View>: View {
         let listGap = besideList ? MacColumnLayout.listGap : 0
         if !path.isEmpty {
             if let index = door.visibleChatIndex,
-                case .chatPage(let chat) = path[index].what
+                case .messaging(.chatPage(let chat)) = path[index].what
             {
                 let hasPushed = path.count > index + 1
                 let showsPushedBeside = hasPushed && layout.showsContext
@@ -446,7 +446,9 @@ private struct MacShell<Root: View, Detail: View>: View {
         }
     }
 
-    private func isChat(_ page: Page) -> Bool { if case .chatPage = page.what { true } else { false } }
+    private func isChat(_ page: Page) -> Bool {
+        if case .messaging(.chatPage) = page.what { true } else { false }
+    }
 
     // Keep native dismiss and back working. A pane can pop only its own suffix of the door's path.
     private func stack(from start: Int, through end: Int? = nil, hidesFirstBack: Bool = false) -> some View {
@@ -489,12 +491,14 @@ private struct MacShell<Root: View, Detail: View>: View {
     }
 
     private func settings() {
-        if door.askToLeavePluginChat(then: { [weak door] in door?.open(.settings(nil), zoom: .system) }) { return }
+        if door.askToLeavePluginChat(then: { [weak door] in door?.open(.settings(.root(nil)), zoom: .system) }) {
+            return
+        }
         if let index = settingsIndex {
             door.keepPages(index + 1, in: tab)
         } else {
             if let index = door.coverIndex { door.keepPages(index, in: tab) }
-            door.open(.settings(nil), zoom: .system)
+            door.open(.settings(.root(nil)), zoom: .system)
         }
     }
 
@@ -556,7 +560,7 @@ private struct MacShell<Root: View, Detail: View>: View {
                     PendantButton(
                         scope: MacSidebarLayout.scope, title: compact ? nil : "Pendant", isRailButton: compact
                     ) {
-                        if !door.isPendantInFront { door.open(.pendant, zoom: .system) }
+                        if !door.isPendantInFront { door.open(.pendant(.home), zoom: .system) }
                     }
                     .buttonStyle(SidebarControl(compact: compact, selected: door.isPendantInFront))
                     .help(pendant.status.accessibilityLabel)

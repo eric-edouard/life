@@ -26,7 +26,7 @@ const DOOR_THEN_RAIL =
 const CLEAR_BAR_RECIPE = /\.clear\.tint|floatingGlass/u;
 /** `ItemRow` opens the ask card, or directly opens his computer's screen when that is all it asks. */
 const OPEN_ASK_FROM_ROW =
-  /door\?\.open\(\s*(?:screen\.map \{ \.computerScreen\(\$0\) \} \?\? )?\.ask\(/;
+  /door\?\.open\(\s*(?:screen\.map \{ \.computer\(\.screen\(\$0\)\) \} \?\? )?\.ask\(/;
 /** The system's glass with nothing in it, where `Glass.bar` belongs (`one-floating-glass`): lit glass names its tint. */
 const BARE_GLASS =
   /\bglassEffect\(\s*(?:\)|in:)|\bGlass\.regular\b(?!\.tint\()/u;
@@ -640,9 +640,11 @@ const checks: Record<string, () => void> = {
     const landing = app("Messaging/DraftLandingPage");
     expect(landing).toContain("PageLoading(since: began)");
     expect(landing).toContain("ChatPageHead(avatar: ChatFace(name: name)");
-    expect(landing).toMatch(/door\.replace\(\s*with: \.chatPage\(/);
+    expect(landing).toMatch(
+      /door\.replace\(\s*with: \.messaging\(\s*\.chatPage\(/
+    );
     expect(landing).toContain("revealsDraft: true");
-    expect(app("Root/RootView")).toContain(".draftLanding(");
+    expect(app("Root/RootView")).toContain(".messaging(.draftLanding(");
   },
   "faces-stay": () => {
     expect(app("People/PersonCards")).toContain(
@@ -760,7 +762,7 @@ const checks: Record<string, () => void> = {
     const row = app("Messaging/MessageRow");
     expect(row).toMatch(/message\.acts\(\s*takes: chat\.takes/);
     expect(row).toContain("ReactionBar(");
-    expect(row).toContain("door.open(.forward(");
+    expect(row).toContain("door.open(.messaging(.forward(");
     expect(row).toContain(".swipeToReply(");
   },
   "messaging-network-reactions": () => {
@@ -1002,7 +1004,7 @@ describe("composer", () => {
     expect(picker).toContain(
       ".photosPickerDisabledCapabilities(.selectionActions)"
     );
-    expect(picker).toContain(".filesPicker(types: [.image])");
+    expect(picker).toMatch(/\.mediaPicker\(\s*\.files\(types: \[\.image\]\)/);
     expect(picker).toContain("guard !Task.isCancelled else { return }");
     expect(picker).toMatch(COMPLETE_PICK);
     expect(picker).toContain('available") { finish(partial) }');

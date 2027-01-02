@@ -110,7 +110,7 @@ private struct SourceGrid: View {
             ForEach(sources) { source in
                 let origin = zoomID(zoomScope, "source.\(source.id)")
                 Button {
-                    door.open(.privacySheet(.source(source.id)), zoom: .of(origin))
+                    door.open(.settings(.privacySheet(.source(source.id))), zoom: .of(origin))
                 } label: {
                     VStack(spacing: Metrics.Spacing.optical) {
                         SourceIcon(source: source).padding(.bottom, Metrics.Spacing.compact)

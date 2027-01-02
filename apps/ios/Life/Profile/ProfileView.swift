@@ -27,6 +27,7 @@ struct ProfileView: View {
     var client: String? = nil
     var chat: ChatPageTarget? = nil
     @Environment(LifeStore.self) private var life
+    @Environment(HiddenContentController.self) private var hiddenContent
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(ThreadRequests.self) private var cards
@@ -66,7 +67,7 @@ struct ProfileView: View {
             if isLoadingLate || party != nil || name != nil { head }
             if let annotations = read?.annotations, !annotations.isEmpty {
                 PluginAnnotationPills(annotations: annotations) { annotation in
-                    door.open(.pluginAnnotation(annotation), zoom: .system)
+                    door.open(.plugin(.annotation(annotation)), zoom: .system)
                 }
             }
             VStack(alignment: .leading, spacing: top == nil ? Metrics.Spacing.l : Self.leadRoom) {
@@ -132,7 +133,7 @@ struct ProfileView: View {
             if let chat {
                 SettingsRowButton(
                     title: "Chat settings", detail: "Notifications, mute, archive, hidden messages",
-                    zooming: { door.open(.chatInfo(chat), zoom: .from($0)) }
+                    zooming: { door.open(.messaging(.chatInfo(chat)), zoom: .from($0)) }
                 )
             }
         }
@@ -235,7 +236,7 @@ struct ProfileView: View {
     private func toggleHiddenInLife(ref: String, name: String) {
         let target = HiddenInLifeTarget.person(ref: ref, name: name)
         let hidden = isHiddenInLife
-        Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
+        Task { _ = hidden ? await hiddenContent.show(target) : await hiddenContent.hide(target) }
     }
 
 }

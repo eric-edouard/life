@@ -86,7 +86,7 @@ struct AutomationPage: View {
                 lines: (instructionsRead.value?.genericLines ?? []).filter { !$0.isException }
                     .sorted { $0.at > $1.at }
             ) {
-                door.open(.ownWords(OwnWords()), zoom: .system)
+                door.open(.settings(.ownWords(OwnWords())), zoom: .system)
             }
             namedPlaceRow { NamedPlaceRow(area: .automation) }
                 .padding(.top, Metrics.Spacing.l)
@@ -100,8 +100,9 @@ struct AutomationPage: View {
 
     private func openParts() {
         door.open(
-            .settingDetail(
-                SettingDetail(title: "Automation", lead: "Each part on its own.", keys: AutomationParts.keys)),
+            .settings(
+                .detail(
+                    SettingDetail(title: "Automation", lead: "Each part on its own.", keys: AutomationParts.keys))),
             zoom: .system)
     }
 

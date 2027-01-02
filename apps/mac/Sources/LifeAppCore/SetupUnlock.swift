@@ -1,44 +1,75 @@
 import Foundation
 import LifeAppWire
+import Observation
 
 /// Remote unlock is an optional Mac visit. The phone alone can confirm its password and biometrics.
-extension Setup {
-    public enum UnlockAction: Equatable {
+@preconcurrency @MainActor @Observable
+public final class SetupUnlock {
+    public enum Action: Equatable {
         case pair, register, loginItems, accessibility, enable, finish, retry
     }
 
-    var isUnlockAlone: Bool { explicit == .unlock && supervisor.info?.started == true }
+    public internal(set) var fromPhone: Bool?
+    public internal(set) var daemonStatus: UnlockDaemonStatus = .notRegistered
+    var accessibility: PermissionState = .checking
+    var registeredThisVisit = false
+    public internal(set) var isSaving = false
 
-    public var unlockAction: UnlockAction {
+    private let supervisor: Supervisor
+    private let host: SetupHost
+
+    init(supervisor: Supervisor, host: SetupHost) {
+        self.supervisor = supervisor
+        self.host = host
+    }
+
+    public var action: Action {
         guard let info = supervisor.info, supervisor.helperFailure == nil, info.moveParked != true else {
             return .retry
         }
         guard info.phonePaired else { return .pair }
         guard let enabled = info.unlockFromPhone else { return .retry }
-        switch unlockDaemonStatus {
+        switch daemonStatus {
         // macOS says "not found" of a helper it was never given, as on every new Mac.
         case .notFound, .notRegistered: return .register
         case .requiresApproval: return .loginItems
         case .enabled:
-            if unlockAccessibility.isOn { return enabled ? .finish : .enable }
-            return unlockAccessibility == .off || unlockAccessibility == .denied ? .accessibility : .retry
+            if accessibility.isOn { return enabled ? .finish : .enable }
+            return accessibility == .off || accessibility == .denied ? .accessibility : .retry
         }
     }
 
-    public var unlockAnswer: String {
-        if isSavingUnlock { return "Checking…" }
-        switch unlockAction {
+    public var canLeaveOff: Bool { action != .finish }
+
+    public func answer(saveWhy: String?, isAlone: Bool) -> String {
+        if isSaving { return "Checking…" }
+        switch action {
         case .pair: return "Pair phone"
         case .register: return saveWhy == nil ? "Set up unlock" : "Try again"
         case .loginItems: return "Open Login Items"
         case .accessibility: return "Open Settings"
         case .enable: return "Turn it on"
-        case .finish: return isUnlockAlone ? "Done" : "Continue"
+        case .finish: return isAlone ? "Done" : "Continue"
         case .retry: return "Try again"
         }
     }
 
-    public var canLeaveUnlockOff: Bool { unlockAction != .finish }
+    /// Reuse the supervisor's serialized unregister path only for a helper started by this visit.
+    func resetRegistration() {
+        if registeredThisVisit, supervisor.info?.unlockFromPhone == false {
+            supervisor.onUnlockFromPhone?(false)
+        }
+        registeredThisVisit = false
+        daemonStatus = .notRegistered
+        accessibility = .checking
+    }
+}
+
+extension Setup {
+    public typealias UnlockAction = SetupUnlock.Action
+
+    var isUnlockAlone: Bool { explicit == .unlock && supervisor.info?.started == true }
+    public var unlockAnswer: String { unlock.answer(saveWhy: saveWhy, isAlone: isUnlockAlone) }
 
     public func enterUnlock() async {
         saveWhy = nil
@@ -56,31 +87,31 @@ extension Setup {
         let status = host.unlockDaemonStatus()
         let access = status == .enabled ? await host.readPermissions(false).states[.accessibility] : nil
         guard attempt == permissionAttempt, step == .unlock, !Task.isCancelled else { return }
-        unlockDaemonStatus = status
-        unlockAccessibility = access ?? .fail
+        unlock.daemonStatus = status
+        unlock.accessibility = access ?? .fail
         supervisor.unlockDaemonNeedsApproval = supervisor.info?.unlockFromPhone == true && status == .requiresApproval
     }
 
     /// A tap authorizes only the step it named. Never run a different action if a grant changed in the meantime.
     public func answerUnlock() async {
-        guard !isSavingUnlock, step == .unlock else { return }
-        let action = unlockAction
+        guard !unlock.isSaving, step == .unlock else { return }
+        let action = unlock.action
         let attempt = permissionAttempt
-        isSavingUnlock = true
-        defer { isSavingUnlock = false }
+        unlock.isSaving = true
+        defer { unlock.isSaving = false }
         saveWhy = nil
         await supervisor.refresh()
         guard attempt == permissionAttempt, step == .unlock else { return }
         await readUnlockAccess()
-        guard attempt == permissionAttempt, step == .unlock, action == unlockAction, !Task.isCancelled else { return }
+        guard attempt == permissionAttempt, step == .unlock, action == unlock.action, !Task.isCancelled else { return }
         switch action {
         case .pair:
             jump(to: .pair)
         case .register:
-            unlockDaemonStatus = host.registerUnlockDaemon()
-            switch unlockDaemonStatus {
+            unlock.daemonStatus = host.registerUnlockDaemon()
+            switch unlock.daemonStatus {
             case .enabled, .requiresApproval:
-                registeredUnlockThisVisit = supervisor.info?.unlockFromPhone == false
+                unlock.registeredThisVisit = supervisor.info?.unlockFromPhone == false
                 await readUnlockAccess()
             case .notRegistered, .notFound:
                 saveWhy = "Life couldn’t register the background helper. Try again."
@@ -88,15 +119,15 @@ extension Setup {
         case .loginItems:
             host.openLoginItems()
         case .accessibility:
-            await host.askPermission(.accessibility, unlockAccessibility)
+            await host.askPermission(.accessibility, unlock.accessibility)
         case .enable:
             // No switch to roll back on decline, close or restart. The supervisor adopts the registered helper.
             let saved = await writeSetting("host.unlockFromPhone", true)
-            if saved { registeredUnlockThisVisit = false }
+            if saved { unlock.registeredThisVisit = false }
             guard attempt == permissionAttempt, step == .unlock, saved else { return }
             await supervisor.refresh()
             await readUnlockAccess()
-            if attempt == permissionAttempt, unlockAction == .enable {
+            if attempt == permissionAttempt, unlock.action == .enable {
                 saveWhy = "Life couldn’t confirm the change. Try again."
             }
         case .finish:
@@ -108,12 +139,7 @@ extension Setup {
 
     /// Reuse the supervisor's serialized unregister path only for a helper started by this visit.
     func cancelUnlockSetup() {
-        if registeredUnlockThisVisit, supervisor.info?.unlockFromPhone == false {
-            supervisor.onUnlockFromPhone?(false)
-        }
-        registeredUnlockThisVisit = false
-        unlockDaemonStatus = .notRegistered
-        unlockAccessibility = .checking
+        unlock.resetRegistration()
         // Nothing brings him back to unlock. An explicit visit keeps no step, so the return record goes on its own.
         clearPermissionReturnRecord()
         if host.defaults.string(forKey: Self.keptStep) == SetupStep.unlock.rawValue {
@@ -122,7 +148,7 @@ extension Setup {
     }
 
     public func leaveUnlockOff() async {
-        guard !isSavingUnlock, step == .unlock else { return }
+        guard !unlock.isSaving, step == .unlock else { return }
         leaveUnlock()
     }
 

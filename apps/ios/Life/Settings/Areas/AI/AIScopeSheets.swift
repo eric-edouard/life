@@ -70,7 +70,7 @@ struct AIScopesSheet: View {
                 ForEach(list) { scope in
                     let scopeSource = zoomID(zoomScope, "scope-\(scope.id)")
                     Button {
-                        door.open(.aiSheet(.scope(scope.id)), zoom: .from(scopeSource))
+                        door.open(.settings(.aiSheet(.scope(scope.id))), zoom: .from(scopeSource))
                     } label: {
                         AIScopeCard(scope: scope, accounts: accounts)
                     }
@@ -88,7 +88,7 @@ struct AIScopesSheet: View {
                         + rest.map { (choice: String?.some($0.id), name: $0.name) },
                     selection: String?.none
                 ) { id in
-                    if let id { door.open(.aiSheet(.scope(id)), zoom: .system) }
+                    if let id { door.open(.settings(.aiSheet(.scope(id))), zoom: .system) }
                 }
             }
         } else if view.agentScopes == nil {

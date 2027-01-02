@@ -169,7 +169,7 @@ struct ChatListScreen: View {
                 let archivedSource = zoomID(zoomScope, "archived")
                 Button {
                     door.prepareListSelection()
-                    door.open(.archivedChats, zoom: .from(archivedSource))
+                    door.open(.messaging(.archivedChats), zoom: .from(archivedSource))
                 } label: {
                     HStack(spacing: Metrics.Spacing.m) {
                         Text("Archived (\(held.archivedCount))").font(.line).foregroundStyle(Palette.muted)
@@ -246,7 +246,7 @@ struct ChatListScreen: View {
             ) {
                 door.prepareListSelection()
                 door.open(
-                    .chatPage(ChatPagePresentation(target: .chat(ref), name: chat.name)),
+                    .messaging(.chatPage(ChatPagePresentation(target: .chat(ref), name: chat.name))),
                     zoom: .from(source)
                 )
             } leading: {
@@ -274,7 +274,8 @@ struct ChatListScreen: View {
                 let around = MessageRef(hit.message.id)
                 door.prepareListSelection()
                 door.open(
-                    .chatPage(ChatPagePresentation(target: .chat(ref), name: hit.chat.name, around: around)),
+                    .messaging(
+                        .chatPage(ChatPagePresentation(target: .chat(ref), name: hit.chat.name, around: around))),
                     zoom: .from(source)
                 )
             } leading: {
@@ -356,17 +357,20 @@ struct ChatNetworkNotice: View {
                     for: candidate, integrations: integrations.value, card: card)
                 {
                     let reconnectSource = zoomID(zoomScope, "reconnect-\(candidate)")
-                    Button(PhoneCopy.reconnect) { door.open(.settings(destination), zoom: .from(reconnectSource)) }
-                        .buttonStyle(.pill(.filled, size: .compact))
-                        .fixedSize()
-                        .pageZoomSource(reconnectSource)
-                        .accessibilityLabel("Reconnect \(NetworkName.name(candidate))")
-                        .accessibilityIdentifier(AID.chatReconnect(candidate))
+                    Button(PhoneCopy.reconnect) {
+                        door.open(.settings(.root(destination)), zoom: .from(reconnectSource))
+                    }
+                    .buttonStyle(.pill(.filled, size: .compact))
+                    .fixedSize()
+                    .pageZoomSource(reconnectSource)
+                    .accessibilityLabel("Reconnect \(NetworkName.name(candidate))")
+                    .accessibilityIdentifier(AID.chatReconnect(candidate))
                 } else if let step {
                     let stepSource = zoomID(zoomScope, "step-\(candidate)")
                     let isRepair = step.status == .broken || settings.value?.isStopped(step.id) == true
                     Button(needsAccess ? "Allow access" : "Set up") {
-                        door.open(.setupStep(.init(id: step.id, isRepair: isRepair)), zoom: .from(stepSource))
+                        door.open(
+                            .settings(.setupStep(.init(id: step.id, isRepair: isRepair))), zoom: .from(stepSource))
                     }
                     .buttonStyle(.pill(.filled, size: .compact))
                     .fixedSize()

@@ -32,7 +32,7 @@ struct DayLoginsPage: View {
                 DayButton(title: "Next") { leave(.next) }
             } else {
                 if hasComputerCopies {
-                    DayButton(title: "Sync from your computer") { door.open(.vaultSync, zoom: .system) }
+                    DayButton(title: "Sync from your computer") { door.open(.vault(.vaultSync), zoom: .system) }
                 }
                 DayQuiet(title: "Not now") { leave(.later) }
             }

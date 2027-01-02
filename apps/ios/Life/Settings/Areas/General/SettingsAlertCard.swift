@@ -127,14 +127,14 @@ extension OutsideThreadDoor {
         switch landing {
         case .page(let path): openSettings(path, zoom: zoom)
         case .computerStep(let id):
-            self.open(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold)), zoom: zoom)
+            self.open(.settings(.setupStep(.init(id: id, isRepair: isRepair, didNotHold: didNotHold))), zoom: zoom)
         // The Pendant page, with none paired, offers to pair one.
         case .pairPendant: openSettings(.area(.pendant), zoom: zoom)
         case .interview:
             interviewAsks += 1
             closeAll(in: .life)
-        case .reach: self.open(.reachComputer, zoom: zoom)
-        case .syncPendant: self.open(.pendantSheet(.sync), zoom: zoom)
+        case .reach: self.open(.settings(.reachComputer), zoom: zoom)
+        case .syncPendant: self.open(.pendant(.detail(.sync)), zoom: zoom)
         }
     }
 }
@@ -285,7 +285,7 @@ struct SettingsAlertCard: View {
                     Task { _ = await life.unlockHostOutcome() }
                 } else {
                     // Trying again needs the key, or something only the computer can allow first.
-                    door.open(.computerUnlock, zoom: .from(fixID))
+                    door.open(.computer(.unlock), zoom: .from(fixID))
                 }
             }
             .buttonStyle(.pill(.filled, size: .row))

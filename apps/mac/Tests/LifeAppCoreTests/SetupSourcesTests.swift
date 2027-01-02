@@ -223,13 +223,15 @@ import Testing
         defer { r.supervisor.stop(); setup.pause() }
         r.replies["pair --link"] = (0, "https://example.test/pair?code=ABC123", "")
         await setup.refresh()
-        setup.enterPair()
-        try await eventually { setup.qr != nil }
+        setup.pairing.enter()
+        try await eventually { setup.pairing.qr != nil }
         await setup.checkPhone()
-        #expect(!setup.paired && setup.pairCheckNote != nil)
+        #expect(!setup.pairing.isPaired && setup.pairing.checkNote != nil)
         r.info = try answer(paired: true, wanted: [])
         await setup.checkPhone()
-        #expect(setup.paired && setup.closingState == .connected && setup.qr == nil && setup.pairingCode.isEmpty)
+        #expect(
+            setup.pairing.isPaired && setup.closingState == .connected && setup.pairing.qr == nil
+                && setup.pairing.code.isEmpty)
         #expect(r.closed == 0)
         #expect(r.ran.filter { $0.first == "pair" }.count == 1)
     }
@@ -301,7 +303,7 @@ import Testing
         #expect(!setup.live.contains(.address))
 
         // Confirming pairing ends setup at once.
-        setup.enterPair()
+        setup.pairing.enter()
         r.info = try answer(started: true, paired: true, wanted: [])
         await setup.refresh()
         #expect(setup.closingState == .connected)
@@ -326,14 +328,14 @@ import Testing
         let signedRow =
             #"[{"instanceId":"claude","label":"Claude","enabled":true,"ready":true,"signedIn":true,"canAddAccount":false,"canInstall":false,"canRemove":false,"canSignIn":false,"canSignOut":true,"canUpdate":false}]"#
         r.replies["agent-service providers"] = (0, #"{"phase":"browser","url":"https://example.test/auth"}"#, "")
-        await setup.signInAgent("claude")
-        #expect(setup.agentSignIn?.instanceId == "claude")
+        await setup.agentAccounts.signIn("claude")
+        #expect(setup.agentAccounts.signIn?.instanceId == "claude")
         r.replies["agent-service providers"] = (0, pendingRow, "")
-        await setup.readAgents(isPoll: true)
+        await setup.agentAccounts.read(isPoll: true)
         #expect(r.activations == 0)
         r.replies["agent-service providers"] = (0, signedRow, "")
-        await setup.readAgents(isPoll: true)
-        #expect(setup.agentSignIn == nil && r.activations == 1)
+        await setup.agentAccounts.read(isPoll: true)
+        #expect(setup.agentAccounts.signIn == nil && r.activations == 1)
     }
 
     @Test("A delayed browser link from a previous sign-in cannot take over a new attempt")
@@ -342,7 +344,7 @@ import Testing
         let setup = r.setup(step: .agents)
         defer { r.supervisor.stop(); setup.pause() }
         r.replies["agent-service providers"] = (0, #"{"phase":"starting","flowId":"new"}"#, "")
-        await setup.signInAgent("alpha")
+        await setup.agentAccounts.signIn("alpha")
         r.replies["agent-service providers"] = (
             0, #"{"phase":"waiting","flowId":"old","url":"https://example.test/stale"}"#, ""
         )
@@ -350,10 +352,10 @@ import Testing
         r.holdRun = { _ in
             if r.ran.count >= reads + 2 { withUnsafeCurrentTask { $0?.cancel() } }
         }
-        await Task { await setup.followAgents() }.value
+        await Task { await setup.agentAccounts.follow() }.value
         #expect(r.ran.count >= reads + 2)
-        #expect(setup.agentSignIn?.step.flowId == "new")
-        #expect(setup.agentSignIn?.step.url == nil)
+        #expect(setup.agentAccounts.signIn?.step.flowId == "new")
+        #expect(setup.agentAccounts.signIn?.step.url == nil)
     }
 
     @Test("Local status timeout is bounded well below URLSession default 60s")

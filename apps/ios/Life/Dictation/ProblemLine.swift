@@ -69,9 +69,9 @@ struct ProblemLine: View {
 
     private func open(_ setup: SpeechSetup) {
         switch setup {
-        case .models: door?.open(.computerSpeechModels, zoom: .system)
+        case .models: door?.open(.computer(.speechModels), zoom: .system)
         case .computerStep(let isRepair):
-            door?.open(.setupStep(.init(id: "transcription", isRepair: isRepair)), zoom: .system)
+            door?.open(.settings(.setupStep(.init(id: "transcription", isRepair: isRepair))), zoom: .system)
         }
     }
 }

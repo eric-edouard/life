@@ -37,7 +37,7 @@ public enum AICardStatus: String, Sendable {
 /// (`Setup.swift`).
 extension Setup {
     public var aiAnswer: String? {
-        guard !isAIBusy, agentSignIn == nil else { return nil }
+        guard !isAIBusy, agentAccounts.signIn == nil else { return nil }
         if confirmingDeepSeek { return "Continue with OpenRouter" }
         if flows["ai"]?.done == true { return "Continue" }
         if supervisor.info?.started == true, flows["ai"] == nil || flows["ai"]?.failed == true, isSavedAIWorking {
@@ -119,7 +119,7 @@ extension Setup {
 
     /// Returns to the provider list when no AI or agent work is currently running.
     public func changeAIAccount() {
-        guard !isAIBusy, agentSignIn == nil else { return }
+        guard !isAIBusy, agentAccounts.signIn == nil else { return }
         flows["ai"] = nil
         ai = nil
         needsAICommand = false
@@ -127,10 +127,10 @@ extension Setup {
     }
     public var isAIRunning: Bool { flows["ai"]?.running == true }
     /// Whether any AI provider, Codex, or agent account change is currently running.
-    public var isAIBusy: Bool { deferringAI || isAIRunning || isCodexBusy || isAskingAgents }
+    public var isAIBusy: Bool { deferringAI || isAIRunning || codex.isBusy || agentAccounts.isAsking }
     /// Whether an unfinished or failed provider sign-in after `init` can be deferred without repeating `init`.
     public var canDeferAISetup: Bool {
-        supervisor.info?.started == true && !isAIBusy && agentSignIn == nil && !confirmingDeepSeek
+        supervisor.info?.started == true && !isAIBusy && agentAccounts.signIn == nil && !confirmingDeepSeek
             && (!needsAICommand || savesAIAfterSignIn) && !isSavedAIWorking
             && (flows["ai"]?.failed == true || (flows["ai"] == nil && !isDeliberatelyDeferredAI))
     }
@@ -224,7 +224,7 @@ extension Setup {
         let setupId: String? =
             followsPick ? nil : (engine == "openrouter" ? "pi" : engine == "codex" ? "codex" : "claudeAgent")
         let expectedId = askLife?.instanceId ?? setupId
-        let row = agents?.first { $0.instanceId == expectedId }
+        let row = agentAccounts.accounts?.first { $0.instanceId == expectedId }
         if let row, !(row.enabled && row.signedIn && row.ready) {
             if !row.enabled {
                 return .notReady("\(row.label) is turned off for agents. Open AI accounts to turn it on.")
@@ -244,12 +244,12 @@ extension Setup {
             return .ready(askLife.effective)
         }
         if let row { return .ready(row.label) }
-        if agents == nil, let why = agentsWhy { return .notReady(why) }
-        if agents == nil, !isCatalogRead { return .checking("Checking agent account…") }
+        if agentAccounts.accounts == nil, let why = agentAccounts.why { return .notReady(why) }
+        if agentAccounts.accounts == nil, !isCatalogRead { return .checking("Checking agent account…") }
         return .notReady("No ready agent account found yet. Open AI accounts to check status.")
     }
     /// Whether a managed Codex update, removal or model operation is running.
-    public var isCodexBusy: Bool { codexAction != nil }
+    public var isCodexBusy: Bool { codex.isBusy }
     /// Existing `settings.updateChecks` switch, surfaced from `life app`.
     public var codexUpdateChecksEnabled: Bool { supervisor.info?.updateChecks ?? true }
     /// The Mac's own language, named in English: Life writes his memory in it.
@@ -262,25 +262,20 @@ extension Setup {
     /// He picked how Life thinks: the flow's lines, then the command it starts with. A tap while another AI or agent
     /// operation runs changes nothing, since concurrent commands would race for the same settings or services.
     public func pick(_ pick: AIPick) async {
-        guard !isAIBusy, agentSignIn == nil, !checkingForMove, moveOffer == nil else { return }
+        guard !isAIBusy, agentAccounts.signIn == nil, !checkingForMove, moveOffer == nil else { return }
         if supervisor.info?.started != true, !hasMatchingIdentityConfirmation {
             explicit = nil
             keep(.ai)
             return
         }
         confirmingDeepSeek = false
-        agentChanges += 1
+        agentAccounts.noteChange()
         ai = pick
         needsAICommand = true
         // "Claude and DeepSeek" always changes what agents use, even over DeepSeek.
         savesAIAfterSignIn =
             hasAIToKeep && (pick == .both || configuredEngine != pick.rawValue)
-        codexStatus = nil
-        codexWhy = nil
-        lastFailedCodexAction = nil
-        if pick == .codexCLI {
-            codexModels = []
-        }
+        codex.resetForPick(isCodex: pick == .codexCLI)
         // Every pick can be cancelled: a sign-in left in a browser, or credits he won't add, never holds the cards.
         flows["ai"] = Flow(lines: aiLines(pick), cancellable: true)
         await runFlow("ai")
@@ -313,7 +308,7 @@ extension Setup {
 
     public var canStartWithoutAI: Bool {
         step == .ai && supervisor.info?.started == false && hasMatchingIdentityConfirmation
-            && !isAIBusy && ai == nil && agentSignIn == nil && !confirmingDeepSeek
+            && !isAIBusy && ai == nil && agentAccounts.signIn == nil && !confirmingDeepSeek
             && !checkingForMove && moveOffer == nil
     }
 
@@ -365,7 +360,7 @@ extension Setup {
                     guard !Task.isCancelled else { return .failed(nil) }
                     host.activate()
                     guard code == 0 else { return .failed(nil) }
-                    await self?.readAgents()
+                    await self?.agentAccounts.read()
                     // Model discovery probes each candidate. Only run it when someone asks for options.
                     return .done
                 }
@@ -583,7 +578,7 @@ extension Setup {
         flow.running = false
         if key == "ai", ai != .codexCLI {
             await supervisor.refresh()
-            await readAgents()
+            await agentAccounts.read()
         }
     }
 }

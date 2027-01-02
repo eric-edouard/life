@@ -140,7 +140,8 @@ struct ThreadDraftRequestBody: View {
         let chatSource = zoomID(rowID, zoomTag)
         return Button {
             door?.open(
-                .chatPage(ChatPagePresentation(target: target, name: info.recipientName, revealsDraft: true)),
+                .messaging(
+                    .chatPage(ChatPagePresentation(target: target, name: info.recipientName, revealsDraft: true))),
                 zoom: .from(chatSource))
         } label: {
             HStack(spacing: Metrics.Spacing.xs) {

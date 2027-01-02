@@ -81,7 +81,7 @@ struct PendantButton: View {
             if let action {
                 action()
             } else {
-                door.open(.pendant, zoom: .from(Self.zoomID(scope)))
+                door.open(.pendant(.home), zoom: .from(Self.zoomID(scope)))
             }
         } label: {
             if let title {
@@ -118,7 +118,7 @@ struct SettingsButton: View {
             if let action {
                 action()
             } else {
-                door.open(.settings(nil), zoom: .from(Self.zoomID(scope)))
+                door.open(.settings(.root(nil)), zoom: .from(Self.zoomID(scope)))
             }
         } label: {
             if let title {

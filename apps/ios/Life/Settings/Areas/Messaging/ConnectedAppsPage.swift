@@ -41,13 +41,15 @@ struct ConnectedAppsPage: View {
                             tile: ProductTile(product: KnownProduct(appName: app.name), name: app.name),
                             id: AID.connectedApp(app.name),
                             zooming: {
-                                door.open(.privacySheet(.app(app.name)), zoom: .from($0))
+                                door.open(.settings(.privacySheet(.app(app.name))), zoom: .from($0))
                             })
                     }
                     let connectSource = zoomID(zoomScope, "connectApp")
-                    Button("Connect an app") { door.open(.privacySheet(.connectApp), zoom: .from(connectSource)) }
-                        .buttonStyle(.pill(.quiet)).padding(.top, Metrics.Spacing.l)
-                        .pageZoomSource(connectSource)
+                    Button("Connect an app") {
+                        door.open(.settings(.privacySheet(.connectApp)), zoom: .from(connectSource))
+                    }
+                    .buttonStyle(.pill(.quiet)).padding(.top, Metrics.Spacing.l)
+                    .pageZoomSource(connectSource)
                 }
             } else {
                 ReadWait(state: settings[""])

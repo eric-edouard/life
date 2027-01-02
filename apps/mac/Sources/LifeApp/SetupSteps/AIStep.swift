@@ -69,7 +69,7 @@ struct AIStep: View {
             }
         }
         .task {
-            if setup.supervisor.info?.started == true { await setup.readAgents() }
+            if setup.supervisor.info?.started == true { await setup.agentAccounts.read() }
         }
     }
 

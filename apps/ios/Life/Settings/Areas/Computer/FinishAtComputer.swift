@@ -123,7 +123,9 @@ struct ComputerStepButton: View {
     var body: some View {
         let buttonID = zoomID(zoomScope, step)
         Button(isWaiting ? "Waiting for your computer" : title) {
-            if let step = FinishStep(rawValue: step) { door?.open(.finishAtComputer(step), zoom: .from(buttonID)) }
+            if let step = FinishStep(rawValue: step) {
+                door?.open(.settings(.finishAtComputer(step)), zoom: .from(buttonID))
+            }
         }
         .buttonStyle(.pill(isWaiting ? .quiet : kind))
         .pageZoomSource(buttonID)

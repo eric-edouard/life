@@ -149,7 +149,7 @@ struct DraftCard: View {
             }
             if !card.annotations.isEmpty {
                 PluginAnnotationPills(annotations: card.annotations, alignment: .trailing) { annotation in
-                    door?.open(.pluginAnnotation(annotation), zoom: .system)
+                    door?.open(.plugin(.annotation(annotation)), zoom: .system)
                 }
             }
             if isQueued, context != .card {
@@ -633,7 +633,8 @@ struct DraftCard: View {
         let name = card.recipient.name
         return { source in
             door?.open(
-                .chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true)), zoom: .of(source))
+                .messaging(.chatPage(ChatPagePresentation(target: target, name: name, revealsDraft: true))),
+                zoom: .of(source))
         }
     }
 

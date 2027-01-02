@@ -128,7 +128,7 @@ struct PairPendant: View {
     private func actions(_ stage: PendantPairStage) -> PairPendantLook.Actions {
         .init(
             act: { act(stage) }, refuse: { look(skippingTried: true) }, choose: choose, lookAgain: { look() },
-            openGuide: { door?.open(.pendantLightGuide, zoom: .system) },
+            openGuide: { door?.open(.pendant(.lightGuide), zoom: .system) },
             free: PendantFreeing.mayHelp(failure, kind: capture.guidanceKind)
                 ? {
                     capture.leavePairing()

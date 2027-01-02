@@ -25,15 +25,15 @@ struct PendantChangePage: View {
             SettingsRowButton(
                 title: "My phone", detail: "Pair the new one with Life, then open Pendant there",
                 id: "pendant.change.phone",
-                zooming: { door.open(.phoneSheet(.newPhone), zoom: .from($0)) })
+                zooming: { door.open(.settings(.phoneSheet(.newPhone)), zoom: .from($0)) })
             if place == .here {
                 SettingsRowButton(
                     title: "My pendant", detail: "Use another one with this phone", id: "pendant.replace",
-                    zooming: { door.open(.pendantReplace, zoom: .from($0)) })
+                    zooming: { door.open(.pendant(.replace), zoom: .from($0)) })
             } else if let title = ReportedPendant.pairHereTitle(for: reported.viewer) {
                 SettingsRowButton(
                     title: title, detail: "From the phone that holds it", id: "pendant.change.here",
-                    zooming: { door.open(.pendantPair, zoom: .from($0)) })
+                    zooming: { door.open(.pendant(.pair), zoom: .from($0)) })
             }
         }
         .accessibilityIdentifier("pendant.changePage")

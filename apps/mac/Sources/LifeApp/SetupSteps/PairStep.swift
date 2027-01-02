@@ -10,13 +10,14 @@ struct PairStep: View {
 
     private enum PhonePlatform { case iphone, android }
 
-    private var mode: Setup.PairMode { setup.pairMode }
+    private var pairing: SetupPairing { setup.pairing }
+    private var mode: SetupPairing.Mode { pairing.mode }
 
     var body: some View {
         SetupPage(
             setup: setup,
             answer: mode == .firstPhone ? "Pair later" : nil,
-            isAnswerOn: !setup.checkingPair,
+            isAnswerOn: !pairing.isChecking,
             isAnswerCream: false,
             act: { setup.pairLater() }
         ) {
@@ -37,9 +38,9 @@ struct PairStep: View {
                 }
             }
         }
-        .onAppear { setup.enterPair() }
+        .onAppear { pairing.enter() }
         .onChange(of: setup.supervisor.info?.phonePaired) { _, _ in setup.watchPhone() }
-        .onDisappear { setup.hideCode() }
+        .onDisappear { pairing.hideCode() }
     }
 
     /// Where an assistant adds Life (`life app`'s `connectorAddress`, the address the phone's Devices and pairing shows), with
@@ -111,32 +112,32 @@ struct PairStep: View {
                     .padding(.top, Brand.Spacing.pairingTop)
             } else {
                 code
-                if !setup.pairingCode.isEmpty {
+                if !pairing.code.isEmpty {
                     HStack(spacing: Brand.Spacing.s) {
                         Spacer(minLength: Brand.Size.none)
                         (Text("Pairing code: ").font(Brand.sans(Brand.TextSize.line)).foregroundColor(Brand.muted)
-                            + Text(setup.pairingCode).font(Brand.mono(Brand.TextSize.body)).foregroundColor(Brand.fg))
+                            + Text(pairing.code).font(Brand.mono(Brand.TextSize.body)).foregroundColor(Brand.fg))
                             .textSelection(.enabled)
-                        CopyChip(text: setup.pairingCode)
+                        CopyChip(text: pairing.code)
                         Spacer(minLength: Brand.Size.none)
                     }
                 }
-                if mode == .firstPhone, setup.qr != nil {
+                if mode == .firstPhone, pairing.qr != nil {
                     HStack(spacing: Brand.Spacing.row) {
                         Spinner()
-                        Text(setup.checkingPair ? "Checking pairing…" : "Waiting for your phone…").font(
+                        Text(pairing.isChecking ? "Checking pairing…" : "Waiting for your phone…").font(
                             Brand.sans(Brand.TextSize.line)
                         ).foregroundStyle(
                             Brand.muted)
                         Spacer(minLength: Brand.Spacing.s)
-                        Chip(words: "Check again") { Task { await setup.checkPhone() } }.disabled(setup.checkingPair)
+                        Chip(words: "Check again") { Task { await setup.checkPhone() } }.disabled(pairing.isChecking)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     Sentence(
-                        setup.pairCheckNote
+                        pairing.checkNote
                             ?? "Once paired, Life sets up your web address in the background."
                     )
-                    if setup.isPairLate { late }
+                    if pairing.isLate { late }
                 }
             }
         }
@@ -152,15 +153,15 @@ struct PairStep: View {
             Sentence("•  Life is open on your phone and you scanned this code from it")
             Sentence("•  The app says it’s connected to this Mac")
             Sentence("•  The code is less than 5 minutes old")
-            Chip(words: "New code") { setup.showCode() }
+            Chip(words: "New code") { pairing.showCode() }
         }
     }
 
     /// The QR while a code shows, a spinner while one comes, else why there's none and the chip that shows one.
     @ViewBuilder private var code: some View {
-        if let qr = setup.qr {
+        if let qr = pairing.qr {
             QRCode(image: qr).frame(maxWidth: .infinity)
-        } else if setup.loadingCode {
+        } else if pairing.isLoadingCode {
             HStack(spacing: Brand.Spacing.row) {
                 Spinner()
                 Text("Preparing pairing code…").font(Brand.sans(Brand.TextSize.line)).foregroundStyle(
@@ -170,7 +171,7 @@ struct PairStep: View {
             .padding(.vertical, Brand.Spacing.xxl)
         } else {
             VStack(spacing: Brand.Spacing.row) {
-                if let why = setup.pairingWhy {
+                if let why = pairing.why {
                     Text(why).font(Brand.sans(Brand.TextSize.heading)).foregroundStyle(Brand.flag)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
@@ -178,15 +179,15 @@ struct PairStep: View {
                         .font(Brand.sans(Brand.TextSize.line)).foregroundStyle(Brand.muted)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
-                } else if setup.codeExpired {
+                } else if pairing.codeExpired {
                     Text("Code expired after 5 minutes.").font(Brand.sans(Brand.TextSize.heading))
                         .foregroundStyle(Brand.muted)
                 }
                 Chip(
-                    words: setup.pairingWhy != nil
-                        ? "Try again" : setup.codeExpired ? "Show a new code" : "Show the code"
+                    words: pairing.why != nil
+                        ? "Try again" : pairing.codeExpired ? "Show a new code" : "Show the code"
                 ) {
-                    setup.showCode()
+                    pairing.showCode()
                 }
             }
             .frame(maxWidth: .infinity)

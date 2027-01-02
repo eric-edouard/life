@@ -32,7 +32,7 @@ struct LiveSettingRow: View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             SettingRow(
                 setting: setting, value: pending ?? setting.value, failure: failure, look: look, change: change,
-                showInfo: { door?.open(.settingInfo($0), zoom: .system) }, open: open
+                showInfo: { door?.open(.settings(.info($0)), zoom: .system) }, open: open
             )
             .disabled(reachability.isOutOfReach)
             if let missingStep {

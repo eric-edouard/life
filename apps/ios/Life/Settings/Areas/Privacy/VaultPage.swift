@@ -9,6 +9,7 @@ import SwiftUI
 /// expiry), its logins, listed after Face ID and never with a password, and the one 1Password vault he granted.
 struct VaultPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(OutsideThreadDoor.self) private var door
     /// Nil until Face ID let him see them.
     @Environment(\.scenePhase) private var phase
@@ -27,7 +28,7 @@ struct VaultPage: View {
     @State private var revokeStatusLine: String?
 
     var body: some View {
-        let total = shown?.count ?? life.savedLogins.available()?.count
+        let total = shown?.count ?? vault.savedLogins.available()?.count
         let count = total ?? 0
         SettingsPageScaffold(
             title: "Your Vault", question: "On this \(DestinationCopy.device), behind \(behind). You approve each use.",
@@ -41,7 +42,7 @@ struct VaultPage: View {
                 SettingsRowButton(
                     title: "Add a card", detail: "From your password app, or type it",
                     mark: .plus, id: "vault.addCard",
-                    zooming: { door.open(.addCard, zoom: .from($0)) }
+                    zooming: { door.open(.vault(.addCard), zoom: .from($0)) }
                 )
             }
             SettingsGroupTitle(title: "Logins")
@@ -70,7 +71,7 @@ struct VaultPage: View {
             SettingsRowButton(
                 title: "Bring logins", detail: "Apple Passwords, 1Password, Chrome",
                 mark: .plus, id: "vault.bringLogins",
-                zooming: { door.open(.loginSources, zoom: .from($0)) }
+                zooming: { door.open(.vault(.loginSources), zoom: .from($0)) }
             )
             if !retainedSessions.isEmpty || sessionsReadError != nil || revokeStatusLine != nil {
                 VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
@@ -91,7 +92,7 @@ struct VaultPage: View {
                 tile: ProductTile(product: .onePassword, name: "1Password", isOn: status?.connected != false),
                 id: AID.onePassword,
                 zooming: {
-                    door.open(.privacySheet(.onePassword), zoom: .from($0))
+                    door.open(.settings(.privacySheet(.onePassword)), zoom: .from($0))
                 }
             )
             .padding(.top, Metrics.Spacing.l)
@@ -104,13 +105,13 @@ struct VaultPage: View {
                 passwordLink = nil
                 passwordDeleteFailed = false
             }
-            if let link = life.pairedComputer, let kept = life.macPassword.presence(for: link) {
+            if let link = life.pairedComputer, let kept = vault.macPassword.presence(for: link) {
                 passwordLink = kept ? link : nil
                 if !kept { passwordDeleteFailed = false }
             }
             refreshVault()
         }
-        .onChange(of: life.vaultAdditions) {
+        .onChange(of: vault.additions) {
             refreshVault()
         }
         .onChange(of: phase) { if phase == .background { shown = nil } }
@@ -120,14 +121,14 @@ struct VaultPage: View {
     private func refreshVault(reveal: Bool = false) {
         storeError = nil
         if PhoneServices.keepsPaymentCards {
-            if let next = life.savedCards.available() {
+            if let next = vault.savedCards.available() {
                 cards = next
             } else {
                 storeError = "Couldn’t refresh saved cards."
             }
         }
         if reveal || shown != nil {
-            if let next = life.savedLogins.available() {
+            if let next = vault.savedLogins.available() {
                 shown = next
             } else {
                 storeError = "Couldn’t refresh saved logins."
@@ -267,7 +268,7 @@ struct VaultPage: View {
                     message: "\(card.displayName). Life can’t pay with it until you add it again.",
                     action: "Delete", isDestructive: true
                 ) {
-                    guard life.savedCards.delete(card) else { storeError = "Couldn’t delete this card."; return }
+                    guard vault.savedCards.delete(card) else { storeError = "Couldn’t delete this card."; return }
                     refreshVault()
                 }), zoom: .system)
     }
@@ -298,7 +299,7 @@ struct VaultPage: View {
                     title: "Delete this login?", message: "\(login.account) on \(login.origin.text)", action: "Delete",
                     isDestructive: true
                 ) {
-                    guard life.savedLogins.delete(login) else { storeError = "Couldn’t delete this login."; return }
+                    guard vault.savedLogins.delete(login) else { storeError = "Couldn’t delete this login."; return }
                     refreshVault()
                 }), zoom: .system)
     }

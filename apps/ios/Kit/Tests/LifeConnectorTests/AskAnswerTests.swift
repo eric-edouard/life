@@ -1,4 +1,5 @@
 @testable import LifeActions
+@testable import LifeNotifications
 @testable import LifeThreadState
 @testable import LifeWire
 @testable import LifeTransport

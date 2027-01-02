@@ -492,7 +492,7 @@ struct ChatComposer: View {
         guard ask != nil else { return }
         // Where it goes, fails or waits for Try again.
         isFocused = false
-        door.open(.chatPage(ChatPagePresentation(target: target, name: chat?.name)), zoom: .system)
+        door.open(.messaging(.chatPage(ChatPagePresentation(target: target, name: chat?.name))), zoom: .system)
     }
 
     /// "Change something…" sent: its words revise the draft's own card (`answer_request_for_owner` `revise`), never Ask

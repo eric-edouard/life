@@ -40,7 +40,7 @@ struct ConnectedLifeControls: View {
                     title: "Instructions",
                     detail: life.instructions.map { "“\($0)”" }
                         ?? "None yet. Life decides, and asks you when unsure.",
-                    zooming: { door.open(.privacySheet(.lifeInstructions(life.id)), zoom: .from($0)) }
+                    zooming: { door.open(.settings(.privacySheet(.lifeInstructions(life.id))), zoom: .from($0)) }
                 )
                 .disabled(isOff)
                 .transition(.opacity)
@@ -146,7 +146,9 @@ struct PersonLifeSection: View {
                     SettingsRowButton(
                         title: "Connect your Lives", detail: "Theirs and yours can ask each other questions",
                         id: AID.lifeInvite,
-                        zooming: { door.open(.privacySheet(.connectLife(party, hasCode: false)), zoom: .from($0)) }
+                        zooming: {
+                            door.open(.settings(.privacySheet(.connectLife(party, hasCode: false))), zoom: .from($0))
+                        }
                     )
                     .disabled(reachability.isOutOfReach)
                     .transition(.opacity)

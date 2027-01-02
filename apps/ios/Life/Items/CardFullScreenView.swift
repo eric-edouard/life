@@ -44,6 +44,7 @@ struct AskPresentation: Identifiable {
 struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) var life
+    @Environment(VaultStore.self) var vault
     @Environment(MessagingStore.self) var messaging
     @Environment(ThreadRequests.self) var cards
     @Environment(ReadStore<PeopleList>.self) var people
@@ -312,8 +313,8 @@ struct CardFullScreenView: View {
                     if let card = cardForSpacing, card.isPurchase {
                         PurchaseCard(
                             ask: ask, card: card,
-                            vault: ComputerScreenSavedCards(
-                                saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now),
+                            vault: BrowserTurnSavedCards(
+                                saved: vault.savedCards, additions: { vault.additions }, now: life.now),
                             later: { later(ask, state: state) }, decline: { answer($0, ask: ask, state: state) },
                             pairing: { life.pairedLife },
                             canPay: {
@@ -552,8 +553,10 @@ struct CardFullScreenView: View {
                             let chatSource = zoomID(state.zoomScope, "visualChat")
                             Button {
                                 door?.open(
-                                    .chatPage(
-                                        ChatPagePresentation(target: target, name: card.head?.name, revealsDraft: true)),
+                                    .messaging(
+                                        .chatPage(
+                                            ChatPagePresentation(
+                                                target: target, name: card.head?.name, revealsDraft: true))),
                                     zoom: .from(chatSource)
                                 )
                             } label: {
@@ -730,9 +733,10 @@ struct DuoDraftContext: View {
             let openChat: ((String?) -> Void)? = requestForOwner.chatPage.map { target in
                 { source in
                     door.open(
-                        .chatPage(
-                            ChatPagePresentation(
-                                target: target, name: requestForOwner.head?.name, revealsDraft: true)),
+                        .messaging(
+                            .chatPage(
+                                ChatPagePresentation(
+                                    target: target, name: requestForOwner.head?.name, revealsDraft: true))),
                         zoom: .of(source))
                 }
             }

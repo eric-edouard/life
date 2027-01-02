@@ -42,7 +42,7 @@ struct AIUsagePage: View {
                                 AIAccountButton(
                                     share: share, product: overview?.product(ofAccount: share.id, named: share.name),
                                     isReading: !hasRead && share.left == nil && share.id == AccountShare.memoryID
-                                ) { door.open(.aiSheet(.account(share.id)), zoom: .from(shareSource)) }
+                                ) { door.open(.settings(.aiSheet(.account(share.id))), zoom: .from(shareSource)) }
                                 .pageZoomSource(shareSource)
                             }
                             SettingsNoteLine(text: "Whole accounts, including your own chats.")

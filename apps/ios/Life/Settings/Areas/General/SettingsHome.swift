@@ -192,7 +192,7 @@ struct SettingsHome: View {
             if !showsPendantThing {
                 SettingsRowButton(
                     title: "Pair a pendant", id: "settings.addPendant",
-                    zooming: { door.open(.pendantPair, zoom: .from($0)) }
+                    zooming: { door.open(.pendant(.pair), zoom: .from($0)) }
                 )
             }
         }

@@ -83,7 +83,8 @@ struct PendantSettingsRows: View {
                 id: AID.settingsRow(SettingsMap.pendantAlerts.joined(separator: "+")),
                 zooming: {
                     door.open(
-                        .settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))), zoom: .from($0)
+                        .settings(.detail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key)))),
+                        zoom: .from($0)
                     )
                 })
         }

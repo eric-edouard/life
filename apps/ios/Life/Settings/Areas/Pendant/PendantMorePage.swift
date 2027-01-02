@@ -73,7 +73,7 @@ private struct PendantMoreContent: View {
             let names = SpeakerNames(held)
             PlaceTile(
                 title: "Speaker names", words: names?.words ?? "Unknown",
-                zooming: { door.open(.pendantSheet(.speakerNames), zoom: .from($0)) }
+                zooming: { door.open(.pendant(.detail(.speakerNames)), zoom: .from($0)) }
             ) {
                 PendantPlacePicture(
                     what: .speakers(isNamed: held.first?.value.isOn == true, isGuessed: names == .suggestions))

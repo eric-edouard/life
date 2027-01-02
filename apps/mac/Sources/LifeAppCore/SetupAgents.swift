@@ -1,87 +1,115 @@
 import Foundation
 import LifeAppWire
+import Observation
 
 /// Agent accounts: the AI accounts T3 runs his agents on, each turned on or off, signed in, out or updated through T3's
 /// own calls (`life agent-service providers`, the ask on stdin so a typed key is never an argument). Life names no
-/// provider: each row and each control is what T3 says of it. Its state lives on `Setup` (`Setup.swift`).
-extension Setup {
+/// provider: each row and each control is what T3 says of it.
+@preconcurrency @MainActor @Observable
+public final class SetupAgents {
+    public internal(set) var accounts: [AgentAccount]?
+    public internal(set) var signIn: (instanceId: String, step: AgentSignIn)?
+    public internal(set) var why: String?
+    public internal(set) var isAsking = false
+    /// Step to return to when `AgentsStep` was opened inline from onboarding (e.g. from `AIStep`).
+    public var returnTo: SetupStep?
+    /// How many changes he asked of T3 on the page: a poll's list read before one is older than its answer.
+    var changes = 0
+
+    private let supervisor: Supervisor
+    private let host: SetupHost
+    @ObservationIgnored var isAIBusy: @MainActor () -> Bool = { false }
+
+    init(supervisor: Supervisor, host: SetupHost) {
+        self.supervisor = supervisor
+        self.host = host
+    }
+
+    /// Marks an external change (e.g. AI provider pick or Codex removal) so in-flight polls don't overwrite fresh state.
+    func noteChange() { changes += 1 }
+
+    /// Whether `account` is the primary default Codex instance, whose sign-in is Life's one ChatGPT login.
+    public func isPrimaryCodex(_ account: AgentAccount) -> Bool {
+        account.instanceId == "codex" && !account.canRemove
+    }
+
     /// The accounts as T3 lists them now; a sign-in he started ends once T3 says that account is signed in. A poll's
     /// list is dropped when he asked T3 for a change while it was read, so an older list never overwrites a newer one.
-    public func readAgents(isPoll: Bool = false) async {
-        let changes = agentChanges
+    public func read(isPoll: Bool = false) async {
+        let before = changes
         guard let rows: [AgentAccount] = await providersAsk(ProvidersAsk("list"), isRead: true),
-            !isPoll || (changes == agentChanges && !isAIBusy)
+            !isPoll || (before == changes && !isAIBusy())
         else { return }
         // A first list after none could be read (agents were off) clears why; a tap's failure stays.
-        if agents == nil { agentsWhy = nil }
-        agents = rows
-        if let flow = agentSignIn, rows.contains(where: { $0.instanceId == flow.instanceId && $0.signedIn }) {
-            agentSignIn = nil
+        if accounts == nil { why = nil }
+        accounts = rows
+        if let flow = signIn, rows.contains(where: { $0.instanceId == flow.instanceId && $0.signedIn }) {
+            signIn = nil
             host.activate()
         }
     }
 
     /// Reads the accounts every 3 s while the page shows, and a running sign-in's state from T3, so its page or code
     /// shows once T3 has it and a sign-in finished in his browser shows at once.
-    public func followAgents() async {
+    public func follow() async {
         while !Task.isCancelled {
-            if !isAIBusy {
-                if let flow = agentSignIn {
-                    let changes = agentChanges
+            if !isAIBusy() {
+                if let flow = signIn {
+                    let before = changes
                     let step: AgentSignIn? = await providersAsk(
                         ProvidersAsk("sign-in-state", instanceId: flow.instanceId), isRead: true)
                     // A cancelled attempt must never open its page over a new sign-in on the same account.
-                    if let step, changes == agentChanges, !Task.isCancelled,
-                        agentSignIn?.instanceId == flow.instanceId,
+                    if let step, before == changes, !Task.isCancelled,
+                        signIn?.instanceId == flow.instanceId,
                         step.flowId == nil || flow.step.flowId == nil || step.flowId == flow.step.flowId
                     {
                         show(step, for: flow.instanceId)
                     }
                 }
-                await readAgents(isPoll: true)
+                await read(isPoll: true)
             }
             do { try await host.sleep(.seconds(3)) } catch { return }
         }
     }
 
-    public func turnAgent(_ instanceId: String, on: Bool) async {
-        guard agentSignIn == nil else { return }
+    public func turn(_ instanceId: String, on: Bool) async {
+        guard signIn == nil else { return }
         await ask(ProvidersAsk(on ? "enable" : "disable", instanceId: instanceId))
     }
 
-    public func signOutAgent(_ instanceId: String) async {
-        guard agentSignIn == nil else { return }
+    public func signOut(_ instanceId: String) async {
+        guard signIn == nil else { return }
         await asking {
             let _: [AgentAccount]? = await providersAsk(ProvidersAsk("sign-out", instanceId: instanceId))
         }
     }
 
-    public func updateAgent(_ instanceId: String) async {
-        guard agentSignIn == nil else { return }
+    public func update(_ instanceId: String) async {
+        guard signIn == nil else { return }
         await ask(ProvidersAsk("update", instanceId: instanceId))
     }
 
-    public func installAgent(_ instanceId: String) async {
-        guard agentSignIn == nil else { return }
+    public func install(_ instanceId: String) async {
+        guard signIn == nil else { return }
         await ask(ProvidersAsk("install", instanceId: instanceId))
     }
 
     /// Another account of this one's provider: T3 makes it, and it lists as its own row to sign in.
-    public func addAgentAccount(from instanceId: String) async {
-        guard agentSignIn == nil else { return }
+    public func addAccount(from instanceId: String) async {
+        guard signIn == nil else { return }
         await ask(ProvidersAsk("add-account", instanceId: instanceId))
     }
 
     /// An account he added, removed through T3; never a provider's own.
-    public func removeAgentAccount(_ instanceId: String) async {
-        guard agentSignIn == nil else { return }
+    public func removeAccount(_ instanceId: String) async {
+        guard signIn == nil else { return }
         await ask(ProvidersAsk("remove-account", instanceId: instanceId))
     }
 
     /// Saves a confirmed backup selection to T3 (`fallbackModelSelection` via `server.updateSettings`).
     @discardableResult
-    public func setAgentBackup(instanceId: String, model: String) async -> Bool {
-        guard agentSignIn == nil else { return false }
+    public func setBackup(instanceId: String, model: String) async -> Bool {
+        guard signIn == nil else { return false }
         var saved = false
         await asking {
             let rows: [AgentAccount]? = await providersAsk(
@@ -93,8 +121,8 @@ extension Setup {
 
     /// Clears T3's backup selection (`fallbackModelSelection: null`).
     @discardableResult
-    public func clearAgentBackup() async -> Bool {
-        guard agentSignIn == nil else { return false }
+    public func clearBackup() async -> Bool {
+        guard signIn == nil else { return false }
         var cleared = false
         await asking {
             let rows: [AgentAccount]? = await providersAsk(ProvidersAsk("clear-backup"))
@@ -104,8 +132,8 @@ extension Setup {
     }
 
     /// Sign in: T3 starts its own sign-in, and its page opens in his browser.
-    public func signInAgent(_ instanceId: String) async {
-        guard agentSignIn == nil else { return }
+    public func signIn(_ instanceId: String) async {
+        guard signIn == nil else { return }
         await asking {
             let step: AgentSignIn? = await providersAsk(ProvidersAsk("sign-in", instanceId: instanceId))
             show(step, for: instanceId)
@@ -113,8 +141,8 @@ extension Setup {
     }
 
     /// What he pasted from his browser, or the values he typed (a key), handed back to T3's sign-in.
-    public func finishAgentSignIn(pasted: String, values: [String: String]) async {
-        guard let flow = agentSignIn, let flowId = flow.step.flowId else { return }
+    public func finishSignIn(pasted: String, values: [String: String]) async {
+        guard let flow = signIn, let flowId = flow.step.flowId else { return }
         var ask = ProvidersAsk("finish-sign-in", instanceId: flow.instanceId, flowId: flowId)
         if flow.step.fields?.isEmpty == false {
             ask.values = values
@@ -129,9 +157,9 @@ extension Setup {
         }
     }
 
-    public func cancelAgentSignIn() async {
-        guard let flow = agentSignIn else { return }
-        agentSignIn = nil
+    public func cancelSignIn() async {
+        guard let flow = signIn else { return }
+        signIn = nil
         guard let flowId = flow.step.flowId else { return }
         await asking {
             let _: AgentSignIn? = await providersAsk(
@@ -140,20 +168,20 @@ extension Setup {
     }
 
     /// The page T3 named opened again in his browser.
-    public func openAgentSignInPage() {
-        if let url = agentSignIn?.step.url.flatMap(URL.init(string:)) { host.open(url) }
+    public func openSignInPage() {
+        if let url = signIn?.step.url.flatMap(URL.init(string:)) { host.open(url) }
     }
 
     /// A sign-in's step from T3: kept while it runs, its page opened when it names a new one.
     private func show(_ step: AgentSignIn?, for instanceId: String) {
         guard let step, !["idle", "succeeded", "cancelled", "failed"].contains(step.phase) else {
-            if step?.phase == "failed" { agentsWhy = step?.message ?? "Sign-in did not finish." }
-            agentSignIn = nil
+            if step?.phase == "failed" { why = step?.message ?? "Sign-in did not finish." }
+            signIn = nil
             return
         }
-        let isNewPage = step.url != nil && step.url != agentSignIn?.step.url
-        agentSignIn = (instanceId, step)
-        if isNewPage { openAgentSignInPage() }
+        let isNewPage = step.url != nil && step.url != signIn?.step.url
+        signIn = (instanceId, step)
+        if isNewPage { openSignInPage() }
     }
 
     /// One change asked of T3, then the accounts read again.
@@ -164,25 +192,25 @@ extension Setup {
     }
 
     private func asking(_ work: () async -> Void) async {
-        guard !isAIBusy else { return }
-        isAskingAgents = true
-        agentChanges += 1
+        guard !isAIBusy() else { return }
+        isAsking = true
+        changes += 1
         // A tap starts afresh; what went wrong stays until his next one, never cleared by a read.
-        agentsWhy = nil
+        why = nil
         await work()
-        isAskingAgents = false
-        await readAgents()
+        isAsking = false
+        await read()
     }
 
-    /// One ask of `life agent-service providers`: T3's answer, or nil with why in `agentsWhy`. A failed read (the poll)
+    /// One ask of `life agent-service providers`: T3's answer, or nil with why in `why`. A failed read (the poll)
     /// says why only while no accounts show, so a passing hiccup never sits under healthy rows.
     private func providersAsk<T: Decodable>(_ body: ProvidersAsk, isRead: Bool = false) async -> T? {
         let input: String
         do { input = try HelperRead.json(body) } catch { return nil }
         let answer = await host.run(["agent-service", "providers"], input: input)
         guard answer.code == 0 else {
-            if !isRead || agents == nil {
-                agentsWhy = answer.err.trimmed.isEmpty ? "Life could not reach your agents." : answer.err.trimmed
+            if !isRead || accounts == nil {
+                why = answer.err.trimmed.isEmpty ? "Life could not reach your agents." : answer.err.trimmed
             }
             return nil
         }
@@ -200,13 +228,13 @@ extension Setup {
 extension Setup {
     /// "Done" on the agent accounts page: returns to onboarding when opened from `AIStep`, else closes the window.
     public func closeAgents() {
-        agentSignIn = nil
-        if let back = returnFromAgents {
-            returnFromAgents = nil
+        agentAccounts.signIn = nil
+        if let back = agentAccounts.returnTo {
+            agentAccounts.returnTo = nil
             jump(to: back)
             Task {
                 await supervisor.refresh()
-                await readAgents()
+                await agentAccounts.read()
             }
             return
         }

@@ -86,7 +86,7 @@ struct AccountForFailedAsk: View {
 
     private func signIn() {
         guard let account, let door else { return }
-        door.open(.setupStep(account.signInOpening), zoom: .system)
+        door.open(.settings(.setupStep(account.signInOpening)), zoom: .system)
     }
 
     private func openOnComputer() {
@@ -144,7 +144,7 @@ struct VoiceForFailedAsk: View {
     @ViewBuilder private var step: some View {
         if canRecord {
             pill("Record your voice") {
-                door?.open(.pendantSheet(.recordVoice(known: status, saved: { status = $0 })), zoom: .system)
+                door?.open(.pendant(.detail(.recordVoice(known: status, saved: { status = $0 }))), zoom: .system)
             }
         } else if status?.state == .ready, wasMissing || entry.spoken?.turn == nil, !entry.words.isEmpty, let fillAsk {
             // With a turn to confirm, "That was me" may still come in this place (`OwnerVoiceConfirmControl`).

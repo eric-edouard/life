@@ -1,5 +1,4 @@
 import Foundation
-import UserNotifications
 import Wire
 
 /// A draft-ready notification (an agent's chat-draft card): its words, and what it keeps.
@@ -13,20 +12,6 @@ public enum DraftReadyNotification {
 
     /// Edit…: opens the chat page, its draft in hand.
     public static let edit = "edit"
-
-    public static var editAction: UNNotificationAction {
-        UNNotificationAction(
-            identifier: edit, title: "Edit…", options: [.foreground],
-            icon: UNNotificationActionIcon(systemImageName: "pencil"))
-    }
-
-    /// A draft-ready notification's actions: Send, Edit… and Later; no Send on a card that asks who its recipient is or
-    /// whose draft is being redone (`isSendable`), which its Send would refuse.
-    public static func actions(_ kept: Kept) -> [UNNotificationAction] {
-        (kept.isSendable ? [OwnerRequestNotification.sendAction] : []) + [
-            editAction, OwnerRequestNotification.laterAction,
-        ]
-    }
 
     /// A chat draft's words, one per message it sends (`bubbleWords`); none (an ordinary card, its draft drawn whole
     /// from the kept card) for a mail, a reaction, a reply or a draft with files, whose notification would not show all

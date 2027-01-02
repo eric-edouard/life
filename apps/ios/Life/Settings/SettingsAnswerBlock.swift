@@ -44,7 +44,7 @@ struct SettingsAnswerBlock: View {
             if let place {
                 door?.openPage(place, in: settings.value, zoom: .from(id))
             } else {
-                door?.open(.settings(nil), zoom: .from(id))
+                door?.open(.settings(.root(nil)), zoom: .from(id))
             }
         } label: {
             Row(title: title, icon: icon) { RowValue() }.contentShape(.rect)

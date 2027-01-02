@@ -60,7 +60,7 @@ struct ConnectAppFlow: View {
 
     private func act(_ stage: ConnectAppStage) {
         switch stage.state {
-        case .noAddress: door.open(.setupStep(.init(id: "reach", isRepair: false)), zoom: .system)
+        case .noAddress: door.open(.settings(.setupStep(.init(id: "reach", isRepair: false))), zoom: .system)
         case .connected:
             // The app asks for its tokens just after the code: the list behind then shows it.
             Task { await life.refreshSettings() }

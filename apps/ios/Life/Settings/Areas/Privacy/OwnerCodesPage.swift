@@ -198,7 +198,9 @@ struct CodeRevealRow: View {
                 if let door, let source = codes.source, let chat = codes.chat {
                     Button("Open message") {
                         codes.lock()
-                        door.open(.chatPage(ChatPagePresentation(target: .chat(chat), around: source)), zoom: .system)
+                        door.open(
+                            .messaging(.chatPage(ChatPagePresentation(target: .chat(chat), around: source))),
+                            zoom: .system)
                     }
                 }
                 Button("Hide") { inline ? codes.lock() : codes.hide() }

@@ -49,7 +49,7 @@ private struct PhoneAreaContent: View {
                 if PhoneServices.needsPhoneSetup {
                     SettingsRowButton(
                         title: NewPhoneStage.name, detail: "Show its pairing code here", id: "phone.move",
-                        zooming: { door.open(.phoneSheet(.newPhone), zoom: .from($0)) })
+                        zooming: { door.open(.settings(.phoneSheet(.newPhone)), zoom: .from($0)) })
                 }
                 namedPlaceRow { NamedPlaceRow(area: .phone) }
             }

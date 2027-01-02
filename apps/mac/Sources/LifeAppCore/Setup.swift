@@ -99,6 +99,14 @@ public final class Setup {
     public let address: WebAddressPicker
     /// The voice step: teaching Life his voice through his pendant.
     public let voice: SetupVoice
+    /// Agent accounts on the embedded T3: listing, toggling, sign-in and backup selection.
+    public let agentAccounts: SetupAgents
+    /// Managed Codex controls: available models, selection, updates and removal.
+    public let codex: SetupCodex
+    /// Step 9: pairing QR, code lifecycle and pairing confirmation state.
+    public let pairing: SetupPairing
+    /// Optional remote unlock setup state (daemon registration and Accessibility status).
+    public let unlock: SetupUnlock
 
     // Step 1: this Mac.
     public internal(set) var mac: Computer?
@@ -129,12 +137,6 @@ public final class Setup {
     var screenAt = 0
     var saidYesToUse = false
     var screenSaveFailed = false
-    // Unlock from phone: setting, embedded background daemon approval, and Accessibility status.
-    public internal(set) var unlockFromPhone: Bool?
-    public internal(set) var unlockDaemonStatus: UnlockDaemonStatus = .notRegistered
-    var unlockAccessibility: PermissionState = .checking
-    var registeredUnlockThisVisit = false
-    public internal(set) var isSavingUnlock = false
 
     // Step 3: how Life thinks.
     public internal(set) var deferringAI = false
@@ -151,22 +153,7 @@ public final class Setup {
     public internal(set) var configuredEngine: String?
     /// Whether AI was explicitly deferred in `settings.json`, when read.
     public internal(set) var aiDeferred: Bool?
-    /// Compatible models reported by the managed Codex binary.
-    public internal(set) var codexModels: [CodexMemoryModel] = []
-    /// Model currently selected by the owner during Codex setup.
-    public internal(set) var selectedCodexModel: String?
-    /// Managed Codex operation currently running, if any.
-    public internal(set) var codexAction: CodexAction?
-    /// Whether the active Codex operation can still be cancelled (false once restarting services).
-    public internal(set) var canCancelCodexAction = true
-    /// Latest confirmation message from a Codex update, removal or model pick.
-    public internal(set) var codexStatus: String?
-    /// Latest error or cancellation message from a Codex operation.
-    public internal(set) var codexWhy: String?
-    /// Most recent failed or cancelled Codex operation offered for retry.
-    public internal(set) var lastFailedCodexAction: CodexAction?
     internal var flowTasks: [String: Task<Void, Never>] = [:]
-    internal var codexTask: Task<Void, Never>?
     internal var backupInFlightTask: Task<Void, Never>? { didSet { holdUpdates() } }
     internal var backupCancelled = false
     /// He said he saved the key shown: a read under way must not bring it back.
@@ -209,8 +196,6 @@ public final class Setup {
     var hostPower: MacPowerStatus?
     public internal(set) var powerPick: PowerMode?
     public internal(set) var isSavingPower = false
-    /// Step to return to when `AgentsStep` was opened inline from onboarding (e.g. from `AIStep`).
-    public var returnFromAgents: SetupStep?
     /// Step to return to when `LangsStep` (transcription setup) was opened inline (e.g. from `VoiceStep`).
     public var returnFromLangs: SetupStep?
     /// Whether the pre-activation DeepSeek memory-only & cost disclosure is currently shown on `AIStep`.
@@ -238,10 +223,6 @@ public final class Setup {
     public internal(set) var hasBackup = false
     /// Where the copy goes, once a backup is set, whether or not it opens right now.
     public internal(set) var backupRepository: String?
-    public internal(set) var checkingPair = false
-    public internal(set) var pairCheckNote: String?
-    /// A code has shown for three minutes and no phone paired: the page says what to check.
-    public internal(set) var isPairLate = false
     public internal(set) var checkingFolders = false
     public internal(set) var checkedFolders = false
     public internal(set) var startingBackup = false
@@ -274,15 +255,6 @@ public final class Setup {
     public internal(set) var moveErrorCode: String?
     public internal(set) var savingOpenRouterKey = false
     public internal(set) var openRouterKeyError: String?
-    // Step 9: pairing.
-    public internal(set) var qr: CGImage?
-    public internal(set) var pairingCode = ""
-    public internal(set) var loadingCode = false
-    public internal(set) var codeExpired = false
-    public internal(set) var pairingWhy: String?
-    var codeShown: Task<Void, Never>?
-    public internal(set) var paired = false
-    public internal(set) var pairedAtEntry = false
     /// Non-nil once setup ended, until a page opens again.
     public internal(set) var closingState: ClosingState? {
         didSet {
@@ -308,14 +280,6 @@ public final class Setup {
     @ObservationIgnored public var onEnd: ((ClosingState) -> Void)?
     /// A backup made its recovery key, which only setup shows, whether or not its window is still open.
     @ObservationIgnored public var onBackupKey: (() -> Void)?
-    var pairEntered = false
-    // His agent accounts on the embedded T3: as T3 lists them, a sign-in he started, and why an ask failed.
-    public internal(set) var agents: [AgentAccount]?
-    public internal(set) var agentSignIn: (instanceId: String, step: AgentSignIn)?
-    public internal(set) var agentsWhy: String?
-    public internal(set) var isAskingAgents = false
-    // How many changes he asked of T3 on the page: a poll's list read before one is older than its answer.
-    var agentChanges = 0
     // Step 2: unified macOS Permissions page ("Let's make you a power user", Variant C).
     public var permissionsMode: PermissionsMode = .first
     public var permissionStates: [PermissionID: PermissionState] = Dictionary(
@@ -399,6 +363,10 @@ public final class Setup {
         pendingPermissionRow = permissionRow.flatMap(PermissionID.init(wireName:))
         voice = SetupVoice(host: host)
         address = WebAddressPicker(supervisor: supervisor, progress: host.progress, gateway: gateway)
+        agentAccounts = SetupAgents(supervisor: supervisor, host: host)
+        codex = SetupCodex(host: host)
+        pairing = SetupPairing(supervisor: supervisor, host: host)
+        unlock = SetupUnlock(supervisor: supervisor, host: host)
         let keptStep = Self.savedStep(in: host.defaults)
         if step == nil, host.defaults.bool(forKey: Self.returningFromSettings) {
             let returnPage =
@@ -456,6 +424,21 @@ public final class Setup {
         if host.defaults.bool(forKey: Self.movePermissionsPending) {
             permissionsMode = .move
         }
+        agentAccounts.isAIBusy = { [weak self] in self?.isAIBusy == true }
+        codex.isBlocked = { [weak self] in
+            guard let self else { return true }
+            return isAIBusy || agentAccounts.signIn != nil
+        }
+        codex.showsControls = { [weak self] in self?.showsCodexControls == true }
+        codex.onRefresh = { [weak self] in await self?.refresh() }
+        codex.onRemoved = { [weak self] in
+            guard let self else { return }
+            flows["ai"] = nil
+            await refresh()
+            if agentAccounts.accounts != nil { await agentAccounts.read() }
+        }
+        codex.onSignInRetry = { [weak self] in await self?.pick(.codexCLI) }
+        codex.onAgentChange = { [weak self] in self?.agentAccounts.noteChange() }
         seedLanguages()
     }
 
@@ -498,7 +481,7 @@ public final class Setup {
 
     /// Opens AI accounts inline from `AIStep` so "Done" returns to `AIStep` instead of closing setup.
     public func openAgentsFromAI() {
-        returnFromAgents = .ai
+        agentAccounts.returnTo = .ai
         jump(to: .agents)
     }
 

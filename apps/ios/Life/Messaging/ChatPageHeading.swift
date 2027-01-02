@@ -46,7 +46,7 @@ extension MessagingStore {
     func chatHeaderDestination(for target: ChatPageTarget, fallbackName: String?) -> OutsideThread {
         let chat = page(target).read.value?.chat
         guard let party = chat?.personNotify?.person ?? target.person else {
-            return .chatInfo(target)
+            return .messaging(.chatInfo(target))
         }
         let known = chat?.name ?? heldRow(target)?.name ?? fallbackName
         return .profile(ProfilePresentation(ref: party, name: known, chat: target))
