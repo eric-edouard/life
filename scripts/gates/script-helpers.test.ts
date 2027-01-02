@@ -579,7 +579,7 @@ describe("release-cache-boundary", () => {
       if (
         windowJob?.environment !== undefined ||
         !windowKeysRun.includes('prefix="release-mac-window-') ||
-        !windowKeysRun.includes("key=${prefix}-$" + "{{ github.sha }}")
+        !windowKeysRun.includes("key=$" + "{prefix}-$" + "{{ github.sha }}")
       ) {
         throw new Error(
           "window job must have no environment and build a release-mac-window-* key"
