@@ -941,6 +941,12 @@ export const notSentOf = (
     ? {
         at: n.at,
         canRetry: n.canRetry !== false && n.at < d.deadline,
+        ...(n.googleAddress !== undefined &&
+        n.canRetry !== false &&
+        n.at < d.deadline &&
+        isNothingSentOf(n)
+          ? { googleAddress: n.googleAddress }
+          : {}),
         // Its state already says not sent: the reason is the detail alone, which the app shows as is.
         reason: refusalDetailOf(n.error),
         // When, by whom, its words: never its read ids, which are the send cursor's alone.

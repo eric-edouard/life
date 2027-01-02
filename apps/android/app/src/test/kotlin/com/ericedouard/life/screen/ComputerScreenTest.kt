@@ -22,7 +22,9 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.screen.ComputerScreen.Batch
 import com.ericedouard.life.screen.ComputerScreen.Ending
 import com.ericedouard.life.screen.ComputerScreen.Heard
+import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingNames
+import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.shell.ScreenLink
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
@@ -447,21 +449,57 @@ class ComputerScreenTest {
         assertEquals(3, attempts)
         assertEquals(listOf(400L, 800L), delays)
 
-        // Non-transient error (NotPaired) goes straight to Lost without retrying.
-        var authAttempts = 0
-        val authView = ComputerScreenView(
+        // A refused pairing is said as one, and opens again only on his tap. Nothing else speaks of the pairing.
+        for ((error, phase) in listOf(
+            LifeError.NotPaired to ComputerScreenView.Phase.Ended(Ending.Revoked),
+            LifeError.UnknownPhone to ComputerScreenView.Phase.UnknownPhone,
+            LifeError.KeyUnusable to ComputerScreenView.Phase.Lost(LifeError.KeyUnusable.reason),
+            LifeError.Failed("Not from here", status = 403).let { it to ComputerScreenView.Phase.Lost(it.reason) },
+        )) {
+            var refusedAttempts = 0
+            val refused = ComputerScreenView(
+                scope = this,
+                watch = { _ ->
+                    refusedAttempts++
+                    throw error
+                },
+                give = { true },
+                wait = { yield() },
+            )
+            refused.open()
+            while (refused.phase == ComputerScreenView.Phase.Connecting) yield()
+            assertEquals(phase, refused.phase)
+            assertEquals(1, refusedAttempts)
+            refused.open()
+            while (refused.phase == ComputerScreenView.Phase.Connecting) yield()
+            assertEquals(2, refusedAttempts)
+        }
+    }
+
+    @Test fun aPairingRefusedWhileHeUsesItIsSaidAsOne() = runBlocking {
+        val stream = Channel<Heard>(Channel.UNLIMITED)
+        val view = ComputerScreenView(
             scope = this,
-            watch = { _ ->
-                authAttempts++
-                throw LifeError.NotPaired
-            },
-            give = { true },
+            watch = { hear -> for (item in stream) hear(item) },
+            give = { throw LifeError.UnknownPhone },
             wait = { yield() },
         )
-        authView.open()
-        while (authView.phase !is ComputerScreenView.Phase.Lost) yield()
-        assertEquals(ComputerScreenView.Phase.Lost(LifeError.NotPaired.reason), authView.phase)
-        assertEquals(1, authAttempts)
+        view.open()
+        stream.send(Heard.Opened("v1"))
+        stream.send(Heard.Shown(screen()))
+        stream.send(Heard.Picture(seq = 1, isKey = true, data = byteArrayOf(1)))
+        while (view.phase != ComputerScreenView.Phase.UnknownPhone) yield()
+        assertNull(view.screen)
+    }
+
+    @Test fun accessibilityIsOfferedOnlyWhileTheComputerSaysItIsToDo() {
+        fun offered(id: String, status: MacStep.Status) = SettingsView(
+            sections = emptyList(), settings = emptyList(),
+            macSteps = listOf(MacStep(id, "A", section = "host", status = status, canOpen = false)),
+        ).accessibilityStepToDo != null
+        val offering = MacStep.Status.entries.filter { offered("permission:accessibility", it) }
+        assertEquals(listOf(MacStep.Status.Needed, MacStep.Status.Waiting, MacStep.Status.Broken), offering)
+        assertFalse(offered("computer_screen", MacStep.Status.Needed))
     }
 
     @Test fun computerScreenApiEnforcesMacLinkOnlyAndHandlesStillAndStreamOverHttp() = FakeLife().use { life ->
@@ -550,6 +588,7 @@ class ComputerScreenTest {
             assertFalse("Must say phone, not iPhone: $words", words.title.contains("iPhone") || words.line.orEmpty().contains("iPhone"))
         }
         assertNotNull(ComputerScreenNotice.words(ComputerScreenView.Phase.Lost("dropped")).line)
+        assertFalse("iPhone" in ComputerScreenNotice.words(ComputerScreenView.Phase.UnknownPhone).toString())
 
         // B114: host.screenOnPhone is now supported on Android.
         assertFalse("host.screenOnPhone" in SettingNames.notOnAndroid)

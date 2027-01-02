@@ -1442,12 +1442,12 @@ private struct EntryView: View {
                             .background(
                                 Palette.fg.opacity(Metrics.Opacity.well), in: .rect(cornerRadius: Metrics.Radius.block))
                         } else if OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure) {
-                            Text(entry.failure)
-                                .font(.threadSecondary)
-                                .foregroundStyle(Palette.fg)
                             if isLatestAsk {
                                 VoiceForFailedAsk(words: entry.words, failure: entry.failure)
-                                    .padding(.top, Metrics.Spacing.s)
+                            } else {
+                                Text(entry.failure)
+                                    .font(.threadSecondary)
+                                    .foregroundStyle(Palette.fg)
                             }
                         } else if isVoiceConfirmed {
                             Text(OwnerVoiceRecovery.refusalMessage)
@@ -1475,6 +1475,10 @@ private struct EntryView: View {
                             Text(OwnerVoiceRecovery.refusalMessage)
                                 .font(.threadSecondary)
                                 .foregroundStyle(Palette.fg)
+                        } else if entry.failureAction == .signInOnComputer {
+                            AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
+                                thread.askAgain(entry.id, screen: cards.threadScreen())
+                            }
                         } else {
                             let canRetry =
                                 isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
@@ -1510,7 +1514,7 @@ private struct EntryView: View {
                             TintPill(title: "Settings › AI usage")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                    } else if let action = entry.failureAction, action != .unknown {
+                    } else if entry.failureAction == .openAIAccounts {
                         AccountForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
                             thread.askAgain(entry.id, screen: cards.threadScreen())
                         }

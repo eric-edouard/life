@@ -33,6 +33,35 @@ struct AccountForFailedAsk: View {
     private var isRead: Bool { isLatestAsk && scenePhase == .active && isTopLayer }
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            reason
+            action
+        }
+        .task(id: isRead) { if isRead { await settingsActions.refreshSettings() } }
+        .onChange(of: step, initial: true) { _, now in
+            if now == .signInHere { wasMissing = true }
+        }
+    }
+
+    /// What he can do now. Another refusal's words stand above, drawn by the thread.
+    @ViewBuilder private var reason: some View {
+        if entry.failureAction == .signInOnComputer {
+            ZStack(alignment: .topLeading) {
+                // Life's own words keep their room, so a late read moves nothing.
+                AnswerFailureWell(message: entry.failure)
+                    .opacity(step.words == nil ? 1 : 0).accessibilityHidden(step.words != nil)
+                if let words = step.words {
+                    if step == .signInHere {
+                        AnswerFailureWell(message: words)
+                    } else {
+                        Text(words).font(.threadSecondary).foregroundStyle(Palette.fg)
+                    }
+                }
+            }
+        }
+    }
+
+    private var action: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
             ZStack(alignment: .topLeading) {
                 // The longest label holds the row's room, so a late read moves nothing at any text size.
@@ -48,10 +77,6 @@ struct AccountForFailedAsk: View {
             // Past once another step is offered: its words go and keep their room.
             SettingsFailure(text: failure)
                 .opacity(step == .atComputer ? 1 : 0).accessibilityHidden(step != .atComputer)
-        }
-        .task(id: isRead) { if isRead { await settingsActions.refreshSettings() } }
-        .onChange(of: step, initial: true) { _, now in
-            if now == .signInHere { wasMissing = true }
         }
     }
 
@@ -87,6 +112,21 @@ struct VoiceForFailedAsk: View {
     private var isInFront: Bool { scenePhase == .active && isTopLayer }
 
     var body: some View {
+        let now = OwnerVoiceRecovery.missingVoiceMessage(failure: failure, status: status)
+        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
+            ZStack(alignment: .topLeading) {
+                // Life's own words keep their room, so a late read moves nothing.
+                Text(failure).opacity(now == nil ? 1 : 0).accessibilityHidden(now != nil)
+                if let now { Text(now) }
+            }
+            .font(.threadSecondary)
+            .foregroundStyle(Palette.fg)
+            steps
+        }
+        .task(id: isInFront) { if isInFront { status = await sync.readVoice() } }
+    }
+
+    private var steps: some View {
         HStack {
             if OwnerVoiceRecovery.canRecordMissingVoice(failure: failure, status: status) {
                 pill("Record your voice") {
@@ -98,7 +138,6 @@ struct VoiceForFailedAsk: View {
             }
         }
         .frame(minHeight: Metrics.tapTarget)
-        .task(id: isInFront) { if isInFront { status = await sync.readVoice() } }
     }
 
     private func pill(_ title: String, act: @escaping () -> Void) -> some View {

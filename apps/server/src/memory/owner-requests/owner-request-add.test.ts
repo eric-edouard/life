@@ -6,7 +6,7 @@ import { setSettings, settings } from "../../core/settings";
 import { RequestNeed } from "../asks/needs";
 import { answerSubmittedRequest } from "../needs-owner/answer-submitted-request";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
-import type { AddEventByHisWord } from "./owner-request-add";
+import { eventTargetOf, type AddEventByHisWord } from "./owner-request-add";
 import { OWNER_REQUESTS } from "./submitted-request-events";
 import { readAll } from "./submitted-request-state";
 import { agentQuestionsNow } from "./submitted-requests";
@@ -139,9 +139,14 @@ test("a failed write is recorded as the outcome and never retried", async () => 
     error: "the calendar is off",
     kind: "added",
   });
-  expect(agentQuestionsNow(NOW).find((d) => d.id === id)?.state).toBe(
-    "answered"
-  );
+  setSettings({ appointmentsCalendar: null });
+  const failed = agentQuestionsNow(NOW).find((d) => d.id === id);
+  expect(failed?.state).toBe("answered");
+  if (!failed) throw new Error("Missing request");
+  expect(eventTargetOf(failed)).toEqual({
+    account: "me@example.com",
+    calendar: "primary",
+  });
 });
 
 test("the card refuses what he cannot act on: an event starting before the deadline, or with the calendar off", async () => {
@@ -168,15 +173,29 @@ test("an add that never ended reads as an error line after its limit, stays answ
   });
   // His answer is written in its own turn: wait for its line, never for the act.
   await answerWritten(id);
+  setSettings({
+    appointmentsCalendar: { account: "later@example.com", calendar: "work" },
+  });
+  const writing = readAll().get(id);
+  if (!writing?.answer) throw new Error("Missing answer");
+  expect(eventTargetOf(writing)).toBeUndefined();
   const read = agentQuestionsNow(new Date(NOW.getTime() + HOUR + 3 * MIN)).find(
     (d) => d.id === id
   );
   expect(read?.added?.error).toContain("may not have been added");
   expect(read?.state).toBe("answered");
+  if (!read) throw new Error("Missing request");
+  expect(eventTargetOf(read)).toBeUndefined();
   hang.resolve({
     account: "me@example.com",
     calendar: "primary",
     eventId: "late",
   });
   await pending;
+  const added = readAll().get(id);
+  if (!added) throw new Error("Missing request");
+  expect(eventTargetOf(added)).toEqual({
+    account: "me@example.com",
+    calendar: "primary",
+  });
 });

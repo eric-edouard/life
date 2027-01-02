@@ -13,6 +13,7 @@ import { dirname, join } from "node:path";
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
+import { notSent, mayHaveGone } from "../../core/refused";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
@@ -95,7 +96,9 @@ const asOpenRequest = (c: Partial<RequestForOwner>) =>
 /** The open requests as it is: the open requests, plus made-up guesses. */
 let guesses: OpenRequestForOwner[] = [];
 let listed: ReturnType<typeof spyOn>;
-let sends: ReturnType<typeof spyOn>;
+const spySend = async () =>
+  spyOn(await import("../../memory/owner-requests/draft-send"), "sendDraft");
+let sends: Awaited<ReturnType<typeof spySend>>;
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(CORRECTIONS, { force: true });
@@ -117,10 +120,7 @@ beforeEach(async () => {
     }
     return guesses.find((g) => g.ref === ref);
   });
-  sends = spyOn(
-    await import("../../memory/owner-requests/draft-send"),
-    "sendDraft"
-  );
+  sends = await spySend();
 });
 afterEach(() => {
   listed.mockRestore();
@@ -179,18 +179,12 @@ const withBook = async (matters: unknown[]) => {
 };
 
 it("a send: the plan first, the steps in order, the lines written, the send and the asker", async () => {
-  sends.mockImplementation(
-    (
-      _d: unknown,
-      _t: unknown,
-      o: { onStep?: (s: string, d?: object) => void }
-    ) => {
-      o.onStep?.("chat_checked");
-      o.onStep?.("handed");
-      o.onStep?.("confirmed", { eventId: "$ev1" });
-      return Promise.resolve(["$ev1"]);
-    }
-  );
+  sends.mockImplementation((_d, _t, o) => {
+    o.onStep?.("chat_checked");
+    o.onStep?.("handed");
+    o.onStep?.("confirmed", { eventId: "$ev1" });
+    return Promise.resolve(["$ev1"]);
+  });
   const { id } = await card();
   const { result, steps } = call(id, ["send"], "tap-1");
   const r = await result;
@@ -250,6 +244,55 @@ it("an asker whose agent service never queues is not waited for: the result come
   expect(steps[0]?.plan).toEqual(["recorded"]);
   expect(steps.map((s) => s.step).filter(Boolean)).toEqual(["recorded"]);
   expect(r.asker).toMatchObject({ told: "not_yet" });
+});
+
+it("Google sign-in follows the refused mail account through an answer and a reread, never through an uncertain send", async () => {
+  const from = "sender@example.com";
+  const mail = {
+    channel: "gmail",
+    from,
+    subject: "Meeting",
+    text: "Friday works.",
+    to: "reader@example.com",
+  };
+  const { id } = await submitOwnerRequest(
+    "planner",
+    {
+      context: "A reply",
+      deadline: new Date(Date.now() + DAY).toISOString(),
+      draft: { ...mail, styleDigest: "none" },
+      onSilence: "wait",
+      options: OPTIONS,
+      question: "Send the reply?",
+      title: "Reply",
+    },
+    undefined,
+    () => Promise.resolve(mail)
+  );
+  sends.mockRejectedValueOnce(
+    notSent("Google refused access", { reason: "google_sign_in" })
+  );
+  const result = await call(id, ["send"], "tap-missing").result;
+  expect(result.send).toMatchObject({
+    canRetry: true,
+    googleAddress: from,
+    state: "not_sent",
+  });
+  const stored = readAll().get(id);
+  expect(stored?.draft?.text).toBe(mail.text);
+  expect(stored && notSentOf(stored)).toMatchObject({
+    canRetry: true,
+    googleAddress: from,
+  });
+  expect(sends).toHaveBeenCalledTimes(1);
+  sends.mockRejectedValueOnce(mayHaveGone("Check Sent in Gmail"));
+  const uncertain = await call(id, ["send"], "tap-retry").result;
+  expect(uncertain.send).toMatchObject({
+    canRetry: false,
+    state: "may_have_gone",
+  });
+  expect(uncertain.send).not.toHaveProperty("googleAddress");
+  expect(sends).toHaveBeenCalledTimes(2);
 });
 
 it("a late not-sent, after the card's deadline, cannot be retried", async () => {
