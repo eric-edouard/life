@@ -166,6 +166,7 @@ test("createHash('sha256') is only in core/hash.ts, so a hex hash is made one wa
         ([file, text]) =>
           file !== "apps/server/src/core/hash.ts" &&
           file !== "scripts/release/release-assets.ts" &&
+          file !== "scripts/release/release-assets-verify.ts" &&
           hasBunSha256(text)
       )
       .map(([file]) => file)

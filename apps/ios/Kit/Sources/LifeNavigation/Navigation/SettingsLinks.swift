@@ -71,7 +71,7 @@ public enum SettingsLinks {
         "privacy/shared-with": { .privacy($0 == "developer" ? .diagnostics : .sharedWith($0)) },
     ]
 
-    static func path(of name: String) -> [SettingsPath]? {
+    public static func path(of name: String) -> [SettingsPath]? {
         if let path = pages[name] { return path }
         for (list, page) in listed where name.hasPrefix(list + "/") && name.count > list.count + 1 {
             return (pages[list] ?? [.area(.privacy)]) + [page(String(name.dropFirst(list.count + 1)))]

@@ -65,7 +65,7 @@ public enum SoundPlace: Hashable, Sendable {
     public func chosen(in view: SettingsView?) -> String? {
         switch self {
         case .kind(let kind):
-            guard case .record(let kinds) = view?.setting(SettingsMap.notificationSounds)?.value,
+            guard case .record(let kinds) = view?.setting("phone.notificationSounds")?.value,
                 let sound = kinds[kind]?.text
             else { return nil }
             // With nothing wider to follow, the default chosen and nothing chosen are one.
@@ -97,7 +97,7 @@ public enum SoundPlace: Hashable, Sendable {
                     Option(sound: Self.systemDefault, name: Self.defaultName, detail: usual),
                 ]
             } ?? [Option(sound: nil, name: Self.defaultName, detail: usual)]
-        let sounds = view?.setting(SettingsMap.notificationSounds)?.sounds ?? []
+        let sounds = view?.setting("phone.notificationSounds")?.sounds ?? []
         return first + sounds.map { Option(sound: $0.id, name: $0.name) }
     }
 

@@ -2,7 +2,7 @@ package com.ericedouard.life.push
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.pairing.PairingStore
 import com.google.firebase.installations.FirebaseInstallations
 import com.google.firebase.messaging.FirebaseMessaging

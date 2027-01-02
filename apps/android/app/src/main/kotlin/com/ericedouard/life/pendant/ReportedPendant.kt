@@ -1,7 +1,7 @@
 package com.ericedouard.life.pendant
 
 import android.content.SharedPreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OutOfReachReason
 import java.io.IOException

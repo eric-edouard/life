@@ -175,6 +175,7 @@ export function messagingStep({
   async function run(first) {
     const { signal } = running;
     const network = networkOf(view.app?.id ?? "");
+    /** @type {Record<string, unknown>} */
     let asked = { network, ...first };
     for (;;) {
       const { error, status, step } = await ask(asked, signal);

@@ -2,11 +2,11 @@ package com.ericedouard.life.cards
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.DraftReadyNotification
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.SaidOutcome
-import com.ericedouard.life.thread.ThreadPage
 import com.ericedouard.life.pairing.PairingStore
 import kotlinx.serialization.json.Json
 
@@ -44,12 +44,12 @@ interface CardNotices {
  * that come together, after an outage or an update of his computer, only the loudest rings. */
 class CardsTold(private val prefs: SharedPreferences, private val pairing: PairingStore, private val notices: CardNotices) {
     /** The service read `page`. A first look notifies nothing. */
-    fun notify(pairingId: String, page: ThreadPage) = tell(pairingId, page, isInFront = false)
+    fun notify(pairingId: String, page: CardsSnapshot) = tell(pairingId, page, isInFront = false)
 
     /** The thread in front shows `page`: its new cards are told by it. Those asked in the shade stay until they are answered. */
-    fun shown(pairingId: String, page: ThreadPage) = tell(pairingId, page, isInFront = true)
+    fun shown(pairingId: String, page: CardsSnapshot) = tell(pairingId, page, isInFront = true)
 
-    private fun tell(pairingId: String, page: ThreadPage, isInFront: Boolean): Unit = synchronized(prefs) {
+    private fun tell(pairingId: String, page: CardsSnapshot, isInFront: Boolean): Unit = synchronized(prefs) {
         if (pairing.load()?.pairingId != pairingId) return
         val before = prefs.getString(NAME, null)?.let { runCatching { Json.decodeFromString<List<String>>(it) }.getOrNull() }
         val asking = notices.asking()

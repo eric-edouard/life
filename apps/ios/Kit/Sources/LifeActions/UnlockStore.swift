@@ -183,7 +183,7 @@ public final class UnlockStore {
     public func read(_ view: SettingsView?, from token: ReadToken? = nil) {
         guard let view, let host = view.hostUnlock else { return }
         if let token, token != beginRead() { return }
-        if let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable {
+        if let setting = view.setting(UnlockState.settingKey), !setting.isUnavailable {
             awaitingServerOn = false
             if !setting.value.isOn && memory.hasPassword { keep { $0.forgot(nil) } }
         }

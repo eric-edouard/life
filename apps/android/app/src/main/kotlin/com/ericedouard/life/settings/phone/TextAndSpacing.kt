@@ -16,7 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.shell.PageFrame
-import com.ericedouard.life.thread.ExampleTurn
+import com.ericedouard.life.ui.ExampleTurn
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -34,7 +34,7 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.StepperRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
-import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.listed
 
 internal const val TEXT_AND_SPACING = "Text size and spacing"
 

@@ -167,7 +167,7 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
       ]);
     }
   }
-  const type = await asset("apps/ios/LifeUI/Typography.swift");
+  const type = await asset("apps/ios/LifeUI/Design/Typography.swift");
   const textTokens = Object.fromEntries(
     [...tokens.matchAll(/--text-([a-z-]+):\s*([\d.]+)px/gu)].map((m) => [
       m[1] ?? "",

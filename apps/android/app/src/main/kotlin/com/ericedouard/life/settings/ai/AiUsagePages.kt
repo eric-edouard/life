@@ -1,5 +1,9 @@
 package com.ericedouard.life.settings.ai
 
+import com.ericedouard.life.settings.AccountShare
+import com.ericedouard.life.settings.AiOverview
+import com.ericedouard.life.settings.UsagePace
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -45,9 +49,8 @@ import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.random.Random
 import kotlinx.serialization.json.JsonElement
-import com.ericedouard.life.settings.agents.AISelection
+import com.ericedouard.life.settings.AISelection
 import com.ericedouard.life.settings.AiPage
-import com.ericedouard.life.settings.AreaRows
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RowButton
 import com.ericedouard.life.settings.Said
@@ -97,7 +100,7 @@ internal fun AiUsageArea(app: App) {
         }
         UsedByLife(spending)
         AiUsageRows(app, view)
-        AreaRows(app, view, SettingsArea.AiUsage)
+        SettingsRow(app, SettingsPath.More(SettingsArea.AiUsage), SettingsArea.AiUsage.placeTitle)
     }
 }
 

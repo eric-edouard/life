@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 /// Computer steps by id with their status, and the ones Life's own list says otherwise of.
 private func setup(_ steps: [(String, String)], listed: [String: String] = [:]) throws -> ComputerSetup {

@@ -30,13 +30,13 @@ import {
   readLiveVoiceContext,
   speechWordsOf,
 } from "./live-voice-context";
-import { createLiveVoiceManager } from "./live-voice-conversation";
-import type { LiveVoiceDeps } from "./live-voice-conversation";
 import { liveVoiceRoutes } from "./live-voice-routes";
 import type {
   LiveVoiceIO,
   LiveVoiceSessionParams,
 } from "./live-voice/contract";
+import { createLiveVoiceManager } from "./live-voice/live-voice-conversation";
+import type { LiveVoiceDeps } from "./live-voice/live-voice-conversation";
 
 const PHONE = { phone: true };
 const MAC_APP = { macApp: true };

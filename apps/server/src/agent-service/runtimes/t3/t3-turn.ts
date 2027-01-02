@@ -1,5 +1,5 @@
 import type { ModelSelection } from "../../../core/model-selection";
-import { readPreferences, settings } from "../../../core/settings";
+import { readPreferences } from "../../../core/settings";
 import type {
   Agent,
   Run,
@@ -14,15 +14,14 @@ import { T3CallFailed } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";
 import { runFollowerOf } from "./t3-run-events";
 import type { T3Server } from "./t3-server";
+import { finishT3TurnTeardown } from "./t3-turn-finish";
 import {
-  createSuggestionWaiter,
   dispatchT3TurnMessage,
-  mergedTurnEndOf,
   prepareT3TurnHost,
-  readQuietProjection,
   resolveT3ThreadId,
 } from "./t3-turn-lifecycle";
 import { createMainSessionStatusTracker } from "./t3-turn-status";
+import { createT3TurnSteerTracker } from "./t3-turn-steer";
 import type { T3Projection, T3StreamItem, T3Subagent } from "./t3-wire";
 import { IS_RUN_END, T3Run, t3RowsOf } from "./t3-wire";
 
@@ -233,8 +232,7 @@ async function startT3TurnCore(
     threadId: string;
   }
 ): Promise<NativeT3TurnHandle> {
-  const { active, deps, observed, r, suggestionAborts, unload, unloading } =
-    ctx;
+  const { active, deps, observed, r, unload } = ctx;
   const {
     agent,
     isNew,
@@ -362,30 +360,6 @@ async function startT3TurnCore(
     return f && !f.ended ? f.runId : undefined;
   };
 
-  /** Message ids dispatched via `steer_active`, and any separate T3 runs created for them (`runId -> latest T3Run`). */
-  const steeredMessages = new Set<string>();
-  /** Steered admissions still awaiting a matching `T3Run` (`userMessageId === id`), `dropSteered`, or timer expiry. */
-  const pendingSteeredAdoptions = new Map<string, Timer>();
-  const queuedSteerRuns = new Map<string, T3Run>();
-  const followedSteerRuns = new Set<string>();
-  /** Stream events observed while an unfollowed queued steer run exists, replayed in order once its follower activates. */
-  const pendingSteerItems: T3StreamItem[] = [];
-  const nextQueuedSteerRun = () =>
-    [...queuedSteerRuns.values()].find((run) => !followedSteerRuns.has(run.id));
-  const clearPendingSteered = (id: string) => {
-    const timer = pendingSteeredAdoptions.get(id);
-    if (timer !== undefined) {
-      clearTimeout(timer);
-      pendingSteeredAdoptions.delete(id);
-    }
-  };
-  const clearAllPendingSteered = () => {
-    for (const timer of pendingSteeredAdoptions.values()) {
-      clearTimeout(timer);
-    }
-    pendingSteeredAdoptions.clear();
-  };
-
   let startingFrom: number | undefined;
   /** Ends a waiting turn once no task owes it a result, no queued steer run or pending steered admission remains, and no run is due. */
   const endIfOwedNothing = () => {
@@ -400,12 +374,13 @@ async function startT3TurnCore(
       startingFrom === undefined &&
       followers.at(-1)?.runId === undefined &&
       !tasks.isOwed() &&
-      nextQueuedSteerRun() === undefined &&
-      pendingSteeredAdoptions.size === 0
+      steer.nextQueuedSteerRun() === undefined &&
+      !steer.hasPendingAdoptions()
     ) {
       finish(waiting);
     }
   };
+  const steer = createT3TurnSteerTracker(endIfOwedNothing);
 
   /** Whether the root stream's item is being heard: its end is judged once, after all of it. */
   let isHearingRoot = false;
@@ -426,14 +401,12 @@ async function startT3TurnCore(
     usdOf: (task, usage) => taskUsdOf(deps, task, usage),
   });
 
-  let sawUnexpectedPostTurnRun = false;
-
   const finish = (end: RunEnd) => {
     if (isEnded) {
       return;
     }
     isEnded = true;
-    clearAllPendingSteered();
+    steer.clearAllPendingSteered();
     tasks.close();
     active.delete(threadId);
     begun.reject(
@@ -443,139 +416,28 @@ async function startT3TurnCore(
           : (end.why ?? "the run ended before its model answered")
       )
     );
-    const turnRunIds = new Set(followers.flatMap((f) => f.runId ?? []));
-    const completedRunId = followers.at(-1)?.runId;
-    const settledCompleted =
-      end.ok && completedRunId !== undefined
-        ? new Set([completedRunId])
-        : undefined;
-    statusTracker?.settle(settledCompleted, completedRunId);
-
-    if (access) {
-      unfollow?.();
-      tasks.unlink();
-      const done = cleanup()
-        .catch((error: unknown) => {
-          if (agent.assignmentId !== undefined)
-            ctx.unconfirmed.set(agent.assignmentId, threadId);
-          observed("isolated cleanup")(error);
-        })
-        .finally(() => {
-          unloading.delete(threadId);
-          ended.resolve(
-            mergedTurnEndOf(end, followers.length, doneUsages, tasks.usd())
-          );
-        });
-      unloading.set(threadId, done);
-      return;
-    }
-    // Only completed non-continuation main-session turns on drivers that emit suggestions wait briefly;
-    // Pi emits no prompt suggestions, continuation runs emit none, and non-main turns never sample (patch 0010).
-    const waitForSuggestion =
-      agent.isMainSession === true &&
-      modelSelection.instanceId !== "pi" &&
-      settings().agentService?.promptSuggestions !== false &&
-      end.ok &&
-      followers.length === 1 &&
-      completedRunId !== undefined &&
-      onPromptSuggestion !== undefined;
-    const awaitSuggestion = createSuggestionWaiter({
-      client: r.client,
-      completedRunId,
-      observed,
+    finishT3TurnTeardown({
+      access,
+      agent,
+      cleanup,
+      completedRunId: followers.at(-1)?.runId,
+      ctx,
+      doneUsages,
+      end,
+      ended,
+      followersCount: followers.length,
+      isStopping,
+      modelSelection,
       onPromptSuggestion,
       setOnPostTurnRun: (cb) => {
-        onPostTurnRun = cb
-          ? () => {
-              sawUnexpectedPostTurnRun = true;
-              cb();
-            }
-          : undefined;
+        onPostTurnRun = cb;
       },
-      suggestionAborts,
+      statusTracker,
+      tasks,
       threadId,
-      unfollow: () => unfollow?.(),
-      waitForSuggestion,
-      waitMs: deps.promptSuggestionWaitMs ?? 5000,
+      turnRunIds: new Set(followers.flatMap((f) => f.runId ?? [])),
+      unfollow,
     });
-    // Disarm host MCP doors immediately (aborting any open relay and reporting quiescence), then keep a healthy
-    // full-power turn warm when nothing of it is left (workers keep T3's 2-minute idle timeout; main keeps 20 min).
-    // Only a turn that left something, or may have, is stopped, then unloaded: a stop right after a run rewrites it
-    // as interrupted, and T3 then drops the compacted copy it is making beside the session (28 Dec 2026).
-    const done = (
-      r.client.disarmMcpDoors
-        ? r.client.disarmMcpDoors(threadId).catch((error: unknown) => {
-            observed("disarm host mcp")(error);
-            ctx.dirtyThreads.add(threadId);
-            return { hadStrayWhileDisarmed: true, inFlightAtDisarm: 1 };
-          })
-        : Promise.resolve({ hadStrayWhileDisarmed: false, inFlightAtDisarm: 0 })
-    )
-      .then(async (quiescence) => {
-        const isClean = () =>
-          agent.power === "full" &&
-          agent.pluginChat === undefined &&
-          end.ok &&
-          !isStopping &&
-          quiescence.inFlightAtDisarm === 0 &&
-          !quiescence.hadStrayWhileDisarmed &&
-          !sawUnexpectedPostTurnRun &&
-          !ctx.dirtyThreads.has(threadId);
-        const stopLeft = async () => {
-          if (!(await ctx.stopLeftTasks(r.client, threadId))) {
-            // Not stopped: unloading ends it, with no wait for a suggestion.
-            suggestionAborts.get(threadId)?.();
-          }
-          tasks.unlink();
-          deps.holdRecipients(threadId, undefined);
-        };
-        const readQuiet = async () =>
-          completedRunId !== undefined && isClean()
-            ? await readQuietProjection({
-                client: r.client,
-                observed,
-                quietReadLimitMs: deps.quietReadLimitMs ?? 5000,
-                threadId,
-                turnRunIds,
-              })
-            : undefined;
-        // What it left is stopped now, before the suggestion's wait: a command still running could act meanwhile.
-        const hasLeft = tasks.hasAny() || (await readQuiet()) === undefined;
-        if (hasLeft) {
-          await stopLeft();
-        }
-        await awaitSuggestion();
-        // Read again last, once the suggestion's wait is over: T3's projection says what is still under way. A read
-        // that fails keeps nothing.
-        const quietProjection = hasLeft ? undefined : await readQuiet();
-        if (
-          completedRunId !== undefined &&
-          quietProjection !== undefined &&
-          isClean()
-        ) {
-          statusTracker?.persistQuietProjection(
-            quietProjection,
-            settledCompleted,
-            completedRunId
-          );
-          ctx.lastKnownRuns.set(threadId, completedRunId);
-          deps.holdRecipients(threadId, undefined);
-          return;
-        }
-        if (!hasLeft) {
-          await stopLeft();
-        }
-        await unload(r.client, threadId);
-      })
-      .finally(() => {
-        if (unloading.get(threadId) === done) {
-          unloading.delete(threadId);
-        }
-      });
-    unloading.set(threadId, done);
-    ended.resolve(
-      mergedTurnEndOf(end, followers.length, doneUsages, tasks.usd())
-    );
   };
 
   /** A run of the turn ended: keep following if a delegated task owes a result or a steered message was queued as its own run. */
@@ -584,59 +446,27 @@ async function startT3TurnCore(
     if (end.usage) {
       doneUsages.push(end.usage);
     }
-    const queuedRun = nextQueuedSteerRun();
+    const queuedRun = steer.nextQueuedSteerRun();
     if (
       isStopping ||
       (!tasks.isOwed() &&
         queuedRun === undefined &&
-        pendingSteeredAdoptions.size === 0)
+        !steer.hasPendingAdoptions())
     ) {
       finish(end);
       return;
     }
     waiting = end;
     if (queuedRun !== undefined) {
-      followedSteerRuns.add(queuedRun.id);
       const follower = followRun((run: T3Run) => run.id === queuedRun.id);
-      // Outside a snapshot (which the live `followers` loop will feed to this follower next),
-      // replay the observed run row and any buffered events so early words or terminal status are never dropped.
-      if (!isHearingSnapshot) {
-        const replay = pendingSteerItems.slice();
-        if (nextQueuedSteerRun() === undefined) {
-          pendingSteerItems.length = 0;
-        }
-        // Bind the run non-terminally first so buffered words/usage replay before any terminal status ends the follower.
-        follower.hear({
-          event: {
-            payload: IS_RUN_END.has(queuedRun.status)
-              ? { ...queuedRun, status: "running" }
-              : queuedRun,
-            type: "run.updated",
-          },
-          kind: "event",
-          sequence: 0,
-        });
-        for (const buffered of replay) {
-          if (follower.ended) break;
-          follower.hear(buffered);
-        }
-        if (!follower.ended && IS_RUN_END.has(queuedRun.status)) {
-          follower.hear({
-            event: { payload: queuedRun, type: "run.updated" },
-            kind: "event",
-            sequence: 0,
-          });
-        }
-      } else if (nextQueuedSteerRun() === undefined) {
-        pendingSteerItems.length = 0;
-      }
+      steer.replayQueuedRun(queuedRun, follower, isHearingSnapshot);
       return;
     }
     let next: string | undefined;
     followRun((run: T3Run) => {
       const isSteeredPending =
-        steeredMessages.has(run.userMessageId) &&
-        !followedSteerRuns.has(run.id);
+        steer.steeredMessages.has(run.userMessageId) &&
+        !steer.followedSteerRuns.has(run.id);
       if (
         next === undefined &&
         (!IS_RUN_END.has(run.status) || isSteeredPending) &&
@@ -644,7 +474,7 @@ async function startT3TurnCore(
       ) {
         next = run.id;
         if (isSteeredPending) {
-          followedSteerRuns.add(run.id);
+          steer.followedSteerRuns.add(run.id);
         }
       }
       return run.id === next;
@@ -685,25 +515,9 @@ async function startT3TurnCore(
     isAccessCurrent: agent.isAccessCurrent,
     agentId: agent.id,
     cut: finish,
-    dropSteered: (id) => {
-      steeredMessages.delete(id);
-      clearPendingSteered(id);
-      endIfOwedNothing();
-    },
+    dropSteered: steer.dropSteered,
     isWaiting: () => waiting !== undefined && runId() === undefined,
-    noteSteered: (id, pendingAdoptionMs) => {
-      steeredMessages.add(id);
-      if (pendingAdoptionMs !== undefined) {
-        clearPendingSteered(id);
-        const timer = setTimeout(() => {
-          pendingSteeredAdoptions.delete(id);
-          steeredMessages.delete(id);
-          endIfOwedNothing();
-        }, pendingAdoptionMs);
-        timer.unref();
-        pendingSteeredAdoptions.set(id, timer);
-      }
-    },
+    noteSteered: steer.noteSteered,
     runId,
     starting: () => {
       const from = followers.length - 1;
@@ -718,11 +532,7 @@ async function startT3TurnCore(
     stopping: () => {
       isStopping = true;
       const current = runId();
-      if (
-        waiting &&
-        (current === undefined ||
-          queuedSteerRuns.get(current)?.status === "queued")
-      ) {
+      if (waiting && (current === undefined || steer.isQueuedRun(current))) {
         finish({ ...waiting, ok: false, why: "cancelled" });
       }
     },
@@ -815,18 +625,7 @@ async function startT3TurnCore(
           : item.kind === "event" && item.event.type === "run.updated"
             ? [item.event.payload]
             : [];
-      for (const run of itemRuns) {
-        if (
-          steeredMessages.has(run.userMessageId) ||
-          queuedSteerRuns.has(run.id)
-        ) {
-          clearPendingSteered(run.userMessageId);
-          queuedSteerRuns.set(run.id, run);
-        }
-      }
-      if (item.kind !== "snapshot" && nextQueuedSteerRun() !== undefined) {
-        pendingSteerItems.push(item);
-      }
+      steer.observeRuns(itemRuns, item);
       messageRuns =
         item.kind === "snapshot"
           ? itemRuns
@@ -844,11 +643,7 @@ async function startT3TurnCore(
       const afterRuns = followers.flatMap((f) =>
         f.runId !== undefined ? [f.runId] : []
       );
-      for (const id of afterRuns) {
-        if (queuedSteerRuns.has(id)) {
-          followedSteerRuns.add(id);
-        }
-      }
+      steer.markFollowed(afterRuns);
       if (afterRuns.length > 0 && !adopted) {
         adopted = true;
         const firstRun = afterRuns[0];
@@ -903,7 +698,7 @@ async function startT3TurnCore(
         return;
       }
       isEnded = true;
-      clearAllPendingSteered();
+      steer.clearAllPendingSteered();
       unfollow();
       tasks.close();
       tasks.unlink();

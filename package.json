@@ -33,6 +33,7 @@
     "check:similar": "fallow-similar-code --version && fallow similar-code",
     "check:swiftlint": "bun scripts/gates/swift-lint.ts",
     "check:swiftlint-analyze": "tools/heavy.sh bun scripts/gates/swift-analyze.ts",
+    "check:ui": "tsc -p tsconfig.ui.json",
     "design": "bun run --cwd apps/design dev",
     "e2e:admin": "bun scripts/e2e/admin.ts",
     "e2e:browser": "node --import tsx scripts/e2e/browser/isolated.e2e.ts",

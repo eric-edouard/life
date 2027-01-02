@@ -12,8 +12,7 @@ it with the next Life.app build. The server calls it when `IDENTITY_URL` and `ID
 ## Invariants
 
 - **One contract, two Parakeet runtimes**, picked by the host with `SPEECH_RUNTIME` (mlx on macOS, onnx elsewhere),
-  each a class with `tokens(samples)` in `PARAKEETS`. Nothing else branches on the runtime but which pinned Parakeet it downloads (`MODELS`). ONNX is fp32: every int8
-  export drops up to 87% of the words (`docs/voice/research/transcription-bench.md`).
+  each a class with `tokens(samples)` in `PARAKEETS`. Nothing else branches on the runtime but which pinned Parakeet it downloads (`MODELS`). For ONNX, `ultra` uses blockwise 8-bit encoder weights (`MatMulNBits` bits=8, FP32 Conv & FP32 decoder_joint named `.int8.onnx` for `onnx-asr`'s loader) and `v3` is fp32.
 - **Every model is pinned** to a revision in `MODELS`, verified at startup by self-check (in a short-lived child process when `IDLE_UNLOAD_SECONDS > 0` so the server boots lazy and the OS reclaims weights and C++/ONNX arenas immediately; in-process when `0`), unloaded after `IDLE_UNLOAD_SECONDS` idle (default 300 s, `0` disables; Parakeet and VoxLingua107 stay while composer dictation was used within a day and the computer isn't short of memory (`short_of_memory`), and on a Mac Parakeet's GPU memory then stays resident, `stay_ready`: macOS takes it back within seconds, which cost each dictation about 600 ms) and reloaded on demand, or by `POST /warm` (the voice server's call when a "Hey Life" wake is marked); one worker thread runs background requests.
 - **Dictation goes next, nothing is cut.** `X-Priority: interactive` has one waiting place of its own and is taken
   before the ordinary queue; each priority keeps arrival order. An interactive `/transcribe` (the wake's block) runs

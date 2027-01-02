@@ -1,6 +1,6 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -15,7 +15,6 @@ import com.ericedouard.life.pendant.OmiRecord
 import com.ericedouard.life.pendant.Outbox
 import com.ericedouard.life.settings.phone.KeptAudio
 import com.ericedouard.life.settings.phone.KeptVoices
-import com.ericedouard.life.settings.phone.MyConversationsNeeds
 import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
 import com.ericedouard.life.settings.phone.hasCustomRecordingPrivacy
 import com.ericedouard.life.settings.phone.isMyConversationsChosen

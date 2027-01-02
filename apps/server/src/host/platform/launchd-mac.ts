@@ -6,6 +6,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { SECOND } from "../../core/clock";
@@ -23,6 +24,8 @@ import { notDone } from "../../core/refused";
 // ~/Library/Logs/<label>.log. macOS only.
 
 const AGENTS = join(HOME, "Library", "LaunchAgents");
+export const MAC_APP_CONTENTS = "/Applications/Life.app/Contents";
+export const launchAgentsDir = () => join(homedir(), "Library", "LaunchAgents");
 const labelOf = (job: string) => `com.ericedouard.life.${job}`;
 export const launchdDomain = () => `gui/${process.getuid?.()}`;
 /**
@@ -225,13 +228,33 @@ export const reloadJob = async (
   await bootstrapJob(label, path, run.execOk);
 };
 
+/** Best-effort synchronous `launchctl bootout` for `label` in the current user's GUI domain. */
+export const bootoutJobSync = (label: string): void => {
+  refuseJobChange();
+  const uid = process.getuid?.();
+  if (uid === undefined) {
+    return;
+  }
+  try {
+    Bun.spawnSync(["launchctl", "bootout", `gui/${uid}/${label}`], {
+      stderr: "ignore",
+      stdout: "ignore",
+    });
+  } catch {
+    // Best-effort unload when removing a launch agent plist.
+  }
+};
+
 export const MAC_JOBS = {
+  appContentsDir: MAC_APP_CONTENTS,
+  bootoutJobSync,
   isKeptAs,
   isLoaded,
   isUnloaded,
   keepRunning: onLiveJobs((job: string, dir: string, args: string[]) =>
     keepRunning(job, dir, args)
   ),
+  launchAgentsDir,
   launchdDomain,
   logOf,
   mayChangeJobs,

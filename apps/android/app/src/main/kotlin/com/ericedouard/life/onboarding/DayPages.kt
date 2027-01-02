@@ -29,12 +29,14 @@ import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.OpenUpdates
-import com.ericedouard.life.settings.PairPage
+import com.ericedouard.life.settings.PhonePage
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSetting
 import com.ericedouard.life.settings.changeSettings
-import com.ericedouard.life.settings.phone.ComputerStepSheet
+import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.phone.KeptAudio
 import com.ericedouard.life.settings.phone.KeptVoices
 import com.ericedouard.life.settings.phone.RecordingPrivacyChoice
@@ -332,7 +334,7 @@ fun VoicePage(
                             }
                         } else if (needsPairing) {
                             Pill("Pair again", primary = true, Modifier.fillMaxWidth()) {
-                                app.pages.open(PairPage)
+                                app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Pair))))
                             }
                             Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
                                 leave(DayLeave.Later)

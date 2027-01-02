@@ -42,11 +42,10 @@ import {
 import { askWebRelay, signWithMacLinkKey } from "../connector/mac-link";
 import {
   exportMoveOAuthHandoff,
-  hasPairedPhone,
-  readAppPairingIds,
   mergeMoveOAuthHandoff,
   MoveOAuthHandoff,
-} from "../connector/oauth-store";
+} from "../connector/oauth-handoff";
+import { hasPairedPhone, readAppPairingIds } from "../connector/oauth-store";
 import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
 import { makeMoveStaging } from "./move-lease";
 import type { HandoffPart } from "./move-receipt";

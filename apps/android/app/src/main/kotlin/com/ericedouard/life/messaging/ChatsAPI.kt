@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ChatPicture
+
 import com.ericedouard.life.answers.WireInstant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -165,12 +167,6 @@ const val PICTURES_AT_ONCE = 64
 
     /** Someone's reaction to a message of his, newer than `last`. */
     @Serializable data class Reaction(val at: WireInstant, val key: String, val senderName: String? = null, val onMessage: String)
-}
-
-/** A chat's own picture (`id`), or some of its people's (`stack`) with how many `more` they are. */
-@Serializable data class ChatPicture(val id: String? = null, val stack: List<String> = emptyList(), val more: Int = 0) {
-    /** The conversation's own image id; null for participant stacks (even when only one person has a photo). */
-    val oneID: String? get() = if (stack.isEmpty()) id else null
 }
 
 @Serializable private data class WirePictures(val pictures: List<Picture> = emptyList()) {

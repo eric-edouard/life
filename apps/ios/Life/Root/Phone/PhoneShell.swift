@@ -6,7 +6,7 @@ extension RootView {
         PhoneLayout(width: width, rail: rail)
     }
 
-    func authenticated<Phone: View>(@ViewBuilder phone: () -> Phone) -> Phone { phone() }
+    func authenticated<Phone: View>(state _: RootViewState, @ViewBuilder phone: () -> Phone) -> Phone { phone() }
 
     func lifeRoot<Content: View, Phone: View>(content _: () -> Content, phone: () -> Phone) -> Phone { phone() }
 }

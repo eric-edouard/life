@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeSettingsMeta
 import Testing
 
 struct SettingsSearchSelectionTests {

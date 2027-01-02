@@ -24,7 +24,6 @@ import {
   stopBrowser,
 } from "./throwaway-profile";
 
-export type { PipeBroker } from "./pipe-broker";
 export { createPipeBroker } from "./pipe-broker";
 
 // Supervised local launcher for Life's isolated Stagehand browser.
