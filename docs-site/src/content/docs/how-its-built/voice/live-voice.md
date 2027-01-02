@@ -9,36 +9,40 @@ code:
   - apps/server/src/host/http/live-voice-routes.ts
 ---
 
-When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, Life opens one connection to the provider the owner chose, Google Gemini or OpenAI, with his own key. It passes Life's voice prompt (`prompts/live-voice.v5.md`) and the last six exchanges of the Life chat, and closes the connection when the conversation ends. The phone never holds the key.
+When a paired phone or Mac app opens `GET /live-voice/conversation` over the Mac link, the host opens a single realtime connection to the configured provider (Google Gemini or OpenAI) using the owner's API key. Life passes its voice prompt (`prompts/live-voice.v5.md`) and the last six exchanges of the Life chat, then closes the provider connection when the conversation ends. The phone never holds the API key.
 
-One conversation runs at a time. Opening another replaces the current one.
+Only one live voice conversation runs at a time; opening another replaces the active one.
 
-## What the voice can do
+## Tools available to the voice model
 
-The voice has three tools:
+The voice model has three tools:
 
-- **Ask Life.** Questions go to Life's main session (`input: "live"`). Each carries the transcript as the owner's words, the voice's own `reading` as data, and the screen the app last posted to `POST /live-voice/screen`. The provider never receives that screen.
-- **Look up a name** it is unsure of. Code answers from the names already in memory: at most five that sound like it, never someone the owner hid. The voice never gets a contact list.
-- **End the conversation.**
+- **Ask Life**: Sends a question to the Ask Life session (`input: "live"`). Each call carries the transcript as the owner's words, the voice model's own `reading` as data, and the screen the app last posted to `POST /live-voice/screen`. The voice provider never receives that screen.
+- **Look up a name**: Resolves an uncertain name against names already in memory. Host code returns at most five phonetically similar names and never includes anyone the owner hid. The voice model never receives a full contact list.
+- **End the conversation**: Signals that the spoken exchange is finished.
 
-Every 3 seconds Life compares the newest 20 thread entries. An entry answered or posted since the start goes to the voice as background, except those this conversation wrote and those about something the owner hid.
+## Syncing with the Life thread
 
-The voice speaks Life's answer to a live question when that question is answered, by the turn's final reply or by `answer_follow_up`. A part sent earlier with `deliver_part` lands in the chat and reaches the voice only as background. Life's host instructions (`prompts/host-access.v4.md`) say so, so an urgent answer ends the turn and a worker takes what remains.
+Every 3 seconds, Life compares the newest 20 thread entries. Any entry answered or posted since the conversation started is forwarded to the voice model as background, excluding entries written by this conversation and entries about anything the owner hid.
 
-What the voice answers without asking Life is stored as a thread entry of kind `voice_exchange` with no owner words. It starts no turn, sends no notification, and no act, send or deletion can rest on it. Life's main session reads it with the next question.
+The voice speaks Life's answer to a live question when the Ask Life session finishes it, either through the turn's final reply or via `answer_follow_up`. An earlier partial update sent with `deliver_part` appears in the chat and reaches the voice only as background. Life's host instructions (`prompts/host-access.v4.md`) follow this rule so an urgent answer ends the turn while a worker handles any remaining work.
 
-Live questions hold outgoing message drafts for the owner's Send and never pass typed-only guards.
+When the voice answers directly without calling Ask Life, Life stores a thread entry of kind `voice_exchange` with no owner words. It starts no turn, triggers no notification, and cannot back any action, send, or deletion. The Ask Life session reads it along with the next question.
 
-## How it ends
+> **Note:** Live voice questions always hold outgoing message drafts for the owner's **Send** confirmation and never pass typed-only guards.
 
-The model decides from the owner's words that he is finished, says goodbye and calls its end tool. Life keeps listening for a moment. If he goes on speaking, the conversation continues. Otherwise two soft notes play and it closes.
+## Ending and timeouts
 
-It also closes after 5 minutes with no words and no question in flight. The stream sends an `alive` heartbeat every 5 seconds and closes after 10 seconds with no input from the phone. Life keeps the voice for the same phone to come back to for 60 seconds.
+- **Spoken end**: When the model decides from the owner's words that the owner is finished, it says goodbye and calls its end tool. Life keeps listening briefly: if the owner keeps speaking, the conversation continues; otherwise two soft notes play and the session closes.
+- **Inactivity**: The conversation closes after 5 minutes with no speech and no question in flight.
+- **Connection heartbeat**: The stream sends an `alive` heartbeat every 5 seconds and closes after 10 seconds with no input from the phone. Life holds the conversation open for the same phone to reconnect for 60 seconds.
 
-## Settings and keys
+## Settings, keys, and starting from a turn
 
-Keys are kept in a private file on the computer, set only from a paired phone or Mac app over the Mac link, and checked with the provider first. A setting changed during a conversation applies to the next one. Switching the voice off ends the one that runs.
+API keys are stored in a private file on the host, configured only from a paired phone or Mac app over the Mac link, and verified with the provider before saving. A setting changed mid-conversation applies to the next one; switching live voice off ends the running conversation immediately.
 
-While a voice is ready, the main session is offered `start_live_voice`. It stamps `startsLiveVoice: true` on the stored thread entry, so the app in front, or a tap on the notification, starts the conversation.
+While a voice provider is ready, the Ask Life session is offered `start_live_voice`. Calling it stamps `startsLiveVoice: true` on the stored thread entry so the foreground app (or a tap on the notification) opens the live conversation.
 
-Privacy: what reaches Google or OpenAI is in [Ask a question](../../ask-life/ask-a-question.md).
+## Next steps
+
+- [Ask a question](../../ask-life/ask-a-question.md): what reaches Google or OpenAI during live voice conversations and how to configure it

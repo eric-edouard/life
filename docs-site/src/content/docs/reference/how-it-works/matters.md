@@ -33,104 +33,80 @@ code:
   - prompts/memory-matters-behind.v*.md
 ---
 
-Tracks open outcomes for the owner from verified source quotes and updates or closes them until resolved.
+A matter tracks an open outcome for the owner that can reach a clear finish (such as a deposit paid, a repair completed, or a reply sent), together with its reason, next steps, people involved, and active waits.
 
-A matter represents an open outcome that can reach a clear finish (a deposit paid, a repair completed, a reply sent), along with its reason, next steps, people and waits.
+Because an AI model can misread a message or evaluate it mid-exchange, the model only proposes changes. Deterministic code verifies every quote and multi-digit number against original sources, and a single serialized writer applies accepted changes. Open matters are later checked against finished episodes during the day and reviewed again overnight.
 
-Because an AI model can misread a message or evaluate it before an exchange ends, the model only proposes changes. Code verifies every quote and number against original sources, and a single writer applies accepted changes. Open matters are later checked against completed episodes during the day and reviewed at night.
-
-The owner's controls override model readings. Matters involving money, legal affairs, health or promises are protected and cannot be dropped without new evidence. Quote verification confirms the cited text exists, not that the model interpreted it accurately.
+Owner controls always override model readings. Matters involving money, legal affairs, health, or promises are protected and cannot be dropped without new evidence. Quote verification confirms that the cited text exists, not that the model interpreted it accurately.
 
 ## Steps
 
-1. **Incoming material** (Computer): Collects new messages, emails and recordings alongside open matters they may affect.
+1. **Incoming material** (Computer): Pairs new messages, emails, and recordings with the open matters they may affect.
 
-   Code chooses when something is read and which open matters are shown beside it. The next step decides what the words mean.
+   Deterministic code decides when material is evaluated and which open matters appear alongside it; the model step interprets what the words mean. Because messages and recordings arrive before an exchange finishes, later episode reconciliation catches outcomes that settle afterward. See [Message triage and agent start](attention.md).
 
-   Messages and recordings are read soon after they arrive, often before the outcome is known. The comparison with episodes exists for this reason. See [Message triage and agent start](attention.md).
+2. **Model change proposal** (Outside service): Proposes opening, updating, or closing a matter using a tool-free model with exact source quotes.
 
-2. **Model change proposal** (Outside service): Proposes opening, updating or closing a matter using a tool-free model with exact source quotes.
+   Running on the owner's chosen AI provider, each proposal cites 1 to 6 sources, copies the supporting quotes, and specifies what moves the matter forward (either an owner step or a wait condition). The model has no write access; it returns text that code validates and applies. See [Message triage and agent start](attention.md).
 
-   The model runs at the AI provider the owner chose. Each proposal names 1 to 6 sources and copies the words it rests on. It must also say what can move the matter forward: a step for the owner, or something to wait for.
+3. **Evidence verification** (Computer): Verifies every quote against its source and rejects numbers of 3 or more digits absent from the source or existing matter.
 
-   The model cannot write anything itself. It returns text, and code decides what to do with it. See [Message triage and agent start](attention.md).
+   Code checks each cited source for the exact quote. At least one source must be primary (someone's words or a record such as a payment), never a summary written by Life alone.
 
-3. **Evidence verification** (Computer): Verifies each quote against the source and rejects numbers of 3 or more digits absent from the source.
+   Any number of 3 or more digits (such as an amount, year, or reference code) must appear in the cited sources or already exist in the matter; shorter numbers such as “two weeks” are left to the model. Rejected parts return to the model once with the reason, while accepted parts proceed.
 
-   Code reads the cited source and searches it for the quote. At least one source must be original: someone's words, or a record such as a payment. A summary written by Life is not enough on its own.
+4. **Protected matter guard** (Computer): Blocks dropping or downgrading matters involving money, legal affairs, health, or promises without new evidence.
 
-   A number of 3 digits or more, such as an amount, a year or a reference, must appear in the sources or already be in the matter. Shorter numbers, such as “two weeks”, are left to the model.
+   Unjudged matters are protected under the same rule. Life cannot drop a protected matter, close it as quiet, remove its last step, or downgrade its reason only because it is old.
 
-   Refused parts go back to the model once, with the cause. Accepted parts continue.
+   Changing a protected matter requires the owner's word, an original source line other than the one that opened it, or a linked to-do item the owner ticked or removed. With evidence of completion, it can close as done. The guard evaluates against the matter's state before the batch, preventing a batch from downgrading a reason and dropping the matter in the same pass.
 
-4. **Protected matter guard** (Computer): Blocks dropping or downgrading matters about money, legal affairs, health or promises without new evidence.
+5. **Serialized matter writer** (Computer): Applies accepted changes atomically after verifying the matter did not change mid-read.
 
-   A matter that was never judged is protected too. Life cannot drop a protected matter, close it as quiet, remove its last step, or give it a less serious reason just because it seems old.
+   All writes pass through one writer that dry-runs changes on a copy first. If the matter changed while the model was running (for example, because the owner answered), the write is rejected and the material is re-evaluated.
 
-   The change needs the owner's word, or an original line other than the one that opened the matter. A to-do item the owner ticked or removed also counts. With evidence that it is done, the matter can close as done.
+   Every change records its actor (owner, model, or code). Fields set by the owner stay locked until the owner edits them, and a reopened matter can close again only on evidence newer than the reopening.
 
-   The check uses the matter as it was before the whole set of changes. A set cannot first lower the reason and then drop the matter.
+6. **Append-only matter log** (Local storage): Appends every matter event in order with its sources; existing lines are never edited.
 
-5. **Serialized matter writer** (Computer): Applies accepted changes atomically after checking the matter did not change while being read.
+   The log is the source of truth, recording every opening, step, correction, owner control, and closure. Current state is derived from these lines, so mistakes are fixed by appending a correction while keeping the full history intact.
 
-   All changes go through the same code. They are first tried on a copy. If the matter changed while the model was reading, for example because the owner answered, the write is refused and the material is read again.
+7. **Matter state index** (Local storage): Stores the computed current state of every matter for fast reads by the app and agents.
 
-   Each change records who made it: the owner, a model or code. A field set by the owner stays as set until the owner changes it. After the owner reopens a matter, only evidence newer than the reopening can close it.
+   Normally, the index applies only newly appended log lines. It rebuilds completely if damaged, after a format change, or when the owner deletes content cited by a matter, at which point changes resting on deleted words no longer count. See [Deletion and correction](deletion.md).
 
-6. **Append-only matter log** (Stored on your computer): Appends every matter change in order with its sources; existing lines are never edited.
+8. **Event wait matching** (Computer): Matches incoming messages, payments, and dates against matter waits about once a minute without a model.
 
-   The log on the computer is the original record. It holds each opening, step, correction, owner control and ending, with its sources. The current state of a matter is calculated from these lines, so a wrong change is corrected by another line and the history stays readable.
+   A matter can wait for a message from a person, a payment within a range, an ended call, a recorded conversation, the owner's arrival at a place (from one building up to a city), or a date.
 
-7. **Matter state index** (Stored on your computer): Stores the current state of each matter computed from the log, rebuildable at any time.
+   A precise match (such as a payment within the expected range) can close the matter directly, and one payment settles at most one matter. Other matches notify the agent of who, when, and where without passing message text. Messages that arrived while Life was offline are checked once Life reconnects. See [Agent turns and waits](agent-work.md).
 
-   The app and the agents read this database, because reading the whole log each time would be slow. It normally adds only the log's new lines.
+9. **Closed matter state** (Local storage): Marks a matter as done or dropped while keeping its full history and sources; the owner can reopen it at any time.
 
-   It is rebuilt completely when it is damaged, when its format changes, or when the owner deletes something a matter cites. After a deletion, changes that rest on the deleted words no longer count. See [Deletion and correction](deletion.md).
-
-8. **Event wait matching** (Computer): Matches incoming messages, payments and dates against matter waits every minute without a model.
-
-   A matter can wait for a message from a person, a payment within a range, an ended call, a recorded conversation, the owner's arrival at a place (from one building up to a city), or a date. Code checks this about once a minute.
-
-   A precise match, such as a payment between two amounts, can close the matter directly, and one payment settles only one matter. Any other match only informs the agent: who, when and where, not the words.
-
-   Messages that arrived while Life was disconnected are checked afterwards. See [Agent turns and waits](agent-work.md).
-
-9. **Closed matter state** (Stored on your computer): Records a matter as done or dropped while keeping its full history and sources; reopenable by the owner.
-
-   A matter closes on evidence that it is done, on the owner's word, or when its last step to do ends. If all steps were dropped, the matter counts as dropped.
-
-   Ticking the linked item in the to-do list ends its step. A closed matter keeps its history and sources. See [To-do list](to-do-list.md).
+   A matter closes on completion evidence, on the owner's word, or when its final step ends. If every step was dropped, the matter closes as dropped. Ticking a linked to-do item completes its step. See [To-do list](to-do-list.md).
 
 ## Other paths
 
 - **Episode reconciliation** (Computer): Compares open matters against newly finished episodes every 30 minutes to flag outdated entries.
 
-   An episode tells a whole exchange, including how it ended. One call to a fast model compares up to 20 matters with the new episodes and names each matter that has a line no longer true.
+  One fast-model call checks up to 20 open matters against newly completed episodes and flags any matter containing a line that is no longer true. Flagged matters are not modified directly: Life re-evaluates them against the original sources, since Life-generated episodes are never accepted as evidence. This pass can update existing matters but never opens new ones.
 
-   A named matter is not changed here. It is looked at again against the original words, because an episode is written by Life and is never accepted as evidence. This look can correct an existing matter, but cannot open a new one.
+  During the day, reconciliation is skipped if the last nightly run failed, the subscription reserve is reached, or the AI provider is unreachable; unfinished checks carry over to the next pass. See [Fact extraction](facts.md).
 
-   During the day the comparison is skipped when the last nightly run did not succeed, the subscription's reserve is reached, or the provider cannot be reached. Unfinished comparisons are done in the next pass. See [Fact extraction](facts.md).
+- **Nightly review** (Computer): Reviews due matters from 05:00 (up to 3 attempts per day) and closes unprotected matters quiet for 7 days.
 
-- **Nightly review** (Computer): Reviews matters whose check date is due from 05:00 and closes unprotected matters quiet for 7 days.
+  The review checks open single steps and matters whose check date has arrived, and code closes any matter supported only by mail the owner moved to junk or trash.
 
-   The review can start from 05:00, with up to 3 attempts a day. It judges single steps left open and matters whose next look is due. Code also closes matters that rest only on mail the owner moved to junk or trash.
+  An unprotected matter with no remaining steps, no active waits, and 7 days without news closes as quiet, unless it is deferred with **Later** or owned by the owner. A matter judged unimportant for the first time cannot be dropped in the same review; only a later review can drop it.
 
-   A matter closes as quiet when it has no step to do, waits for nothing, and had no news for 7 days. This does not apply when it is protected, put off with Later, or handled by the owner.
+- **Owner controls** (Owner): Lets the owner take over, defer with **Later**, edit steps, drop, or reopen a matter.
 
-   A matter judged unimportant for the first time cannot be dropped in the same look. Only a later look can drop it.
+  Choosing **I'm handling it** stops automated work and notifications on that matter; its agent runs only on the owner's direct words or answer. Replying in the draft's chat or manually editing a draft triggers the same takeover. Choosing **Let Life handle it** returns control. Time alone never does.
 
-- **Owner controls** (You): Lets the owner take over, defer with Later, edit steps, drop or reopen a matter.
+  Choosing **Later** hides a matter until the specified time, or (if no time is set) until something changes, such as new evidence or an earlier deadline.
 
-   “I'm handling it” stops Life from starting work or notifying on that matter. Its agent then starts only on the owner's own words or answer. Writing in the draft's chat, or editing a draft by hand, has the same effect. “Let Life handle it” gives the matter back; time alone never does.
+- **Pending closure hold** (Local storage): Holds matters with only indirect completion clues quietly while looking for stronger evidence.
 
-   “Later” takes a matter off the list until the chosen time. Without a time, it comes back when something changes, such as new evidence or an earlier deadline.
+  Life asks the owner to settle a pending closure only when the matter involves money, legal affairs, health, or a promise and no other evidence can resolve it.
 
-- **Pending closure hold** (Stored on your computer): Holds matters with only indirect completion clues until stronger evidence arrives.
-
-   An indirect clue is not enough to close a matter. Life holds it quietly and looks for better evidence.
-
-   The owner is asked only when the matter is about money, legal affairs, health or a promise, and nothing else can settle it.
-
-Privacy and security: [Matters](../../matters-and-plans/matters.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Matters](../../matters-and-plans/matters.md#privacy-and-security).

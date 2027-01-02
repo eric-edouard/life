@@ -11,7 +11,7 @@ code:
   - prompts/memory-matter-observer.v*.md
 ---
 
-When a new message arrives, a model without tools proposes whether it requires follow-up and which matter it belongs to. Code verifies the proposal against the source text, stores the matter, and checks authorization and budget rules before starting an agent turn. Messages classified as noise stop at triage.
+When a new message arrives, a model without tools decides whether it needs follow-up and proposes which matter it belongs to. Code verifies every citation in that proposal against the source text, writes the matter, and checks authorization and budget rules before starting an agent turn. Messages classified as noise stop at triage.
 
 <!-- visual: message-to-work -->
 
@@ -24,7 +24,14 @@ When a new message arrives, a model without tools proposes whether it requires f
 | Agent turn | Agent in the embedded T3 server | Run tools with full or read-only access |
 | Wait | Code | Match incoming events against stored wait conditions |
 
-The proposal can name projects and areas. Code checks the format of those names, not whether they exist. It also checks every cited source: each must have been read during the run. A quoted message must contain the exact quote, and any number of 3 or more digits must appear in a source or already exist in the matter. These checks verify that the cited text exists, not that the model interpreted it accurately.
+Before writing a matter, code verifies four parts of the triage proposal:
+
+- **Project and area names**: checks the format of named projects and areas, not whether they exist.
+- **Cited sources**: verifies that every cited source was read during the run.
+- **Exact quotes**: verifies that a quoted message contains the exact quote.
+- **Numbers**: verifies that any number of 3 or more digits appears in a source or already exists in the matter.
+
+> **Note:** These checks verify that the cited text exists, not that the model interpreted it accurately.
 
 ## Conditions that block an agent start
 
@@ -37,13 +44,13 @@ The proposal can name projects and areas. Code checks the format of those names,
 | Spending limit | A per-work limit applies only when the owner set a monthly amount or a budget. At that limit, Life asks whether to continue. When the monthly amount is used up, automatic work is delayed |
 | Owner handling the matter | New messages do not start a turn |
 
-When an agent starts, it receives the sender, timestamp, and chat location. It reads the message text itself as data.
+When an agent starts, it receives the sender, timestamp, and chat location, and reads the message text itself as data.
 
 ## Waits and subsequent turns
 
-A wait specifies a person, payment, place, or other event, along with an end date. Matching events normally wait for 60 quiet seconds and for 10 minutes since the previous turn. An exact match, such as a payment within a range, can close the matter without starting an agent turn.
+A wait defines a person, payment, place, or other event to watch for, along with an end date. Matching events normally wait for 60 quiet seconds and for 10 minutes since the previous turn before waking an agent. An exact match (such as a payment within a specified range) can close the matter without starting an agent turn.
 
-One wait type uses a model: a condition expressed by meaning. The triage step evaluates incoming messages against it.
+One wait type uses a model: a condition expressed by meaning. The triage step evaluates incoming messages against that condition.
 
 ## In the code
 
@@ -54,6 +61,9 @@ One wait type uses a model: a condition expressed by meaning. The triage step ev
 - `apps/server/src/agent-service/wakes/wake-due.ts`: pre-turn checks
 - `apps/server/src/host/matters/matter-waits.ts`: wait evaluation
 
-Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Agents](../../agents-and-ai/agents.md#privacy-and-security).
+## Next steps
 
-More detail: [Message triage and agent start](../../reference/how-it-works/attention.md), [Matter tracking](../../reference/how-it-works/matters.md) and [Agent turns and waits](../../reference/how-it-works/agent-work.md).
+- [Agents](../../agents-and-ai/agents.md#privacy-and-security): what agents read, store, and send, and how to turn them off
+- [Message triage and agent start](../../reference/how-it-works/attention.md): full reference for intake and triage
+- [Matter tracking](../../reference/how-it-works/matters.md): how matters are created, updated, and closed
+- [Agent turns and waits](../../reference/how-it-works/agent-work.md): how assignments, turns, and waits run

@@ -40,106 +40,84 @@ code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/screen/*.kt
 ---
 
-Streams the computer screen to a paired phone over the encrypted link and relays input while an indicator stays visible.
+Computer control streams the owner's computer screen to a paired phone over the encrypted link and relays taps and keyboard input back to the computer. It is designed for steps that require manual interaction, such as a human-verification check.
 
-The owner opens the computer’s screen on the paired phone, taps to click, and types with the phone’s keyboard. This is used when a step requires manual interaction, such as a human-verification check.
+The computer paces video frames to match the phone's confirmations so a slow connection drops frame rate rather than queueing stale frames. An active indicator with a **Stop** button remains visible on the computer for the entire session, and the session closes automatically if the phone stops responding.
 
-The computer sends new frames only as fast as the phone confirms them. An indicator with Stop stays on the computer for the entire session, and the session closes when the phone stops responding.
+Computer control is off by default and works from iPhone or Android on a Mac or a Windows PC with an HEVC video encoder. Captured frames and typed text are never stored.
 
-This is off by default. It gives full use of the computer, with no app hidden and no biometric check, so a person who holds the owner’s unlocked phone also has it. Only the paired phone app can open it, only over the private link. Agents and paired assistants cannot.
+> **Warning:** Computer control grants full interactive access to the unlocked computer with no hidden apps and no biometric prompt. Anyone holding the owner's unlocked phone can use it. Only the paired phone app over the private link can open a session. Agents and paired assistants cannot.
 
-It works from iPhone or Android, on a Mac or a Windows PC with an HEVC video encoder. Pictures and typed words are not stored.
+## Platform differences
+
+| Capability | macOS | Windows |
+| --- | --- | --- |
+| OS permissions required | Screen & System Audio Recording (view) + Accessibility (input) | None (enforced by Life's switch and checks) |
+| Active indicator | Menu bar indicator with **Stop** | Tray indicator near clock with **Stop** + system display border |
+| Video encoder | Hardware HEVC | GPU first, then installed software HEVC encoder |
+| Max resolution / frame rate | 1920 px (30 fps), or 2560 px (60 fps) over fast direct link | 1920 px (30 fps) |
+| Portrait virtual display | **Phone screen** adds a temporary portrait display | Not available |
+| Remote unlock | Optional via Face ID (off by default) | Must unlock at the PC |
+| Elevated windows | Standard macOS Accessibility rules | Blocked for administrator apps and UAC prompts |
 
 ## Steps
 
-1. **Screen control permission** (You): The owner turns on “Screen on your phone”. A Mac also asks for two system permissions.
+1. **Screen control permission** (Owner): The owner enables "Screen on your phone". On a Mac, macOS also requires two system permissions.
 
-   On a Mac, Screen & System Audio Recording lets Life show the screen, and Accessibility lets it click and type. Without the second, the owner can look but not control, and the phone says how to change that.
+   On macOS, **Screen & System Audio Recording** allows viewing the screen and **Accessibility** allows clicking and typing. Without Accessibility, the owner can view but not control, and the phone explains how to grant it.
 
-   Windows asks for no such permission. Any ordinary program there may read the screen and send input, so Life’s own switch and checks are what limit it.
+   Windows requires no OS-level permission for screen reading or input injection, so Life's own switch and session checks serve as the boundary.
 
-2. **Opening the view** (Phone): The owner opens the view from Settings, or from an owner request card where an agent requests manual input.
+2. **Opening the view** (Phone): The owner opens the screen from Settings or from an owner request card where an agent requested manual input.
 
-   The button on a card only opens the owner’s view. It gives the agent no picture and no control, and it does not answer the card. A card can also name the part of the screen that needs the owner, such as a human-verification box, and the phone zooms to it.
+   The button on an owner request card only opens the owner's view: it gives the agent no screenshot or control and does not answer the card. A card can name the screen region that needs attention (such as a human-verification box), and the phone zooms directly to it.
 
-   If the view was refused or ended, the phone names the reason and offers the next action, such as “Turn it on” or “Try again”.
+   If the session is refused or ends, the phone explains why and offers the next action, such as **Turn it on** or **Try again**.
 
-3. **Caller verification** (Computer): The host accepts only the owner’s phone app, and only when the request came over the private link.
+3. **Caller verification** (Computer): The host accepts connections only from the owner's phone app arriving over the private link.
 
-   The host remembers which local connections the link itself opened. A request from any other connection is refused, even with the phone’s own valid token.
+   The host tracks which local sockets the private link opened and rejects requests from any other connection, even with a valid phone token. This keeps screen control off the public web address: a stolen token is useless without the paired phone's key. See [Encrypted phone connection](private-connection.md).
 
-   This keeps the screen off the public web address. A stolen token alone is not enough: the caller also needs the paired phone’s key. See [Encrypted phone connection](private-connection.md).
+4. **Single active session** (Computer): Starting a new view closes any existing one, then verifies the setting and lock state.
 
-4. **Single active session** (Computer): A new view closes the one before it. The host then checks the switch and the lock before it starts.
+   The displaced phone displays "Open on another phone", and the new session waits until the earlier helper exits so two phones never control the computer at once. A locked computer is never streamed; if the OS cannot report lock status, the host treats it as locked.
 
-   The earlier phone shows “Open on another phone”. The next view waits until the earlier helper program has gone, so two phones never control the computer together.
+5. **Active indicator with Stop** (Owner): The capture helper displays a persistent indicator in the Mac menu bar or near the Windows clock.
 
-   A locked computer is never shown. If the system does not say whether it is locked, the host treats it as locked.
+   Its menu includes **Stop**, which ends the session immediately. On Windows, the OS also draws a border around the captured display, and if the Windows helper cannot show its indicator, it refuses to start. Because the capture helper owns the indicator, it stays visible for the exact duration of the session.
 
-5. **Active indicator with Stop** (You): Shows an indicator that the phone is viewing the screen: in the Mac’s menu bar, or near the clock on Windows.
+6. **Screen capture** (Computer): The helper captures one display as HEVC video at up to 30 frames per second, or 60 from a Mac over a fast direct connection.
 
-   Its menu has Stop, which ends the view at once. On Windows, the system also draws a border around the display. If the Windows helper cannot show its sign, it refuses to start the view.
+   Capture starts on the display holding the front window, and the owner can switch displays. On a Mac, **Phone screen** creates a temporary portrait display shaped for the phone. The longer side is capped at 1920 pixels, or 2560 pixels from a Mac over a fast direct connection. The helper wakes the display and keeps it awake while the session runs.
 
-   The sign belongs to the same helper program that captures the screen, so it lasts exactly as long as the view.
+   Macs encode in hardware; Windows tries the GPU first, then an installed software encoder, and reports an error if neither is available.
 
-6. **Screen capture** (Computer): A helper program captures one display and encodes it as HEVC video, at up to 30 pictures a second, or 60 from a Mac over a fast direct connection.
+7. **Frame rate control** (Computer): Limits in-flight frames based on phone confirmations so slow networks reduce frame rate instead of queueing stale frames.
 
-   It first shows the display with the front window, and the owner can choose another. On a Mac, **Phone screen** adds a temporary portrait display shaped for the phone. The longer side is at most 1920 pixels, or 2560 from a Mac over a fast direct connection. The helper wakes the display and keeps it on during the view.
+   The phone acknowledges received frames. If acknowledgments arrive more than 0.3 seconds slower than the network's baseline delay, the helper lowers its rate; if they arrive quickly, it ramps up to about 4 megabits per second.
 
-   A Mac encodes with its hardware. Windows uses the graphics card first, then a software encoder if one is installed. A PC without either says that it cannot show its screen.
+   Most frames carry only changed regions, with the phone requesting a full frame when needed. A static screen sends roughly one frame per second as a keepalive.
 
-7. **Frame rate control** (Computer): Limits in-flight video frames so a slow network reduces frame rate instead of queueing stale frames.
+8. **Phone video decode** (Phone): The phone decodes and displays each frame immediately, keeping the screen awake without recording anything.
 
-   The phone confirms the pictures it received. If confirmations arrive more than 0.3 seconds later than the network’s usual delay, the helper sends less. If they arrive quickly, it sends more, up to about 4 megabits a second.
+   Zooming on the phone is local and does not affect the computer. If the auth token expires mid-session, the phone reconnects automatically with a fresh token; after any other disconnect, it waits for the owner's tap.
 
-   Most pictures contain only what changed. The phone asks for a complete one when it cannot continue from the last. A still screen sends a picture about once a second, which confirms the view is active.
+9. **Touch and keyboard input** (Phone): The phone converts gestures and keys into numbered batches and sends one batch at a time.
 
-8. **Phone video decode** (Phone): The iPhone decodes each picture and shows it at once. The owner can zoom without affecting the computer.
+   A tap clicks, two fingers right-click or scroll, and press-and-hold drags. Extra toolbar keys provide Command, Control, Escape, Tab, and arrow keys.
 
-   The phone stays awake while the view is open. It keeps no recording.
+   Tap coordinates are sent as fractions of the display so resolution changes do not shift targets. If an acknowledgment is lost, the phone retries with the same batch number and the host deduplicates it so a weak signal never turns one click into two.
 
-   If the token expires during a view, the phone opens the view again with a new one. After any other end, it waits for the owner’s tap.
+10. **Host input injection** (Computer): The helper injects mouse, scroll, and keyboard events as local hardware input.
 
-9. **Touch and keyboard input** (Phone): The phone turns gestures and keys into numbered batches, and sends one batch at a time.
-
-   A tap is a click, two fingers right-click or scroll, and hold then move drags. Extra keys give Command, Control, Escape, Tab and the arrows.
-
-   A tap’s place is sent as a fraction of the display, so the size of the picture does not matter. If an answer is lost, the phone sends the same number again, and the host does not carry it out twice. Without this, a weak signal could turn one click into two.
-
-10. **Host input injection** (Computer): The helper clicks, scrolls and types on the computer as its own mouse and keyboard would.
-
-   Input made for a display that is no longer shown is dropped, so it cannot land in the wrong place. The helper checks the lock again before it acts.
-
-   Windows blocks this input for programs that run as administrator and for its own administrator prompt. Life does not work around that, and the phone says so.
+    Input aimed at a display that is no longer active is dropped, and the helper re-checks the lock state before acting. Windows blocks input injection into programs running as administrator and into its administrator prompt; Life does not work around this, and the phone notifies the owner.
 
 ## Other paths
 
-- **Clipboard** (Phone): The owner can paste the phone’s text to the computer, or copy the computer’s text to the phone, up to 64 KB.
+- **Clipboard** (Phone): The owner can paste phone text to the computer or copy computer text to the phone, up to 64 KB. The phone reads its own clipboard only on that tap. On a Mac, while the view is open, the computer also sends a preview of up to 48 characters whenever its clipboard text changes, shown in the clipboard menu.
+- **Fill card** (Phone): When an agent hands over a checkout page in Life's browser on a Mac, the phone offers **Fill card** to type a saved payment card from **Your Vault** into the page. The phone releases the card only after biometrics or the screen lock, sending it over the private link to the computer, which types the number, expiry, security code, and name without saving them. The owner reviews the total and presses the shop's pay button; Life never submits payment. Month and year in separate fields are not recognized automatically.
+- **Locked computer** (Phone): If the computer is locked, the phone reports it. On a Mac, it can offer **Unlock** (a separate Face ID check, off by default), opening the screen once unlocked. A Windows PC must be unlocked at the PC.
+- **Session end** (Computer): The session closes on **Close**, **Stop**, screen lock, phone revocation, leaving the app, or 10 seconds without a message from the phone. The host checks every second that the switch is enabled and the phone remains paired. Before exiting, the helper releases any held mouse buttons; if force-killed, the host launches it once more solely to release them so the computer is not left stuck mid-drag.
+- **Session audit log** (Stored locally): The host records one line noting that the phone used the computer, the duration, and why the session ended, with no frames, typed text, or app names. On both Mac and Windows, while awake and unlocked, **Settings → Computer** also shows a small still preview refreshed roughly every 5 seconds while that screen is in front; it uses the same access checks but allows no input, shows no indicator, and writes no audit line.
 
-   The phone reads its own clipboard only on that tap. On a Mac, while the view is open, the computer also sends a preview of up to 48 characters of its clipboard text each time it changes, and the clipboard menu shows it.
-
-- **Fill card** (Phone): When an agent hands over a checkout page in Life's browser on a Mac, the phone offers **Fill card** to type a saved payment card from **Your Vault** into the page.
-
-   The phone releases the card only after biometrics or the screen lock, and sends it over the private link to the computer, which types the number, expiry, security code and name into the page without saving them. The owner checks the total and presses the shop's pay button themselves; Life never presses it. Month and year in separate fields are not recognized automatically.
-
-- **Locked computer** (Phone): The phone says that the computer is locked. On a Mac it can offer Unlock, if the owner set that up.
-
-   Unlocking uses a separate check with Face ID and is off by default. After it succeeds, the view opens.
-
-   A Windows PC can only be unlocked at the PC.
-
-- **Session end** (Computer): Ends the session on Close, Stop, a lock, a revoked phone, or 10 seconds without a message from the phone.
-
-   Leaving the app also ends it. The host checks every second that the switch is on and that the phone is still paired.
-
-   The helper releases every mouse button it holds before it leaves. If it was stopped by force, the host starts it once more only to release them. Otherwise the computer could be left in the middle of a drag.
-
-- **Session audit log** (Stored on your computer): The host writes one line: that the phone used the computer, for how long, and why it ended.
-
-   The line holds no picture, no typed word and no name of an app.
-
-   On both Mac and Windows, while awake and unlocked, Settings → Computer also shows a small still picture, renewed about every 5 seconds while that page is in front. It uses the same checks, but allows no input, shows no sign from Life and writes no line.
-
-Privacy and security: [Screen and clipboard](../../control-your-computer/screen-and-clipboard.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Screen and clipboard (Privacy and security)](../../control-your-computer/screen-and-clipboard.md#privacy-and-security).

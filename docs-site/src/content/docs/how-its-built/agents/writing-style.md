@@ -11,11 +11,13 @@ code:
   - prompts/memory-*style.v*.md
 ---
 
-Life reads recent chat messages and emails for a person, chat, or email address, filters out messages and emails that Life wrote, and generates a JSON style profile describing how both sides write. Agents read this profile when drafting messages or translating text for that recipient.
+Life reads recent chat messages and emails for a person, chat, or email address, filters out text that Life itself wrote, and generates a JSON style profile describing how both sides write. Agents read that profile when drafting messages or translating text for that recipient.
 
 <!-- visual: writing-style -->
 
 ## Profile selection
+
+Each profile is stored as one JSON file in `memory/communication-styles/` and describes how both sides write.
 
 | Recipient | Profile used |
 | --- | --- |
@@ -23,26 +25,24 @@ Life reads recent chat messages and emails for a person, chat, or email address,
 | Group chat, or private chat with someone without a page | That chat's profile |
 | Email address without a page | That email address's profile |
 
-Each profile is one JSON file in `memory/communication-styles/` and describes how both sides write.
-
 ## Sampling and filtering
 
-The sample includes up to the newest 120 chat messages and 30 emails from both sides, truncated at 500 characters for chats and 800 characters for emails. Calls, reactions, newsletters, and messages deleted from Life are excluded. A message deleted by its sender in the messaging app can still appear in the sample.
+Life samples up to the newest 120 chat messages and 30 emails from both sides, truncating chat messages at 500 characters and emails at 800 characters. Calls, reactions, newsletters, and messages deleted from Life are excluded. A message deleted by its sender in the messaging app can still appear in the sample.
 
-A chat message or email is excluded when it matches a draft that Life sent (by chat and text for chats, or by Gmail send ID or recipient and body for emails). Parts rewritten by the owner remain. Owner-typed text is included unless it was translated before sending.
+Life excludes any chat message or email that matches a draft Life sent (matched by chat and text for chats, or by Gmail send ID or recipient and body for emails). Parts rewritten by the owner stay in the sample. Owner-typed text is included unless it was translated before sending.
 
 ## Verification and limits
 
-- With fewer than 5 messages from the owner, no profile is generated and no model is called.
-- Each quoted example must be at least 8 characters long and appear verbatim in a chat message by the same writer. Emails do not supply examples because they can contain quoted older messages.
-- A style description is kept even when its examples are dropped.
-- No code checks whether a draft follows the profile. The owner can review a draft before sending.
+- **Minimum sample**: with fewer than 5 messages from the owner, Life does not generate a profile and makes no model call.
+- **Verbatim examples**: each quoted example must be at least 8 characters long and appear verbatim in a chat message by the same writer. Emails do not supply examples because they can contain quoted older messages.
+- **Dropped examples**: a style description is kept even when its examples fail verification and are dropped.
+- **No post-draft check**: no code checks whether a generated draft follows the profile. The owner can review any draft before sending.
 
 ## Creation and refresh triggers
 
-When an agent opens a chat that has no profile yet, it appends a line to `style-wants.jsonl`. The watcher polls that file every 10 seconds and generates the profile when memory is not locked by another run.
-
-A profile is regenerated after 30 new messages, or after the owner sends typed messages or edits a draft. Regeneration waits 10 minutes and runs at most once per day per profile. The nightly run also refreshes profiles older than 7 days whose underlying messages changed.
+- **Initial creation**: when an agent opens a chat that has no profile yet, it appends a line to `style-wants.jsonl`. The watcher polls that file every 10 seconds and generates the profile when memory is not locked by another run.
+- **Activity refresh**: Life regenerates a profile after 30 new messages, or after the owner sends typed messages or edits a draft. Regeneration waits 10 minutes and runs at most once per day per profile.
+- **Nightly refresh**: the nightly run refreshes profiles older than 7 days whose underlying messages changed.
 
 ## Translation
 
@@ -56,6 +56,8 @@ When the owner sends a message in another language, the model receives the owner
 - `apps/server/src/host/watcher/style-refresh.ts`: creation and refresh scheduling
 - `apps/server/src/host/messaging/translate-text.ts`: translation
 
-Privacy and security: what this reads, stores and sends, and how to turn it off, is in [Writing style and translation](../../messaging/writing-style-and-translation.md#privacy-and-security).
+## Next steps
 
-More detail: [Writing style profiles](../../reference/how-it-works/writing-style.md) and [Draft approval and sending](../../reference/how-it-works/approved-send.md).
+- [Writing style and translation](../../messaging/writing-style-and-translation.md#privacy-and-security): what style profiles read, store, and send, and how to turn them off
+- [Writing style profiles](../../reference/how-it-works/writing-style.md): full reference for sampling, profile fields, and refresh rules
+- [Draft approval and sending](../../reference/how-it-works/approved-send.md): how Life versions and sends drafts

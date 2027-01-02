@@ -40,104 +40,69 @@ code:
   - prompts/memory-voice-naming.v*.md
 ---
 
-Separates voices in recordings, matches them against confirmed speaker profiles locally, and asks the owner to name unknown speakers.
+Speaker identification replaces anonymous labels such as "speaker 1" in transcripts with real names, applying each confirmed name to both past and future recordings.
 
-Transcripts show names instead of “speaker 1”, and a name given once is used in older and later recordings too.
+Because a voice sounds different across rooms, phone calls, and short utterances, and a wrong name is worse than none, assigning a name requires both sufficient likeness and a clear margin over the next candidate. Only answers from the owner or a connected assistant teach a voice profile; automatic matches never train profiles, preventing a single mistake from reinforcing itself.
 
-A voice sounds different in another room, on a phone or in a short sentence, and a wrong name is worse than none. So a name needs two things: enough likeness, and a clear lead over the next person. Everything else stays unnamed or becomes a question for the owner.
+Speaker identification is on by default and runs entirely on the owner's computer; voice measurements never leave for a cloud service. On macOS, it requires Apple silicon and macOS 14. Optional AI context suggestions are controlled by a separate setting that is off by default.
 
-Only answers from the owner or a connected assistant teach a voice. An automatic match never does, so one mistake cannot strengthen itself.
+## Matching thresholds
 
-Speaker identification is on by default and runs on the computer. Voice measurements are never sent to a cloud service. On a Mac it needs Apple silicon and macOS 14. The AI guesses are a separate setting, off by default.
+| Case | Minimum likeness (0–1) | Minimum lead over next candidate |
+| --- | --- | --- |
+| General speaker, 8+ seconds clean speech | 0.6 | 0.1 |
+| General speaker, under 8 seconds | 0.5 | 0.2 |
+| Owner turn-by-turn check, 6+ seconds | 0.6 | Nearest to owner |
+| Owner turn-by-turn check, under 6 seconds | 0.5 | Clear lead |
+| Same-conversation anchor | 0.7 (or top match in conversation) | 0.15 over others in conversation |
+| Unnamed voice clustering | 0.68 average | None |
 
 ## Steps
 
-1. **Voice separation** (Voice server): Divides a block of speech into turns, each with a label such as speaker 0 or speaker 1.
+1. **Voice separation** (Voice server): Splits each ~2-minute speech block into turns labeled `speaker 0`, `speaker 1`, and so on.
 
-   On the computer, the Nemotron 3 model says who speaks when. In the full cloud mode, the transcription service does it.
+   Locally, Nemotron 3 assigns who speaks when; in full cloud transcription mode, the cloud service does it. Labels apply only within a single block (`speaker 0` in the next block may be someone else), and separation can merge two people or split one, errors that later steps are built to handle. See [Recording transcription](transcription.md).
 
-   The labels only have a meaning inside one block of about two minutes: speaker 0 of the next block can be someone else. The model can also put two people under one label, or one person under two. The later steps are built for these errors. See [Recording transcription](transcription.md).
+2. **Clean turn selection** (Voice server): Selects up to 200 non-overlapping turns per block, each at least 1.5 seconds long.
 
-2. **Clean turn selection** (Voice server): Picks turns of at least 1.5 seconds in which nobody else speaks, up to 200 per block.
+   Overlapping turns are excluded because mixed speech describes neither speaker. Words lasting more than 3 seconds are trimmed around because they often hide untranscribed speech. Longest turns are prioritized, capped at 30 seconds each. Any block touched by a quiet range (such as out-loud playback) is skipped entirely.
 
-   A sample with two voices would describe neither. Turns that overlap another speaker are left out. A word that seems to last more than 3 seconds is cut around, because it often hides speech that was not transcribed.
+3. **Voice measurement** (Voice server): The local MECT-B2 model converts each clean turn into a 192-number voice vector.
 
-   The longest turns come first, each at most 30 seconds. A block touched by a quiet range, such as out-loud playback, is not sampled at all.
+   These numbers capture how a voice sounds, not what it says, and are stored in the voice server's database alongside the conversation, turn, and model version. Vectors from different model versions are never compared. The speech service holds audio in memory only for the request and writes none of it; if the service is busy or unavailable, the block waits and retries later.
 
-3. **Voice measurement** (Voice server): A local model turns each clean turn into 192 numbers. Similar voices give similar numbers.
+4. **Profile matching** (Voice server): Matches voice vectors against confirmed profiles using the thresholds above.
 
-   The model is MECT-B2. The numbers describe how a voice sounds, not what it says. They are stored in the voice server's database with the conversation, turn and model version. Numbers from different model versions are never compared.
+   Because voice separation often merges the owner and another speaker under one label, the owner's turns are also checked individually. A voice closer to known strangers receives no name, and a label whose turns split into acoustically distinct groups is divided. Thresholds were calibrated by replaying the owner's past answers, and an owner's answer is never overwritten.
 
-   The speech service keeps the sound in memory for one request and writes none of it.
+5. **Same-conversation matching** (Voice server): Re-evaluates unclear voices against speakers already confirmed in the same conversation.
 
-   If the service is busy or absent, the block waits and is tried again later.
+   Two people with nearly identical voices are rarely in the same room. If the closest match was already named in the conversation and leads other speakers there by at least 0.15, or reaches 0.7 likeness to a named speaker there, the voice takes that name. Only owner answers or direct matches of at least 0.65 can anchor this step, and names inferred here never chain to name another voice.
 
-4. **Profile matching** (Voice server): Gives a name if likeness is at least 0.6 and 0.1 ahead of the next person, with 8 seconds of clean speech.
+6. **Unnamed voice clustering** (Voice server): Nightly and after each owner answer, groups similar unnamed voices across all conversations so the owner is asked once per person.
 
-   Likeness goes up to 1. With less than 8 seconds of speech the lead must be larger: likeness 0.5, but 0.2 ahead.
+   Voices join a cluster at an average likeness of 0.68. Clusters are rebuilt from scratch each run so incorrect groupings can split apart. This step creates no person records.
 
-   The owner's turns are also checked one by one, because the separation often puts the owner and someone else under one label. A turn nearest the owner's voice at 0.6 is the owner's; under 6 seconds, 0.5 with a clear lead is enough.
+7. **Speaker naming request** (Owner): Presents short audio clips and transcript lines to ask who an unnamed voice belongs to.
 
-   A voice clearly more similar to known strangers gets no name. If one label holds groups of turns that sound very different, it is split. The limits were chosen by replaying the owner's own past answers. An owner's answer is never overwritten.
+   A voice qualifies once it reaches 300 words, or 10 exchanges with the owner and 1 minute of speech, filtering out brief passers-by and media voices. Each request shows up to 3 clips (playing only on tap) and likely candidates if any, excluding clips from deleted recordings. Unanswered requests leave the voice unnamed.
 
-5. **Same-conversation matching** (Voice server): Tries an unclear voice again, against people already named with certainty in the same conversation.
+8. **Owner confirmation** (Owner): The owner names the speaker or marks the voice as **A stranger**, **TV or video**, or **Don't ask again**.
 
-   Two people with similar voices are rarely in the same room. If the most similar person was named in this conversation and leads the others there by 0.15, the voice takes that name. A voice 0.7 like a named one there can take its name too.
+   Each choice has a distinct effect: **A stranger** teaches Life to leave similar voices unnamed; **TV or video** removes that speech from the conversation; **Don't ask again** closes the request. A wrong name can be corrected later for a whole voice or a single turn, moving the samples to the right person so the mistake stops training the wrong profile.
 
-   Only names from the owner, or direct matches of at least 0.65, may help. A name found this way never helps to name another voice, so an error does not propagate.
+9. **Full recording rematch** (Voice server): Re-runs matching across every recording with stored measurements 1 minute after an answer and every night.
 
-6. **Unnamed voice clustering** (Voice server): Every night, and after an answer, puts similar unnamed voices of all conversations into one group.
+   Because voice vectors are already stored, nothing is re-transcribed or re-measured. Names propagate into older conversations, outdated matches clear out, and owner answers remain locked. The 1-minute delay batches consecutive answers into one pass, and processing runs one recording at a time so other requests stay responsive.
 
-   The owner should be asked once about a person, not once per recording. Voices join a group when they are on average 0.68 alike.
+10. **Memory unit updates** (Computer): Propagates updated speaker references to Life's host and marks affected conversations for reprocessing.
 
-   Groups are made again from the start each time, so a wrong group can come apart. No person is created by this step.
-
-7. **Speaker naming request** (You): Shows clips with their words and asks who it is. Brief voices and voices heard as media are not asked about.
-
-   A question needs 300 words from that voice, or 10 exchanges with the owner and a minute of speech. Without this limit every waiter and passer-by would become a question.
-
-   It shows up to three clips, and the likely people if there are any. Clips play only on a tap. Clips from anything the owner deleted are left out.
-
-   Unanswered, the voice stays unnamed.
-
-8. **Owner confirmation** (You): Names the voice, or says it is a stranger, TV or video, or not worth asking about again.
-
-   The answers are different on purpose. “A stranger” teaches Life to leave similar voices unnamed. “TV or video” removes that speech from the conversation. “Don't ask again” only ends the question.
-
-   A wrong name can also be corrected later, for a whole voice or for a single turn. A correction moves the samples from the wrong person to the right one, so the mistake stops teaching.
-
-9. **Full recording rematch** (Voice server): One minute after an answer, compares every recording with stored samples again. Also runs each night.
-
-   The voice measurements are already stored, so nothing is transcribed or measured again. Names appear in old conversations, and names that no longer fit disappear. Everything the owner answered stays.
-
-   The one-minute wait lets several answers in a row share one pass. The work is done one recording at a time, so other requests are still answered.
-
-10. **Memory unit updates** (Computer): Receives the changed names, and marks the conversations concerned to be read again.
-
-   Life stores who spoke each turn as a reference to a person. When this changes, the conversation's unit for that day gets a new fingerprint. The next processing reads it again, so facts are not left with the wrong speaker. See [Fact extraction](facts.md).
+    Life stores each turn's speaker as a reference to a person. When that reference changes, the conversation's unit for that day gets a new fingerprint so the next processing run re-reads it and updates speaker attribution on extracted facts. See [Fact extraction](facts.md).
 
 ## Other paths
 
-- **Owner voice enrollment** (You): The owner reads a sentence aloud, or confirms a clip already heard, so that Life knows this voice.
+- **Owner voice enrollment** (Owner): The owner either records 8 to 20 seconds on iPhone (checked for a single speaker) or speaks near the pendant and confirms a clip Life found (the flow used by Mac and Windows setup). The first confirmed clip requires at least 3 seconds of solo speech; once the owner has at least one 3-second sample, owner-confirmed clips of 1.5 seconds or more also count. Playing or locating a clip saves nothing. Only an explicit yes does, and an AI agent cannot grant it. Computers that only recognize voices skip direct recording but still support clip confirmation.
+- **Voice profiles** (Stored locally): Stores one average voice vector per conversation per person, built strictly from owner-confirmed samples, and compares incoming turns against the two most similar conversation averages so phone audio and room audio do not blur together. Confirmed clips of at least 3 seconds count (1.5 seconds or more for the owner after the first 3-second sample). Voices marked **A stranger** are stored as negative examples.
+- **Context-based suggestion** (Computer): Off by default. When enabled, an AI model suggests who an unnamed voice might be using the conversation text, calendar, messages, and calls, along with a confidence score. It runs nightly and during the day once an unnamed voice reaches 150 words or the conversation closes, capped at 40 calls per night and 50 per day. A guess never creates a person, alters a transcript, or trains a voice profile; it appears as the top candidate in the naming request, and high-confidence guesses appear in search and reading labeled "named by Life".
 
-   There are two ways. The iPhone can record 8 to 20 seconds, which are checked for a single speaker. Or the owner speaks near the pendant, listens to the clip Life found and says yes; computer setup on Mac and Windows uses this way.
-
-   A first confirmed clip needs at least 3 seconds with nobody else speaking; once the owner already has at least one 3-second sample, owner-confirmed clips of 1.5 seconds or more count too. Playing or finding a clip saves nothing: only the yes does. An AI agent cannot give it.
-
-   A computer that only recognizes voices takes no direct recording, but a clip can still be confirmed.
-
-- **Voice profiles** (Stored on your computer): Stores, for each person, one average voice per conversation, made only from what the owner confirmed.
-
-   One average over everything would mix a phone voice with a voice in a room. Life therefore keeps one average per conversation and compares with the two most similar ones.
-
-   Confirmed clips of at least 3 seconds count (and 1.5 seconds or more for the owner once at least one 3-second sample exists). Voices answered as “A stranger” are stored too, as examples of people who should get no name.
-
-- **Context-based suggestion** (Computer): Off by default. An AI model suggests who a voice may be, from the words, calendar, messages and calls.
-
-   When the owner turns on voice naming, the model reads the conversation and what surrounds it, and says how sure it is. It runs at night, and by day once an unnamed voice has said 150 words or the conversation has closed. There are at most 40 calls a night and 50 a day.
-
-   A guess stays a guess. It creates no person, changes no transcript and teaches no voice. It can appear as the first suggestion in the question. A sure guess also appears in search and reading as “named by Life”.
-
-Privacy and security: [Transcription and speakers](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Transcription and speakers (Privacy and security)](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).

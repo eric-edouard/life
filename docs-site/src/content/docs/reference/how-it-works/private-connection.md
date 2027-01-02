@@ -35,100 +35,74 @@ code:
   - apps/server/src/host/http/tools/host-tools.ts
 ---
 
-The phone reaches the owner’s computer from any network over an encrypted link that only a paired phone can open.
+After scanning a single QR code, the phone app reaches the host on the owner's Mac or Windows PC from home Wi-Fi, another network, or mobile data, with no VPN, Tailscale, domain name, or open router port.
 
-After one scan of a QR code, the phone app reaches the host on the owner’s Mac or PC from home, another Wi-Fi network or mobile data. The owner needs no VPN, no Tailscale, no domain name and no open port on the router.
+Because a home computer rarely has a directly callable address, Life uses iroh, an open-source networking library: each device holds a key pair, and the phone locates the computer by its public key. A public iroh relay forwards encrypted bytes until the two devices establish a direct path; the relay cannot read the traffic. Knowing the public key alone grants no access. The host accepts only phone IDs that proved the secret in the QR code, and every request still requires a valid access token.
 
-A computer at home usually has no address that a phone can call. Life uses iroh, an open-source networking library: each device has a key, and the phone asks for the computer by its public key. An iroh relay on the internet carries the encrypted bytes until the two devices reach each other directly. The relay cannot read them.
-
-The key gives no access by itself. The computer accepts only the ids of phones that proved the secret in the QR code, and every request still needs an access token that the host checks.
-
-The link is on by default and starts at the first pairing. It depends on a public iroh relay whose address is fixed in the code. The Android app uses the same link.
+The encrypted link is on by default, starts at the first pairing, and uses the same mechanism on both iPhone and Android. Its relay address is fixed in code.
 
 ## Steps
 
-1. **Computer key** (Computer): At the first pairing, the host makes a secret key. Its public half becomes the computer’s id on the link.
+1. **Computer key** (Computer): Generates a secret key on first pairing whose public half becomes the computer's ID on the link.
 
-   The key is stored in the host’s private state folder and never leaves the computer. The link starts within 5 seconds of the key being made. A computer that has never paired a phone has no key and sends nothing to the iroh relay.
+   The secret key stays in the host's private state folder and never leaves the computer. The link starts within 5 seconds of key generation. A computer that has never paired a phone generates no key and sends no traffic to the iroh relay.
 
-   On Windows, the host first checks that the iroh component loads. If it does not, the QR code carries no key and the phone needs an HTTPS address instead.
+   On Windows, the host first verifies that the iroh component loads; if it does not, the QR code omits the key and the phone pairs over an HTTPS address instead.
 
-2. **Pairing QR code** (Computer): The computer shows a QR code with its public key, the iroh relay address, a short code and a separate secret.
+2. **Pairing QR code** (Computer): Displays a QR code containing the computer's public key, iroh relay address, a short pairing code, and a separate secret.
 
-   The code has 6 characters, lasts 5 minutes and allows 5 wrong tries. The secret is 32 random bytes and appears only inside the QR code. The host keeps hashes of both.
+   The pairing code is 6 characters, expires after 5 minutes, and allows 5 wrong tries. The secret is 32 random bytes embedded only in the QR code, and the host stores hashes of both.
 
-   The two are separate on purpose. The short code can be read aloud or typed, and it approves an ordinary app. Only the secret in the QR code gives a device the rights of the owner’s phone.
+   Separating the two limits risk: the short code can be spoken or typed to authorize an ordinary app, whereas only the QR-only secret grants full paired-phone privileges. Voice shares the phone's Life grant, so one scan pairs both.
 
-   Voice uses the phone’s Life grant, so one scan pairs both.
+3. **Proof of pairing** (Computer): Verifies the phone's code, secret, and IDs over a dedicated pre-request protocol before recording the phone as paired.
 
-3. **Proof of pairing** (Computer): The phone sends the code, the secret and its ids. If they are right, the host stores the ids as paired.
+   The host responds only with “ok” or “refused”. Each proof binds at most 4 IDs, and a second phone cannot reuse a code already proven by another phone. The phone then signs in with the same code to receive access tokens; if pairing fails, any previous pairing stays intact.
 
-   This uses its own protocol, before the phone may send any request. The host answers only “ok” or “refused”. One proof may name at most 4 ids, and a second phone cannot reuse a code that another phone has proved.
+4. **Finding the computer** (Phone): Queries the iroh relay from the QR code using the computer's public key, with public discovery disabled on both sides.
 
-   The phone then signs in with the same code and receives its access tokens. If the pairing fails, the phone keeps its earlier pairing.
+   Because the phone stores a public key and relay rather than a home IP address, IP changes at home require no reconfiguration. The phone retries for up to 10 seconds at 1-second intervals, and all app requests multiplex over one connection.
 
-4. **Finding the computer** (Phone): The phone asks the iroh relay from the QR code for the computer’s public key. No public directory lists the computer.
+5. **iroh relay** (Outside service): Forwards encrypted bytes between the phone and computer without being able to read them.
 
-   The phone stores a key and a relay, never the computer’s home address, so a new address at home changes nothing. Public discovery is off on both sides.
+   Life uses n0's public iroh relay in Singapore (not operated by Life's developer). The relay observes both devices' IP addresses, IDs, connection timestamps, and traffic volume, while payload content stays encrypted end to end between device keys.
 
-   The phone tries for up to 10 seconds, with one second between tries. All requests of the app then share one connection.
+   The relay address is hardcoded; switching relays requires a custom build and a fresh pairing. This iroh relay is separate from the web relay used by paired assistants. See [Assistant access](assistant-access.md).
 
-5. **iroh relay** (Outside service): Passes encrypted bytes between the two devices. It cannot read them.
+6. **Phone id check** (Computer): Compares the caller's cryptographically verified ID against the paired phone list and closes unknown connections before reading any request.
 
-   The relay is n0’s public iroh relay in Singapore. Life’s developer does not run it. It sees both devices’ IP addresses and ids, when they connect and how much data moves. The content is encrypted between the phone’s key and the computer’s key.
+   iroh verifies that the caller holds the private key behind its ID, so IDs cannot be spoofed. If the host cannot read its paired-phones list, it closes the connection as well. Two narrow exceptions exist (a phone proving a pairing code, and the web relay identified by its fixed ID), neither of which can use the phone protocol. See [Security and privacy](security.md).
 
-   Its address is a constant in the host’s code. There is no setting to choose another relay: that takes a changed build and a new pairing. This is not the web relay, which serves paired assistants. See [Assistant access](assistant-access.md).
+7. **Requests over the link** (Computer): Opens an independent stream per request (tools, recordings, files, notification text, and screen control) piped to local host ports.
 
-6. **Phone id check** (Computer): The host compares the caller’s id with its paired phones. An unknown id is closed before a request is read.
+   Tools and files route through the gateway, which validates an access token on every request. Only paired phones can upload recordings, which the gateway forwards to the voice server using a separate local key. Streams apply backpressure so large uploads do not exhaust memory; uploads have no total time limit, but fail after 60 seconds without progress. See [Computer control](screen-control.md).
 
-   iroh proves that the caller holds the key behind its id, so an id cannot be copied. If the host cannot read its list of paired phones, it also closes the connection.
+8. **Reconnection** (Phone): Drops broken connections and opens a new one automatically on the next request.
 
-   Two exceptions exist: a phone that is proving a pairing code, and the web relay, recognised by its fixed id. Neither can use the phone’s protocol. See [Security and privacy](security.md).
+   After a network switch or computer sleep, a stale connection can appear open while returning nothing, so ordinary reads time out after 10 seconds and drop the connection. The app also refreshes when the phone regains connectivity.
 
-7. **Requests over the link** (Computer): Each request gets its own stream to the host: tools, recordings, files, notification words and the screen.
-
-   The host pipes each stream to its own port on the computer. Tools and files go to the gateway, which checks an access token on every request. Only paired phones can send recordings. The gateway uses a separate key on the computer to forward them to the voice server.
-
-   A stream is read only as fast as the other side takes it, so a large upload does not fill memory. An upload may last as long as needed, but it fails after 60 seconds without movement. See [Computer control](screen-control.md).
-
-8. **Reconnection** (Phone): If a connection fails, the phone drops it, and the next request opens a new one automatically.
-
-   After a network change or computer sleep, an old connection can look open while nothing arrives. Ordinary reads therefore stop after 10 seconds and drop that connection. The app also reads again when the phone regains a network.
-
-   The host prevents most sleep while “Never sleep” is on, pausing it on low battery or overheating (on macOS via thermal warnings and CPU speed limits; on Windows via non-admin ACPI thermal zone counters where exposed by the hardware). A new installation starts with it off, and the phone asks for the choice during its setup steps. From **Settings**, **Computer**, the owner can also put the computer to sleep with **Sleep now**; only someone at the computer can then wake it. See [Process supervision and recovery](keep-running.md).
+   While **Never sleep** is enabled (off on fresh installs and offered during phone setup), the host prevents most sleep, pausing on low battery or overheating (via thermal warnings and CPU speed limits on macOS, or non-admin ACPI thermal zone counters where exposed on Windows). From **Settings → Computer**, the owner can tap **Sleep now** to put the computer to sleep until someone wakes it locally. See [Process supervision and recovery](keep-running.md).
 
 ## Other paths
 
-- **Phone keys** (Phone): The phone makes one secret, keeps it in its protected storage, and derives its keys from it.
+- **Phone keys** (Phone): Generates one per-installation secret in protected storage and derives the phone's device keys from it.
 
-   An iPhone has two keys: one for the app, and one for the small extension that fetches a notification’s words. Each process has its own id, so both can be connected at the same time. An Android phone has one key.
+  An iPhone derives two keys (one for the main app and one for the notification extension) so both processes can connect simultaneously; Android derives one key. The secret is stored in the iPhone Keychain or sealed by Android Keystore. If the iPhone Keychain is still locked after a reboot, the phone waits rather than connecting under a new identity. See [Notification privacy](notification-privacy.md).
 
-   The secret is made once per installation. It is kept in the iPhone’s Keychain, or sealed by a key of Android’s Keystore. If the Keychain is still locked after a restart, the phone waits instead of connecting under a new identity. See [Notification privacy](notification-privacy.md).
+- **Direct path** (Phone): Switches traffic over an open connection from the relay to a direct peer-to-peer path whenever iroh finds one.
 
-- **Direct path** (Phone): When iroh finds a way between the two devices, traffic moves from the relay to that direct path.
-
-   The app asks for permission to use the local network so that a phone at home can connect to the computer without a detour. iroh makes the change under an open connection.
-
-   Some networks allow no direct path. The relay then keeps carrying the traffic, still encrypted, and the only difference is a longer route.
+  The app requests local network permission so a phone on the same home Wi-Fi connects directly without detours. If a network blocks direct paths, encrypted traffic continues flowing over the relay with added latency only.
 
 - **Unreachable computer** (Phone): Reports whether the phone is offline or the computer is unreachable, and since when.
 
-   Pages already read stay visible. Actions that need the computer are blocked.
+  Previously loaded pages remain visible while actions requiring the computer are blocked. When the phone has network access but cannot reach the computer for 2 minutes, it sends a notification (and another when the computer returns), subject to when the phone OS lets the app run.
 
-   The phone sends a notification after two minutes without an answer while it has a network, and another when the computer is back. The phone must be the one to say so, because a computer that is off cannot. It can only judge while the phone's operating system lets the app run.
+- **HTTPS fallback** (Phone): Keeps older pairings created before the encrypted link working over their paired HTTPS address.
 
-- **HTTPS fallback** (Phone): Phones paired before the link existed reach the computer at a web address instead.
+  Scanning a new QR code migrates the phone to the encrypted link and replaces the old pairing. Creating the HTTPS web address itself requires a paired phone. See [Assistant access](assistant-access.md).
 
-   An older pairing holds no computer key, so its requests go to the address it was paired with. Scanning a new QR code moves the phone to the private link and replaces the old pairing.
+- **Revocation and off switch** (Owner): Lets the owner revoke a single phone or turn off the connector to disconnect all phones and assistants.
 
-   The web address itself needs a paired phone to be created. See [Assistant access](assistant-access.md).
+  Revoking a phone removes its sign-in and IDs from the host, rejecting its tokens immediately and closing any active link or screen view within about 1 second. Turning off the **Connector** switch (on by default) stops the encrypted link, relay traffic, and web address together; toggling it off from the phone disconnects that phone too, so it must be re-enabled at the computer.
 
-- **Revocation and off switch** (You): The owner can revoke one phone, or turn off the connector, which cuts off every phone and assistant.
-
-   Revoking a phone removes its sign-in and its ids from the host. Its access tokens are refused from the next call, and an open link closes within about a second. An open view of the computer’s screen ends within about a second.
-
-   The Connector switch stops the link, the relay traffic and the web address together. It is on by default. Turning it off from the phone disconnects that phone too, so it can only be turned on again at the computer.
-
-Privacy and security: [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Pair or remove a device](../../devices-and-connections/pair-or-remove-a-device.md#privacy-and-security).

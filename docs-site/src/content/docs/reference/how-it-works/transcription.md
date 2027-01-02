@@ -55,118 +55,75 @@ code:
   - apps/voice-server/src/transcribe/turns.ts
 ---
 
-Transfers pendant audio to the phone, selects speech, transcribes locally or via cloud, and stores timed conversations with speakers.
+Recording transcription drains compressed audio from the owner's pendant to the phone, isolates speech segments, transcribes them locally or through a cloud provider, and stores timed conversations with speaker labels and playable audio.
 
-The owner wears a pendant and later finds each conversation as text, with who spoke and the sound to play again.
+Three constraints shape the pipeline:
 
-Three problems shape the design. The pendant erases what the phone confirms, so the phone confirms only what it has stored. Most recorded time is not speech, so the phone selects speech before anything is transcribed. No local model here covers every language, so the owner chooses between three modes: everything on the computer, only other languages in the cloud, or everything in the cloud.
+- **Safe pendant draining**: A pendant erases audio as soon as the phone confirms receipt, so the phone confirms only pages safely written to disk.
+- **Speech filtering before transcription**: Most recorded hours contain no speech, so speech detectors strip silence before blocks are transcribed.
+- **Explicit local-vs-cloud routing**: Local models cover six languages (English, French, German, Spanish, Italian, and Portuguese), so the owner chooses between three modes: all local (default), cloud for other languages, or cloud for everything.
 
-The default is on the computer. That needs a Mac with Apple silicon, macOS 14 and 16 GB of memory, or a Windows PC with a local speech model installed. A failure of the local models never sends sound to the cloud.
+Local transcription is the default and requires a Mac with Apple silicon, macOS 14, and 16 GB of memory, or a Windows PC with a local speech model installed. A local model failure never falls back to the cloud. No downstream step rewrites transcripts: misheard words stay as transcribed, and fact extraction is told to expect transcription errors.
 
-No later step rewrites the words. A misheard word stays in the transcript, and the AI that extracts facts is told that transcripts contain such errors.
+## Transcriber modes
+
+| Mode | Diarization | Speech-to-text | What leaves the computer |
+| --- | --- | --- | --- |
+| **On the computer** (default) | Local (Nemotron 3) | Local (Parakeet Ultra / Parakeet v3 on Windows) | Nothing |
+| **Cloud for other languages** | Local (Nemotron 3) | Local for the 6 local languages; MAI Transcribe 2.5 via OpenRouter for other identified languages (turns >= 1s, zero margin) | Selected non-local turns + up to 100 vocabulary words |
+| **Cloud for everything** | Cloud (MAI Transcribe 2.5) | Cloud (MAI Transcribe 2.5 via OpenRouter) | Full speech blocks + up to 100 vocabulary words |
 
 ## Steps
 
-1. **Pendant recording** (Pendant): Records sound into the pendant's own memory, in numbered pages, even when the phone is out of reach.
+1. **Pendant recording** (Pendant): Records compressed audio (Opus, 16 kHz, mono) into monotonically numbered pages on the pendant even when the phone is out of reach.
 
-   A Limitless Pendant or an Omi stores compressed sound (Opus, 16 kHz, one channel). Each page has a number that only goes up, so the phone can see that one is missing.
+   Both the Limitless Pendant and Omi number pages strictly upward so the phone can detect gaps. A Limitless Pendant stops recording during silence automatically; when its memory fills, it pauses until the phone drains it.
 
-   A Limitless Pendant stops storing during silence by itself. When its memory is full, it stops recording until the phone has caught up.
+2. **Copy before erase** (Phone): Drains pages over Bluetooth, writes each to disk, and confirms only an unbroken sequence so the pendant erases nothing prematurely.
 
-2. **Copy before erase** (Phone): Copies pages over Bluetooth, writes each to disk, and only then lets the pendant erase them.
+   Because the pendant deletes every page up to the confirmed number, the phone confirms only contiguous runs of pages that are stored on disk, recorded as missing, or set aside as raw unreadable bytes. If a duplicate page arrives, the first copy is kept and draining continues; confirmation stops only if a stored copy is damaged. Unreadable pages do not block subsequent pages, and if the app stops mid-drain, unconfirmed pages remain on the pendant.
 
-   The pendant deletes every page up to the number the phone confirms. The phone therefore confirms only an unbroken run of pages: stored on disk, recorded as missing, or kept aside as raw bytes because they could not be read. If a different copy of a page arrives, the first one stays in use and copying goes on. Confirmation stops only if the stored copy is damaged.
+   > **Warning:** Omi firmware versions 3.0.21 to 3.0.23 erase audio immediately upon Bluetooth delivery before the phone writes it to disk. On those versions, an app crash during a transfer can lose audio. See [Pendant connection](pendant-link.md).
 
-   An unreadable page does not block the rest. If the app stops in the middle, the pendant still has what was not confirmed.
+3. **Speech selection** (Phone): Labels each second as speech or non-speech and keeps speech with 1 second of margin on both sides.
 
-   Exception: Omi firmware 3.0.21 to 3.0.23 erases sound as soon as Bluetooth delivers it, before the phone has stored it. With those versions, a crash during a copy can lose sound. See [Pendant connection](pendant-link.md).
+   On iPhone, two detectors run together, Silero (a small speech model) and Apple's sound classifier, marking a second as speech if either triggers, since each catches speech the other misses. Loudness is not used because tests showed it dropped real phone calls. Pauses under 3 seconds stay intact, unanalyzed seconds default to speech, and out-loud playback is excluded from speech uploads while remaining in the raw recording. On Android, the voice server performs speech selection instead.
 
-3. **Speech selection** (Phone): Labels each second as speech or not, and keeps speech with one second of margin on both sides.
+4. **Speech upload** (Phone): Uploads chunks of up to about 90 seconds of speech to the voice server, cutting at a pause when possible.
 
-   Two detectors run on the iPhone: Silero, a small speech model, and Apple's sound classifier. A second counts as speech if either says so, because each finds speech the other misses. Loudness is not used: it removed a real phone call in tests.
+   Chunks close at the last pause, or after 60 seconds at a non-speech second, or at 90 seconds at the next page boundary. Each upload names its source pages so the server rejects duplicates after reconnects. While offline, speech queues on the phone. Untouched raw recordings upload separately over Wi-Fi or while charging so they never delay new speech.
 
-   Pauses under 3 seconds stay, so sentences are not cut apart. Sound no detector has reached counts as speech.
+5. **Speech block assembly** (Voice server): Joins uploaded chunks into a transcription block, closing at 2 minutes of speech, at a 5-second pause once the block holds at least 1 minute, or 30 seconds after the last speech (Hey Life requests close sooner).
 
-   The iPhone leaves out-loud playback out of its speech upload. The raw recording still contains it. For the Android app, the voice server does this selection itself.
+   The voice server saves the assembled block audio before starting transcription so retries never need the phone. Quiet ranges are re-checked here and before every send in case one arrived late.
 
-4. **Speech upload** (Phone): Sends pieces of at most about 90 seconds of speech to the voice server, each ending at a pause if possible.
+6. **Transcriber mode** (Owner): Routes each block according to the owner's chosen mode: on the computer (default), cloud for other languages, or cloud for everything.
 
-   A piece ends at the last pause. Without one, after 60 seconds it ends inside a second without speech, and at 90 seconds at the next page end.
+   Both cloud modes require three things to agree: the owner's setting, a host permission for that exact mode, and an OpenRouter API key. If any one is missing, the voice server falls back to local transcription; an existing key alone grants no cloud permission. The mode is re-read before each send so changes apply to queued blocks. Turning transcription off pauses processing without losing queued blocks.
 
-   Each piece names the pages it came from. The server refuses a page it already has, so an upload repeated after a lost connection creates nothing twice. Offline, the speech waits on the phone.
+7. **Local speech models** (Voice server): Runs three local models to separate speakers, identify turn languages, and transcribe timed words.
 
-   The untouched raw recording goes separately, on Wi-Fi or while charging, so it never delays new speech.
+   Nemotron 3 splits the block into speaker turns; VoxLingua107 identifies the language of every turn lasting at least 1 second; Parakeet Ultra transcribes the block with timestamps (running on the GPU on macOS and CPU on Windows, where Parakeet v3 can be used instead). In the default local mode, Parakeet also transcribes languages outside the six local languages, though accuracy can be lower.
 
-5. **Speech block assembly** (Voice server): Joins pieces into one block, closed at 2 minutes of speech, at a pause, or 30 seconds after the last speech.
+   Blocks process one at a time and yield to dictation and Hey Life. Models idle for 5 minutes unload from memory. A failed block retries 3 times before being marked failed, keeping its audio intact.
 
-   Models work better on a longer stretch than on a few seconds, but a long wait delays the words. A block closes at 2 minutes of speech, at a 5-second pause once it holds a minute, or 30 seconds after its last speech. A Hey Life request closes sooner.
+8. **Timed transcript merge** (Voice server): Merges local and cloud words back into order, preserves local speaker labels, and maps block offsets to wall-clock time.
 
-   The block becomes one transcription job, and its sound is saved first. A retry therefore never needs the phone. Quiet ranges are checked again here and before every send, because one can arrive late.
+   Cloud words arrive with timestamps relative to their cut-out segments and replace only the local words for those turns. Because silence was stripped, each block maintains a map from block-relative seconds to wall-clock time. The transcript and its turns are saved together in a single database transaction.
 
-6. **Transcriber mode** (You): The owner's setting decides: on the computer (default), cloud for other languages, or cloud for everything.
+9. **Conversation grouping** (Voice server): Groups turns across blocks into conversations, ending a conversation after 5 minutes without speech or a recording pause.
 
-   The two cloud modes each need three things to agree: the owner's choice, a permission the host gives for exactly that choice, and an OpenRouter key. If one is missing, the mode is “on the computer”. An existing key alone permits nothing.
+   A conversation is marked closed once pendant audio is known to be complete for 5 minutes after it; until then it can still grow. Late-arriving audio or an owner correction can reopen it while preserving its identifier so existing citations stay valid.
 
-   The choice is read again just before each send, so a change applies to blocks already waiting. Transcription can also be switched off: blocks then wait and nothing is lost.
+10. **Memory unit sync** (Computer): The host long-polls the voice server for changes (waiting up to 1 minute), records who spoke when, and fetches transcript words only when needed.
 
-7. **Local speech models** (Voice server): Three models on the computer find who speaks when, the language of each turn, and the words with their times.
-
-   Nemotron 3 divides the block into turns by speaker. VoxLingua107 names the language of each turn of at least one second. Parakeet Ultra writes the words of the whole block with their times. The speech model uses the graphics processor on a Mac and the main processor on a PC. A Windows PC can use Parakeet v3 instead.
-
-   Six languages count as local: English, French, German, Spanish, Italian and Portuguese. In the default mode Parakeet also writes the turns in other languages, and those words can be wrong.
-
-   Blocks are heard one at a time and give way to dictation and Hey Life. Models unused for 5 minutes leave memory. A failed block is tried three times, then marked failed; its sound stays.
-
-8. **Timed transcript merge** (Voice server): Puts local and cloud words back in order, gives each a speaker, and converts them to clock time.
-
-   Cloud words return with times inside the cut-out sound. They are moved back to their place in the block and replace the local words of those turns only. The speaker labels stay those of the local model.
-
-   Because silence was removed, second 40 of a block is not 40 seconds after its start. Each block therefore keeps a map from its own seconds to the time of day.
-
-   The transcript is saved once, in the same database transaction as its turns.
-
-9. **Conversation grouping** (Voice server): Groups turns into conversations: 5 minutes without speech, or a pause of the recording, ends one.
-
-   Blocks are a technical unit and can cut a talk in two. Conversations are made from the times of speech instead, across blocks.
-
-   A conversation counts as closed once the pendant's sound is known to be complete for 5 minutes after it. Until then it can still grow. Late sound or a correction by the owner can reopen it, and it normally keeps its identity, so what cites it remains valid.
-
-10. **Memory unit sync** (Computer): The host follows the voice server's changes, stores who spoke when, and fetches the words only to read them.
-
-   The host asks for changes and waits up to a minute for an answer, so new turns arrive soon after transcription. After an outage it continues from its last position.
-
-   Its local copy holds conversations, speakers and times, but no words. For each conversation and day it makes one unit, the item from which facts are extracted. The words are fetched from the voice server when a step needs them.
-
-   If a turn or a name changes, the unit counts as changed and is read again. See [Fact extraction](facts.md).
+    After an outage, the host resumes from its last cursor. Its local copy stores conversations, speakers, and timestamps without duplicating transcript text, creating one memory unit per conversation and day. When a turn or speaker name changes, the unit is marked changed for reprocessing. See [Fact extraction](facts.md).
 
 ## Other paths
 
-- **Transcription fast track** (Voice server): During a Hey Life request, produces provisional words from live audio. They are not the stored transcript.
+- **Transcription fast track** (Voice server): During a Hey Life request, the phone streams live audio chunks to the local word model alone (skipping speaker and language detection) so provisional words appear while the owner speaks. These words are a preview only; the stored transcript comes later from the full pipeline, which prioritizes that recording segment. Phone wake-word detection is off by default. See [Hey Life](hey-life.md).
+- **Cloud transcription** (Outside service): Uses Microsoft's MAI Transcribe 2.5 via OpenRouter, requesting zero data retention and forbidding data collection. Up to 100 spelling-hint words (the owner's vocabulary followed by known people's names) accompany the audio; local models do not use this list. Because calls are billed by use, a send that may have been billed is never retried (in mixed mode, unanswered turns stay blank).
+- **Speaker identification** (Voice server): Replaces anonymous labels such as "speaker 0" and "speaker 1" with confirmed people. Runs locally on the computer by default and never uses the cloud, even when the transcript came from cloud transcription. See [Speaker identification](speakers.md).
+- **Storage and recompression** (Stored locally): Stores new blocks at roughly 24 kbit/s and recompresses up to 200 blocks nightly after 04:00 (to 16 kbit/s at 30 days and 12 kbit/s at 90 days), replacing a file only if duration matches and size shrinks (requires `ffmpeg`; otherwise files stay as recorded). Raw recordings older than 30 days are removed from the computer only after a separate backup copy succeeds; without a backup folder, all raw recordings stay. See [Encrypted backups and restore](backups.md).
 
-   When the phone detects “Hey Life”, it sends the live sound to the computer in small parts. The local word model alone answers, without speaker or language detection, so the words can appear while the owner still speaks.
-
-   These words are only a preview. The stored transcript comes later from the same audio through full recording transcription, where that part of the recording goes first. Detection on the phone is off by default. See [Hey Life](hey-life.md).
-
-- **Cloud transcription** (Outside service): Microsoft's MAI Transcribe 2.5, reached through OpenRouter, hears selected turns or the whole block.
-
-   In the mixed mode, only turns of at least one second in an identified language outside the six leave the computer. They are cut out without margin, so neighbouring speech stays. In the full cloud mode the whole block goes, and MAI also separates the speakers.
-
-   The request asks for zero data retention and forbids data collection. Up to 100 words go with the sound to help spelling: the owner's vocabulary, then names of known people. The local models do not use that list.
-
-   It is billed by use. A send that may have been billed is never repeated: in the mixed mode, turns without an answer then stay without words.
-
-- **Speaker identification** (Voice server): Compares each speaker's voice with people the owner has named. This always runs on the computer.
-
-   The transcript only says “speaker 0” and “speaker 1”. Speaker identification replaces these with a person when the voice is close enough and clearly closer than anyone else.
-
-   It is on by default and never uses the cloud, even when the words came from there. See [Speaker identification](speakers.md).
-
-- **Storage and recompression** (Stored on your computer): Keeps every block's sound, and makes the files smaller after 30 and 90 days.
-
-   New blocks are stored at about 24 kbit/s. Each night after 04:00, up to 200 blocks are encoded again: at 16 kbit/s once 30 days old, and at 12 kbit/s from 90 days. A new file replaces the old one only if its length matches and it is smaller. This needs ffmpeg on the computer; without it, files stay as they are.
-
-   Raw recordings more than 30 days old are removed from the computer only after a separate backup copy of them succeeded. Without a backup folder they all stay. See [Encrypted backups and restore](backups.md).
-
-Privacy and security: [Transcription and speakers](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Transcription and speakers (Privacy and security)](../../voice-and-recordings/transcription-and-speakers.md#privacy-and-security).

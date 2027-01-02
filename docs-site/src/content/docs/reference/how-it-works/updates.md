@@ -42,126 +42,75 @@ code:
   - packages/voice-db/src/index.ts
 ---
 
-Installs a new version, copies each store before converting it, and never puts an old app back on converted data.
+App updates install a new version of Life, back up each local store before converting it to a new format, and enforce a strict one-way boundary so an older app never runs against converted data.
 
-A new version can store data in a new form. The risk is not the download but the moment of conversion: an old app cannot read converted data. Life therefore records an exact boundary. Before it, the previous version can come back. After it, only the new version or a newer one may continue.
+The risk in an update is not the download: it is data conversion. Life records an exact boundary on disk: if the new version fails before crossing it, the recovery program restores the previous version; once crossed, only the new version (or a newer release) may continue. During startup, a minimal gateway stays open so the paired phone can display live progress or report a problem.
 
-The computer keeps a small gateway open during the start, so the paired phone can show progress or a problem. Every conversion begins with a copy of the store it changes.
+The owner can accept an update from the paired phone or directly at the computer.
 
-The owner can accept an update on the phone or at the computer. On Windows, an update accepted in either place can return to the previous version. On a Mac, only one accepted on the phone can: an update accepted at the Mac is installed by Sparkle without automatic return.
+| Update path | Feed check interval | Automatic rollback before boundary |
+| --- | --- | --- |
+| Windows (accepted on phone or PC) | At startup and every 6 hours | Yes |
+| macOS (accepted on phone) | Every hour (Sparkle) | Yes |
+| macOS (accepted at the Mac) | Every hour (Sparkle) | No (installed directly by Sparkle) |
 
 ## Steps
 
-1. **Release feed check** (Computer): Reads the public list of releases: every 6 hours on Windows, every hour on the Mac.
+1. **Release feed check** (Computer): Polls the public release feed every hour on macOS via Sparkle, and at startup plus every 6 hours on Windows.
 
-   Windows also reads the list when Life starts. The Mac uses Sparkle, a common update program for Mac apps. Neither one downloads an update by itself, unless the owner turned on **Download updates ahead**.
+   Neither platform downloads updates automatically unless the owner enabled **Download updates ahead**. Update checks are on by default and can be turned off, which also stops offers on the phone. See [Signed, verifiable releases](releases.md).
 
-   The checks are on by default and can be turned off. When they are off, the phone gets no offers either. See [Signed, verifiable releases](releases.md).
+2. **Update offer** (Phone): Displays the new version on the computer and in the phone app, sending one notification per version.
 
-2. **Update offer** (Phone): Shows the new version on the computer and in the phone app, with one notification per version.
+   The computer reports the release to the paired phone with a single-use offer identifier. The phone shows an **Update** button in the Life conversation and a dedicated Settings page with the release notes. If free disk space is too low or the release omits store-format metadata, the phone directs the owner to update at the computer instead.
 
-   The computer reports the version to the paired phone with an offer identifier that can be used once. The conversation with Life shows it with an Update button, and Settings has one page for it with the release notes.
+3. **Owner update choice** (Owner): Chooses **Update**, **Later**, or **Skip**. Nothing downloads or installs before **Update** (unless **Download updates ahead** is on, in which case the verified download is already ready and the phone says so).
 
-   The phone can accept the offer for a Mac and for a Windows PC. If the computer has too little free space, or the release does not say how it stores data, the phone asks the owner to continue at the computer.
+   The phone sends only the choice and the offer identifier (never a version number or download URL), leaving the computer to resolve the offer. The choice is valid for 60 seconds and accepted only from a paired phone. If the connection drops after tapping **Update**, the phone waits and re-reads status without resending the choice.
 
-3. **Owner update choice** (You): Chooses Update, Later or Skip. Nothing is installed before Update.
+4. **Download verification** (Computer): Verifies the downloaded file, then waits for active background work to finish before installing.
 
-   Nothing is downloaded before it either, unless **Download updates ahead** is on. Then the computer already has the new version, checked, and the phone says so.
+   Windows checks file size and SHA-256 digest against the release feed; macOS uses Sparkle's signature verification. Pre-downloaded updates are verified on arrival and again before installation, and any mismatch aborts the install.
 
-   The phone sends only the choice and the offer identifier, never a version or a web address. The computer decides what the offer means. The choice is valid for 60 seconds, and only a paired phone may make it.
+   Installation waits while a nightly run or import is active (blocking new nightly runs meanwhile). The phone shows what the update is waiting for, and the owner can cancel until installation begins. On macOS, a phone-started update that waits nearly an hour times out with a prompt to retry. See [Signed, verifiable releases](releases.md).
 
-   If the connection drops after the choice, the phone waits and reads the state again. It does not send the choice twice.
+5. **Previous app backup** (Stored locally): Copies the currently installed app and logs every update phase so recovery survives crashes and power cuts.
 
-4. **Download verification** (Computer): Checks the downloaded file, then waits for a moment when nothing important is running.
+   A separate recovery program, running outside the app folder and registered to start at login, copies the installed app, verifies a fingerprint of all its files, and writes each phase to disk. It requires free space equal to several times the update size. If preconditions fail (such as low disk space), phone-initiated updates are refused; the owner can still install at the computer without automatic rollback. Updates accepted directly at a Mac skip this copy.
 
-   Windows compares the size and the SHA-256 digest with the list of releases. On the Mac, Sparkle checks the download before it installs it. A version downloaded ahead is checked when it arrives and again now. A file that does not match is not installed.
+6. **Startup minimal gateway** (Computer): Starts first to serve only update status and sign-in renewal to the paired phone while stores remain unconverted.
 
-   The installation waits while a nightly run or an import is active, and no new nightly run starts meanwhile. The phone shows what the update waits for, and the owner can cancel until the installation starts. On a Mac, an update from the phone that has waited almost an hour ends with a message, and the owner can try again. See [Signed, verifiable releases](releases.md).
+   Because data stores may not yet match the new version, the minimal gateway exposes no memory reads or writes. Once startup checks pass, the full gateway takes over on the same port without dropping the connection; on failure, the minimal gateway stays open to report the error. See [Encrypted phone connection](private-connection.md).
 
-5. **Previous app backup** (Stored on your computer): Keeps a complete, checked copy of the installed app and a record of the update.
+7. **Store format check** (Computer): Inspects settings, standing instructions, chat marks, and the agent service's database on every startup before any other helper launches.
 
-   A separate recovery program copies the app and compares a fingerprint of all its files. It needs free space for several times the size of the update. It runs outside the app folder, so replacing the app does not stop it.
+   Running on every startup handles upgrades that skipped multiple versions, under a lock that prevents concurrent conversions. If no store needs conversion, startup continues normally. Development checkouts are refused access to the installed app's data.
 
-   Each phase is written to a record on disk. The program also starts at login, so a power cut in the middle does not lose update state.
+8. **Write boundary record** (Stored locally): Writes to disk that converted data may now exist, permanently disabling rollback to the previous version.
 
-   If the conditions are not met, for example too little free space, the phone cannot start the update. It can still be installed at the computer, but without automatic return. An update accepted at a Mac makes no such copy.
+   Before its first write, the new version requests permission from the recovery program, which persists the new phase first and then confirms. The new version waits up to 90 seconds and changes nothing without confirmation. The boundary is also crossed if the release changes a store converted later, such as the voice server's database. A heartbeat is written every 15 seconds; 120 seconds without one marks the update as needing repair. When no recovery program supervises the update (such as an update accepted at a Mac), conversion begins right after the store copies.
 
-6. **Startup minimal gateway** (Computer): Opens first, and gives the paired phone only the update status and sign-in renewal.
+9. **Pre-conversion store copies** (Stored locally): Copies each store locally immediately before converting it.
 
-   The gateway is the part of Life that the phone and connected apps reach. The small version cannot read the memory or change anything in it, because the stores may not be converted yet.
+   Settings and chat marks are copied alongside their originals, standing instructions into a separate folder, and the agent service's database as a single consistent file. These copies cover only the store being converted and are excluded from daily backups. See [Encrypted backups and restore](backups.md).
 
-   After the startup check, the complete gateway takes its place without closing the connection port. If the check fails, the small gateway stays open and shows the problem. See [Encrypted phone connection](private-connection.md).
+10. **Ordered store conversion** (Computer): Converts settings, standing instructions, chat marks, and the agent service's database in sequence, each by its owning component under its own lock.
 
-7. **Store format check** (Computer): Finds which stores still have an old form. No other helper starts before this ends.
+    Any legacy daily to-do limit is saved as a standing instruction first because newer settings no longer store it. The agent service's database is verified for integrity after conversion. If one conversion fails, later conversions do not run; the next startup recognizes completed conversions and resumes from the remaining ones. The voice server converts its own database when it starts afterward, and search indexes rebuild from source data rather than converting in place.
 
-   The check runs at each start, not only after an update. A computer that skipped several versions gets the same treatment. A lock prevents two starts from converting at the same time.
+11. **Post-start health check** (Computer): Requires the gateway and helpers to stay continuously healthy for 90 seconds within a 10-minute window before marking the update complete.
 
-   It looks at the settings, the standing instructions, the chat marks and the agent service's database. If nothing needs a change, the start continues. A development copy of the code is refused access to the installed app's data.
+    The phone shows the update as done as soon as the new version's helpers are running, responding, and finished converting; if the new version crashes later during the 90-second watch, the phone reports that the previous version was restored. A build that launches and immediately crashes never counts as healthy.
 
-8. **Write boundary record** (Stored on your computer): Records on disk that converted data may now exist. The old app must not return after this point.
+12. **Update summary message** (Computer): Posts one conversation message and sends one notification summarizing what changed.
 
-   Before its first change, the new version asks the recovery program for permission. The program first writes the new phase to its record, then confirms. The new version waits up to 90 seconds, and changes nothing without the confirmation.
-
-   The boundary is also crossed if the release changes a store that is converted later, such as the voice server's database. A sign of activity is written every 15 seconds. After 120 seconds without one, the update is marked as needing repair.
-
-   This exchange is used only when the recovery program follows the update. In other cases, such as an update accepted at a Mac, the conversion starts directly after the copies.
-
-9. **Pre-conversion store copies** (Stored on your computer): Copies each store just before its own conversion, on the same computer.
-
-   The settings and the chat marks are copied beside the original, the standing instructions to their own folder. The agent service's database is copied as one consistent file.
-
-   These copies contain only the store being converted. They do not replace the daily backup, and the backup leaves them out. See [Encrypted backups and restore](backups.md).
-
-10. **Ordered store conversion** (Computer): Converts settings, standing instructions, chat marks, then the agent service's database.
-
-   Each store is converted by the part of Life that owns it, under that store's lock. An old daily to-do limit is first saved as a standing instruction, because the new settings no longer contain it.
-
-   The agent service's database is checked for damage after the conversion. If one conversion fails, the next ones do not start. At the next start, the finished ones are recognized and only the rest is done.
-
-   The voice server converts its own database when it starts afterwards. Search indexes are not converted: they are built again from the original data.
-
-11. **Post-start health check** (Computer): Requires Life's helper programs to work for 90 seconds in a row, within 10 minutes.
-
-   The recovery program watches the new version after its start. The gateway and the other helpers must stay healthy without a break for 90 seconds. Only then is the update recorded as finished.
-
-   The phone does not wait for the end of this watch. It shows the update as done once the new version runs all its helpers, answers and has no conversion left. If the new version fails later in the watch, the phone shows that the previous one is back.
-
-   A new version that opens and then crashes therefore does not count as a success.
-
-12. **Update summary message** (Computer): Writes one message in the conversation about what is new, with one notification.
-
-   An AI model on the owner's account reads the complete release notes, which are included in the app. This turn can only read: it cannot send, change files or run commands. It follows the owner's standing instructions, and writes nothing if one of them says not to report updates.
-
-   If no AI account can answer, Life writes a plain message instead. If the agents are turned off, there is no message. Each update is reported once. See [Question answering](answer.md).
+    A read-only AI turn on the owner's account reads the bundled release notes (unable to send, edit files, or run commands) and follows standing instructions, staying silent if instructed not to report updates. If no AI account is available, Life posts a plain summary; if agents are off, no message is sent. Each update is reported once. See [Question answering](answer.md).
 
 ## Other paths
 
-- **Rollback to previous version** (Computer): Puts the old app back if the new one fails before any data could have changed.
+- **Rollback to previous version** (Computer): If the new version fails before the write boundary, the recovery program re-verifies the saved app copy, restores the previous version, and verifies its health check. Because no data was converted, no store restore is needed. The app reports the rollback and stops offering the failed version. Unavailable for updates accepted directly at a Mac (which make no saved copy).
+- **Forward repair mode** (Computer): If the new version fails after the write boundary (or if a release changes store formats and fails its health check), Life keeps the new version rather than rolling back onto converted data and retries conversion on the next startup. The minimal gateway stays open, the phone reports that repair is needed, pre-conversion store copies stay on disk, and a newer release can be accepted at the computer to fix the issue.
+- **Second Mac update** (Computer): Automatically tracks the host's version from GitHub while the host's update checks are enabled. The host reports its version and update-check setting on every heartbeat; the second Mac checks every minute and uses Sparkle to download and install the matching signed release without a click (retrying failed updates every 15 minutes or after wake). Sparkle refuses downgrades, and manual checks from the second Mac's menu never exceed the host's version. After 3 failures on the same version, or if the app is not writable by the user account, it stops retrying and prompts on the second Mac. No recovery watcher runs because a second Mac converts no stored data.
+- **Phone app update** (Phone): Phone and computer exchange supported connection protocol ranges. If they do not overlap, the phone shows which side to update first (displaying "Step 1 of 2" when both need updates). On iPhone, the button opens TestFlight (where automatic updates install new builds without interaction); on Android, the button downloads the new APK for the owner to install. See [Signed, verifiable releases](releases.md).
 
-   The recovery program checks the saved copy again, replaces the failed app and starts the old one. The old version must also pass the health check. The data was not converted, so nothing needs to be restored there.
-
-   The app reports that the previous version is back. The failed version is not offered again as new.
-
-   This needs the saved copy, so it does not cover an update accepted at a Mac.
-
-- **Forward repair mode** (Computer): Keeps the new version if it fails after the boundary, and tries the conversion again at the next start.
-
-   The old app is not put back, because it could misread or damage converted data. The same rule applies when the new release stores data in another form and fails its health check.
-
-   The small gateway stays available and the phone shows that a repair is needed. A newer release can solve the problem and is accepted at the computer. The copies made before the conversion remain on disk.
-
-- **Second Mac update** (Computer): Installs the host's version automatically from GitHub while the host's update checks are on.
-
-   The host returns its version and update-check setting on each heartbeat. Every minute the second Mac checks for a new host version and uses Sparkle to download and install the matching signed release without a click; a failed update retries every 15 minutes or after wake. Sparkle refuses older versions, and even a manual check from the second Mac's menu targets only the host's version and never passes it.
-
-   After three failures for the same version, or if the app is not writable by the user account, it stops retrying and asks on the second Mac instead. No recovery watcher runs because a second Mac converts no stored data.
-
-- **Phone app update** (Phone): Compares the phone and computer versions, and says which one to update first. TestFlight installs the app.
-
-   Each side tells the other which versions of their connection it supports. If they do not overlap, the app says to update the computer or this iPhone, and shows “Step 1 of 2” when both need it.
-
-   The iPhone app cannot install itself. The button opens TestFlight, Apple's app for test versions. With automatic updates turned on there, no action is needed. On Android, Life shows a button that downloads the new APK, and the owner installs it. See [Signed, verifiable releases](releases.md).
-
-Privacy and security: [Updates](../../maintenance/updates.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+See also: [Updates (Privacy and security)](../../maintenance/updates.md#privacy-and-security).
