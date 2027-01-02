@@ -4088,5 +4088,19 @@
     "before": ["[\"done\",\"needed\",\"waiting\",\"broken\"]"],
     "key": "const:MAC_STEP_STATUSES",
     "ruling": "The owner requested setup recovery on 2 Jan 2027 (plan/2027-01-02-setup-recovery.md). Distinguish a failed check from a confirmed need for setup so agents and apps offer help only for a known cause. An unread account check can return unknown for the computer setup step."
+  },
+  {
+    "after": null,
+    "before": [
+      "\"/auth|token|scope|credential|insufficient|invalid_grant|keyring|permission/i\""
+    ],
+    "key": "const:AUTH",
+    "ruling": "The owner asked for setup help only when the cause is known (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027). #7011 removed the text match for Gmail authorization errors. A provider refusal needs evidence and an uncertain send stays closed."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${s.label} can't send this: ${refusal}.",
+    "ruling": "The owner's setup recovery request (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027) requires the account refusal to survive until the caller can act on it. #7011 now renders the words from either the string or the typed refusal in this same sentence. No change to send authority."
   }
 ]
