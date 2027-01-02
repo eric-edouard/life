@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 
 import { askFilesLineOf } from "../../agent-service-reads/ask-files";
 import {
-  openQuestionsOf,
+  questionsAskedBy,
   repliedEntryOf,
 } from "../../agent-service-reads/open-questions";
 import {
@@ -601,11 +601,7 @@ export const messageOf = (
     ask.key ?? (entry === undefined ? undefined : askKeyOfEntry(db, entry));
   const answeredEntry = repliedEntryOf(replyKey ?? null);
   const answeredQuestions =
-    answeredEntry === undefined
-      ? []
-      : openQuestionsOf(db, undefined, replyKey).filter(
-          (q) => q.entry === answeredEntry
-        );
+    answeredEntry === undefined ? [] : questionsAskedBy(db, answeredEntry);
   const text = [
     ...(interrupted.length
       ? [

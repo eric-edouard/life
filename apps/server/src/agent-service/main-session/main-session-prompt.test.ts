@@ -149,6 +149,12 @@ test("Life's questions still open are told as data, with the entry to settle, an
   expect(spokenPrompt).toContain(
     '{"answers":["Train","Car"],"asked":"Train or car?","entry":1}'
   );
+  // His retry or changed answer comes under a new key after the first reply closed the question.
+  const againKey = "00000000-0001-4000-8000-000000000001";
+  entry("Car", "", againKey);
+  expect(
+    messageOf(db, { key: againKey, tap: true, words: "Car" }, 4).text
+  ).toContain('{"answers":["Train","Car"],"asked":"Train or car?","entry":1}');
   expect(openItemsDigestOf(db).text).not.toContain(label);
 });
 

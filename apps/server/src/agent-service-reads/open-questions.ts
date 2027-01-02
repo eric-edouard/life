@@ -74,6 +74,41 @@ function questionsIn(answer: string) {
   return found;
 }
 
+/** The questions block `body` of entry `entry` asks, `asked` the words before it. */
+const askedIn = (
+  asked: string,
+  body: QuestionBody,
+  entry: number
+): OpenQuestion[] =>
+  body.questions?.map((q) => ({
+    answers: q.answers.map((a) => a.answer),
+    asked: q.question ?? asked,
+    entry,
+    ...(q.name === undefined ? {} : { name: q.name }),
+  })) ?? (body.answers ? [{ answers: body.answers, asked, entry }] : []);
+
+/** What entry `entry` asked, answered or not: his retry or changed answer comes after a first reply that closed it. None once he deleted it. */
+export function questionsAskedBy(db: Database, entry: number): OpenQuestion[] {
+  const row = db
+    .query<
+      {
+        answer: string | null;
+        deleted_at: string | null;
+        id: number;
+        refs: string;
+      },
+      [number]
+    >("select id, answer, refs, deleted_at from thread_entry where id = ?")
+    .get(entry);
+  if (!row || row.deleted_at !== null || isGoneOf(deletionsNow().refs, row)) {
+    return [];
+  }
+  const first = questionsIn(row.answer ?? "").find(
+    (q) => q.body.answers ?? q.body.questions
+  );
+  return first ? askedIn(first.asked, first.body, entry) : [];
+}
+
 /**
  * Life's open questions, oldest first, however long ago it asked: none he deleted. One entry asks once: his reply is keyed by
  * its entry, so its first block that asks stands, the one the phone draws (`AnswerPart.parts`). His reply under
@@ -127,13 +162,7 @@ export function openQuestionsOf(
     (q.body.settles ?? []).filter((s) => s.entry < q.entry)
   );
   return [...asking.values()].toReversed().flatMap(({ asked, body, entry }) => {
-    const questions: OpenQuestion[] =
-      body.questions?.map((q) => ({
-        answers: q.answers.map((a) => a.answer),
-        asked: q.question ?? asked,
-        entry,
-        ...(q.name === undefined ? {} : { name: q.name }),
-      })) ?? (body.answers ? [{ answers: body.answers, asked, entry }] : []);
+    const questions = askedIn(asked, body, entry);
     const own = {
       replies: replies.filter((r) => r.entry === entry),
       settled: settled.filter((s) => s.entry === entry),

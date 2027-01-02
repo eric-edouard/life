@@ -524,7 +524,9 @@ export const MEMORY_READ_TOOLS = [
         .min(1)
         .max(50)
         .optional()
-        .describe("Max hits per section (default 12)"),
+        .describe(
+          "Fewer hits per section than usual; each section keeps its own maximum"
+        ),
       query: z
         .string()
         .min(1)

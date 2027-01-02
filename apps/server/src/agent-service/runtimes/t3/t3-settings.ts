@@ -166,25 +166,25 @@ const PROVIDER_TOOLS_ALWAYS_REFUSED = [
   "ShareOnboardingGuide",
 ] as const;
 
-/** Tools left off main-session threads: helpers (`mainHelperRefusalOf`) and unused Claude tools. */
-const MAIN_DISALLOWED_TOOLS = [
+/** Claude's own helpers and extras, left off main-session and read-only threads. */
+const HELPER_TOOLS = [
   "Agent",
   "Artifact",
   "ReportFindings",
   "ScheduleWakeup",
   "Task",
   "Workflow",
+] as const;
+
+/** Tools left off main-session threads: helpers (`mainHelperRefusalOf`) and unused Claude tools. */
+const MAIN_DISALLOWED_TOOLS = [
+  ...HELPER_TOOLS,
   ...t3ToolNamesOf("delegate_task"),
 ] as const;
 
 /** Tools left off read-only threads (`readsRefusalOf` refuses every T3 and built-in tool). */
 const READS_DISALLOWED_TOOLS = [
-  "Agent",
-  "Artifact",
-  "ReportFindings",
-  "ScheduleWakeup",
-  "Task",
-  "Workflow",
+  ...HELPER_TOOLS,
   ...T3_FULL_ONLY_TOOLS.flatMap(t3ToolNamesOf),
 ] as const;
 

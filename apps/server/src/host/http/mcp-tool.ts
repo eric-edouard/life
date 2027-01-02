@@ -275,7 +275,9 @@ const PAGE = z.object({
     .min(1)
     .max(500)
     .optional()
-    .describe("Default: 100 for agents; whole for owner apps"),
+    .describe(
+      "Default: 100 for agents unless the tool says otherwise; whole for owner apps"
+    ),
 });
 
 /**
