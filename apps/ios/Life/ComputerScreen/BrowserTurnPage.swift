@@ -58,7 +58,6 @@ struct BrowserTurnPage: View {
 
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -132,12 +131,17 @@ struct BrowserTurnPage: View {
             keyboardTop = nil
         }
         .onDisappear { cardFill.letGo() }
-        .toolbar(hasTrailingSideBar && showsRailControls ? .visible : .hidden, for: .navigationBar)
+        .toolbar(showsRailControls ? .visible : .hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if hasTrailingSideBar, showsRailControls {
+            if showsRailControls {
                 if turn.view?.canGoBack == true {
-                    RailBackItem(label: "Back", accessibilityID: AID.browserTurnBack, action: { turn.back() })
+                    ToolbarBackItem(label: "Back", accessibilityID: AID.browserTurnBack, action: { turn.back() })
                 }
+                ToolbarItem(placement: .principal) {
+                    address
+                }
+                .sharedBackgroundVisibility(.hidden)
                 CloseItem(accessibilityID: AID.browserTurnClose, close: close)
             }
         }
@@ -152,7 +156,6 @@ struct BrowserTurnPage: View {
             let isSide = room.size.width >= Metrics.duoSplitMinWidth && room.size.height < Self.lowest
             let layout = isSide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             VStack(spacing: 0) {
-                top
                 layout {
                     picture.frame(maxWidth: Self.widest)
                     controls(isSide: isSide).frame(width: isSide ? Self.sideWidth : nil)
@@ -163,35 +166,6 @@ struct BrowserTurnPage: View {
         }
         // The keyboard covers the page and never resizes it: the site would lay itself out again under his fingers.
         .ignoresSafeArea(.keyboard)
-    }
-
-    private var top: some View {
-        let canGoBack = turn.view?.canGoBack == true
-        return HStack(spacing: Metrics.Spacing.s) {
-            if !hasTrailingSideBar {
-                InlineBackButton(
-                    label: "Back",
-                    markSize: Metrics.CompactTab.icon,
-                    action: { turn.back() }
-                )
-                .opacity(canGoBack ? 1 : 0)
-                .disabled(!canGoBack)
-                .accessibilityHidden(!canGoBack)
-                .accessibilityIdentifier(AID.browserTurnBack)
-                .stands(as: "browserTurn.back")
-            }
-            address.frame(maxWidth: .infinity)
-            if !hasTrailingSideBar {
-                ComputerScreenKey(label: GlanceCopy.close, action: close) {
-                    Glyph(.close, size: Metrics.CompactTab.icon)
-                }
-                .accessibilityIdentifier(AID.browserTurnClose)
-                .stands(as: "browserTurn.close")
-            }
-        }
-        .padding(.horizontal, Metrics.Spacing.m)
-        .padding(.vertical, Metrics.Spacing.s)
-        .motion(Motion.standard, value: canGoBack)
     }
 
     /// The page's real address, never the title it gives itself. A long one loses its start: its end says whose it is.

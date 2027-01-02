@@ -271,16 +271,7 @@ const checks: Record<string, () => void> = {
         ".glassEffect(.bar.interactive(), in: .capsule)",
         FROSTED_GLASS,
       ],
-      [
-        "Life/Onboarding/OnboardingFlowView",
-        "InlineBackButton(",
-        FROSTED_GLASS,
-      ],
-      [
-        "Life/DesignSystem/NavigationChrome",
-        ".glassEffect(.bar.interactive(), in: .circle)",
-        FROSTED_GLASS,
-      ],
+      ["Life/Onboarding/OnboardingFlowView", "ToolbarBackItem(", FROSTED_GLASS],
       ["Life/Dictation/DictationMic", ": Glass.bar.interactive()"],
       ["Life/Dictation/SendKey", ": Glass.bar.interactive()"],
       // The +, the resting mic and Send/Stop as native interactive Liquid Glass circles (owner, 25 Dec 2026).
@@ -439,14 +430,15 @@ const checks: Record<string, () => void> = {
     expect(app("Messaging/MessagingTab")).toContain("ChatListSearchBar");
   },
   "chat-header-in-page": () => {
-    // The header is the page's own, over its scroll, in the composer's glass.
+    // Owner (2 Jan 2027): Back is the system's own navigation bar everywhere; a chat keeps its head and app buttons
+    // in the native toolbar with `.glassEffect(.bar.interactive())` and `.sharedBackgroundVisibility(.hidden)`.
     const bar = app("Messaging/ChatPageBar");
-    expect(bar).toContain(".safeAreaBar(edge: .top");
+    expect(bar).toContain(".toolbar(.visible, for: .navigationBar)");
+    expect(bar).toContain("ToolbarItem(placement: .topBarLeading)");
     expect(bar).toContain(".glassEffect(.bar.interactive()");
     expect(app("Messaging/ChatPageHead")).toContain(
       "glassEffect(.bar.interactive()"
     );
-    expect(bar).not.toContain("ToolbarItem");
   },
   "swipe-between-tabs": () => {
     expect(app("Root/RootView")).toContain("TabView(selection: tabSelection)");
@@ -1066,23 +1058,37 @@ describe("composer", () => {
     expect(rootView).toContain("if abs(homeIndicatorRoom - next) > 0.5");
   });
 
-  // Owner (2 Jan 2027): on iPhone Duo poses with a right vertical sidebar (`hasTrailingSideBar`), Back and Close must
-  // live in the native right sidebar via the shared abstraction in `DesignSystem/Sheets.swift` + `NavigationChrome.swift`,
-  // never on screen.
-  test("iPhone Duo sidebar owns Back and Close through the shared navigation chrome", () => {
+  // Owner (2 Jan 2027): Back is one native navigation-bar button everywhere (glyph, weight, size, colour, glass,
+  // tap area and position) on iPhone and in every iPhone Duo pose. Non-stack / intercepted Back screens use the shared
+  // `ToolbarBackItem` (`chevron.backward` in `.topBarLeading` + `.prefersVerticalRail()`); no screen hides the nav bar
+  // to draw a custom Back button or draws `Glyph(.back)` for Back.
+  test("iPhone and iPhone Duo share one native Back button and Duo sidebar owns Close", () => {
     const sheets = app("DesignSystem/Sheets");
     const chrome = app("DesignSystem/NavigationChrome");
     expect(sheets).toContain("ensuringNavigationStack()");
     expect(sheets).toContain("CloseItem(close: header.close)");
     expect(sheets).not.toMatch(/func sheet(?:Bars|Scroll)<Head:\s*View/);
-    expect(chrome).toContain("struct InlineBackButton: View");
-    expect(chrome).toContain("struct RailBackItem: ToolbarContent");
-    expect(chrome).toContain("func customHeaderBackNavigation(");
+    expect(chrome).toContain("struct ToolbarBackItem: ToolbarContent");
+    expect(chrome).toContain('Image(systemName: "chevron.backward")');
+    expect(chrome).toContain(".prefersVerticalRail()");
+    expect(chrome).not.toContain("InlineBackButton");
+    expect(chrome).not.toContain("Glyph(.back");
+
+    const chatBar = app("Messaging/ChatPageBar");
+    expect(chatBar).toContain(".toolbar(.visible, for: .navigationBar)");
+    expect(chatBar).not.toContain("InlineBackButton");
 
     const pluginChat = app("Thread/PluginChatPage");
-    expect(pluginChat).toContain("@Environment(\\.hasTrailingSideBar)");
-    expect(pluginChat).toContain(".customHeaderBackNavigation(");
+    expect(pluginChat).toContain(".toolbar(.visible, for: .navigationBar)");
+    expect(pluginChat).toContain(
+      ".interceptingBack(session.asksBeforeLeaving, action: back)"
+    );
     expect(pluginChat).not.toContain("private var hasTrailingSideBar: Bool");
+
+    const onboarding = app("Onboarding/OnboardingFlowView");
+    expect(onboarding).toContain(".toolbar(.visible, for: .navigationBar)");
+    expect(onboarding).toContain("ToolbarBackItem(action: goBack)");
+    expect(onboarding).toContain(".ensuringNavigationStack()");
 
     const computerScreen = app("ComputerScreen/ComputerScreenPage");
     expect(computerScreen).toContain("@Environment(\\.hasTrailingSideBar)");
@@ -1092,9 +1098,7 @@ describe("composer", () => {
     expect(computerScreen).toContain(".ensuringNavigationStack()");
 
     const browserTurn = app("ComputerScreen/BrowserTurnPage");
-    expect(browserTurn).toContain("@Environment(\\.hasTrailingSideBar)");
-    expect(browserTurn).toContain("InlineBackButton(");
-    expect(browserTurn).toContain("RailBackItem(");
+    expect(browserTurn).toContain("ToolbarBackItem(");
     expect(browserTurn).toContain(
       "CloseItem(accessibilityID: AID.browserTurnClose, close: close)"
     );
@@ -1113,10 +1117,11 @@ describe("composer", () => {
       "Life/Root/Mac/MacShell.swift",
     ]);
     const allowedBackGlyph = new Set([
-      "Life/DesignSystem/NavigationChrome.swift",
       "Life/Blocks/QuestionsBlock.swift",
       "Life/Items/VoiceClipPager.swift",
     ]);
+    const retiredBackHelpers =
+      /\b(?:InlineBackButton|RailBackItem|customHeaderBackNavigation)\b/u;
 
     const violations: string[] = [];
     for (const file of readdirSync(join(root, ios, "Life"), {
@@ -1128,12 +1133,17 @@ describe("composer", () => {
       const code = phone(rel);
       if (!allowedHiddenNavBar.has(rel) && hiddenNavBar.test(code)) {
         violations.push(
-          `${rel}: hides navigationBar/back button directly instead of using DesignSystem/Sheets.swift`
+          `${rel}: hides navigationBar/back button directly instead of keeping the native navigation bar`
         );
       }
       if (!allowedBackGlyph.has(rel) && /Glyph\(\.back\b/u.test(code)) {
         violations.push(
-          `${rel}: draws Glyph(.back) directly instead of InlineBackButton / RailBackItem`
+          `${rel}: draws Glyph(.back) directly instead of using the native navigation bar / ToolbarBackItem`
+        );
+      }
+      if (retiredBackHelpers.test(code)) {
+        violations.push(
+          `${rel}: references retired Back helper instead of native navigation bar / ToolbarBackItem`
         );
       }
     }

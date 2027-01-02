@@ -14,7 +14,6 @@ struct OnboardingFlowView: View {
     @Environment(OnboardingStore.self) private var onboarding
     @Environment(OutsideThreadDoor.self) private var door
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
 
     @State private var hasStarted = false
     /// Back after a close: where to go on waits for what the computer and iPhone say now.
@@ -39,27 +38,40 @@ struct OnboardingFlowView: View {
             if isResuming {
                 Glyph(.life, size: Metrics.Chat.rowFace).foregroundStyle(Palette.fg).transition(Motion.fade)
             } else {
-                VStack(spacing: Metrics.Spacing.zero) {
-                    topBar(walk)
-                    stage(walk)
-                        .environment(\.dayPresence, DayPresence(isShown: flow.isVisible, direction: flow.direction))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                .padding(.bottom, Metrics.Spacing.s)
+                stage(walk)
+                    .environment(\.dayPresence, DayPresence(isShown: flow.isVisible, direction: flow.direction))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.bottom, Metrics.Spacing.s)
             }
         }
         // The computer's own steps play theirs (`FinishAtComputer`).
         .haptic(.success, trigger: walk) { was, now in
             SetupPage.phonePages.contains { now.lights($0, since: was) }
         }
-        .customHeaderBackNavigation(handlesSwipe: false)
+        .toolbar(.visible, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if hasTrailingSideBar, canGoBack, !flow.isTransitioning {
+            if !isResuming, canGoBack {
                 if canClose {
                     CloseItem(close: goBack)
                 } else {
-                    RailBackItem(action: goBack)
+                    ToolbarBackItem(action: goBack)
                 }
+            }
+            if !isResuming, case .page(let page) = flow.stage, !isFromDay {
+                ToolbarItem(placement: .principal) {
+                    DayTrack(page: page, pages: walk.phoneDayPages).transition(Motion.fade)
+                }
+                .sharedBackgroundVisibility(.hidden)
+            }
+            if !isResuming, case .page(let page) = flow.stage, canLeave(page, walk) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    QuietChip(title: UICopy.later) { leave(page, .later) }
+                        .disabled(flow.isTransitioning)
+                        .accessibilityIdentifier(AID.dayLater)
+                        .transition(Motion.fade)
+                }
+                .sharedBackgroundVisibility(.hidden)
             }
         }
         .ensuringNavigationStack()
@@ -89,37 +101,6 @@ struct OnboardingFlowView: View {
     }
 
     // MARK: What stays
-
-    private func topBar(_ walk: SetupWalk) -> some View {
-        ZStack {
-            if case .page(let page) = flow.stage, !isFromDay {
-                DayTrack(page: page, pages: walk.phoneDayPages).transition(Motion.fade)
-            }
-            HStack {
-                if canGoBack {
-                    InlineBackButton(
-                        label: canClose ? "Close" : GlanceCopy.back,
-                        markSize: Metrics.Spacing.xl,
-                        action: goBack
-                    )
-                    .transition(Motion.fade)
-                }
-                Spacer(minLength: 0)
-                if case .page(let page) = flow.stage, canLeave(page, walk) {
-                    QuietChip(title: UICopy.later) { leave(page, .later) }
-                        .accessibilityIdentifier(AID.dayLater)
-                        .transition(Motion.fade)
-                }
-            }
-            .allowsHitTesting(!flow.isTransitioning)
-        }
-        .frame(height: Metrics.tapTarget)
-        .padding(.horizontal, Metrics.gutter)
-        .padding(.vertical, Metrics.Spacing.s)
-        .frame(maxWidth: Metrics.Day.column)
-        .motion(Motion.onboardingStep, value: flow.stage)
-        .motion(Motion.standard, value: canGoBack)
-    }
 
     private var canGoBack: Bool {
         guard case .page = flow.stage else { return canClose }
@@ -255,6 +236,7 @@ struct OnboardingFlowView: View {
     }
 
     private func goBack() {
+        guard !flow.isTransitioning else { return }
         guard !canClose else {
             onboarding.isAgain = false
             return
@@ -263,6 +245,7 @@ struct OnboardingFlowView: View {
             backToDay(-1)
             return
         }
+        guard visited.count > 1 else { return }
         visited.removeLast()
         guard let page = visited.last else { return }
         onboarding.stands(on: page)

@@ -11,6 +11,7 @@
         let state: String
         @State private var door = OutsideThreadDoor()
         @State private var didPush = false
+        @AppStorage(Appearance.key) private var appearance = Appearance.auto
         @Environment(\.systemRailEdge) private var sideBar
 
         var body: some View {
@@ -43,6 +44,7 @@
             .outsideThreadDoor(door)
             .environment(\.hasTrailingSideBar, sideBar == .trailing)
             .environment(\.phoneLayout, PhoneLayout(width: nil, rail: sideBar))
+            .preferredColorScheme(appearance.scheme)
         }
     }
 
