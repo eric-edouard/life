@@ -43,7 +43,7 @@ enum class PendantFreeing(val title: String, val button: String, val light: Pend
     fun lead(holder: String): String = when (this) {
         Save -> "On $holder, open Life’s Pendant page. Keep the pendant close until nothing is waiting. Then turn off Bluetooth there."
         Warn -> "It answers only the phone it was paired with. This erases what it hasn’t sent, and Life can’t tell how much that is."
-        Press -> "Do it quickly. Keep holding through red. Let go at purple. Blue means it’s free."
+        Press -> "Unplug it. Already steady red? First hold until it goes dark. Then be quick: keep holding through red and purple, and let go once the purple goes out. Blue means it’s free."
         StaysRed -> "The two presses were too far apart. Hold for 10 seconds, until the red goes. Then try again, faster."
     }
 
