@@ -26,7 +26,7 @@ import XCTest
 
         tap(AID.askAnswer(Self.ask, "unlock"))
         typeThePassword()
-        // No second tap on Unlock: it goes on by itself.
+        // No second tap on Unlock: it goes on by itself, over the encrypted link.
         poll("unlocked") { unlocks() == ["started", "finished"] }
         poll("answered once") { answers().count == 1 }
         XCTAssertEqual(calls().filter { $0["faceID"] != nil }.count, 2, "one check to keep it, one to unlock")
@@ -35,9 +35,11 @@ import XCTest
 
     /// Setup on a new phone asks for it after saved logins; kept, the page says so and nothing was unlocked.
     func testSetupAsksANewPhoneForThePassword() {
+        // All else left for later, so it comes whether the computer's settings are read before setup shows or after.
         let setup = """
             {"isBegun":true,"hasCompletedFlow":false,"answered":[],"left":[],
-             "hasNoPendant":true,"skippedAccesses":[],"page":"unlock"}
+             "hasNoPendant":true,"skippedAccesses":[],"page":"unlock",
+             "laterPages":["health","notifications","place","pendant","voice","recording_privacy","logins"]}
             """
         let record = setup.utf8.map { String(format: "%02x", $0) }.joined()
         launch("UL1", extraArguments: Self.ownFaceID + ["-onboarding", "<\(record)>"])
