@@ -121,6 +121,8 @@ import com.ericedouard.life.settings.agents.AISelection
     @Transient internal val readFrom: String = "",
     /** Every sound a notification can play, on `phone.notificationSounds` alone. */
     val sounds: List<Sound> = emptyList(),
+    /** Only on a read of `todoList` or `appointmentsCalendar` alone, from a computer that checks it. */
+    val destinationAccess: DestinationAccess? = null,
 ) {
     /** What its "i" says. */
     @Serializable data class Info(

@@ -85,6 +85,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
+    func readSetting(_ key: String) async throws -> Setting? {
+        try SettingsView.parsed(try settingsRead()).setting(key)
+    }
     func readYesterdayNotifications() async throws -> YesterdayNotifications? { nil }
     /// `setupSkipped` as Life holds it.
     let skippedSteps = Mutex(SettingValue.null)
