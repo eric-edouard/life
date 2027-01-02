@@ -3,6 +3,7 @@ package com.ericedouard.life.settings
 import android.app.UiModeManager
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.pendant.PendantThresholds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.SerialName
@@ -21,10 +22,10 @@ import kotlinx.serialization.json.JsonNull
     val pendantLight: Int? = null,
     /** Turns the light off over `pendantLight`. */
     val isPendantLightOff: Boolean? = null,
-    val pendantBatteryWarning: Int? = null,
-    val pendantStorageWarning: Int? = null,
+    override val pendantBatteryWarning: Int? = null,
+    override val pendantStorageWarning: Int? = null,
     val hasNoPendant: Boolean? = null,
-) {
+) : PendantThresholds {
     /** Effective pendant LED brightness (0..100) to send over BLE; 0 when explicitly turned off, null when unknown. */
     val wantedLight: Int?
         get() = if (isPendantLightOff == true) 0 else pendantLight?.coerceIn(0, 100)

@@ -12,6 +12,9 @@ public enum UnlockState: Hashable, Sendable {
     case noPassword(again: UnlockMemory.Again?)
     case ready(isUntried: Bool, isOpen: Bool)
 
+    /// Setting key for Unlock from iPhone (`SettingsMap.unlockFromPhone`).
+    public static let settingKey = "host.unlockFromPhone"
+
     /// From what Life read and what this iPhone holds (pure). `isSwitchConfirmed` holds true only while a just-saved
     /// password awaits its first fresh post-save settings read.
     public static func of(
@@ -19,7 +22,7 @@ public enum UnlockState: Hashable, Sendable {
     ) -> UnlockState {
         guard let view else { return .unknown }
         guard let host = view.hostUnlock else { return .atComputerOnly }
-        guard let setting = view.setting(SettingsMap.unlockFromPhone), !setting.isUnavailable else { return .unknown }
+        guard let setting = view.setting(Self.settingKey), !setting.isUnavailable else { return .unknown }
         guard hasBiometry else { return .noBiometry }
         guard setting.value.isOn || isSwitchConfirmed else { return .off }
         guard memory.hasPassword else { return .noPassword(again: memory.again) }

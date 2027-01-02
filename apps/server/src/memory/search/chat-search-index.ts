@@ -1,13 +1,13 @@
 import type { Database } from "bun:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 
 import { z } from "zod";
 
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { openWritable, readOnlyKept } from "../../core/sqlite";
+import { readOnlyKept } from "../../core/sqlite";
 import type { MessagingReads } from "../../sources/shared/chat-contract";
 import type { ChangeCursor, ChatMessage } from "../../wire/chat-message";
 import { ChatCursor } from "../../wire/chat-message";
@@ -15,6 +15,17 @@ import { chatMessagesShownOf } from "../corrections/chat-deletions";
 import type { Deletions } from "../corrections/deletions";
 import { parseRef } from "../refs/refs";
 import { readUserVersion } from "../store/projection";
+import type { DualFtsSpec } from "./fts-dual-table";
+import {
+  deleteDualFtsRow,
+  dualFtsSchemaOf,
+  ftsMatchQueryOf,
+  insertDualFtsRow,
+  openVersionedFtsDb,
+  optimizeDualFts,
+  shiftDualFtsRowid,
+  THAI_SCRIPT,
+} from "./fts-dual-table";
 
 // The chat search index (glossary): every chat message's shown text, rebuildable (delete the file), never memory, kept
 // out of exports. Only messaging sources fill it, so Life's own output never enters it. It holds no chat marks: his
@@ -28,14 +39,20 @@ export const ChatSearchCursor = ChatCursor.extend({
 const INDEX_VERSION = 2;
 export const CHAT_SEARCH = join(LIFE_STATE_DIR, "chat-search.sqlite");
 
+const CHAT_FTS: DualFtsSpec = {
+  columns: ["text"],
+  primary: "hits",
+  routePattern: THAI_SCRIPT,
+  trigram: "hits_thai",
+};
+
 // `messages` keys each indexed message (an FTS table's unindexed columns can't be looked up without a scan); `hits` and
 // `hits_thai` hold its text under the same rowid. `in_place`: each in-place chat's fingerprint as last indexed.
 const SCHEMA = `create table if not exists messages (n integer primary key, source text not null, chat text not null,
   id text not null, at text not null, unique (id, source));
 create index if not exists messages_by_at on messages (at, id);
 create index if not exists messages_by_chat on messages (source, chat);
-create virtual table if not exists hits using fts5(text, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
-create virtual table if not exists hits_thai using fts5(text, tokenize = 'trigram');
+${dualFtsSchemaOf(CHAT_FTS)}
 create table if not exists cursors (source text primary key, cursor text not null);
 create table if not exists in_place (source text not null, chat text not null, fingerprint text not null,
   primary key (source, chat));
@@ -47,7 +64,6 @@ export interface IndexedSource {
   name: string;
 }
 
-const THAI = /[฀-๿]/;
 const OPEN = "\u0002";
 const CLOSE = "\u0003";
 const WHITESPACE = /\s+/;
@@ -57,36 +73,24 @@ const unmarked = (text: string) =>
 const IN_PLACE_DAYS = 7;
 const PAGE = 200;
 
-function openIndex(path: string) {
-  mkdirSync(dirname(path), { recursive: true });
-  const db = openWritable(path, 30_000);
-  db.run("pragma secure_delete = on");
-  if (readUserVersion(db) !== INDEX_VERSION) {
-    for (const table of [
+const openIndex = (path: string) =>
+  openVersionedFtsDb(path, {
+    dropTables: [
       "messages",
-      "hits",
-      "hits_thai",
+      CHAT_FTS.primary,
+      CHAT_FTS.trigram,
       "cursors",
       "in_place",
       "applied",
-    ]) {
-      db.run(`drop table if exists ${table}`);
-    }
-    db.run("vacuum");
-    db.run(`pragma user_version = ${INDEX_VERSION}`);
-  }
-  db.run(SCHEMA);
-  return db;
-}
+    ],
+    schema: SCHEMA,
+    version: INDEX_VERSION,
+  });
 
-const optimize = (db: Database) => {
-  db.run("insert into hits(hits) values ('optimize')");
-  db.run("insert into hits_thai(hits_thai) values ('optimize')");
-};
+const optimize = (db: Database) => optimizeDualFts(db, CHAT_FTS);
 
 function unindex(db: Database, n: number) {
-  db.query("delete from hits where rowid = ?").run(n);
-  db.query("delete from hits_thai where rowid = ?").run(n);
+  deleteDualFtsRow(db, CHAT_FTS, n);
   db.query("delete from messages where n = ?").run(n);
 }
 
@@ -124,14 +128,7 @@ function searchRowidOf(db: Database, at: string, old?: number) {
         "select n from messages where n >= ? order by n desc"
       )
       .all(n)) {
-      db.query("update hits set rowid = ? where rowid = ?").run(
-        row.n + 1,
-        row.n
-      );
-      db.query("update hits_thai set rowid = ? where rowid = ?").run(
-        row.n + 1,
-        row.n
-      );
+      shiftDualFtsRowid(db, CHAT_FTS, row.n, row.n + 1);
       db.query("update messages set n = ? where n = ?").run(row.n + 1, row.n);
     }
   }
@@ -167,10 +164,7 @@ function indexMessage(
   db.query(
     "insert into messages (n, source, chat, id, at) values (?, ?, ?, ?, ?)"
   ).run(n, source, shown.chat, id, shown.at);
-  db.query("insert into hits (rowid, text) values (?, ?)").run(n, text);
-  if (THAI.test(text)) {
-    db.query("insert into hits_thai (rowid, text) values (?, ?)").run(n, text);
-  }
+  insertDualFtsRow(db, CHAT_FTS, n, [text]);
 }
 
 /** A message the index holds, by its source, chat key as stored and read id. */
@@ -371,18 +365,6 @@ export function indexChatsOnce(
   }
 }
 
-/**
- * A query as FTS5 words, never syntax: split on whitespace, each token an FTS5 string (`"` doubled inside), joined by
- * spaces (all must match). So `"`, `-`, `*`, `:`, parentheses and `NEAR` are words.
- */
-const ftsQueryOf = (tokens: readonly string[], prefix: boolean) =>
-  tokens
-    .map(
-      (t, i) =>
-        `"${t.replaceAll('"', '""')}"${prefix && i === tokens.length - 1 ? "*" : ""}`
-    )
-    .join(" ");
-
 /** `text` with every occurrence of `tokens` marked `\u0002…\u0003`, cut to a window from a little before the first. */
 function snippetOf(text: string, tokens: readonly string[]) {
   const marked = tokens.reduce(
@@ -490,9 +472,9 @@ export function searchChatIndex(
   if (!(tokens.length && names.length && existsSync(path))) {
     return { earlier: null, hits: [] };
   }
-  const table = THAI.test(q) ? "hits_thai" : "hits";
+  const table = THAI_SCRIPT.test(q) ? CHAT_FTS.trigram : CHAT_FTS.primary;
   const isSubstring =
-    table === "hits_thai" && tokens.some((t) => [...t].length < 3);
+    table === CHAT_FTS.trigram && tokens.some((t) => [...t].length < 3);
   const where = [
     isSubstring
       ? tokens.map(() => "instr(t.text, ?) > 0").join(" and ")
@@ -500,7 +482,11 @@ export function searchChatIndex(
     `m.source in (${names.map(() => "?").join(", ")})`,
   ];
   const params: (string | number)[] = [
-    ...(isSubstring ? tokens : [ftsQueryOf(tokens, table === "hits")]),
+    ...(isSubstring
+      ? tokens
+      : [
+          ftsMatchQueryOf(tokens, table === CHAT_FTS.primary ? "last" : "none"),
+        ]),
     ...names,
   ];
   const db = readOnlyKept(path);

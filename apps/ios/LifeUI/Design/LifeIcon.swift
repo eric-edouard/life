@@ -1,5 +1,7 @@
 import SwiftUI
 
+/// An icon Life names by key (`LifeIcons`, Lucide's drawings): stroked like a `Glyph`, 2 on its 24 grid, round caps
+/// and joins, in the surrounding foreground style. Nothing for a key this build lacks (Life may add keys): `LifeIcon.has`.
 public struct LifeIcon: View {
     let paths: [String]
     let size: CGFloat

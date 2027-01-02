@@ -77,7 +77,7 @@ export function extraDesignDecisionChecksOf({
       );
       const iosOnboarding = ["OnboardingPairStage", "PairOtherOptionsSheet"]
         .map((name) => app(`Onboarding/${name}`))
-        .concat(ui("PhoneCopy"))
+        .concat(ui("Copy/PhoneCopy"))
         .join("\n");
       const oauth = read("apps/server/src/host/connector/oauth-page.ts");
       const winTray = read("apps/server/src/host/windows/tray.ps1");
@@ -233,7 +233,7 @@ export function extraDesignDecisionChecksOf({
     },
     "step-titled-asks-and-selection": () => {
       expect(app("Items/MatterFullScreenView")).toContain("closeMatter(");
-      expect(ui("MarkdownView")).toContain("SelectableText(");
+      expect(ui("Design/MarkdownView")).toContain("SelectableText(");
       expect(app("Thread/ThreadTurnQuestion")).toContain(
         ".overlay(alignment: .topLeading)"
       );
@@ -258,7 +258,7 @@ export function extraDesignDecisionChecksOf({
       );
     },
     "thread-reading-size": () => {
-      const type = ui("Typography");
+      const type = ui("Design/Typography");
       expect(type).toContain('threadBody = live("answer.body"');
       expect(app("Thread/AnswerView")).toContain("isAnswer: true");
       expect(read("assets/brand/tokens.css")).toContain(

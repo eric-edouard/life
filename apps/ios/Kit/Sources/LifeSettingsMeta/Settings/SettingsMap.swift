@@ -1,24 +1,6 @@
 import Foundation
+import LifeNavigation
 import LifeWire
-
-/// One of Settings' eight areas: what the first screen draws, each with its page.
-public enum SettingsArea: String, CaseIterable, Hashable, Sendable {
-    case pendant, phone, computer, interruptions, automation, privacy, security
-    case aiUsage = "ai-usage"
-
-    public var title: String {
-        switch self {
-        case .pendant: "Pendant"
-        case .phone: "Phone"
-        case .computer: "Computer"
-        case .interruptions: "Interruptions"
-        case .automation: "Automation"
-        case .aiUsage: "AI usage"
-        case .privacy: "Privacy"
-        case .security: "Security"
-        }
-    }
-}
 
 /// Where a setting lives, from its key: the one map from Life's list to the phone's pages. A key the map doesn't name
 /// goes to More of its section's area, so a new setting never needs an app release to be reachable.

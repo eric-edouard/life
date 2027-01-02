@@ -1,17 +1,5 @@
+import LifeNavigation
 import LifeWire
-
-/// A page of the Privacy area.
-public enum PrivacyPart: Hashable, Sendable {
-    case sources, googleAccounts, otherSources, aboutYou, connectedApps, receipts, diagnostics, hidden
-    /// One Google account Life uses, as the list showed it.
-    case googleAccount(GoogleAccount)
-    /// What one recipient of his data gets, by its id.
-    case sharedWith(String)
-    /// Whose Life can ask his; one of them, and what the two asked each other, by its id.
-    case connectedLives
-    case connectedLife(String)
-    case connectedLifeHistory(String)
-}
 
 /// One app or service Life can read, as Privacy draws it.
 public struct DataSource: Identifiable, Equatable, Sendable {

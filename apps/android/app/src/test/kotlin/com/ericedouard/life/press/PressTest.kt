@@ -14,7 +14,7 @@ import com.ericedouard.life.spokenask.LiveOpusPacket
 import com.ericedouard.life.spokenask.QuietInterval
 import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskResult
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.PressTurn
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadNotification

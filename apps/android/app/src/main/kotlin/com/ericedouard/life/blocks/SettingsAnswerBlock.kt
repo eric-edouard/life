@@ -12,7 +12,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
 
@@ -60,7 +59,7 @@ internal fun SettingsAnswerBlock(
     val items = remember(block.keys) { SettingsBlockItem.resolve(block.keys) }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (items.isEmpty()) {
-            SettingsRow("Settings") { app.pages.open(SettingsPage) }
+            SettingsRow("Settings") { app.openSettingsHome() }
         } else {
             items.forEach { item ->
                 when (item) {

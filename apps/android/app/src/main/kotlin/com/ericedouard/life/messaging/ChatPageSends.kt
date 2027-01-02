@@ -66,7 +66,9 @@ import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
+import com.ericedouard.life.cards.DraftAside
 import com.ericedouard.life.cards.DraftBlock
+import com.ericedouard.life.cards.FadedDraft
 import com.ericedouard.life.cards.OptionButton
 import com.ericedouard.life.cards.OwnInPlace
 import com.ericedouard.life.cards.RequestMediaGallery

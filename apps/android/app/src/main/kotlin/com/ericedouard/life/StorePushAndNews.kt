@@ -9,7 +9,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.messaging.ChatNoticeActions
 import com.ericedouard.life.messaging.ReadReceipt
-import com.ericedouard.life.messaging.ReadTo
+import com.ericedouard.life.connector.ReadTo
 import com.ericedouard.life.messaging.changeChatMarks
 import com.ericedouard.life.messaging.readChatNotification
 import com.ericedouard.life.messaging.sendReadReceipt
@@ -19,7 +19,7 @@ import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.push.NewsWorker
 import com.ericedouard.life.push.Push
 import com.ericedouard.life.push.PushWake
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.thread.LocalRing
 import com.ericedouard.life.thread.ReminderRinger
 import com.ericedouard.life.thread.RingPairing

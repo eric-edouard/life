@@ -7,6 +7,7 @@ import com.ericedouard.life.answers.AnswerIcon
 import com.ericedouard.life.answers.AnswerOutcome
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardNotification
+import com.ericedouard.life.answers.CardsSnapshot
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftChange
 import com.ericedouard.life.answers.DraftDelivery
@@ -39,7 +40,6 @@ import com.ericedouard.life.answers.sendOutcome
 import com.ericedouard.life.answers.showsInMainRow
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.screen.ComputerScreenLaunch
-import com.ericedouard.life.thread.ThreadPage
 import java.time.Instant
 
 /** Distinct full-page states for a card opened by ref (A110): never conflate handled, discarded, not found, and out of reach. */
@@ -176,7 +176,7 @@ internal const val MULTI_SELECT_DONE_ID = "__multi_select_done__"
 data class CardLine(val words: String, val isProblem: Boolean = false)
 
 /** The card `ref` as he could answer it now, by the thread read last; null once it closed, went, or waits for later. */
-fun ThreadPage?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.takeIf { it.isAnswerable }?.card
+fun CardsSnapshot?.cardToAnswer(ref: String): RequestForOwner? = this?.card(ref)?.takeIf { it.isAnswerable }?.card
 
 /** Whether the card draws all this option needs: an answer that takes more (a person, words, several ticks), or one
  * this phone cannot carry out yet, waits for the iPhone or the Mac. Life sends only a draft exactly as he saw it. */

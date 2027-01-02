@@ -8,7 +8,7 @@ import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.HeartbeatReason
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
-import com.ericedouard.life.settings.phone.PhoneProgressReporter
+import com.ericedouard.life.connector.PhoneProgressReporter
 import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

@@ -1,3 +1,5 @@
+import LifeSettingsMeta
+
 #if DEBUG
     import LifeNavigation
     import LifeUI

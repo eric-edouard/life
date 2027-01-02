@@ -17,8 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.matters.MatterPage
-import com.ericedouard.life.messaging.ChatPage
-import com.ericedouard.life.messaging.ChatTarget
+import com.ericedouard.life.openHiddenChat
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.shouldStackRow
@@ -65,7 +64,7 @@ internal fun HiddenInLifeContent(app: App) {
                         detail = listOfNotNull(NetworkName.of(chat.source), waitingDetail(chat.waitingCount)).joinToString(" · "),
                         canShow = !isOutOfReach,
                         onOpen = {
-                            app.openHiddenPage(ChatPage(ChatTarget(chat = chat.ref), chat.name))
+                            app.openHiddenChat(chat.ref, chat.name)
                         },
                         onShow = { app.showInLife(HiddenInLifeTarget.Chat(chat.ref, chat.name)) },
                     )

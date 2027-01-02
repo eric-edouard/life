@@ -1,6 +1,10 @@
 package com.ericedouard.life.pendant
 
-import com.ericedouard.life.settings.PhoneSettings
+/** Pendant warning thresholds from phone settings so `pendant/` stays decoupled from `settings/`. */
+interface PendantThresholds {
+    val pendantBatteryWarning: Int?
+    val pendantStorageWarning: Int?
+}
 
 /**
  * What the Pendant page says of the pendant at one moment: its state in one line, and each problem once with what to do.
@@ -50,7 +54,7 @@ data class PendantReading(val line: Line, val problems: List<PendantProblem>) {
         private const val FAILURE_FRESH_MILLIS = 2 * LinkKeeper.COPY_EVERY_MILLIS
 
         fun of(
-            status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, access: NearbyAccess, settings: PhoneSettings, now: Long,
+            status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, access: NearbyAccess, settings: PendantThresholds, now: Long,
             hasUnheardForADay: Boolean = false,
         ): PendantReading {
             val needsSettings = access.needsSettings(isSyncOn)

@@ -25,6 +25,7 @@ import {
 } from "../connector/connector-http";
 import { keyRefusal, localKey } from "../connector/local-key";
 import { PAIRING_MS } from "../connector/oauth-store";
+import { BRAND_INLINE_ASSETS } from "../design/web-brand-assets";
 import { integrationsNow } from "../integrations/integrations";
 import type { SetupRunner } from "../platform/children";
 import {
@@ -58,12 +59,11 @@ import {
   isSetupCommand,
   isSetupSetting,
   isVoiceStepCommand,
-  SETUP_MARK_SVG as MARK,
   SETUP_STATIC_FILES as STATIC,
-  SETUP_TOKENS_CSS as TOKENS,
 } from "./setup-server-commands";
 import setupActionsAiJs from "./setup/setup-actions-ai.js" with { type: "file" };
 import setupActionsPairJs from "./setup/setup-actions-pair.js" with { type: "file" };
+import setupBootNavJs from "./setup/setup-boot-nav.js" with { type: "file" };
 import setupBootJs from "./setup/setup-boot.js" with { type: "file" };
 import setupCodexJs from "./setup/setup-codex.js" with { type: "file" };
 import setupDrawJs from "./setup/setup-draw.js" with { type: "file" };
@@ -119,6 +119,7 @@ const SPLIT_STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/setup-actions-ai.js": { file: setupActionsAiJs, type: JS_TYPE },
   "/setup-actions-pair.js": { file: setupActionsPairJs, type: JS_TYPE },
   "/setup-boot.js": { file: setupBootJs, type: JS_TYPE },
+  "/setup-boot-nav.js": { file: setupBootNavJs, type: JS_TYPE },
   "/setup-codex.js": { file: setupCodexJs, type: JS_TYPE },
   "/setup-draw.js": { file: setupDrawJs, type: JS_TYPE },
   "/setup-handlers-agents.js": { file: setupHandlersAgentsJs, type: JS_TYPE },
@@ -127,11 +128,6 @@ const SPLIT_STATIC_FILES: Record<string, { file: string; type: string }> = {
   "/setup-state-defaults.js": { file: setupStateDefaultsJs, type: JS_TYPE },
   "/setup-steps-done.js": { file: setupStepsDoneJs, type: JS_TYPE },
   "/setup-steps-helpers.js": { file: setupStepsHelpersJs, type: JS_TYPE },
-};
-
-const INLINE_FILES: Record<string, { body: string; type: string }> = {
-  "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
-  "/life-l.svg": { body: MARK, type: "image/svg+xml" },
 };
 
 /** The page's own files, as they are served: the tokens without their font import, the mark in the page's colour, the
@@ -156,7 +152,7 @@ function fileOf(pathname: string): Response | null {
       headers: { "content-type": file.type },
     });
   }
-  const inline = INLINE_FILES[pathname];
+  const inline = BRAND_INLINE_ASSETS[pathname];
   if (inline) {
     return new Response(inline.body, {
       headers: { "content-type": inline.type },

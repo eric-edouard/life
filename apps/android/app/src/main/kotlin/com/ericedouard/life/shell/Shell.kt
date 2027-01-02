@@ -61,6 +61,7 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.App
+import com.ericedouard.life.InlineCodesForSearch
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.dictation.DictationBar
@@ -74,7 +75,7 @@ import com.ericedouard.life.search.SearchList
 import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.settings.privacy.keepRecoveryKey
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
 import com.ericedouard.life.thread.SetupLineNotice
@@ -166,13 +167,13 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             app.toasts,
             isMoving = app.hostMove.isMoving,
             hostUpdates = app.hostUpdates,
-            isViewingUpdates = app.pages.top.page == com.ericedouard.life.settings.hub.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates),
-            openUpdates = { app.pages.open(com.ericedouard.life.settings.hub.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates)) },
+            isViewingUpdates = (app.pages.top.page as? com.ericedouard.life.settings.SettingsPathOwner)?.path == com.ericedouard.life.settings.SettingsPath.Updates,
+            openUpdates = { app.openSettings(com.ericedouard.life.settings.SettingsOpening(listOf(com.ericedouard.life.settings.SettingsPath.Updates))) },
             openPairing = { app.openHostMoveScanner(autoScan = false) },
             openConnection = {
-                app.pages.open(
-                    com.ericedouard.life.settings.hub.SettingsPathPage(
-                        com.ericedouard.life.settings.SettingsPath.Phone(com.ericedouard.life.settings.PhonePage.Connection),
+                app.openSettings(
+                    com.ericedouard.life.settings.SettingsOpening(
+                        listOf(com.ericedouard.life.settings.SettingsPath.Phone(com.ericedouard.life.settings.PhonePage.Connection)),
                     ),
                 )
             },
@@ -279,7 +280,7 @@ private fun SearchRoute(app: App) {
     PageFrame(app, "Search", isRoot = true, field = { SearchField(search, app.dictationHost, app.pages, Tab.Search) }) { padding ->
         SearchList(
             { query ->
-                com.ericedouard.life.settings.InlineCodes(app.codes, app.codes.matching(query), search = true) { app.openFromWords(it) }
+                app.InlineCodesForSearch(query)
             },
             search, app.thread, app.people, app.hiddenInLife, app.store.settingsModel.view, app.chats.pictures, app.toasts, padding,
             pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),

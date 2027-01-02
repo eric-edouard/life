@@ -2,7 +2,7 @@ package com.ericedouard.life.search
 
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.blocks.AnswerPart
-import com.ericedouard.life.settings.hub.SettingsFind
+import com.ericedouard.life.settings.SettingsFind
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.thread.ThreadEntry
 import java.text.Normalizer

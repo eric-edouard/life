@@ -53,9 +53,9 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
-import com.ericedouard.life.thread.AskedFrom
-import com.ericedouard.life.thread.ThreadRequestPresentation
-import com.ericedouard.life.thread.ThreadRequestVerbPill
+import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.ui.RequestVerb
+import com.ericedouard.life.ui.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Motion
@@ -78,7 +78,7 @@ internal fun VoicesRow(count: Int, isSoloOpen: Boolean = false, onOpen: () -> Un
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(16.dp))
             .background(brand.card)
-            .clickable(role = Role.Button, onClickLabel = ThreadRequestPresentation.Verb.START.label, onClick = onOpen)
+            .clickable(role = Role.Button, onClickLabel = RequestVerb.START.label, onClick = onOpen)
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -98,7 +98,7 @@ internal fun VoicesRow(count: Int, isSoloOpen: Boolean = false, onOpen: () -> Un
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        ThreadRequestVerbPill(verb = ThreadRequestPresentation.Verb.START, isPrimary = isSoloOpen)
+        ThreadRequestVerbPill(verb = RequestVerb.START, isPrimary = isSoloOpen)
     }
 }
 

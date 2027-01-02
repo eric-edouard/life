@@ -15,6 +15,10 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
+import com.ericedouard.life.ChatFaceView
+import com.ericedouard.life.OwnerCodesContent
+import com.ericedouard.life.livesScene
+import com.ericedouard.life.wantChatPictures
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.ReportedPendant
@@ -137,19 +141,19 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         SettingsFrame(app, PrivacyPage.AboutYou.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { AboutYouRows(app, it) }
     SettingsPath.Privacy(PrivacyPage.Hidden) -> HiddenInLifeContent(app)
     SettingsPath.Privacy(PrivacyPage.ConnectedLives) ->
-        SettingsFrame(app, PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { ConnectedLivesRows(livesScene(app)) }
+        SettingsFrame(app, PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) { ConnectedLivesRows(app.livesScene()) }
     is SettingsPath.ConnectedLife -> {
         val life = app.store.connectedLives.lives?.get(path.id)
         SettingsFrame(app, life?.let { "${it.name}’s Life" } ?: PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
-            ConnectedLifeRows(livesScene(app), path.id)
+            ConnectedLifeRows(app.livesScene(), path.id)
         }
     }
     is SettingsPath.ConnectedLifeHistory ->
-        SettingsFrame(app, "History", ask = SettingsAsk.of(SettingsArea.Privacy)) { ConnectedLifeHistoryRows(livesScene(app), path.id) }
+        SettingsFrame(app, "History", ask = SettingsAsk.of(SettingsArea.Privacy)) { ConnectedLifeHistoryRows(app.livesScene(), path.id) }
     is SettingsPath.LifeInstructions ->
-        SettingsFrame(app, "Instructions", ask = SettingsAsk.of(SettingsArea.Privacy)) { LifeInstructionsRows(livesScene(app), path.id) }
+        SettingsFrame(app, "Instructions", ask = SettingsAsk.of(SettingsArea.Privacy)) { LifeInstructionsRows(app.livesScene(), path.id) }
     is SettingsPath.ConnectLife -> SettingsFrame(app, PrivacyPage.ConnectedLives.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
-        val scene = livesScene(app)
+        val scene = app.livesScene()
         val person = path.person?.let { ref -> scene.people.firstOrNull { it.ref == ref } ?: Party(ref, path.name.orEmpty(), Party.Kind.PERSON) }
         ConnectLifeSteps(scene, person, path.hasCode)
     }
@@ -212,7 +216,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         }
     SettingsPath.Updates -> UpdatesPage(app)
     SettingsPath.Codes -> PageFrame(app, "Codes and passwords", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
-        OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
+        app.OwnerCodesContent(padding)
     }
     SettingsPath.Vault -> VaultPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
@@ -234,7 +238,8 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
             NotificationSoundsRows(
                 view = view,
                 model = model,
-                pictures = app.chats.pictures,
+                onWantPictures = { app.wantChatPictures(it) },
+                face = { name, picture, partyKind, isGroup -> app.ChatFaceView(name, picture, partyKind, isGroup) },
                 hasPendant = pendantPlace(app) != ReportedPendant.Place.None,
                 networks = MessagingNetwork.all(app.store.networks.reaches.orEmpty(), model.integrations),
                 isReachable = app.thread.outOfReachSince == null,
@@ -372,25 +377,6 @@ internal class LiveVoiceLanguagePage(
     override fun Content(app: App) {
         PageFrame(app, "Language") { padding -> LiveVoiceLanguageRows(options, selectedCode, padding, onPick) }
     }
-}
-
-/** What the pages of connected Lives read and open, from the app. */
-@Composable
-internal fun livesScene(app: App): LivesScene {
-    val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
-    val time = DateFormat.getTimeFormat(LocalContext.current)
-    return LivesScene(
-        model = app.store.connectedLives,
-        people = app.people.directory.orEmpty(),
-        loadPeople = { app.people.loadDirectory() },
-        called = app.store.settingsModel.view?.profile?.called?.ifEmpty { null },
-        isOutOfReach = isOutOfReach,
-        dictationHost = app.dictationHost,
-        face = { party, size -> PartyFace(app, party, size) },
-        clock = { time.format(Date.from(it)) },
-        open = { app.openSettings(SettingsOpening(listOf(it))) },
-        back = app.pages::back,
-    )
 }
 
 private val PrivacyPage.title

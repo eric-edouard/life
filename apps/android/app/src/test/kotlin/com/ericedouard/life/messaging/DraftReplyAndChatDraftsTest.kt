@@ -12,7 +12,7 @@ import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.Handed
 import com.ericedouard.life.thread.LiveAnswer
 import com.ericedouard.life.thread.ThreadEntry

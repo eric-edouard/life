@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import LifeMessaging
 import LifeNavigation
 import LifeReadState

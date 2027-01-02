@@ -1,11 +1,12 @@
-package com.ericedouard.life.settings
+package com.ericedouard.life.messaging
+
+import com.ericedouard.life.settings.*
 
 import android.app.KeyguardManager
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.key
-import com.ericedouard.life.messaging.VaultMessage
 import com.ericedouard.life.ui.SecureWindow
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +27,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.PaddingValues
-import com.ericedouard.life.messaging.OwnerCodes
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.Pill
 import java.time.ZoneId

@@ -98,8 +98,8 @@ import com.ericedouard.life.settings.networks.SiteSignInProfile
 import com.ericedouard.life.settings.phone.CRASH_OUTBOX_DIR
 import com.ericedouard.life.settings.phone.CrashOutbox
 import com.ericedouard.life.settings.phone.DiagnosticConsent
-import com.ericedouard.life.settings.phone.LatestTurnsAPI
-import com.ericedouard.life.settings.phone.PhoneProgressReporter
+import com.ericedouard.life.pendant.LatestTurnsAPI
+import com.ericedouard.life.connector.PhoneProgressReporter
 import com.ericedouard.life.settings.phone.ScreenTodayModel
 import com.ericedouard.life.settings.SettingsStore
 import com.ericedouard.life.settings.phone.SleepChoices
@@ -112,7 +112,7 @@ import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
 import com.ericedouard.life.spokenask.HeyLifeAskTransport
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.LocalRing
 import com.ericedouard.life.thread.ReminderRinger
 import com.ericedouard.life.thread.ReminderRingerStore
@@ -277,7 +277,7 @@ class Store(internal val context: Context) {
     /** One failed dictation, or how a later try of it went: held until his computer can be reached. */
     fun reportDictationFailure(trace: com.ericedouard.life.dictation.DictationTrace, outcome: String) {
         if (pairing.load() == null) return
-        val report = com.ericedouard.life.settings.phone.PhoneReport.dictationFailure(
+        val report = com.ericedouard.life.connector.PhoneReport.dictationFailure(
             trace.phone, trace.computer, trace.languages, trace.missing, outcome, phoneBuild,
         )
         heldReports.add(listOf(PhoneProgressReporter.bodyOf(report)))
@@ -286,7 +286,7 @@ class Store(internal val context: Context) {
 
     fun reportWorkerRun(worker: String, outcome: String, attempt: Int, durationMs: Long) {
         reportProgress(
-            com.ericedouard.life.settings.phone.PhoneReport.workerRun(
+            com.ericedouard.life.connector.PhoneReport.workerRun(
                 worker = worker,
                 outcome = outcome,
                 attempt = attempt,
@@ -296,7 +296,7 @@ class Store(internal val context: Context) {
         )
     }
 
-    fun reportProgress(report: com.ericedouard.life.settings.phone.PhoneReport?) {
+    fun reportProgress(report: com.ericedouard.life.connector.PhoneReport?) {
         val period = diagnosticConsent.usagePeriod ?: return
         val valid = report ?: return
         scope.launch {
@@ -306,7 +306,7 @@ class Store(internal val context: Context) {
     val setup = SetupStore(prefs)
     val refusals = PermissionRefusals(prefs) { permission, state ->
         reportProgress(
-            com.ericedouard.life.settings.phone.PhoneReport.permissionState(
+            com.ericedouard.life.connector.PhoneReport.permissionState(
                 permission = permission,
                 state = state,
                 phoneBuild = phoneBuild,

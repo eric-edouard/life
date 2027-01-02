@@ -1,6 +1,6 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 
 /** "Ask for any change" on a page: his words go to Life as an ordinary ask, with `screen` as what was on his screen. */
 data class SettingsAsk(

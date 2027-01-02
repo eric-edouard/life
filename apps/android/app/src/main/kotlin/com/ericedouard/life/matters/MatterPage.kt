@@ -75,7 +75,7 @@ import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
-import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.cards.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
@@ -90,7 +90,7 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.thread.AskField
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.RequestSettles
 import com.ericedouard.life.thread.ThreadRequestPresentation
 import com.ericedouard.life.thread.ThreadRequestRowState

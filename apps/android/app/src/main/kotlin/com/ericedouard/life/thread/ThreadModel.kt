@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -742,6 +744,8 @@ class ThreadModel(
     // The scroll's jumps
 
     fun go(target: Jump.Target) { jump = Jump(++jumps, target) }
+
+    fun goToBottom() = go(Jump.Target.Bottom)
 
     fun went(jump: Jump) { if (this.jump == jump) this.jump = null }
 

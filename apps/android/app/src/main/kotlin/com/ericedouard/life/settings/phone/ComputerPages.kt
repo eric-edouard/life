@@ -80,8 +80,7 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.screen.readComputerStill
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
-import com.ericedouard.life.thread.AskedFrom
-import com.ericedouard.life.thread.Jump
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.heading
@@ -411,7 +410,7 @@ private fun ComputerLoadRow(app: App) {
                                     onClick = {
                                         menuOpen = false
                                         if (app.thread.ask(action.prompt, AskedFrom(open = "settings/computer", tab = "settings")) != null) {
-                                            app.thread.go(Jump.Target.Bottom)
+                                            app.thread.goToBottom()
                                             app.pages.closeAll(Tab.Life)
                                         }
                                     },

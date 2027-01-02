@@ -1,9 +1,5 @@
-import { readFileSync } from "node:fs";
-
 import { AddressLabel } from "@life/web-relay/wire";
 
-import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
-import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
 import googleDriveMark from "../../../../../assets/marks/networks/google-drive.svg" with { type: "file" };
 import googleMark from "../../../../../assets/marks/networks/google.svg" with { type: "file" };
 import icloudMark from "../../../../../assets/marks/networks/icloud.svg" with { type: "file" };
@@ -14,6 +10,7 @@ import claudeMark from "../../../../../assets/marks/providers/claude.svg" with {
 import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
 import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { ENGINE_CHOICES } from "../../core/engine";
+import { BRAND_STATIC_ASSETS } from "../design/web-brand-assets";
 import { isValidBcp47Tag } from "../platform/bcp47";
 import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
 import { SETUP_SETTINGS } from "../settings/setup-settings";
@@ -35,7 +32,6 @@ import setupVoiceJs from "./setup/setup-voice.js" with { type: "file" };
 import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
 import setupJs from "./setup/setup.js" with { type: "file" };
 
-import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
 import setupCss from "./setup/setup.css" with { type: "file" };
 
 /** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
@@ -47,8 +43,8 @@ export const SETUP_STATIC_FILES: Record<
   string,
   { file: string; type: string }
 > = {
+  ...BRAND_STATIC_ASSETS,
   "/": { file: PAGE, type: "text/html; charset=utf-8" },
-  "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
   "/marks/networks/google-drive.svg": {
     file: googleDriveMark,
     type: "image/svg+xml",
@@ -137,19 +133,6 @@ export const SETUP_STATIC_FILES: Record<
   "/setup.css": { file: setupCss, type: "text/css; charset=utf-8" },
   "/setup.js": { file: setupJs, type: "text/javascript; charset=utf-8" },
 };
-
-/** The brand's tokens, as the page reads them: the one source of its colours, less the Google Fonts import (the font is
- * served here instead: no request leaves the PC for the page). */
-export const SETUP_TOKENS_CSS = readFileSync(tokensCss, "utf-8").replace(
-  /^@import .*$/mu,
-  ""
-);
-
-/** Life's L, in the page's own colour: the page inlines it (`currentColor`), so the mark is cream on black. */
-export const SETUP_MARK_SVG = readFileSync(mark, "utf-8").replace(
-  /fill="[^"]*"/u,
-  'fill="currentColor"'
-);
 
 /** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): computed per request so installing Codex and retrying refreshes visibility immediately. */
 export const catalogJs = () =>

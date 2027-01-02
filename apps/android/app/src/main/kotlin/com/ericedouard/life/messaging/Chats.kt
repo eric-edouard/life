@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ReadTo
+
 import com.ericedouard.life.connector.OutOfReachReason
 
 import androidx.compose.runtime.derivedStateOf

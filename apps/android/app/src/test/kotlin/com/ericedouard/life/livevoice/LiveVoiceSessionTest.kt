@@ -9,7 +9,7 @@ import com.ericedouard.life.settings.SettingControl
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.voiceDisplayName
 import com.ericedouard.life.thread.AskResult
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.MainSessionAct
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.VoiceExchange

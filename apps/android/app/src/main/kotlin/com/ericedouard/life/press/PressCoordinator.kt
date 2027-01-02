@@ -5,7 +5,7 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.thread.AskResult
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.MainSessionAct
 import com.ericedouard.life.thread.PressAsk
 import com.ericedouard.life.thread.WireEntry

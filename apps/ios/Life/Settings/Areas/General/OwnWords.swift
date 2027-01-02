@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import LifeNavigation
 import LifeThreadState
 import LifeUI

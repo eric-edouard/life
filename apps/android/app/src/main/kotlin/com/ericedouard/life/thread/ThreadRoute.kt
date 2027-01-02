@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -54,10 +56,9 @@ import com.ericedouard.life.pluginchat.PluginChatRoute
 import com.ericedouard.life.settings.agents.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.privacy.BackupPage
-import com.ericedouard.life.settings.hub.PairPage
+import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -105,7 +106,9 @@ fun ThreadRoute(app: App) {
             ScrollingColumn(padding) {
                 val isUnread = Half.Life in pairing.unread
                 QuietNote(if (isUnread) pairing.unreadWords(Half.Life) else "Pair this phone with Life to see your thread.")
-                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread) { app.pages.open(PairPage) }
+                Pill(if (isUnread) "Pair again" else "Pair with Life", primary = !isUnread) {
+                    app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Pair))))
+                }
             }
         }
         return
@@ -328,7 +331,7 @@ internal fun SetupLineNotice(app: App) {
                     SetupFix.Backup -> app.pages.open(BackupPage)
                     SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
                 }
-                is SetupLine.Several -> app.pages.open(SettingsPage)
+                is SetupLine.Several -> app.openSettingsHome()
                 is SetupLine.Fixed -> {}
             }
         }

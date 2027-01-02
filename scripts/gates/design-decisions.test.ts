@@ -36,8 +36,8 @@ const GLASS_CALL = /\bglassEffect\(/gu;
 const CLEAR_GLASS_INSIDE_CONTENT = new Set([
   "Life/Messaging/PlayDisc.swift",
   "Life/Root/Mac/MacShell.swift",
-  "LifeUI/CopyButton.swift",
-  "LifeUI/Glass.swift",
+  "LifeUI/Design/CopyButton.swift",
+  "LifeUI/Design/Glass.swift",
 ]);
 const GLASS_TOKEN = /static var (\w+): Glass\b/gu;
 const SUPERSEDED = /^superseded by `([\w-]+)`$/;
@@ -110,7 +110,7 @@ const glassArgumentsOf = (text: string): string[] =>
 /** Why `text` draws a glass of its own (`one-floating-glass`). */
 const ownGlassProblemsOf = (path: string, text: string): string[] => {
   const materials = glassArgumentsOf(text);
-  const isToken = path === "LifeUI/Glass.swift";
+  const isToken = path === "LifeUI/Design/Glass.swift";
   return [
     ...(BARE_GLASS.test(text) ||
     materials.some((one) => UNTINTED_REGULAR.test(one))
@@ -209,7 +209,7 @@ const checks: Record<string, () => void> = {
     expect(strip).toContain("flex-direction:column-reverse");
     expect(strip).toContain("overflow-y:auto");
     expect(strip).toContain("max-height:");
-    const chat = ui("DraftView");
+    const chat = ui("Draft/DraftView");
     expect(chat).toMatch(
       /ScrollView \{ chat \}\s*\.defaultScrollAnchor\(\.bottom\)/
     );
@@ -221,7 +221,7 @@ const checks: Record<string, () => void> = {
     // composer's keys sit in round wells.
     const problems = barGlassProblemsOf([
       [
-        "LifeUI/Glass",
+        "LifeUI/Design/Glass",
         "public static var bar: Glass { .regular",
         CLEAR_BAR_RECIPE,
       ],
@@ -275,7 +275,7 @@ const checks: Record<string, () => void> = {
     );
     expect(problems).toEqual([]);
     expect(
-      [...ui("Glass").matchAll(GLASS_TOKEN)].map(([, name]) => name)
+      [...ui("Design/Glass").matchAll(GLASS_TOKEN)].map(([, name]) => name)
     ).toEqual(["bar", "control"]);
     // The gate itself: what it was written against, and the lit glass it lets through.
     for (const own of [
@@ -609,7 +609,7 @@ const checks: Record<string, () => void> = {
   },
   "files-open-full-page": () => {
     expect(app("Items/FilePage")).toContain("QLPreviewController");
-    expect(ui("DraftView")).toContain(".matchedTransitionSource(");
+    expect(ui("Draft/DraftView")).toContain(".matchedTransitionSource(");
     const attachment = app("Field/AskAttachment");
     expect(attachment).toContain("FilePresentation(");
     expect(attachment).toContain("door?.open(.file(presentation)");
@@ -630,7 +630,7 @@ const checks: Record<string, () => void> = {
   },
   "full-conversation-both": () => {
     // The card's head opens the chat page; the page's bar and a message's menu open the real app.
-    expect(phone("LifeUI/DraftView.swift")).toContain(
+    expect(phone("LifeUI/Draft/DraftView.swift")).toContain(
       "Button(PhoneCopy.seeFullChat"
     );
     expect(app("Messaging/ChatPageBar")).toContain("ChatOpenLink.follow(open");
@@ -653,7 +653,7 @@ const checks: Record<string, () => void> = {
     expect(app("Items/ChatLinkRow")).toContain(
       ".foregroundStyle(isSettled || marker == .later ? Palette.muted : Palette.ai)"
     );
-    const words = ui("LifeWords") + ui("MarkdownView");
+    const words = ui("Copy/LifeWords") + ui("Design/MarkdownView");
     expect(words).toContain(
       "attributes[.foregroundColor] = UIColor(Palette.ai)"
     );
@@ -763,7 +763,7 @@ const checks: Record<string, () => void> = {
     expect(app("Thread/ThreadView")).toContain(".pageLoading(");
   },
   "native-answer-blocks": () => {
-    for (const block of [ui("PlaceBlock"), app("Blocks/QuestionBlock")]) {
+    for (const block of [ui("Cards/PlaceBlock"), app("Blocks/QuestionBlock")]) {
       expect(block).not.toContain("CatalogComponent");
     }
     expect(read(`${ios}project.yml`)).not.toContain("a2ui");

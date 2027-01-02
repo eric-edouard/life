@@ -12,7 +12,7 @@ import com.ericedouard.life.dictation.MediaCodecOpusEncoder
 import com.ericedouard.life.dictation.OnDeviceSpeech
 import com.ericedouard.life.dictation.PhoneThenComputer
 import com.ericedouard.life.dictation.consumeDictationLanded
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.THREAD_TAB
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch

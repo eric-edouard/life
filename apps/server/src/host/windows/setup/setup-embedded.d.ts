@@ -11,6 +11,10 @@ declare module "*/setup-boot.js" {
   const path: string;
   export default path;
 }
+declare module "*/setup-boot-nav.js" {
+  const path: string;
+  export default path;
+}
 declare module "*/setup-codex.js" {
   const path: string;
   export default path;

@@ -47,7 +47,7 @@ import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.blocks.SealedVisualBlock
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.cards.cardPage
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.matters.MatterRow
@@ -60,7 +60,7 @@ import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.lives.PersonLifeSection
-import com.ericedouard.life.settings.hub.livesScene
+import com.ericedouard.life.livesScene
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -192,7 +192,7 @@ data class PersonPage(val ref: String, val name: String? = null, val chatTarget:
                 }
                 val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
                 if (subjectRef != "person:me") {
-                    party?.takeIf { it.kind == Party.Kind.PERSON }?.let { PersonLifeSection(livesScene(app), it) }
+                    party?.takeIf { it.kind == Party.Kind.PERSON }?.let { PersonLifeSection(app.livesScene(), it) }
                     HowLifeHandles(
                         app = app,
                         title = "How Life handles this",

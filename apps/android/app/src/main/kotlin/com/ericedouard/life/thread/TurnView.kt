@@ -79,11 +79,12 @@ import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.lives.DirectAnswer
-import com.ericedouard.life.settings.hub.livesScene
+import com.ericedouard.life.livesScene
 import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.shareAnswerText
 import com.ericedouard.life.ui.CopyButton
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign
@@ -439,7 +440,7 @@ private fun SettledWords(
     timelineIndex: Int,
 ) {
     val direct = remember(entry.peerDirect) { DirectAnswer.of(entry.peerDirect) }
-    if (direct != null) return DirectAnswerRow(livesScene(app), direct, entry.at)
+    if (direct != null) return DirectAnswerRow(app.livesScene(), direct, entry.at)
     entry.voiceExchange?.let { return VoiceExchangeRow(it, entry.answer.orEmpty()) }
     entry.hostUpdate?.let { return com.ericedouard.life.update.HostUpdateThreadRow(app, it.target) }
     val context = LocalContext.current

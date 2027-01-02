@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import CaptureTypes
 import Foundation
 import LifeNavigation

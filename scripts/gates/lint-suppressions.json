@@ -2138,10 +2138,7 @@
   },
   "apps/server/src/host/cli.ts": {
     "no-console": {
-      "count": 40
-    },
-    "typescript/no-base-to-string": {
-      "count": 1
+      "count": 12
     },
     "typescript/no-misused-promises": {
       "count": 2
@@ -2153,10 +2150,10 @@
       "count": 1
     },
     "typescript/no-unsafe-type-assertion": {
-      "count": 6
+      "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 6
+      "count": 3
     },
     "typescript/strict-void-return": {
       "count": 2
@@ -4312,9 +4309,6 @@
   },
   "apps/server/src/host/windows/setup/setup-boot.js": {
     "typescript/await-thenable": {
-      "count": 1
-    },
-    "typescript/no-unsafe-argument": {
       "count": 1
     },
     "typescript/no-unsafe-call": {
@@ -7616,9 +7610,6 @@
   },
   "apps/server/src/sources/archive/archive-store.ts": {
     "react-hooks/rules-of-hooks": {
-      "count": 6
-    },
-    "typescript/strict-boolean-expressions": {
       "count": 3
     }
   },
@@ -9348,11 +9339,8 @@
     }
   },
   "apps/voice-server/src/naming/naming-queue.ts": {
-    "typescript/prefer-nullish-coalescing": {
-      "count": 2
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 12
+      "count": 2
     }
   },
   "apps/voice-server/src/naming/sounds-like.test.ts": {
@@ -9842,14 +9830,11 @@
     }
   },
   "apps/voice-server/src/store/jobs.ts": {
-    "typescript/consistent-return": {
+    "typescript/no-unnecessary-condition": {
       "count": 1
     },
-    "typescript/no-unnecessary-condition": {
-      "count": 3
-    },
     "typescript/strict-boolean-expressions": {
-      "count": 5
+      "count": 3
     }
   },
   "apps/voice-server/src/store/naming-rows.ts": {

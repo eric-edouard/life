@@ -1,4 +1,4 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.pendant
 
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI

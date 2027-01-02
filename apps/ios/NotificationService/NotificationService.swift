@@ -168,7 +168,9 @@ nonisolated final class NotificationService: UNNotificationServiceExtension, @un
                 sound, to: $0.written(byChatMessage: payload, raw: read, life: life, client: client))
         }
         async let isFetched = sounds.fetch(sound, from: Self.api, for: target)
-        let found = await ChatNotificationPicture.find(for: payload, from: Self.api, target: target)
+        let found = await ChatNotificationPicture.find(
+            for: payload, from: Self.api, target: target,
+            fallbackColor: Palette.faceHues[Palette.faceHueIndex(of: payload.name)].color)
         _ = await isFetched
         let received = lock.withLock { pending?.received }
         deliver { written in

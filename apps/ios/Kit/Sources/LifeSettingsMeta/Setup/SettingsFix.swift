@@ -1,3 +1,4 @@
+import LifeNavigation
 import LifeWire
 
 /// The way out of one thing that needs him: never a general page, never a dead end.

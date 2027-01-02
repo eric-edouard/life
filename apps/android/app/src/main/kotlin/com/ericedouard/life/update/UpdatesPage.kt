@@ -42,7 +42,7 @@ import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.SettingsPathOwner
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset
@@ -95,7 +95,7 @@ private fun Where(app: App) {
     val words = updateWords(app)
     val lifecycleOwner = LocalLifecycleOwner.current
     val lifecycleState by lifecycleOwner.lifecycle.currentStateFlow.collectAsStateWithLifecycle()
-    val isInFront = app.pages.top.page == SettingsPathPage(SettingsPath.Updates)
+    val isInFront = (app.pages.top.page as? SettingsPathOwner)?.path == SettingsPath.Updates
     val supersededFailure = updates.renderedFailure(hasNetwork)?.takeIf { !it.isLive }
     val displayedFailureKey = updates.displayedFailureKey(
         hasNetwork = hasNetwork,

@@ -1,6 +1,5 @@
-package com.ericedouard.life.settings.phone
+package com.ericedouard.life.connector
 
-import com.ericedouard.life.connector.LifeAPI
 import kotlin.math.roundToInt
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable

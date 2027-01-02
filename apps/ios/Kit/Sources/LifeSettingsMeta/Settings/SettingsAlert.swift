@@ -1,4 +1,5 @@
 import Foundation
+import LifeNavigation
 import LifeWire
 
 /// What stopped and needs him now, on Settings' first screen: one shows, the rest wait behind it in this order. What was

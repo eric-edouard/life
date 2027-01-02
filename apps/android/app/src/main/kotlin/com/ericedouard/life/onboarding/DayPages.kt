@@ -28,7 +28,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.settings.ChoiceSelector
-import com.ericedouard.life.settings.hub.PairPage
+import com.ericedouard.life.settings.PhonePage
+import com.ericedouard.life.settings.SettingsOpening
+import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.changeSetting
@@ -323,7 +325,7 @@ fun VoicePage(
                             }
                         } else if (needsPairing) {
                             Pill("Pair again", primary = true, Modifier.fillMaxWidth()) {
-                                app.pages.open(PairPage)
+                                app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Pair))))
                             }
                             Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
                                 leave(DayLeave.Later)

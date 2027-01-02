@@ -540,7 +540,7 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
   for (const file of [
     "Life/Thread/ThreadView.swift",
     "Life/Messaging/ChatPage.swift",
-    "LifeUI/MarkdownView.swift",
+    "LifeUI/Design/MarkdownView.swift",
   ]) {
     const source = readFileSync(`${LIFE_CODE_DIR}/apps/ios/${file}`, "utf8");
     const body =
@@ -556,7 +556,7 @@ test("Apple render bodies cannot rebuild timelines or decode images and markdown
   );
   // MarkdownView may parse only inside its off-main @concurrent async helper, never a sync property or body.
   const markdown = readFileSync(
-    `${LIFE_CODE_DIR}/apps/ios/LifeUI/MarkdownView.swift`,
+    `${LIFE_CODE_DIR}/apps/ios/LifeUI/Design/MarkdownView.swift`,
     "utf8"
   );
   // A streaming table can redraw on every token. Resolve fonts outside the cell loops.

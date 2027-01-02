@@ -9,7 +9,7 @@ import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.toPressMode
 import com.ericedouard.life.pendant.UploadWorker
 import com.ericedouard.life.press.PressMode
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.watchrelay.WatchRelay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine

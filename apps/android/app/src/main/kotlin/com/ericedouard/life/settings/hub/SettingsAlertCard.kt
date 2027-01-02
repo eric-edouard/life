@@ -52,8 +52,9 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pendant.isPendantFull
 import com.ericedouard.life.pendant.moment
+import android.app.Application
+import androidx.core.app.NotificationManagerCompat
 import com.ericedouard.life.shell.PageFrame
-import com.ericedouard.life.thread.NotificationsStep
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Brand
@@ -83,7 +84,8 @@ internal fun settingsFacts(app: App): SettingsFacts {
         model.view, model.failure, model.integrations, model.integrationsFailure,
         isOutOfReach = thread.outOfReachSince != null && !app.hostUpdates.isUpdatingComputer,
         isOffline = thread.outOfReachReason == OutOfReachReason.Offline,
-        isPendantFull = isPendantFull(app), phone = mapOf(NotificationsStep.id to NotificationsStep.isDone(app)),
+        isPendantFull = isPendantFull(app),
+        phone = mapOf("notifications" to NotificationManagerCompat.from(app.getApplication<Application>()).areNotificationsEnabled()),
         isUnknownPhone = thread.outOfReachReason == OutOfReachReason.UnknownPhone,
         hasUnheardVoicesForADay = isMyConversations && app.newVoices.hasUnheardForADay(),
     )

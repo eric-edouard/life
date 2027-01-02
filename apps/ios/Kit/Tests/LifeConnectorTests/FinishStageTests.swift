@@ -1,3 +1,4 @@
+@testable import LifeSettingsMeta
 import Foundation
 import LifeWire
 import Testing

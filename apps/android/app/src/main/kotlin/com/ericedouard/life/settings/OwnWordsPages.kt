@@ -25,7 +25,7 @@ import android.text.format.DateFormat
 import androidx.compose.ui.platform.LocalContext
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.HisClock
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import java.time.ZoneId
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand

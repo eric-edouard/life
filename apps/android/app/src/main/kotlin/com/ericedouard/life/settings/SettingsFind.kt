@@ -1,11 +1,8 @@
-package com.ericedouard.life.settings.hub
-
-import com.ericedouard.life.settings.*
+package com.ericedouard.life.settings
 
 import com.ericedouard.life.search.GlobalSearch
 import com.ericedouard.life.settings.phone.CHANGE_PENDANT_TITLE
 import com.ericedouard.life.settings.phone.NewPhoneStage
-import com.ericedouard.life.thread.AskedFrom
 
 /** One line of All settings and of a search: a setting, or a page no setting leads to. */
 data class SettingsFind(

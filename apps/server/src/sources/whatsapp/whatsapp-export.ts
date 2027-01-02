@@ -20,9 +20,10 @@ import type {
 } from "../archive/archive-store";
 import { withWhatsappArchive } from "../archive/archive-store";
 import { ARCHIVE, archiveDb, shownChatNameOf } from "../archive/archived";
-import { isInstagramExport, SAME_WITHIN } from "../instagram/instagram-export";
+import { isInstagramExport } from "../instagram/instagram-export";
 import type { ExportContext, ExportDoor } from "../shared/contract";
 import { stripDirectionMarks } from "../shared/normalize";
+import { SAME_WITHIN } from "../shared/source-windows";
 import { copyWhatsappExport } from "./whatsapp-export-copy";
 import {
   chatFileOf,

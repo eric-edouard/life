@@ -63,7 +63,7 @@ import com.ericedouard.life.cards.copyCardTitle
 import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.cards.notSentLine
-import com.ericedouard.life.messaging.AsideLine
+import com.ericedouard.life.cards.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
@@ -71,6 +71,7 @@ import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.NetworkMarkIcon
 import com.ericedouard.life.ui.Pill
@@ -95,31 +96,6 @@ internal fun ThreadRequestGroupHeader(header: ThreadRequestVolume.Header) {
         style = small(Brand.current.muted),
         modifier = Modifier.padding(bottom = 4.dp),
     )
-}
-
-/** Action verb pill drawn inside a collapsed or non-inline thread request row (`2026-12-25-thread-requests-vs-inline`, Variant A). */
-@Composable
-internal fun ThreadRequestVerbPill(
-    verb: ThreadRequestPresentation.Verb,
-    isPrimary: Boolean = false,
-) {
-    val brand = Brand.current
-    val fill = if (isPrimary) brand.ink else brand.tint
-    val textColor = if (isPrimary) brand.page else brand.ink
-    Box(
-        modifier = Modifier
-            .defaultMinSize(minWidth = 64.dp, minHeight = 32.dp)
-            .clip(CircleShape)
-            .background(fill)
-            .padding(horizontal = 14.dp, vertical = 6.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        BasicText(
-            text = verb.label,
-            style = small(textColor),
-            maxLines = 1,
-        )
-    }
 }
 
 /** Seen, but neither tapped nor read aloud. */

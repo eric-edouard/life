@@ -90,10 +90,6 @@ import com.ericedouard.life.answers.unavailableProofReason
 import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.messaging.FadedDraft
-import com.ericedouard.life.messaging.AsideLine
-import com.ericedouard.life.messaging.DraftAside
-import com.ericedouard.life.messaging.aheadOrNull
 import com.ericedouard.life.screen.ComputerScreenLaunch
 import com.ericedouard.life.signin.AdminPart
 import com.ericedouard.life.signin.AdminRuns

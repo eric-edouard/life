@@ -16,7 +16,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.shell.PageFrame
-import com.ericedouard.life.thread.ExampleTurn
+import com.ericedouard.life.ui.ExampleTurn
 import com.ericedouard.life.ui.Design
 import com.ericedouard.life.ui.DesignBasic
 import com.ericedouard.life.ui.LocalDesign

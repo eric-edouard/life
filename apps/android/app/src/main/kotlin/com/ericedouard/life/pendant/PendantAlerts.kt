@@ -2,7 +2,6 @@ package com.ericedouard.life.pendant
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
-import com.ericedouard.life.settings.PhoneSettings
 
 /** What he is told about his pendant when the app isn't open, in the iPhone's words (`PhoneCopy.IncidentNotification`). An Omi
  * never says it paused or stopped: the last four are the Limitless Pendant's alone. */
@@ -44,7 +43,7 @@ class PendantAlerts(
     private val isFollowed: () -> Boolean,
     private val kind: () -> PendantKind,
     private val now: () -> Long = System::currentTimeMillis,
-    private val settings: () -> PhoneSettings,
+    private val settings: () -> PendantThresholds,
 ) {
     /** Asked under the lock by all that can tell him something: what was under way when he turned sync off, or forgot the pendant, says nothing after
      * `forget`. */

@@ -65,7 +65,7 @@ import com.ericedouard.life.settings.networks.NetworkSignIn
 import com.ericedouard.life.settings.phone.AndroidDeviceSignals
 import com.ericedouard.life.settings.phone.CrashAndErrorReporter
 import com.ericedouard.life.settings.phone.LookChanges
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.phone.SleptComputer
 import com.ericedouard.life.settings.readDesignCatalog
@@ -77,7 +77,7 @@ import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.shell.WaitingLink
 import com.ericedouard.life.signin.offerOn
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
@@ -179,6 +179,9 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** Opens a hidden person, chat, or matter from Settings and ties its view token to its stack entry (#5468). */
     fun openHiddenPage(page: Page) = doOpenHiddenPage(page)
+
+    /** Opens the top-level Settings screen without requiring callers to depend on `settings.hub`. */
+    fun openSettingsHome() = pages.open(com.ericedouard.life.settings.hub.SettingsPage)
 
     /** Opens a settings route from any package without requiring callers to depend on `settings.hub`. */
     fun openSettings(opening: com.ericedouard.life.settings.SettingsOpening) =

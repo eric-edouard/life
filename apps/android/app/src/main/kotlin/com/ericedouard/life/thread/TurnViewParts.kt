@@ -145,22 +145,6 @@ internal fun questionStyle() = LocalDesign.current.let {
     body(Brand.current.ink).sized(it[DesignBasic.OwnerSize], it[DesignBasic.OwnerLineSpacing], it[DesignBasic.OwnerWeight])
 }
 
-/** A question and its answer as the thread draws them, with nothing to tap: Settings' example of his text and spacing. */
-@Composable
-internal fun ExampleTurn(question: String, answer: String) {
-    val design = LocalDesign.current
-    Column(verticalArrangement = Arrangement.spacedBy(design[DesignBasic.SpeakerGap].dp)) {
-        BasicText(
-            question,
-            Modifier.fillMaxWidth().padding(start = design[DesignBasic.OwnerInset].dp).wrapContentWidth(Alignment.End)
-                .clip(RoundedCornerShape(Brand.block)).background(Brand.current.tint)
-                .padding(horizontal = design[DesignBasic.OwnerHorizontalPadding].dp, vertical = design[DesignBasic.OwnerVerticalPadding].dp),
-            style = questionStyle(),
-        )
-        MarkdownWords(answer, isAnswer = true, isLive = true)
-    }
-}
-
 /** One exchange a live voice answered without asking Life: his heard words in his bubble, the voice's answer as Life's
  * ordinary text, and one quiet muted line beneath. No button, border, or color of its own; TalkBack reads the three in order. */
 @Composable
@@ -181,21 +165,6 @@ internal fun VoiceExchangeRow(exchange: VoiceExchange, answer: String) {
             MarkdownWords(answer, isAnswer = true)
             Caption(R.drawable.ic_wave, "Answered by the voice")
         }
-    }
-}
-
-/** Shares an answer's plain words via Android's share sheet (row A259). */
-internal fun shareAnswerText(context: Context, words: String): Boolean {
-    if (words.isBlank()) return false
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, words)
-    }
-    return try {
-        context.startActivity(Intent.createChooser(intent, null))
-        true
-    } catch (_: ActivityNotFoundException) {
-        false
     }
 }
 

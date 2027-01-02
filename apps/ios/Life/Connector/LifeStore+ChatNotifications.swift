@@ -1,6 +1,7 @@
 import Foundation
 import LifeMessaging
 import LifeTransport
+import LifeUI
 import LifeWire
 import MacLink
 import UserNotifications
@@ -86,7 +87,9 @@ extension LifeStore {
             let sounds = AppGroup.notificationSounds
             let sound = sounds.sound(own: payload.sound, kind: "chat.message", for: paired.target)
             async let isFetched = sounds.fetch(sound, from: api, for: paired.target)
-            let found = await ChatNotificationPicture.find(for: payload, from: api, target: paired.target)
+            let found = await ChatNotificationPicture.find(
+                for: payload, from: api, target: paired.target,
+                fallbackColor: Palette.faceHues[Palette.faceHueIndex(of: payload.name)].color)
             _ = await isFetched
             let (faced, outcome) = ChatNotificationPicture.adding(
                 found, to: sounds.applying(sound, to: content), from: payload)

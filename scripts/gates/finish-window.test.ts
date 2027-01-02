@@ -9,8 +9,7 @@ import { swiftCodeOf } from "./gate-source.test";
 // "Finish at your computer" tells him to look for the Life window it draws: its words must be the ones the Mac app, or
 // Windows' setup page, shows, so a change there changes the drawing too.
 
-const WINDOW =
-  "apps/ios/Kit/Sources/LifeNavigation/Navigation/FinishWindow.swift";
+const WINDOW = "apps/ios/Kit/Sources/LifeSettingsMeta/Setup/FinishWindow.swift";
 const [onMac = "", onWindows = ""] = swiftCodeOf(
   readFileSync(join(LIFE_CODE_DIR, WINDOW), "utf8")
 ).split("private static func onWindows");

@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.pendant.JustHeardSection
+import com.ericedouard.life.pendant.LatestTurns
+
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -252,98 +255,4 @@ internal fun HeyLifeContent(app: App) {
     }
 }
 
-@Composable
-internal fun JustHeardSection(latest: LatestTurns?, formatTime: (Long) -> String) {
-    val brand = Brand.current
-    val wordless = latest?.wordless
-    if (wordless != null && wordless.seconds > 0.0 && wordless.blockedBy == null) {
-        val duration = SoundJourney.heldWords((wordless.seconds * 1_000.0).toLong())
-        val label = when {
-            wordless.writingSeconds > 0.0 -> "Transcribing, $duration of audio left"
-            wordless.queuedSeconds > 0.0 -> "$duration of audio waiting for transcription"
-            else -> "Receiving audio, $duration"
-        }
-        Panel { BasicText(label, style = body(brand.muted)) }
-    }
-    val passages = latest?.passages?.filter { it.lines.isNotEmpty() }.orEmpty()
-    if (passages.isEmpty()) {
-        QuietNote(
-            if (latest == null) "Waiting for your computer…"
-            else "Words appear here after your computer transcribes speech.",
-        )
-        return
-    }
-    for (passage in passages) {
-        key(passage.jobId) {
-            var mediaOpen by remember(passage.jobId) { mutableStateOf(false) }
-            Panel {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        BasicText(
-                            passage.startMillis?.let(formatTime) ?: "",
-                            style = small(brand.muted),
-                        )
-                        val voiceStatus = when (passage.voices) {
-                            LatestTurns.Listening.Waiting -> "Waiting to identify"
-                            LatestTurns.Listening.Identifying -> "Identifying voices"
-                            LatestTurns.Listening.Off -> "Voices aren’t identified"
-                            LatestTurns.Listening.Done, LatestTurns.Listening.Unknown -> null
-                        }
-                        voiceStatus?.let { BasicText(it, style = small(brand.muted)) }
-                    }
-                    if (passage.isMediaStretch && !mediaOpen) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .clickable(role = Role.Button) { mediaOpen = true }
-                                .padding(vertical = 8.dp),
-                        ) {
-                            BasicText(passage.mediaFoldLabel, style = small(brand.muted))
-                        }
-                    } else {
-                        for (line in passage.lines) {
-                            JustHeardLine(line)
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
 
-@Composable
-private fun JustHeardLine(line: LatestTurns.Turn) {
-    val brand = Brand.current
-    val isGuess = line.speaker.state == LatestTurns.VoiceState.Guess
-    val label = line.speaker.displayName
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .semantics(mergeDescendants = true) {
-                contentDescription = "${line.speaker.spokenName}. ${line.text}"
-            },
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Box(
-            Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(if (isGuess) brand.ai.copy(alpha = 0.16f) else brand.tint),
-            contentAlignment = Alignment.Center,
-        ) {
-            Icon(
-                painterResource(R.drawable.ic_person),
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = if (isGuess) brand.ai else brand.ink,
-            )
-        }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            if (label != null) {
-                BasicText(label, style = small(if (isGuess) brand.ai else brand.ink))
-            }
-            BasicText(line.text, style = body(brand.ink))
-        }
-    }
-}

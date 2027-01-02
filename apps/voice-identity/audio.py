@@ -5,15 +5,12 @@ from __future__ import annotations
 import hashlib
 import io
 import json
-import sys
 import threading
+import time
 
-from models import _touch
-
-
-def _app():
-    mod = sys.modules.get("app")
-    return mod if mod is not None else sys.modules["__main__"]
+import models as model_mod
+import scheduler
+import state
 
 
 def words_of(tokens: list[tuple[str, float, float]]) -> list[dict]:
@@ -40,11 +37,10 @@ def exclusive(turns_in: list[dict]) -> list[dict]:
     started first (the earlier in sorted order on equal starts): whoever is speaking keeps the floor, and
     someone who starts meanwhile gets the words only once the first stops. Time no segment covers stays
     a gap; empty turns go."""
-    a = _app()
     segments = []
     for turn in sorted(turns_in, key=lambda t: t["start"]):
         last = segments[-1] if segments else None
-        if last and last["speaker"] == turn["speaker"] and turn["start"] - last["end"] < a.JOIN_GAP_SECONDS:
+        if last and last["speaker"] == turn["speaker"] and turn["start"] - last["end"] < state.JOIN_GAP_SECONDS:
             last["end"] = max(last["end"], turn["end"])
         else:
             segments.append(dict(turn))
@@ -57,7 +53,7 @@ def exclusive(turns_in: list[dict]) -> list[dict]:
             continue
         top = segments[min(covering)]
         last = turns[-1] if turns else None
-        if last and last["speaker"] == top["speaker"] and start - last["end"] < a.JOIN_GAP_SECONDS:
+        if last and last["speaker"] == top["speaker"] and start - last["end"] < state.JOIN_GAP_SECONDS:
             last["end"] = end
         else:
             turns.append({**top, "end": end, "start": start})
@@ -68,14 +64,13 @@ def embed(models, samples) -> list[float]:
     import numpy as np
     import torch
 
-    a = _app()
     # Urgent for background work too: an interactive check may be waiting for this lock.
-    with a.speaker_lock, a.urgent(), torch.inference_mode():
+    with state.speaker_lock, scheduler.urgent(), torch.inference_mode():
         out = models.speaker(samples)
-        _touch(models, "speaker")
+        model_mod._touch(models, "speaker")
     vector = out.reshape(-1).numpy().astype(np.float64)
     norm = np.linalg.norm(vector)
-    if vector.shape != (a.DIMENSIONS,) or not np.isfinite(vector).all() or norm == 0:
+    if vector.shape != (state.DIMENSIONS,) or not np.isfinite(vector).all() or norm == 0:
         raise RuntimeError(f"bad embedding of shape {vector.shape}")
     return (vector / norm).tolist()
 
@@ -84,20 +79,18 @@ def language_scores(models, samples) -> dict[str, float]:
     """VoxLingua107's probability of each of its languages, by code."""
     import torch
 
-    a = _app()
-    with a.voxlingua_lock, torch.inference_mode():
+    with state.voxlingua_lock, torch.inference_mode():
         vox = models.voxlingua
         log_probs = vox.classify_batch(torch.from_numpy(samples)[None])[0][0]
         labels = vox.hparams.label_encoder.ind2lab
-        _touch(models, "voxlingua")
+        model_mod._touch(models, "voxlingua")
     return {labels[i].split(":")[0]: p for i, p in enumerate(log_probs.exp().tolist())}
 
 
 def language(models, samples) -> tuple[str, dict[str, float]]:
     """VoxLingua107's top code, and its probabilities of the SCORED languages."""
-    a = _app()
-    scores = a.language_scores(models, samples)
-    return max(scores, key=scores.get), {c: scores[c] for c in a.SCORED}
+    scores = language_scores(models, samples)
+    return max(scores, key=scores.get), {c: scores[c] for c in state.SCORED}
 
 
 def stitch_tokens(
@@ -115,7 +108,7 @@ class CallerGone(Exception):
 
 def stop_if(gone):
     if gone():
-        raise _app().CallerGone
+        raise CallerGone
 
 
 def parakeet_tokens_sliced(
@@ -128,21 +121,20 @@ def parakeet_tokens_sliced(
 ) -> list[tuple[str, float, float]]:
     """Decodes `samples` with Parakeet in bounded slices, yielding to interactive work (or to dictation alone)
     between slices."""
-    a = _app()
 
     def pause():
         if yield_to_interactive or yield_to_dictation:
-            a.wait_for_interactive_clear(dictation_only=not yield_to_interactive)
+            scheduler.wait_for_interactive_clear(dictation_only=not yield_to_interactive)
         stop_if(gone)
 
     total_samples = len(samples)
-    slice_samples = int(a.PARAKEET_SLICE_SECONDS * a.SAMPLE_RATE)
-    overlap_samples = int(a.PARAKEET_OVERLAP_SECONDS * a.SAMPLE_RATE)
+    slice_samples = int(state.PARAKEET_SLICE_SECONDS * state.SAMPLE_RATE)
+    overlap_samples = int(state.PARAKEET_OVERLAP_SECONDS * state.SAMPLE_RATE)
     if total_samples <= slice_samples or slice_samples <= overlap_samples:
         pause()
-        with a.parakeet_lock:
+        with state.parakeet_lock:
             tokens = models.parakeet.tokens(samples)
-            _touch(models, "parakeet")
+            model_mod._touch(models, "parakeet")
             return tokens
     stride = slice_samples - overlap_samples
     stitched: list[tuple[str, float, float]] = []
@@ -150,15 +142,15 @@ def parakeet_tokens_sliced(
     while start < total_samples:
         end = min(start + slice_samples, total_samples)
         pause()
-        with a.parakeet_lock:
+        with state.parakeet_lock:
             raw = models.parakeet.tokens(samples[start:end])
-            _touch(models, "parakeet")
-        offset = start / a.SAMPLE_RATE
+            model_mod._touch(models, "parakeet")
+        offset = start / state.SAMPLE_RATE
         shifted = [(text, t_start + offset, t_end + offset) for text, t_start, t_end in raw]
         if start == 0:
             stitched = shifted
         else:
-            stitched = a.stitch_tokens(stitched, shifted, offset + a.PARAKEET_OVERLAP_SECONDS / 2.0)
+            stitched = stitch_tokens(stitched, shifted, offset + state.PARAKEET_OVERLAP_SECONDS / 2.0)
         if end >= total_samples:
             break
         start += stride
@@ -170,78 +162,72 @@ def digest_of(samples) -> bytes:
 
 
 def drop_embedded(older_than: float = 0.0):
-    a = _app()
-    with a.embedded_lock:
-        for key in [k for k, (at, _) in a.embedded.items() if a.time.monotonic() - at >= older_than]:
-            del a.embedded[key]
+    with state.embedded_lock:
+        for key in [k for k, (at, _) in state.embedded.items() if time.monotonic() - at >= older_than]:
+            del state.embedded[key]
 
 
 def embed_once(models, clip, *, keep: bool) -> list[float]:
     """The clip's embedding, the one already kept for it when there is one; kept only when `keep`."""
-    a = _app()
     key = digest_of(clip)
-    a.drop_embedded(a.EMBEDDED_KEPT_SECONDS)
-    with a.embedded_lock:
-        found = a.embedded.pop(key, None)
-    vector = found[1] if found else a.embed(models, clip)
-    with a.embedded_lock:
+    drop_embedded(state.EMBEDDED_KEPT_SECONDS)
+    with state.embedded_lock:
+        found = state.embedded.pop(key, None)
+    vector = found[1] if found else embed(models, clip)
+    with state.embedded_lock:
         if not (keep or found):
             return vector
-        a.embedded[key] = (a.time.monotonic(), vector)
-        while len(a.embedded) > a.EMBEDDED_MOST:
-            del a.embedded[next(iter(a.embedded))]
+        state.embedded[key] = (time.monotonic(), vector)
+        while len(state.embedded) > state.EMBEDDED_MOST:
+            del state.embedded[next(iter(state.embedded))]
     return vector
 
 
 def speaker_segments(models, samples, preemptible=True, yield_to_dictation=False, gone=lambda: False):
     import torch
 
-    a = _app()
     if preemptible or yield_to_dictation:
-        a.wait_for_interactive_clear(dictation_only=not preemptible)
+        scheduler.wait_for_interactive_clear(dictation_only=not preemptible)
     stop_if(gone)
-    with a.nemotron_lock, torch.inference_mode():
+    with state.nemotron_lock, torch.inference_mode():
         processor = models.processor
         nemotron = models.nemotron
-        inputs = processor(samples, sampling_rate=a.SAMPLE_RATE)
+        inputs = processor(samples, sampling_rate=state.SAMPLE_RATE)
         logits = nemotron(**inputs).logits
         found = processor.extract_speaker_dict(logits, inputs.attention_mask)[0]
-        _touch(models, "nemotron")
+        model_mod._touch(models, "nemotron")
     return [{"end": s["End"], "speaker": str(s["Speaker"]), "start": s["Start"]} for s in found]
 
 
 def setup_ranges(segments, length):
-    a = _app()
     # Check before exclusive() could hide a second speaker. Count no gaps or duplicate frames.
     if len({s["speaker"] for s in segments}) != 1:
         return []
     ranges = []
     end = 0
     for segment in sorted(segments, key=lambda s: s["start"]):
-        start = max(end, int(segment["start"] * a.SAMPLE_RATE))
-        stop = min(length, int(segment["end"] * a.SAMPLE_RATE))
+        start = max(end, int(segment["start"] * state.SAMPLE_RATE))
+        stop = min(length, int(segment["end"] * state.SAMPLE_RATE))
         if stop > start:
             ranges.append((start, stop))
             end = stop
-    return ranges if sum(b - a_start for a_start, b in ranges) >= 8 * a.SAMPLE_RATE else []
+    return ranges if sum(b - a_start for a_start, b in ranges) >= 8 * state.SAMPLE_RATE else []
 
 
 def speaker_info():
-    a = _app()
-    model, revision = a.speaker_pin()
+    model, revision = model_mod.speaker_pin()
     return {"modelId": model, "modelRevision": revision}
 
 
 def owner_voice(models, samples):
     import numpy as np
 
-    a = _app()
     # Called inside the interactive gate. Waiting on that gate here would wait on ourselves.
-    ranges = a.setup_ranges(a.speaker_segments(models, samples, preemptible=False), samples.size)
+    ranges = setup_ranges(speaker_segments(models, samples, preemptible=False), samples.size)
     if not ranges:
         return {"retry": True}
     speech = np.concatenate([samples[start:stop] for start, stop in ranges])
-    return {**a.speaker_info(), "durationSeconds": speech.size / a.SAMPLE_RATE, "embedding": a.embed(models, speech)}
+    return {**speaker_info(), "durationSeconds": speech.size / state.SAMPLE_RATE, "embedding": embed(models, speech)}
 
 
 def transcribe(
@@ -250,8 +236,7 @@ def transcribe(
     """Background (`preemptible`) yields to every interactive request between steps; interactive yields to
     dictation alone. On Apple Silicon (MLX) when memory isn't short, Parakeet (GPU) runs alongside Nemotron and
     VoxLingua (CPU) since they use separate hardware and independent inputs."""
-    a = _app()
-    parallel_gpu = getattr(models, "_runtime", None) == "mlx" and not a.short_of_memory()
+    parallel_gpu = getattr(models, "_runtime", None) == "mlx" and not model_mod.short_of_memory()
     parakeet_result: list[list[tuple[str, float, float]]] = []
     parakeet_error: list[BaseException] = []
     abort = threading.Event()
@@ -260,7 +245,7 @@ def transcribe(
     def run_parakeet():
         try:
             parakeet_result.append(
-                a.parakeet_tokens_sliced(
+                parakeet_tokens_sliced(
                     models,
                     samples,
                     yield_to_interactive=preemptible,
@@ -276,20 +261,20 @@ def transcribe(
     if parakeet_thread is not None:
         parakeet_thread.start()
     try:
-        turns = a.exclusive(
-            a.speaker_segments(models, samples, preemptible, yield_to_dictation=not preemptible, gone=stopped)
+        turns = exclusive(
+            speaker_segments(models, samples, preemptible, yield_to_dictation=not preemptible, gone=stopped)
         )
         for turn in turns:
-            a.wait_for_interactive_clear(dictation_only=not preemptible)
+            scheduler.wait_for_interactive_clear(dictation_only=not preemptible)
             stop_if(stopped)
-            piece = samples[int(turn["start"] * a.SAMPLE_RATE) : int(turn["end"] * a.SAMPLE_RATE)]
-            judged = languages and piece.size >= a.LANGUAGE_MIN_SECONDS * a.SAMPLE_RATE
-            turn["language"], turn["scores"] = a.language(models, piece) if judged else (None, None)
+            piece = samples[int(turn["start"] * state.SAMPLE_RATE) : int(turn["end"] * state.SAMPLE_RATE)]
+            judged = languages and piece.size >= state.LANGUAGE_MIN_SECONDS * state.SAMPLE_RATE
+            turn["language"], turn["scores"] = language(models, piece) if judged else (None, None)
     except BaseException as error:
         abort.set()
         if parakeet_thread is not None:
             parakeet_thread.join()
-        if isinstance(error, a.CallerGone) and parakeet_error and not gone():
+        if isinstance(error, CallerGone) and parakeet_error and not gone():
             raise parakeet_error[0] from None
         raise
     if parakeet_thread is not None:
@@ -298,7 +283,7 @@ def transcribe(
             raise parakeet_error[0]
         tokens = parakeet_result[0]
     else:
-        tokens = a.parakeet_tokens_sliced(
+        tokens = parakeet_tokens_sliced(
             models,
             samples,
             yield_to_interactive=preemptible,
@@ -306,13 +291,13 @@ def transcribe(
             gone=gone,
         )
     return {
-        "durationSeconds": samples.size / a.SAMPLE_RATE,
+        "durationSeconds": samples.size / state.SAMPLE_RATE,
         "models": {
-            name: a.provenance(name)
+            name: model_mod.provenance(name)
             for name in (("nemotron", "voxlingua", "parakeet") if languages else ("nemotron", "parakeet"))
         },
         "turns": turns,
-        "words": a.words_of(tokens),
+        "words": words_of(tokens),
     }
 
 
@@ -320,7 +305,6 @@ def read_audio(data: bytes, *, setup=False):
     """An audio file (Ogg Opus, or anything libsndfile reads) as 16 kHz mono float32."""
     import soundfile
 
-    a = _app()
     try:
         with soundfile.SoundFile(io.BytesIO(data)) as audio:
             rate = audio.samplerate
@@ -332,32 +316,30 @@ def read_audio(data: bytes, *, setup=False):
     except soundfile.LibsndfileError as error:
         raise ValueError(f"not readable audio: {error}") from error
     samples = samples.mean(axis=1)
-    if rate != a.SAMPLE_RATE:
+    if rate != state.SAMPLE_RATE:
         import torch
         from torchaudio.functional import resample
 
-        samples = resample(torch.from_numpy(samples), rate, a.SAMPLE_RATE).numpy()
+        samples = resample(torch.from_numpy(samples), rate, state.SAMPLE_RATE).numpy()
     return samples
 
 
 def clips_of(samples, ranges: list[tuple[float, float]]) -> list:
     """The clips of `ranges`; None for one outside the audio or under MIN_SECONDS. Over MAX_SECONDS is cut."""
-    a = _app()
     clips = []
     for start, end in ranges:
-        clip = samples[int(start * a.SAMPLE_RATE) : int(min(end, start + a.MAX_SECONDS) * a.SAMPLE_RATE)]
-        clips.append(clip if clip.size / a.SAMPLE_RATE >= a.MIN_SECONDS else None)
+        clip = samples[int(start * state.SAMPLE_RATE) : int(min(end, start + state.MAX_SECONDS) * state.SAMPLE_RATE)]
+        clips.append(clip if clip.size / state.SAMPLE_RATE >= state.MIN_SECONDS else None)
     return clips
 
 
 def parse_ranges(header: str) -> list[tuple[float, float]]:
-    a = _app()
     try:
         ranges = [(float(start), float(end)) for start, end in json.loads(header)]
     except (TypeError, ValueError) as error:
         raise ValueError("X-Ranges must be a JSON list of [start, end] seconds") from error
-    if not 0 < len(ranges) <= a.MAX_RANGES or any(not 0 <= start < end for start, end in ranges):
-        raise ValueError(f"X-Ranges needs 1 to {a.MAX_RANGES} ranges with 0 <= start < end")
+    if not 0 < len(ranges) <= state.MAX_RANGES or any(not 0 <= start < end for start, end in ranges):
+        raise ValueError(f"X-Ranges needs 1 to {state.MAX_RANGES} ranges with 0 <= start < end")
     return ranges
 
 
@@ -365,8 +347,7 @@ def synthetic_clip(seconds: float = 3.0):
     """A voiced-sounding tone: harmonics of 140 Hz at a syllable-like rate, plus noise."""
     import numpy as np
 
-    a = _app()
-    t = np.arange(int(seconds * a.SAMPLE_RATE)) / a.SAMPLE_RATE
+    t = np.arange(int(seconds * state.SAMPLE_RATE)) / state.SAMPLE_RATE
     voice = sum(np.sin(2 * np.pi * 140 * k * t) / k for k in range(1, 6))
     envelope = 0.5 + 0.5 * np.sin(2 * np.pi * 4 * t)
     noise = np.random.default_rng(0).standard_normal(t.size)

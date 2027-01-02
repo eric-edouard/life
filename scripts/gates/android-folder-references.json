@@ -5,14 +5,11 @@
     "cards",
     "evidence",
     "files",
-    "matters",
     "people",
     "sealedpage",
     "settings",
     "shell",
-    "thread",
-    "ui",
-    "voice"
+    "ui"
   ],
   "cards": [
     "answers",
@@ -22,7 +19,6 @@
     "evidence",
     "files",
     "matters",
-    "messaging",
     "pairing",
     "pendant",
     "people",
@@ -31,7 +27,6 @@
     "settings",
     "shell",
     "signin",
-    "thread",
     "ui"
   ],
   "connection": [
@@ -50,7 +45,7 @@
   "health": ["maclink", "ui"],
   "heylife": ["connector", "maclink", "spokenask"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
-  "livevoice": ["connector", "settings", "shell", "thread", "ui", "voice"],
+  "livevoice": ["connector", "settings", "shell", "ui", "voice"],
   "location": ["maclink"],
   "matters": [
     "answers",
@@ -86,7 +81,6 @@
     "connector",
     "health",
     "location",
-    "messaging",
     "pendant",
     "settings",
     "shell",
@@ -120,7 +114,6 @@
     "onboarding",
     "pairing",
     "press",
-    "settings",
     "shell",
     "ui",
     "voice"
@@ -240,7 +233,6 @@
     "location",
     "maclink",
     "matters",
-    "messaging",
     "onboarding",
     "pairing",
     "pendant",
@@ -251,7 +243,6 @@
     "search",
     "shell",
     "signin",
-    "thread",
     "toasts",
     "ui",
     "unlock",

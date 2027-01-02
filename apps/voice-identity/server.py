@@ -6,15 +6,16 @@ import hmac
 import json
 import select
 import socket
-import sys
+import time
 from concurrent.futures import CancelledError, Future
 from concurrent.futures import TimeoutError as FutureTimeout
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
-
-def _app():
-    mod = sys.modules.get("app")
-    return mod if mod is not None else sys.modules["__main__"]
+import audio
+import dictation
+import models as model_mod
+import scheduler
+import state
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -22,18 +23,16 @@ class Handler(BaseHTTPRequestHandler):
     models = None
 
     def do_GET(self):
-        a = _app()
         if self.path == "/owner-voice":
             if not hmac.compare_digest(self.headers.get("X-Identity-Secret", "").encode(), self.secret):
                 return self.reply(401, {"error": "unauthorized"})
-            return self.reply(200, a.speaker_info())
+            return self.reply(200, audio.speaker_info())
         if self.path == "/health":
             self.reply(200, {"ok": True})
         else:
             self.reply(404, {"error": "not found"})
 
     def do_POST(self):
-        a = _app()
         if self.path not in ("/embed-ranges", "/transcribe", "/dictate", "/owner-voice", "/warm"):
             return self.reply(404, {"error": "not found"})
         given = self.headers.get("X-Identity-Secret", "").encode()
@@ -47,34 +46,34 @@ class Handler(BaseHTTPRequestHandler):
             if not stripped.isascii() or not stripped.isdigit():
                 return self.reply(400, {"error": "invalid Content-Length"})
             length = int(stripped)
-        if length > (1024 * 1024 if self.path == "/owner-voice" else a.MAX_OGG_BYTES):
+        if length > (1024 * 1024 if self.path == "/owner-voice" else state.MAX_OGG_BYTES):
             return self.reply(413, {"error": "body too large"})
         priority = self.headers.get("X-Priority", "ordinary")
-        if priority not in a.waiting:
+        if priority not in state.waiting:
             return self.reply(400, {"error": "X-Priority must be interactive or ordinary"})
         body = self.rfile.read(length)
         early = self.headers.get("X-Early") == "1"
-        if not a.TRANSCRIBES and self.path != "/embed-ranges":
+        if not state.TRANSCRIBES and self.path != "/embed-ranges":
             return self.reply(409, {"error": "this service only recognizes voices"})
         try:
             if self.path == "/warm":
                 if self.models is None:
-                    return self.reply(503, {"error": "busy"}, {"Retry-After": a.RETRY_AFTER})
+                    return self.reply(503, {"error": "busy"}, {"Retry-After": state.RETRY_AFTER})
                 try:
                     self.models.warm()
                 except Exception as error:
                     return self.reply(500, {"error": type(error).__name__})
                 return self.reply(200, {"ok": True})
             if self.path == "/dictate":
-                samples = a.read_audio(body)
+                samples = audio.read_audio(body)
                 if self.models is None:
-                    return self.reply(503, {"error": "busy"}, {"Retry-After": a.RETRY_AFTER})
+                    return self.reply(503, {"error": "busy"}, {"Retry-After": state.RETRY_AFTER})
                 preview = self.headers.get("X-Preview") == "1"
                 resumable = self.headers.get("X-Resumable") == "1"
                 if resumable:
-                    a.note_dictation()
+                    model_mod.note_dictation()
                 try:
-                    heard = a.dictate(
+                    heard = dictation.dictate(
                         self.models, samples, preview=preview, resumable=resumable, gone=self.caller_gone
                     )
                 except Exception as error:
@@ -85,18 +84,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.path in ("/transcribe", "/owner-voice"):
                 setup = self.path == "/owner-voice"
                 languages = not early and self.headers.get("X-Languages") != "0"
-                samples = a.read_audio(body, setup=True) if setup else a.read_audio(body)
+                samples = audio.read_audio(body, setup=True) if setup else audio.read_audio(body)
                 if setup or priority == "interactive":
                     if self.models is None:
-                        return self.reply(503, {"error": "busy"}, {"Retry-After": a.RETRY_AFTER})
+                        return self.reply(503, {"error": "busy"}, {"Retry-After": state.RETRY_AFTER})
                     try:
-                        with a.interactive_gate():
+                        with scheduler.interactive_gate():
                             if self.caller_gone():
                                 return None
                             heard = (
-                                a.owner_voice(self.models, samples)
+                                audio.owner_voice(self.models, samples)
                                 if setup
-                                else a.transcribe(
+                                else audio.transcribe(
                                     self.models,
                                     samples,
                                     preemptible=False,
@@ -104,27 +103,27 @@ class Handler(BaseHTTPRequestHandler):
                                     **({} if languages else {"languages": False}),
                                 )
                             )
-                    except a.CallerGone:
+                    except audio.CallerGone:
                         return None
                     except Exception as error:
                         return self.reply(500, {"error": type(error).__name__})
                     return self.reply(200, heard)
                 return self.run(
-                    lambda models: a.transcribe(models, samples, languages=languages, gone=self.caller_gone),
+                    lambda models: audio.transcribe(models, samples, languages=languages, gone=self.caller_gone),
                     lambda heard: heard,
                     priority,
                 )
-            clips = a.clips_of(a.read_audio(body), a.parse_ranges(self.headers.get("X-Ranges", "")))
+            clips = audio.clips_of(audio.read_audio(body), audio.parse_ranges(self.headers.get("X-Ranges", "")))
         except ValueError as error:
             return self.reply(400, {"error": str(error)})
         kept = [c for c in clips if c is not None]
 
         def answer(embeddings):
             found = iter(embeddings)
-            model, revision = a.speaker_pin()
+            model, revision = model_mod.speaker_pin()
             return {
                 "embeddings": [
-                    None if c is None else {"durationSeconds": c.size / a.SAMPLE_RATE, "embedding": next(found)}
+                    None if c is None else {"durationSeconds": c.size / state.SAMPLE_RATE, "embedding": next(found)}
                     for c in clips
                 ],
                 "modelId": model,
@@ -136,20 +135,20 @@ class Handler(BaseHTTPRequestHandler):
         def embed_all(models, *, dictation_only: bool = False):
             out = []
             for c in kept:
-                a.wait_for_interactive_clear(dictation_only=dictation_only)
-                a.stop_if(self.caller_gone)
-                out.append(a.embed_once(models, c, keep=keep))
+                scheduler.wait_for_interactive_clear(dictation_only=dictation_only)
+                audio.stop_if(self.caller_gone)
+                out.append(audio.embed_once(models, c, keep=keep))
             return out
 
         if priority == "interactive":
             if self.models is None:
-                return self.reply(503, {"error": "busy"}, {"Retry-After": a.RETRY_AFTER})
+                return self.reply(503, {"error": "busy"}, {"Retry-After": state.RETRY_AFTER})
             try:
-                with a.interactive_gate():
+                with scheduler.interactive_gate():
                     if self.caller_gone():
                         return None
                     embeddings = embed_all(self.models, dictation_only=True)
-            except a.CallerGone:
+            except audio.CallerGone:
                 return None
             except Exception as error:
                 return self.reply(500, {"error": type(error).__name__})
@@ -159,25 +158,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def run(self, work, answer, priority="ordinary"):
         """`work` on the worker; its result through `answer` to the caller."""
-        a = _app()
         future: Future = Future()
-        if not a.enqueue(priority, work, future, self.caller_gone):
-            return self.reply(503, {"error": "busy"}, {"Retry-After": a.RETRY_AFTER})
-        began, paused_before = a.time.monotonic(), a.paused_total()
+        if not scheduler.enqueue(priority, work, future, self.caller_gone):
+            return self.reply(503, {"error": "busy"}, {"Retry-After": state.RETRY_AFTER})
+        began, paused_before = time.monotonic(), scheduler.paused_total()
         while True:
             try:
-                result = future.result(timeout=a.CALLER_CHECK_SECONDS)
+                result = future.result(timeout=state.CALLER_CHECK_SECONDS)
                 break
             except FutureTimeout:
                 if self.caller_gone():
                     future.cancel()  # still waiting, it never runs; under way, it finishes unanswered
                     return None
-                if a.wait_over(began, paused_before):
+                if scheduler.wait_over(began, paused_before):
                     future.cancel()
                     return self.reply(504, {"error": "timed out"})
             except CancelledError:  # the worker found it past its wait, or its caller gone
                 return None if self.caller_gone() else self.reply(504, {"error": "timed out"})
-            except a.CallerGone:
+            except audio.CallerGone:
                 return None
             except Exception as error:
                 return self.reply(500, {"error": type(error).__name__})

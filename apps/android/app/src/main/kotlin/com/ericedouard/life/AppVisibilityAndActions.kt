@@ -1,7 +1,13 @@
 package com.ericedouard.life
 
 import android.app.Application
+import android.text.format.DateFormat
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
+import java.util.Date
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.Discards
 import com.ericedouard.life.answers.RequestForOwner
@@ -14,15 +20,19 @@ import com.ericedouard.life.home.HomeWidget
 import com.ericedouard.life.matters.MatterHistoryPage
 import com.ericedouard.life.matters.MatterInstructionsPage
 import com.ericedouard.life.matters.MatterPage
-import com.ericedouard.life.messaging.ChatMarksChange
+import com.ericedouard.life.connector.ChatMarksChange
 import com.ericedouard.life.messaging.ChatPage
-import com.ericedouard.life.messaging.changeHiddenInLife
+import com.ericedouard.life.messaging.ChatTarget
+import com.ericedouard.life.connector.changeHiddenInLife
+import com.ericedouard.life.people.PartyFace
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.settings.HiddenInLife
 import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.PrivacyPage
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.lives.LivesScene
 import com.ericedouard.life.settings.openComputerSetup
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.Tab
@@ -38,6 +48,29 @@ internal fun App.doOpenHiddenPage(page: Page) {
     val token = hidden.beginView()
     pages.open(page)
     hiddenPageViews.put(pages.top.id, token)?.let(hidden::endView)
+}
+
+/** Opens a hidden chat from Settings without requiring `settings/` to import `messaging/`. */
+internal fun App.openHiddenChat(chatRef: String, name: String?) =
+    openHiddenPage(ChatPage(ChatTarget(chat = chatRef), name))
+
+/** What the pages of connected Lives read and open, from the app. */
+@Composable
+internal fun App.livesScene(): LivesScene {
+    val isOutOfReach by store.answers.isOutOfReach.collectAsStateWithLifecycle()
+    val time = DateFormat.getTimeFormat(LocalContext.current)
+    return LivesScene(
+        model = store.connectedLives,
+        people = people.directory.orEmpty(),
+        loadPeople = { people.loadDirectory() },
+        called = store.settingsModel.view?.profile?.called?.ifEmpty { null },
+        isOutOfReach = isOutOfReach,
+        dictationHost = dictationHost,
+        face = { party, size -> PartyFace(this, party, size) },
+        clock = { time.format(Date.from(it)) },
+        open = { openSettings(SettingsOpening(listOf(it))) },
+        back = pages::back,
+    )
 }
 
 /** What a failed ask needs, on his computer: its page of AI accounts. */

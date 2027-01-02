@@ -2,27 +2,14 @@
 
 from __future__ import annotations
 
-import ctypes
 import queue
-import sys
 import threading
 import time
 from concurrent.futures import Future
 from contextlib import contextmanager
 
-
-def _app():
-    mod = sys.modules.get("app")
-    return mod if mod is not None else sys.modules["__main__"]
-
-
-def _load_qos():
-    """macOS's calls to read and set how urgent the calling thread is; None elsewhere."""
-    if sys.platform != "darwin":
-        return None
-    libc = ctypes.CDLL(None)
-    return libc.qos_class_self, libc.pthread_set_qos_class_self_np
-
+import state
+from state import _load_qos  # noqa: F401  (re-exported for app facade)
 
 USER_INTERACTIVE = 0x21  # QOS_CLASS_USER_INTERACTIVE
 
@@ -31,7 +18,7 @@ USER_INTERACTIVE = 0x21  # QOS_CLASS_USER_INTERACTIVE
 def urgent():
     """Runs the calling thread ahead of the Mac's other work. Low priority (`nice`) on that work is not enough: beside 60
     busy processes at 20, a voice print took 3.6 s, and 0.4 s with this (29 Dec 2026)."""
-    qos = _app()._qos
+    qos = state._qos
     if qos is None:
         yield
         return
@@ -47,22 +34,20 @@ def urgent():
 class _InteractiveGate:
     def __init__(self, dictation: bool):
         self.dictation = dictation
-        self.urgent = _app().urgent()
+        self.urgent = urgent()
 
     def __enter__(self):
-        a = _app()
         self.urgent.__enter__()
-        with a.interactive_cond:
-            a.interactive_active += 1
-            a.dictation_active += self.dictation
+        with state.interactive_cond:
+            state.interactive_active += 1
+            state.dictation_active += self.dictation
         return self
 
     def __exit__(self, *_exc):
-        a = _app()
-        with a.interactive_cond:
-            a.interactive_active = max(0, a.interactive_active - 1)
-            a.dictation_active = max(0, a.dictation_active - self.dictation)
-            a.interactive_cond.notify_all()
+        with state.interactive_cond:
+            state.interactive_active = max(0, state.interactive_active - 1)
+            state.dictation_active = max(0, state.dictation_active - self.dictation)
+            state.interactive_cond.notify_all()
         self.urgent.__exit__(None, None, None)
 
 
@@ -71,55 +56,50 @@ def interactive_gate(dictation: bool = False):
 
 
 def wait_for_interactive_clear(dictation_only: bool = False):
-    a = _app()
-    with a.interactive_cond:
-        if (a.dictation_active if dictation_only else a.interactive_active) == 0:
+    with state.interactive_cond:
+        if (state.dictation_active if dictation_only else state.interactive_active) == 0:
             return
         if not dictation_only:  # background work, on the worker: its pause is left out of WAIT_SECONDS
-            if a.paused_waiters == 0:
-                a.paused_since = a.time.monotonic()
-            a.paused_waiters += 1
+            if state.paused_waiters == 0:
+                state.paused_since = time.monotonic()
+            state.paused_waiters += 1
         try:
-            while (a.dictation_active if dictation_only else a.interactive_active) > 0:
-                a.interactive_cond.wait()
+            while (state.dictation_active if dictation_only else state.interactive_active) > 0:
+                state.interactive_cond.wait()
         finally:
             if not dictation_only:
-                a.paused_waiters -= 1
-                if a.paused_waiters == 0 and a.paused_since is not None:
-                    a.paused_seconds += a.time.monotonic() - a.paused_since
-                    a.paused_since = None
+                state.paused_waiters -= 1
+                if state.paused_waiters == 0 and state.paused_since is not None:
+                    state.paused_seconds += time.monotonic() - state.paused_since
+                    state.paused_since = None
 
 
 def paused_total() -> float:
     """The worker's pauses for interactive work so far, the one under way included."""
-    a = _app()
-    since = a.paused_since
-    return a.paused_seconds + (a.time.monotonic() - since if since is not None else 0.0)
+    since = state.paused_since
+    return state.paused_seconds + (time.monotonic() - since if since is not None else 0.0)
 
 
 def wait_over(began: float, paused_before: float) -> bool:
     """WAIT_SECONDS have passed since `began`, leaving out the worker's pauses for interactive work since."""
-    a = _app()
-    return a.time.monotonic() - began - (a.paused_total() - paused_before) >= a.WAIT_SECONDS
+    return time.monotonic() - began - (paused_total() - paused_before) >= state.WAIT_SECONDS
 
 
 def enqueue(priority: str, work, future: Future, gone=lambda: False) -> bool:
     """False when that priority's queue is full."""
-    a = _app()
     try:
-        began, paused_before = a.time.monotonic(), a.paused_total()
-        a.waiting[priority].put_nowait((work, future, lambda: a.wait_over(began, paused_before), gone))
+        began, paused_before = time.monotonic(), paused_total()
+        state.waiting[priority].put_nowait((work, future, lambda: wait_over(began, paused_before), gone))
     except queue.Full:
         return False
-    a.waiting_count.release()
+    state.waiting_count.release()
     return True
 
 
 def next_work():
     """The highest priority's oldest waiting request; blocks while there is none."""
-    a = _app()
-    a.waiting_count.acquire()
-    for line in a.waiting.values():  # one worker takes: what was counted is there
+    state.waiting_count.acquire()
+    for line in state.waiting.values():  # one worker takes: what was counted is there
         try:
             return line.get_nowait()
         except queue.Empty:
@@ -141,9 +121,8 @@ def run_next(models):
 
 
 def worker(models):
-    a = _app()
     while True:
-        a.run_next(models)
+        run_next(models)
 
 
 def idle_reaper(
@@ -154,10 +133,13 @@ def idle_reaper(
     """Periodically unloads idle models so quiet stretches don't keep GBs pinned in RAM (IDLE_UNLOAD_SECONDS 0
     keeps them), hands back what work freed once it has been quiet for a period (the models kept warm stay), and drops
     an abandoned dictation's words."""
-    a = _app()
+    import audio
+    import dictation
+    import models as model_mod
+
     trimmed = 0.0
     if interval is None:
-        wait = min(30.0, max(1.0, a.IDLE_UNLOAD_SECONDS / 4.0) if a.IDLE_UNLOAD_SECONDS > 0 else 30.0)
+        wait = min(30.0, max(1.0, state.IDLE_UNLOAD_SECONDS / 4.0) if state.IDLE_UNLOAD_SECONDS > 0 else 30.0)
     else:
         wait = interval
     while True:
@@ -165,19 +147,18 @@ def idle_reaper(
             if stop_event.wait(wait):
                 return
         else:
-            a.time.sleep(wait)
+            time.sleep(wait)
         models.unload_idle()
-        if trimmed < models.last_used() <= a.time.monotonic() - wait:
-            a._trim_process_memory()
-            trimmed = a.time.monotonic()
-        a.drop_settled(a.SETTLED_KEPT_SECONDS)
-        a.drop_embedded(a.EMBEDDED_KEPT_SECONDS)
+        if trimmed < models.last_used() <= time.monotonic() - wait:
+            model_mod._trim_process_memory()
+            trimmed = time.monotonic()
+        dictation.drop_settled(state.SETTLED_KEPT_SECONDS)
+        audio.drop_embedded(state.EMBEDDED_KEPT_SECONDS)
 
 
 def keep_ready(models):
-    a = _app()
     while True:
-        a.time.sleep(a.READY_SECONDS)
+        time.sleep(state.READY_SECONDS)
         try:
             models.stay_ready()
         except Exception as error:  # only a slower first preview

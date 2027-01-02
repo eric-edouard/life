@@ -1,3 +1,4 @@
+@testable import LifeThreadState
 import Foundation
 import LifeWire
 import Testing

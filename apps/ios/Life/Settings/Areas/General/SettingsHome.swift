@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import LifeActions
 import CaptureTypes
 import Incidents

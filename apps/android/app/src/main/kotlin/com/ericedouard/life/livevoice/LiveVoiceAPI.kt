@@ -5,7 +5,7 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.readable
 import com.ericedouard.life.settings.IntegrationAppearance
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import java.net.URLEncoder
 import java.nio.charset.StandardCharsets
 import java.util.Base64

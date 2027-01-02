@@ -24,7 +24,7 @@ import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.items
 import com.ericedouard.life.settings.phone.DiagnosticConsent
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.settings.text
 import com.ericedouard.life.signin.AdminRuns
 import com.ericedouard.life.signin.KeystoreLoginKey

@@ -1,4 +1,5 @@
 import Foundation
+import LifeNavigation
 import LifeWire
 
 /// What he put away from Settings' first screen, and until when. Kept on this phone. It changes no setting, and each

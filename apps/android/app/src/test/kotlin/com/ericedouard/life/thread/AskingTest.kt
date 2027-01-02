@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.AskedFrom
+
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.files.ThreadFile
 import com.ericedouard.life.thread.ThreadEntry.Phase

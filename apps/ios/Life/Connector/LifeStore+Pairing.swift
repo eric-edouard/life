@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import Glance
 import LifeCache
 import LifeActions

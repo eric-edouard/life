@@ -30,7 +30,7 @@ import com.ericedouard.life.search.Find
 import com.ericedouard.life.search.Kind
 import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.settings.SettingsArea
-import com.ericedouard.life.settings.hub.SettingsFind
+import com.ericedouard.life.settings.SettingsFind
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.hub.SettingsPage

@@ -79,6 +79,7 @@ internal val SETTINGS_HOME_PREFERENCES_CARD = SettingsHomeCard(
 
 /** Settings' first page: what needs him, one card in place of the title, or whether all is well; then the areas. */
 data object SettingsPage : SettingsPlace {
+    override val openedNoteName: String = "settings"
     override val isList get() = true
 
     @Composable override fun Content(app: App) {

@@ -213,7 +213,7 @@ data class RecordVoicePage(
             if (reportedStates.add("$step:$state")) {
                 val seconds = (SystemClock.elapsedRealtime() - openedAtMs) / 1000.0
                 app.store.reportProgress(
-                    com.ericedouard.life.settings.phone.PhoneReport.voiceSetupState(
+                    com.ericedouard.life.connector.PhoneReport.voiceSetupState(
                         step = step,
                         state = state,
                         seconds = seconds,

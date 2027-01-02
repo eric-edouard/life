@@ -54,7 +54,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.R
-import com.ericedouard.life.messaging.NetworkMark
+import com.ericedouard.life.ui.NetworkMark
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.phone.KeptAudio

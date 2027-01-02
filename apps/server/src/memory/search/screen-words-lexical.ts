@@ -1,20 +1,21 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import {
+  CJK_OR_THAI,
+  CJK_OR_THAI_RUNS,
+  ftsMatchQueryOf,
+} from "./fts-dual-table";
 import type {
   IndexedScreenRow,
   ScreenIndexSearchOptions,
 } from "./screen-words-store";
 import {
-  CJK_OR_THAI,
-  CJK_OR_THAI_RUNS,
   openIndex,
   rangeClauseOf,
   SCREEN_WORDS_SEARCH,
   syncIndex,
 } from "./screen-words-store";
-
-const ftsQuote = (term: string) => `"${term.replaceAll('"', '""')}"`;
 
 interface ParsedQueryTerms {
   latinTerms: string[];
@@ -65,7 +66,7 @@ function runIndexedQuery(
     trigramTerms.length === 0 &&
     latinTerms.length > 0
   ) {
-    const matchExpr = latinTerms.map((t) => `${ftsQuote(t)}*`).join(" ");
+    const matchExpr = ftsMatchQueryOf(latinTerms, "all");
     const { clause, params } = rangeClauseOf("d.at", ranges);
     return db
       .query<{ id: number }, (number | string)[]>(
@@ -80,7 +81,7 @@ function runIndexedQuery(
     latinTerms.length === 0 &&
     trigramTerms.length > 0
   ) {
-    const matchExpr = trigramTerms.map(ftsQuote).join(" ");
+    const matchExpr = ftsMatchQueryOf(trigramTerms, "none");
     const { clause, params } = rangeClauseOf("d.at", ranges);
     return db
       .query<{ id: number }, (number | string)[]>(
@@ -141,11 +142,11 @@ function runIndexedQuery(
     predicates.push(
       "d.id in (select rowid from hits_cjk where hits_cjk match ?)"
     );
-    params.push(trigramTerms.map(ftsQuote).join(" "));
+    params.push(ftsMatchQueryOf(trigramTerms, "none"));
   }
   if (latinTerms.length > 0) {
     predicates.push("d.id in (select rowid from hits where hits match ?)");
-    params.push(latinTerms.map((t) => `${ftsQuote(t)}*`).join(" "));
+    params.push(ftsMatchQueryOf(latinTerms, "all"));
   }
 
   return db

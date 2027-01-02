@@ -1,19 +1,25 @@
 import type { Database } from "bun:sqlite";
-import { mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 
 import { z } from "zod";
 
 import { digest } from "../../core/hash";
 import { LIFE_STATE_DIR } from "../../core/paths";
-import { openWritable } from "../../core/sqlite";
 import type { Deletions } from "../corrections/deletions";
 import { parseScreenWordsRef, screenWordsRefOf } from "../refs/refs";
+import type { DualFtsSpec } from "./fts-dual-table";
 import {
-  isRebuildable,
-  readUserVersion,
-  removeProjection,
-} from "../store/projection";
+  CJK_OR_THAI,
+  cjkGramsOf,
+  deleteDualFtsRow,
+  dualFtsSchemaOf,
+  insertDualFtsRow,
+  openVersionedFtsDb,
+  optimizeDualFts,
+  resetFtsTables,
+} from "./fts-dual-table";
+
+export { CJK_OR_THAI } from "./fts-dual-table";
 
 // Rebuildable FTS5 + CJK/Thai gram + local-embedding search index over screen words (`archive/screen.sqlite`): never
 // memory, never exported, maintained incrementally on capture (`remember-screen.ts`) and read (`screen-words-read.ts`).
@@ -25,16 +31,25 @@ export const SCREEN_WORDS_SEARCH = join(
   "screen-words-search.sqlite"
 );
 
-/** Non-space-delimited scripts (Thai, Japanese Kana, CJK Ideographs, Hangul) routed to trigram + short-gram indexes. */
-export const CJK_OR_THAI =
-  /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]/;
-export const CJK_OR_THAI_RUNS =
-  /[\u0E00-\u0E7F\u3040-\u30FF\u3400-\u9FFF\uAC00-\uD7AF]+/g;
+const SCREEN_WORDS_FTS: DualFtsSpec = {
+  columns: ["title", "words", "appName"],
+  primary: "hits",
+  routePattern: CJK_OR_THAI,
+  trigram: "hits_cjk",
+};
+
+const SCREEN_WORDS_TABLES = [
+  "docs",
+  SCREEN_WORDS_FTS.primary,
+  SCREEN_WORDS_FTS.trigram,
+  "cjk_grams",
+  "stint_vectors",
+  "meta",
+] as const;
 
 const SCREEN_WORDS_INDEX_SCHEMA = `create table if not exists docs (id integer primary key, at text not null, app text not null);
 create index if not exists docs_by_at on docs (at, id);
-create virtual table if not exists hits using fts5(title, words, appName, tokenize = 'unicode61 remove_diacritics 2', prefix = '1 2 3');
-create virtual table if not exists hits_cjk using fts5(title, words, appName, tokenize = 'trigram');
+${dualFtsSchemaOf(SCREEN_WORDS_FTS)}
 create table if not exists cjk_grams (gram text not null, at text not null, id integer not null, primary key (gram, at, id)) without rowid;
 create index if not exists cjk_grams_by_id on cjk_grams (id);
 create table if not exists stint_vectors (id integer primary key, at text not null, model text not null, vec blob not null, b0 integer not null, b1 integer not null, b2 integer not null, b3 integer not null);
@@ -109,57 +124,16 @@ export function rangeClauseOf(
   return { clause: `(${parts.join(" or ")})`, params };
 }
 
-function resetTablesInTx(db: Database) {
-  for (const table of [
-    "docs",
-    "hits",
-    "hits_cjk",
-    "cjk_grams",
-    "stint_vectors",
-    "meta",
-  ]) {
-    db.run(`drop table if exists ${table}`);
-  }
-  db.run(SCREEN_WORDS_INDEX_SCHEMA);
-}
+const resetTablesInTx = (db: Database) =>
+  resetFtsTables(db, SCREEN_WORDS_TABLES, SCREEN_WORDS_INDEX_SCHEMA);
 
-function initIndex(path: string) {
-  mkdirSync(dirname(path), { recursive: true });
-  const db = openWritable(path, 30_000);
-  try {
-    db.run("pragma secure_delete = on");
-    const needsVacuum = db
-      .transaction(() => {
-        if (readUserVersion(db) !== SCREEN_WORDS_INDEX_VERSION) {
-          resetTablesInTx(db);
-          db.run(`pragma user_version = ${SCREEN_WORDS_INDEX_VERSION}`);
-          return true;
-        }
-        db.run(SCREEN_WORDS_INDEX_SCHEMA);
-        return false;
-      })
-      .immediate();
-    if (needsVacuum) {
-      db.run("vacuum");
-    }
-    return db;
-  } catch (error) {
-    db.close();
-    throw error;
-  }
-}
-
-export function openIndex(path: string) {
-  try {
-    return initIndex(path);
-  } catch (error) {
-    if (!isRebuildable(error)) {
-      throw error;
-    }
-    removeProjection(path);
-    return initIndex(path);
-  }
-}
+export const openIndex = (path: string) =>
+  openVersionedFtsDb(path, {
+    dropTables: SCREEN_WORDS_TABLES,
+    rebuildOnCorrupt: true,
+    schema: SCREEN_WORDS_INDEX_SCHEMA,
+    version: SCREEN_WORDS_INDEX_VERSION,
+  });
 
 export const metaGet = (db: Database, key: string) =>
   db
@@ -172,30 +146,9 @@ export const metaSet = (db: Database, key: string, value: string) => {
   ).run(key, value);
 };
 
-/** Distinct 1-char and 2-char CJK/Thai codepoint grams for fast indexed short-query lookup without full table scans. */
-function cjkGramsOf(text: string): string[] {
-  const grams = new Set<string>();
-  const lower = text.toLowerCase();
-  for (const match of lower.matchAll(CJK_OR_THAI_RUNS)) {
-    const chars = Array.from(match[0]);
-    for (let i = 0; i < chars.length; i += 1) {
-      const ch = chars[i];
-      if (ch !== undefined) {
-        grams.add(ch);
-      }
-      const next = chars[i + 1];
-      if (ch !== undefined && next !== undefined) {
-        grams.add(`${ch}${next}`);
-      }
-    }
-  }
-  return [...grams];
-}
-
 function deleteRowFromIndex(db: Database, id: number) {
   db.query("delete from docs where id = ?").run(id);
-  db.query("delete from hits where rowid = ?").run(id);
-  db.query("delete from hits_cjk where rowid = ?").run(id);
+  deleteDualFtsRow(db, SCREEN_WORDS_FTS, id);
   db.query("delete from cjk_grams where id = ?").run(id);
   db.query("delete from stint_vectors where id = ?").run(id);
 }
@@ -206,18 +159,19 @@ export const indexRow = (db: Database, row: IndexedScreenRow) => {
     row.at,
     row.app
   );
-  db.query(
-    "insert or replace into hits (rowid, title, words, appName) values (?, ?, ?, ?)"
-  ).run(row.id, row.title, row.words, row.appName);
-  const combined = `${row.title}\n${row.words}\n${row.appName}`;
-  if (CJK_OR_THAI.test(combined)) {
-    db.query(
-      "insert or replace into hits_cjk (rowid, title, words, appName) values (?, ?, ?, ?)"
-    ).run(row.id, row.title, row.words, row.appName);
+  if (
+    insertDualFtsRow(db, SCREEN_WORDS_FTS, row.id, [
+      row.title,
+      row.words,
+      row.appName,
+    ])
+  ) {
     const gramStmt = db.query(
       "insert or ignore into cjk_grams (gram, at, id) values (?, ?, ?)"
     );
-    for (const gram of cjkGramsOf(combined)) {
+    for (const gram of cjkGramsOf(
+      `${row.title}\n${row.words}\n${row.appName}`
+    )) {
       gramStmt.run(gram, row.at, row.id);
     }
   }
@@ -381,18 +335,11 @@ function applyDeletionDelta(
     const docCount =
       db.query<{ n: number }, []>("select count(*) as n from docs").get()?.n ??
       0;
-    if (docCount <= FTS_FULL_OPTIMIZE_LIMIT) {
-      db.run("insert into hits(hits) values('optimize')");
-      db.run("insert into hits_cjk(hits_cjk) values('optimize')");
-    } else {
-      // Negative N forces SQLite FTS5 to start a bounded merge even with < 4 segments so tombstones scrub on disk.
-      db.run(
-        `insert into hits(hits, rank) values('merge', -${FTS_INCREMENTAL_MERGE_PAGES})`
-      );
-      db.run(
-        `insert into hits_cjk(hits_cjk, rank) values('merge', -${FTS_INCREMENTAL_MERGE_PAGES})`
-      );
-    }
+    optimizeDualFts(db, SCREEN_WORDS_FTS, {
+      docCount,
+      fullOptimizeLimit: FTS_FULL_OPTIMIZE_LIMIT,
+      mergePages: FTS_INCREMENTAL_MERGE_PAGES,
+    });
   }
 }
 
