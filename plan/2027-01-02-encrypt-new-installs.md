@@ -1,7 +1,7 @@
-# New installs are encrypted from the start [PLANNING]
+# New installs are encrypted from the start [IN PROGRESS]
 
 Created: 2027-01-02
-Branch: t3/encrypt-new-installs
+Branch: t3/encrypt-new-mac-installs
 Builds on [Encrypt Life's folder at rest](2026-12-31-encrypt-host-storage.md). Its decisions stand unless named here.
 
 ## Goal
@@ -46,9 +46,11 @@ So files are encrypted at once, and the line is added by the approval that exist
 after pairing. Someone who also turns on Unlock types the password once for both. Skipping it is no dead end: Encryption
 says macOS may ask after a restart, and offers the fix only where it can run.
 
-**Not solved yet:** a helper Mac and someone who never pairs a phone can't run that approval, and would see the dialog after every
-restart. The volume role trial decides: if a role keeps the dialog away, this whole step goes. If none does, this section
-changes before anything is built.
+**Built, 2 Jan.** Encryption says macOS may show its window after a restart and that it can be closed. With a phone paired, one card
+offers Stop asking. The approval adds the line to the volume Life already uses. Nothing in Life waits for it.
+
+**The limit that stays:** a helper Mac, or someone who never pairs a phone, keeps macOS's window after each restart. Life opens its
+files without it. If the volume role trial finds a role that hides the volume without an administrator, this step goes.
 
 No password field in Life's own Mac window: macOS 27 refuses the line from its own dialog, and teaching people to type an
 administrator password into an app window is a bad habit to start.
@@ -192,7 +194,7 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 - [x] The key: made once, reused by the backup, given to each paired phone by itself · #6967; setup hides it then
 - [ ] Life.app's own copy in iCloud Keychain, after its trial
 - [x] Windows · #6969
-- [ ] Mac
+- [ ] Mac · first launch, Stop asking
 - [ ] The phone hands the key to a new computer (own PR)
 - [ ] Setup and Settings words, on iPhone, Mac, Android and Windows
 - [ ] `docs/SECURITY.md`, `PRIVACYANDSECURITY.md`, public docs, `docs/product.md`

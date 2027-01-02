@@ -8,7 +8,7 @@ import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import { controlRecord, readEncryption } from "../health/storage-encryption";
 import type { Failure } from "../health/storage-encryption";
-import { canUseMacStorage } from "../platform/mac-storage";
+import { canUseMacStorage, storageMountLineOf } from "../platform/mac-storage";
 import { withAdminLock } from "./admin-by-his-word";
 import { adminRunProblem } from "./admin-readiness";
 import {
@@ -77,11 +77,6 @@ export async function withStorageRequest<T>(
   }
 }
 
-export function storageMountLineOf(uuid: string) {
-  if (!z.guid().safeParse(uuid).success) return undefined;
-  return `UUID=${uuid} none apfs rw,noauto,nobrowse`;
-}
-
 const preparing = z.object({
   id: z.guid(),
   step: z.literal(0),
@@ -93,7 +88,8 @@ export function approvalVolumeOf(id: string, record: unknown) {
   return journal?.id === id ? journal.uuid : undefined;
 }
 
-async function approve(id: string, uuid: string, password: string) {
+/** `isStill`: the volume is the one this tap is for, asked again once macOS has confirmed it. */
+async function approve(uuid: string, password: string, isStill: () => boolean) {
   const line = storageMountLineOf(uuid);
   if (line === undefined) return false;
   const disk = Bun.spawn(["/usr/sbin/diskutil", "info", "-plist", uuid], {
@@ -105,12 +101,7 @@ async function approve(id: string, uuid: string, password: string) {
   const found = /<key>VolumeUUID<\/key>\s*<string>([^<]+)<\/string>/u.exec(
     plist
   )?.[1];
-  if (
-    (await disk.exited) !== 0 ||
-    found !== uuid ||
-    approvalVolumeOf(id, controlRecord("conversion")) !== uuid
-  )
-    return false;
+  if ((await disk.exited) !== 0 || found !== uuid || !isStill()) return false;
   const script = `/usr/bin/grep -Fxq '${line}' /etc/fstab && exit 0
 [ -s /etc/fstab ] && [ -n "$(/usr/bin/tail -c1 /etc/fstab)" ] && echo >> /etc/fstab
 echo '${line}' >> /etc/fstab`;
@@ -162,7 +153,15 @@ export async function changeEncryption(supplied?: string, swap?: number) {
   }
   const start = async () => {
     const status = readEncryption();
-    if (!("canEncrypt" in status) || status.canEncrypt !== true) return refused;
+    // Encrypted already, as a new install is: only the line that stops macOS asking is missing.
+    const open = () => controlRecord<{ uuid: string }>("volume")?.uuid;
+    const encrypted =
+      "asksAtRestart" in status && status.asksAtRestart ? open() : undefined;
+    if (
+      encrypted === undefined &&
+      (!("canEncrypt" in status) || status.canEncrypt !== true)
+    )
+      return refused;
     if (
       password === undefined ||
       passwordProblemOf(password) !== false ||
@@ -172,6 +171,10 @@ export async function changeEncryption(supplied?: string, swap?: number) {
     const check = await checkAdminPassword(password);
     if (check === "refused") return { outcome: "wrongPassword" as const };
     if (check !== "accepted") return refused;
+    if (encrypted !== undefined)
+      return (await approve(encrypted, password, () => open() === encrypted))
+        ? accepted
+        : refused;
     return await withStorageRequest(
       STORAGE_CONTROL_DIR,
       { id, at: realTime() },
@@ -185,7 +188,12 @@ export async function changeEncryption(supplied?: string, swap?: number) {
         const uuid = approvalVolumeOf(id, controlRecord("conversion"));
         if (uuid !== undefined) {
           // Without Full Disk Access macOS also asks on this computer: the Mac records that nobody answered.
-          return password !== undefined && (await approve(id, uuid, password))
+          return password !== undefined &&
+            (await approve(
+              uuid,
+              password,
+              () => approvalVolumeOf(id, controlRecord("conversion")) === uuid
+            ))
             ? accepted
             : { outcome: "reported" as const };
         }

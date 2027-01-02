@@ -21,6 +21,7 @@ import {
 } from "../acts/encrypt-by-his-word";
 import * as macLink from "../connector/mac-link";
 import { storageFailureOf } from "../health/storage-encryption";
+import { storageMountLineOf } from "../platform/mac-storage";
 import type { Admitted } from "./auth";
 import { storageRoutes } from "./storage-routes";
 

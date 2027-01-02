@@ -4,12 +4,14 @@ import { join } from "node:path";
 import { realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
-import { MACHINE_DIR, WINDOWS } from "../../core/platform";
+import { MACHINE_DIR } from "../../core/platform";
 import {
+  hostPlatform,
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
 } from "../platform/host-platform";
 import {
+  asksAtRestart,
   canMountUnattended,
   canUseMacStorage,
   currentBoot,
@@ -107,21 +109,23 @@ export function storageFailureOf(
 /** Why this computer can never encrypt Life's files, in the words every app and setup shows. Undefined when it can. */
 export const cannotEncryptOf = (
   reason: string | undefined,
-  isWindows: boolean
+  computer: "Mac" | "PC"
 ) =>
   reason === "unsupported_filesystem"
     ? "Windows can’t encrypt Life’s files on this drive. It needs an NTFS drive."
     : reason === "unsupported_os"
-      ? isWindows
+      ? computer === "PC"
         ? "Windows can’t encrypt Life’s files on this computer. It needs Windows Pro, with file encryption allowed."
         : "Your Mac needs macOS 26 or later to encrypt Life’s files."
       : undefined;
 
 const withWhy = <T extends { state: string }>(
-  status: T & { reason?: string },
-  isWindows = WINDOWS
+  status: T & { reason?: string }
 ) => {
-  const cannotEncrypt = cannotEncryptOf(status.reason, isWindows);
+  const cannotEncrypt = cannotEncryptOf(
+    status.reason,
+    hostPlatform.computerWord
+  );
   return cannotEncrypt === undefined ? status : { ...status, cannotEncrypt };
 };
 
@@ -140,7 +144,8 @@ export function readEncryption() {
   const volume = controlRecord<{ uuid: string }>("volume");
   if (volume) {
     const original = controlRecord<Original>("original");
-    if (!original) return { mac, state: "on" as const };
+    const asks = asksAtRestart(volume.uuid) ? { asksAtRestart: true } : {};
+    if (!original) return { mac, state: "on" as const, ...asks };
     const gate = readStorageEncryptionEligibility({
       after: original.swappedAt,
     });
@@ -155,6 +160,7 @@ export function readEncryption() {
     return {
       mac,
       state: "on" as const,
+      ...asks,
       originalBytes: original.bytes,
       canDelete,
       ...(canDelete
