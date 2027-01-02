@@ -1,5 +1,5 @@
 {
-  "codeSha256": "3a44a369fa49bd9e2f0985e456eaecf0389c3df4ff1d5185cfc1b681ed49d773",
+  "codeSha256": "5fa31896e9d5007ac8fec78d48b28f4c7bc0b1849b211c4d67ba4dc905bd76eb",
   "engine": "claude",
   "file": "ask-browser-page.v1.md",
   "mode": "live",
@@ -28,7 +28,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-browser-page.calls.json",
-  "outputsSha256": "71a9505f348688bdcfbf6adfeed65d6b9324b0e46dffb20e162ed24380415e64",
+  "outputsSha256": "0ada8d8e2f8d1947bd4ba70f2792a055651e0ff002eba5c6a00019e5d81776e0",
   "promptSha256": "54d78edd5df28f485aa0b3dcaf5a21e512fe90ed80d453e522492dc1c8725fd8",
   "realCalls": 3
 }

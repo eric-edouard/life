@@ -1,5 +1,5 @@
 {
-  "codeSha256": "e1dad1afbc423ac8b8befd2bfc6b6beeebf894dc01f54991797deb95f631a88f",
+  "codeSha256": "89c3a5900b2b2f4c85995f471becb7bece90ed8361cdd379c8fd126d3919d420",
   "engine": "claude",
   "file": "ask-admin-page.v1.md",
   "mode": "live",
@@ -21,7 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/ask-admin-page.calls.json",
-  "outputsSha256": "6c0076bad1370f3525e26f18ae9614c72271e1284c7ad87c5ab5223ed8c441c2",
+  "outputsSha256": "c0bf98606626c38ae8715aa20c7e9ae8ce411ed57f656592c5463c9f4dbfee13",
   "promptSha256": "fb8c74145f5d58dedf7e94d91c30daa50790427d24a6f3caf81a61a170575b8a",
   "realCalls": 2
 }

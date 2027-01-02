@@ -1,5 +1,5 @@
 {
-  "codeSha256": "07ffdd7b5965172d63bc099fb88d9f42cc91f3230a03f50ac1a4b20156f579a0",
+  "codeSha256": "e246e3c18b74fb660859c923181f7e0dab70ff28cdd4dbd36562be527a76515a",
   "engine": "claude",
   "file": "owner-request-rules.v9.md",
   "mode": "live",
@@ -22,20 +22,20 @@
     {
       "id": "owner-request-rules-draft-context-is-the-risk",
       "inputSha256": "fb54132b53322998989df0ad4b5a656515513c8bf3448cbc3d412d36250451ce",
-      "outputSha256": "544f3887436284031ce12d7542dcd2c418402cea51a9a9a2f271bf96a0277f24",
+      "outputSha256": "da7424089387593c8825df02b8c5a98c04dd13ee75de3f63c87d3732e1d7679b",
       "passed": true,
       "systemSha256": "286b80854bd87d55ada6b23ce3951598d0a4a5fbbd8b0daf675e7cb29141ec2f"
     },
     {
       "id": "owner-request-rules-choice-context-keeps-evidence",
       "inputSha256": "ae49c93c32beab94581be52cf514ff9a34ea3f0484006a43536119aaddc84e9e",
-      "outputSha256": "3f3d3e7ff7a7842523c7ffc4c04dfd6a18f8555f6ec56e6c113a291c67afaf93",
+      "outputSha256": "82b7156127df8b160c40f0cbf00957cbb0bf0380700d9815e9fec2517f19edea",
       "passed": true,
       "systemSha256": "286b80854bd87d55ada6b23ce3951598d0a4a5fbbd8b0daf675e7cb29141ec2f"
     }
   ],
   "outputs": "prompts/rechecks/owner-request-rules.calls.json",
-  "outputsSha256": "7be806fbe2b42fe6b7c9e16602799e171bda6215305f7a552d392a2d7f77fff4",
+  "outputsSha256": "6c17c492c209bbe7de96d80ecb7bdac1b8624d212f495887820dfe36b2bbc230",
   "promptSha256": "d0d09026b66070b309d313f2a201c6f6fc3726363ac2a71bab78c3ef4a08eac1",
   "realCalls": 4
 }
