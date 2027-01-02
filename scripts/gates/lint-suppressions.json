@@ -3558,7 +3558,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 9
+      "count": 8
     }
   },
   "apps/server/src/host/owner-requests/answer-undo.test.ts": {

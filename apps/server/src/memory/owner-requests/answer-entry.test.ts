@@ -14,7 +14,7 @@ const fail = (): never => {
   throw new Error("no card");
 };
 
-// The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as shown,
+// The answer entry (`answerSubmittedRequest`) checks the card's version his answer names against the card as stored,
 // before any write, and every refusal of a card's answer carries its kind (`life/refusal`), its words unchanged.
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
@@ -52,14 +52,14 @@ beforeEach(() => {
 });
 afterEach(() => setSystemTime());
 
-test("answer-entry-refuses-moved-card: a version that is not the shown card's is refused before anything is written", async () => {
+test("answer-entry-refuses-moved-card: a version that is not the card's is refused before anything is written", async () => {
   const { id } = await submitRequestForOwner();
   const before = readFileSync(OWNER_REQUESTS, "utf8");
   expect(
     await refusalOf(
       answerSubmittedRequest(id, ["yes"], undefined, {
         now: NOW,
-        version: { named: "0000000000000000", shown: "1111111111111111" },
+        version: { named: "0000000000000000" },
       })
     )
   ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
@@ -68,17 +68,17 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
     await refusalOf(
       answerSubmittedRequest(id, ["yes"], undefined, {
         now: NOW,
-        version: { shown: "1111111111111111" },
+        version: {},
       })
     )
   ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
   expect(readFileSync(OWNER_REQUESTS, "utf8")).toBe(before);
-  // A version the shown card claims but the stored card no longer has: refused in the answer's own turn.
+  // Any other version: the same refusal.
   expect(
     await refusalOf(
       answerSubmittedRequest(id, ["yes"], undefined, {
         now: NOW,
-        version: { named: "1111111111111111", shown: "1111111111111111" },
+        version: { named: "1111111111111111" },
       })
     )
   ).toEqual({ kind: "card_moved", message: STALE_OWNER_REQUEST });
@@ -87,7 +87,7 @@ test("answer-entry-refuses-moved-card: a version that is not the shown card's is
   const shown = agentQuestionVersionOf(readAll().get(id) ?? fail());
   await answerSubmittedRequest(id, ["yes"], undefined, {
     now: NOW,
-    version: { named: shown, shown },
+    version: { named: shown },
   });
 });
 

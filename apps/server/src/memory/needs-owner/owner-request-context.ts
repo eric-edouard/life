@@ -173,6 +173,8 @@ export interface Ranked {
   quote?: Quote;
   /** Act-only inputs outside `RequestForOwner` passed to `cardVersionOf` in `requestsForOwnerOf` (never on the wire). */
   versionAct?: RequestVersionAction;
+  /** A stored card's own version (`agentQuestionVersionOf`), in place of one from the check as shown. */
+  versionOf?: (closures?: readonly RequestVersionClosure[]) => string;
 }
 
 export type MatterId = RequestInputs["matters"][number];

@@ -13,6 +13,7 @@ import { deliveryOf } from "../owner-requests/owner-request-delivery";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
 import {
   draftVersionOf,
+  isStaleVersion,
   STALE_WORDS,
 } from "../owner-requests/owner-request-version";
 import { inOwnerRequestsTurn } from "../owner-requests/owner-requests-lock";
@@ -147,7 +148,11 @@ export async function editDraftByHand(
       }
       if (
         version &&
-        agentQuestionVersionOf(read, version.closures) !== version.named
+        isStaleVersion(
+          version.named,
+          agentQuestionVersionOf(read, version.closures),
+          read.draft !== undefined
+        )
       ) {
         throw cardMoved(STALE_WORDS);
       }

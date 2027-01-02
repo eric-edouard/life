@@ -45,8 +45,42 @@ const draftVersionPayloadOf = ({
 export const draftVersionOf = (draft: StoredDraft) =>
   digest("sha256", JSON.stringify(draftVersionPayloadOf(draft)), 16);
 
-/** Format of `RequestForOwner.cardVersion`: 16 lowercase hex chars from SHA-256 (`cardVersionOf`). */
+/** Format of `RequestForOwner.cardVersion`: 16 lowercase hex chars from SHA-256 (`cardVersionOf`); a draft card's first `DRAFT_HALF` are its draft's alone. */
 export const CARD_VERSION = /^[0-9a-f]{16}$/;
+
+/** The hex chars of a draft card's `cardVersion` that cover only what acting on the draft approves (`draftApprovedOf`). */
+const DRAFT_HALF = 8;
+
+/**
+ * Whether his answer is about the draft alone: one option that sends or discards it, closing and adding nothing, with
+ * none of his words. Such an answer goes whatever else moved on the card.
+ */
+export const isDraftAloneAnswer = (
+  card: Pick<RequestForOwner, "options"> & { draft?: object | null },
+  picked: readonly string[],
+  note?: string
+) => {
+  if (!card.draft || picked.length !== 1 || (note ?? "") !== "") {
+    return false;
+  }
+  const option = card.options.find((o) => o.id === picked[0]);
+  return (
+    option !== undefined &&
+    (option.outgoing === true || option.discards === true) &&
+    option.ends === undefined &&
+    option.adds !== true
+  );
+};
+
+/** Whether the version his answer names is not the card's `now`: by its draft's half when only the draft is acted on (`isDraftAlone`), else whole. None named is always stale. */
+export const isStaleVersion = (
+  named: string | undefined,
+  now: string,
+  isDraftAlone: boolean
+) =>
+  isDraftAlone
+    ? named?.slice(0, DRAFT_HALF) !== now.slice(0, DRAFT_HALF)
+    : named !== now;
 
 /**
  * Refusal when the card's `cardVersion` changed between read and answer/edit (single stale refusal, read by MCP
@@ -165,7 +199,9 @@ const canonicalClosuresOf = (closures: readonly RequestVersionClosure[]) =>
 /**
  * Deterministic version token of a card's act-read fields alone (never read-time fields like `title`, `context`,
  * `said`, `since`, `likelyPeople`, `needs`, `matter`, `onMatters`, or `draft.recent`). An unchanged card read at two
- * different times yields the same `cardVersion`.
+ * different times yields the same `cardVersion`. Always from the stored card, never as shown: a name drawn over an
+ * account id must not move it. With a draft, its first half covers only what acting on that draft approves, so an
+ * answer about the draft alone stands when the rest moved (`isStaleVersion`).
  */
 export function cardVersionOf(
   d: Pick<
@@ -190,9 +226,47 @@ export function cardVersionOf(
 ): string {
   const askAgainAt = act.askAgainAt ?? d.askAgainAt;
   const reviewFiles = act.reviewFiles ?? d.reviewFiles;
-  return digest(
+  const ofDraft = {
+    ...(act.blockedBy ? { blockedBy: act.blockedBy } : {}),
+    draft: d.draft ? draftVersionPayloadOf(d.draft) : null,
+    group: d.group,
+    ref: d.ref,
+    ...(reviewFiles && reviewFiles.length > 0
+      ? {
+          reviewFiles: reviewFiles.map((f) => ({
+            ...(f.changed === undefined ? {} : { changed: f.changed }),
+            id: f.id,
+            ...(f.label === undefined ? {} : { label: f.label }),
+            mime: f.mime,
+            name: f.name,
+            ...(f.optionId === undefined ? {} : { optionId: f.optionId }),
+            sha256: f.sha256,
+            size: f.size,
+          })),
+        }
+      : {}),
+    ...(d.sendAt !== undefined && d.sendAt !== null && d.sendAt !== ""
+      ? { sendAt: d.sendAt }
+      : {}),
+  };
+  const options = d.options.map((o) => ({
+    ...(o.adds ? { adds: true } : {}),
+    ...(o.ends ? { ends: o.ends } : {}),
+    id: o.id,
+    ...(o.looks ? { looks: true } : {}),
+    ...(o.outgoing ? { outgoing: true } : {}),
+    ...(o.runsAdmin ? { runsAdmin: true } : {}),
+    ...(o.showsComputer ? { showsComputer: true } : {}),
+    ...(o.computerFocus ? { computerFocus: o.computerFocus } : {}),
+    ...(o.signsIn ? { signsIn: true } : {}),
+    ...(o.discards === true ? { discards: true } : {}),
+    ...(o.unlocksHost ? { unlocksHost: true } : {}),
+    ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
+  }));
+  const whole = digest(
     "sha256",
     JSON.stringify({
+      ...ofDraft,
       about: d.about,
       ...(askAgainAt !== null && askAgainAt !== undefined && askAgainAt !== ""
         ? { askAgainAt }
@@ -200,51 +274,31 @@ export function cardVersionOf(
       ...(act.budgetMonthly === undefined
         ? {}
         : { budgetMonthly: act.budgetMonthly }),
-      ...(act.blockedBy ? { blockedBy: act.blockedBy } : {}),
       ...(act.closures === undefined
         ? {}
         : { closures: canonicalClosuresOf(act.closures) }),
       ...(act.doneSeen ? { doneSeen: act.doneSeen } : {}),
-      draft: d.draft ? draftVersionPayloadOf(d.draft) : null,
       ...(act.endingBasis === undefined
         ? {}
         : { endingBasis: act.endingBasis }),
       goal: d.goal,
-      group: d.group,
-      options: d.options.map((o) => ({
-        ...(o.adds ? { adds: true } : {}),
-        ...(o.ends ? { ends: o.ends } : {}),
-        id: o.id,
-        ...(o.looks ? { looks: true } : {}),
-        ...(o.outgoing ? { outgoing: true } : {}),
-        ...(o.runsAdmin ? { runsAdmin: true } : {}),
-        ...(o.showsComputer ? { showsComputer: true } : {}),
-        ...(o.computerFocus ? { computerFocus: o.computerFocus } : {}),
-        ...(o.signsIn ? { signsIn: true } : {}),
-        ...(o.discards === true ? { discards: true } : {}),
-        ...(o.unlocksHost ? { unlocksHost: true } : {}),
-        ...(o.verifiesOwner ? { verifiesOwner: true } : {}),
-      })),
-      ref: d.ref,
-      ...(reviewFiles && reviewFiles.length > 0
-        ? {
-            reviewFiles: reviewFiles.map((f) => ({
-              ...(f.changed === undefined ? {} : { changed: f.changed }),
-              id: f.id,
-              ...(f.label === undefined ? {} : { label: f.label }),
-              mime: f.mime,
-              name: f.name,
-              ...(f.optionId === undefined ? {} : { optionId: f.optionId }),
-              sha256: f.sha256,
-              size: f.size,
-            })),
-          }
-        : {}),
-      ...(d.sendAt !== undefined && d.sendAt !== null && d.sendAt !== ""
-        ? { sendAt: d.sendAt }
-        : {}),
+      options,
       subject: d.subject,
     }),
     16
   );
+  if (!d.draft) {
+    return whole;
+  }
+  const draftHalf = digest(
+    "sha256",
+    JSON.stringify({
+      ...ofDraft,
+      options: options.filter(
+        (o) => o.outgoing === true || o.discards === true
+      ),
+    }),
+    DRAFT_HALF
+  );
+  return `${draftHalf}${whole.slice(DRAFT_HALF)}`;
 }

@@ -27,7 +27,10 @@ import {
   agentQuestionCheckOf,
   readVersionClosures,
 } from "../../memory/needs-owner/owner-request-model";
-import { STALE_WORDS } from "../../memory/owner-requests/defer-owner-request";
+import {
+  isStaleVersion,
+  STALE_WORDS,
+} from "../../memory/owner-requests/defer-owner-request";
 import { unscheduleSubmittedRequest } from "../../memory/owner-requests/owner-request-after-answer";
 import { STEP } from "../../memory/owner-requests/owner-request-delivery";
 import type { HeldNow } from "../../memory/owner-requests/owner-request-delivery";
@@ -968,7 +971,7 @@ export const editDraftWithVersion = (
   return oneAnswerAtATime(ref, said, async () => {
     const known = questionOf(ref);
     const open = await readRequestForAnswer(ref, known, true);
-    if (!cardVersion || cardVersion !== open.cardVersion) {
+    if (isStaleVersion(cardVersion, open.cardVersion, Boolean(open.draft))) {
       throw cardMoved(STALE_WORDS);
     }
     // Checked again in the edit's own turn, against the card as stored then; what it committed comes from that turn.
