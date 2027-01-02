@@ -789,22 +789,27 @@ test("search reports per-phase timings via onPhases", async () => {
 });
 
 test("search: a limit gives fewer hits a section, never more than usual", async () => {
-  const observations = Array.from(
-    { length: 15 },
-    (_, i) =>
-      ({
-        at: "2026-10-14T10:01:00.000Z",
-        date: "2026-10-14",
-        id: `obs_lim${i}`,
-        importance: 2,
-        quote: "the lantern",
-        source: { channel: "voice", ref: `j:${i}@x` },
-        subjects: [],
-        text: `Lantern number ${i} needs a new wick.`,
-        type: "to_do",
-        unit: "unit_000000000001",
-      }) as unknown as Observation
-  );
+  const observations = Array.from({ length: 15 }, (_, i): Observation => ({
+    area: null,
+    at: "2026-10-14T10:01:00.000Z",
+    confidence: 0.95,
+    date: "2026-10-14",
+    id: `obs_${(0xa0 + i).toString(16).padStart(12, "0")}`,
+    importance: 2,
+    madeBy: { ...madeBy, unitHash: "a".repeat(16) },
+    quote: "the lantern",
+    schemaVersion: 1,
+    source: { channel: "voice", ref: `j:${i}@x` },
+    speaker: "person:me",
+    subjects: [],
+    text: `Lantern number ${i} needs a new wick.`,
+    type: "to_do",
+    tz: "UTC",
+    unit: "unit_000000000001",
+    validFrom: null,
+    validTo: null,
+    when: null,
+  }));
   buildIndex(observations, INDEX, {
     corrections: [],
     live: new Set(["unit_000000000001"]),
@@ -814,7 +819,7 @@ test("search: a limit gives fewer hits a section, never more than usual", async 
   const hits = async (limit?: number) =>
     (await search("lantern", { limit }, NO_EXTRA))
       .split("\n")
-      .filter((line) => line.startsWith("- obs_lim")).length;
+      .filter((line) => line.startsWith("- obs_0000000000a")).length;
   const usual = await hits();
   expect(usual).toBeGreaterThan(2);
   expect(usual).toBeLessThan(15);
