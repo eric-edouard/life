@@ -787,3 +787,37 @@ test("search reports per-phase timings via onPhases", async () => {
     expect(typeof seen[0]?.[key]).toBe("number");
   }
 });
+
+test("search: a limit gives fewer hits a section, never more than usual", async () => {
+  const observations = Array.from(
+    { length: 15 },
+    (_, i) =>
+      ({
+        at: "2026-10-14T10:01:00.000Z",
+        date: "2026-10-14",
+        id: `obs_lim${i}`,
+        importance: 2,
+        quote: "the lantern",
+        source: { channel: "voice", ref: `j:${i}@x` },
+        subjects: [],
+        text: `Lantern number ${i} needs a new wick.`,
+        type: "to_do",
+        unit: "unit_000000000001",
+      }) as unknown as Observation
+  );
+  buildIndex(observations, INDEX, {
+    corrections: [],
+    live: new Set(["unit_000000000001"]),
+    retired: new Map(),
+    standing: new Map(),
+  });
+  const hits = async (limit?: number) =>
+    (await search("lantern", { limit }, NO_EXTRA))
+      .split("\n")
+      .filter((line) => line.startsWith("- obs_lim")).length;
+  const usual = await hits();
+  expect(usual).toBeGreaterThan(2);
+  expect(usual).toBeLessThan(15);
+  expect(await hits(50)).toBe(usual);
+  expect(await hits(2)).toBe(2);
+});

@@ -411,6 +411,92 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
     ).toEqual({ agent: standing[1], kind: "existing" });
   });
 
+  test("a matter that moves to another project goes to that project's owner, and one with no project stays with its last worker", () => {
+    const owner = (id: string, project: string | null) => ({
+      id,
+      name: id,
+      project,
+      role: null,
+      runtime: "fake",
+    });
+    const standing = [
+      owner("agt_shop", "shop"),
+      owner("agt_app", "app"),
+      owner("agt_plain", null),
+    ];
+    const pick = (lastWorker: string, projects: string[]) => {
+      const c = selectWorkerOf(standing)({
+        defaultRuntime: "fake",
+        lastWorker,
+        projects,
+      });
+      return c.kind === "existing" ? c.agent.id : c.kind;
+    };
+    expect(pick("agt_shop", ["app"])).toBe("agt_app");
+    expect(pick("agt_shop", ["unowned"])).toBe("new");
+    expect(pick("agt_shop", ["app", "shop"])).toBe("agt_shop");
+    expect(pick("agt_shop", [])).toBe("agt_shop");
+    expect(pick("agt_plain", ["app"])).toBe("agt_plain");
+  });
+
+  test("a project owner never starts itself, and another agent's start still reaches it", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const start = (said: string, startedBy?: string) =>
+      startOnHisWords(
+        agentService,
+        { action: "start", project: "bakery" },
+        said,
+        { askId: "entry_0000000000c1", startedBy }
+      );
+    const first = start("Look after the bakery");
+    const owner = "id" in first ? first.id : first.error;
+    const before = openAssignmentsOf(db, owner);
+    expect(start("Order the flour", owner)).toEqual({
+      error: "you already own this project",
+    });
+    expect(openAssignmentsOf(db, owner)).toEqual(before);
+    expect(start("Order the flour", "agt_0000000000ff")).toEqual({ id: owner });
+  });
+
+  test("a project's owner starts on the runtime his choice for that project names, never one it leaves out", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "other" },
+        scopes: {
+          "project:bakery": { allowed: ["fake"], selection: { instanceId: "fake" } },
+          "project:orchard": { allowed: ["fake"] },
+        },
+      },
+    });
+    const started = startOnHisWords(
+      agentService,
+      { action: "start", project: "bakery" },
+      "Look after the bakery"
+    );
+    const owner = "id" in started ? started.id : started.error;
+    expect(agentOf(db, owner)?.runtime).toBe("fake");
+    const claim = claimStandingWorkerForMatter(db, M_B1, {
+      openedBy: "owner",
+      projects: ["bakery"],
+      scope: ["project:bakery"],
+      workerBrief: readWorkerBrief,
+    });
+    expect(claim?.agentId).toBe(owner);
+
+    const before = standingAgents(db).length;
+    expect(
+      startOnHisWords(
+        agentService,
+        { action: "start", project: "orchard" },
+        "Look after the orchard"
+      )
+    ).toHaveProperty("error");
+    expect(standingAgents(db)).toHaveLength(before);
+  });
+
   test("one sentence starts an owner for each project it names, and new words reach an owner whose first assignment closed", () => {
     const { agentService } = makeEnv();
     const { db } = agentService;
