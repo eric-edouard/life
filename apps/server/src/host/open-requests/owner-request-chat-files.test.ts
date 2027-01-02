@@ -89,19 +89,19 @@ test("recent-file-uuid-name: withRequestChatFiles replaces already-stamped UUID 
     },
   } satisfies Partial<RequestForOwner>;
   const shown = withRequestChatFiles(card, () => "cf_test");
-  expect(shown.draft?.quoted?.file).toMatchObject({
+  expect(shown.draft.quoted.file).toMatchObject({
     kind: "photo",
     name: "Photo",
     size: 164_000,
     token: "cf_test",
   });
-  expect(shown.draft?.recent?.[0]?.file).toMatchObject({
+  expect(shown.draft.recent[0]?.file).toMatchObject({
     kind: "photo",
     name: "Photo",
     size: 164_000,
     token: "cf_test",
   });
-  expect(shown.draft?.recent?.[1]?.file).toMatchObject({
+  expect(shown.draft.recent[1]?.file).toMatchObject({
     kind: "pdf",
     name: "estimate.pdf",
     size: 42_000,

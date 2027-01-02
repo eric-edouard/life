@@ -19,6 +19,7 @@ import { z } from "zod";
 
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { STORE_VERSION } from "../../agent-service-reads/agent-service-shape";
+import { readJson } from "../../core/files";
 import { sha256Of } from "../../core/hash";
 import {
   AGENT_SERVICE_STORE,
@@ -40,6 +41,7 @@ import {
 } from "../../sources/screen/screen-words";
 import { designCatalogAt } from "../design/design-catalog-store";
 import { isSetUp } from "../setup/init";
+import type { Manifest } from "./export";
 import { linesIn, rowsIn, stage } from "./export";
 import { putRestoredFiles, restore } from "./restore";
 
@@ -131,10 +133,11 @@ test("an import changes nothing when a file is not as exported, his data is ther
   const dir = await exported();
   // A file changed after the export.
   const changed = install();
-  const file = readFileSync(join(dir, "manifest.json"), "utf-8");
-  const one = (JSON.parse(file) as { files: { path: string }[] }).files.find(
-    (f) => f.path.endsWith(".jsonl")
-  )?.path as string;
+  const manifest = readJson<Manifest>(join(dir, "manifest.json"));
+  const one = manifest?.files.find((f) => f.path.endsWith(".jsonl"))?.path;
+  if (one === undefined) {
+    throw new Error("Expected a jsonl file in manifest");
+  }
   const original = readFileSync(join(dir, one));
   appendFileSync(join(dir, one), "{}\n");
   await expect(restore(dir, changed)).rejects.toThrow("not as exported");
@@ -159,11 +162,12 @@ test("an import changes nothing when a file is not as exported, his data is ther
 
 test("an import that fails partway leaves nothing: no data, no half-made install, nothing beside it", async () => {
   const dir = await exported();
-  const m = JSON.parse(readFileSync(join(dir, "manifest.json"), "utf-8")) as {
-    files: { path: string }[];
-  };
+  const m = readJson<Manifest>(join(dir, "manifest.json"));
   // The last file listed is changed: everything before it was checked and copied aside.
-  const last = m.files.at(-1)?.path as string;
+  const last = m?.files.at(-1)?.path;
+  if (last === undefined) {
+    throw new Error("Expected files in manifest");
+  }
   appendFileSync(join(dir, last), "x");
   const to = install();
   await expect(restore(dir, to)).rejects.toThrow("not as exported");
@@ -797,10 +801,10 @@ test("an older export holding the embedded T3 server's folder restores without i
   store.run(`insert into journal values ('${canary}')`);
   store.close();
   const manifestFile = join(dir, "manifest.json");
-  const m: {
-    counts: { rows: Record<string, Record<string, number>> };
-    files: { mtime: number; path: string; sha256: string; size: number }[];
-  } = JSON.parse(readFileSync(manifestFile, "utf-8"));
+  const m = readJson<Manifest>(manifestFile);
+  if (m === undefined) {
+    throw new Error("Expected manifest.json");
+  }
   for (const p of ["userdata/settings.json", "auth.json", "state.sqlite"]) {
     const path = `state/agent-service/t3/${p}`;
     const sha256 = await sha256Of(join(dir, path));

@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { LIFE_CODE_DIR } from "../../core/paths";
 
 const PHONE_PROOF = "p".repeat(43);
@@ -69,12 +71,14 @@ test("cross-process oauth.json updates serialize under the lock without losing p
 
     const [codeA, codeB] = await Promise.all([holder.exited, contender.exited]);
     expect([codeA, codeB]).toEqual([0, 0]);
-    const finalState = JSON.parse(
-      readFileSync(join(stateDir, "oauth", "state.json"), "utf8")
-    ) as {
-      pairing?: { agent?: string };
-      phoneIds?: string[];
-    };
+    const finalState = z
+      .object({
+        pairing: z.object({ agent: z.string().optional() }).optional(),
+        phoneIds: z.array(z.string()).optional(),
+      })
+      .parse(
+        JSON.parse(readFileSync(join(stateDir, "oauth", "state.json"), "utf8"))
+      );
     expect(finalState.phoneIds).toEqual([phoneA, phoneB]);
     expect(finalState.pairing?.agent).toBe("agent-b");
   } finally {

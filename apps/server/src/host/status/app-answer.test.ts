@@ -13,6 +13,7 @@ import { appAnswer, readSupervisedVoice, setupCatalogOf } from "./app-answer";
 
 test("`life app`'s answer, as Life.app decodes it (its LifeAppWireTests read this fixture), the local key masked", () => {
   const answer = appAnswer();
+  expect(answer.status.key).toBeTruthy();
   expectWire(
     "life_app",
     {

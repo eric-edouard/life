@@ -68,7 +68,7 @@ const addWakeProblems = (
     problems.add("entry");
     return;
   }
-  if (entry.deleted) {
+  if (entry.deleted !== null && entry.deleted !== "") {
     return;
   }
   // No evidence before this wake counts.
@@ -77,9 +77,10 @@ const addWakeProblems = (
   if (seen(`direct:${id}`) < at && seen("thread.heard") < at) {
     problems.add("receipt");
   }
-  const answered = entry.answered
-    ? Date.parse(entry.answered)
-    : Number.NEGATIVE_INFINITY;
+  const answered =
+    entry.answered !== null && entry.answered !== ""
+      ? Date.parse(entry.answered)
+      : Number.NEGATIVE_INFINITY;
   if (answered < at) {
     if (now - at >= OUTCOME) {
       problems.add("answer");

@@ -14,12 +14,14 @@ import { join } from "node:path";
 import { HOUR, MIN } from "../../core/clock";
 import { log, recentEvents } from "../../core/log";
 import { MACHINE_DIR, WINDOWS } from "../../core/platform";
+import type { CopyingStore } from "../../memory/units/sources";
 import { ARCHIVED, keptStores } from "../../memory/units/sources";
 import {
   ARCHIVE,
   CHATS_CHANGED,
   MESSAGES_ARRIVED,
 } from "../../sources/archive/archived";
+import type { Copied, Descriptor } from "../../sources/shared/contract";
 import { toAppleS } from "../../sources/shared/normalize";
 import { copyWhatsapp } from "../../sources/whatsapp/whatsapp-copy";
 import { whatsappFixture } from "../../test-data/store-fixtures";
@@ -170,21 +172,31 @@ test("an incident opened 10 minutes before a restart is still open at startup, s
 
 /** A made-up kept store: `copy` is what the pass calls. */
 /** What a store's copy says it wrote. */
-const wrote = (messages: number, chatRows = 0) => ({ chatRows, messages });
+const wrote = (messages: number, chatRows = 0): Copied => ({
+  chatRows,
+  messages,
+});
 /** A kept store whose copy runs `copy`: one that says nothing wrote nothing. */
-const kept = (name: string, copy: () => unknown, kind = "chat") =>
-  ({
-    kind,
-    name,
-    store: {
-      copy: () => {
-        const r = copy();
-        return r instanceof Promise
-          ? r.then((x) => x ?? wrote(0))
-          : (r ?? wrote(0));
-      },
+const kept = (
+  name: string,
+  copy: () => Copied | Promise<Copied | undefined> | undefined,
+  kind: Exclude<Descriptor["kind"], "voice"> = "chat"
+): CopyingStore => ({
+  kind,
+  label: name,
+  name,
+  onMap: false,
+  silentAfter: 0,
+  store: {
+    copies: "messages",
+    copy: () => {
+      const r = copy();
+      return r instanceof Promise
+        ? r.then((x) => x ?? wrote(0))
+        : (r ?? wrote(0));
     },
-  }) as never;
+  },
+});
 
 // messages-arrived-stamp (6 Dec 2026): a message archived wakes its readers (withdrawal, today's units, held polls) at
 // once, instead of their 30 s and 5 min timers.
@@ -195,7 +207,7 @@ test("messages-arrived-stamp: a chat or mail copy that wrote something touches t
   const failing = new Set<string>();
   await copyAll(failing, [
     kept("quietchat", () => wrote(0)),
-    kept("screen", () => wrote(3), "activity"),
+    kept("screen", () => wrote(3), "screen"),
     kept("brokenchat", () => {
       throw new Error("no access");
     }),
@@ -207,7 +219,7 @@ test("messages-arrived-stamp: a chat or mail copy that wrote something touches t
   ]);
   expect(existsSync(MESSAGES_ARRIVED)).toBe(true);
   rmSync(MESSAGES_ARRIVED);
-  copyAll(failing, [kept("chat", () => wrote(1))]);
+  await copyAll(failing, [kept("chat", () => wrote(1))]);
   expect(existsSync(MESSAGES_ARRIVED)).toBe(true);
   // A stamp that can't be written fails no copy.
   rmSync(MESSAGES_ARRIVED);
@@ -289,17 +301,20 @@ test("copyAll: a copy that never ends holds no other store, and the next pass sk
   const stores = [
     kept("slownet", () => {
       slow += 1;
-      return new Promise(() => undefined);
+      return new Promise<Copied | undefined>(() => {
+        // Intentionally never settles.
+      });
     }),
     kept("quick", () => {
       fast += 1;
+      return undefined;
     }),
   ];
   const failing = new Set<string>();
   // Not awaited: the first never ends. The sync store was copied all the same.
-  copyAll(failing, stores);
+  void copyAll(failing, stores);
   expect([slow, fast]).toStrictEqual([1, 1]);
-  copyAll(failing, stores);
+  void copyAll(failing, stores);
   expect([slow, fast]).toStrictEqual([1, 2]);
 });
 
@@ -307,7 +322,7 @@ test("copyAll: a rejecting async copy opens one incident, however many passes fa
   const quiet = spyOn(console, "error").mockImplementation(() => undefined);
   let works = false as boolean;
   const net = kept("flaky", () =>
-    works ? Promise.resolve() : Promise.reject(new Error("offline"))
+    works ? Promise.resolve(undefined) : Promise.reject(new Error("offline"))
   );
   const failing = new Set<string>();
   await copyAll(failing, [net]);
@@ -330,23 +345,24 @@ test("copyAll: a rejecting async copy opens one incident, however many passes fa
 
 test("runArchiveLoop: daemon mode polls local stores immediately while a slow remote startup copy is in flight and drains cleanly on stop", async (): Promise<void> => {
   let finishRemote!: () => void;
-  const remoteDone = new Promise<void>((resolve) => {
-    finishRemote = resolve;
+  const remoteDone = new Promise<undefined>((resolve) => {
+    finishRemote = () => {
+      resolve(undefined);
+    };
   });
-  let remoteCalls = 0;
-  let localCalls = 0;
-  let exportCalls = 0;
+  const counts = { exportCalls: 0, localCalls: 0, remoteCalls: 0 };
   const stop = new AbortController();
   const stores = [
     kept("loop-remote", () => {
-      remoteCalls += 1;
+      counts.remoteCalls += 1;
       return remoteDone;
     }),
     kept("loop-local", () => {
-      localCalls += 1;
-      if (localCalls === 3) {
+      counts.localCalls += 1;
+      if (counts.localCalls === 3) {
         stop.abort();
       }
+      return undefined;
     }),
   ];
   let settled = false;
@@ -355,7 +371,7 @@ test("runArchiveLoop: daemon mode polls local stores immediately while a slow re
     keepOpen: () => Promise.resolve(),
     once: false,
     readExports: () => {
-      exportCalls += 1;
+      counts.exportCalls += 1;
     },
     signal: stop.signal,
     sleep: () => Bun.sleep(1),
@@ -365,12 +381,12 @@ test("runArchiveLoop: daemon mode polls local stores immediately while a slow re
   });
 
   // Wait until local polling has executed multiple ticks while remote is still pending.
-  for (let i = 0; i < 50 && localCalls < 3; i += 1) {
+  for (let i = 0; i < 50 && counts.localCalls < 3; i += 1) {
     await Bun.sleep(2);
   }
-  expect(localCalls).toBe(3);
-  expect(exportCalls).toBe(3);
-  expect(remoteCalls).toBe(1);
+  expect(counts.localCalls).toBe(3);
+  expect(counts.exportCalls).toBe(3);
+  expect(counts.remoteCalls).toBe(1);
   // Stop arrived while remote is still in flight: loop drains in-flight background copy before exiting.
   await Bun.sleep(5);
   expect(settled).toBe(false);
@@ -381,8 +397,10 @@ test("runArchiveLoop: daemon mode polls local stores immediately while a slow re
 
 test("runArchiveLoop: --once awaits slow async remote copies before returning", async (): Promise<void> => {
   let finishRemote!: () => void;
-  const remoteDone = new Promise<void>((resolve) => {
-    finishRemote = resolve;
+  const remoteDone = new Promise<undefined>((resolve) => {
+    finishRemote = () => {
+      resolve(undefined);
+    };
   });
   let exportsRun = 0;
   let done = false;
@@ -411,7 +429,7 @@ test("runArchiveLoop: a rejecting background remote copy records one incident cl
   const quiet = spyOn(console, "error").mockImplementation(() => undefined);
   try {
     let rejectRemote!: (error: Error) => void;
-    const remoteAttempt = new Promise<void>((_, reject) => {
+    const remoteAttempt = new Promise<undefined>((_, reject) => {
       rejectRemote = reject;
     });
     const stop = new AbortController();

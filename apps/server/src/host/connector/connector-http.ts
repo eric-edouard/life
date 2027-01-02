@@ -127,7 +127,7 @@ export function phonePairProblemOf(
   origin: string | undefined,
   { hasMacLink, windows }: { hasMacLink: boolean; windows: boolean }
 ): string | null {
-  if (!origin) {
+  if (origin === undefined || origin === "") {
     return "Life's connector is off. Turn it on before pairing your phone.";
   }
   if (!hostPlatformFor(windows).phoneNeedsReachableAddress) {
@@ -166,7 +166,7 @@ export function connectorOrigin() {
  */
 export function connector() {
   const origin = connectorOrigin();
-  if (!origin) {
+  if (origin === undefined || origin === "") {
     throw new Error(off("connector"));
   }
   return {

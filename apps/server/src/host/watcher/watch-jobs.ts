@@ -98,7 +98,7 @@ export async function syncMeasurements(
     deps.hasUploaded ?? (async () => (await bg?.hasRemoteData()) ?? false);
   const sync = deps.sync ?? (async () => await bg?.sync());
   if (!hasPhysical) {
-    if (hasCopy() || voiceMissing()) {
+    if (hasCopy() || Boolean(voiceMissing())) {
       return;
     }
     syncingMeasurements = true;
@@ -166,7 +166,8 @@ const DESCRIBE_EVERY = 10 * MIN;
 async function describeNew() {
   const from = settings().describePhotos?.from;
   if (
-    !from ||
+    from === undefined ||
+    from === "" ||
     settings().photos?.source === "satellite" ||
     !readySources().some((s) => s.kind === "photos")
   ) {
@@ -337,7 +338,10 @@ const WATCH_JOB_DEFINITIONS: {
   {
     every: MIN,
     name: "watch.sign-back-in",
-    run: () => signBackIn(afterLinked, wantsSignIn),
+    run: () =>
+      signBackIn((n) => {
+        afterLinked(n);
+      }, wantsSignIn),
   },
   { every: MIN, name: "watch.sign-ins", run: recordSignIns },
   {

@@ -31,10 +31,11 @@ export function localAdmission(
   return async (req: Request) => {
     const host = req.headers.get("host") ?? new URL(req.url).host;
     const own = LOOPBACK.exec(host);
+    const origin = req.headers.get("origin");
     if (
       !own ||
       (port !== undefined && own[1] !== String(port)) ||
-      req.headers.get("origin")
+      (origin !== null && origin !== "")
     ) {
       return text("local only", 403);
     }

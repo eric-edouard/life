@@ -27,12 +27,12 @@ export function checkDesignBasic(name: string, value: string) {
   if (basic.choices) {
     if (
       basic.choices.includes(value) ||
-      (basic.hexPair && HEX_PAIR.test(value))
+      (basic.hexPair === true && HEX_PAIR.test(value))
     ) {
       return;
     }
     throw new Error(
-      `${name} allows ${basic.choices.join(", ")}${basic.hexPair ? ", or #RRGGBB/#RRGGBB (light/dark)" : ""}.`
+      `${name} allows ${basic.choices.join(", ")}${basic.hexPair === true ? ", or #RRGGBB/#RRGGBB (light/dark)" : ""}.`
     );
   }
   const n = Number(value);

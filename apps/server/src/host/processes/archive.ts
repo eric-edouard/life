@@ -167,7 +167,9 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
           copying.add(s.name);
           return copied
             .then((n) => ended(s, n))
-            .finally(() => copying.delete(s.name));
+            .finally(() => {
+              copying.delete(s.name);
+            });
         }
         ended(s, copied);
         return undefined;
@@ -180,7 +182,7 @@ export function copyAll(failing: Set<string>, stores = keptStores()) {
 
 const sleepUntil = (ms: number, signal?: AbortSignal) =>
   new Promise<void>((resolve) => {
-    if (signal?.aborted) {
+    if (signal?.aborted === true) {
       resolve();
       return;
     }
@@ -285,16 +287,17 @@ export async function runArchiveLoop({
   const wait = sleep ?? (() => sleepUntil(5000, signal));
   const pending = new Set<Promise<void>>();
   const launch = (some = stores()) => {
-    const pass = copyAll(failing, some).then(
-      () => undefined,
-      (error: unknown) => {
-        log("run.error", { ...errorOf(error), step: "archive" });
-      }
-    );
+    const pass = copyAll(failing, some)
+      .then(
+        () => undefined,
+        (error: unknown) => {
+          log("run.error", { ...errorOf(error), step: "archive" });
+        }
+      )
+      .finally(() => {
+        pending.delete(pass);
+      });
     pending.add(pass);
-    pass.finally(() => {
-      pending.delete(pass);
-    });
     return pass;
   };
   if (once) {
@@ -303,16 +306,17 @@ export async function runArchiveLoop({
     return;
   }
   const stopAsks = onCopyAsks(launch, stores);
+  const isStopped = () => signal?.aborted === true || !shouldContinue();
   try {
-    launch();
+    void launch();
     readExports();
-    while (!signal?.aborted && shouldContinue()) {
+    while (!isStopped()) {
       // ponytail: 5 s poll. A bridged message deleted within one tick is kept: Synapse never prunes its text.
       await Promise.all([keepOpen(), wait()]);
-      if (signal?.aborted || !shouldContinue()) {
+      if (isStopped()) {
         break;
       }
-      launch();
+      void launch();
       readExports();
     }
   } finally {

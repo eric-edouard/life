@@ -60,7 +60,7 @@ test("init makes a new owner's data that validates, commits it, and never runs t
     "truth/people.yaml",
     "truth/projects/.gitkeep",
   ]);
-  expect(
+  await expect(
     init({ email: [], name: "Someone Else", phone: [] }, data)
   ).rejects.toThrow("is not empty");
 }, 20_000); // eight git runs: seconds on Windows, where a process starts slowly
@@ -100,7 +100,8 @@ test("init seeds where he is by the phone's zone first", async () => {
   const [line] = readFileSync(join(data, "memory", "zones.jsonl"), "utf8")
     .trim()
     .split("\n");
-  expect(JSON.parse(line ?? "{}").tz).toBe("Asia/Jakarta");
+  const parsed: unknown = JSON.parse(line ?? "{}");
+  expect(parsed).toMatchObject({ tz: "Asia/Jakarta" });
 }, 20_000);
 
 test("each engine choice is its own changes: memory on Claude, on OpenRouter, or OpenRouter with the agent service on its own choice", () => {

@@ -26,6 +26,8 @@ import {
   isCitedOnlyByFrozen,
   standingReadings,
 } from "../../memory/corrections/status-folds";
+import { loadTruth } from "../../memory/identity/read-truth";
+import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { observationsNow } from "../../memory/observations/observations-now";
 import { placed } from "../../memory/pages/page-format";
 import { forReaders } from "../../memory/pages/status-inputs";
@@ -71,13 +73,37 @@ it("each marked unit is listed once read since the last night, with the observat
     { messages: [], text: "", unit: u },
     { messages: [], text: "", unit: unit({ id: "unit_000000000002" }) },
   ];
-  const read = (at: string, id = u.id, unitHash = u.hash) =>
-    ({ at, unit: id, unitHash }) as Extracted;
+  const read = (at: string, id = u.id, unitHash = u.hash): Extracted => ({
+    at,
+    observations: 0,
+    prompt: "p",
+    run: "r1",
+    schemaVersion: 1,
+    unit: id,
+    unitHash,
+  });
   const latest = (...lines: Extracted[]) => standingReadings(lines);
-  const held = {
+  const held: Observation = {
+    area: null,
+    at: "2026-10-10T10:00:00.000Z",
+    confidence: 1,
+    date: "2026-10-10",
+    id: "obs_000000000001",
+    importance: 2,
+    madeBy: { ...madeBy, unitHash: u.hash },
+    quote: "He will vote for the stones.",
+    schemaVersion: 1,
     source: { channel: "voice", ref: "j:2@a" },
+    speaker: "person:owner",
+    subjects: [],
     text: "He will vote for the stones.",
-  } as Observation;
+    type: "news",
+    tz: "UTC",
+    unit: u.id,
+    validFrom: null,
+    validTo: null,
+    when: null,
+  };
   const since = "2026-10-10T02:00:00.000Z";
   const after = latest(
     read("2026-10-10T13:00:00.000Z"),
@@ -181,31 +207,99 @@ it("the night skips publishUnits when a source failed and publishes before episo
     who: await import("../../memory/people/read-people"),
     writer: await import("../../memory/units/unit-writer"),
   };
-  const none = { failed: 0 } as never;
-  const gathered = spyOn(mods.gather, "gather").mockResolvedValue({
-    failed: ["mail"],
-  } as never);
+  const truth = await loadTruth();
+  const people = await mods.who.readPeople();
+  const matterRecords = await mods.matters.readMatterRecords(people);
+  const emptyGathered = (failed: string[]) => ({
+    at: new Date("2026-11-05T03:00:00.000Z"),
+    built: [],
+    conversations: [],
+    engine: undefined,
+    events: [],
+    failed,
+    fileEvents: [],
+    fileLines: new Map(),
+    files: {
+      calls: 0,
+      copied: 0,
+      described: 0,
+      failed: 0,
+      failedRefs: [],
+      missing: [],
+      model: "test",
+      ms: 0,
+      read: 0,
+      run: "r1",
+      waiting: 0,
+    },
+    read: {},
+    skipped: [],
+    truth,
+    window: { from: "2026-11-01", to: "2026-11-05" },
+  });
+  const gathered = spyOn(mods.gather, "gather").mockResolvedValue(
+    emptyGathered(["mail"])
+  );
   const published = spyOn(mods.writer, "publishUnits").mockResolvedValue(
     undefined
   );
+  const episodesSpy = spyOn(mods.episodes, "episodes").mockResolvedValue({
+    agreement: {
+      agreement: null,
+      labeled: 0,
+      missing: 0,
+      precision: null,
+      recall: null,
+    },
+    calls: 0,
+    days: 0,
+    episodes: 0,
+    failed: 0,
+    invalid: 0,
+    missing: 0,
+    model: "test",
+    ms: 0,
+    people: [],
+    read: 0,
+    run: "r1",
+    sources: {},
+    units: 0,
+  });
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
+      ...readSettings(),
       engine: "claude",
       sources: [],
-    } as never),
-    spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
+    }),
+    spyOn(mods.who, "readPeople").mockResolvedValue(people),
     gathered,
-    spyOn(mods.episodes, "episodes").mockResolvedValue(none),
-    spyOn(mods.extract, "extract").mockResolvedValue(none),
-    spyOn(mods.index, "reindex").mockResolvedValue(undefined as never),
-    spyOn(mods.contacts, "writeContactPeople").mockReturnValue(
-      undefined as never
-    ),
+    episodesSpy,
+    spyOn(mods.extract, "extract").mockResolvedValue({
+      added: 0,
+      cached: 0,
+      calls: 0,
+      episodes: 0,
+      failed: 0,
+      kept: 0,
+      model: "test",
+      ms: 0,
+      read: 0,
+      rejects: 0,
+      retired: 0,
+      run: "r1",
+      stale: 0,
+      unkept: 0,
+    }),
+    spyOn(mods.index, "reindex").mockResolvedValue(true),
+    spyOn(mods.contacts, "writeContactPeople").mockResolvedValue({
+      added: 0,
+      failed: 0,
+    }),
     spyOn(mods.recorded, "writeRecordedDays").mockRejectedValue(stopped),
     spyOn(mods.models, "isModelProviderReachable").mockResolvedValue(false),
   ];
   const records = spyOn(mods.matters, "readMatterRecords").mockResolvedValue(
-    {} as never
+    matterRecords
   );
   const tick = scheduleAt(new Date("2026-11-05T03:00:00Z"), "UTC");
   try {
@@ -213,16 +307,17 @@ it("the night skips publishUnits when a source failed and publishes before episo
     await runNight(7, tick, true);
     expect(published).not.toHaveBeenCalled();
     // None failed: the night publishes the units, then the episodes step reads the days.
-    gathered.mockResolvedValue({ failed: [] } as never);
+    gathered.mockResolvedValue(emptyGathered([]));
     await runNight(7, tick, true);
     expect(published).toHaveBeenCalledTimes(1);
-    expect(published.mock.invocationCallOrder[0]).toBeLessThan(
-      (
-        mods.episodes.episodes as unknown as {
-          mock: { invocationCallOrder: number[] };
-        }
-      ).mock.invocationCallOrder.at(-1) as number
-    );
+    const publishOrder = published.mock.invocationCallOrder[0];
+    const episodeOrder = episodesSpy.mock.invocationCallOrder.at(-1);
+    expect(publishOrder).toBeDefined();
+    expect(episodeOrder).toBeDefined();
+    if (publishOrder === undefined || episodeOrder === undefined) {
+      throw new Error("Expected publish and episodes calls");
+    }
+    expect(publishOrder).toBeLessThan(episodeOrder);
   } finally {
     published.mockRestore();
     records.mockRestore();
@@ -254,11 +349,42 @@ it("checks that cannot be read are logged and the report has none: the night is 
 // His word of 16 Nov 2026: "is this done?" is load. The email never asks an ending check; every other check stays.
 it("the report's checks leave out the ending checks, keep every other one", async (): Promise<void> => {
   const mods = await import("../../memory/needs-owner/owner-request-model");
-  const of = (kind: "ending" | "person", ref: string) =>
-    ({ group: kind, guess: ref, kind, ref }) as never;
+  const of = (group: "ending" | "name", ref: string): OpenRequestForOwner => ({
+    about: [],
+    agent: null,
+    asker: "life",
+    at: "2026-11-05T03:00:00.000Z",
+    cardVersion: "v1",
+    clips: [],
+    confirm: [],
+    context: null,
+    deadline: null,
+    draft: null,
+    goal: null,
+    group,
+    isPlan: false,
+    isWaitingOnOwner: true,
+    kind: group === "ending" ? "ending" : "person",
+    lifeLinks: [],
+    likelyPeople: [],
+    links: [],
+    matter: null,
+    notSent: null,
+    onMatters: [],
+    onSilence: null,
+    options: [],
+    pushId: `push-${ref}`,
+    question: "?",
+    ref,
+    ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+    said: null,
+    since: null,
+    subject: null,
+    title: ref,
+  });
   const listed = spyOn(mods, "readRequestsForOwner").mockResolvedValue([
     of("ending", "obs_000000000001"),
-    of("person", "person:zed"),
+    of("name", "person:zed"),
   ]);
   try {
     const list = await readRequestsForNightReport({
@@ -404,54 +530,157 @@ it("case night-order, look-2-lone-step-never-read: the owner step look, held arr
       writer: await import("../../memory/units/unit-writer"),
     },
   ];
+  const truth = await loadTruth();
+  const people = await mods.who.readPeople();
+  const matterRecords = await mods.matters.readMatterRecords(people);
   const order: string[] = [];
-  const at = (name: string) => {
+  const record = (name: string) => {
     order.push(`${name}:${lock.isLocked() ? "locked" : "free"}`);
-    return Promise.resolve({ failed: 0, items: 0 } as never);
   };
   const logged = spyOn(mods.log, "log");
-  const held = spyOn(mods.arrival, "runMatterArrival").mockImplementation(() =>
-    at("held")
+  const held = spyOn(mods.arrival, "runMatterArrival").mockImplementation(
+    () => {
+      record("held");
+      return Promise.resolve({
+        applied: 0,
+        appointmentReads: 0,
+        items: 0,
+        reviewed: false,
+      });
+    }
   );
   const ownerSteps = spyOn(
     mods.ownerSteps,
     "lookAtOwnerSteps"
-  ).mockImplementation(() => at("owner steps"));
+  ).mockImplementation(() => {
+    record("owner steps");
+    return Promise.resolve({
+      calls: 0,
+      failed: 0,
+      keptQuotes: 0,
+      left: 0,
+      tokens: { cached: 0, input: 0, output: 0 },
+      unresolved: [],
+      verdicts: [],
+    });
+  });
   const spies = [
     spyOn(mods.settings, "settings").mockReturnValue({
+      ...readSettings(),
       agentService: {},
       engine: "claude",
       sources: [],
-    } as never),
-    spyOn(mods.who, "readPeople").mockResolvedValue({} as never),
-    spyOn(mods.gather, "gather").mockResolvedValue({ failed: [] } as never),
+    }),
+    spyOn(mods.who, "readPeople").mockResolvedValue(people),
+    spyOn(mods.gather, "gather").mockResolvedValue({
+      at: new Date("2026-11-05T03:00:00.000Z"),
+      built: [],
+      conversations: [],
+      engine: undefined,
+      events: [],
+      failed: [],
+      fileEvents: [],
+      fileLines: new Map(),
+      files: {
+        calls: 0,
+        copied: 0,
+        described: 0,
+        failed: 0,
+        failedRefs: [],
+        missing: [],
+        model: "test",
+        ms: 0,
+        read: 0,
+        run: "r1",
+        waiting: 0,
+      },
+      read: {},
+      skipped: [],
+      truth,
+      window: { from: "2026-11-01", to: "2026-11-05" },
+    }),
     spyOn(mods.writer, "publishUnits").mockResolvedValue(undefined),
-    spyOn(mods.contacts, "writeContactPeople").mockReturnValue(
-      undefined as never
-    ),
-    spyOn(mods.episodes, "episodes").mockImplementation(() => at("episodes")),
-    spyOn(mods.extract, "extract").mockImplementation(() => at("extract")),
+    spyOn(mods.contacts, "writeContactPeople").mockResolvedValue({
+      added: 0,
+      failed: 0,
+    }),
+    spyOn(mods.episodes, "episodes").mockImplementation(() => {
+      record("episodes");
+      return Promise.resolve({
+        agreement: {
+          agreement: null,
+          labeled: 0,
+          missing: 0,
+          precision: null,
+          recall: null,
+        },
+        calls: 0,
+        days: 0,
+        episodes: 0,
+        failed: 0,
+        invalid: 0,
+        missing: 0,
+        model: "test",
+        ms: 0,
+        people: [],
+        read: 0,
+        run: "r1",
+        sources: {},
+        units: 0,
+      });
+    }),
+    spyOn(mods.extract, "extract").mockImplementation(() => {
+      record("extract");
+      return Promise.resolve({
+        added: 0,
+        cached: 0,
+        calls: 0,
+        episodes: 0,
+        failed: 0,
+        kept: 0,
+        model: "test",
+        ms: 0,
+        read: 0,
+        rejects: 0,
+        retired: 0,
+        run: "r1",
+        stale: 0,
+        unkept: 0,
+      });
+    }),
     held,
-    spyOn(mods.sweep, "sweepMatters").mockImplementation(() => at("sweep")),
+    spyOn(mods.sweep, "sweepMatters").mockImplementation(() => {
+      record("sweep");
+      return Promise.resolve({
+        applied: [],
+        checked: 0,
+        failed: [],
+        missed: [],
+      });
+    }),
     ownerSteps,
     spyOn(mods.matters, "readMatterRecords").mockImplementation(() => {
-      at("read records");
-      return Promise.resolve({} as never);
+      record("read records");
+      return Promise.resolve(matterRecords);
     }),
     // The icons read the book from the records the night already read, never a second read.
     spyOn(mods.matters, "liveMatterBook").mockImplementation(() => {
-      at("book from records");
+      record("book from records");
       return [];
     }),
     logged,
     spyOn(mods.matters, "readMatterBookAndRecords").mockImplementation(() => {
-      at("read book");
+      record("read book");
       return Promise.resolve({
         book: [],
-        records: { observations: [] },
-      } as never);
+        ownerSteps: [],
+        records: matterRecords,
+      });
     }),
-    spyOn(mods.icons, "pickIcons").mockImplementation(() => at("icons")),
+    spyOn(mods.icons, "pickIcons").mockImplementation(() => {
+      record("icons");
+      return Promise.resolve({ picked: 0 });
+    }),
     spyOn(mods.projects, "projectSituations").mockRejectedValue(
       new Error("logged")
     ),
@@ -473,6 +702,7 @@ it("case night-order, look-2-lone-step-never-read: the owner step look, held arr
       "book from records:locked",
       // The open requests for the owner, for their icons and lines.
       "read records:locked",
+      "book from records:locked",
       "icons:locked",
     ]);
     // Each on a gate of its own: held arrivals never use up the look's calls, nor it theirs.
@@ -482,7 +712,11 @@ it("case night-order, look-2-lone-step-never-read: the owner step look, held arr
     // The records and the icons' book were read cleanly: no error logged for either.
     const failedSteps = logged.mock.calls
       .filter(([event]) => event === "run.error")
-      .map(([, line]) => (line as { step?: string }).step);
+      .map(([, line]) =>
+        line !== undefined && "step" in line && typeof line.step === "string"
+          ? line.step
+          : undefined
+      );
     expect(failedSteps).not.toContain("memory.matter-records");
     expect(failedSteps).not.toContain("memory.icons");
     expect(lock.isLocked()).toBe(false);

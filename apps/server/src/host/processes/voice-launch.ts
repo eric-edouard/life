@@ -327,7 +327,14 @@ export const VOICE_LAUNCHES: Record<
       ...identityEnvOf(identityHomeOf(at), secrets),
       ...(mode === "recognition" && { LIFE_SPEECH_MODE: mode }),
     };
-    if (speech && !(service && env.IDENTITY_SECRET)) {
+    if (
+      speech &&
+      !(
+        service &&
+        env.IDENTITY_SECRET !== undefined &&
+        env.IDENTITY_SECRET !== ""
+      )
+    ) {
       return undefined;
     }
     return {

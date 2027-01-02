@@ -4,6 +4,8 @@ import { delimiter, join } from "node:path";
 
 import { z } from "zod";
 
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { exec } from "../../core/proc";
 import { notDone } from "../../core/refused";
 import { hostPlatform } from "../platform/host-platform";
@@ -305,7 +307,12 @@ const runOp = async (
     return await runner.exec(args, { env, timeoutMs });
   } finally {
     await rm(configDir, { force: true, recursive: true }).catch(
-      (): undefined => undefined
+      (error: unknown) => {
+        log("run.error", {
+          ...errorOf(error),
+          step: "site-sign-in.op-cleanup",
+        });
+      }
     );
   }
 };

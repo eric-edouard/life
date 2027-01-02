@@ -144,7 +144,7 @@ export async function runNightStep(
     tracker.at = label;
   }
   try {
-    const result = await (step.metered
+    const result = await (step.metered === true
       ? tracker.step(label, async () => {
           const out = await step.run(ctx);
           return hasFailedCount(out) ? out : { failed: 0 };
@@ -156,11 +156,11 @@ export async function runNightStep(
     };
   } catch (error) {
     rethrowModelPause(error);
-    if (!step.logStep) {
+    if (step.logStep === undefined || step.logStep === "") {
       throw error;
     }
     log("run.error", { ...errorOf(error), step: step.logStep });
-    return { error: (error as Error).message, state: "failed" };
+    return { error: errorOf(error).error, state: "failed" };
   }
 }
 

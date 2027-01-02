@@ -36,9 +36,9 @@ import { pendantChoiceOf } from "./integration-types";
 export function isGoogleSet(on: ReadonlySet<string>) {
   const s = settings();
   return (
-    SOURCES.some((g) => g.googleAccount && on.has(g.name)) ||
-    !!s.appointmentsCalendar ||
-    !!s.pastCalendar?.account ||
+    SOURCES.some((g) => g.googleAccount === true && on.has(g.name)) ||
+    Boolean(s.appointmentsCalendar) ||
+    (s.pastCalendar?.account !== undefined && s.pastCalendar.account !== "") ||
     s.todoList?.backend === "google"
   );
 }
@@ -196,7 +196,7 @@ export function isDoneOf(
     }
     case "device": {
       return r.what === "phone"
-        ? !reads.missing.get(name)
+        ? (reads.missing.get(name) ?? "") === ""
         : pendantChoiceOf({
             hasPendant:
               reads.life?.ok === true
@@ -205,10 +205,12 @@ export function isDoneOf(
             noPendant: settings().phone?.noPendant,
           }) === "held";
     }
-    default: {
+    case "credits":
+    case "install": {
       return true;
     }
   }
+  return true;
 }
 
 /** Whether setup leaves a source out: one something else turns on (`setupBy`), an export not imported. */
@@ -238,7 +240,7 @@ interface BaseFacts {
 
 /** The Pendant, as the voice server last heard from the phone. */
 export const pendantOf = (r: FactReads) =>
-  r.life?.ok ? r.life.value.pendant : undefined;
+  r.life?.ok === true ? r.life.value.pendant : undefined;
 
 const pendantFactsOf = (
   base: BaseFacts,
@@ -259,22 +261,36 @@ const pendantFactsOf = (
       : undefined;
   // Silence counts from the start of his waking hours at the earliest (a night is not silence).
   const woke = wokeAt(r.now, systemZone())?.toISOString();
-  const spokeAt = r.turn?.ok ? (r.turn.value ?? null) : null;
+  const spokeAt = r.turn?.ok === true ? (r.turn.value ?? null) : null;
+  const wokeTime = woke !== undefined && woke !== "" ? woke : undefined;
   return {
     ...base,
     ...(paired ? {} : { missing: undefined }),
-    heardAt: spokeAt && woke && woke > spokeAt ? woke : spokeAt,
+    heardAt:
+      spokeAt !== null &&
+      spokeAt !== "" &&
+      wokeTime !== undefined &&
+      wokeTime > spokeAt
+        ? wokeTime
+        : spokeAt,
     kind: "pendant",
     now: r.t,
     paired,
     phoneSilent:
-      paired && !!phoneAt && r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
+      paired &&
+      phoneAt !== undefined &&
+      phoneAt !== null &&
+      phoneAt !== "" &&
+      r.t - Date.parse(phoneAt) > PHONE_SILENT_MS,
     readable: !paired || r.turn?.ok === true,
     recording:
       paired &&
       pendant?.connection === "ready" &&
       pendant.recording === "recording",
-    silentAfter: paired && woke ? d.silentAfter : Number.POSITIVE_INFINITY,
+    silentAfter:
+      paired && wokeTime !== undefined
+        ? d.silentAfter
+        : Number.POSITIVE_INFINITY,
   };
 };
 
@@ -319,7 +335,9 @@ const sourceFactsOf = (
       failing &&
       (hasOwnArchive || d.bridge !== undefined
         ? archiveError
-        : String(failing.error ?? "its copy fails")),
+        : typeof failing.error === "string"
+          ? failing.error
+          : "its copy fails"),
   };
 };
 

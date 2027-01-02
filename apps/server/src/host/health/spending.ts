@@ -121,7 +121,7 @@ function linesIn(names: string[], from: string, to: string) {
 /** Voice's spending, or none while Voice is not set up. */
 const voiceSpending = (from: string, to: string) =>
   // Set up without its token: it can't be read, so the day waits (never written without Voice).
-  voiceServerMissing() && !settings().voice?.url
+  voiceServerMissing() !== undefined && (settings().voice?.url ?? "") === ""
     ? Promise.resolve({ jobs: [], modelRuns: [], unsettled: 0, voiceNotes: [] })
     : readVoiceSpending(from, to);
 
@@ -181,11 +181,14 @@ export async function writeSpendingDays(
 ) {
   const names = (await logDays()).toSorted();
   const first = names[0]?.slice(0, 10);
+  if (first === undefined || first === "") {
+    return [];
+  }
   const written: string[] = [];
   let tries = 0;
   for (
     let day = daysBefore(today, 1);
-    first && day >= first && tries < DAYS_A_NIGHT;
+    day >= first && tries < DAYS_A_NIGHT;
     day = daysBefore(day, 1)
   ) {
     // A day is closed only after the end of its final interval. A UTC log file must intersect a real interval.
@@ -193,7 +196,8 @@ export async function writeSpendingDays(
     const from = ranges[0]?.from;
     const to = ranges.at(-1)?.to;
     const isHeld =
-      from &&
+      from !== undefined &&
+      from !== "" &&
       first <= from.slice(0, 10) &&
       ranges.some((r) =>
         names.some(
@@ -202,7 +206,13 @@ export async function writeSpendingDays(
             `${n.slice(0, 10)}T00:00:00.000Z` < r.to
         )
       );
-    if (!to || isThere(fileOf(day)) || !isHeld || to > clock().toISOString()) {
+    if (
+      to === undefined ||
+      to === "" ||
+      isThere(fileOf(day)) ||
+      !isHeld ||
+      to > clock().toISOString()
+    ) {
       continue;
     }
     // Every day read counts once, written, waiting or failed.
@@ -236,7 +246,7 @@ const closedDaysOfMonth = (today: string) => {
 export function monthBudgetOf(today = dayNow()) {
   const monthly = readMonthlyUsd();
   if (monthly === undefined) {
-    return;
+    return undefined;
   }
   const closed = closedDaysOfMonth(today);
   const spent = closed.reduce(
@@ -303,8 +313,11 @@ export function spendingStopOf(
   isImportant: boolean,
   budget?: string
 ) {
-  const said = budget ? AMOUNT.exec(budget)?.[0] : undefined;
-  if (said) {
+  const said =
+    budget !== undefined && budget !== ""
+      ? AMOUNT.exec(budget)?.[0]
+      : undefined;
+  if (said !== undefined && said !== "") {
     return Number(said.replace(",", "."));
   }
   if (monthly === undefined) {

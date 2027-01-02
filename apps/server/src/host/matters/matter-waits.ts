@@ -313,9 +313,14 @@ async function readChannelsFor(
   const filters = waiting.flatMap((w) => w.triggers);
   const out: WaitEvent[] = [];
   for (const c of channels) {
-    const naming = filters.filter((f) => f.channels?.includes(c.name));
+    const naming = filters.filter((f) => f.channels?.includes(c.name) === true);
     const last = channelReadAt.get(c.name) ?? Number.NEGATIVE_INFINITY;
-    if (naming.length === 0 || now - last < c.beat || c.block()) {
+    const blocked = c.block();
+    if (
+      naming.length === 0 ||
+      now - last < c.beat ||
+      (blocked !== null && blocked !== "")
+    ) {
       continue;
     }
     channelReadAt.set(c.name, now);
@@ -352,14 +357,16 @@ function isClosedByCode(w: Waiting, source: RawRef, at: string, file: string) {
       refs: [
         {
           at: source.at,
-          ...(source.channel ? { channel: source.channel } : {}),
+          ...(source.channel !== undefined && source.channel !== ""
+            ? { channel: source.channel }
+            : {}),
           ref: source.ref,
         },
       ],
     },
     { file }
   );
-  return "isWritten" in done && done.isWritten;
+  return "isWritten" in done && done.isWritten === true;
 }
 
 /** Applies one matched watch event: code-closes narrow `ends: true` matches or builds a facts-only `matter.woke`. */
@@ -407,7 +414,9 @@ function applyMatchedWatch(
       matter: w.id,
       source: {
         at: source.at,
-        ...(source.channel ? { channel: source.channel } : {}),
+        ...(source.channel !== undefined && source.channel !== ""
+          ? { channel: source.channel }
+          : {}),
         sourceRef: source.ref,
       },
       ...(w.waitId === "default" ? {} : { waitId: w.waitId }),
@@ -501,7 +510,7 @@ export function recordWaitMatches(
       if ("closed" in res) {
         seen[seenKeyOf(watchKey, eventIdOf(source))] = at;
         closed.push(w.id);
-        if (res.claimedPayment) {
+        if (res.claimedPayment !== undefined && res.claimedPayment !== "") {
           claimedPayments.push(res.claimedPayment);
         }
       } else if ("wake" in res) {
@@ -639,10 +648,12 @@ export async function lookForMatterWaits(
     sources?: ListenedSource[];
   } = {}
 ) {
-  if (looking && !opts.cursorFile) {
+  const isDefaultCursor =
+    opts.cursorFile === undefined || opts.cursorFile === "";
+  if (looking && isDefaultCursor) {
     return { closed: [], wakes: [] };
   }
-  if (!opts.cursorFile) {
+  if (isDefaultCursor) {
     looking = true;
   }
   try {
@@ -738,7 +749,7 @@ export async function lookForMatterWaits(
     } satisfies Cursor);
     return { closed, wakes: newWakes };
   } finally {
-    if (!opts.cursorFile) {
+    if (isDefaultCursor) {
       looking = false;
     }
   }

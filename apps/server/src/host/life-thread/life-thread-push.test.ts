@@ -13,6 +13,7 @@ import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { pushIdOf } from "../../core/push-id";
 import { ASK_JOIN_GAP_MS } from "../../core/quiet";
 import { setSettings } from "../../core/settings";
+import type { MatterView } from "../../memory/matters/matters";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import {
   conversation,
@@ -32,14 +33,14 @@ const ONE_MINUTE_MS = 60_000;
 const FIXTURE_NOW = new Date("2026-12-06T12:00:00.000Z");
 
 interface ThreadPageItem {
-  answer?: string;
+  answer?: string | null;
   error?: string | null;
   follows?: number | null;
   handed?: { matter: string | null; matterStatus?: string }[];
   id?: number;
   progress?: { at: string; verb: string; what: string };
   replyEntry?: number;
-  words?: string;
+  words?: string | null;
 }
 
 interface ThreadPageResult {
@@ -51,15 +52,30 @@ const readThreadPage = async (
   pushId: string,
   isHisPhone?: boolean
 ): Promise<ThreadPageResult> => {
-  const raw: unknown = await readLifeConversation({ isHisPhone, pushId });
-  if (typeof raw !== "object" || raw === null || !("items" in raw)) {
+  const page = await readLifeConversation({ isHisPhone, pushId });
+  if (!("items" in page)) {
     throw new Error("unexpected thread page shape");
   }
-  const rec: { items?: unknown; matchedEntryId?: unknown } = raw;
+  const items: ThreadPageItem[] = page.items.map((item) =>
+    item.kind === "entry"
+      ? {
+          answer: item.answer,
+          error: item.error,
+          follows: item.follows,
+          handed: item.handed,
+          id: item.id,
+          progress: item.progress,
+          replyEntry: item.replyEntry,
+          words: item.words,
+        }
+      : {}
+  );
   return {
-    items: Array.isArray(rec.items) ? rec.items : [],
+    items,
     matchedEntryId:
-      typeof rec.matchedEntryId === "number" ? rec.matchedEntryId : undefined,
+      "matchedEntryId" in page && typeof page.matchedEntryId === "number"
+        ? page.matchedEntryId
+        : undefined,
   };
 };
 
@@ -96,11 +112,21 @@ const setupThreadPushFixture = async (): Promise<{
   const who = await import("../../memory/people/read-people");
   const people = await who.readPeople();
   const mattersMod = await import("../../memory/matters/matters");
-  const fakeMatter: Awaited<
-    ReturnType<typeof mattersMod.readMatterBook>
-  >[number] = JSON.parse(
-    JSON.stringify({ id: "mat_flight", status: "waiting_on_someone" })
-  );
+  const fakeMatter: MatterView = {
+    areas: [],
+    hasOwnOpenStep: false,
+    id: "mat_flight",
+    important: false,
+    lifecycle: "open",
+    name: "Flight",
+    openSteps: [],
+    owedTo: [],
+    projects: [],
+    status: "waiting_on_someone",
+    steps: [],
+    waitingOn: [],
+    with: [],
+  };
   const spies = [
     spyOn(
       await import("../open-requests/open-requests"),

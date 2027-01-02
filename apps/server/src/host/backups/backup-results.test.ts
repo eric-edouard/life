@@ -94,16 +94,13 @@ test("the cloud folders Mac setup offers: iCloud Drive, then each Google Drive's
     mkdir("Library/CloudStorage/GoogleDrive-ada@example.test/My Drive");
     mkdir("Library/Mobile Documents/com~apple~CloudDocs");
     // Each carries what its volume has free, as the Finder writes it, read here and not by the app.
-    const free = expect.stringMatching(FREE_SPACE);
     const folders = cloudFoldersOf(home, { windows: false });
-    expect(folders).toStrictEqual([
+    expect(folders.map(({ name, path }) => ({ name, path }))).toStrictEqual([
       {
-        free,
         name: "iCloud Drive",
         path: join(home, "Library/Mobile Documents/com~apple~CloudDocs"),
       },
       {
-        free,
         name: "Google Drive",
         path: join(
           home,
@@ -111,11 +108,13 @@ test("the cloud folders Mac setup offers: iCloud Drive, then each Google Drive's
         ),
       },
       {
-        free,
         name: "OneDrive",
         path: join(home, "Library/CloudStorage/OneDrive-Personal"),
       },
     ]);
+    for (const folder of folders) {
+      expect(folder.free).toMatch(FREE_SPACE);
+    }
     // What `backup folders` prints, as Life.app's `CloudFolder` decodes it (the made-up home and free space steadied).
     expectWire(
       "life_backup_folders",
@@ -417,10 +416,11 @@ test("host-backup-initializes-before-snapshot: a missing repository is initializ
           : cmd[1] === "tag"
             ? '{"message_type":"changed","old_snapshot_id":"snapshot-new","new_snapshot_id":"snapshot-complete"}\n{"message_type":"summary","changed_snapshots":1}\n'
             : "",
+      timedOut: false,
     });
   };
   await backup({
-    exec: exec as never,
+    exec,
     stage: () => {
       calls.push("stage");
       return fakeStage();
@@ -450,6 +450,7 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
         stderr: backupCode === 3 ? "Warning: skipped unreadable file" : "",
         stdout:
           '{"backup_end":"2026-10-25T12:00:05.000Z","snapshot_id":"test-snapshot","total_bytes_processed":999}\n',
+        timedOut: false,
       });
     }
     if (cmd[1] === "tag") {
@@ -459,17 +460,24 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
         stderr: "",
         stdout:
           '{"message_type":"changed","old_snapshot_id":"test-snapshot","new_snapshot_id":"complete-id"}\n{"message_type":"summary","changed_snapshots":1}',
+        timedOut: false,
       });
     }
-    return Promise.resolve({ code: 0, killed: null, stderr: "", stdout: "" });
+    return Promise.resolve({
+      code: 0,
+      killed: null,
+      stderr: "",
+      stdout: "",
+      timedOut: false,
+    });
   };
   try {
     const log = spyOn(logs, "log");
     const ends = () =>
       log.mock.calls.filter(([kind]) => kind === "run.end").map(([, e]) => e);
-    expect(
-      await backup({ exec: fakeExec as never, stage: fakeStage })
-    ).toMatchObject({ state: "failed" });
+    expect(await backup({ exec: fakeExec, stage: fakeStage })).toMatchObject({
+      state: "failed",
+    });
     expect(ends()).toEqual([]);
     // Exit 3 must NOT tag complete and must NOT run forget --prune or check.
     expect(cmds.map((c) => c[1])).toStrictEqual(["cat", "backup"]);
@@ -484,9 +492,9 @@ test("exit 3 on Sunday is incomplete: preserves prior okAt, skips complete tag a
     // Exit 0 qualifies with `tag --add complete` and runs Sunday `forget --prune` scoped to `daily,life,complete`.
     cmds.length = 0;
     backupCode = 0;
-    expect(
-      await backup({ exec: fakeExec as never, stage: fakeStage })
-    ).toMatchObject({ state: "ok" });
+    expect(await backup({ exec: fakeExec, stage: fakeStage })).toMatchObject({
+      state: "ok",
+    });
     // Its end is in the log, so what the host did last night can be told from the log alone.
     expect(ends()).toEqual([{ ms: expect.any(Number), step: "backup" }]);
     log.mockRestore();
@@ -609,6 +617,7 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
           : cmd[1] === "tag"
             ? '{"message_type":"changed","old_snapshot_id":"test-locked-snapshot","new_snapshot_id":"test-locked-complete"}\n{"message_type":"summary","changed_snapshots":1}\n'
             : "",
+      timedOut: false,
     });
   const staged = () => {
     hasStageStarted = true;
@@ -616,7 +625,7 @@ test("cross-process backup lock prevents an overlapping backup from wiping stagi
   };
   let run: ReturnType<typeof backup> | undefined;
   try {
-    run = backup({ exec: fakeExec as never, stage: staged });
+    run = backup({ exec: fakeExec, stage: staged });
     await Bun.sleep(180);
     // While lock is held, the waiting backup must neither start staging nor wipe BACKUP_STAGING.
     expect(hasStageStarted).toBe(false);
@@ -684,9 +693,15 @@ test("backup check: ready only when the key reads and the repository opens with 
     ) => {
       commands.push(cmd);
       seen.push(o.env ?? {});
-      return Promise.resolve({ code, stderr: "", stdout: "" });
+      return Promise.resolve({
+        code,
+        killed: null,
+        stderr: "",
+        stdout: "",
+        timedOut: false,
+      });
     };
-    return { commands, runExec: runExec as never, seen };
+    return { commands, runExec, seen };
   };
   const home = mkdtempSync(join(tmpdir(), "backup-check-"));
   const oldKey = existsSync(SECRETS.backupKey)
@@ -767,12 +782,13 @@ test("host-backup-verified-after-each-run: non-Sunday verification failure prese
           : cmd[1] === "tag"
             ? '{"message_type":"changed","old_snapshot_id":"new-pretag","new_snapshot_id":"new"}\n{"message_type":"summary","changed_snapshots":1}\n'
             : "",
+      timedOut: false,
     });
   };
   try {
-    expect(
-      await backup({ exec: run as never, stage: fakeStage })
-    ).toMatchObject({ state: "failed" });
+    expect(await backup({ exec: run, stage: fakeStage })).toMatchObject({
+      state: "failed",
+    });
     // Failed check must never tag `complete` so restore never offers the failed snapshot.
     expect(calls).toStrictEqual(["cat", "backup", "check"]);
     expect(readBackup()).toMatchObject({

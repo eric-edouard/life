@@ -49,10 +49,10 @@ const indexLocked = async <
   for (const [source, units] of Map.groupBy(written, (u) => u.source)) {
     log("memory.units", { source, units: units.map((u) => u.id) });
   }
-  if (done?.changed) {
+  if (done?.changed === true) {
     const { built } = done;
-    if (built?.written.length && !built.hasGoneOrBack) {
-      embedEvery(built.written.map((u) => u.id));
+    if ((built?.written.length ?? 0) > 0 && built?.hasGoneOrBack !== true) {
+      embedEvery(built?.written.map((u) => u.id));
     } else {
       embedEvery();
     }

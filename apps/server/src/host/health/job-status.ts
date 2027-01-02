@@ -172,7 +172,11 @@ const startedJobStatus = (
     startedAt: now,
     timeout: jobTimeoutOf(job),
   };
-  if (previous?.startedAt && previous.pid !== process.pid) {
+  if (
+    previous?.startedAt !== undefined &&
+    previous.startedAt !== "" &&
+    previous.pid !== process.pid
+  ) {
     status.lastError = "process exited before completion";
     status.lastFailedAt = previous.startedAt;
     status.consecutiveFailures = (previous.consecutiveFailures ?? 0) + 1;
@@ -231,14 +235,14 @@ const supervisedJob = <T, A extends unknown[]>(
   };
   const run = async (...args: A) => {
     if (isRunning) {
-      return;
+      return undefined;
     }
     const status = startedJobStatus(job, latest, deps.now());
     latest = status;
-    if (status.isOff) {
+    if (status.isOff === true) {
       status.startedAt = undefined;
       save(status);
-      return;
+      return undefined;
     }
     isRunning = true;
     const failed = failureReporter(job, status, deps.now);
@@ -252,7 +256,7 @@ const supervisedJob = <T, A extends unknown[]>(
       }
       const value = await job.run(...args);
       const failure = job.failureOf?.(value);
-      if (failure) {
+      if (failure !== undefined && failure !== "") {
         failed(new Error(failure));
       } else {
         Object.assign(status, {
@@ -328,10 +332,10 @@ const jobStateOf = (
     }
   }
 ): "ok" | "failed" | "running" | "off" | "stuck" => {
-  if (status.isOff) {
+  if (status.isOff === true) {
     return "off";
   }
-  if (status.startedAt) {
+  if (status.startedAt !== undefined && status.startedAt !== "") {
     if (!alive(status.pid)) {
       return "failed";
     }
@@ -341,8 +345,10 @@ const jobStateOf = (
   }
   if (
     (status.consecutiveFailures ?? 0) > 0 ||
-    (status.lastFailedAt &&
-      (!status.lastOkAt ||
+    (status.lastFailedAt !== undefined &&
+      status.lastFailedAt !== "" &&
+      (status.lastOkAt === undefined ||
+        status.lastOkAt === "" ||
         Date.parse(status.lastFailedAt) > Date.parse(status.lastOkAt)))
   ) {
     return "failed";

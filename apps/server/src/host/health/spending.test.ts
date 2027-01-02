@@ -176,12 +176,13 @@ test("nightly spending charges the two visits to a local date and the gap only o
       join(LOG_DIR, `${day}.jsonl`),
       `${[cost("00:45", 1), cost("00:55", 2), cost("01:05", 4)].join("\n")}\n`
     );
-    const voice = async () => ({
-      jobs: [],
-      modelRuns: [],
-      unsettled: 0,
-      voiceNotes: [],
-    });
+    const voice = () =>
+      Promise.resolve({
+        jobs: [],
+        modelRuns: [],
+        unsettled: 0,
+        voiceNotes: [],
+      });
     await writeSpendingDays("2020-04-04", voice);
     expect(readModelSpendingDay(day)?.byProvider).toMatchObject([
       { billedUsd: 5, calls: 2 },

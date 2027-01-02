@@ -260,9 +260,9 @@ test("the auto-add permission switches off when he deletes one of its to-do item
     now: AT,
     o: {
       importance: 3,
-      source: { channel: "voice" },
-      type: "to_do",
-    } as never,
+      source: { channel: "voice", ref: "conv:1" },
+      type: "to_do" as const,
+    },
     state: "active",
   };
   expect(autoAddRefusal({ ...g, actions: ledger })).toBeUndefined();

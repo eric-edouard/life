@@ -459,10 +459,12 @@ test("lifelog down, the to-do minute still runs (1 Nov: 20 h of failed polls ran
     expect(timer).toHaveBeenCalledWith(expect.any(Function), MIN);
     expect(cleared).toHaveBeenCalledWith(timer.mock.results[0]?.value);
     // messages-arrived-stamp: a message archived starts withdrawal and today's units, stopped with the watcher.
-    expect(started).toStrictEqual(
-      expect.arrayContaining(["watch.withdraw", "watch.today"])
-    );
-    expect(stopped).toStrictEqual(expect.arrayContaining(started));
+    for (const expected of ["watch.withdraw", "watch.today"]) {
+      expect(started).toContain(expected);
+    }
+    for (const expected of started) {
+      expect(stopped).toContain(expected);
+    }
   } finally {
     for (const s of [...spies, timer, cleared, triggers]) {
       s.mockRestore();
@@ -552,14 +554,52 @@ test("syncMeasurements auto-enables apple-health once on first upload, survives 
 // by meaning (the embed ran on its own timer only). A reindex that wrote units embeds them at once.
 test("embed-after-reindex: a reindex that wrote units embeds them once the lock is let go; one that wrote none doesn't", async (): Promise<void> => {
   /** Every promise step already queued has run (a macrotask comes after them all): what follows "nothing more" is proven. */
-  const drained = () => new Promise<void>((done) => setImmediate(done));
-  const gathered = spyOn(gatherModule, "gather").mockResolvedValue({} as never);
-  const people = spyOn(who, "readPeople").mockResolvedValue({} as never);
+  const drained = () =>
+    new Promise<void>((done) => {
+      setImmediate(done);
+    });
+  const { Database } = await import("bun:sqlite");
+  const { loadTruth } = await import("../../memory/identity/read-truth");
+  const { unit } = await import("../../test-data/record-fixtures");
+  const truth = await loadTruth();
+  const realPeople = await who.readPeople();
+  const gathered = spyOn(gatherModule, "gather").mockResolvedValue({
+    at: new Date("2026-12-06T10:00:00.000Z"),
+    built: [],
+    conversations: [],
+    engine: undefined,
+    events: [],
+    failed: [],
+    fileEvents: [],
+    fileLines: new Map(),
+    files: {
+      calls: 0,
+      copied: 0,
+      described: 0,
+      failed: 0,
+      failedRefs: [],
+      missing: [],
+      model: "test",
+      ms: 0,
+      read: 0,
+      run: "r1",
+      waiting: 0,
+    },
+    read: {},
+    skipped: [],
+    truth,
+    window: { from: "2026-12-06", to: "2026-12-06" },
+  });
+  const people = spyOn(who, "readPeople").mockResolvedValue(realPeople);
   const silent = spyOn(sources, "listening").mockReturnValue(false);
   const published = spyOn(unitWriter, "publishTodayUnits").mockResolvedValue({
+    added: 0,
+    changed: 0,
+    dates: [],
     hasGoneOrBack: false,
+    removed: 0,
     written: [],
-  } as never);
+  });
   // Each reindex behind its own gate: an embed before its index is written fails the test.
   const wholeIndexing = Promise.withResolvers<boolean>();
   const unitsIndexing = Promise.withResolvers<boolean>();
@@ -577,7 +617,10 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     }
     return Promise.resolve(true);
   });
-  const embedder = spyOn(vectors, "embedderNow").mockReturnValue({} as never);
+  const embedder = spyOn(vectors, "embedderNow").mockReturnValue({
+    embed: () => Promise.resolve([]),
+    model: "test-model",
+  });
   const lockedAtEmbed: boolean[] = [];
   /** Each embed run's end, released by the test (`release`): one rejects, as an embedder that fails. */
   const holds: { done: () => void; fail: () => void }[] = [];
@@ -585,16 +628,17 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
   const searched = spyOn(searchIndex, "readSearchedTexts").mockReturnValue(
     false
   );
+  const memDb = new Database(":memory:");
   const embedded = spyOn(vectors, "embedNew").mockImplementation(
     (_, readTexts) => {
-      readTexts({} as never);
+      readTexts(memDb);
       lockedAtEmbed.push(memoryLock.isLocked());
-      const run = Promise.withResolvers<void>();
+      const run = Promise.withResolvers<number>();
       holds.push({
-        done: () => run.resolve(),
+        done: () => run.resolve(0),
         fail: () => run.reject(new Error("embedder down")),
       });
-      return run.promise as never;
+      return run.promise;
     }
   );
   const release = async (i: number, how: "done" | "fail" = "done") => {
@@ -617,9 +661,13 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     expect(embedded).toHaveBeenCalledTimes(1);
     // Units written: embedded.
     published.mockResolvedValue({
+      added: 1,
+      changed: 0,
+      dates: ["2026-12-06"],
       hasGoneOrBack: false,
-      written: [{ id: "unit_made_up" }],
-    } as never);
+      removed: 0,
+      written: [unit({ id: "unit_made_up" })],
+    });
     const unitsPublish = publishToday();
     await drained();
     expect(whole).toHaveBeenCalledTimes(3);
@@ -660,6 +708,7 @@ test("embed-after-reindex: a reindex that wrote units embeds them once the lock 
     ]) {
       s.mockRestore();
     }
+    memDb.close();
   }
 });
 

@@ -518,7 +518,10 @@ export function wireThreadEntryOf(
       : {}),
     progress: e.progress ?? undefined,
     replyEntry: isOwnersApp(caller) ? (e.replyEntry ?? undefined) : undefined,
-    reactions: JSON.parse(e.reactions) as unknown[],
+    reactions: ((): unknown[] => {
+      const parsed: unknown = JSON.parse(e.reactions);
+      return Array.isArray(parsed) ? parsed : [];
+    })(),
     refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
     ...(e.reminders.length > 0 ? { reminders: e.reminders } : {}),

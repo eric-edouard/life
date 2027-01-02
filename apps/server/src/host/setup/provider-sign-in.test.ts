@@ -64,7 +64,7 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
   const exchange = spyOn(globalThis, "fetch").mockImplementation(
     Object.assign(
       (_url: string | URL | Request, init?: RequestInit) => {
-        asked.push(JSON.parse(String(init?.body)));
+        asked.push(JSON.parse(typeof init?.body === "string" ? init.body : ""));
         return Promise.resolve(Response.json({ key: "sk-or-made-up" }));
       },
       // `fetch` also carries `preconnect`; this mock never opens a connection.
@@ -72,12 +72,11 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
     )
   );
   const printed: string[] = [];
-  const said = spyOn(console, "log").mockImplementation((line: string) => {
-    printed.push(line);
-  });
   try {
     // Its page is printed before it waits, so it is there as the call returns.
-    const signIn = signInOpenRouter((url) => console.log(`open: ${url}`));
+    const signIn = signInOpenRouter((url) => {
+      printed.push(`open: ${url}`);
+    });
     const opened = printed[0] ?? "";
     expect(opened.startsWith("open: ")).toBe(true);
     const page = new URL(opened.slice("open: ".length));
@@ -113,7 +112,6 @@ test("a sign-in's wrong state writes no key; its own state's code earns one, kep
     ).toStrictEqual({ OPENROUTER_API_KEY: "sk-or-made-up" });
   } finally {
     exchange.mockRestore();
-    said.mockRestore();
     rmSync(SECRETS.signInKeys, { force: true });
   }
 });
@@ -258,12 +256,10 @@ test("signInClaude drains stdout before returning ok when login exits right afte
 
 test("signInClaude observes a stream failure from claude auth login", async (): Promise<void> => {
   const proc = await import("../../core/proc");
-  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
-    JSON.parse("null");
   const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
   const auth = spyOn(proc, "exec").mockResolvedValue({
     code: 1,
-    killed: notKilled,
+    killed: null,
     stderr: "",
     stdout: '{"loggedIn":false}',
     timedOut: false,
@@ -301,12 +297,10 @@ test("signInClaude observes a stream failure from claude auth login", async (): 
 
 test("D4: signInClaude reuses verified signed-in session without spawning browser login and fires onReused", async (): Promise<void> => {
   const proc = await import("../../core/proc");
-  const notKilled: Awaited<ReturnType<typeof proc.exec>>["killed"] =
-    JSON.parse("null");
   const program = spyOn(proc, "readProgram").mockReturnValue("/stub/claude");
   const auth = spyOn(proc, "exec").mockResolvedValue({
     code: 0,
-    killed: notKilled,
+    killed: null,
     stderr: "",
     stdout: '{"loggedIn":true}',
     timedOut: false,

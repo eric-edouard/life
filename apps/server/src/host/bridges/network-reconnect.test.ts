@@ -137,17 +137,13 @@ const LINE_FORM_JSON = JSON.stringify({
   ]),
 });
 
-const LINE_PIN_STEP: MatrixLoginStep = JSON.parse(
-  JSON.stringify({
-    instructions: "Open LINE and enter this PIN on your phone: 482913",
-    ...Object.fromEntries([
-      ["display_and_wait", { type: "nothing" }],
-      ["login_id", "LINE1"],
-      ["step_id", "pin-step"],
-      ["type", "display_and_wait"],
-    ]),
-  })
-);
+const LINE_PIN_STEP: MatrixLoginStep = {
+  display_and_wait: { type: "nothing" },
+  instructions: "Open LINE and enter this PIN on your phone: 482913",
+  login_id: "LINE1",
+  step_id: "pin-step",
+  type: "display_and_wait",
+};
 
 interface FakeBridgeContext {
   releaseWait: () => void;

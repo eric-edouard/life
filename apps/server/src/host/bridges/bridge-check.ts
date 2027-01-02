@@ -7,6 +7,8 @@ import { dirname, join } from "node:path";
 
 import { forgetCached } from "../../core/cached";
 import { clock } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { enabledSources, sourceOf } from "../../memory/units/sources";
 import { matrixService } from "../../sources/matrix/matrix-service";
@@ -79,7 +81,7 @@ export async function readBridgeCheck(
     const why =
       matrixService.bridgeBlockOf(n.name, logins) ??
       sourceOf(n.name).store?.captureIssue?.();
-    return why
+    return why !== undefined && why !== ""
       ? {
           // An added bridge past its keys that needs signing in: every network's sign-in runs from his phone.
           ...(needsSignIn ? { canReconnectFromPhone: true as const } : {}),
@@ -96,7 +98,7 @@ export async function readBridgeCheck(
       ok: false,
       // A failed check is not evidence that the owner needs to sign in.
       ...(matrixService.isBridgeLinked(n.name) ? { signedIn: true } : {}),
-      text: `${n.name} bridge not answering: ${(error as Error).message}`,
+      text: `${n.name} bridge not answering: ${errorOf(error).error}`,
     };
   }
 }
@@ -198,7 +200,9 @@ export async function latestBridgeChecks(): Promise<Map<string, BridgeCheck>> {
           checkedAt = performance.now();
         }
       })
-      .catch(() => undefined)
+      .catch((error: unknown) => {
+        log("run.error", { ...errorOf(error), step: "bridge.check" });
+      })
       .finally(() => {
         if (generation === started) {
           check = undefined;

@@ -95,14 +95,14 @@ const linesOf = (
       f in now &&
       known(f) &&
       now[f] !== norm(it.fields[f]) &&
-      !(f === "due" && r?.recurrence)
+      !(f === "due" && Boolean(r?.recurrence))
   );
   const unknown = COMPARED.filter((f) => f in now && !known(f));
   const id = r?.id ?? itemId(it);
   const rekey = id === itemId(it) ? undefined : { id: itemId(it) };
   // One line of his per pass, named by what matters most in it: a removal or restore, a tick, else an edit.
   const named = NAMED.find(([f]) => changed.includes(f));
-  const kind = named ? named[now[named[0]] ? 1 : 2] : "edit";
+  const kind = named ? named[now[named[0]] === true ? 1 : 2] : "edit";
   return [
     // First, so a line after it finds the to-do item by its new id.
     ...(unknown.length > 0 || rekey
@@ -129,7 +129,10 @@ const linesOf = (
  */
 export const lagLeftOf = (prefix: string, ledger: TodoLedger, at: string) => {
   const newest = ledger.get(prefix)?.wrote;
-  const left = newest ? Date.parse(newest) + LAG_MS - Date.parse(at) : 0;
+  const left =
+    newest !== undefined && newest !== ""
+      ? Date.parse(newest) + LAG_MS - Date.parse(at)
+      : 0;
   return left > 0 ? left : undefined;
 };
 
@@ -159,7 +162,7 @@ const addTodoLine = (all: TodoLedger, a: LedgerEntry) => {
     b.pending.delete(a.id);
   }
   if (a.kind === "import") {
-    b.imported.add(normalize(`${a.after.title}`));
+    b.imported.add(normalize(titleOf(a.after.title)));
   }
   if (a.kind === "add" && !b.settled.has(a.id)) {
     b.pending.delete(a.id);
@@ -195,17 +198,20 @@ export const inbound = (s: Snapshot, ledger: TodoLedger, at: string) => {
   for (const it of backend.items.values()) {
     const r =
       byId.get(itemId(it)) ??
-      (it.deepLinkId ? byLink.get(it.deepLinkId) : undefined);
+      (it.deepLinkId !== undefined && it.deepLinkId !== ""
+        ? byLink.get(it.deepLinkId)
+        : undefined);
     if (r) {
       byId.delete(r.id);
     }
     const gone = s.deleted.some((d) => matchesTodoItem(it, d));
     // Left alone: one Life wrote to moments ago (reads lag writes, and a write may land during the read), one on a
     // shared list (never read), one removed and then purged.
+    const listName = typeof it.fields.list === "string" ? it.fields.list : "";
     const alone =
       Date.parse(at) - Date.parse(it.wrote ?? "") < LAG_MS ||
-      s.shared.includes(`${it.fields.list}`) ||
-      !(r || gone || !it.fields.deleted);
+      s.shared.includes(listName) ||
+      !(Boolean(r) || gone || it.fields.deleted !== true);
     lines.push(...(alone ? [] : linesOf(s.prefix, it, r, gone, first, at)));
   }
   // Left, linked to nothing: his new to-do item, or Life's add whose answer was lost (or is still coming: it waits).
@@ -213,7 +219,12 @@ export const inbound = (s: Snapshot, ledger: TodoLedger, at: string) => {
   for (const r of byId.values()) {
     const tried = lost.get(normalize(r.title));
     if (
-      !(r.completed || (tried && Date.parse(at) - Date.parse(tried) < LAG_MS))
+      !(
+        r.completed ||
+        (tried !== undefined &&
+          tried !== "" &&
+          Date.parse(at) - Date.parse(tried) < LAG_MS)
+      )
     ) {
       const after = {
         ...fieldsNow(r),
@@ -221,18 +232,27 @@ export const inbound = (s: Snapshot, ledger: TodoLedger, at: string) => {
         deepLinkId: deepLinkIdOf(r),
       };
       lines.push(
-        his(s.prefix, first || tried ? "import" : "add", r.id, at, after)
+        his(
+          s.prefix,
+          first || (tried !== undefined && tried !== "") ? "import" : "add",
+          r.id,
+          at,
+          after
+        )
       );
     }
   }
   return lines;
 };
 
+const titleOf = (value: unknown): string =>
+  typeof value === "string" ? value : "";
+
 const lostAdds = (backend: BackendLedger) =>
   new Map(
     [...backend.pending.values()]
-      .filter((a) => !backend.imported.has(normalize(`${a.after.title}`)))
-      .map((a) => [normalize(`${a.after.title}`), a.at])
+      .filter((a) => !backend.imported.has(normalize(titleOf(a.after.title))))
+      .map((a) => [normalize(titleOf(a.after.title)), a.at])
   );
 
 const matchesTodoItem = (it: LedgerTodoItem, d: TodoItem) =>

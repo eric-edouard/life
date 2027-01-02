@@ -78,11 +78,12 @@ export function portalJoinsAfter(
       };
     case "fail":
       return { ...g, doublePuppet: [], failedWhy: c.why, passedAt: null };
-    default: {
+    case "double-puppet": {
       const rest = g.doublePuppet.filter((n) => n !== c.network);
       return { ...g, doublePuppet: c.on ? [...rest, c.network] : rest };
     }
   }
+  throw new Error("unreachable");
 }
 
 /** The one writer of `portal-joins.json`: applies `c` and writes the gate whole; answers it. */

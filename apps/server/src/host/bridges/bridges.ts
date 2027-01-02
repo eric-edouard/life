@@ -357,7 +357,7 @@ export async function healBridges(isWanted = () => true): Promise<void> {
       const asToken = doublePuppetTokenOf(gate);
       for (const n of NETWORKS.filter(isAdded)) {
         const built = bundledBridge(n.name);
-        if (built && existsSync(built)) {
+        if (built !== undefined && built !== "" && existsSync(built)) {
           placeBridge(built, bridgeProgram(n.name));
         }
         const config = readYaml(configPath(n));
@@ -417,7 +417,7 @@ async function addHomeserver(
   }
   // The password is kept before his account is made, so a try that stops halfway logs in next time.
   const saved = readOwnerAccount();
-  if (saved.token) {
+  if (saved.token !== undefined && saved.token !== "") {
     return; // set up already: the caller restarts the job once its own change is made
   }
   onStage?.("starting_server");
@@ -470,14 +470,19 @@ async function writeConfig(
     if (signal?.aborted === true) {
       throw abortError();
     }
-    const c = readYaml(stagingConfig) as Partial<
-      Record<string, Record<string, unknown>>
-    >;
-    const appservice = c.appservice ?? {};
+    const isRecord = (value: unknown): value is Record<string, unknown> =>
+      typeof value === "object" && value !== null && !Array.isArray(value);
+    const c = readYaml(stagingConfig);
+    const appservice = isRecord(c.appservice) ? c.appservice : {};
+    const bridgeSection = isRecord(c.bridge) ? c.bridge : {};
+    const databaseSection = isRecord(c.database) ? c.database : {};
+    const homeserverSection = isRecord(c.homeserver) ? c.homeserver : {};
     const appservicePort =
       typeof appservice.port === "number"
         ? appservice.port + USER_PORT_OFFSET
-        : appservice.port;
+        : typeof appservice.port === "string"
+          ? appservice.port
+          : "";
     const gate = readPortalJoins();
     if (!Bun.deepEquals(doublePuppetGiven(), doublePuppetedOf(gate))) {
       writeJson(DOUBLE_PUPPET_APPLIED, null);
@@ -490,17 +495,17 @@ async function writeConfig(
           appservice: {
             ...appservice,
             address: `http://127.0.0.1:${appservicePort}`,
-            ...(appservicePort !== undefined ? { port: appservicePort } : {}),
+            ...(appservicePort !== "" ? { port: appservicePort } : {}),
             public_address: undefined,
           },
-          bridge: { ...c.bridge, permissions: { [OWNER]: "admin" } },
+          bridge: { ...bridgeSection, permissions: { [OWNER]: "admin" } },
           database: {
-            ...c.database,
+            ...databaseSection,
             type: "sqlite3-fk-wal",
             uri: `file:${n.name}.db?_txlock=immediate`,
           },
           homeserver: {
-            ...c.homeserver,
+            ...homeserverSection,
             address: HOMESERVER_URL,
             domain: SERVER,
           },
@@ -579,7 +584,7 @@ export async function ensureBridgeAdded(
   const ensureReg = deps?.ensureRegistration ?? ensureRegistration;
   return await inBridgeTurn(async () => {
     const built = resolveBuilt(n.name);
-    if (!(built && existsSync(built))) {
+    if (!(built !== undefined && built !== "" && existsSync(built))) {
       throw new Error(
         `no ${n.label} bridge in this build: bun scripts/packaging/bundled-tools.ts <folder>, then LIFE_BRIDGES_DIR=<folder>`
       );
@@ -626,7 +631,7 @@ export function parseAppKeyValues(
   }
   const values: Record<string, number | string> = {};
   for (const { isNumber, path } of pending) {
-    const key = path.split(".").pop() as string;
+    const key = path.split(".").pop() ?? path;
     const text = (answers[path] ?? "").trim();
     if (!text) {
       throw notDone(`enter ${key}.`);
@@ -697,19 +702,19 @@ export function afterLinked(n: Network): boolean {
 
 /** The bridge setup's sources write, under the settings lock, with one owner-change line when it changes. */
 export function changeBridgeSource(n: Network, on: boolean): boolean {
-  let changed = false;
+  const state = { changed: false };
   setSettings((current) => {
     if (current.sources.includes(n.name) === on) {
       return {};
     }
-    changed = true;
+    state.changed = true;
     return {
       sources: on
         ? [...current.sources, n.name]
         : current.sources.filter((s) => s !== n.name),
     };
   });
-  if (changed) {
+  if (state.changed) {
     recordOwnerChange({
       act: "setting",
       allowedBy: `bridge ${on ? "add" : "remove"} ${n.name}`,
@@ -718,5 +723,5 @@ export function changeBridgeSource(n: Network, on: boolean): boolean {
       what: `${n.name} ${on ? "added to" : "removed from"} sources`,
     });
   }
-  return changed;
+  return state.changed;
 }

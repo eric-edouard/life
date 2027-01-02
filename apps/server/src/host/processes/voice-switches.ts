@@ -1,6 +1,7 @@
 import { isMeasuredCopy } from "../../core/clock";
 import type { Settings } from "../../core/settings";
 import { settings } from "../../core/settings";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { readEngine } from "../../models/llm";
 import {
   voiceServerMissing,
@@ -30,7 +31,7 @@ async function writeVoiceSwitches(
       return undefined;
     } catch (e) {
       if (n >= tries || isMeasuredCopy()) {
-        return e as Error;
+        return thrownErrorOf(e);
       }
       await Bun.sleep(waitMs);
     }
@@ -46,7 +47,7 @@ export async function reconcileVoiceSwitches(
   current: Settings = settings(),
   opts?: { capable?: boolean; tries?: number; waitMs?: number }
 ): Promise<boolean> {
-  if (voiceServerMissing()) {
+  if (voiceServerMissing() !== undefined) {
     return false;
   }
   const engine = readEngine(current);

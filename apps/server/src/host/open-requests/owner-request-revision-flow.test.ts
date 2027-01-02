@@ -79,7 +79,10 @@ test("his change goes to the card's own asker, and its revision takes the card's
   // The card stays, being redone: his Send waits for the new draft.
   const now = agentQuestionsNow().find((d) => d.id === id);
   expect(now?.state).toBe("open");
-  expect(submittedRequestOf(now as never).revision).toMatchObject({
+  if (now === undefined) {
+    throw new Error("Expected open card");
+  }
+  expect(submittedRequestOf(now).revision).toMatchObject({
     state: "redoing",
     words: revisionWords,
   });
@@ -113,7 +116,10 @@ test("his change goes to the card's own asker, and its revision takes the card's
   expect(next?.state).toBe("open");
   // Same place in his list, his words shown with it, and no second card into the chat.
   expect(next?.at).toBe(old?.at);
-  expect(submittedRequestOf(next as never).revised?.words).toBe(revisionWords);
+  if (next === undefined) {
+    throw new Error("Expected revised card");
+  }
+  expect(submittedRequestOf(next).revised?.words).toBe(revisionWords);
   expect(all.filter((d) => d.state === "open")).toHaveLength(1);
   // Its own revision is no withdrawal its asker must hear.
   expect(
@@ -128,7 +134,10 @@ test("with no revision in 10 minutes the card shows not changed and his Send is 
   await askRevision(id, "Shorter");
   setSystemTime(at(11));
   const d = agentQuestionsNow().find((x) => x.id === id);
-  expect(submittedRequestOf(d as never).revision?.state).toBe("not_changed");
+  if (d === undefined) {
+    throw new Error("Expected open card");
+  }
+  expect(submittedRequestOf(d).revision?.state).toBe("not_changed");
   // His Send is no longer refused for the revision (here it fails further on: no bridge in a test).
   const sent = await Promise.try(() =>
     answerSubmittedRequest(id, ["send"])
@@ -186,8 +195,14 @@ test("cached-requests-revision-wait: the open requests read through its cache sh
       "requestsForOwner" in res
         ? res.requestsForOwner.find((c) => c.ref === id)
         : undefined;
-    return (shown as { revision?: { state: string } } | undefined)?.revision
-      ?.state;
+    return shown !== undefined &&
+      "revision" in shown &&
+      typeof shown.revision === "object" &&
+      shown.revision !== null &&
+      "state" in shown.revision &&
+      typeof shown.revision.state === "string"
+      ? shown.revision.state
+      : undefined;
   };
   setSystemTime(at(1));
   expect(await revisionOf()).toBe("redoing");
