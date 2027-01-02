@@ -37,7 +37,8 @@ struct PairPendant: View {
     private var failure: PendantPairing.Failure? {
         .of(
             connection: connection, found: capture.shown.foundPendant, hasCaughtUp: true, hasGivenUp: hasGivenUp,
-            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
+            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
+            isBluetoothRestricted: capture.isBluetoothRestricted)
     }
 
     private var phase: PendantPairing {
@@ -45,7 +46,7 @@ struct PairPendant: View {
         return .of(
             connection: connection, found: capture.shown.foundPendant, hasCaughtUp: true, hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
-            modelNumber: capture.shown.modelNumber)
+            modelNumber: capture.shown.modelNumber, isBluetoothRestricted: capture.isBluetoothRestricted)
     }
 
     private var stage: PendantPairStage {
@@ -140,6 +141,8 @@ struct PairPendant: View {
         case .start: hasStarted = true
         case .paired: done()
         case .notAllowed: openAppSettings()
+        // No button: nothing here can allow it.
+        case .restricted: break
         case .looking, .choosing, .found, .noneFound, .bluetoothOff, .noAnswer, .failed: look()
         }
     }
@@ -265,6 +268,7 @@ struct PairPendantLook: View {
     #Preview("Pair: paired") { PairSample(state: .paired) }
     #Preview("Pair: none found") { PairSample(state: .noneFound) }
     #Preview("Pair: Bluetooth off") { PairSample(state: .bluetoothOff) }
+    #Preview("Pair: Bluetooth restricted") { PairSample(state: .restricted) }
     #Preview("Pair: Bluetooth not allowed") { PairSample(state: .notAllowed) }
     #Preview("Pair: no answer") { PairSample(state: .noAnswer) }
     #Preview("Pair: not paired") { PairSample(state: .failed(PendantPairing.didNotPair)) }

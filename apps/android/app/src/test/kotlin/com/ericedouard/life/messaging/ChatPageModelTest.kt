@@ -115,6 +115,15 @@ class ChatPageModelTest {
                 } else {
                     fresh.open(source, save = true, acknowledged = true)
                     assertEquals(offered, VaultCopies.read(records).unlock(copies).code)
+                    assertFalse(VaultCopies.read(records).canAdopt(sameComputer = true))
+                    emptyHost.set(false)
+                    fresh.open(remove = true)
+                    assertTrue(fresh.needsKey && !fresh.pending)
+                    val cancelled = VaultCopies.read(records)
+                    assertFalse(cancelled.canAdopt(sameComputer = false))
+                    assertTrue(cancelled.saves.deleted.isEmpty() && cancelled.cancelling != null)
+                    fresh.open(code = recovery.code)
+                    assertEquals(host.records.single(), fresh.items.single { it.record != null }.record)
                 }
                 fresh.lock()
             }

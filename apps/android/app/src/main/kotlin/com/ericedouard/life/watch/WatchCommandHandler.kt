@@ -5,7 +5,9 @@ import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardNotification
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.notificationOutcome
+import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.PendantKind
+import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
 import com.ericedouard.life.pendant.RecordingState
 import com.ericedouard.life.pendant.attempt
@@ -24,6 +26,9 @@ interface WatchPendantControl {
     val hasPendant: Boolean
     val kind: PendantKind
     val isSyncOn: Boolean
+
+    /** Nearby devices is granted. */
+    val isAllowed: Boolean
     val status: StateFlow<PendantStatus>
     fun askRecording(toRecord: Boolean)
 }
@@ -59,7 +64,10 @@ class WatchCommandHandler(
         if (pairing() == null) {
             return WatchCommandReply(command.id, ok = false, outcome = "Not paired", detail = "Open Life on your phone.")
         }
-        if (!pendant.hasPendant || pendant.kind != PendantKind.Limitless) {
+        if (!pendant.hasPendant) {
+            return WatchCommandReply(command.id, ok = false, outcome = "No pendant", detail = "No pendant is paired with your phone.")
+        }
+        if (pendant.kind != PendantKind.Limitless) {
             return WatchCommandReply(
                 command.id,
                 ok = false,
@@ -70,7 +78,16 @@ class WatchCommandHandler(
         if (!pendant.isSyncOn) {
             return WatchCommandReply(command.id, ok = false, outcome = "Sync off", detail = "Turn pendant sync on in Life.")
         }
+        if (!pendant.isAllowed) {
+            return WatchCommandReply(command.id, ok = false, outcome = "Not allowed", detail = "Allow Nearby devices for Life on your phone.")
+        }
         val current = pendant.status.value
+        if (current.link == PendantLink.BluetoothOff) {
+            return WatchCommandReply(command.id, ok = false, outcome = "Bluetooth off", detail = "Turn on Bluetooth on your phone.")
+        }
+        if (!current.link.isUp && current.failure == CopyFailure.NotBonded) {
+            return WatchCommandReply(command.id, ok = false, outcome = "Pair again", detail = "Open Pendant in Life on your phone.")
+        }
         if (!current.link.isUp) {
             return WatchCommandReply(
                 command.id,

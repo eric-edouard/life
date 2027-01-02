@@ -103,6 +103,32 @@ private let downloading = DrainPhase.downloading(DrainProgress(expected: 100, re
     #expect(stage(.unsupported) == .failed(PendantPairing.Failure.bluetoothUnsupported.words))
 }
 
+@Test func restrictedBluetoothNeverOffersLifesSettings() {
+    func stage(isRestricted: Bool) -> PendantPairStage {
+        PendantPairStage(
+            phase: .of(
+                connection: .unauthorized, found: nil, hasCaughtUp: true, hasGivenUp: false,
+                isBluetoothRestricted: isRestricted),
+            failure: .of(
+                connection: .unauthorized, found: nil, hasCaughtUp: true, hasGivenUp: false,
+                isBluetoothRestricted: isRestricted),
+            isAsked: false, kind: nil)
+    }
+    #expect(stage(isRestricted: true).state == .restricted && stage(isRestricted: true).button == nil)
+    #expect(stage(isRestricted: true).lead.contains("Screen Time"))
+    #expect(stage(isRestricted: false).state == .notAllowed && stage(isRestricted: false).button != nil)
+
+    var sync = PendantSync(since: start)
+    var blocked = facts(.unauthorized)
+    blocked.isBluetoothRestricted = true
+    sync.see(blocked, now: start + 1)
+    #expect(sync.stage == .restricted && PendantSyncWords(sync.stage).button == nil)
+    // A profile is no reason while the radio itself is off.
+    blocked.connection = .bluetoothOff
+    sync.see(blocked, now: start + 2)
+    #expect(sync.stage == .bluetoothOff)
+}
+
 @Test func pairingNeverGuessesTheModel() {
     let unknown = PendantPairStage(.start).readyLight
     #expect(unknown.contains("blue on a Limitless") && unknown.contains("red on an Omi"))

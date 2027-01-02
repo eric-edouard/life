@@ -214,11 +214,14 @@ private fun LiveVoiceLevelBars(
     }
 }
 
-/** One-shot notice shown in the composer status strip on `ended` with a message or microphone permission refusal. */
+/** One-shot notice shown in the composer status strip on `ended` with a message or microphone permission refusal, over the
+ * one step that settles it when it is known. That step only opens a page: the notice stays until it is settled or he
+ * dismisses it, so coming back moves nothing. */
 @Composable
 fun LiveVoiceStatusBar(
     state: LiveVoiceState,
     onDismiss: () -> Unit,
+    onOpenStep: (LiveVoiceStep) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val notice = state.notice ?: return
@@ -246,6 +249,7 @@ fun LiveVoiceStatusBar(
                     )
                 }
             }
+            state.step?.let { step -> Pill(step.label, primary = false) { onOpenStep(step) } }
             Pill("Dismiss", primary = false, onClick = onDismiss)
         }
     }

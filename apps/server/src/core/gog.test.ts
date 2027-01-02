@@ -6,6 +6,7 @@ import { readJson } from "./files";
 import type { GogRunner } from "./gog";
 import {
   GMAIL_SCOPE,
+  GoogleAccessRefused,
   gogCall,
   gogJson,
   googleAccountsOf,
@@ -196,6 +197,46 @@ test("a gog call's answer is parsed; a failure or a kill is gog's own words", as
       run({ killed: "SIGTERM", stdout: "too slow" })
     )
   ).rejects.toThrow("too slow");
+});
+
+test("gog keeps confirmed setup refusals distinct from a killed or unrelated read", async () => {
+  const scope = {
+    code: 6,
+    stdout: JSON.stringify({
+      error: {
+        class: "permission_denied",
+        code: 6,
+        message:
+          "Google API error (403 insufficientPermissions): missing grant",
+      },
+    }),
+  };
+  const read = (answer: Partial<Awaited<ReturnType<GogRunner>>>) =>
+    gogJson("tasks", "list@example.test", ["lists", "list"], () =>
+      Promise.resolve({
+        code: 1,
+        stderr: "insufficient disk permission",
+        stdout: "",
+        ...answer,
+      })
+    );
+  await expect(read({ code: 4 })).rejects.toMatchObject({
+    reason: "google_sign_in",
+  });
+  await expect(read(scope)).rejects.toMatchObject({ reason: "google_scope" });
+  for (const failed of [
+    { code: 4, killed: "SIGTERM" },
+    { ...scope, killed: "SIGTERM" },
+    { ...scope, code: 8 },
+    { code: 6, stdout: "{" },
+    {
+      code: 6,
+      stdout: scope.stdout.replace("insufficientPermissions", "quota"),
+    },
+    { code: 1, stderr: "invalid_grant" },
+  ]) {
+    await expect(read(failed)).rejects.not.toBeInstanceOf(GoogleAccessRefused);
+  }
 });
 
 const EXIT_TWO = 2;

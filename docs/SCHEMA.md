@@ -337,7 +337,8 @@ outside the lock, schemaVersion 3, by `kind`:
   or the `error` (which says whether it may have gone, or began `not sent:`: nothing went; a half-sent draft's, whose next
   part was surely not sent, keeps the `eventId` and `moreEventIds` of the parts that went, for his Undo), and `canRetry: false` when the same draft
   can never go (the file gone or changed, no chat, the channel off). When Google refused access and nothing went,
-  `googleAddress` is the sending address from the draft, for signing back in. Older lines have no such evidence.
+  `googleAddress` is the sending address from the draft, for signing back in. If macOS refused Automation before any handoff,
+  `automationTarget` records which app Life couldn't use (`messages` or `mail`). Older lines have neither field.
   A `not sent:` line voids the answer before it: the
   request is open again and the next answer is the first (`notSent` holds it, `voided` every answer one voided, each with its outcome, so a repeat of any of those taps by its `answerKey` finds its own); any other
   outcome belongs to the answer it follows. With no outcome past its send's limit and a minute from its `send-started`
@@ -1008,6 +1009,8 @@ growing: memory leaves them out by id (`isLifeOutput`). `LIFE_STATE_DIR/chat-lea
 gateway its one writer): `{<chat ref>: <until ms>}`, the chats his phone has open; rebuildable.
 
 ## Codes and passwords
+
+`LIFE_STATE_DIR/vault/items.json` holds optional encrypted login and card revisions, separate from message saves. Each vault ID uses HMAC-SHA256 of `life-items-id-v1` with an independent 32-byte recovery key. AES-256-GCM binds `life-items-v1/{id}` to each revision. Only the first write sets `create: true`. The host checks file presence under the write lock so a missing collection cannot silently restart. A replacement retires the previous ID atomically. Removing a computer copy replaces it with an encrypted deletion record. Existing installations have no file until first sync. No local credential conversion is required. Move and restore preserve deletion history separately for each file.
 
 `LIFE_STATE_DIR/vault/saves.json` holds the Vault ID, encrypted copies and deleted copy IDs. The first explicit save creates it. The ID is HMAC-SHA256 of `life-vault-id-v1` with the separate Vault key and remains after the last deletion. Each record binds a random ID to at most 64 KiB of AES-GCM data. The file limit is 8 MiB. See `host/backups/code-save-schema.ts`.
 

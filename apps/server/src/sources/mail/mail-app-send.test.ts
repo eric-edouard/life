@@ -198,12 +198,36 @@ test("what Mail didn't take is not sent; what it can't show as sent may have gon
         () => "sent",
         (e: unknown) => (e instanceof Error ? e.message : String(e))
       );
+  const denied = mailApp({
+    answer: { stdout: "automation_refused\n" },
+    box: null,
+  });
+  let handed = 0;
+  await expect(
+    denied.path.send(mail, "t", () => {
+      handed += 1;
+    })
+  ).rejects.toMatchObject({
+    kind: "not_sent",
+    message: "not sent: Life isn’t allowed to use Mail on your computer",
+    reason: "mail_automation",
+  });
+  expect(handed).toBe(0);
+  expect(denied.calls).toHaveLength(1);
   expect(
     await failed({
-      answer: { code: 1, stderr: "Not authorized. (-1743)" },
+      answer: { stdout: "preparation_failed:unrelated (-1743)" },
       box: null,
     })
-  ).toMatch(/^not sent: .*Automation → Life → Mail/u);
+  ).toBe("not sent: unrelated (-1743)");
+  for (const answer of [
+    { code: 1, stderr: "Not authorized. (-1743)" },
+    { code: 1, stdout: "automation_refused" },
+    { killed: "SIGTERM", stdout: "automation_refused" },
+    { stdout: "Not authorized. (-1743)" },
+  ]) {
+    expect(await failed({ answer, box: null })).toMatch(/^may have gone:/u);
+  }
   expect(await failed({ answer: { killed: "SIGTERM" } })).toContain(
     "may have gone"
   );

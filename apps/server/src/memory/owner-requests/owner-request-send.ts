@@ -420,18 +420,29 @@ async function sendInTurn(
           "wrote" in fields
             ? SendFailed.shape.wrote.safeParse(fields.wrote).data
             : undefined;
+        const reason =
+          e instanceof Refused &&
+          e.kind === "not_sent" &&
+          e.canRetry !== false &&
+          !stopped &&
+          sentIds.length === 0
+            ? e.reason
+            : undefined;
         return {
           error: e instanceof Error ? e.message : String(e),
           kind: "send-failed" as const,
           ...("canRetry" in fields && fields.canRetry === false
             ? { canRetry: false as const }
             : {}),
-          ...(e instanceof Refused &&
-          e.kind === "not_sent" &&
-          e.reason === "google_sign_in" &&
+          ...(reason === "messages_automation" && draft.channel === "imessage"
+            ? { automationTarget: "messages" as const }
+            : {}),
+          ...(reason === "mail_automation" && draft.channel === "mail"
+            ? { automationTarget: "mail" as const }
+            : {}),
+          ...(reason === "google_sign_in" &&
           draft.from !== undefined &&
-          draft.from !== "" &&
-          sentIds.length === 0
+          draft.from !== ""
             ? { googleAddress: draft.from }
             : {}),
           ...(sentIds.length > 0 ? sentIdsOf(sentIds) : {}),

@@ -60,6 +60,23 @@ afterEach(() => {
   rmSync(MEMORY_QUOTA_STATE, { force: true });
 });
 
+test("Ask Life distinguishes an absent setup, a deliberate pause and a missing choice", async () => {
+  const overview = async () =>
+    (
+      await readSettingsView({ section: "ai" }, () =>
+        Promise.resolve(new Map<string, "done">())
+      )
+    ).aiOverview?.askLife;
+  setSettings({ agentService: null });
+  expect(await overview()).toMatchObject({ setup: "needed", source: "unset" });
+  setSettings({ agentService: { off: true } });
+  expect(await overview()).toMatchObject({ setup: "paused", source: "unset" });
+  setSettings({ agentService: {} });
+  const noChoice = await overview();
+  expect(noChoice?.setup).toBeUndefined();
+  expect(noChoice?.hasNoAccount).toBe(true);
+});
+
 test("case-3-effective-account-and-pending-or-failed-move: real DB transitions for Codex main session switched to Claude", async () => {
   const t = setup();
   const codex = fakeRuntime();

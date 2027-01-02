@@ -2,6 +2,7 @@ import CaptureTypes
 import AppIntents
 import Capture
 import Incidents
+import LifeWire
 import SwiftUI
 
 /// "Am I recording?" Answers from the last snapshot the app wrote, so it never claims fresher than the evidence.
@@ -13,6 +14,9 @@ struct RecordingStatusIntent: AppIntent {
 
     /// The sentence alone: a snippet under it only repeated it.
     func perform() async throws -> some IntentResult & ProvidesDialog {
+        guard PendantState.load() == .paired else {
+            return .result(dialog: "No pendant is paired with this iPhone.")
+        }
         let snapshot = PendantSnapshot.load() ?? PendantSnapshot(link: .notConnected)
         return .result(dialog: "\(snapshot.sentence(now: .now))")
     }
@@ -104,7 +108,9 @@ extension CaptureStore.RequestOutcome {
             return "The Pendant refused the \(verb.lowercased()) (\(reason)). Open Life to check what it’s doing."
         case .failed(.unconfirmed):
             return "The Pendant didn’t confirm the \(verb.lowercased()). Open Life to check what it’s doing."
-        case .notConnected:
+        case .notConnected(let reason?):
+            return "Nothing was sent. \(reason)"
+        case .notConnected(nil):
             return
                 "The Pendant isn’t connected, so nothing was sent. Holding its button about 2 s also toggles recording."
         }

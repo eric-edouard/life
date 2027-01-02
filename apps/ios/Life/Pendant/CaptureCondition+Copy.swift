@@ -5,14 +5,10 @@ import Incidents
 import LifeUI
 import PendantProtocol
 
-/// What the owner can do about a condition, shown as one compact pill.
-enum Recovery: Equatable {
-    case openSettings
-    case reconnect
-    case syncNow
-
+extension CaptureCondition.Recovery {
     var title: String {
         switch self {
+        case .allowBluetooth: "Allow Bluetooth"
         case .openSettings: GlanceCopy.openSettings
         case .reconnect: PhoneCopy.tryAgain
         case .syncNow: GlanceCopy.syncNow
@@ -76,9 +72,10 @@ extension CaptureCondition {
         switch self {
         case .protectedDataUnavailable: "Unlock your iPhone."
         case .archiveUnavailable: "Restart Life."
-        case .bluetoothPermissionNotDetermined: "Allow Bluetooth when iOS asks."
+        case .bluetoothPermissionNotDetermined: "Allow Bluetooth for Life."
         case .bluetoothDenied: "Turn on Bluetooth for Life in Settings."
-        case .bluetoothRestricted: "Allow Bluetooth for apps in Screen Time."
+        case .bluetoothRestricted:
+            "Check Settings › Screen Time › Content & Privacy Restrictions, or ask whoever manages this iPhone."
         case .bluetoothUnsupported: "Use another iPhone."
         case .bluetoothOff: "Turn on Bluetooth in Settings › Bluetooth, then return to Life."
         case .neverConfigured: "Pair your pendant."
@@ -93,25 +90,11 @@ extension CaptureCondition {
         case .staleTelemetry: "Sync now."
         case .transferIncomplete, .noReply: "Sync again."
         case .storageWriteFailed: "Free some space on this iPhone."
-        case .phoneStorageLow: "Free some space on this iPhone."
+        case .phoneStorageLow: "Free some space in Settings › General › iPhone Storage."
         case .pendantStorageLow: "Keep it near this iPhone so it can sync."
         case .pendantStorageFull: "Keep the app open near it."
         case .recordingStopped: "Check it is charged and press its button."
         case .recordingControlFailed: "Sync to ask what it is doing."
-        }
-    }
-
-    var recovery: Recovery? {
-        switch self {
-        case .bluetoothDenied, .bluetoothRestricted, .bluetoothOff, .phoneStorageLow: .openSettings
-        case .busyElsewhere, .omiFirmwareTooOld, .notReady, .pairingPending: .reconnect
-        case .staleTelemetry, .transferIncomplete, .noReply, .storageWriteFailed, .pendantStorageLow,
-            .recordingControlFailed:
-            .syncNow
-        case .neverConfigured, .noPendantFound, .outOfReach, .protectedDataUnavailable, .archiveUnavailable,
-            .bluetoothPermissionNotDetermined, .bluetoothUnsupported, .checking, .recordingStopped,
-            .pendantStorageFull:
-            nil
         }
     }
 

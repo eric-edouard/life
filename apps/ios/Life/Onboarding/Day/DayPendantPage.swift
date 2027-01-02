@@ -32,7 +32,8 @@ struct DayPendantPage: View {
         .of(
             connection: capture.shown.connection, found: capture.shown.foundPendant, hasCaughtUp: true,
             hasGivenUp: hasGivenUp,
-            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision)
+            kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
+            isBluetoothRestricted: capture.isBluetoothRestricted)
     }
 
     /// Paired with this phone is enough to go on: the first sync downloads all the pendant already holds, which can be
@@ -46,7 +47,7 @@ struct DayPendantPage: View {
             connection: capture.shown.connection, found: capture.shown.foundPendant, hasCaughtUp: true,
             hasGivenUp: hasGivenUp,
             kind: capture.shown.deviceKind, firmwareRevision: capture.shown.firmwareRevision,
-            modelNumber: capture.shown.modelNumber)
+            modelNumber: capture.shown.modelNumber, isBluetoothRestricted: capture.isBluetoothRestricted)
     }
 
     private var display: PendantPairing.SetupDisplay {
@@ -198,6 +199,9 @@ struct DayPendantPage: View {
         if display.showsPrimaryAction {
             if failure == .bluetoothOff {
                 DayWait(words: "Waiting for Bluetooth. Turn it on in Settings.")
+            } else if capture.isBluetoothRestricted {
+                // The box above says who can allow it: no button here can.
+                EmptyView()
             } else if failure?.needsBluetoothSettings == true || onboarding.status(.pendant) == .off {
                 DayButton(title: "Open iPhone Settings") { openAppSettings() }
             } else if failure != nil {

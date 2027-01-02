@@ -6,7 +6,7 @@ import { basename, dirname, join } from "node:path";
 import { z } from "zod";
 
 import { MIN } from "../../core/clock";
-import { gogCall } from "../../core/gog";
+import { gogAccessRefusalOf, gogCall } from "../../core/gog";
 import { parseJsonWith } from "../../core/json";
 import { exec } from "../../core/proc";
 import type { Refused } from "../../core/refused";
@@ -58,27 +58,6 @@ const TAKES: ChatTakes = {
 };
 /** How long gog is given to send: a file takes longer to upload. */
 const sendMs = (d: Outgoing) => (d.files ? 3 * MIN : 45_000);
-// gog 0.48's stable exit codes (internal/cmd/exit_codes.go). Its general permission exit
-// also covers unrelated 403s. Accept the specific API reason only from its JSON error envelope.
-const scopeDenied = z.object({
-  error: z.object({
-    class: z.literal("permission_denied"),
-    code: z.literal(6),
-    message: z
-      .string()
-      .startsWith("Google API error (403 insufficientPermissions)"),
-  }),
-});
-function needsScope(r: Run) {
-  if (r.code !== 6) {
-    return false;
-  }
-  try {
-    return scopeDenied.safeParse(JSON.parse(r.stdout)).success;
-  } catch {
-    return false;
-  }
-}
 type Lookup = { id?: string; problem?: string | Refused };
 
 const gogSendAnswerSchema = z.object({
@@ -102,10 +81,11 @@ export const reauthorize = (account: string, scope = false) =>
 
 const wasKilled = (r: Run) => Boolean(r.killed);
 const accountRefusal = (r: Run, from: string) => {
-  if (wasKilled(r) || !(r.code === 4 || needsScope(r))) {
-    return undefined;
-  }
-  return notSent(reauthorize(from, r.code === 6), { reason: "google_sign_in" });
+  const reason = gogAccessRefusalOf(r);
+  if (!reason) return undefined;
+  return notSent(reauthorize(from, reason === "google_scope"), {
+    reason: "google_sign_in",
+  });
 };
 
 const lookupFailed = (r: Run, from: string) =>
