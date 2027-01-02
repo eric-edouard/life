@@ -67,8 +67,8 @@ struct SettingsAskScreen: View {
         .defaultScrollAnchor(.bottom)
         .scrollDismissesKeyboard(.immediately)
         .background(Palette.bg)
-        .sheetBars { SheetHeader(close: close) }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { field }
+        .sheetBars { SheetHeader(close: close) }
         .presentationBackground(Palette.bg)
     }
 

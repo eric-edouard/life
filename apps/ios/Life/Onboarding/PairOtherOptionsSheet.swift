@@ -8,8 +8,6 @@ struct PairOtherOptionsSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            SheetHeader(title: PhoneCopy.pairWhereTitle, font: .header, close: onClose)
-
             HStack(spacing: Metrics.Spacing.l) {
                 Glyph(.life, size: Metrics.Spacing.xl)
                     .foregroundStyle(Palette.fg)
@@ -33,7 +31,7 @@ struct PairOtherOptionsSheet: View {
             Spacer(minLength: 0)
         }
         .padding(.horizontal, Metrics.gutter)
-        .padding(.top, Metrics.Spacing.xl)
         .padding(.bottom, Metrics.Spacing.l)
+        .sheetBars { SheetHeader(title: PhoneCopy.pairWhereTitle, font: .header, close: onClose) }
     }
 }

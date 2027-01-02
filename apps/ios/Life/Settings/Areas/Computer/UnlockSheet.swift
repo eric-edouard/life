@@ -41,10 +41,10 @@ struct UnlockSheet: View {
         .scrollBounceBehavior(.basedOnSize)
         .scrollDismissesKeyboard(.immediately)
         .motion(Motion.standard, value: picked)
-        .sheetBars { SheetHeader(close: close) }
         .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) {
             if isEntry { passwordComposer }
         }
+        .sheetBars { SheetHeader(close: close) }
         .fittedSheet(expands: isEntry)
         .task { await life.refreshSettings() }
         .onChange(of: isEntry) { _, entering in
