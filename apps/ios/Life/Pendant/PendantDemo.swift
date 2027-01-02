@@ -18,7 +18,7 @@
     /// the voice server kept on the Mac, so a design can be judged on real speech that never enters the repo.
     struct PendantDemo: View {
         enum State: String {
-            case live, settled, away, awayLow, low, localPaused, catchingUp, change
+            case live, settled, away, awayLow, low, localPaused, catchingUp, omi, omiAway, change
             case elsewhereRecording, elsewherePaused, elsewhereOld, elsewhereAway, elsewhereNoPendant
             case macElsewhere, elsewhereButton, elsewhereSettings, elsewherePendantSettings
             case elsewhereSetup, free, newPhone, newPhoneCode, newPhonePaired
@@ -38,7 +38,7 @@
 
         var body: some View {
             switch state {
-            case .live, .settled, .away, .awayLow, .low, .localPaused, .catchingUp:
+            case .live, .settled, .away, .awayLow, .low, .localPaused, .catchingUp, .omi, .omiAway:
                 PageRouter(path: .constant([OutsideThreadDoor.Shown]())) {
                     CapturePendantScreen(capture: facts, latest: latest, journey: journey, actions: .demo)
                 }
@@ -165,7 +165,7 @@
         private static let beat = 2.5
         private static let steps = 9
 
-        private var isAway: Bool { state == .away || state == .awayLow }
+        private var isAway: Bool { state == .away || state == .awayLow || state == .omiAway }
 
         private var facts: CaptureFacts {
             let now = Date.now
@@ -178,6 +178,8 @@
             status.lastKnownRecording = Observed(state == .localPaused ? .paused : .recording, at: seen)
             status.batteryPercent = Observed(state == .low || state == .awayLow ? 12 : 82, at: seen)
             (status.lastContact, status.lastReply) = (seen, seen)
+            // An Omi between syncs: let go of, its audio here.
+            if state == .omi { (status.connection, status.sync) = (.resting(UUID()), .caughtUp(at: seen)) }
             var catchUp = CatchUpProgress()
             if state == .catchingUp {
                 status.sync = .downloading(DrainProgress(expected: 3_400, received: 2_300, settled: 2_176))
@@ -188,7 +190,7 @@
             return CaptureFacts(
                 status: status, context: CaptureContext(hasKnownPendant: true, connectionSince: seen),
                 recordingSince: now.addingTimeInterval(-11_520), batteryLife: BatteryLife(recording: 6),
-                catchUp: catchUp)
+                pairedKind: state == .omi || state == .omiAway ? .omi : .limitless, catchUp: catchUp)
         }
 
         private var journey: SoundJourney {

@@ -27,7 +27,9 @@ struct PendantScreen<Facts: View, Action: View, Details: View, Rows: View>: View
     var hasAction = true
     var loadCandidates: (@Sendable ([OwnerVoiceTurnInput]) async throws -> OwnerVoiceExactCandidates)?
     var confirmOwnerVoice: (@MainActor @Sendable (OwnerVoiceCandidate) async throws -> OwnerVoiceConfirmation)?
-    /// What is known of it, under its line: three lines keep their room, so what they say moves nothing below.
+    /// Lines kept for what is known of it: an Omi's light takes one more to explain.
+    var factLines = 3
+    /// What is known of it, under its line: its lines keep their room, so what they say moves nothing below.
     @ViewBuilder let facts: Facts
     /// The one thing to do. Its room stays, whether there is something to do or not.
     @ViewBuilder let action: Action
@@ -49,7 +51,7 @@ struct PendantScreen<Facts: View, Action: View, Details: View, Rows: View>: View
                         .accessibilityAddTraits(.isHeader).accessibilityIdentifier("pendant.status")
                     ZStack(alignment: .top) {
                         VStack(spacing: Metrics.Spacing.xs) {
-                            ForEach(0..<2, id: \.self) { _ in Text(verbatim: " ").font(.line) }
+                            ForEach(1..<factLines, id: \.self) { _ in Text(verbatim: " ").font(.line) }
                             Text(verbatim: " ").font(.bodyStrong)
                         }
                         .hidden()
@@ -135,7 +137,8 @@ struct CapturePendantScreen: View {
                 latest: reading.state == .noPendant ? nil : latest,
                 isVoiceServerReachable: isVoiceServerReachable,
                 hasAction: reading.state != .noPendant || !reading.conditions.isEmpty,
-                loadCandidates: loadCandidates, confirmOwnerVoice: confirmOwnerVoice
+                loadCandidates: loadCandidates, confirmOwnerVoice: confirmOwnerVoice,
+                factLines: capture.pairedKind == .omi ? 4 : 3
             ) {
                 facts(reading, now: now)
             } action: {
