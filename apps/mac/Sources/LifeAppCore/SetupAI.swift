@@ -36,10 +36,28 @@ public enum AICardStatus: String, Sendable {
 /// Step 3, how Life thinks: his pick, the command it starts with and the flow's lines. Its state lives on `Setup`
 /// (`Setup.swift`).
 extension Setup {
+    /// Whether onboarding is collecting the initial AI provider and agent-access choice before `init`.
+    public var isChoosingFreshAI: Bool {
+        supervisor.info?.started == false && flows["ai"] == nil && !confirmingDeepSeek
+            && !deferringAI && !checkingForMove && moveOffer == nil
+    }
+
+    /// Whether the fresh onboarding primary button can start `init` with both an access choice and an AI provider.
+    public var canCommitFreshAI: Bool {
+        isChoosingFreshAI && agentAccess != nil && pendingAI != nil && !isAIBusy && agentSignIn == nil
+    }
+
     public var aiAnswer: String? {
         guard !isAIBusy, agentSignIn == nil else { return nil }
         if confirmingDeepSeek { return "Continue with OpenRouter" }
         if flows["ai"]?.done == true { return "Continue" }
+        if isChoosingFreshAI {
+            switch agentAccess {
+            case .full: return "Allow Full Access"
+            case .ask: return "Use Ask me first"
+            case nil: return "Choose one"
+            }
+        }
         if supervisor.info?.started == true, flows["ai"] == nil || flows["ai"]?.failed == true, isSavedAIWorking {
             return "Continue"
         }
@@ -122,6 +140,7 @@ extension Setup {
         guard !isAIBusy, agentSignIn == nil else { return }
         flows["ai"] = nil
         ai = nil
+        pendingAI = nil
         needsAICommand = false
         confirmingDeepSeek = false
     }
@@ -269,6 +288,7 @@ extension Setup {
             return
         }
         confirmingDeepSeek = false
+        pendingAI = nil
         agentChanges += 1
         ai = pick
         needsAICommand = true
@@ -302,10 +322,13 @@ extension Setup {
         guard !identity.name.isEmpty, !hasInvalidPhone else { return nil }
         let phoneArgs =
             !identity.phone.isEmpty && !PhoneNumber.isInvalid(identity.phone) ? ["--phone", identity.phone] : []
+        let accessArgs =
+            engine != "later" ? (agentAccess.map { ["--agent-access", $0.rawValue] } ?? []) : []
         return [
             "init", "--name", identity.name, "--engine", engine, "--language", memoryLanguage,
             "--never-sleep", "false",
         ]
+            + accessArgs
             + (engine != "later" && !draftReplies ? ["--draft-replies", "false"] : [])
             + (identity.email.isEmpty ? [] : ["--email", identity.email])
             + phoneArgs

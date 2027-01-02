@@ -1559,6 +1559,16 @@ internal func wp1IdentityConfirmationAndSuggestedEmail() async throws {
     let cmd: [String] = try #require(setup.aiCommand)
     #expect(!cmd.contains("--email"))
     #expect(!cmd.contains("--draft-replies"))
+    #expect(!cmd.contains("--agent-access"))
+    setup.agentAccess = .ask
+    let askCmd: [String] = try #require(setup.aiCommand)
+    let askIdx: Int = try #require(askCmd.firstIndex(of: "--agent-access"))
+    #expect(askCmd[askIdx + 1] == "ask")
+    setup.agentAccess = .full
+    let fullCmd: [String] = try #require(setup.aiCommand)
+    let fullIdx: Int = try #require(fullCmd.firstIndex(of: "--agent-access"))
+    #expect(fullCmd[fullIdx + 1] == "full")
+    setup.agentAccess = nil
     setup.draftReplies = false
     #expect(setup.aiCommand?.suffix(2) == ["--draft-replies", "false"])
     // Editing email or power invalidates the frozen confirmation and refuses init until re-confirmed.

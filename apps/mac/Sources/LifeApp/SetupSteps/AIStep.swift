@@ -13,7 +13,9 @@ struct AIStep: View {
             setup: setup,
             answer: setup.needsIdentityConfirmation
                 ? "That’s me" : (setup.checkingForMove || setup.moveOffer != nil ? nil : setup.aiAnswer),
-            isAnswerOn: !setup.needsIdentityConfirmation || setup.canConfirmYou,
+            isAnswerOn: setup.needsIdentityConfirmation
+                ? setup.canConfirmYou
+                : (setup.isChoosingFreshAI ? setup.canCommitFreshAI : true),
             act: act
         ) {
             if setup.needsIdentityConfirmation {
@@ -37,9 +39,24 @@ struct AIStep: View {
                 Part(at: 1) {
                     Lead("It runs your memory, voice, Ask Life and agents.")
                     if setup.supervisor.info?.started == false {
-                        Sentence(
-                            "Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings."
-                        )
+                        VStack(alignment: .leading, spacing: Brand.Spacing.s) {
+                            GroupHeading(words: "What can agents do without asking?")
+                            OptionCard(
+                                title: "Full Access",
+                                small: "Agents run commands, change files and use your apps without asking.",
+                                chosen: setup.agentAccess == .full
+                            ) {
+                                setup.agentAccess = .full
+                            }
+                            OptionCard(
+                                title: "Ask me first",
+                                small: "Agents ask before each command, file change or app action.",
+                                chosen: setup.agentAccess == .ask
+                            ) {
+                                setup.agentAccess = .ask
+                            }
+                        }
+                        .disabled(setup.isAIBusy || setup.flows["ai"] != nil)
                         VStack(alignment: .leading, spacing: Brand.Spacing.compact) {
                             Toggle(
                                 "Draft my replies",
@@ -82,7 +99,18 @@ struct AIStep: View {
             setup.confirmYou()
         } else if setup.confirmingDeepSeek {
             setup.confirmingDeepSeek = false
-            Task { await setup.pick(.openrouter) }
+            if setup.supervisor.info?.started == false {
+                setup.pendingAI = .openrouter
+                if setup.agentAccess != nil {
+                    Task { await setup.pick(.openrouter) }
+                }
+            } else {
+                Task { await setup.pick(.openrouter) }
+            }
+        } else if setup.isChoosingFreshAI {
+            if let choice = setup.pendingAI, setup.agentAccess != nil {
+                Task { await setup.pick(choice) }
+            }
         } else {
             setup.advance()
         }

@@ -1983,9 +1983,20 @@ test.skipIf(!browser)(
       const drafts = page.locator("[data-draft-replies]");
       expect(await drafts.isChecked()).toBe(true);
       await drafts.uncheck();
+      await page.locator("#go", { hasText: "Choose one" }).waitFor();
+      expect(await page.locator("#go").isDisabled()).toBe(true);
+      await page.locator('[data-agent-access="ask"]').click();
+      await page.locator("#go", { hasText: "Use Ask me first" }).waitFor();
+      expect(await page.locator("#go").isDisabled()).toBe(true);
       await page.locator('[data-ai="claude"]').click();
+      expect(await page.locator("#go").isEnabled()).toBe(true);
+      await page.locator("#go", { hasText: "Use Ask me first" }).click();
       await page.locator("#go", { hasText: "Continue" }).waitFor();
       expect(initCommands).toHaveLength(1);
+      expect(initCommands[0]).toContain("--agent-access");
+      expect(
+        initCommands[0]?.[initCommands[0].indexOf("--agent-access") + 1]
+      ).toBe("ask");
       expect(initCommands[0]).toContain("--never-sleep");
       expect(initCommands[0]).toContain("--draft-replies");
       expect(

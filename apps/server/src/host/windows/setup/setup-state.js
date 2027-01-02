@@ -43,9 +43,14 @@ const storage = /** @type {Storage | undefined} */ (
  * @type {any} */
 export const S = {
   activityScan: undefined,
+  agentAccess: null,
   ai: null,
   aiInterrupted: "",
+  approvals: [],
+  approvalBusy: "",
+  approvalWhy: {},
   draftReplies: true,
+  pendingAi: null,
   app: null,
   backupKey: null,
   // The last read of a key he hasn't saved failed: the page says so, and asks again.
@@ -441,13 +446,33 @@ export function stepNow() {
 /** Whether the foot's one answer can't be pressed: one runs, Life stopped answering (closing the finished page needs no
  * answer from it), his details aren't complete, or he picked no folder for the copy yet. */
 export function isAnswerOff() {
-  const { backupKey, busy, done, folder, lost, name, phone } =
-    /** @type {{ backupKey: string | null, busy: object | null, done: boolean, folder: object | null, lost: boolean, name: string, phone: string }} */ (
+  const {
+    agentAccess,
+    app,
+    backupKey,
+    busy,
+    confirmingDeepSeek,
+    done,
+    flows,
+    folder,
+    lost,
+    name,
+    pendingAi,
+    phone,
+  } =
+    /** @type {{ agentAccess: string | null, app: { started?: boolean } | null, backupKey: string | null, busy: object | null, confirmingDeepSeek?: boolean, done: boolean, flows: { ai?: unknown }, folder: object | null, lost: boolean, name: string, pendingAi: string | null, phone: string }} */ (
       /** @type {unknown} */ (S)
     );
   return (
     busy !== null ||
     (lost && !done) ||
+    (stepNow() === "ai" &&
+      !done &&
+      !needsIdentity() &&
+      app?.started === false &&
+      flows.ai === undefined &&
+      confirmingDeepSeek !== true &&
+      (agentAccess === null || pendingAi === null)) ||
     (stepNow() === "backup" &&
       !done &&
       (backupKey ?? "") === "" &&
@@ -598,7 +623,7 @@ export function picked() {
 /** The command a pick runs, from what the helper says now: `ai` once Life runs, else `init` with his name and email. */
 export function aiCommand(defer = false) {
   const state =
-    /** @type {{ ai: string | null, draftReplies: boolean, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
+    /** @type {{ agentAccess: string | null, ai: string | null, draftReplies: boolean, confirmedDraft: { email: string, name: string, phone: string } | null }} */ (
       /** @type {unknown} */ (S)
     );
   if (
@@ -619,6 +644,10 @@ export function aiCommand(defer = false) {
     return null;
   }
   const { email, name, phone: cleaned } = draft;
+  const accessArgs =
+    !defer && (state.agentAccess === "full" || state.agentAccess === "ask")
+      ? ["--agent-access", state.agentAccess]
+      : [];
   return [
     "init",
     "--name",
@@ -629,6 +658,7 @@ export function aiCommand(defer = false) {
     memoryLanguage(),
     "--never-sleep",
     "false",
+    ...accessArgs,
     ...(!defer && state.draftReplies === false
       ? ["--draft-replies", "false"]
       : []),

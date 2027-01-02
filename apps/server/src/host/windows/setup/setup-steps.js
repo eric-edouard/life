@@ -346,6 +346,15 @@ const aiStepAnswerOf = ({ S, aiIntegration }) => {
   if (S.flows.ai?.done === true) {
     return "Continue";
   }
+  if (S.app?.started === false && S.flows.ai === undefined) {
+    if (S.agentAccess === "full") {
+      return "Allow Full Access";
+    }
+    if (S.agentAccess === "ask") {
+      return "Use Ask me first";
+    }
+    return "Choose one";
+  }
   if (
     S.app?.started === true &&
     S.flows.ai?.running !== true &&
@@ -642,6 +651,46 @@ export function optionCard(o) {
   return `<button type="button" ${kind}${marks}<span><b>${esc(o.title)}${pick}${o.words ?? ""}</b><small>${esc(o.text)}</small></span>${fig}</button>`;
 }
 
+/** Minimal pending-approvals panel for Windows when no phone is paired.
+ * @param {unknown} rawState */
+function approvalsPanelHtml(rawState) {
+  const { approvalBusy, approvalWhy, approvals } =
+    /** @type {{ approvalBusy?: string, approvalWhy?: Record<string, string | undefined>, approvals?: { context?: string, continuedAt?: string, id: string, options?: { id: string, label: string }[], question: string, state: string }[] }} */ (
+      rawState
+    );
+  const list = Array.isArray(approvals)
+    ? approvals.filter(
+        (item) =>
+          item.state === "open" ||
+          ((item.state === "lapsed" || item.state === "withdrawn") &&
+            !item.continuedAt)
+      )
+    : [];
+  if (list.length === 0) {
+    return "";
+  }
+  const cards = list
+    .map((item) => {
+      const isBusy = approvalBusy === item.id;
+      const context =
+        typeof item.context === "string" && item.context !== ""
+          ? `<div class="say approval-context">${esc(item.context)}</div>`
+          : "";
+      const actions =
+        item.state === "open"
+          ? `<div class="chips chips-start">${(item.options ?? [])
+              .map(
+                (opt, idx) =>
+                  `<button type="button" class="chip${idx === 0 ? " approval-primary" : " quiet"}" data-approval-answer data-approval-id="${esc(item.id)}" data-approval-option="${esc(opt.id)}"${isBusy ? " disabled" : ""}>${esc(opt.label)}</button>`
+              )
+              .join("")}</div>`
+          : `<div class="priv">The task stopped before you answered.</div><div class="chips chips-start"><button type="button" class="chip approval-primary" data-approval-continue data-approval-id="${esc(item.id)}"${isBusy ? " disabled" : ""}>Continue task</button></div>`;
+      return `<div class="tile approval-card" data-approval-card="${esc(item.id)}"><b>${esc(item.question)}</b>${context}${actions}${whyLine(approvalWhy?.[item.id])}</div>`;
+    })
+    .join("");
+  return `<div class="approvals-panel" data-approvals-panel><h3 class="grp">Waiting for your OK</h3>${cards}</div>`;
+}
+
 /** Builds each setup step's HTML renderer from shared state `S` and host helpers. */
 export function createStepsUI(ctx) {
   const {
@@ -696,12 +745,27 @@ export function createStepsUI(ctx) {
             S.ai !== ""
           ? picks.find((p) => p.id === S.ai)
           : undefined;
+    const isFreshChoice =
+      !isInAccounts &&
+      app?.started === false &&
+      flows.ai === undefined &&
+      S.confirmingDeepSeek !== true;
     const cards =
       activePick !== undefined
         ? aiCardsHtml([aiCard(activePick, statusOf(activePick.id), true)])
         : aiCardsHtml(
             picks.map((pick) =>
-              aiCard(pick, statusOf(pick.id), running || isSigningIn)
+              isFreshChoice
+                ? optionCard({
+                    chosen: String(S.pendingAi === pick.id),
+                    data: `data-ai="${pick.id}"${running || isSigningIn ? " disabled" : ""}`,
+                    fig: pick.fig,
+                    figSmall: pick.figSmall,
+                    providerId: pick.id,
+                    text: pick.line,
+                    title: pick.name,
+                  })
+                : aiCard(pick, statusOf(pick.id), running || isSigningIn)
             )
           );
     const changeAccount =
@@ -776,6 +840,7 @@ export function createStepsUI(ctx) {
     agents: () => agentsPage(S, memoryControls(true)),
     ai() {
       const {
+        agentAccess,
         app,
         busy,
         flows,
@@ -785,11 +850,12 @@ export function createStepsUI(ctx) {
         settings,
         draftReplies,
       } =
-        /** @type {{ app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, draftReplies?: boolean, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
+        /** @type {{ agentAccess?: string | null, app?: { started?: boolean } | null, settings?: { aiDeferred?: boolean, engine?: string }, ai?: string | null, draftReplies?: boolean, confirmingDeepSeek?: boolean, saveWhy?: string, busy?: unknown, flows?: { ai?: Flow } }} */ (
           /** @type {unknown} */ (S)
         );
       const canEdit =
         (busy === null || busy === undefined) && flows?.ai?.running !== true;
+      const accessLocked = !canEdit || flows?.ai !== undefined;
       const edit =
         app?.started === false && canEdit
           ? '<button type="button" class="chip quiet" data-edit-details>Edit details</button>'
@@ -798,9 +864,23 @@ export function createStepsUI(ctx) {
         edit !== "" && ai === null && confirmingDeepSeek !== true
           ? `<div class="say">Set up later skips agents and drafts. Memory and Ask Life wait until you connect AI.</div><div class="chips"><button type="button" class="chip" data-defer-ai>Set up later</button></div>${whyLine(saveWhy)}`
           : "";
+      const accessChoice =
+        app?.started === false
+          ? `<div class="agent-access-group"><h3 class="grp">What can agents do without asking?</h3><div class="opts agent-access-opts" role="radiogroup" aria-label="Agent access"${accessLocked ? " inert" : ""}>${optionCard({
+              chosen: String(agentAccess === "full"),
+              data: `data-agent-access="full"${accessLocked ? " disabled" : ""}`,
+              text: "Agents run commands, change files and use your apps without asking.",
+              title: "Full Access",
+            })}${optionCard({
+              chosen: String(agentAccess === "ask"),
+              data: `data-agent-access="ask"${accessLocked ? " disabled" : ""}`,
+              text: "Agents ask before each command, file change or app action.",
+              title: "Ask me first",
+            })}</div></div>`
+          : "";
       const freshAI =
         app?.started === false
-          ? `<div class="say">Agents get Full Access to your computer, including your files and apps. You can limit this later in Settings.</div><div><label class="toggle-row"><strong>Draft my replies</strong><input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${canEdit ? "" : " disabled"}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
+          ? `${accessChoice}<div><label class="toggle-row"><strong>Draft my replies</strong><input class="switch" type="checkbox" role="switch" data-draft-replies aria-describedby="draft-note"${draftReplies === false ? "" : " checked"}${canEdit ? "" : " disabled"}></label><div class="toggle-note" id="draft-note">When you owe someone a reply, Life prepares a draft for you to review. Your AI provider reads the chat and related details to write it. Life sends it only after you approve. You can change this later in Settings.</div></div>`
           : "";
       const unfinishedProvider =
         app?.started === true &&
@@ -1352,7 +1432,8 @@ export function createStepsUI(ctx) {
           ? ""
           : '<button type="button" class="chip sm quiet" data-web="open">Web address</button>';
       const moreSettings = `<details class="more-opts"><summary>More settings</summary><div class="chips chips-start">${sourcesChip}${langsChip}${backupChip}${accountsChip}${addressChip}<button type="button" class="chip sm quiet" data-open-step="computer_screen">Screen and remote control</button><button type="button" class="chip sm quiet" data-open-step="move">Move to another computer</button><button type="button" class="chip sm quiet" data-review>Review setup</button></div></details>`;
-      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
+      const approvalsPanel = isPaired ? "" : approvalsPanelHtml(S);
+      return `${mark()}<h2 class="q">${heading}</h2><p class="lead">${lead}</p>${approvalsPanel}${readyTile}${deferredActions}${nextTile}<div class="chips chips-start">${isPaired ? '<a class="chip" href="/overview">Show Life</a>' : '<button type="button" class="chip quiet" data-close-page>Close for now</button>'}${finishMoveAction}</div><details class="more-opts"><summary>Where Life lives</summary><div class="say">Look for the <b>L</b> icon in the taskbar, by the clock (it may be under the ^ arrow). Right-click it for <b>Open Life</b>, <b>AI accounts…</b>, <b>Set up Life…</b>, <b>Pair an app…</b>, <b>Teach Life your voice…</b>, <b>Save diagnostics</b> and <b>Quit Life</b>.</div></details>${moreSettings}<div class="say closed" hidden id="closed">Your browser kept this tab open. You can close it now.</div>`;
     },
     sources() {
       const sourceRows =

@@ -3,7 +3,7 @@
 import pageNow from "../page-clock.js";
 import { createAddressActions } from "./setup-address.js";
 import { CANCELLED } from "./setup-agents.js";
-import { READ_TIMEOUT_MS } from "./setup-run.js";
+import { READ_TIMEOUT_MS, readJson } from "./setup-run.js";
 import {
   aiCommand,
   aiIntegration,
@@ -38,8 +38,12 @@ import {
  * }} SetupWeb
  * @typedef {{ path: string, name?: string }} SetupFolder
  * @typedef {{
+ *   agentAccess: string | null,
  *   ai: string | null,
  *   aiInterrupted: string,
+ *   approvals: unknown[],
+ *   approvalBusy: string,
+ *   approvalWhy: Record<string, string | undefined>,
  *   app: { backupKeyUnsaved?: boolean, phonePaired?: boolean, started?: boolean, activityConfirmations?: import("./setup-steps.js").ActivityPhone[] } | null,
  *   activityScan?: import("./setup-steps.js").ActivityScan,
  *   backupKey: string | null,
@@ -80,6 +84,7 @@ import {
  *   pairCheckNote?: string,
  *   pairEpoch?: number,
  *   pairSince: number,
+ *   pendingAi: string | null,
  *   picked: Record<string, boolean>,
  *   popupBlocked: boolean,
  *   qrFailed?: boolean,
@@ -826,6 +831,7 @@ export function createSetupActions(rawCtx) {
       return;
     }
     S.confirmingDeepSeek = false;
+    S.pendingAi = null;
     S.aiInterrupted = "";
     S.openedUrl = "";
     S.popupBlocked = false;
@@ -907,6 +913,7 @@ export function createSetupActions(rawCtx) {
     }
     S.flows.ai = undefined;
     S.ai = null;
+    S.pendingAi = null;
     S.needsAI = false;
     S.confirmingDeepSeek = false;
     draw();
@@ -972,6 +979,7 @@ export function createSetupActions(rawCtx) {
     }
     const alreadyOpenRouter =
       S.ai === "openrouter" ||
+      S.pendingAi === "openrouter" ||
       (S.app?.started === true && S.settings.engine === "openrouter");
     if (choice === "openrouter") {
       if (S.confirmingDeepSeek === true) {
@@ -983,7 +991,92 @@ export function createSetupActions(rawCtx) {
         return;
       }
     }
+    if (S.app?.started === false && S.flows.ai === undefined) {
+      S.pendingAi = choice;
+      S.confirmingDeepSeek = false;
+      draw();
+      return;
+    }
     confirmAi(choice);
+  }
+
+  /** Reads pending runtime approvals for the Windows fallback panel when no phone is paired. */
+  async function readApprovals() {
+    const reply = /** @type {{ approvals?: unknown[] } | null} */ (
+      await readJson("/approvals")
+    );
+    if (reply !== null && Array.isArray(reply.approvals)) {
+      S.approvals = reply.approvals;
+    }
+  }
+
+  /** Answers a pending runtime approval card via `POST /approvals/:id/answer`.
+   * @param {string} id
+   * @param {string} option */
+  async function answerApproval(id, option) {
+    if (!id || !option || S.approvalBusy !== "") {
+      return;
+    }
+    S.approvalBusy = id;
+    S.approvalWhy[id] = "";
+    draw();
+    try {
+      const reply = await fetch(`/approvals/${encodeURIComponent(id)}/answer`, {
+        body: JSON.stringify({ option }),
+        headers: {
+          authorization: `Bearer ${S.key}`,
+          "content-type": "application/json",
+        },
+        method: "POST",
+        signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+      });
+      if (!reply.ok) {
+        const message = (await reply.text()).trim();
+        S.approvalWhy[id] = message || "Couldn’t send that answer.";
+        return;
+      }
+      await readApprovals();
+    } catch {
+      S.approvalWhy[id] = "Couldn’t send that answer.";
+    } finally {
+      S.approvalBusy = "";
+      draw();
+    }
+  }
+
+  /** Continues an expired or restart-cut runtime approval card via `POST /approvals/:id/continue`.
+   * @param {string} id */
+  async function continueApproval(id) {
+    if (!id || S.approvalBusy !== "") {
+      return;
+    }
+    S.approvalBusy = id;
+    S.approvalWhy[id] = "";
+    draw();
+    try {
+      const reply = await fetch(
+        `/approvals/${encodeURIComponent(id)}/continue`,
+        {
+          headers: {
+            authorization: `Bearer ${S.key}`,
+            "content-type": "application/json",
+          },
+          method: "POST",
+          signal: AbortSignal.timeout(READ_TIMEOUT_MS),
+        }
+      );
+      if (!reply.ok) {
+        const message = (await reply.text()).trim();
+        S.approvalWhy[id] = message || "Couldn’t continue that task.";
+        return;
+      }
+      await readApprovals();
+    } catch {
+      S.approvalWhy[id] = "Couldn’t continue that task.";
+    } finally {
+      S.approvalBusy = "";
+      draw();
+    }
   }
 
   /** What voice says of itself (`life voice status`): whether an OpenRouter key is configured and ready to reuse. */
@@ -1329,12 +1422,14 @@ export function createSetupActions(rawCtx) {
     showActivityQr,
     syncActivityScan,
     answerAddress,
+    answerApproval,
     cancelAiConfirm,
     changeAiAccount,
     checkPhone,
     confirmAi,
     connectAll,
     connectAnotherGoogle,
+    continueApproval,
     disableSource,
     enterAddress,
     hideCode,
@@ -1356,6 +1451,7 @@ export function createSetupActions(rawCtx) {
       }
     },
     pickAi,
+    readApprovals,
     readBackupCheck,
     readFolders,
     readFrom,

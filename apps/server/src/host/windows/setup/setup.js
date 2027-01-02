@@ -669,6 +669,9 @@ function enterDrawnStep(step) {
     if (S.app?.started === true) {
       void readAgents(true).then(draw);
       void actions.readBackupCheck().then(draw);
+      if (S.app.phonePaired !== true) {
+        void actions.readApprovals().then(draw);
+      }
     }
     if (S.app?.phonePaired === true) {
       void actions
@@ -1629,6 +1632,9 @@ async function poll() {
     // Nobody looks at a hidden tab; shown again, the next poll reads.
     if (shownStep() === "done" && S.app?.started === true && !document.hidden) {
       void pollAccounts();
+      if (S.app.phonePaired !== true) {
+        void actions.readApprovals().then(draw);
+      }
     }
     if (shownStep() === "computer_screen" && !isBusyNow()) {
       await computerScreen.read();

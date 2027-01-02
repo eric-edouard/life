@@ -1126,4 +1126,79 @@ describe("Windows onboarding handoff (revision 3)", () => {
     expect(progressDotKeyOf("messaging")).toBe("sources");
     expect(skipAppsDestination()).toBeNull();
   });
+
+  test("Windows local done screen renders pending approvals panel only when no phone is paired", () => {
+    Object.assign(S, {
+      app: { phonePaired: false, started: true },
+      approvals: [
+        {
+          context: "magick mogrify *.jpg",
+          id: "req_open",
+          options: [
+            { id: "allow", label: "Allow" },
+            { id: "allow_task", label: "For this task" },
+            { id: "deny", label: "Not now" },
+          ],
+          question: "Run this command?",
+          state: "open",
+        },
+        {
+          context: "Update listing.txt",
+          id: "req_lapsed",
+          options: [],
+          question: "Change this file?",
+          state: "lapsed",
+        },
+        {
+          continuedAt: "2027-01-02T12:00:00Z",
+          id: "req_done",
+          options: [],
+          question: "Already continued",
+          state: "lapsed",
+        },
+      ],
+      done: true,
+    });
+    const html = createStepsUI({
+      aiIntegration: () => undefined,
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => false,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S,
+      sources: () => [],
+    }).done();
+    expect(html).toContain("Waiting for your OK");
+    expect(html).toContain("Run this command?");
+    expect(html).toContain("magick mogrify *.jpg");
+    expect(html).toContain('data-approval-id="req_open"');
+    expect(html).toContain('data-approval-option="allow"');
+    expect(html).toContain('data-approval-option="allow_task"');
+    expect(html).toContain('data-approval-option="deny"');
+    expect(html).toContain("Change this file?");
+    expect(html).toContain('data-approval-continue data-approval-id="req_lapsed"');
+    expect(html).toContain("Continue task");
+    expect(html).not.toContain("Already continued");
+
+    // Once a phone is paired, the fallback approvals panel is hidden.
+    S.app = { phonePaired: true, started: true };
+    const pairedHtml = createStepsUI({
+      aiIntegration: () => undefined,
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => false,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S,
+      sources: () => [],
+    }).done();
+    expect(pairedHtml).not.toContain("data-approvals-panel");
+  });
 });
