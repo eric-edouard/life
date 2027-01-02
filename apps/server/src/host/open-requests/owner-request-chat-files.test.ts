@@ -160,13 +160,13 @@ test("his phone and Mac app show his chat's own words beside a draft; any other 
   };
   for (const app of [{ isHisPhone: true }, { isMacApp: true }]) {
     const shown = withOwnChatWords(app, read)(card).draft;
-    expect(shown?.recent?.map((m) => m.text)).toEqual([
+    expect(shown.recent.map((m) => m.text)).toEqual([
       original,
       original,
       older,
       "See you",
     ]);
-    expect(shown?.quoted?.text).toBe(original);
+    expect(shown.quoted.text).toBe(original);
   }
   expect(opened).not.toContain("imessage:3");
   opened.length = 0;
