@@ -267,6 +267,7 @@ extension SetupHost {
     @MainActor
     static func readMacPermissions(includeQuick: Bool) async -> PermissionsSnapshot {
         var states: [PermissionID: PermissionState] = [:]
+        var freshScreenRecording = PermissionState.fail
 
         // 1. Full Disk Access: direct TCC.db readability check in Life.app's own process.
         let fd = Darwin.open("/Library/Application Support/com.apple.TCC/TCC.db", O_RDONLY)
@@ -298,6 +299,7 @@ extension SetupHost {
                     for id in PermissionID.quick {
                         states[id] = PermissionState.fromEventKit(raw[id.rawValue])
                     }
+                    freshScreenRecording = .fromEventKit(raw[PermissionID.screenRecording.rawValue])
                 } catch {
                     Logger(subsystem: "app.life.mac", category: "setup")
                         .error("life-eventkit status decode failed: \(error.localizedDescription, privacy: .public)")
@@ -320,7 +322,9 @@ extension SetupHost {
         let sessionDict = CGSessionCopyCurrentDictionary() as? [String: Any]
         let isLocked = (sessionDict?["CGSSessionScreenIsLocked"] as? Bool) == true
 
-        return PermissionsSnapshot(states: states, isMacLocked: isLocked, mailNeverOpened: mailNeverOpened)
+        return PermissionsSnapshot(
+            states: states, isMacLocked: isLocked, mailNeverOpened: mailNeverOpened,
+            freshScreenRecording: freshScreenRecording)
     }
 
     @MainActor

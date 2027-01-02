@@ -15,6 +15,16 @@ internal struct MenuBarSetupRoutesTests {
         var opened: [String] = []
         var handedBack: [String] = []
         var permissions: [PermissionID: PermissionState] = [:]
+        /// What a new process reads for Screen Recording.
+        var freshScreen: PermissionState = .fail
+    }
+
+    /// Screen Recording as this process, a new one and the handed-off list have it, and the row a tap then opens.
+    internal struct ScreenRead: Sendable {
+        let here: PermissionState
+        let fresh: PermissionState
+        let listed: String
+        let opens: String
     }
 
     private func access(_ id: String, _ check: String) -> ComputerHandoff {
@@ -49,7 +59,9 @@ internal struct MenuBarSetupRoutesTests {
         bar.showSetup = { _, page, row in
             seen.opened.append([page, row?.rawValue].compactMap(\.self).joined(separator: "?"))
         }
-        bar.readPermissions = { _ in PermissionsSnapshot(states: seen.permissions) }
+        bar.readPermissions = { withHelper in
+            PermissionsSnapshot(states: seen.permissions, freshScreenRecording: withHelper ? seen.freshScreen : .fail)
+        }
         let hosting = NSHostingView(rootView: bar)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 900),
@@ -98,6 +110,34 @@ internal struct MenuBarSetupRoutesTests {
         await settle(seen, hosting)
         #expect(seen.opened == (opens.map { ["permissions?\($0)"] } ?? []))
         #expect(seen.handedBack == (opens == nil ? ["step"] : []))
+    }
+
+    @Test(
+        "menu-screen-just-granted: Screen Recording follows a new process's read, never this one's; unread, the list's",
+        arguments: [
+            ScreenRead(here: .off, fresh: .on, listed: "missing", opens: "accessibility"),
+            ScreenRead(here: .on, fresh: .off, listed: "done", opens: "screen_recording"),
+            ScreenRead(here: .off, fresh: .off, listed: "missing", opens: "screen_recording"),
+            ScreenRead(here: .off, fresh: .fail, listed: "done", opens: "accessibility"),
+            ScreenRead(here: .on, fresh: .fail, listed: "missing", opens: "screen_recording"),
+        ])
+    internal func screenJustGranted(read: ScreenRead) async throws {
+        let seen = Seen()
+        seen.permissions = [.screenRecording: read.here, .accessibility: .off]
+        seen.freshScreen = read.fresh
+        let step = ComputerHandoff(
+            id: "step", title: "step", action: .access(check: "screen_recording", status: "missing"),
+            steps: [
+                ComputerHandoff.Step(check: "screen_recording", status: read.listed, text: "Screen Recording"),
+                ComputerHandoff.Step(check: "accessibility", status: "missing", text: "Accessibility"),
+            ],
+            requestedAt: "2027-01-02T08:00:00.000Z", acknowledgedAt: "2027-01-02T08:00:01.000Z")
+        let (supervisor, window, hosting) = try await menu(seen, handoffs: [step])
+        defer { window.close(); supervisor.stop() }
+        try press("Open permission", in: hosting)
+        await settle(seen, hosting)
+        #expect(seen.opened == ["permissions?\(read.opens)"])
+        #expect(seen.handedBack.isEmpty)
     }
 
     @Test("menu-google-setup: a tap opens setup once, leaving it asks nothing, and fixed it goes")

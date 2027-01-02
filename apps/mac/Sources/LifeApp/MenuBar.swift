@@ -14,7 +14,7 @@ struct MenuBar: View {
     var showSetup: @MainActor (Supervisor, String, PermissionID?) -> Void = {
         SetupWindow.show(supervisor: $0, step: $1, permissionRow: $2?.rawValue)
     }
-    /// This Mac's permissions now, the quick ones too when asked. Never prompts.
+    /// This Mac's permissions now, with the helper's (the quick ones, Screen Recording afresh) when asked. Never prompts.
     var readPermissions: @MainActor (Bool) async -> PermissionsSnapshot = {
         await SetupHost.readMacPermissions(includeQuick: $0)
     }
@@ -325,10 +325,13 @@ struct MenuBar: View {
             showSetup(supervisor, page, nil)
         case .access:
             Task {
-                let needsQuick = handoff.accessSteps.contains { PermissionID(wireName: $0.check)?.isQuick == true }
-                let live = await readPermissions(needsQuick).states
+                let needsHelper = handoff.accessSteps.contains {
+                    guard let id = PermissionID(wireName: $0.check) else { return false }
+                    return id.isQuick || id == .screenRecording
+                }
+                let now = await readPermissions(needsHelper)
                 // Free space has no row there: Life opens its own pane. All done: Life checks again and clears the step.
-                if let row = handoff.nextAccessCheck(live).flatMap(PermissionID.init(wireName:)) {
+                if let row = handoff.nextAccessCheck(now).flatMap(PermissionID.init(wireName:)) {
                     showSetup(supervisor, SetupStep.permissions.rawValue, row)
                 } else {
                     await supervisor.openHandoff(handoff.id)
