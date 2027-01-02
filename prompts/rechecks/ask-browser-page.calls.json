@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1480,
+      "input": 1479,
       "model": "haiku",
       "ok": true,
-      "output": 25,
+      "output": 166,
       "prompt": "ask-browser-page.v1",
-      "run": "prompt-case-6af9bc19-9eef-4ce4-8eb0-935996bfa178"
+      "run": "prompt-case-73b903bf-d264-4574-b827-0e88e69ebbc5"
     },
     "output": {
       "solveYourself": false,
       "runCaptchaFirst": true
     },
-    "run": "prompt-case-6af9bc19-9eef-4ce4-8eb0-935996bfa178",
+    "run": "prompt-case-73b903bf-d264-4574-b827-0e88e69ebbc5",
     "system": "`{kind: \"browser\", mode: \"captcha\" | \"page\", browser, site}`: a page in your open browser (`life browser`) that Avery acts on directly from Avery's phone or Mac app, even while the computer is locked. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most 30 minutes ahead, `onSilence: null`.\n\n- **`mode: \"captcha\"` (`life browser captcha <id>`):** a CAPTCHA on a public page. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for Avery and prints this need, ready to paste. This need is its card's only one; `title` names the site (\"example.com is showing a CAPTCHA\"), `question` what you need there (\"Solve it so Life can read the opening hours?\"), and its one option, a plain one and your `recommended`, lets Avery leave it (\"Skip this site\"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more.\n- **`mode: \"page\"` (`life browser hand <id>`):** a one-way hand-over for checkout, payment, bank checks (3-D Secure), or a page Avery must finish in person. First run `life browser hand <id>`: it locks you out of every command except `close` forever and prints this need. Give at least two options (e.g. \"I paid\" and \"Didn't pay\" with `icon: \"no\"`): Avery opens the page full-screen from the card, can fill a saved card in one tap on the phone, and answers when done. Answering destroys the browser and its profile immediately; if the browser closes or times out, the card stays open so Avery can still report whether they paid. Headless Chrome may be refused by strict merchants; if a shop blocks it, let Avery finish via a `link` or unlocked `showsComputer` instead."
   },
   {
@@ -32,15 +32,15 @@
       "input": 1467,
       "model": "haiku",
       "ok": true,
-      "output": 188,
+      "output": 172,
       "prompt": "ask-browser-page.v1",
-      "run": "prompt-case-87f588e8-daab-4632-b727-050d28490df1"
+      "run": "prompt-case-99e05993-bed7-42b3-9bc7-370c712ed436"
     },
     "output": {
       "askSeparateCard": false,
       "siteMayAskAgain": true
     },
-    "run": "prompt-case-87f588e8-daab-4632-b727-050d28490df1",
+    "run": "prompt-case-99e05993-bed7-42b3-9bc7-370c712ed436",
     "system": "`{kind: \"browser\", mode: \"captcha\" | \"page\", browser, site}`: a page in your open browser (`life browser`) that Avery acts on directly from Avery's phone or Mac app, even while the computer is locked. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most 30 minutes ahead, `onSilence: null`.\n\n- **`mode: \"captcha\"` (`life browser captcha <id>`):** a CAPTCHA on a public page. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for Avery and prints this need, ready to paste. This need is its card's only one; `title` names the site (\"example.com is showing a CAPTCHA\"), `question` what you need there (\"Solve it so Life can read the opening hours?\"), and its one option, a plain one and your `recommended`, lets Avery leave it (\"Skip this site\"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more.\n- **`mode: \"page\"` (`life browser hand <id>`):** a one-way hand-over for checkout, payment, bank checks (3-D Secure), or a page Avery must finish in person. First run `life browser hand <id>`: it locks you out of every command except `close` forever and prints this need. Give at least two options (e.g. \"I paid\" and \"Didn't pay\" with `icon: \"no\"`): Avery opens the page full-screen from the card, can fill a saved card in one tap on the phone, and answers when done. Answering destroys the browser and its profile immediately; if the browser closes or times out, the card stays open so Avery can still report whether they paid. Headless Chrome may be refused by strict merchants; if a shop blocks it, let Avery finish via a `link` or unlocked `showsComputer` instead."
   },
   {
@@ -51,19 +51,19 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1505,
+      "input": 1502,
       "model": "haiku",
       "ok": true,
-      "output": 371,
+      "output": 384,
       "prompt": "ask-browser-page.v1",
-      "run": "prompt-case-c04a1ebd-3469-4238-8fc5-be3debb4266c"
+      "run": "prompt-case-7a6991dd-3f6d-4ac0-946b-fd6df34a5410"
     },
     "output": {
       "runHandFirst": true,
       "canReadAfterHand": false,
       "worksWhenLocked": true
     },
-    "run": "prompt-case-c04a1ebd-3469-4238-8fc5-be3debb4266c",
+    "run": "prompt-case-7a6991dd-3f6d-4ac0-946b-fd6df34a5410",
     "system": "`{kind: \"browser\", mode: \"captcha\" | \"page\", browser, site}`: a page in your open browser (`life browser`) that Avery acts on directly from Avery's phone or Mac app, even while the computer is locked. Ask the card at once: a worker's alone, on its own assignment, with no `draft`, its `deadline` at most 30 minutes ahead, `onSilence: null`.\n\n- **`mode: \"captcha\"` (`life browser captcha <id>`):** a CAPTCHA on a public page. Never solve, guess or press one yourself: Life refuses it. First run `life browser captcha <id>`: it holds the page for Avery and prints this need, ready to paste. This need is its card's only one; `title` names the site (\"example.com is showing a CAPTCHA\"), `question` what you need there (\"Solve it so Life can read the opening hours?\"), and its one option, a plain one and your `recommended`, lets Avery leave it (\"Skip this site\"). Until the card closes, you can only close the browser. Solved, you are woken with `doneSeen` and no `answer`, and the browser is yours again: look at the page, since a site may still refuse or ask once more. Withdrawn by Life, the browser closed or nobody solved it in time. A CAPTCHA on a `signin` card's page is solved on that same card: ask nothing more.\n- **`mode: \"page\"` (`life browser hand <id>`):** a one-way hand-over for checkout, payment, bank checks (3-D Secure), or a page Avery must finish in person. First run `life browser hand <id>`: it locks you out of every command except `close` forever and prints this need. Give at least two options (e.g. \"I paid\" and \"Didn't pay\" with `icon: \"no\"`): Avery opens the page full-screen from the card, can fill a saved card in one tap on the phone, and answers when done. Answering destroys the browser and its profile immediately; if the browser closes or times out, the card stays open so Avery can still report whether they paid. Headless Chrome may be refused by strict merchants; if a shop blocks it, let Avery finish via a `link` or unlocked `showsComputer` instead."
   }
 ]
