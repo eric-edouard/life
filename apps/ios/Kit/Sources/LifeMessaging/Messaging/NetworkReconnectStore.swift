@@ -4,55 +4,15 @@ import Observation
 /// Drives one messaging bridge reconnect step by step against `reconnect_messaging_network`.
 @preconcurrency @MainActor @Observable
 public final class NetworkReconnectStore {
-    /// Current stage of the phone-side bridge reconnect flow.
-    public enum Phase: Equatable, Sendable {
-        case done
-        case failed(String)
-        case idle
-        /// This app is too old for the step asked: Updates is the way on.
-        case needsUpdate(String)
-        case sending(BridgeSignInStep)
-        case starting
-        case step(BridgeSignInStep)
-        case waiting(BridgeSignInStep)
-
-        init(_ phase: BridgeSignInPhase) {
-            switch phase {
-            case .done: self = .done
-            case .failed(let reason): self = .failed(reason)
-            case .needsUpdate(let reason): self = .needsUpdate(reason)
-            case .sending(let step): self = .sending(step)
-            case .starting: self = .starting
-            // The network's own keys are typed at the computer, whatever this app's version.
-            case .step(let step) where step.type == .appKeys: self = .failed("Finish this sign-in on your computer.")
-            case .step(let step): self = .step(step)
-            case .waiting(let step): self = .waiting(step)
-            }
-        }
-
-        var bridgePhase: BridgeSignInPhase? {
-            switch self {
-            case .done: .done
-            case .failed(let reason): .failed(reason)
-            case .idle: nil
-            case .needsUpdate(let reason): .needsUpdate(reason)
-            case .sending(let step): .sending(step)
-            case .starting: .starting
-            case .step(let step): .step(step)
-            case .waiting(let step): .waiting(step)
-            }
-        }
-    }
-
     /// Network source id being reconnected (for example `"whatsapp"`).
     public let network: String
-    /// Current UI phase of the reconnect flow.
-    public private(set) var phase: Phase = .idle
+    /// Current UI phase of the reconnect flow (`nil` when idle).
+    public private(set) var phase: BridgeSignInPhase?
     /// His part of this sign-in's first step is done, as the network showed: it waits, or he signed in on its own page.
     /// A failure after that is the connection's; a number or a password it refused never is.
     public private(set) var hasBegun: Bool = false
 
-    private let call: @Sendable (NetworkReconnectRequest) async throws -> NetworkReconnectReply
+    private let call: @Sendable (BridgeSignInRequest) async throws -> BridgeSignInReply
     private let onDone: (@Sendable () async -> Void)?
     private var task: Task<Void, Never>?
     private var isStopped: Bool = false
@@ -61,7 +21,7 @@ public final class NetworkReconnectStore {
     @preconcurrency
     public init(
         network: String, onDone: (@Sendable () async -> Void)? = nil,
-        call: @escaping @Sendable (NetworkReconnectRequest) async throws -> NetworkReconnectReply
+        call: @escaping @Sendable (BridgeSignInRequest) async throws -> BridgeSignInReply
     ) {
         self.network = network
         self.onDone = onDone
@@ -69,7 +29,7 @@ public final class NetworkReconnectStore {
     }
 
     /// Maps a reconnect error to its resting phase (an already-signed-in network answers `done`, never an error).
-    public static func ending(_ error: any Error) -> Phase {
+    public static func ending(_ error: any Error) -> BridgeSignInPhase? {
         switch MCPError.of(error) {
         case .refused(let why), .invalidArguments(let why):
             .failed(BridgeSignInMachine.cleanRefusal(why))
@@ -82,7 +42,7 @@ public final class NetworkReconnectStore {
         case .failed(let why): .failed(why)
         case .alreadyRemoved: .failed(MCPError.alreadyRemoved.reason)
         case .gone: .failed("That sign-in expired. Try again.")
-        case .cancelled: .idle
+        case .cancelled: nil
         }
     }
 
@@ -94,12 +54,12 @@ public final class NetworkReconnectStore {
 
     /// Submits non-secret form answers for the active `user_input` step.
     public func submit(_ answers: [String: String]) {
-        guard case .step(let step) = phase else { return }
+        guard case .step(let step)? = phase else { return }
         if step.type == .cookies { hasBegun = true }
         begin(.sending(step), .answering(step, of: network, with: answers))
     }
 
-    private func begin(_ shown: Phase, _ request: NetworkReconnectRequest) {
+    private func begin(_ shown: BridgeSignInPhase, _ request: BridgeSignInRequest) {
         task?.cancel()
         isStopped = false
         phase = shown
@@ -114,9 +74,9 @@ public final class NetworkReconnectStore {
     }
 
     /// Runs one exchange (and any follow-up `display_and_wait` polls) to a resting state.
-    public func run(_ first: NetworkReconnectRequest) async {
+    public func run(_ first: BridgeSignInRequest) async {
         var hasRetried: Bool = false
-        let call: @Sendable (NetworkReconnectRequest) async throws -> NetworkReconnectReply = self.call
+        let call: @Sendable (BridgeSignInRequest) async throws -> BridgeSignInReply = self.call
         await BridgeSignInMachine.run(
             initial: first,
             config: .init(
@@ -127,15 +87,22 @@ public final class NetworkReconnectStore {
             ),
             hooks: .init(
                 isActive: { !self.isStopped && !Task.isCancelled },
-                currentPhase: { self.phase.bridgePhase },
+                currentPhase: { self.phase },
                 onReply: { hasRetried = false },
                 onPhase: { next in
                     if case .waiting = next { self.hasBegun = true }
-                    await self.rest(at: Phase(next))
+                    // The network's own keys are typed at the computer, whatever this app's version.
+                    let resolved: BridgeSignInPhase =
+                        if case .step(let step) = next, step.type == .appKeys {
+                            .failed("Finish this sign-in on your computer.")
+                        } else {
+                            next
+                        }
+                    await self.rest(at: resolved)
                 },
                 shouldRetry: { error, current in
                     // A wait's dropped stream is asked again once.
-                    if case .waiting = current, MCPError.of(error) == .streamDropped, !hasRetried {
+                    if case .waiting? = current, MCPError.of(error) == .streamDropped, !hasRetried {
                         hasRetried = true
                         return true
                     }
@@ -145,11 +112,11 @@ public final class NetworkReconnectStore {
                     await self.rest(at: Self.ending(error))
                 }
             ),
-            send: { request in try await call(request).bridgeReply }
+            send: call
         )
     }
 
-    private func rest(at ending: Phase) async {
+    private func rest(at ending: BridgeSignInPhase?) async {
         phase = ending
         if ending == .done { await onDone?() }
     }

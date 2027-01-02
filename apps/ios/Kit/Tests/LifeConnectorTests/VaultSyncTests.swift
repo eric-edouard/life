@@ -84,8 +84,10 @@ private final class LoginItems: SavedLoginItems {
     let password = Mutex<String?>("local")
     let ref = Data([1])
     let writes = Mutex(0)
+    let readStatus = Mutex<OSStatus?>(nil)
 
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
+        if let override = readStatus.withLock({ $0 }) { return (override, nil) }
         guard let value = password.withLock({ $0 }) else { return (errSecItemNotFound, nil) }
         if query[kSecReturnData as String] as? Bool == true {
             guard query[kSecUseAuthenticationContext as String] is LAContext else { return (errSecAuthFailed, nil) }
@@ -480,4 +482,76 @@ private final class FakeKeyItems: SavedLoginItems {
     #expect(!after.records.contains(host.records[0]))
     #expect(after.records.contains(host.records[1]))
     #expect(visit.items.writes.withLock { $0 } == 0)
+}
+
+@MainActor @Test func vaultRotationAndResetRejectDisappearingComputerCopy() async throws {
+    let visit = Visit()
+    let original = try sharedVault()
+    visit.host.withLock { $0 = original }
+    await visit.run(entry: recoveryV1, cards: nil)
+    visit.sync.beginRotation()
+    let rotationCode = try #require(visit.sync.nextRecovery)
+    let replace = visit.api.itemReplace
+    visit.api.itemReplace = { req in
+        try replace(req)
+        visit.host.withLock { $0 = nil }
+    }
+    await visit.sync.confirmRotation(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: rotationCode)
+    #expect(visit.sync.failure == "Your Vault changed. Review it again before rotating.")
+
+    visit.api.itemReplace = replace
+    visit.host.withLock { $0 = original }
+    await visit.run(entry: recoveryV1, cards: nil)
+    visit.sync.beginReset()
+    let resetCode = try #require(visit.sync.nextRecovery)
+    visit.api.itemReplace = { req in
+        try replace(req)
+        visit.host.withLock { $0 = nil }
+    }
+    await visit.sync.confirmReset(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, entry: resetCode)
+    #expect(visit.sync.failure == "Your Vault changed. Review it again before resetting.")
+}
+
+@MainActor @Test func vaultResolvePendingRetryClearsStaleRowsOnPostFinishLocalFailure() async throws {
+    let visit = Visit()
+    await visit.run()
+    let code = try #require(visit.sync.recovery)
+    await visit.run(entry: code)
+    #expect(visit.sync.rows?.first?.state == .local)
+    let replace = visit.api.itemReplace
+    visit.api.itemReplace = { _ in throw VaultSyncError.offline }
+    await visit.run(.newItems)
+    #expect(visit.sync.pendingResolution == .checking)
+    #expect(visit.sync.rows?.first?.state == .local)
+
+    let read = visit.api.itemRead
+    let reads = Mutex(0)
+    visit.api.itemRead = {
+        reads.withLock { $0 += 1 }
+        return try read()
+    }
+    visit.api.itemReplace = { req in
+        try replace(req)
+        visit.items.readStatus.withLock { $0 = errSecInteractionNotAllowed }
+    }
+    await visit.sync.resolvePending(
+        api: visit.api, logins: SavedLogins(items: visit.items, hasPasscode: { true }), cards: nil,
+        current: { visit.paired }, retryIfUnchanged: true)
+    #expect(reads.withLock { $0 } == 1)
+    #expect(visit.host.withLock { $0 } != nil)
+    #expect(visit.sync.pendingResolution == nil)
+    #expect(visit.sync.rows == nil)
+    #expect(!visit.sync.canReset)
+    #expect(visit.sync.failure != nil)
+
+    visit.items.readStatus.withLock { $0 = nil }
+    visit.api.itemRead = read
+    visit.api.itemReplace = replace
+    await visit.run()
+    #expect(visit.sync.failure == nil)
+    #expect(visit.sync.rows?.first?.state == .synced)
 }

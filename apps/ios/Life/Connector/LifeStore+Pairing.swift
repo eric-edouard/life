@@ -188,7 +188,7 @@ extension LifeStore {
         }
     }
 
-    internal func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
+    internal func reconnectMessagingNetwork(_ request: BridgeSignInRequest) async throws -> BridgeSignInReply {
         try await api.reconnectMessagingNetwork(request)
     }
 

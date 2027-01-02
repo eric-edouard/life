@@ -7,7 +7,7 @@ import Testing
 @Suite("NetworkSignInStage")
 struct NetworkSignInStageTests {
     private func step(_ json: String) throws -> BridgeSignInStep {
-        let reply = try NetworkReconnectReply.parsed(
+        let reply = try BridgeSignInReply.parsed(
             #"{"status":"step","step":{"loginId":"L1","stepId":"s",\#(json)}}"#)
         guard case .step(let step) = reply else { throw MCPError.failed("not a step") }
         return step
@@ -19,7 +19,7 @@ struct NetworkSignInStageTests {
         #""type":"cookies","cookies":{"url":"https://example.test/","fields":[]}"#
 
     @Test func whatsAppAsksForACodeThenShowsIt() throws {
-        let first = NetworkSignInStage("whatsapp", label: "WhatsApp", phase: .idle)
+        let first = NetworkSignInStage("whatsapp", label: "WhatsApp", phase: nil)
         #expect(first.title == "Sign in to WhatsApp" && first.button == "Get a code" && first.act == .start)
         #expect(first.lines.map(\.mark) == [.now, .next, .next] && first.link == .apart)
 
@@ -82,7 +82,7 @@ struct NetworkSignInStageTests {
 
     /// Only a network that keeps his password on its own page may say so: LINE's is kept on his computer.
     @Test func thePasswordLineIsTrueOfEachNetwork() throws {
-        let sent = NetworkReconnectStore.Phase.sending(try step(form))
+        let sent = BridgeSignInPhase.sending(try step(form))
         let lead = { NetworkSignInStage($0, label: $1, phase: sent).lead }
         #expect(
             lead("instagram", "Instagram").hasPrefix("Your password goes to Instagram, not to Life. Life then uses"))
@@ -92,7 +92,7 @@ struct NetworkSignInStageTests {
 
     /// Before he types it, and on no other network's form.
     @Test func theFormSaysWhatIsKept() throws {
-        let asks = NetworkReconnectStore.Phase.step(
+        let asks = BridgeSignInPhase.step(
             try step(#""type":"user_input","fields":[{"id":"password","name":"Password","type":"password"}]"#))
         #expect(NetworkSignInStage("line", label: "LINE", phase: asks).lead.contains("keeps your LINE password"))
         #expect(!NetworkSignInStage("telegram", label: "Telegram", phase: asks).lead.contains("password"))
@@ -117,7 +117,7 @@ struct NetworkSignInStageTests {
     }
 
     @Test func aFailureMarksTheStepItStoppedAt() {
-        let failed = NetworkReconnectStore.Phase.failed("Your computer isn’t answering right now. Try again.")
+        let failed = BridgeSignInPhase.failed("Your computer isn’t answering right now. Try again.")
         let early = NetworkSignInStage("line", label: "LINE", phase: failed)
         #expect(early.lines.map(\.mark) == [.stopped, .next, .next] && early.button == "Try again")
         #expect(early.lead == "Your computer isn’t answering right now. Try again.")

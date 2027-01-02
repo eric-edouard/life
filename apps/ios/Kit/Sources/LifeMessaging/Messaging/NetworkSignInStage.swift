@@ -47,7 +47,7 @@ public struct NetworkSignInStage: Equatable, Sendable {
     ///   - hasBegun: he did his part of the first step (`NetworkReconnectStore.hasBegun`).
     ///   - isFirstNetwork: the computer has none of what messaging needs yet, so it is installed on the way.
     public init(
-        _ source: String, label: String, phase: NetworkReconnectStore.Phase, hasBegun: Bool = false,
+        _ source: String, label: String, phase: BridgeSignInPhase?, hasBegun: Bool = false,
         isFirstNetwork: Bool = false
     ) {
         let takesCode = source == "whatsapp"
@@ -59,11 +59,14 @@ public struct NetworkSignInStage: Equatable, Sendable {
         let gain = "Life can then read your \(label) chats, and send what you approve."
         let start = takesCode ? "Get a code" : "Sign in"
 
-        switch phase {
-        case .idle:
+        guard let phase else {
             self.init(
                 title: "Sign in to \(label)", lead: gain, link: .apart, lines: lines(.now, .next, .next),
                 button: start, act: .start)
+            return
+        }
+
+        switch phase {
         case .starting:
             self.init(
                 title: "Sign in to \(label)",

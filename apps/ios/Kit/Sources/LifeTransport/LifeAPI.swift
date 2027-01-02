@@ -421,10 +421,10 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.call("act_in_chat", act)
     }
 
-    public func reconnectMessagingNetwork(_ request: NetworkReconnectRequest) async throws -> NetworkReconnectReply {
+    public func reconnectMessagingNetwork(_ request: BridgeSignInRequest) async throws -> BridgeSignInReply {
         let text = try await client.call(
             "reconnect_messaging_network", request, timeout: 40, requiresMacLink: true, onProgress: { _ in })
-        return try NetworkReconnectReply.parsed(text)
+        return try BridgeSignInReply.parsed(text)
     }
 
     public func removeMessagingNetwork(_ request: NetworkRemoveRequest) async throws -> NetworkRemoveReply {

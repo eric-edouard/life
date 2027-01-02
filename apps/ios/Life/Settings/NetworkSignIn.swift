@@ -24,16 +24,18 @@ struct NetworkSignIn: View {
     @State private var look: NetworkSignInStage.MessagesLook = .notYet
     @State private var isCopied = false
 
+    private var phase: BridgeSignInPhase? { store?.phase }
+
     /// A network's own web page takes the whole height: it scrolls by itself.
     private var webStep: (step: BridgeSignInStep, cookies: BridgeSignInStep.Cookies)? {
-        guard case .step(let step) = store?.phase, step.type == .cookies, let cookies = step.cookies else { return nil }
+        guard case .step(let step) = phase, step.type == .cookies, let cookies = step.cookies else { return nil }
         return (step, cookies)
     }
 
     /// Keyboard-driven stages expand immediately to `.large` so the keypad never covers inputs or action buttons.
     private var expandsSheet: Bool {
         if case .form = stage.content { return true }
-        if case .sending = store?.phase { return true }
+        if case .sending = phase { return true }
         return false
     }
 
@@ -61,7 +63,7 @@ struct NetworkSignIn: View {
         }
         .task { if store == nil { prepare() } }
         .task(id: isCopied) { await clearCopied() }
-        .onChange(of: store?.phase) { _, phase in
+        .onChange(of: phase) { _, phase in
             if case .step = phase { values = [:] }
             if phase == .done { Haptics.play(.success) }
         }
@@ -78,7 +80,7 @@ struct NetworkSignIn: View {
         source == "imessage"
             ? NetworkSignInStage(messages: .init(integration), look: look, label: label)
             : NetworkSignInStage(
-                source, label: label, phase: store?.phase ?? .idle, hasBegun: store?.hasBegun ?? false,
+                source, label: label, phase: phase, hasBegun: store?.hasBegun ?? false,
                 isFirstNetwork: integration?.canAddFromPhone == true || integration?.isHomeserverMissing == true)
     }
 
@@ -386,7 +388,7 @@ private struct SignInLink: View {
     private struct SignInSample: View {
         let source: String
         let label: String
-        let phase: NetworkReconnectStore.Phase
+        let phase: BridgeSignInPhase?
         var hasBegun = false
         @State private var values: [String: String] = [:]
 
@@ -418,7 +420,7 @@ private struct SignInLink: View {
 
     #Preview("Sign in: WhatsApp, every state") {
         ScrollView {
-            SignInSample(source: "whatsapp", label: "WhatsApp", phase: .idle)
+            SignInSample(source: "whatsapp", label: "WhatsApp", phase: nil)
             SignInSample(source: "whatsapp", label: "WhatsApp", phase: .starting)
             SignInSample(source: "whatsapp", label: "WhatsApp", phase: .step(SignInSample.phone))
             SignInSample(source: "whatsapp", label: "WhatsApp", phase: .waiting(SignInSample.code))
