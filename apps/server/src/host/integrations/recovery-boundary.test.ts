@@ -86,7 +86,7 @@ for (const windows of [false, true]) {
       ...FIXED_MAC_STEPS,
       ...macStepsOf().filter((s) => s.page === "messaging"),
     ].filter((s) => host.setupPage(s.page ?? ""));
-    const targets: Record<Remedy, Target> = {
+    const targets = {
       ai: { openStep: "ai" },
       google: { fixAt: "life://open?screen=settings/privacy/google-accounts" },
       network: { openStep: "network:telegram" },
@@ -94,7 +94,7 @@ for (const windows of [false, true]) {
         ? {}
         : { openStep: "permission:full_disk_access" },
       transcription: { openStep: "transcription" },
-    };
+    } satisfies Record<Remedy, Target>;
 
     const check = (facts: IntegrationFacts, remedy?: Remedy) => {
       const input: Parameters<typeof integrationOf>[0] = {
