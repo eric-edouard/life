@@ -366,14 +366,14 @@ export function withCappedReasoningOf<
     choices?.instances.find((i) => i.instanceId === s.instanceId)?.models ?? [];
   const model =
     s.model === null
-      ? (models.find((m) => m.isDefault) ?? models[0])
+      ? (models.find((m) => m.isDefault === true) ?? models[0])
       : models.find((m) => m.id === s.model);
   const reasoning = model?.options.find((o) => o.role === "reasoning");
   if (reasoning?.type !== "select" || reasoning.values === undefined) {
     return s;
   }
   const capIndex = reasoning.values.findIndex((v) => v.id === value);
-  if (capIndex < 0) {
+  if (capIndex === -1) {
     return s;
   }
   const current = s.options?.find((o) => o.id === reasoning.id);

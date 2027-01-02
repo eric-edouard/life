@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 
 import { agentOf } from "../../agent-service-reads/agent-service-read";
@@ -172,33 +172,40 @@ describe("input: live send hold, prompt line and spoken power", () => {
         ],
       })
     );
-    const mainId = register(agentService, {
-      brief: "Main",
-      model: "claude-opus-5-6",
-      options: [{ id: "effort", value: "medium" }],
-      role: "main",
-      runtime: "claudeAgent",
-    });
-    const workerId = register(agentService, {
-      brief: "Worker",
-      model: "claude-opus-5-6",
-      options: [{ id: "effort", value: "medium" }],
-      runtime: "claudeAgent",
-    });
-    const main = agentOf(db, mainId)!;
-    const worker = agentOf(db, workerId)!;
+    try {
+      const mainId = register(agentService, {
+        brief: "Main",
+        model: "claude-opus-5-6",
+        options: [{ id: "effort", value: "medium" }],
+        role: "main",
+        runtime: "claudeAgent",
+      });
+      const workerId = register(agentService, {
+        brief: "Worker",
+        model: "claude-opus-5-6",
+        options: [{ id: "effort", value: "medium" }],
+        runtime: "claudeAgent",
+      });
+      const main = agentOf(db, mainId);
+      const worker = agentOf(db, workerId);
+      if (main === null || worker === null) {
+        throw new Error("expected registered test agents");
+      }
 
-    expect(
-      sessionAgentFor(db, main, { isLiveVoice: true, session: null }).selection
-        .options
-    ).toEqual([{ id: "effort", value: "low" }]);
-    expect(
-      sessionAgentFor(db, main, { isLiveVoice: false, session: null }).selection
-        .options
-    ).toEqual([{ id: "effort", value: "medium" }]);
-    expect(
-      sessionAgentFor(db, worker, { isLiveVoice: true, session: null })
-        .selection.options
-    ).toEqual([{ id: "effort", value: "medium" }]);
+      expect(
+        sessionAgentFor(db, main, { isLiveVoice: true, session: null })
+          .selection.options
+      ).toEqual([{ id: "effort", value: "low" }]);
+      expect(
+        sessionAgentFor(db, main, { isLiveVoice: false, session: null })
+          .selection.options
+      ).toEqual([{ id: "effort", value: "medium" }]);
+      expect(
+        sessionAgentFor(db, worker, { isLiveVoice: true, session: null })
+          .selection.options
+      ).toEqual([{ id: "effort", value: "medium" }]);
+    } finally {
+      rmSync(AGENT_CHOICES, { force: true });
+    }
   });
 });
