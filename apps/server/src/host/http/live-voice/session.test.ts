@@ -113,18 +113,19 @@ function opened(
       });
       ws.ping();
     });
-  const isOpen = (ws: Bun.ServerWebSocket | undefined) => ws?.readyState === 1;
+  const isWsOpen = (ws: Bun.ServerWebSocket | undefined) =>
+    ws?.readyState === 1;
   const says = async (...messages: unknown[]): Promise<void> => {
     const ws = sockets.at(-1);
     for (const message of messages) {
       ws?.send(typeof message === "string" ? message : JSON.stringify(message));
     }
-    if (ws !== undefined && isOpen(ws)) {
+    if (ws !== undefined && isWsOpen(ws)) {
       await ping(ws);
       await new Promise<void>((resolve) => {
         setTimeout(resolve, 0);
       });
-      if (isOpen(ws)) await ping(ws);
+      if (isWsOpen(ws)) await ping(ws);
     } else {
       await Bun.sleep(20);
     }
