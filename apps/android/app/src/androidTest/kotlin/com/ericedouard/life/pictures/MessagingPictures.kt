@@ -89,6 +89,18 @@ class MessagingPictures : Pictures() {
         tap("LINE")
         see("Life can then read your LINE chats, and send what you approve. Your computer installs what messaging needs first.")
         see("Connect")
+        seeNo("Set up")
+    }
+
+    @Test fun connectAtComputer() = picture(
+        "chats-connect-at-computer", "Messaging, an app only the computer can add", "Its keys are missing: the computer's own step, and no Connect.",
+        life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to NEEDS_KEYS) },
+    ) {
+        tap("Messaging")
+        tap("Choose an app")
+        tap("LINE")
+        see("Set up")
+        seeNo("Connect")
     }
 
     @Test fun connectStarting() = picture(
@@ -96,7 +108,7 @@ class MessagingPictures : Pictures() {
         life = {
             MadeUpLife(
                 mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED),
-                onTool = { tool, _ -> if (tool == "reconnect_messaging_network") SystemClock.sleep(MadeUpLife.OLDER_MILLIS); null },
+                heldTool = "reconnect_messaging_network",
             )
         },
     ) {
@@ -114,6 +126,22 @@ class MessagingPictures : Pictures() {
         loseTheComputer()
         see("Your computer isn’t answering")
         see("Inês Carvalho")
+    }
+
+    @Test fun accessMissing() = picture(
+        "chats-access-missing", "Messaging", "iMessage can’t be read: what is missing, and the way to allow it.", Light, Dark, LargeText, life = ::withoutAccess,
+    ) {
+        tap("Messaging")
+        see("iMessage needs access")
+        see("Allow access")
+    }
+
+    @Test fun allowingAccess() = picture(
+        "chats-allow-access", "Messaging, allowing access", "The permission’s own step, over his chats. Nothing opens on the computer before he taps.", Light, life = ::withoutAccess,
+    ) {
+        tap("Messaging")
+        tap("Allow access")
+        see("Open it on my computer")
     }
 
     @Test fun chat() = picture(
@@ -370,6 +398,11 @@ class MessagingPictures : Pictures() {
         MadeUpChats.list, MadeUpLife.ARCHIVED_CHATS to MadeUpChats.archived, "read_people_and_organization_pictures" to MadeUpChats.pictures, *more,
     )
 
+    private fun withoutAccess() = life(
+        MadeUpChats.list.replace(""""source":"instagram","label":"Instagram"""", """"source":"imessage","label":"iMessage""""),
+        "read_integrations" to """[{"id":"source:imessage","name":"iMessage","group":"messaging","state":"waiting_on_user","requirements":[{"kind":"permission","check":"full_disk_access","done":false}]}]""",
+    )
+
     private fun life(chats: String, vararg more: Pair<String, String>) =
         MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to chats) + more)
 }
@@ -377,6 +410,8 @@ class MessagingPictures : Pictures() {
 private const val PAGE = "read_messaging_chat_page"
 private const val OFFERED =
     """[{"id":"network:line","name":"LINE","group":"messaging","requirements":[],"state":"off","setup":"offered","canAddFromPhone":true}]"""
+private const val NEEDS_KEYS =
+    """[{"id":"network:line","name":"LINE","group":"messaging","requirements":[],"state":"off","setup":"needs_keys"}]"""
 
 /** Nobody here exists. */
 internal object MadeUpChats {

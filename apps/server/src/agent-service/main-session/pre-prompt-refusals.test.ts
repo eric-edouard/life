@@ -63,6 +63,7 @@ const baseProvider = (overrides: Record<string, unknown> = {}) => ({
     toolHooks: true,
   },
   installed: true,
+  setup: { canAuthenticate: true },
   instanceId: "codex",
   models: [
     {

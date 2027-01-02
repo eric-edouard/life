@@ -237,7 +237,7 @@
         "reminders": [60],
         "start": "2036-12-01T08:00:00+07:00",
         "title": "Dive course",
-        "line": "Dive course · Busy 1 Dec 2036, 08:00 to 12:00 UTC+07:00"
+        "line": "Dive course · Busy 1 Dec 2036, 08:00 to 12:00 UTC+07:00 · Calendar: Life (me@example.com)"
       }
     ],
     "notSent": null,

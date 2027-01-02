@@ -23,6 +23,7 @@ import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.PushLevel
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
+import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
@@ -144,9 +145,11 @@ import com.ericedouard.life.thread.THREAD_TAB
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.thread.add
+import com.ericedouard.life.thread.openFix
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import com.ericedouard.life.ui.Design
+import com.ericedouard.life.unlock.UnlockPage
 import com.ericedouard.life.update.LaterVersion
 import com.ericedouard.life.update.installedVersion
 import com.ericedouard.life.watch.WatchSnapshotBuilder
@@ -300,6 +303,8 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         refreshHomeEvent()
     }
+    /** The app's end ends the wait too, so nothing waits for ever. */
+    private val showUnlock: suspend () -> Unit = { viewModelScope.launch { pages.openUntilLeft(UnlockPage) }.join() }
     /** A push came: he reads it here, when his thread is in front. */
     private val showInFront: suspend () -> Boolean = {
         withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
@@ -403,14 +408,9 @@ class App(application: Application) : AndroidViewModel(application) {
         reportProgress = store::reportProgress,
     ).resetWith { resetWalk() }
 
-    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`), voice teaching (`RecordVoicePage`), and re-pairing (`PairPage`) punch through. */
-    fun isInSetup(pairedWith: PairingStatus): Boolean {
-        val top = pages.top.page
-        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) ||
-            top is RecordVoicePage ||
-            top is PairPage
-        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
-    }
+    /** Setup fills the screen, but for the pages that open over it (`opensOverSetup`). */
+    fun isInSetup(pairedWith: PairingStatus): Boolean =
+        pairedWith.life != null && setup.isShowing && pairing.offer == null && !opensOverSetup(pages.top.page)
 
     private val fields = FieldWords(store.askRecords).resetWith { clear() }
 
@@ -641,10 +641,13 @@ class App(application: Application) : AndroidViewModel(application) {
     }
 
     /** What a failed ask needs, on his computer: its page of AI accounts. */
-    fun openAccountsOnComputer() {
+    fun openAccountsOnComputer() = openOnComputer("agents")
+
+    /** Opens setup step `step` on his computer, and says whether it opened. */
+    fun openOnComputer(step: String) {
         viewModelScope.launch {
             try {
-                store.api()?.openComputerSetup("agents") ?: return@launch
+                store.api()?.openComputerSetup(step) ?: return@launch
                 toasts.say("Open on your computer")
             } catch (e: LifeError) {
                 toasts.post(Toast("It didn’t open on your computer.", detail = e.reason, tone = Toast.Tone.Problem))
@@ -773,6 +776,7 @@ class App(application: Application) : AndroidViewModel(application) {
         store.stopInThread = stopInThread
         thread.onRead = chats::readThread
         store.showInFront = showInFront
+        store.showUnlock = showUnlock
         store.onForegroundPush = onForegroundPush
         store.onForegroundChat = onForegroundChat
         store.showsHiddenInLife = { hidden.showsHiddenInLife }
@@ -941,6 +945,7 @@ class App(application: Application) : AndroidViewModel(application) {
         if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
         if (store.stopInThread === stopInThread) store.stopInThread = null
         if (store.showInFront === showInFront) store.showInFront = null
+        if (store.showUnlock === showUnlock) store.showUnlock = null
         if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
         if (store.onForegroundChat === onForegroundChat) store.onForegroundChat = null
         if (store.faceBitmap === faceBitmap) store.faceBitmap = null
@@ -1393,6 +1398,8 @@ class App(application: Application) : AndroidViewModel(application) {
 
     /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) {
+        // A broken setup's notification opens its fix, as its line in the thread does.
+        thread.knownPage?.card(ref)?.card?.takeIf { it.isBrokenSetup }?.let { return openFix(it) }
         val page = pageOf(ref)
         pages.open(if (page is CardPage) cardPage(page.ref) else page)
     }
@@ -1522,4 +1529,12 @@ fun pageOf(ref: String): Page {
         ArtifactRef.parse(ref) != null -> ArtifactPreviewPage(ArtifactRef.parse(ref)!!)
         else -> EvidencePage(ref)
     }
+}
+
+/** What a step of setup opens over it, Back returning to that step: chat sign-in, voice teaching, pairing again, the
+ * computer's password, and Updates where one side is too old. */
+internal fun opensOverSetup(page: Page?): Boolean = when (page) {
+    is RecordVoicePage, is PairPage, is UnlockPage -> true
+    is SettingsPathPage -> page.path is SettingsPath.ReconnectNetwork || page.path == SettingsPath.Updates
+    else -> false
 }

@@ -8,6 +8,7 @@ import {
 import { MIN, realTime } from "../../../core/clock";
 import { ModelSelection, SelectionOption } from "../../../core/model-selection";
 import type { T3Catalog } from "./t3-catalog";
+import { canOfferSignIn } from "./t3-catalog";
 
 // Pure wire schemas and row/step projections for the owner's provider setup on the embedded T3.
 
@@ -295,11 +296,7 @@ function providerRowOf(
     canInstall: canInstallProvider(p, install),
     // T3's `defaultInstanceIdForDriver`: the built-in instance's id is its driver's, and T3's app deletes no other.
     canRemove: p.instanceId !== p.driver,
-    canSignIn:
-      p.enabled &&
-      !signedIn &&
-      p.installed !== false &&
-      p.setup?.canAuthenticate === true,
+    canSignIn: canOfferSignIn(p),
     canSignOut:
       p.enabled &&
       signedIn &&

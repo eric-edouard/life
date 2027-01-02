@@ -113,10 +113,10 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         return status == .off
     }
 
-    /// What Interruptions says while iOS keeps Life from notifying him at all; nil while it can.
-    public static func notificationsOff(_ status: Status) -> String? {
+    /// What Interruptions says while the system keeps Life from notifying him at all; nil while it can.
+    public static func notificationsOff(_ status: Status, in settings: String) -> String? {
         switch status {
-        case .off: "Off in iPhone Settings, so Life can’t notify you"
+        case .off: "Off in \(settings), so Life can’t notify you"
         case .notAsked: "Not allowed yet, so Life can’t notify you"
         case .half, .allowed, .asked, .skipped, .limited: nil
         }
@@ -219,6 +219,9 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public var page: String?
     /// The computer it was set up with: its key, or its address where it has none.
     public var computer: String?
+    /// The phone it was answered on (`PendantStamp`): a transfer brings the record to a new one, never what was allowed
+    /// or typed there.
+    public var phone: String?
     /// He explicitly saved a recording privacy choice during phone setup.
     public var hasAnsweredRecordingPrivacy: Bool?
 
@@ -256,8 +259,13 @@ public struct Onboarding: Codable, Equatable, Sendable {
     public var showsFlow: Bool { isBegun && !hasCompletedFlow }
 
     /// A pairing with `computer` began it. Once finished it never runs again for the same computer, nor for one an older
-    /// record doesn't name; another computer knows nothing of him, so it starts over.
-    public mutating func begin(on computer: String? = nil) {
+    /// record doesn't name; another computer knows nothing of him, so it starts over. On another phone (`phone` is its stamp;
+    /// nil: it can't be told) its pages come again, what he said of himself kept.
+    public mutating func begin(on computer: String? = nil, phone: String? = nil) {
+        if isBegun, let phone, phone != self.phone {
+            (hasCompletedFlow, page, laterPages) = (false, nil, nil)
+            skippedAccesses.formIntersection(hasNoPendant ? [.pendant] : [])
+        }
         // One kept by its address and now naming its key can't be told apart: the same one.
         if let known = self.computer, let computer, known != computer,
             known.contains("://") == computer.contains("://")
@@ -268,6 +276,7 @@ public struct Onboarding: Codable, Equatable, Sendable {
         }
         isBegun = true
         self.computer = computer ?? self.computer
+        self.phone = phone ?? self.phone
     }
 
     /// He opens setup again from Settings: from its start, nothing left for later. It counts as finished, so closing it,

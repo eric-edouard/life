@@ -96,7 +96,7 @@ extension NetworkReach {
 
     /// Secondary detail line for a Messaging notice: access guidance or connection status.
     public func noticeMessage(for source: String, integration: Integration?, defaultMessage: String?) -> String? {
-        if state == .signedOut, integration?.needsFullDiskAccess == true {
+        if state == .signedOut, integration?.isStoppedByAccess == true {
             return integration?.why ?? why
         }
         if source == "whatsapp", state == .down { return why ?? integration?.why ?? defaultMessage }

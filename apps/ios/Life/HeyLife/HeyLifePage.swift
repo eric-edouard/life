@@ -230,7 +230,8 @@ private struct HeyLifeStages: View {
                 lit: all, key: flow.isPlaying ? .stop : .play, label: flow.isPlaying ? "Stop" : "Play what Life heard",
                 isTalking: flow.isPlaying, act: { flow.playOrStop(sample) })
         case .stage(.notSaved): return HeyLifeRing(key: .alert, label: "Not saved")
-        case .stage(.refused): return HeyLifeRing(lit: samples, key: .alert, label: "Not available")
+        case .stage(.refused), .stage(.needsUpdate):
+            return HeyLifeRing(lit: samples, key: .alert, label: "Not available")
         case .stage(.trying): return HeyLifeRing(lit: all, key: ear, label: "Your pendant, listening")
         case .stage(.heard): return HeyLifeRing(lit: all, key: ear, label: "Heard", isTalking: true)
         case .stage(.notSure): return HeyLifeRing(lit: 10, key: ear, label: "Voice not recognized")
@@ -337,6 +338,7 @@ private struct HeyLifeStages: View {
         case .cannotAnswer: return signedOut
         case .noAnswer(let why): return (noAnswer.title, why ?? noAnswer.lead)
         case .refused(let why): return ("Not from here yet", why)
+        case .needsUpdate(let why): return ("Update Life first", why)
         }
     }
 
@@ -471,6 +473,12 @@ private struct HeyLifeStages: View {
         case .refused:
             DayButton(title: "Check again", act: flow.checkAgain)
             if isWalk, flow.isKnown { goOn } else { skip }
+        case .needsUpdate:
+            DayButton(title: PhoneCopy.openUpdates) { door.openUpdates() }
+            DayQuietPair {
+                DayQuiet(title: "Check again", act: flow.checkAgain)
+                if isWalk, flow.isKnown { goOn } else { skip }
+            }
         case .trying:
             DayWait(words: "Listening")
             notNow

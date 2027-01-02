@@ -164,6 +164,13 @@ async function answered(io: LiveVoiceIO, text: string): Promise<void> {
       said(String(await ask("Did Nora reply?")));
       return;
     }
+    case "TIMED_ASK": {
+      io.report({ kind: "timing", phase: "speech-stopped" });
+      const result = await ask("Which floor?", "Find the floor.");
+      io.report({ kind: "timing", phase: "audio-started" });
+      said(String(result));
+      return;
+    }
     case "ASK_READING": {
       await ask("Ask Leif did Nora reply", "Did Nora reply?");
       return;
@@ -1282,6 +1289,65 @@ describe("live-voice routes and conversation manager", () => {
       kind: "ended",
       reason: "owner",
     });
+  });
+
+  test("timing markers stay on the host without words, audio or tool details", async () => {
+    const lines = spyOn(logs, "log");
+    const voice = heldVoice({
+      askLife: (_ask, report) => {
+        report({ kind: "words", text: " " });
+        report({ kind: "step", verb: "Read", what: "notes" });
+        report({ kind: "words", text: "Up" });
+        report({ kind: "words", text: "stairs." });
+        return Promise.resolve({
+          kind: "reply",
+          text: "Upstairs.",
+          acts: [],
+          entry: 1,
+          refs: [],
+        });
+      },
+    });
+    const call = await voice.openReady();
+    try {
+      voice.say(call.id, 1, "TIMED_ASK");
+      const events = await readNdjsonEvents(call.res, (e) =>
+        e.some((x) => x.kind === "said")
+      );
+      expect(events.map((e) => e.kind)).toEqual([
+        "asked",
+        "step",
+        "answered",
+        "said",
+      ]);
+      expect(
+        lines.mock.calls.filter(([kind]) => kind === "live-voice.timing")
+      ).toEqual([
+        [
+          "live-voice.timing",
+          { conversation: call.id, phase: "speech-stopped" },
+        ],
+        [
+          "live-voice.timing",
+          { conversation: call.id, ask: 1, phase: "dispatched" },
+        ],
+        [
+          "live-voice.timing",
+          { conversation: call.id, ask: 1, phase: "first-words" },
+        ],
+        [
+          "live-voice.timing",
+          { conversation: call.id, ask: 1, phase: "returned" },
+        ],
+        [
+          "live-voice.timing",
+          { conversation: call.id, phase: "audio-started" },
+        ],
+      ]);
+    } finally {
+      lines.mockRestore();
+      voice.manager.end("phone-1", call.id);
+    }
   });
 
   test("the log tells his End from a phone never ready, one no longer paired, a voice that restarts, and what it used", async () => {

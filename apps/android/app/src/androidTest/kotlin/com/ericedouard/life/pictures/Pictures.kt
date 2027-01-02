@@ -163,6 +163,12 @@ class Walk(private val device: UiDevice, private val life: MadeUpLife?) {
     fun hasIcon(name: String): Boolean = device.hasObject(By.desc(name))
     fun tap(words: String) = click(By.text(words), words)
 
+    /** The lowest of several: one higher up may stand behind the header. */
+    fun tapLast(words: String) {
+        see(words)
+        device.findObjects(By.text(words)).maxBy { it.visibleBounds.top }.click()
+    }
+
     /** An icon, by its spoken name. */
     fun tapIcon(name: String) = click(By.desc(name), name)
 

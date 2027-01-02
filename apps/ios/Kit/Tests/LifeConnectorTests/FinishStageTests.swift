@@ -118,9 +118,17 @@ func aStepStandsWhereTheComputerSays(step: FinishStep) throws {
         #expect(mac.window?.tab == nil && !mac.lead.contains("browser"))
         #expect(mac.window == FinishStage(.backup, state: .open, isRepair: isRepair).window)
     }
-    // Windows opens none for these.
+    // Windows opens none for these: it asks for nothing to stay awake or to show its screen on the phone.
     for step in [FinishStep.neverSleep, .screen] {
-        #expect(FinishStage(step, state: .open, system: .windows).window == nil)
-        #expect(FinishStage(step, state: .open, system: .mac).window != nil)
+        #expect(FinishStage(step, state: .open, system: .windows, use: .phone).window == nil)
+        #expect(FinishStage(step, state: .open, system: .mac, use: .phone).window != nil)
     }
+    // Remembering the screen waits there for its text reading, never for a permission.
+    let reading = FinishStage(.screen, state: .open, hasAsked: true, system: .windows, use: .find)
+    #expect(reading.window?.title == "Find anything you saw" && reading.window?.button == "Add your language")
+    #expect(reading.window?.tab == "Set up Life" && reading.lead.contains("browser"))
+    #expect(reading.lines.last?.words == "Confirm in Windows if asked")
+    let allowing = FinishStage(.screen, state: .open, hasAsked: true, system: .mac, use: .find)
+    #expect(allowing.window?.button == "Turn it on" && allowing.window?.tab == nil)
+    #expect(allowing.lines.last?.words == "Allow Life when your computer asks")
 }

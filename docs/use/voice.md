@@ -48,8 +48,8 @@ pendant, on your own. When it reaches the computer, usually in about a minute, p
 **Not me** saves nothing and listens again.
 
 Life acts on “Hey Life” only in your voice, so until your voice is set up it answers each one with
-**Life doesn’t know your voice yet** and says where to teach it: Life’s setup on your computer, or
-**Settings → Pendant → Hey Life** on your phone.
+**Life didn’t know your voice yet**. Open it in the chat and tap **Record your voice**, or teach it in Life’s setup on
+your computer or in **Settings → Pendant → Hey Life** on your phone. Life doesn’t repeat the request by itself: ask again.
 
 If Life didn’t recognize your voice, tap **That was me** under it in the chat, listen, then tap **Me**. Life learns your
 voice and does what you asked. A message it writes for you waits for your **Send**.

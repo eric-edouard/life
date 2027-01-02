@@ -123,7 +123,7 @@ struct NotificationsOffRow: View {
 
     var body: some View {
         let status = permissions.notifications
-        if let line = PhoneAccess.notificationsOff(status) {
+        if let line = PhoneAccess.notificationsOff(status, in: DestinationCopy.settings) {
             VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
                 SettingsFactRow(title: PhoneAccess.notifications.title, detail: line, isFlagged: true) {
                     if status == .notAsked {

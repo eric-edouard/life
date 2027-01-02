@@ -273,4 +273,17 @@ struct SetupWalkTests {
         let savedLogins = SetupWalk(list: steps(), integrations: [], phone: phone, hasPendantHere: true)
         #expect(savedLogins.standing(.logins) == .lit)
     }
+
+    /// The computer's password never leaves the phone it was typed on: a new one is asked for it, where he uses Unlock.
+    @Test func unlockIsAskedForOnlyWhereItIsUsedAndStaysInSettings() {
+        func walk(_ hasPassword: Bool?) -> SetupWalk {
+            var phone = Self.phone
+            (phone["logins"], phone["unlock"]) = (true, hasPassword)
+            return SetupWalk(list: steps(), integrations: [], phone: phone, hasNoPendant: true)
+        }
+        #expect(walk(nil).standing(.unlock) == .absent && walk(true).standing(.unlock) == .lit)
+        #expect(walk(false).next(after: .logins, later: []) == .unlock)
+        #expect(walk(false).next(after: .logins, later: [.unlock]) == nil)
+        #expect(walk(false).phoneLeft == [.unlock], "left for later, Settings still offers it")
+    }
 }

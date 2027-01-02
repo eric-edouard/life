@@ -24,4 +24,8 @@ nonisolated enum PhoneServices {
         application.registerForRemoteNotifications()
     }
     static let systemName = "iOS"
+    /// Life's one page in iOS Settings holds every permission.
+    static func settingsURL(_: MacSettingsPane) -> String { UIApplication.openSettingsURLString }
+    static let notificationSettingsURL = UIApplication.openNotificationSettingsURLString
+    static let permissionsAside: String? = nil
 }

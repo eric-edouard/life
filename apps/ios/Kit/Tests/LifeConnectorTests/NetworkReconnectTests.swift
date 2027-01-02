@@ -70,14 +70,25 @@ internal struct NetworkReconnectTests {
         #expect(cookiesStep.cookies?.fields.first?.sources.first?.type == .cookie)
     }
 
-    /// App keys are the Mac's step alone: the phone has no page for them, so it asks for a newer app as it always did.
-    @Test @MainActor internal func anAppKeysStepIsNotThePhones() async throws {
+    /// App keys are the computer's step alone, whatever this app's version: never an update.
+    @Test @MainActor internal func anAppKeysStepIsFinishedAtTheComputer() async throws {
+        #expect(try await phase(ofStep: "app_keys") == .failed("Finish this sign-in on your computer."))
+    }
+
+    /// The computer only passes on a step it knows, so one this app doesn't know proves this app older.
+    @Test @MainActor internal func anUnknownStepNeedsThisAppUpdated() async throws {
+        #expect(
+            try await phase(ofStep: "from_the_future")
+                == .needsUpdate("Update Life on this device to finish this sign-in."))
+    }
+
+    @MainActor private func phase(ofStep type: String) async throws -> NetworkReconnectStore.Phase {
         let reply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
-            #"{"status":"step","step":{"loginId":"T1","stepId":"app_keys","type":"app_keys","fields":[{"id":"apiId","name":"api_id"}]}}"#
+            #"{"status":"step","step":{"loginId":"T1","stepId":"s","type":"\#(type)"}}"#
         )
         let store: NetworkReconnectStore = .init(network: "telegram") { _ in reply }
         await store.run(.start("telegram"))
-        #expect(store.phase == .failed("This sign-in step needs a newer Life app. Update Life, then try again."))
+        return store.phase
     }
 
     @Test @MainActor internal func drivesCookieFlowToDone() async throws {

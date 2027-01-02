@@ -414,6 +414,9 @@ public enum OwnerVoiceRecovery {
 
     /// Exact success line shown after `POST /owner-voice/confirm` returns `added` (no repeat instruction).
     public static let addedMessage = "Voice updated"
+    /// In place of Life's own words, once this device can record a voice, and once the one it lacked is known.
+    public static let recordMessage = "Life doesn’t know your voice yet. Record it, then ask again."
+    public static let knownMessage = "Life knows your voice now. You can ask again."
 
     /// Inline "That was me" on Pendant rows applies strictly to owner guesses ("Maybe you"), never other people
     /// or already-confirmed turns.
@@ -426,23 +429,28 @@ public enum OwnerVoiceRecovery {
         turnIndex >= 0 && UUID(uuidString: jobId) != nil
     }
 
-    /// True when the server specifically refused because no owner voice profile exists yet (never overwrite with "didn't recognize" or offer "That was me").
-    public static func isNoVoiceProfileMessage(_ failure: String) -> Bool {
-        failure
-            .replacingOccurrences(of: "\u{27}", with: "’")
-            .lowercased()
-            .contains("doesn’t know your voice")
-    }
-
-    /// Recording sets up a voice only where the refusal and his computer both say none is: an unread status, or a voice
-    /// that wasn't recognized, is no missing setup.
-    public static func canRecordMissingVoice(failure: String, status: OwnerVoiceStatus?) -> Bool {
-        guard let status, isNoVoiceProfileMessage(failure) else { return false }
+    /// Recording is offered only where Life says the ask failed on his voice (`isVoiceUnverified`, never its words) and
+    /// his computer says now that it holds none and can learn one.
+    public static func canRecordMissingVoice(isVoiceUnverified: Bool?, status: OwnerVoiceStatus?) -> Bool {
+        guard let status, isVoiceUnverified == true else { return false }
         return status.state == .needed && status.canRecord
     }
 
-    /// True when a failed, unanswered spoken entry is an unverified voice refusal (not a calm dismissal, and not a
-    /// missing owner voice profile).
+    /// What to say instead of Life's own words. Nil: they stand. `wasMissing`: no voice was known when he first looked.
+    public static func missingVoiceMessage(
+        isVoiceUnverified: Bool?, status: OwnerVoiceStatus?, wasMissing: Bool
+    ) -> String? {
+        if canRecordMissingVoice(isVoiceUnverified: isVoiceUnverified, status: status) { return recordMessage }
+        return isVoiceUnverified == true && wasMissing && status?.state == .ready ? knownMessage : nil
+    }
+
+    /// "That was me" adds a clip to a voice Life knows. With none known, or unread, recording is his way in.
+    public static func canLookForClips(_ status: OwnerVoiceStatus?) -> Bool {
+        guard let status else { return false }
+        return status.state != .needed
+    }
+
+    /// True when a failed, unanswered spoken entry is an unverified voice refusal, not a calm dismissal.
     public static func isSpokenVoiceRefusal(
         isFailed: Bool,
         hasAnswer: Bool,
@@ -453,7 +461,6 @@ public enum OwnerVoiceRecovery {
             && !hasAnswer
             && hasTurn
             && !HeyLifePresentation.isCalmWakeDismissal(failure)
-            && !isNoVoiceProfileMessage(failure)
     }
 
     /// "That was me" on a thread entry is eligible to query candidates only on a failed, unanswered spoken entry

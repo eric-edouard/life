@@ -154,9 +154,15 @@ final class CaptureStore {
     /// Marks the pendant just connected as this phone's.
     private static func stampPairedPeripheral() {
         guard UserDefaults.standard.string(forKey: stampKey) == nil else { return }
-        if case .missing = Keychain.app.lookUp(stampKey) { Keychain.app.add(UUID().uuidString, account: stampKey) }
-        guard case .found(let stamp) = Keychain.app.lookUp(stampKey) else { return }
+        guard let stamp = phoneStamp() else { return }
         UserDefaults.standard.set(stamp, forKey: stampKey)
+    }
+
+    /// This phone's own stamp, made the first time; nil while the Keychain can't be read.
+    static func phoneStamp() -> String? {
+        if case .missing = Keychain.app.lookUp(stampKey) { Keychain.app.add(UUID().uuidString, account: stampKey) }
+        guard case .found(let stamp) = Keychain.app.lookUp(stampKey) else { return nil }
+        return stamp
     }
 
     private struct SavedRecordingMode: Codable {

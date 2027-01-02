@@ -29,11 +29,13 @@ data class OwnerVoiceTurnKey(val pairing: String, val jobId: String, val turnInd
  * (`OwnerVoiceRecovery.swift`, rows A036 & C68).
  */
 object OwnerVoiceRecovery {
-    const val REFUSAL_MESSAGE = "Life didn’t recognize your voice. Say “Hey Life” to try again."
     const val ACTION_LABEL = "That was me"
     const val CONFIRM_PROMPT = "Is this you?"
     const val CONFIRM_BUTTON_LABEL = "Me"
     const val ADDED_MESSAGE = "Voice updated"
+    /** In place of Life's own words, once this phone can record a voice, and once the one it lacked is known. */
+    const val RECORD_MESSAGE = "Life doesn’t know your voice yet. Record it, then ask again."
+    const val KNOWN_MESSAGE = "Life knows your voice now. You can ask again."
 
     /** Pendant inline action applies strictly to owner guesses ("Maybe you"). */
     fun canConfirmOwnerGuess(isGuess: Boolean, isOwner: Boolean): Boolean = isGuess && isOwner
@@ -42,16 +44,20 @@ object OwnerVoiceRecovery {
     fun canConfirmTurn(jobId: String, turnIndex: Int): Boolean =
         turnIndex >= 0 && runCatching { UUID.fromString(jobId) }.isSuccess
 
-    /** True when the server specifically refused because no owner voice profile exists yet. */
-    fun isNoVoiceProfileMessage(failure: String): Boolean {
-        val lower = failure.lowercase()
-        return lower.contains("doesn’t know your voice") || lower.contains("doesn't know your voice")
+    /** Recording is offered only where Life says the ask failed on his voice (`isVoiceUnverified`, never its words) and his
+     * computer says now that it holds none and can learn one. */
+    fun canRecordMissingVoice(isVoiceUnverified: Boolean, status: OwnerVoiceStatus?): Boolean =
+        isVoiceUnverified && status?.state == OwnerVoiceStatus.State.Needed && status.canRecord
+
+    /** What to say instead of Life's own words. Null: they stand. `wasMissing`: no voice was known when he first looked. */
+    fun missingVoiceMessage(isVoiceUnverified: Boolean, status: OwnerVoiceStatus?, wasMissing: Boolean): String? = when {
+        canRecordMissingVoice(isVoiceUnverified, status) -> RECORD_MESSAGE
+        isVoiceUnverified && wasMissing && status?.state == OwnerVoiceStatus.State.Ready -> KNOWN_MESSAGE
+        else -> null
     }
 
-    /** Recording sets up a voice only where the refusal and his computer both say none is: an unread status, or a voice
-     * that wasn't recognized, is no missing setup. */
-    fun canRecordMissingVoice(failure: String, status: OwnerVoiceStatus?): Boolean =
-        isNoVoiceProfileMessage(failure) && status?.state == OwnerVoiceStatus.State.Needed && status.canRecord
+    /** "That was me" adds a clip to a voice Life knows. With none known, or unread, recording is his way in. */
+    fun canLookForClips(status: OwnerVoiceStatus?): Boolean = status != null && status.state != OwnerVoiceStatus.State.Needed
 
     /** Eligible only on a failed, unanswered spoken entry with a valid voice-refusal turn ref on a paired host. */
     fun canConfirmSpokenRefusal(

@@ -98,6 +98,7 @@ async function converse(
         state.ended = [told.reason, told.message].filter(Boolean).join(": ");
         break;
       }
+      case "timing":
       case "usage": {
         break;
       }

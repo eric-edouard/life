@@ -22,6 +22,18 @@ extension NetworkReach {
         else { return nil }
         return .reconnectNetwork(source)
     }
+
+    /// The step only the computer can do for a stopped network: its missing permission, else its own setup. Nil where
+    /// this computer offers none (Windows has no Full Disk Access), or where the phone signs in itself.
+    public func computerStep(for source: String, integrations: IntegrationList?, settings: SettingsView?) -> MacStep? {
+        guard state == .signedOut, let integration = integrations?.integration(ofNetwork: source),
+            integration.isStoppedByAccess || integration.canReconnectFromPhone != true,
+            let step = settings?.macStep(
+                integration.isStoppedByAccess ? SettingsAlert.fullDiskAccess : "network:\(source)"),
+            step.status.needsHim || step.status == .waiting
+        else { return nil }
+        return step
+    }
 }
 
 /// What holds a Send that only he can lift (`MessagingStore.sendBlocker`).

@@ -14,6 +14,12 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
     var status by mutableStateOf<OwnerVoiceStatus?>(null)
         private set
 
+    /** His computer, as last read, is too old to know voices: what to update. */
+    private var olderComputer by mutableStateOf<String?>(null)
+
+    /** Which side is proven too old for voice setup, in words; null when neither is. */
+    val needsUpdate: String? get() = olderComputer ?: status?.takeIf { it.state == OwnerVoiceStatus.State.Unknown }?.unknownLine
+
     /** Local "Hey Life" wake-word seed progress; null until read. */
     var wakeSeeds by mutableStateOf<WakeSeeds?>(null)
         private set
@@ -38,12 +44,16 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
 
     suspend fun readStatus() {
         val mine = pairing
+        var older: String? = null
         val read = try {
             server()?.status()
-        } catch (_: LifeError) {
+        } catch (e: LifeError) {
+            if (e is LifeError.Failed && e.needsUpdate) older = e.reason
             null
         }
-        if (mine == pairing) status = read
+        if (mine != pairing) return
+        status = read
+        olderComputer = older
     }
 
     suspend fun readWakeSeeds() {
@@ -58,6 +68,7 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
 
     fun updateStatus(next: OwnerVoiceStatus) {
         status = next
+        olderComputer = null
     }
 
     fun updateWakeSeeds(next: WakeSeeds) {
@@ -112,6 +123,7 @@ class OwnerVoice(private val server: () -> OwnerVoiceAPI?, private val life: () 
     fun forget() {
         pairing++
         status = null
+        olderComputer = null
         wakeSeeds = null
         clips = null
         problem = null

@@ -139,10 +139,14 @@ private func freshDefaults() -> UserDefaults {
 }
 
 @Test func interruptionsSaysWhenIOSKeepsLifeFromNotifying() {
-    #expect(PhoneAccess.notificationsOff(.off) == "Off in iPhone Settings, so Life can’t notify you")
-    #expect(PhoneAccess.notificationsOff(.notAsked) == "Not allowed yet, so Life can’t notify you")
+    for settings in ["iPhone Settings", "System Settings"] {
+        #expect(
+            PhoneAccess.notificationsOff(.off, in: settings) == "Off in \(settings), so Life can’t notify you")
+    }
+    #expect(
+        PhoneAccess.notificationsOff(.notAsked, in: "System Settings") == "Not allowed yet, so Life can’t notify you")
     for status in [PhoneAccess.Status.allowed, .limited(.quiet)] {
-        #expect(PhoneAccess.notificationsOff(status) == nil)
+        #expect(PhoneAccess.notificationsOff(status, in: "System Settings") == nil)
     }
 }
 
@@ -209,4 +213,35 @@ private func freshDefaults() -> UserDefaults {
     record.hasAnsweredRecordingPrivacy = true
     record.save(defaults)
     #expect(Onboarding.read(defaults).hasAnsweredRecordingPrivacy == true)
+}
+
+/// A transfer brings the finished record to a new phone, and nothing that was allowed or typed on the old one.
+@Test func aMovedPhoneIsSetUpAgainAndKeepsWhatHeSaidOfHimself() {
+    var record = Onboarding()
+    record.begin(on: "key-a", phone: "old phone")
+    (record.hasCompletedFlow, record.hasNoPendant, record.hasAnsweredRecordingPrivacy) = (true, true, true)
+    record.skippedAccesses = [.pendant, .health]
+    record.laterPages = [SetupPage.health.rawValue]
+    record.answer(.setupInterview, isLeft: false)
+
+    // Paired again on the same phone, or on one whose stamp can't be read: still finished.
+    for phone in ["old phone", nil] {
+        record.begin(on: "key-a", phone: phone)
+        #expect(!record.showsFlow && record.phone == "old phone")
+    }
+
+    record.begin(on: "key-a", phone: "new phone")
+    #expect(record.showsFlow && record.laterPages == nil && record.skippedAccesses == [.pendant])
+    #expect(record.hasNoPendant && record.hasAnsweredRecordingPrivacy == true && record.next() == nil)
+    // Once: the new phone is now the one it was answered on.
+    record.hasCompletedFlow = true
+    record.begin(on: "key-a", phone: "new phone")
+    #expect(!record.showsFlow)
+
+    // Finished before phones were told apart, and unpaired: a moved one.
+    var unstamped = Onboarding()
+    unstamped.begin(on: "key-a")
+    unstamped.hasCompletedFlow = true
+    unstamped.begin(on: "key-a", phone: "new phone")
+    #expect(unstamped.showsFlow)
 }

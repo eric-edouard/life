@@ -9,6 +9,7 @@ import {
   withdrawRequestsByLife,
 } from "../../memory/needs-owner/submit-owner-request";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
+import { hasPairedPhone } from "../connector/oauth-store";
 import { readEncryption } from "../health/storage-encryption";
 import { canUseMacStorage } from "../platform/mac-storage";
 
@@ -30,40 +31,67 @@ async function hasRoomToEncrypt() {
   return free >= needed;
 }
 
-// The watcher's one offer. Only the request log remembers it, including a declined or expired offer.
+const ENCRYPT = {
+  ask: "Encrypt Life’s files",
+  title: "Encrypt Life’s files",
+  question: "Encrypt Life’s files?",
+  context:
+    "Life’s files on this computer can be read by anyone who copies them.\n\nApprove once with your computer’s password. Life stops while it encrypts.",
+  label: "Encrypt",
+};
+/** A Mac encrypted from its first launch: nothing to move, and nothing stops. */
+const STOP_ASKING = {
+  ask: "Stop your Mac asking for a password",
+  title: "Stop your Mac asking for a password",
+  question: "Stop your Mac asking for a password?",
+  context:
+    "Life’s files are encrypted. After a restart, your Mac may show a window asking for a password to open them. You can close it: Life opens them by itself.\n\nApprove once with your computer’s password, and it stops asking.",
+  label: "Stop asking",
+};
+
+// The watcher's one offer of each. Only the request log remembers it, including a declined or expired offer.
 export async function offerEncryption(
-  read: () => { state: string; canEncrypt?: boolean } = readEncryption,
-  hasRoom: () => Promise<boolean> = hasRoomToEncrypt
+  read: () => {
+    state: string;
+    asksAtRestart?: boolean;
+    canEncrypt?: boolean;
+  } = readEncryption,
+  hasRoom: () => Promise<boolean> = hasRoomToEncrypt,
+  // Only the phone can approve it.
+  hasPhone: () => boolean = hasPairedPhone
 ) {
   const status = read();
-  const previous = [...readAll().values()].find(
+  const isOn = status.state === "on";
+  const asks = isOn && status.asksAtRestart === true;
+  const { label, ...words } = asks ? STOP_ASKING : ENCRYPT;
+  const offers = [...readAll().values()].filter(
     (card) =>
       card.asker === LIFE_ASKER &&
       card.options.some((option) => option.id === "open_encryption")
   );
-  if (previous) {
-    if (!previous.withdrawn && !previous.answer && status.state === "on")
-      await withdrawRequestsByLife(
-        [previous.id],
-        "Life’s files are encrypted."
-      );
-    return;
-  }
+  const isThis = (card: { question?: string }) =>
+    card.question === words.question;
+  const settled = offers.filter(
+    (card) => isOn && !(asks && isThis(card)) && !card.withdrawn && !card.answer
+  );
+  if (settled.length > 0)
+    await withdrawRequestsByLife(
+      settled.map((card) => card.id),
+      "Life’s files are encrypted."
+    );
+  if (offers.some(isThis)) return;
   // Never an offer his computer has no room to carry out.
-  if (status.canEncrypt !== true || !(await hasRoom())) return;
+  if (asks ? !hasPhone() : status.canEncrypt !== true || !(await hasRoom()))
+    return;
   const now = clock();
   await submitOwnerRequest(
     LIFE_ASKER,
     {
-      ask: "Encrypt Life’s files",
-      title: "Encrypt Life’s files",
-      question: "Encrypt Life’s files?",
-      context:
-        "Life’s files on this computer can be read by anyone who copies them.\n\nApprove once with your computer’s password. Life stops while it encrypts.",
+      ...words,
       deadline: new Date(now.getTime() + 30 * DAY).toISOString(),
       onSilence: null,
       options: [
-        { id: "open_encryption", label: "Encrypt" },
+        { id: "open_encryption", label },
         { id: "decline", icon: "no", label: "Not now" },
       ],
       recommended: "open_encryption",

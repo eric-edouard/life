@@ -27,6 +27,7 @@ import {
 } from "../../../models/runtime-auth";
 import { renewPiRoute } from "./pi-routes";
 import {
+  classifyT3Refusal,
   planUsagesOf,
   agentChoicesOf,
   readT3Catalog,
@@ -364,12 +365,16 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
     ...provider,
     enabled: true,
     installed: true,
+    setup: { canAuthenticate: true },
     auth: { status: "unauthenticated" },
     status: "error",
     message: "run a command in a private folder",
   };
   const signIn = `On your computer, open Life’s menu and choose AI accounts. Sign in to Studio, then ask again.`;
   expect(await refusalOf([account])).toEqual({ signIn });
+  expect(
+    await refusalOf([{ ...account, setup: { canAuthenticate: false } }])
+  ).toBe("it isn't signed in (unauthenticated)");
   const accountClient = {
     config: () =>
       Promise.resolve({ settings: lifeSettings, providers: [account] }),
@@ -379,6 +384,37 @@ test("signed-out accounts point to Life’s account menu without exposing raw pr
     requireT3Selection(accountClient, { instanceId: account.instanceId })
   ).rejects.toThrow(signIn);
   expect(await refusalOf([account], {})).toContain("send guard");
+});
+
+test("only a confirmed, available sign-in is a repair, even with another account signed out", () => {
+  const other = {
+    ...provider,
+    enabled: true,
+    installed: true,
+    setup: { canAuthenticate: true },
+    auth: { status: "unauthenticated" },
+    instanceId: "other",
+  };
+  const reason = (over: Partial<typeof other>) =>
+    classifyT3Refusal(
+      {
+        ...config,
+        providers: [{ ...other, instanceId: "studio_one", ...over }, other],
+      },
+      "studio_one"
+    )?.refusal.reason;
+  expect(reason({})).toBe("signed_out");
+  expect(reason({ status: "warning" })).toBe("signed_out");
+  expect(reason({ auth: { status: "unknown" } })).toBe("check_unavailable");
+  expect(reason({ auth: { status: "checking" } })).toBe("check_unavailable");
+  expect(reason({ auth: { status: "unknown" }, status: "error" })).toBe(
+    "account_unavailable"
+  );
+  expect(reason({ enabled: false })).toBe("account_unavailable");
+  expect(reason({ installed: false })).toBe("account_unavailable");
+  expect(reason({ setup: { canAuthenticate: false } })).toBe(
+    "account_unavailable"
+  );
 });
 
 test("a driver short of any host hook refuses, naming each it lacks", async () => {

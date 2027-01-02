@@ -245,13 +245,13 @@ export class OpenAILiveSession extends LiveVoiceSession {
               model: LIVE_VOICE_MODELS.hearing,
               ...(language === undefined ? {} : { language }),
             },
+            // By his words, not by a fixed silence: with one, the voice starts at each pause inside a sentence and is cut
+            // off by the rest of it. `high` answers soonest (scripts/evals/live-voice-pauses.ts).
             turn_detection: {
               create_response: true,
+              eagerness: "high",
               interrupt_response: true,
-              prefix_padding_ms: 200,
-              silence_duration_ms: 550,
-              threshold: 0.5,
-              type: "server_vad",
+              type: "semantic_vad",
             },
           },
           output: {
@@ -411,7 +411,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
       case "input_audio_buffer.speech_stopped": {
         this.isHearingSpeech = false;
         this.speechHold?.refresh();
-        this.goodbyeSpeechStopped();
+        this.speechStopped();
         return;
       }
       case "conversation.item.input_audio_transcription.delta": {
