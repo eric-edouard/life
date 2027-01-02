@@ -135,7 +135,11 @@ fun interface OwnerCheck {
     sealed interface Outcome {
         class Passed @SaysItIsHim constructor() : Outcome
         /** A cancel, a lockout, a phone with no screen lock (`missing`) or an error: `why` in words for him. */
-        data class NotPassed(val why: String, val isLockout: Boolean = false, val missing: PhoneProtection? = null) : Outcome
+        data class NotPassed(val why: String, val isLockout: Boolean = false, val missing: PhoneProtection? = null) : Outcome {
+            companion object {
+                val cancelled = NotPassed("You cancelled. Nothing was sent from this phone.")
+            }
+        }
     }
 }
 

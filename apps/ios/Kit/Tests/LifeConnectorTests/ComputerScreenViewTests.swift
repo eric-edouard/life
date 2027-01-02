@@ -1,6 +1,8 @@
 import Foundation
 @testable import LifeTransport
 import LifeWire
+import MacLink
+import Security
 import Synchronization
 import Testing
 import Wire
@@ -195,6 +197,15 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
     order.lost()
     let afterLost = order.step(isKey: false, wasFlushed: false)
     #expect(afterLost == .skip)
+}
+
+/// A made-up Keychain that answers every read with `status` and holds nothing.
+private struct EmptyKeychain: SavedLoginItems {
+    let status: OSStatus
+    func add(_: [String: Any]) -> OSStatus { errSecParam }
+    func update(_: [String: Any], with _: [String: Any]) -> OSStatus { errSecParam }
+    func delete(_: [String: Any]) -> OSStatus { errSecParam }
+    func copyMatching(_: [String: Any]) -> (OSStatus, AnyObject?) { (status, nil) }
 }
 
 /// One view of a made-up computer, its waits over at once.
@@ -696,6 +707,40 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(await look.view.copyFromComputer() == .needsUpdate)
         await look.view.close()
         #expect(look.view.updateNeeded == nil)
+    }
+
+    /// Toasts are not drawn under the viewer, so what went wrong stands in it, and nothing is tried again by itself.
+    @Test func cardsThatCannotBeReadAreSaidInTheViewerAndNeverTakenForNone() async throws {
+        let look = Look()
+        try await look.live()
+        let unreadable = SavedCards(items: EmptyKeychain(status: errSecInteractionNotAllowed))
+        let none = SavedCards(items: EmptyKeychain(status: errSecItemNotFound))
+
+        #expect(look.view.read(unreadable) == nil)
+        let first = try #require(look.view.problem)
+        #expect(first.message == "Couldn’t read your saved cards. Try again.")
+        // The same words again are news again.
+        #expect(look.view.read(unreadable) == nil)
+        #expect(look.view.problem?.message == first.message && look.view.problem?.id != first.id)
+        #expect(look.view.read(none) == [])
+        #expect(look.view.problem == nil)
+        #expect(look.computer.cardWrites.isEmpty && look.view.phase == .live)
+    }
+
+    @Test func onlyOneNoteStandsAndItGoesWithTheScreen() async throws {
+        let look = Look()
+        try await look.live()
+        look.view.say("iPhone clipboard is empty")
+        look.computer.setClipboardRead(.failure(.needsUpdate("old clipboard")))
+        #expect(await look.view.copyFromComputer() == .needsUpdate)
+        #expect(look.view.problem == nil && look.view.updateNeeded == "old clipboard")
+        look.view.say("iPhone clipboard is empty")
+        #expect(look.view.problem?.message == "iPhone clipboard is empty" && look.view.updateNeeded == nil)
+        await look.view.close()
+        #expect(look.view.problem == nil)
+        // An answer that lands after he left says nothing over the next screen.
+        look.view.say("Your computer is locked.")
+        #expect(look.view.problem == nil)
     }
 
     @Test func readComputerClipboardSendsViewAsQueryItemOnActualURLRequest() async throws {
