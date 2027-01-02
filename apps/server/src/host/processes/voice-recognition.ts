@@ -160,7 +160,7 @@ export async function retryFailedSpeech(
     isAnswering = () => isVoiceAnswering(IDENTITY_URL),
   } = {}
 ): Promise<boolean> {
-  if (!isOwn || !inputs.speechModelsConsent) {
+  if (!isOwn || inputs.speechModelsConsent !== true) {
     return false;
   }
   const home = identityHomeOf(inputs.at);
@@ -170,7 +170,7 @@ export async function retryFailedSpeech(
   }
   const unchanged = () => {
     const current = readSpeechRecord(home);
-    return current?.at === record.at && current?.state === record.state;
+    return current?.at === record.at && current.state === record.state;
   };
   const speech = await voiceRecognitionOf(inputs, { isAnswering, record });
   if (speech?.state !== "failed" || !unchanged()) {

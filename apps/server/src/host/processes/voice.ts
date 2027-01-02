@@ -646,7 +646,8 @@ export async function startVoiceChildren(
     if (
       child === "identity" &&
       platform.keepsVoice === "launchd" &&
-      (await o.retryFailedSpeech?.(inputs, () => o.keep(job, dir, args)))
+      (await o.retryFailedSpeech?.(inputs, () => o.keep(job, dir, args))) ===
+        true
     ) {
       states[child] = "restarted";
       continue;
