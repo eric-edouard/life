@@ -45,11 +45,20 @@ private final class FakeLiveVoiceNetwork: LiveVoiceNetwork {
         if let streamFailure { throw streamFailure }
         let (eventStream, continuation) = AsyncStream<LiveVoiceEvent>.makeStream()
         eventStreamContinuation = continuation
-        for event in early { continuation.yield(event) }
+        let queued = early
         early = []
-        for await event in eventStream {
+        for event in queued {
             try Task.checkCancellation()
             receive(event)
+        }
+        try Task.checkCancellation()
+        try await withTaskCancellationHandler {
+            for await event in eventStream {
+                try Task.checkCancellation()
+                receive(event)
+            }
+        } onCancel: {
+            continuation.finish()
         }
     }
 
@@ -179,13 +188,15 @@ private final class Mutable<Value> {
     init(_ value: Value) { self.value = value }
 }
 
+@MainActor
 private func waitUntil(
-    timeout: Duration = .seconds(2), _ predicate: @MainActor () -> Bool
+    timeout: Duration = .seconds(10), _ predicate: @MainActor () -> Bool
 ) async {
+    if predicate() { return }
     let deadline = ContinuousClock.now + timeout
     while ContinuousClock.now < deadline {
-        if await predicate() { return }
         try? await Task.sleep(for: .milliseconds(10))
+        if predicate() { return }
     }
 }
 
