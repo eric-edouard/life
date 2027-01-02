@@ -324,7 +324,7 @@ export interface StoredList {
 export function readLists(db: Database): StoredList[] {
   const listEnt = entityId(db, "REMCDList");
   if (listEnt === undefined) {
-    return [];
+    throw new Error("Missing Reminders list metadata");
   }
   const cols = tableColumns(db, "ZREMCDBASELIST");
   const groupFilter = cols.has("ZISGROUP")
