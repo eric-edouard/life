@@ -1,0 +1,29 @@
+name: Messaging bridge pins (weekly)
+# Fails when a messaging bridge Life builds lacks its newest upstream release (docs/operations.md, "Noticing a bridge that
+# fell behind"). Reads public GitHub data only; raises nothing by itself.
+on:
+  schedule:
+    - cron: "41 5 * * 1"
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+jobs:
+  pins:
+    name: Compare each bridge's pin with its newest release
+    if: github.repository == 'eric-edouard/life'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - run: bun scripts/packaging/check-bridge-pins.ts
+        env:
+          GH_TOKEN: ${{ github.token }}
