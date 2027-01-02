@@ -265,7 +265,7 @@ extension SetupHost {
 
     /// Reads all ten macOS permissions directly from Life.app's own runtime (works before `init`, never SSH).
     @MainActor
-    private static func readMacPermissions(includeQuick: Bool) async -> PermissionsSnapshot {
+    static func readMacPermissions(includeQuick: Bool) async -> PermissionsSnapshot {
         var states: [PermissionID: PermissionState] = [:]
 
         // 1. Full Disk Access: direct TCC.db readability check in Life.app's own process.

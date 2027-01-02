@@ -47,6 +47,7 @@ async function open({
     throw new Error("Chrome was checked before opening the page");
   }
   const pc = {
+    isOcrCheckFailing: false,
     ran: [] as string[],
     settings,
     unread,
@@ -76,6 +77,9 @@ async function open({
         screen_recording: "done",
       });
     } else if (line === "computer-screen ocr-status") {
+      if (pc.isOcrCheckFailing) {
+        return route.fulfill({ body: "exit: 1\n" });
+      }
       out = JSON.stringify(
         pc.unread === "" ? { ok: true } : { language: pc.unread, ok: false }
       );
@@ -192,6 +196,28 @@ test.skipIf(!browser)(
     expect(pc.ran.at(-1)).toBe(
       "settings set screen.remembersWords false --setup"
     );
+  },
+  30_000
+);
+
+test.skipIf(!browser)(
+  "a language check that fails later calls nothing missing, unless he is adding it",
+  async () => {
+    const { page, pc } = await open({ unread: "fr-FR" });
+    await page.getByText("your PC can’t read French text yet").waitFor();
+    pc.isOcrCheckFailing = true;
+    await page.getByText("Password managers are never read.").waitFor();
+    await go(page, "Turn it on").waitFor();
+    expect(pc.ran).toEqual([]);
+    await page.close();
+
+    const adding = await open({
+      install: { status: "opened-settings" },
+      unread: "fr-FR",
+    });
+    adding.pc.isOcrCheckFailing = true;
+    await go(adding.page, "Add French").click();
+    await adding.page.getByText("Add it in Windows’ settings.").waitFor();
   },
   30_000
 );

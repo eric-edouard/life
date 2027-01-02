@@ -167,7 +167,7 @@ const page = () => {
 export function createComputerScreen(ctx) {
   const { busy, command, draw, finish, go, json, refresh, writeSetting } = ctx;
 
-  /** What Windows allows and can read now; a failed read keeps the last one. */
+  /** What Windows allows and can read now; a failed read keeps the access last seen, never a language called missing. */
   async function read() {
     const { code, out } = await command(["computer-screen", "status"]);
     if (code === 0) {
@@ -187,6 +187,9 @@ export function createComputerScreen(ctx) {
             ? said.language
             : "your language"
           : "";
+    } else if (S.screenAdding === "") {
+      // An older answer proves nothing now. While he is adding the language, what was missing stands.
+      S.screenUnread = "";
     }
   }
 

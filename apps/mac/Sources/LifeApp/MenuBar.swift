@@ -14,6 +14,10 @@ struct MenuBar: View {
     var showSetup: @MainActor (Supervisor, String, PermissionID?) -> Void = {
         SetupWindow.show(supervisor: $0, step: $1, permissionRow: $2?.rawValue)
     }
+    /// This Mac's permissions now, the quick ones too when asked. Never prompts.
+    var readPermissions: @MainActor (Bool) async -> PermissionsSnapshot = {
+        await SetupHost.readMacPermissions(includeQuick: $0)
+    }
     @State private var checked = false
     @State private var didDiagnosticsFail = false
     @State private var isRestarting = false
@@ -319,12 +323,16 @@ struct MenuBar: View {
         switch handoff.action {
         case .setupPage(let page):
             showSetup(supervisor, page, nil)
-        case .access(let check, _):
-            // Free space has no row there: Life opens its own pane.
-            if let row = PermissionID(wireName: check) {
-                showSetup(supervisor, SetupStep.permissions.rawValue, row)
-            } else {
-                Task { await supervisor.openHandoff(handoff.id) }
+        case .access:
+            Task {
+                let needsQuick = handoff.accessSteps.contains { PermissionID(wireName: $0.check)?.isQuick == true }
+                let live = await readPermissions(needsQuick).states
+                // Free space has no row there: Life opens its own pane. All done: Life checks again and clears the step.
+                if let row = handoff.nextAccessCheck(live).flatMap(PermissionID.init(wireName:)) {
+                    showSetup(supervisor, SetupStep.permissions.rawValue, row)
+                } else {
+                    await supervisor.openHandoff(handoff.id)
+                }
             }
         case .messagesAutomation:
             Task { await supervisor.openHandoff(handoff.id) }

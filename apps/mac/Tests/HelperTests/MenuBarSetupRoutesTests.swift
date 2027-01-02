@@ -14,6 +14,7 @@ internal struct MenuBarSetupRoutesTests {
         var integrations: [Integration] = []
         var opened: [String] = []
         var handedBack: [String] = []
+        var permissions: [PermissionID: PermissionState] = [:]
     }
 
     private func access(_ id: String, _ check: String) -> ComputerHandoff {
@@ -48,6 +49,7 @@ internal struct MenuBarSetupRoutesTests {
         bar.showSetup = { _, page, row in
             seen.opened.append([page, row?.rawValue].compactMap(\.self).joined(separator: "?"))
         }
+        bar.readPermissions = { _ in PermissionsSnapshot(states: seen.permissions) }
         let hosting = NSHostingView(rootView: bar)
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 0, width: Brand.Size.menuWidth, height: 900),
@@ -65,6 +67,37 @@ internal struct MenuBarSetupRoutesTests {
     private func press(_ title: String, in root: NSView) throws {
         let button = try #require(RenderedSetupHarness.findButton(named: title, in: root))
         #expect(button.accessibilityPerformPress?() == true)
+    }
+
+    private func settle(_ seen: Seen, _ hosting: NSView) async {
+        for _ in 0..<25 where seen.opened.isEmpty && seen.handedBack.isEmpty {
+            await RenderedSetupHarness.pump(hosting)
+        }
+    }
+
+    @Test(
+        "menu-access-just-granted: a tap goes to the step still missing now, and one fully granted goes back to Life",
+        arguments: [
+            ([PermissionID.fullDiskAccess: .on, .accessibility: .off], "accessibility"),
+            ([.fullDiskAccess: .off, .accessibility: .off], "full_disk_access"),
+            ([.fullDiskAccess: .fail, .accessibility: .off], "full_disk_access"),
+            ([.fullDiskAccess: .on, .accessibility: .on], nil),
+        ] as [([PermissionID: PermissionState], String?)])
+    internal func justGranted(live: [PermissionID: PermissionState], opens: String?) async throws {
+        let seen = Seen()
+        seen.permissions = live
+        let steps = ["full_disk_access", "accessibility"].map {
+            ComputerHandoff.Step(check: $0, status: "missing", text: $0)
+        }
+        let step = ComputerHandoff(
+            id: "step", title: "step", action: .access(check: "full_disk_access", status: "missing"), steps: steps,
+            requestedAt: "2027-01-02T08:00:00.000Z", acknowledgedAt: "2027-01-02T08:00:01.000Z")
+        let (supervisor, window, hosting) = try await menu(seen, handoffs: [step])
+        defer { window.close(); supervisor.stop() }
+        try press("Open permission", in: hosting)
+        await settle(seen, hosting)
+        #expect(seen.opened == (opens.map { ["permissions?\($0)"] } ?? []))
+        #expect(seen.handedBack == (opens == nil ? ["step"] : []))
     }
 
     @Test("menu-google-setup: a tap opens setup once, leaving it asks nothing, and fixed it goes")
@@ -130,7 +163,7 @@ internal struct MenuBarSetupRoutesTests {
         defer { window.close(); supervisor.stop() }
         #expect(seen.opened.isEmpty && seen.handedBack.isEmpty)
         try press("Open permission", in: hosting)
-        await RenderedSetupHarness.pump(hosting)
+        await settle(seen, hosting)
         #expect(seen.opened == (isGuided ? ["permissions?\(check)"] : []))
         #expect(seen.handedBack == (isGuided ? [] : ["step"]))
     }
