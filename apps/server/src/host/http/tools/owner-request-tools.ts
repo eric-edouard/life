@@ -16,7 +16,10 @@ import {
   readRequestRules,
 } from "../../../memory/owner-requests/requests-for-owner";
 import { isOwnerComposedMessage } from "../../../memory/owner-requests/submitted-request-events";
-import { readAll } from "../../../memory/owner-requests/submitted-request-state";
+import {
+  readAll,
+  RESERVED_LIFE_OPTION_IDS,
+} from "../../../memory/owner-requests/submitted-request-state";
 import { MAX_PAGE } from "../../../memory/store/page-cursor";
 import {
   consumePluginActionProposal,
@@ -24,7 +27,11 @@ import {
   submitPluginAction,
 } from "../../../plugins/plugin-actions";
 import { isoDateTime } from "../../../records/fields";
-import { ANSWER_ICONS, isLifeActIcon } from "../../../wire/answer-icon";
+import {
+  ANSWER_ICONS,
+  isLifeActIcon,
+  LIFE_ACT_ICONS,
+} from "../../../wire/answer-icon";
 import { isOwnersApp, refuseHiddenToAgent } from "../../connector/tool-call";
 import { agentPageOf, agentPageWithin } from "../../life-thread/agent-page";
 import { readLifeConversation } from "../../life-thread/life-thread";
@@ -67,7 +74,7 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
   isLoadedAtStartForMain: true,
   input: OwnerRequestSubmission.extend({
     options: OwnerRequestSubmission.shape.options.describe(
-      `2 or 3 \`{id, label, icon?}\` (up to 4 with \`multiSelect\`). Recommended \`label\`: at most 5 words; other options' \`label\`: at most 14 chars (they share the row below it); \`multiSelect\`: at most 5 words each. Never use reserved ids (\`discard\`, \`take-over\`, \`handle-it\`, \`no-reply\` — Life adds Discard / No reply needed on draft cards). \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; never Life's icons (\`send\`, \`add_to_calendar\`, \`done\`, \`agent\`) and none on an option Life acts on. At most one mark each: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
+      `2 or 3 \`{id, label, icon?}\` (up to 4 with \`multiSelect\`). Recommended \`label\`: at most 5 words; other options' \`label\`: at most 14 chars (they share the row below it); \`multiSelect\`: at most 5 words each. Never use reserved ids (${[...RESERVED_LIFE_OPTION_IDS].map((id) => `\`${id}\``).join(", ")}: Life adds Discard / No reply needed on draft cards). \`icon\`: ${ANSWER_ICONS.filter((i) => !isLifeActIcon(i)).join(", ")}; never Life's icons (${LIFE_ACT_ICONS.join(", ")}) and none on an option Life acts on. At most one mark each: \`outgoing: true\` (sends the draft, or you act outside Life), \`ends: "step"\` or \`"matter"\`, \`looks: true\`, \`adds: true\`, \`takes: "note"\`, \`showsComputer: true\`.`
     ),
     acknowledgeRecentMail: z
       .boolean()

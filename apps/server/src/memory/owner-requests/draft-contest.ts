@@ -393,7 +393,7 @@ export function heldNowOf(
   return held;
 }
 
-/** Follows `withdrawn.replacedBy` / `supersededBy` to the latest card that replaced `id` (never silently revising it). */
+/** The latest card that replaced `id` (`withdrawn.replacedBy`, `supersededBy`), while the same asker's own: another asker's, his own typed card and a Face ID check are never named. */
 function replacedByOf(
   list: readonly SubmittedRequestForOwner[],
   id: string
@@ -408,7 +408,12 @@ function replacedByOf(
       break;
     }
     const next = byId.get(nextId);
-    if (!next) {
+    if (
+      !next ||
+      !isSameAsker(next, cur) ||
+      isOwnerComposedMessage(next) ||
+      next.options.some((o) => o.verifiesOwner === true)
+    ) {
       break;
     }
     cur = next;
@@ -459,24 +464,16 @@ function revisedOf(
     return d;
   }
   if (!(d && isOwn && d.state === "open" && d.revision)) {
-    if (d && isOwn && d.state !== "open") {
+    if (d && isSameAsker(d, asker) && d.state !== "open") {
       const latest = replacedByOf(list, id);
       if (latest) {
         throw notDone(
           `${id} was replaced by ${latest.id} (${latest.state === "open" ? "still open" : `now ${latest.state}`}); read ${latest.id} before revising or asking a new card without \`revises\`.`
         );
       }
-      if (d.state === "withdrawn") {
-        const why = d.withdrawn?.why;
-        throw notDone(
-          `${id} is withdrawn${why !== undefined && why !== "" ? ` (${why})` : ""}; ask a new card without \`revises\` if still needed.`
-        );
-      }
-      if (d.state === "answered") {
-        throw notDone(
-          `${id} was already answered; ask a new card without \`revises\` if still needed.`
-        );
-      }
+      throw notDone(
+        `${id} is ${d.state}, no longer open; ask a new card without \`revises\` if still needed.`
+      );
     }
     throw notDone(
       `${id} is no open card of yours he asked to change; read it again.`
@@ -600,9 +597,11 @@ function ownRevisedOf(list: SubmittedRequestForOwner[], id: string) {
   if (d.options.some((o) => o.verifiesOwner === true)) {
     throw notDone(`${id} is a Face ID check and cannot be revised.`);
   }
-  if (!(isPending(d) || d.state === "held" || d.state === "scheduled")) {
+  const isReplaceable = (x: SubmittedRequestForOwner) =>
+    isPending(x) || x.state === "held" || x.state === "scheduled";
+  if (!isReplaceable(d)) {
     const latest = replacedByOf(list, id);
-    if (latest) {
+    if (latest && isReplaceable(latest)) {
       throw notDone(
         `${id} was replaced by ${latest.id} (${latest.state === "open" ? "still open" : `now ${latest.state}`}); read ${latest.id} and pass \`revises: "${latest.id}"\` or ask a new card without \`revises\`.`
       );
