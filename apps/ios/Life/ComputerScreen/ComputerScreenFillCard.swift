@@ -19,7 +19,6 @@ struct ComputerScreenFillCard: View {
     let savedCards: ComputerScreenSavedCards
     @State private var cards: [SavedCard] = []
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(Toasts.self) private var toasts
 
     var body: some View {
         Group {
@@ -51,10 +50,7 @@ struct ComputerScreenFillCard: View {
 
     /// None known: read again, since cards that couldn't be read are not none.
     private func addFirst() {
-        guard let read = savedCards.saved.available() else {
-            toasts.sayOfCard("Couldn’t read your saved cards. Try again.")
-            return
-        }
+        guard let read = view.read(savedCards.saved) else { return }
         cards = read
         if read.isEmpty { door.open(.addCard, zoom: .system) } else if read.count == 1 { use(read[0]) }
     }
@@ -89,8 +85,8 @@ struct ComputerScreenFillCard: View {
                 await view.fillCard($0, isTapped: $1)
             }
             // His own Cancel says nothing. Any other failure reads the cards again: this one may be gone.
-            guard let words, !isCancelled else { return }
-            toasts.sayOfCard(words)
+            view.say(isCancelled ? nil : words)
+            guard words != nil, !isCancelled else { return }
             cards = savedCards.saved.available() ?? cards
         }
     }
@@ -101,7 +97,6 @@ struct ComputerScreenCardParts: View {
     let view: ComputerScreenView
     let fill: ComputerScreenCardFill
     @Environment(\.dynamicTypeSize) private var size
-    @Environment(Toasts.self) private var toasts
 
     var body: some View {
         if !fill.byHand.isEmpty {
@@ -136,9 +131,7 @@ struct ComputerScreenCardParts: View {
 
     private func put(_ kind: ComputerScreen.CardPart.Kind) {
         Task {
-            if let words = await fill.put(kind, with: { await view.fillCard($0, isTapped: $1) }) {
-                toasts.sayOfCard(words)
-            }
+            view.say(await fill.put(kind, with: { await view.fillCard($0, isTapped: $1) }))
         }
     }
 }
@@ -151,11 +144,5 @@ extension ComputerScreen.CardPart.Kind {
         case .code: "Code"
         case .holder: "Name"
         }
-    }
-}
-
-extension Toasts {
-    fileprivate func sayOfCard(_ words: String) {
-        post(Toast(mark: .card, isDone: false, title: words), about: .notice("computerCardFill"), stay: .seconds(4))
     }
 }
