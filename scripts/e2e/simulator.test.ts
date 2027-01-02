@@ -84,7 +84,9 @@ describe("phone test simulator isolation", () => {
     }
   );
 
-  it("falls back to the newest available iPhone runtime/device on CI when iPhone 18 Pro is absent", async () => {
+  it.each(["absent", "on a different runtime"])(
+    "uses a supported iPhone only on CI when the stock iPhone 18 Pro is %s",
+    async (stock) => {
     const prevCi = process.env.CI;
     const commands: string[][] = [];
     const run = (cmd: string[]): Promise<string> => {
@@ -95,6 +97,7 @@ describe("phone test simulator isolation", () => {
       return Promise.resolve(
         JSON.stringify({
           devices: {
+            "ios-25": stock === "absent" ? [] : [interactive],
             "ios-26": [
               {
                 deviceTypeIdentifier: "iphone-17-type",
@@ -111,6 +114,7 @@ describe("phone test simulator isolation", () => {
               platform: "iOS",
               supportedDeviceTypes: [
                 { identifier: "iphone-16-type", productFamily: "iPhone" },
+                { identifier: "test-phone-type", productFamily: "iPhone" },
               ],
             },
             {
@@ -122,13 +126,24 @@ describe("phone test simulator isolation", () => {
                 { identifier: "ipad-type", productFamily: "iPad" },
               ],
             },
+            {
+              identifier: "ios-27",
+              isAvailable: false,
+              platform: "iOS",
+              supportedDeviceTypes: [
+                { identifier: "test-phone-type", productFamily: "iPhone" },
+              ],
+            },
           ],
         })
       );
     };
     try {
       process.env.CI = "false";
-      await expect(phoneTestSimulator(run)).rejects.toThrow("iPhone 18 Pro");
+      await expect(phoneTestSimulator(run)).rejects.toThrow(
+        stock === "absent" ? "iPhone 18 Pro" : "no iOS runtime with test-phone-type"
+      );
+      expect(commands.every(([action]) => action === "list")).toBe(true);
       commands.length = 0;
 
       process.env.CI = "true";

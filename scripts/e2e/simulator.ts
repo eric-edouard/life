@@ -41,6 +41,7 @@ const RuntimesSchema = z.object({
   runtimes: z.array(
     z.object({
       identifier: z.string(),
+      isAvailable: z.boolean().optional(),
       platform: z.string(),
       supportedDeviceTypes: z.array(
         z.object({
@@ -65,24 +66,26 @@ const DevicesSchema = z.object({
 });
 
 /**
- * A new simulator named `name` on the newest iOS runtime, of `deviceType` (else its first iPhone): an older runtime may
- * be a beta that lacks the SDK's APIs, and the app dies.
+ * Stay on the newest available iOS runtime. Only the hosted phone suite may substitute
+ * another iPhone when the stock device type belongs to a different runtime.
  */
 export async function createSimulator(
   name: string,
   deviceType?: string,
-  run = execOk
+  run = execOk,
+  allowAnyIphone = false
 ): Promise<string> {
   const { runtimes } = RuntimesSchema.parse(
     JSON.parse(await run(["xcrun", "simctl", "list", "runtimes", "-j"]))
   );
-  const newest = runtimes.findLast((r) => r.platform === "iOS");
+  const newest = runtimes.findLast(
+    (r) => r.platform === "iOS" && r.isAvailable !== false
+  );
   const type =
-    deviceType !== undefined && deviceType !== ""
-      ? newest?.supportedDeviceTypes.find((d) => d.identifier === deviceType)
-      : newest?.supportedDeviceTypes.findLast(
-          (d) => d.productFamily === "iPhone"
-        );
+    newest?.supportedDeviceTypes.find((d) => d.identifier === deviceType) ??
+    (allowAnyIphone || deviceType === undefined || deviceType === ""
+      ? newest?.supportedDeviceTypes.findLast((d) => d.productFamily === "iPhone")
+      : undefined);
   if (!(newest && type)) {
     throw new Error(`no iOS runtime with ${deviceType ?? "an iPhone"}`);
   }
@@ -149,11 +152,9 @@ export async function phoneTestSimulator(run = execOk): Promise<string> {
   const type = available.find(
     (d) => d.name === "iPhone 18 Pro"
   )?.deviceTypeIdentifier;
-  if (type !== undefined && type !== "") {
-    return await createSimulator(PHONE_TEST_NAME, type, run);
-  }
-  if (process.env.CI === "true") {
-    return await createSimulator(PHONE_TEST_NAME, undefined, run);
+  const hosted = process.env.CI === "true";
+  if (hosted || (type !== undefined && type !== "")) {
+    return await createSimulator(PHONE_TEST_NAME, type, run, hosted);
   }
   throw new Error(
     "No iPhone 18 Pro simulator to identify the test device type"
