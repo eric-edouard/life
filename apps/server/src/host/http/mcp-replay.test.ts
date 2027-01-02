@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { rowsOf } from "../../core/jsonl";
 import { REPLAY_INTENTS } from "../../core/replay";
 import { Intent } from "../../core/replay-intent";
@@ -25,6 +27,12 @@ afterAll(() => {
   rmSync(dir, { force: true, recursive: true });
 });
 
+const ToolReply = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })).min(1),
+  }),
+});
+
 test("in a replayed copy every connector write is kept as an intent, as sent, and never done", async () => {
   const bearer = await token({});
   const phoneBearer = await token({
@@ -36,15 +44,13 @@ test("in a replayed copy every connector write is kept as an intent, as sent, an
     CONNECTOR_TOOLS.filter((t) => t.ownerAppOnly).map((t) => t.name)
   );
   for (const name of CONNECTOR_WRITES) {
-    const { json } = await rpc(
-      phoneOnly.has(name) ? phoneBearer : bearer,
-      "tools/call",
-      {
+    const raw: unknown = (
+      await rpc(phoneOnly.has(name) ? phoneBearer : bearer, "tools/call", {
         arguments: { said: "x" },
         name,
-      }
-    );
-    expect(json.result.content[0].text).toBe(RECORDED);
+      })
+    ).json;
+    expect(ToolReply.parse(raw).result.content[0]?.text).toBe(RECORDED);
   }
   expect(rowsOf(REPLAY_INTENTS, Intent)).toEqual(
     CONNECTOR_WRITES.map((tool) => ({

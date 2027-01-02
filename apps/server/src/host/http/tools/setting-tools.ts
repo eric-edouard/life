@@ -141,7 +141,7 @@ export const READ_SETTINGS = connectorTool({
       caller.isBudgeted !== true &&
       q.key === undefined &&
       q.section === undefined;
-    if (!caller.isBudgeted || q.key !== undefined) {
+    if (caller.isBudgeted !== true || q.key !== undefined) {
       return q.key === undefined && q.section === undefined
         ? {
             ...view,

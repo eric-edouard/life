@@ -126,7 +126,7 @@ export const TODO_LIST_TOOLS = [
 /** A landed to-do change's receipt line, the item's title only, never his quote. */
 export function todoReceiptOf(done: LedgerEntry) {
   const title = done.after.title ?? done.before?.title;
-  const named = title === undefined ? "a to-do" : `to-do "${String(title)}"`;
+  const named = typeof title === "string" ? `to-do "${title}"` : "a to-do";
   const verbs: Partial<Record<LedgerEntry["kind"], string>> = {
     add: "Added",
     done: "Ticked off",

@@ -466,6 +466,14 @@ export async function maybeGzipMcpResponse(
   });
 }
 
+const isBunServer = (
+  env: unknown
+): env is Pick<Bun.Server<undefined>, "timeout"> =>
+  typeof env === "object" &&
+  env !== null &&
+  "timeout" in env &&
+  typeof env.timeout === "function";
+
 /**
  * The connector's routes: `/mcp` (behind the port's admission, `admittedPort`), the protected-resource metadata
  * (naming `issuer`) and the icons.
@@ -495,7 +503,9 @@ export function createMcp(issuer: string) {
       const req = c.req.raw;
       const auth = c.get("auth");
       // A call may run for minutes (Ask Life's turn): Bun's longest idle wait, not its 10 s default.
-      (c.env as Bun.Server<undefined> | undefined)?.timeout(req, 255);
+      if (isBunServer(c.env)) {
+        c.env.timeout(req, 255);
+      }
       const handler = handlers[appKindOfAuth(auth)];
       return await maybeGzipMcpResponse(
         req,
