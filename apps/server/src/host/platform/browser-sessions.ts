@@ -77,9 +77,8 @@ type BrowserOwnerHold =
       site: string;
     })
   | {
-      /** Active binary screencast stream for this handed-over page, if any (one at a time). */
       activeStream?: BrowserTurnStream | undefined;
-      /** Immutable host at hand-over time (so redirects to Stripe/3DS never break card ownership checks). */
+      cdpLock: Promise<void>;
       initialSite: string;
       isFillingCard: boolean;
       isLooking: boolean;
@@ -87,6 +86,18 @@ type BrowserOwnerHold =
       pageState: PageTurnState;
       since: number;
     };
+
+const withHoldCdpLock = <T>(
+  hold: Extract<BrowserOwnerHold, { mode: "page" }>,
+  fn: () => Promise<T>
+): Promise<T> => {
+  const run = hold.cdpLock.then(fn, fn);
+  hold.cdpLock = run.then(
+    () => undefined,
+    () => undefined
+  );
+  return run;
+};
 
 /** A page's tree and the document it is of (when it began, in Chrome's own fine clock). */
 interface PageTree {
@@ -112,12 +123,11 @@ const MAX_ENDED_REASONS = 64;
 const rememberEnded = (id: string, reason: "closed" | "timedOut"): void => {
   endedReasons.delete(id);
   endedReasons.set(id, reason);
-  while (endedReasons.size > MAX_ENDED_REASONS) {
+  if (endedReasons.size > MAX_ENDED_REASONS) {
     const oldest = endedReasons.keys().next().value;
-    if (oldest === undefined) {
-      break;
+    if (oldest !== undefined) {
+      endedReasons.delete(oldest);
     }
-    endedReasons.delete(oldest);
   }
 };
 
@@ -385,6 +395,7 @@ const handToOwner = async (
   session.isHis = true;
   session.browser.takeOverDialogs();
   session.ownerHold = {
+    cdpLock: Promise.resolve(),
     initialSite: host,
     isFillingCard: false,
     isLooking: false,
@@ -553,17 +564,18 @@ const holdForCaptcha = async (
   };
 };
 
-/** Session `id`'s owner hold: mode, when it began, and the initial site it is on; undefined when it has none. */
+/** Session `id`'s owner hold: mode, start time, and initial site; undefined when none. */
 export const ownerHoldOf = (
   id: string
 ): { mode: "captcha" | "page"; since: number; site: string } | undefined => {
   const hold = open.get(id)?.ownerHold;
-  if (hold === undefined) {
-    return undefined;
-  }
-  return hold.mode === "captcha"
-    ? { mode: "captcha", since: hold.since, site: hold.site }
-    : { mode: "page", since: hold.since, site: hold.initialSite };
+  return hold === undefined
+    ? undefined
+    : {
+        mode: hold.mode,
+        since: hold.since,
+        site: hold.mode === "captcha" ? hold.site : hold.initialSite,
+      };
 };
 
 export const isBrowserOpen = (id: string): boolean => open.has(id);
@@ -600,6 +612,7 @@ export const openOwnerBrowserStream = (
     },
     previousStopped: previous?.stopped,
     state: hold.pageState,
+    withCdpLock: (fn) => withHoldCdpLock(hold, fn),
   });
   hold.activeStream = stream;
   return stream;
@@ -645,12 +658,14 @@ export const lookAtOwnerBrowser = async (
       return view ?? "solved";
     }
     const view = await withinLimit(
-      lookAtPageView(
-        session.browser,
-        hold.pageState,
-        action,
-        options?.viewport,
-        options?.canFillCard === true
+      withHoldCdpLock(hold, () =>
+        lookAtPageView(
+          session.browser,
+          hold.pageState,
+          action,
+          options?.viewport,
+          options?.canFillCard === true
+        )
       ),
       closeHeld
     );
@@ -684,21 +699,21 @@ const runUse = async (
   session: OpenBrowser,
   use: Exclude<BrowserUse, { kind: "close" | "start" }>
 ): Promise<Exclude<BrowserUseAnswer, { error: string }>> => {
-  if (use.kind === "hand") {
-    return await handToOwner(id, session, use.checkoutUrl);
+  switch (use.kind) {
+    case "hand":
+      return await handToOwner(id, session, use.checkoutUrl);
+    case "captcha":
+      return await holdForCaptcha(id, session);
+    case "screenshot": {
+      const image = await (await frontPageOf(session.browser)).screenshot();
+      return { image: Buffer.from(image).toString("base64") };
+    }
+    case "look":
+      return await viewOf(id, session, use.from);
+    default:
+      await act(session, use);
+      return await viewOf(id, session);
   }
-  if (use.kind === "captcha") {
-    return await holdForCaptcha(id, session);
-  }
-  if (use.kind === "screenshot") {
-    const image = await (await frontPageOf(session.browser)).screenshot();
-    return { image: Buffer.from(image).toString("base64") };
-  }
-  if (use.kind === "look") {
-    return await viewOf(id, session, use.from);
-  }
-  await act(session, use);
-  return await viewOf(id, session);
 };
 
 /** A new browser on `url`, all of it within the limit: one that comes too late is closed, since no one knows its id. */

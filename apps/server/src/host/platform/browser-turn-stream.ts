@@ -84,6 +84,8 @@ export interface StartBrowserTurnStreamOptions {
   slowDrainMs?: number | undefined;
   state: PageTurnState;
   viewport?: BrowserViewport | undefined;
+  /** Serializes CDP session attach/detach and settle captures with `POST /browser-turn` actions on the same hold. */
+  withCdpLock?: (<T>(fn: () => Promise<T>) => Promise<T>) | undefined;
 }
 
 const ScreencastFrameEvent = z.object({
@@ -147,7 +149,8 @@ const stateOfView = (
   view: BrowserView,
   canFillCard: boolean
 ): BrowserTurnStreamState => ({
-  canFillCard: view.canFillCard ?? canFillCard,
+  // Always reflect this stream's own transport capability, never another caller's `POST /browser-turn` view.
+  canFillCard,
   canGoBack: view.canGoBack ?? false,
   ...(view.dialog === undefined ? {} : { dialog: view.dialog }),
   ...(view.focusedField === undefined
@@ -238,7 +241,10 @@ export const startBrowserTurnStream = (
     previousStopped,
     signal,
     state,
+    withCdpLock,
   } = options;
+  const runLocked = <T>(fn: () => Promise<T>): Promise<T> =>
+    withCdpLock === undefined ? fn() : withCdpLock(fn);
   const now = options.now ?? (() => performance.now());
   const settleMs = options.settleMs ?? DEFAULT_SETTLE_MS;
   const slowDrainMs = options.slowDrainMs ?? DEFAULT_SLOW_DRAIN_MS;
@@ -421,40 +427,57 @@ export const startBrowserTurnStream = (
       return;
     }
     isSettling = true;
+    const sessionBefore = state.activeSession?.sessionId;
     try {
-      const read = await readPageMetadata(
-        browser,
-        state,
-        viewport,
-        canFillCard
-      );
-      if (isEnded()) {
-        return;
-      }
-      if (read === undefined) {
-        close("closed", CLOSED_WHY);
-        return;
-      }
-      emitStateIfChanged(read.state);
-      if (read.hasDialog) {
-        return;
-      }
-      if (read.sessionId !== screencastSessionId) {
-        await startScreencastOn(read.sessionId);
-      }
-      const jpeg = await captureCrispPageJpeg(browser.send, read.sessionId);
-      if (isEnded()) {
-        return;
-      }
-      state.lastView = { ...read.state, picture: jpeg.toString("base64") };
-      enqueueNow(encodeBrowserStreamFrame(BROWSER_STREAM_FRAME, jpeg));
+      await runLocked(async () => {
+        if (isEnded() || isActionRunning?.() === true) {
+          if (!isEnded()) {
+            armSettle();
+          }
+          return;
+        }
+        const read = await readPageMetadata(
+          browser,
+          state,
+          viewport,
+          canFillCard
+        );
+        if (isEnded()) {
+          return;
+        }
+        if (read === undefined) {
+          close("closed", CLOSED_WHY);
+          return;
+        }
+        emitStateIfChanged(read.state);
+        if (read.hasDialog) {
+          return;
+        }
+        if (read.sessionId !== screencastSessionId) {
+          await startScreencastOn(read.sessionId);
+        }
+        const jpeg = await captureCrispPageJpeg(browser.send, read.sessionId);
+        if (isEnded()) {
+          return;
+        }
+        state.lastView = { ...read.state, picture: jpeg.toString("base64") };
+        enqueueNow(encodeBrowserStreamFrame(BROWSER_STREAM_FRAME, jpeg));
+      });
     } catch (error: unknown) {
       if (!isEnded()) {
-        log("run.error", {
-          ...errorOf(error),
-          step: "browser-turn-stream.settle",
-        });
-        close("failed", CLOSED_WHY);
+        // If a concurrent action switched tabs/detached the old session, re-arm settle instead of killing checkout.
+        if (
+          isActionRunning?.() === true ||
+          state.activeSession?.sessionId !== sessionBefore
+        ) {
+          armSettle();
+        } else {
+          log("run.error", {
+            ...errorOf(error),
+            step: "browser-turn-stream.settle",
+          });
+          close("failed", CLOSED_WHY);
+        }
       }
     } finally {
       isSettling = false;
@@ -583,36 +606,54 @@ export const startBrowserTurnStream = (
         if (nav.success && nav.data.frame?.parentId === undefined) {
           armSettle();
         }
+      }),
+      browser.listen("Target.targetCreated", () => {
+        if (!isEnded()) {
+          armSettle();
+        }
+      }),
+      browser.listen("Target.targetDestroyed", () => {
+        if (!isEnded()) {
+          armSettle();
+        }
       })
     );
+    void browser
+      .send("Target.setDiscoverTargets", { discover: true })
+      .catch(() => undefined);
 
-    const initial = await readPageMetadata(
-      browser,
-      state,
-      viewport,
-      canFillCard
-    );
-    if (isEnded()) {
-      return;
-    }
-    if (initial === undefined) {
-      close("closed", CLOSED_WHY);
-      return;
-    }
-    emitStateIfChanged(initial.state);
-    if (initial.hasDialog) {
-      if (state.lastView !== undefined && state.lastView.picture.length > 0) {
-        enqueueNow(
-          encodeBrowserStreamFrame(
-            BROWSER_STREAM_FRAME,
-            Buffer.from(state.lastView.picture, "base64")
-          )
-        );
+    await runLocked(async () => {
+      if (isEnded()) {
+        return;
       }
-      return;
-    }
-    await startScreencastOn(initial.sessionId);
-    armSettle();
+      const initial = await readPageMetadata(
+        browser,
+        state,
+        viewport,
+        canFillCard
+      );
+      if (isEnded()) {
+        return;
+      }
+      if (initial === undefined) {
+        close("closed", CLOSED_WHY);
+        return;
+      }
+      emitStateIfChanged(initial.state);
+      if (initial.hasDialog) {
+        if (state.lastView !== undefined && state.lastView.picture.length > 0) {
+          enqueueNow(
+            encodeBrowserStreamFrame(
+              BROWSER_STREAM_FRAME,
+              Buffer.from(state.lastView.picture, "base64")
+            )
+          );
+        }
+        return;
+      }
+      await startScreencastOn(initial.sessionId);
+      armSettle();
+    });
   };
 
   const body = new ReadableStream<Uint8Array>(

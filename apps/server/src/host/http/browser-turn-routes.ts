@@ -162,7 +162,10 @@ const BrowserTurnStreamQuery = z
   .strict();
 
 /** `GET /browser-turn/stream`, `POST /browser-turn`, and `POST /browser-turn/card`: unified owner browser-turn routes. */
-export const browserTurnRoutes = (): Hono<Admitted> => {
+export const browserTurnRoutes = (
+  deps: { isPaired?: (clientId: string) => boolean } = {}
+): Hono<Admitted> => {
+  const isPaired = deps.isPaired ?? isPairedClient;
   const owner = requireOwnerRoute("phoneOrMac");
   const limit = signInBodyLimit();
   const phoneOverMacLink = requireOwnerRoute("phone", { macLink: true });
@@ -175,6 +178,11 @@ export const browserTurnRoutes = (): Hono<Admitted> => {
       const auth = c.get("auth");
       const canFillCard =
         appKindOfAuth(auth) === "phone" && isOverMacLink(c.env, c.req.raw);
+      const { clientId, expiresAt } = auth;
+      const mayGoOn = (): boolean =>
+        !c.req.raw.signal.aborted &&
+        (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
+        isPaired(clientId);
       const { cardVersion, height, ref, width } = query.data;
       const viewport =
         width !== undefined || height !== undefined
@@ -184,14 +192,12 @@ export const browserTurnRoutes = (): Hono<Admitted> => {
         const stream = await openBrowserTurnStream({
           canFillCard,
           cardVersion,
+          mayGoOn,
           ref,
           signal: c.req.raw.signal,
           viewport,
         });
         liftIdleLimit(c);
-        c.req.raw.signal.addEventListener("abort", () => stream.close(), {
-          once: true,
-        });
         return new Response(stream.body, {
           headers: {
             ...HEADERS,
@@ -237,7 +243,7 @@ export const browserTurnRoutes = (): Hono<Admitted> => {
           performance.now() < until &&
           !c.req.raw.signal.aborted &&
           (expiresAt === undefined || clock().getTime() < expiresAt * 1000) &&
-          isPairedClient(clientId);
+          isPaired(clientId);
         try {
           const filled = await fillBrowserTurnCard({
             cardVersion: body.data.cardVersion,

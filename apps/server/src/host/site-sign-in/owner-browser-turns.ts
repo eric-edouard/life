@@ -161,7 +161,8 @@ export const watchCardWhile = (
   cardVersion: string,
   isStillActive: () => boolean,
   onClosed: () => Promise<void>,
-  step = "browser-turn.card"
+  step = "browser-turn.card",
+  mayGoOn?: () => boolean
 ): (() => void) => {
   let stopped = false;
   const stop = (): void => {
@@ -171,6 +172,11 @@ export const watchCardWhile = (
   const look = async (): Promise<void> => {
     if (stopped || !isStillActive()) {
       stop();
+      return;
+    }
+    if (mayGoOn?.() === false) {
+      stop();
+      await onClosed();
       return;
     }
     if (!cardLocks.has(ref) && !(await isCardStillOpenAt(ref, cardVersion))) {
@@ -599,16 +605,21 @@ export const handleBrowserTurn = async (input: {
 export const openBrowserTurnStream = async ({
   canFillCard,
   cardVersion,
+  mayGoOn,
   ref,
   signal,
   viewport,
 }: {
   canFillCard?: boolean | undefined;
   cardVersion: string;
+  mayGoOn?: (() => boolean) | undefined;
   ref: string;
   signal?: AbortSignal | undefined;
   viewport?: BrowserViewport | undefined;
 }): Promise<{ body: ReadableStream<Uint8Array>; close: () => void }> => {
+  if (mayGoOn?.() === false) {
+    throw notDone("this device is no longer authorized to stream.");
+  }
   const stored = readSubmittedRequestById(ref);
   const need = browserNeedOf(stored?.needs);
   if (stored === undefined || need?.mode !== "page") {
@@ -646,13 +657,15 @@ export const openBrowserTurnStream = async ({
     cardVersion,
     () => isOpen,
     () => {
+      const revoked = mayGoOn?.() === false;
       opened.close(
         "closed",
-        "the card changed since you opened it: open it again."
+        revoked ? "" : "the card changed since you opened it: open it again."
       );
       return Promise.resolve();
     },
-    "browser-turn-stream.card"
+    "browser-turn-stream.card",
+    mayGoOn
   );
   void opened.stopped.finally(() => {
     isOpen = false;

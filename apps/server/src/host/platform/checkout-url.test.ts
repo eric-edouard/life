@@ -538,7 +538,94 @@ describe("verifyZeroCookieCheckoutUrl", () => {
       url: `${baseUrl}/cart/redirect-private`,
     });
     expect(privateRedirect.ok).toBe(false);
-    expect(privateRedirect.reason).toContain("final URL failed safety check");
+    expect(privateRedirect.reason).toContain("disallowed URL");
+  });
+
+  test("CDP Fetch redirect guard blocks mid-chain private/loopback hops before clicking any page toggle", async () => {
+    const clicked: string[] = [];
+    const failedRequests: { errorReason?: string; requestId?: string }[] = [];
+    const listeners = new Map<
+      string,
+      Set<(params: unknown, sid?: string) => void>
+    >();
+
+    const result = await verifyZeroCookieCheckoutUrl({
+      allowLoopback: false,
+      expectedItems: ["Sneaker"],
+      launch: () =>
+        Promise.resolve({
+          browser: {
+            context: {
+              pages: () =>
+                Promise.resolve([
+                  {
+                    evaluate: <T>(_fn: () => T) => {
+                      clicked.push("evaluated");
+                      return Promise.resolve({
+                        headings: [],
+                        isLoaded: true,
+                        text: "",
+                        title: "",
+                      } as unknown as T);
+                    },
+                    goto: () => {
+                      // Simulate Chromium hitting a mid-chain private redirect hop before bouncing back to public.
+                      for (const cb of listeners.get("Fetch.requestPaused") ??
+                        []) {
+                        cb(
+                          {
+                            request: { url: "http://127.0.0.1:8080/internal" },
+                            requestId: "req-private-1",
+                          },
+                          "sid-guard-1"
+                        );
+                      }
+                      return Promise.resolve();
+                    },
+                    title: () => Promise.resolve("Checkout"),
+                    url: () => "https://shop.example/checkout",
+                  },
+                ]),
+            },
+          },
+          close: () => Promise.resolve(),
+          listen: (event, fn) => {
+            let set = listeners.get(event);
+            if (set === undefined) {
+              set = new Set();
+              listeners.set(event, set);
+            }
+            set.add(fn);
+            return () => {
+              set.delete(fn);
+            };
+          },
+          send: (method, params) => {
+            if (method === "Target.getTargets") {
+              return Promise.resolve({
+                targetInfos: [{ targetId: "t-1", type: "page" }],
+              });
+            }
+            if (method === "Target.attachToTarget") {
+              return Promise.resolve({ sessionId: "sid-guard-1" });
+            }
+            if (method === "Fetch.failRequest") {
+              failedRequests.push(
+                params as { errorReason?: string; requestId?: string }
+              );
+            }
+            return Promise.resolve({});
+          },
+        }),
+      url: "https://shop.example/cart/1:1",
+    });
+
+    expect(result.ok).toBe(false);
+    expect(result.reason).toContain("disallowed URL");
+    expect(failedRequests).toEqual([
+      { errorReason: "BlockedByClient", requestId: "req-private-1" },
+    ]);
+    expect(clicked).toEqual([]);
   });
 
   test("always closes disposable browser on navigation error and late timeout", async () => {

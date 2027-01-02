@@ -495,3 +495,94 @@ test("open JS dialog emits STATE with dialog immediately without calling Page.ca
   stream.close();
   await stream.stopped;
 });
+
+test("notifyAction preserves the stream's own canFillCard=false even when another caller's view has canFillCard=true", async () => {
+  const fake = makeFakeBrowser();
+  const state = createPageTurnState();
+  const stream = startBrowserTurnStream({
+    browser: fake.browser,
+    canFillCard: false,
+    settleMs: 5000,
+    state,
+  });
+
+  const reader = stream.body.getReader();
+  const initial = await readOneFrame(reader);
+  expect(initial?.kind).toBe(BROWSER_STREAM_STATE);
+  expect(JSON.parse(initial?.payload.toString("utf8") ?? "{}")).toMatchObject({
+    canFillCard: false,
+  });
+
+  stream.notifyAction({
+    canFillCard: true,
+    canGoBack: true,
+    generation: "tab-1:400x760",
+    height: 760,
+    host: "shop.example",
+    isPopup: false,
+    isSecure: true,
+    picture: "",
+    url: "https://shop.example/checkout/step2",
+    width: 400,
+  });
+
+  const updated = await readOneFrame(reader);
+  expect(updated?.kind).toBe(BROWSER_STREAM_STATE);
+  expect(JSON.parse(updated?.payload.toString("utf8") ?? "{}")).toMatchObject({
+    canFillCard: false,
+    url: "https://shop.example/checkout/step2",
+  });
+
+  stream.close();
+  await stream.stopped;
+});
+
+test("withCdpLock serializes settle capture against concurrent action session switches without closing stream", async () => {
+  const fake = makeFakeBrowser();
+  const state = createPageTurnState();
+  let lockChain: Promise<void> = Promise.resolve();
+  let overlapCount = 0;
+  let inFlight = 0;
+  const withCdpLock = <T>(fn: () => Promise<T>): Promise<T> => {
+    const run = lockChain.then(async () => {
+      inFlight += 1;
+      if (inFlight > 1) {
+        overlapCount += 1;
+      }
+      try {
+        return await fn();
+      } finally {
+        inFlight -= 1;
+      }
+    });
+    lockChain = run.then(
+      () => undefined,
+      () => undefined
+    );
+    return run;
+  };
+
+  const stream = startBrowserTurnStream({
+    browser: fake.browser,
+    canFillCard: true,
+    settleMs: 30,
+    state,
+    withCdpLock,
+  });
+
+  const reader = stream.body.getReader();
+  const firstState = await readOneFrame(reader);
+  expect(firstState?.kind).toBe(BROWSER_STREAM_STATE);
+
+  // Hold the lock simulating a concurrent tab switch while settle timer fires.
+  await withCdpLock(async () => {
+    await Bun.sleep(50);
+  });
+
+  const settleFrame = await readOneFrame(reader);
+  expect(settleFrame?.kind).toBe(BROWSER_STREAM_FRAME);
+  expect(overlapCount).toBe(0);
+
+  stream.close();
+  await stream.stopped;
+});

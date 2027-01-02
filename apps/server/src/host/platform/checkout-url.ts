@@ -5,6 +5,7 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { validateCheckoutUrl } from "../../memory/asks/needs";
 import { launchIsolatedBrowser } from "./browser-broker";
+import type { Listen, Send } from "./browser-pipe";
 
 export type { ValidateCheckoutUrlOptions } from "../../memory/asks/needs";
 export {
@@ -65,6 +66,8 @@ export interface VerifyCheckoutBrowser {
     };
   };
   close: () => Promise<void>;
+  listen?: Listen | undefined;
+  send?: Send | undefined;
 }
 
 export interface VerifyCheckoutUrlInput {
@@ -368,6 +371,84 @@ const readPageSnapshot = async (
   };
 };
 
+/**
+ * Intercepts every top-level Document navigation hop over CDP (`Fetch.enable`) so Chromium never fetches a redirect
+ * onto loopback, RFC1918, `.local`, or non-`https:` hosts — even mid-chain (`public -> private -> public`).
+ */
+const installDocumentRedirectGuard = async (
+  launched: VerifyCheckoutBrowser,
+  allowLoopback: boolean
+): Promise<{ blockedUrl: () => string | undefined; stop: () => void }> => {
+  if (launched.send === undefined || launched.listen === undefined) {
+    return { blockedUrl: () => undefined, stop: () => undefined };
+  }
+  const { listen, send } = launched;
+  let blocked: string | undefined;
+  let sessionId: string | undefined;
+  try {
+    const targets = (await send("Target.getTargets", {})) as {
+      targetInfos?: { targetId?: string; type?: string }[];
+    };
+    const pageTarget = targets.targetInfos?.find((t) => t.type === "page");
+    if (pageTarget?.targetId === undefined) {
+      return { blockedUrl: () => undefined, stop: () => undefined };
+    }
+    const attached = (await send("Target.attachToTarget", {
+      flatten: true,
+      targetId: pageTarget.targetId,
+    })) as { sessionId?: string };
+    sessionId = attached.sessionId;
+    if (sessionId === undefined) {
+      return { blockedUrl: () => undefined, stop: () => undefined };
+    }
+    const sid = sessionId;
+    const unsub = listen("Fetch.requestPaused", (params, eventSid) => {
+      if (eventSid !== sid || typeof params !== "object" || params === null) {
+        return;
+      }
+      const p = params as { request?: { url?: unknown }; requestId?: unknown };
+      if (typeof p.requestId !== "string") {
+        return;
+      }
+      const url = typeof p.request?.url === "string" ? p.request.url : "";
+      let isAllowed = false;
+      try {
+        validateCheckoutUrl(url, { allowLoopback });
+        isAllowed = true;
+      } catch {
+        blocked ??= url;
+      }
+      if (isAllowed) {
+        void send(
+          "Fetch.continueRequest",
+          { requestId: p.requestId },
+          sid
+        ).catch(() => undefined);
+      } else {
+        void send(
+          "Fetch.failRequest",
+          { errorReason: "BlockedByClient", requestId: p.requestId },
+          sid
+        ).catch(() => undefined);
+      }
+    });
+    await send(
+      "Fetch.enable",
+      { patterns: [{ resourceType: "Document" }] },
+      sid
+    );
+    return {
+      blockedUrl: () => blocked,
+      stop: () => {
+        unsub();
+        void send("Fetch.disable", {}, sid).catch(() => undefined);
+      },
+    };
+  } catch {
+    return { blockedUrl: () => blocked, stop: () => undefined };
+  }
+};
+
 const frontPageOf = async (
   browser: VerifyCheckoutBrowser
 ): Promise<VerifyCheckoutPage> => {
@@ -424,18 +505,54 @@ export async function verifyZeroCookieCheckoutUrl(
     }
     session = launched;
     const page = await frontPageOf(launched);
-    await page.goto(parsed.toString());
-    await settlePage(page, settleMs);
-    await expandCollapsedSummaries(page);
-    const finalUrl = await page.url();
-    const snapshot = await readPageSnapshot(page);
-    return analyzeCheckoutSnapshot(
-      finalUrl,
-      snapshot,
-      expectedItems,
-      input.expectedTotal,
-      allowLoopback
-    );
+    const guard = await installDocumentRedirectGuard(launched, allowLoopback);
+    try {
+      await page.goto(parsed.toString());
+      if (guard.blockedUrl() !== undefined) {
+        return failedVerification(
+          guard.blockedUrl() ?? parsed.toString(),
+          expectedItems,
+          "redirected to a disallowed URL"
+        );
+      }
+      await settlePage(page, settleMs);
+      if (guard.blockedUrl() !== undefined) {
+        return failedVerification(
+          guard.blockedUrl() ?? parsed.toString(),
+          expectedItems,
+          "redirected to a disallowed URL"
+        );
+      }
+      const landedUrl = await page.url();
+      if (landedUrl.startsWith(ERROR_PAGE)) {
+        return failedVerification(
+          landedUrl,
+          expectedItems,
+          "page failed to load"
+        );
+      }
+      try {
+        validateCheckoutUrl(landedUrl, { allowLoopback });
+      } catch {
+        return failedVerification(
+          landedUrl,
+          expectedItems,
+          "redirected to a disallowed URL"
+        );
+      }
+      await expandCollapsedSummaries(page);
+      const finalUrl = await page.url();
+      const snapshot = await readPageSnapshot(page);
+      return analyzeCheckoutSnapshot(
+        finalUrl,
+        snapshot,
+        expectedItems,
+        input.expectedTotal,
+        allowLoopback
+      );
+    } finally {
+      guard.stop();
+    }
   };
 
   try {

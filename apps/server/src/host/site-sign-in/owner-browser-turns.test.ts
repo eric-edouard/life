@@ -653,11 +653,33 @@ test("POST /browser-turn and POST /browser-turn/card enforce auth, Mac link, str
   }
 });
 
-test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation, stale cardVersion refusal, and agent lockout", async () => {
-  const phone = routeApp({ phone: true });
-  const macApp = routeApp({ macApp: true });
-  const agent = routeApp({ agent: "planner" });
-  const satellite = routeApp({ satellite: true });
+test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation, stale cardVersion refusal, revocation, and agent lockout", async () => {
+  let paired = true;
+  const streamApp = (
+    extra: Record<string, unknown>,
+    expiresAt?: number
+  ): Hono<Admitted> => {
+    const app = new Hono<Admitted>();
+    app.use("*", async (c, next) => {
+      c.set("auth", {
+        clientId: "test-client",
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+        extra,
+        scopes: ["life:read"],
+        token: "test-token",
+      });
+      await next();
+    });
+    return app.route("/", browserTurnRoutes({ isPaired: () => paired }));
+  };
+  const phone = streamApp({ phone: true });
+  const macApp = streamApp({ macApp: true });
+  const expiredPhone = streamApp(
+    { phone: true },
+    Math.floor(Date.now() / 1000) - 10
+  );
+  const agent = streamApp({ agent: "planner" });
+  const satellite = streamApp({ satellite: true });
 
   const get = (app: Hono<Admitted>, qs: string, signal?: AbortSignal) =>
     app.request(`/browser-turn/stream${qs}`, { method: "GET", signal });
@@ -699,6 +721,26 @@ test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation
   expect(
     (await get(phone, `?ref=${captchaRef}&cardVersion=${captchaVer}`)).status
   ).toBe(409);
+
+  // Expired token or revoked client is refused immediately (409).
+  expect(
+    (
+      await get(
+        expiredPhone,
+        `?ref=${ref}&cardVersion=${encodeURIComponent(cardVersion)}`
+      )
+    ).status
+  ).toBe(409);
+  paired = false;
+  expect(
+    (
+      await get(
+        phone,
+        `?ref=${ref}&cardVersion=${encodeURIComponent(cardVersion)}`
+      )
+    ).status
+  ).toBe(409);
+  paired = true;
 
   // Valid stream on Mac app & phone returns 200 application/octet-stream with STATE frame and preserves agent lockout.
   const ac = new AbortController();
