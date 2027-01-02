@@ -22,6 +22,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.ericedouard.life.App
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.connector.LifeAPI
@@ -45,6 +46,7 @@ import kotlinx.coroutines.launch
 @Composable
 internal fun VaultSyncPage(app: App) = PageFrame(app, "Vault sync") { padding ->
     val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     var job by remember { mutableStateOf<Job?>(null) }
     var problem by remember { mutableStateOf<String?>(null) }
     var api by remember { mutableStateOf<LifeAPI?>(null) }
@@ -149,7 +151,10 @@ internal fun VaultSyncPage(app: App) = PageFrame(app, "Vault sync") { padding ->
                                 val recovery = VaultItemsKey.parse(words)
                                 input = TextFieldState()
                                 val opened = VaultSync(app.store.savedLogins, recovery, key != null,
-                                    { app.store.isAppInFront && app.store.pairing.load()?.pairingId == client.pairingId }, client::readVaultItems, client::changeVaultItems)
+                                    {
+                                        if (!lifecycle.currentStateFlow.value.isAtLeast(Lifecycle.State.STARTED)) throw CancellationException()
+                                        app.store.pairing.load()?.pairingId == client.pairingId
+                                    }, client::readVaultItems, client::changeVaultItems)
                                 comparison = opened.compare()
                                 sync = opened
                                 generated = null
