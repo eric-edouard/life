@@ -2,6 +2,7 @@ package com.ericedouard.life.signin
 
 import android.content.SharedPreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
+import com.ericedouard.life.answers.PhoneProtection
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import java.security.SecureRandom
@@ -574,7 +575,7 @@ class SavedLogins(
 
         private fun refusalOf(outcome: Outcome.NotPassed): VaultRefusal? = when {
             outcome == Outcome.NotPassed.cancelled -> VaultRefusal.Cancelled
-            outcome == Outcome.NotPassed.noScreenLock -> VaultRefusal.NoScreenLock
+            outcome.missing == PhoneProtection.ScreenLock -> VaultRefusal.NoScreenLock
             outcome.isLockout -> VaultRefusal.TooManyTries
             else -> null
         }

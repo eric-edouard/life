@@ -15,6 +15,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.blocks.LocalItemsBlock
 import com.ericedouard.life.cards.LocalChatFormattedText
 import com.ericedouard.life.cards.SystemOwnerPrompt
+import com.ericedouard.life.cards.isSet
 import com.ericedouard.life.messaging.ChatFormattedText
 import com.ericedouard.life.messaging.ChatMessage
 import com.ericedouard.life.pendant.LocalSyncSwitch
@@ -143,6 +144,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         app.dictationHost.dictation.pruneExpiredProblem()
+        app.store.answers.protectionAdded { it.isSet(this) }
         app.store.settlePushToken()
         app.store.proveWebAddress()
         app.store.refreshExactAlarmState()

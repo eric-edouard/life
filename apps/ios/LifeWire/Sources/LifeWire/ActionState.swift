@@ -18,6 +18,9 @@ public enum Retry: Sendable, Equatable {
     case allowed, no
 }
 
+/// What this device must have before it can tell it is him.
+public enum DeviceProtection: Sendable, Equatable { case passcode, biometrics }
+
 /// Why an action ended without its proof, and what the screen may offer.
 public struct ActionFailure: Sendable, Equatable {
     /// The step it stopped at: the first of the plan that had not passed.
@@ -38,6 +41,8 @@ public struct ActionFailure: Sendable, Equatable {
     public var automationTarget: AnswerResult.AutomationTarget?
     /// A draft's messages that stopped partway (`AnswerResult.stopped`): some went; Try again answers its `remainder`.
     public var stopped: AnswerResult.Stopped?
+    /// What this device lacked to check him: over once it has it.
+    public var missing: DeviceProtection?
 
     public struct Wrote: Decodable, Sendable, Equatable {
         public let at: Date?
