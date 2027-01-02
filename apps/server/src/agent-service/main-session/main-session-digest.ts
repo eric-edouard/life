@@ -21,9 +21,9 @@ import type {
 } from "../../host/matters/running-matters-call";
 import type { RunningMatter } from "../../memory/needs-owner/matter-list";
 import { localDate } from "../../memory/time/zone-store";
-import type { NotConnected } from "../../memory/units/sources";
-import { notConnected } from "../../memory/units/sources";
 import type { Run } from "../contracts/contract";
+import type { NotConnected } from "../contracts/not-connected";
+import { notConnected } from "../contracts/not-connected";
 import type { AgentService } from "../store/agent-service-writes";
 import { openItemsDigestOf } from "./main-session-open-items";
 import type { ToldLines, ToldOpenItems } from "./main-session-open-items";

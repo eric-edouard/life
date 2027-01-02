@@ -195,6 +195,7 @@ export const drawnAs: Record<string, RegExp> = {
   "request line: purchase-handed": /\boption\.label\b/,
   "request line: purchase-result": /\.purchaseResult\b/,
   "request line: ran": /AnswerOutcome\.of\(|AnswerOutcome\.shown\(/,
+  "request line: runtime-approval-continued": /\.canContinueRuntimeApproval\b/,
   "request line: sent": /\bSentLine\(/,
 };
 
@@ -205,6 +206,7 @@ export const foldedInto: Record<string, string> = {
   // The hand-over stays on the host. Its browser id reaches the owner only on the report options.
   "request line: purchase-handed": "purchaseReport",
   "request line: purchase-result": "purchaseResult",
+  "request line: runtime-approval-continued": "continuedAt",
 };
 
 const ROOT = join(import.meta.dir, "../..");

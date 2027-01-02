@@ -1,5 +1,5 @@
-import { existsSync, mkdirSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { mkdirSync } from "node:fs";
+import { dirname } from "node:path";
 
 import {
   isIsolatedThread,
@@ -12,16 +12,10 @@ import {
 } from "../../../agent-service-reads/t3-thread-class";
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
-import { DATA_GIT_FLAGS, dataGitEnvOf } from "../../../core/git";
 import { log } from "../../../core/log";
 import { errorOf } from "../../../core/log-line";
 import type { ModelSelection } from "../../../core/model-selection";
-import { pathInside } from "../../../core/path-inside";
-import {
-  AGENT_SERVICE_AGENT_FOLDERS,
-  PROJECT_WORK_FOLDERS,
-} from "../../../core/paths";
-import { exec } from "../../../core/proc";
+import { AGENT_SERVICE_AGENT_FOLDERS } from "../../../core/paths";
 import type {
   Agent,
   ChatAttachment,
@@ -321,33 +315,6 @@ function ensureAgentFolder(folder: string): void {
   }
 }
 
-/** Restored one-off project folders lack `.git` (exports skip it, life#1607); give one a fresh repo on start. */
-async function ensureProjectGitRepo(folder: string): Promise<void> {
-  const rel = pathInside(PROJECT_WORK_FOLDERS, folder);
-  if (
-    rel === null ||
-    rel === "" ||
-    !existsSync(folder) ||
-    existsSync(join(folder, ".git"))
-  ) {
-    return;
-  }
-  const init = await exec(
-    ["git", "-C", folder, ...DATA_GIT_FLAGS, "init", "-q"],
-    {
-      env: dataGitEnvOf(),
-      timeout: 10_000,
-    }
-  );
-  if (init.code !== 0 || init.timedOut) {
-    log("agent-service.project-git-init", {
-      error: init.stderr.trim(),
-      folder,
-      timedOut: init.timedOut,
-    });
-  }
-}
-
 export async function dispatchT3TurnMessage(
   ctx: {
     client: T3Client;
@@ -394,7 +361,6 @@ export async function dispatchT3TurnMessage(
     return;
   }
   if (!ctx.projects.has(ctx.projectId)) {
-    await ensureProjectGitRepo(agentFolder);
     await ctx.client.createProject(
       ctx.projectId,
       ctx.projectTitle,

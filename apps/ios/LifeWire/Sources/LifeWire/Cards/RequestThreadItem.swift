@@ -81,6 +81,10 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
         public let added: AnswerResult.Outcome?
         public let ran: Ran?
         public let purchaseResult: Purchase.Result?
+        /// Stamped by Life on T3 runtime approval cards (`agentAccess: "ask"`).
+        public let runtimeApproval: RequestForOwner.RuntimeApproval?
+        /// Set once the owner taps Continue task on a lapsed or withdrawn runtime approval card.
+        public let continuedAt: String?
     }
 
     public let ref: String
@@ -182,6 +186,13 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
     public var question: String { requestForOwner?.question ?? closed?.question ?? "" }
     /// Whether he can answer it now.
     public var isAnswerable: Bool { state == .needsYou && requestForOwner != nil }
+    /// True when this closed card is a lapsed or withdrawn runtime approval that hasn't been continued yet.
+    public var canContinueRuntimeApproval: Bool {
+        guard !isAnswerable, state == .outdated, closed?.answer == nil else { return false }
+        let approval = asked?.runtimeApproval ?? closed?.runtimeApproval ?? requestForOwner?.runtimeApproval
+        let continued = asked?.continuedAt ?? closed?.continuedAt ?? requestForOwner?.continuedAt
+        return approval != nil && continued == nil
+    }
     /// The card's push ID while still open (`needs_you`), preserved even if this build could not decode its `RequestForOwner`.
     public var openPushId: String? { state == .needsYou ? (requestForOwner?.pushId ?? rawPushId) : nil }
     /// This ask as he left it once his answer (`request`, at `at`) went through: settled, in place, with what he
@@ -199,7 +210,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 options: requestForOwner?.options,
                 answer: .init(at: at, note: request.note, options: request.options),
                 rate: nil, sent: sent, stopped: nil, undo: nil, withdrawn: nil, added: nil, ran: nil,
-                purchaseResult: nil)
+                purchaseResult: nil, runtimeApproval: nil, continuedAt: nil)
         return ask
     }
 
@@ -218,7 +229,7 @@ public struct RequestThreadItem: Decodable, Sendable, Equatable, Identifiable {
                 title: title, ask: nil, question: question, context: card.context, options: card.options,
                 answer: .init(at: at, note: request.note, options: request.options),
                 rate: nil, sent: nil, stopped: stopped, undo: nil, withdrawn: nil, added: nil, ran: nil,
-                purchaseResult: nil),
+                purchaseResult: nil, runtimeApproval: nil, continuedAt: nil),
             asked: askedWithEdits)
         let remCard = askedWithEdits.asRemainder(
             ref: remRef, cardVersion: stopped.remainderCardVersion ?? card.cardVersion, unsent: unsent)

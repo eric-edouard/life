@@ -9,6 +9,8 @@ import {
   readdirSync,
   readFileSync,
   rmSync,
+  statSync,
+  utimesSync,
   writeFileSync,
 } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -912,6 +914,7 @@ test(
     writeFileSync(
       settingsExportFile,
       JSON.stringify({
+        agentService: { agentsRepo: join(dir, "external"), off: true },
         openrouter: {
           model: "~deepseek/deepseek-pro-latest",
           speed: "balanced",
@@ -927,6 +930,29 @@ test(
       sha256: settingsSha,
       size: settingsSize,
     });
+
+    // Older manifests could carry assignment notes. Never publish them to the retired path.
+    const note = "notes/asg_example.md";
+    mkdirSync(join(dir, "notes"), { recursive: true });
+    writeFileSync(join(dir, note), "draft");
+    m.files.push({
+      mtime: 0,
+      path: note,
+      sha256: await sha256Of(join(dir, note)),
+      size: 5,
+    });
+    const external = join(dir, "external");
+    mkdirSync(join(external, ".git"), { recursive: true });
+    writeFileSync(join(external, "keep.md"), "unchanged");
+    const untouched = [
+      external,
+      join(external, ".git"),
+      join(external, "keep.md"),
+    ];
+    for (const path of untouched)
+      utimesSync(path, 1_000_000_000, 1_000_000_000);
+    const accessTimes = () => untouched.map((path) => statSync(path).atimeMs);
+    const beforeRestore = accessTimes();
 
     // 3. Inject a stray host-update decision file + designated migration backup (must NEVER be restored),
     //    AND a legitimate project file with a similar name (MUST be preserved!).
@@ -976,6 +1002,12 @@ test(
         "utf8"
       )
     ).toBe("# Keep this owner project note\n");
+    expect(readSettings(join(to.state, "settings.json")).agentService).toEqual({
+      off: true,
+    });
+    expect(accessTimes()).toEqual(beforeRestore);
+    expect(readdirSync(external).toSorted()).toEqual([".git", "keep.md"]);
+    expect(readFileSync(join(external, "keep.md"), "utf8")).toBe("unchanged");
     // Settings migrated cleanly before publication, and an old backup without `phone.siri` restores with Siri on.
     expect(readSettings(join(to.state, "settings.json")).openrouter).toEqual({
       speed: "balanced",

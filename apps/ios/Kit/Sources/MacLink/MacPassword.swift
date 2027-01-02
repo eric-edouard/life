@@ -81,15 +81,6 @@ import Security
     /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
     public func presence(for link: String) -> Bool? { cleanupPending ? false : links()?.contains(link) }
 
-    /// Off-main metadata query for `VaultSummary` and pages: checks `cleanupPending` on `@MainActor`, then queries
-    /// attributes off the main thread with `interactionNotAllowed = true`.
-    public func readPresence(for link: String) async -> Bool? {
-        if cleanupPending { return false }
-        let accounts = await Self.readLinksOffMain(items)
-        if cleanupPending { return false }
-        return accounts?.contains(link)
-    }
-
     public func isKept(for link: String) -> Bool { presence(for: link) == true }
 
     /// A blocked metadata read says nothing about whether an already saved password was removed.
@@ -160,15 +151,18 @@ import Security
         return items.add(item) == errSecSuccess
     }
 
-    private func links() -> [String]? {
-        Self.readLinks(items)
+    /// A snapshot for display. A pending cleanup always wins over a late read.
+    public func readPresence(for link: String) async -> Bool? {
+        guard !cleanupPending else { return false }
+        let generation = sweeps
+        let result = await readLinks()
+        guard !cleanupPending, generation == sweeps else { return nil }
+        return result?.contains(link)
     }
 
-    @concurrent nonisolated private static func readLinksOffMain(_ items: any SavedLoginItems) async -> [String]? {
-        readLinks(items)
-    }
+    @concurrent nonisolated private func readLinks() async -> [String]? { links() }
 
-    nonisolated private static func readLinks(_ items: any SavedLoginItems) -> [String]? {
+    nonisolated private func links() -> [String]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }

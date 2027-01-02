@@ -126,7 +126,8 @@
         "answer": {
           "at": "2026-11-18T10:00:00.000Z",
           "note": null,
-          "options": ["wait"]
+          "options": ["wait"],
+          "via": "connector"
         },
         "rate": {
           "mark": null

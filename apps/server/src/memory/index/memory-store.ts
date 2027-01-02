@@ -13,7 +13,12 @@ import { Supersession } from "../../records/supersession";
 import { Unit } from "../../records/unit";
 import { Unresolved } from "../../records/unresolved";
 import { refsOfCorrection } from "../corrections/corrections";
-import { messageRefOf, refKeyOf, sourceRefOf } from "../corrections/deletions";
+import {
+  deletionsOf,
+  messageRefOf,
+  refKeyOf,
+  sourceRefOf,
+} from "../corrections/deletions";
 import {
   CORRECTIONS,
   EPISODES,
@@ -622,20 +627,13 @@ export function syncCorrectionRefsInDb(db: Database, file = CORRECTIONS) {
     const refs = new Set(
       rows.flatMap((c) => refsOfCorrection(c).flatMap((r) => [r, refKeyOf(r)]))
     );
+    const deleted = deletionsOf(rows);
     const shownEpisodes = new Set(
-      rows.flatMap((c) =>
-        c.kind === "deleted"
-          ? c.shown.flatMap((key) =>
-              key.startsWith("episode:") ? [key.slice("episode:".length)] : []
-            )
-          : []
+      [...deleted.hidden.keys()].flatMap((key) =>
+        key.startsWith("episode:") ? [key.slice("episode:".length)] : []
       )
     );
-    const oldHashes = [
-      ...new Set(
-        rows.flatMap((c) => (c.kind === "deleted" ? c.oldHashes : []))
-      ),
-    ];
+    const oldHashes = [...deleted.oldHashes];
     const hashObservations =
       oldHashes.length > 0
         ? idsOf(

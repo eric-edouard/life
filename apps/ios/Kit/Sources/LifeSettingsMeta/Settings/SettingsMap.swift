@@ -205,7 +205,7 @@ public enum SettingsMap {
         Group(
             title: "Files and screen",
             entries: [
-                "agentService.agentsRepo", "reposFolder", "githubRepos", "agentReportSenders",
+                "reposFolder", "githubRepos", "agentReportSenders",
                 "phone.composerScreenCapture",
             ].map(Entry.one)),
     ]

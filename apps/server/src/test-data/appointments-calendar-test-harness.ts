@@ -87,6 +87,8 @@ const removeFake = (id: string) => {
   events.delete(id);
   return Promise.resolve();
 };
+// Capture the ownership check before the factory spy starts returning this fake.
+const calendarMethods = google.googleCalendar("", "");
 export const fake = {
   create: (
     f: Omit<Parameters<google.GoogleCalendar["create"]>[0], "summary"> & {
@@ -106,13 +108,9 @@ export const fake = {
   list: () => Promise.resolve([]),
   read: readFake,
   remove: removeFake,
-  removeOwned: (
-    id: string,
-    expected: Parameters<google.GoogleCalendar["removeOwned"]>[1]
-  ) =>
-    google
-      .googleCalendar("", "")
-      .removeOwned.call({ read: readFake, remove: removeFake }, id, expected),
+  removeOwned(id, expected) {
+    return calendarMethods.removeOwned.call(this, id, expected);
+  },
   retag: (id: string, props: Record<string, string>) => {
     const existing = events.get(id);
     if (existing) {

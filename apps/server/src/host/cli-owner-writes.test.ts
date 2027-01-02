@@ -82,26 +82,30 @@ test("settings-setup-cli-owner-gates: the CLI refuses owner writes by agents bef
       "Life's own agents never write as him"
     );
   }
-  // One real CLI spawn proves the entrypoint wiring end to end.
-  const child = Bun.spawn(
-    [
-      process.execPath,
-      join(LIFE_CODE_DIR, "apps/server/src/agent-service/life-entry.ts"),
-      "change-directory-entry",
-      "{}",
-    ],
-    {
-      env: { ...process.env, LIFE_AGENT_SERVICE_AGENT: "test-agent" },
-      stderr: "pipe",
-      stdout: "pipe",
-    }
-  );
-  const [code, error] = await Promise.all([
-    child.exited,
-    new Response(child.stderr).text(),
-  ]);
-  expect(code).toBe(2);
-  expect(error).toContain("Life's own agents never write as him");
+  // Exercise both Commander and the satellite path that runs before it.
+  for (const args of [
+    ["change-directory-entry", "{}"],
+    ["satellite", "status"],
+  ]) {
+    const child = Bun.spawn(
+      [
+        process.execPath,
+        join(LIFE_CODE_DIR, "apps/server/src/agent-service/life-entry.ts"),
+        ...args,
+      ],
+      {
+        env: { ...process.env, LIFE_AGENT_SERVICE_AGENT: "test-agent" },
+        stderr: "pipe",
+        stdout: "pipe",
+      }
+    );
+    const [code, error] = await Promise.all([
+      child.exited,
+      new Response(child.stderr).text(),
+    ]);
+    expect(code).toBe(2);
+    expect(error).toContain("Life's own agents never write as him");
+  }
 });
 
 test("setup-languages-cli-refusal: invalid setup input exits cleanly without a crash report", async () => {
@@ -268,6 +272,7 @@ const AGENT_SAFE_CLI_COMMANDS = [
   "browser start",
   "browser status",
   "browser type",
+  "browser verify-checkout-url",
   "chat-sync run",
   "computer",
   "computer-screen ocr-status",

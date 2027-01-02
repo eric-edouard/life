@@ -816,7 +816,6 @@ test("settings-unreachable-voice-is-unavailable-not-changed", async (): Promise<
 test("settings-switches-preserve-config: pause/resume retains every configured service field and legacy input", async (): Promise<void> => {
   const { agentService } = SettingsSchema.parse({
     agentService: {
-      agentsRepo: "/tmp/agents",
       claudeLogin: { configDir: "/tmp/claude", email: "owner@example.test" },
       defaultSelection: { instanceId: "codex", model: "default" },
       instanceDefaults: {

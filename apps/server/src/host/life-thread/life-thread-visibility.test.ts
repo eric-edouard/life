@@ -193,6 +193,19 @@ it("openQuestions names the entries whose question waits, on the first page alon
   });
 });
 
+it("a saved answer keeps its words and sibling settings when a key leaves the catalog", async () => {
+  const at = new Date(clock().getTime() - 60_000).toISOString();
+  const answer =
+    'Before.\n```life:settings\n{"keys":["retired.key","connection"]}\n```\nAfter.';
+  db.run(
+    "insert into thread_entry (asked_at, words, answer, answered_at) values (?, 'Where?', ?, ?)",
+    [at, answer, at]
+  );
+  expect(await readLifeConversation({ isHisPhone: true })).toMatchObject({
+    items: [{ answer, words: "Where?" }],
+  });
+});
+
 it("answer-names-a-person: a name he knows opens its page on every client, whoever wrote the answer", async () => {
   const at = new Date(clock().getTime() - 60_000).toISOString();
   db.run(

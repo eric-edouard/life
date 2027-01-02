@@ -12,12 +12,10 @@ import type {
   WhatsappExportMessage,
 } from "../archive/archive-store";
 import { ARCHIVE, archiveCheckpointPath } from "../archive/archived";
-import {
-  readSynapseGeneration,
-  SYNAPSE_COPY_SHAPE,
-} from "../bridges/bridged-copy";
+import { SYNAPSE_COPY_SHAPE } from "../bridges/bridged-copy";
 import type { MatrixEvent } from "../bridges/bridged-details";
 import { versionDetailsOf } from "../bridges/bridged-details";
+import { readSynapseGeneration } from "../bridges/bridged-generation";
 import {
   BRIDGES,
   configOf,

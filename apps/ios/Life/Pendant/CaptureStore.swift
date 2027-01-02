@@ -34,8 +34,13 @@ final class CaptureStore {
     /// Everything the Pendant reports, changing on every notification of a sync. Diagnostics reads it; screens read
     /// `shown`.
     var status = CaptureStatus() {
-        didSet { shown = status.forScreen(previous: shown) }
+        didSet {
+            shown = status.forScreen(previous: shown)
+            let full = CaptureCondition.isConnectedAndFull(status)
+            if hasFullStorageWhileConnected != full { hasFullStorageWhileConnected = full }
+        }
     }
+    private(set) var hasFullStorageWhileConnected = false
     /// `status` as screens show it (`CaptureStatus.forScreen`): unchanged while a sync only adds pages, so the Pendant
     /// screen redraws when something it shows changes, not once per page.
     private(set) var shown = CaptureStatus() {

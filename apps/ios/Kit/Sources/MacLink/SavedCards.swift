@@ -71,16 +71,10 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// Off-main metadata query for `VaultSummary` and pages: attributes alone, never prompts Face ID.
     @concurrent nonisolated public func readAvailableMetadata(requireComplete: Bool = false) async -> [SavedCard]? {
-        Self.parseAvailable(items, requireComplete: requireComplete)
+        available(requireComplete: requireComplete)
     }
 
-    public func available(requireComplete: Bool = false) -> [SavedCard]? {
-        Self.parseAvailable(items, requireComplete: requireComplete)
-    }
-
-    nonisolated private static func parseAvailable(
-        _ items: any SavedLoginItems, requireComplete: Bool
-    ) -> [SavedCard]? {
+    nonisolated public func available(requireComplete: Bool = false) -> [SavedCard]? {
         let (status, result) = items.copyMatching(Self.listQuery)
         if status == errSecItemNotFound { return [] }
         guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return nil }

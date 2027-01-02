@@ -50,16 +50,12 @@ import {
 } from "./export";
 import { rehomeRestoredAgentServiceNotes } from "./store-copies";
 
-// A Life export (`stage`, export.ts) put back: a new install's data, state and archive, and the agent service's notes files at the
-// paths its store names (refused over a different file there). All or nothing: refused at
-// once over anything there (his data, an install's state, an archive that fails read-only content or media proof: the
-// archive is never written to), every listed file checked, copied beside its place and counted, then moved in, his data
-// last: his data there means a whole install (`isSetUp`). Files the manifest doesn't list are never copied. The manifest
-// itself is trusted: this guards against a corrupt or changed copy, not someone forging both.
+// Restore only to a fresh install. Verify every listed file and check the archive read-only.
+// Stage and count the files beside their destinations, then publish the data last (isSetUp).
+// Trust the manifest itself. Ignore unlisted files and legacy notes/ destinations.
 
 /** Where an import goes: this install's folders (a test gives its own). */
 export interface Install {
-  agentsRepo?: string;
   archive: string;
   data: string;
   state: string;
@@ -588,7 +584,7 @@ export async function restore(
     }
   }
   await recount(m, side, kept);
-  // Run supported forward migrations on isolated staged copies BEFORE rehoming agent-service notes or publishing.
+  // Run supported forward migrations on isolated staged copies before rehoming agent folders or publishing.
   await migrateStagedRestore({
     dataDir: side.data,
     readArchiveSeq: options.readArchiveSeq,

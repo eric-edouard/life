@@ -227,7 +227,7 @@ function matchedLines(
 ) {
   const hits = rowsFor<IndexRow>(
     db,
-    `select ${COLUMNS} from observations o where o.id in (select value from json_each(?)) and ${CURRENT}`,
+    `select ${COLUMNS} from observations o ${OBS_DELETION_JOIN} where o.id in (select value from json_each(?)) and ${CURRENT}`,
     obsIds
   ).filter((r) => !isDeleted(r, d));
   const said = withLifeNames

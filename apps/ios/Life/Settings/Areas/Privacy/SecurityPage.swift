@@ -9,6 +9,7 @@ import SwiftUI
 /// Security: who can use Life, and what opens with his face.
 struct SecurityPage: View {
     @Environment(LifeStore.self) private var life
+    @Environment(VaultStore.self) private var vault
     @Environment(VaultSummary.self) private var vaultSummary
     @Environment(LifeSettingsActions.self) private var settingsActions
     @Environment(CaptureStore.self) private var capture
@@ -140,11 +141,12 @@ struct SecurityPage: View {
     }
 
     @ViewBuilder private func rows(_ view: SettingsView) -> some View {
-        let unlockState = life.unlock.state(view)
-        let unlockDetail = unlockState.isReady ? "On, with \(PhoneBiometry.current.name)" : unlockState.summary
+        let unlockState = vault.unlockStatus(view)
+        let unlockDetail =
+            unlockState.isReady ? "On, with \(vault.status?.biometry.name ?? "biometrics")" : unlockState.summary
         SettingsRowButton(
             title: "Unlock from iPhone", detail: unlockDetail,
-            mark: PhoneBiometry.current.sensor == .touch ? .touchID : .faceID,
+            mark: vault.status?.biometry.sensor == .touch ? .touchID : .faceID,
             id: AID.settingsRow(SettingsMap.unlockFromPhone),
             zooming: { door.open(.computer(.unlock), zoom: .from($0)) }
         )

@@ -426,10 +426,10 @@ export const idsOf = (db: Database, sql: string, ...args: SQLQueryBindings[]) =>
 
 /** Build a hoisted decoder for stored `raw_json` columns on hot-path SQLite index reads. */
 export const rawRowDecoderOf = <T>(): ((raw: string) => T) => {
-  const schema = z.custom<T>();
+  const decoder = z.custom<T>();
   return (raw: string): T => {
     const parsed: unknown = JSON.parse(raw);
-    return schema.parse(parsed);
+    return decoder.parse(parsed);
   };
 };
 
@@ -439,12 +439,9 @@ export const rawRowsOf = <T>(
   sql: string,
   ...args: SQLQueryBindings[]
 ): T[] => {
-  const schema = z.custom<T>();
+  const decode = rawRowDecoderOf<T>();
   return db
     .query<{ raw_json: string }, SQLQueryBindings[]>(sql)
     .all(...args)
-    .map((r) => {
-      const parsed: unknown = JSON.parse(r.raw_json);
-      return schema.parse(parsed);
-    });
+    .map((r) => decode(r.raw_json));
 };

@@ -1,4 +1,5 @@
 import Foundation
+import LifeActions
 import LifeTransport
 import LifeWire
 import MacLink
@@ -16,13 +17,50 @@ final class VaultStore {
         @ObservationIgnored let savedCards = SavedCards()
     #endif
     /// Imports, or a typed card, that saved something since launch: a page that lists or counts them reads them again.
-    var additions = 0
+    var additions = 0 { didSet { revision += 1 } }
+    var revision = 0
     /// The paired computer's password, kept for "Run once" behind Face ID.
     #if DEBUG
         @ObservationIgnored let macPassword = E2E.macPassword() ?? MacPassword()
     #else
         @ObservationIgnored let macPassword = MacPassword()
     #endif
+
+    /// Display only. Never cache credentials, accounts or authorization.
+    struct Status: Equatable, Sendable {
+        let logins: Int?
+        let cards: Int?
+        let biometry: PhoneBiometry
+        let computer: String?
+
+        @concurrent nonisolated static func read(
+            logins: SavedLogins, cards: SavedCards, computer: String?
+        ) async -> Status {
+            Status(
+                logins: logins.available()?.count, cards: cards.available()?.count,
+                biometry: .current, computer: computer)
+        }
+    }
+
+    private(set) var status: Status?
+    @ObservationIgnored private var readNumber = 0
+
+    func refreshStatus() async {
+        readNumber += 1
+        let number = readNumber
+        let computer = life?.pairedComputer
+        async let password: Void? = life?.unlock.refreshPasswordPresence()
+        let next = await Status.read(logins: savedLogins, cards: savedCards, computer: computer)
+        _ = await password
+        guard number == readNumber, life?.pairedComputer == computer else { return }
+        if status != next { status = next }
+    }
+
+    func unlockStatus(_ settings: SettingsView?) -> UnlockState {
+        guard let life, let status, status.computer == life.pairedComputer else { return .unknown }
+        return life.unlock.displayState(
+            settings, biometry: status.biometry)
+    }
 
     @ObservationIgnored private weak var life: LifeStore?
 

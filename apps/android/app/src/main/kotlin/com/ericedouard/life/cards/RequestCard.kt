@@ -2,12 +2,14 @@ package com.ericedouard.life.cards
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -34,6 +36,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -99,6 +102,7 @@ import com.ericedouard.life.answers.whyNotSend
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.answers.browserPageSite
+import com.ericedouard.life.connector.continueRuntimeApproval
 import com.ericedouard.life.browserturn.BrowserTurnSnapshot
 import com.ericedouard.life.browserturn.PageBrowserTurn
 import com.ericedouard.life.browserturn.browserTurnCaption
@@ -128,6 +132,7 @@ import com.ericedouard.life.ui.springPress
 import java.time.Instant
 import java.time.ZoneId
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 /**
  * A card Life asks him: its title, why, the draft exactly as it would go (in its dashed outline), and its one-tap
@@ -520,6 +525,86 @@ fun RequestCard(
                 adminRuns?.left(ask.ref)
             }
             Line(closedLine(ask, state, given, clock))
+            if (ask.canContinueRuntimeApproval) {
+                val scope = rememberCoroutineScope()
+                var isContinuing by remember(ask.ref) { mutableStateOf(false) }
+                var isContinued by remember(ask.ref) { mutableStateOf(false) }
+                var continueError by remember(ask.ref) { mutableStateOf<String?>(null) }
+                Column(Modifier.fillMaxWidth().padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (isContinued) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(50))
+                                .background(brand.tint)
+                                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            BasicText(
+                                "✓ Continuing task",
+                                style = TextStyle(
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 16.sp,
+                                    textAlign = TextAlign.Center,
+                                    color = brand.ok,
+                                ),
+                            )
+                        }
+                    } else {
+                        val isOff = isOutOfReach || isContinuing
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .alpha(if (isOff) 0.45f else 1f)
+                                .clip(RoundedCornerShape(50))
+                                .background(brand.ink)
+                                .clickable(enabled = !isOff, role = Role.Button) {
+                                    val client = api() ?: run {
+                                        continueError = "Your computer isn’t connected."
+                                        return@clickable
+                                    }
+                                    isContinuing = true
+                                    continueError = null
+                                    scope.launch {
+                                        runCatching { client.continueRuntimeApproval(ask.ref) }
+                                            .onSuccess {
+                                                isContinuing = false
+                                                isContinued = true
+                                                refresh()
+                                            }
+                                            .onFailure { err ->
+                                                isContinuing = false
+                                                continueError = err.message?.takeIf { it.isNotBlank() } ?: "Could not continue task."
+                                            }
+                                    }
+                                }
+                                .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+                                .padding(horizontal = 20.dp, vertical = 12.dp),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (isContinuing) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    strokeWidth = 2.dp,
+                                    color = brand.page,
+                                )
+                            } else {
+                                BasicText(
+                                    "Continue task",
+                                    style = TextStyle(
+                                        fontWeight = FontWeight.SemiBold,
+                                        fontSize = 16.sp,
+                                        textAlign = TextAlign.Center,
+                                        color = brand.page,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                    continueError?.let { Line(CardLine(it, isProblem = true)) }
+                }
+            }
             val send = card?.takeIf { ask.state == RequestThreadItem.State.SCHEDULED }?.options?.firstOrNull { it.outgoing }
             if (send != null) {
                 val isOff = isOutOfReach || state?.isRunning == true || isHoldingSend

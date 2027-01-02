@@ -144,6 +144,46 @@ private func choices() throws -> [Setting.Choice] {
     #expect(SettingsMap.place(of: "ai", in: view)?.path == [.area(.aiUsage)])
 }
 
+@Test func runtimeApprovalCardCanContinueOnlyWhenOutdatedAndNotContinued() throws {
+    func decode(_ state: String, isOpen: Bool, continuedAt: String? = nil) throws -> RequestThreadItem {
+        let continued = continuedAt.map { #","continuedAt":"\#($0)""# } ?? ""
+        let json = """
+            {
+              "ref":"req_rt_1",
+              "state":"\(state)",
+              "isOpen":\(isOpen),
+              "requestForOwner":{
+                "ref":"req_rt_1",
+                "cardVersion":"v1",
+                "group":"agent question",
+                "title":"Run this command?",
+                "question":"Run ls",
+                "asker":"agent",
+                "options":[{"id":"allow","label":"Allow"}],
+                "clips":[],
+                "likelyPeople":[],
+                "links":[],
+                "runtimeApproval":{"threadId":"t1","requestId":"r1","source":"ask_life"}\(continued)
+              }
+            }
+            """
+        return try JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+    }
+
+    let outdated = try decode("outdated", isOpen: false)
+    #expect(outdated.asked?.runtimeApproval?.requestId == "r1")
+    #expect(outdated.canContinueRuntimeApproval == true)
+
+    let continued = try decode("outdated", isOpen: false, continuedAt: "2027-01-02T12:00:00Z")
+    #expect(continued.canContinueRuntimeApproval == false)
+
+    let open = try decode("needs_you", isOpen: true)
+    #expect(open.canContinueRuntimeApproval == false)
+
+    let settled = try decode("settled", isOpen: false)
+    #expect(settled.canContinueRuntimeApproval == false)
+}
+
 @Test func agentModelSummaryResolvesWhatRunsAndSwitches() throws {
     let inheritedJson = """
         {"sections":[{"id":"agents","title":"Agents"}],

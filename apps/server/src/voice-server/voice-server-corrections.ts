@@ -41,18 +41,21 @@ export const Fix = z.object({
 });
 type Fix = z.infer<typeof Fix>;
 
+const SPECIAL = ["unknown", "media"] as const;
+
 export type SpeakerTarget =
   | { kind: "person"; personId: string }
   | { id: string; kind: "new"; name: string }
-  | { kind: "unknown" | "media" };
+  | { kind: (typeof SPECIAL)[number] };
 
 /**
  * Who a voice is, as the voice server takes it: a person, "unknown" or "media", or a new person. The new person's id is ours and
  * comes from the voice and the name (a v5-shaped UUID, as the voice server wants), so a replay makes nobody twice.
  */
 function speakerTarget(a: Fix): SpeakerTarget {
-  if (a.to === "unknown" || a.to === "media") {
-    return { kind: a.to };
+  const special = SPECIAL.find((kind) => kind === a.to);
+  if (special !== undefined) {
+    return { kind: special };
   }
   if (a.to !== undefined && a.to !== "") {
     return { kind: "person", personId: a.to };

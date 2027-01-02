@@ -431,7 +431,7 @@ extension OutsideThread {
         }
     }
 
-    fileprivate func closeModal(from level: Int) { pages.closeModal(from: level) }
+    func closeModal(from level: Int) { pages.closeModal(from: level) }
 
     /// The choice of a password app, its guide or an earlier import goes, with all above it.
     func closeLoginPages() {
