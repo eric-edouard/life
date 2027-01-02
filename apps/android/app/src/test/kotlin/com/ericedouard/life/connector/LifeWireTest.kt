@@ -237,7 +237,7 @@ class LifeWireTest {
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
-        for (mark in listOf("signsIn", "showsComputer", "adds")) {
+        for (mark in listOf("signsIn", "showsComputer")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
         }

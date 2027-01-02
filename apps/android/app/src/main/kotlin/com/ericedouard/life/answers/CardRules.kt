@@ -158,10 +158,10 @@ fun RequestForOwner.isEnding(request: AnswerRequest): Boolean =
 
 // Answering
 
-/** His answer by one tap; null when the option needs more (a person, a name, his words). Handing over hands the goal
- * the card shows, and a put-off names no version. */
+/** His answer by one tap; null when the option needs more (a person, a name, his words, a calendar). Handing over hands
+ * the goal the card shows, and a put-off names no version. */
 fun RequestForOwner.answer(option: Option): AnswerRequest? =
-    if (option.takes != null) null
+    if (option.takes != null || needsCalendar(option)) null
     else AnswerRequest(ref, listOf(option.id), cardVersion.takeIf { !option.isPutOff }, note = goal.takeIf { isHandOver(option) })
 
 /** His answer on a card of several picks: every option he ticked, in the card's order; null with none, or with one
@@ -375,6 +375,17 @@ private fun closureEffect(closure: Closure, isNoReply: Boolean, isDebt: Boolean)
 /** "Back tomorrow 09:00" under Later, once Life has named when. */
 fun RequestForOwner.laterEffect(now: Instant, clock: HisClock): String? =
     (options.firstOrNull { it.isPutOff }?.askAgainAt ?: askAgainAt)?.let { clock.back(it, now) }
+
+/** An event to add with no calendar to go in: only Life's typed word for it, never the event's line. */
+val RequestForOwner.isMissingCalendar: Boolean
+    get() = options.any { it.adds } && needs.any { it.kind == Need.Kind.EVENT && it.missingCalendar == true }
+
+/** The card's event has a calendar to go in. */
+val RequestForOwner.hasCalendar: Boolean
+    get() = !isMissingCalendar && needs.any { it.kind == Need.Kind.EVENT }
+
+/** Whether `option` adds an event that has no calendar yet: its button chooses one, and answers nothing. */
+fun RequestForOwner.needsCalendar(option: Option): Boolean = option.adds && isMissingCalendar
 
 /** One muted line on what a tap leads to. */
 val RequestForOwner.needsFoot: String?

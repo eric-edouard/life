@@ -77,7 +77,7 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
         public let check, name, opens, what, with: String?
         /// Whether it is satisfied; older reads may omit completion.
         public let done: Bool?
-        /// His credits' balance couldn't be read, which proves nothing of it.
+        /// Life couldn't check it, so `done` proves nothing.
         public let isUnread: Bool?
         /// A key Life works without: missing, it blocks nothing.
         public let optional: Bool?
@@ -123,8 +123,16 @@ public struct Integration: Decodable, Sendable, Equatable, Identifiable {
     /// The network it is, for a messaging one (`network:<name>`); nil for anything else.
     public var network: String? { id.hasPrefix("network:") ? String(id.dropFirst("network:".count)) : nil }
 
+    /// Confirmed missing: a check that couldn't be read proves no refusal.
     public var needsFullDiskAccess: Bool {
-        requirements.contains { $0.kind == "permission" && $0.check == "full_disk_access" && $0.done == false }
+        requirements.contains {
+            $0.kind == "permission" && $0.check == "full_disk_access" && $0.done == false && $0.isUnread != true
+        }
+    }
+
+    /// Life couldn't check it, so neither a refusal nor a grant may be claimed.
+    public var isFullDiskAccessUnread: Bool {
+        requirements.contains { $0.kind == "permission" && $0.check == "full_disk_access" && $0.isUnread == true }
     }
 
     /// Full Disk Access is what stops it. A library that isn't there can't be read with any permission.

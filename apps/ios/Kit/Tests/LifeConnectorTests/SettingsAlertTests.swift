@@ -112,6 +112,20 @@ private func setup(
     #expect(alerts(try view(["permission:full_disk_access": "done"]), slow).isEmpty)
 }
 
+/// A failed disk probe beside data Life holds is no refusal.
+@Test func anAccessLifeCouldNotCheckIsNoAlert() throws {
+    let unread = #"{"kind":"permission","check":"full_disk_access","done":false,"isUnread":true}"#
+    let unsure = try list(integration("source:imessage", "connecting", requirements: unread, held))
+    #expect(!unsure.all[0].needsFullDiskAccess && unsure.all[0].isFullDiskAccessUnread)
+    #expect(alerts(try view(["permission:full_disk_access": "unknown"]), unsure).isEmpty)
+    // A confirmed refusal still says so, even beside one that couldn't be checked.
+    let lost = try list(
+        integration("source:notes", "connecting", requirements: unread, held),
+        integration("source:imessage", "waiting_on_user", requirements: noAccess, held))
+    #expect(lost.all[1].needsFullDiskAccess && !lost.all[1].isFullDiskAccessUnread)
+    #expect(alerts(try view(["permission:full_disk_access": "broken"]), lost) == [.accessGone])
+}
+
 @Test func anAIUsedUpSaysUntilWhen() throws {
     guard case .memoryAIStopped(.usedUp(let name, let until)) = alerts(try view(usedPercent: 100)).first else {
         Issue.record("not used up")

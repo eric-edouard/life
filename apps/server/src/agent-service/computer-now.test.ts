@@ -1,9 +1,13 @@
-import { describe, expect, it } from "bun:test";
+import { describe, expect, it, spyOn } from "bun:test";
 
 import { z } from "zod";
 
 import { insideDataTagOf } from "../core/data-tag";
 import { recordGoogleConsentRevision } from "../core/gog";
+import { buildServer } from "../host/http/mcp";
+import { capabilitiesAtConnector } from "../host/http/mcp-tool";
+import { LIFE_STATUS_TOOLS } from "../host/http/tools/life-status-tools";
+import * as integrations from "../host/integrations/integrations";
 import type { Integration } from "../host/integrations/integrations";
 import type { AccessStatuses } from "../memory/asks/access";
 import { readComputerNow } from "./computer-now";
@@ -69,7 +73,8 @@ const ALL_ON: AccessStatuses = {
 
 const read = async (
   isLocked: () => Promise<boolean | null>,
-  readIntegrations: () => Promise<Integration[]> = () => Promise.resolve([]),
+  readIntegrations: (() => Promise<Integration[]>) | null = () =>
+    Promise.resolve([]),
   unlocksFromPhone = true,
   more: Pick<
     NonNullable<Parameters<typeof readComputerNow>[0]>,
@@ -87,7 +92,7 @@ const read = async (
             unlocksFromPhone,
           },
           readAccess: more.readAccess ?? (() => Promise.resolve(ALL_ON)),
-          readIntegrations,
+          ...(readIntegrations && { readIntegrations }),
           readSettings: more.readSettings ?? (() => ({})),
         })) ?? "null"
       )
@@ -162,6 +167,56 @@ describe("computer_now", () => {
       Promise.resolve([row("Memory", "working")])
     );
     expect(fixed.connectionsNotWorking).toEqual([]);
+  });
+
+  it("the turn and read_integrations recheck speech even while the apps have a cached setup result", async () => {
+    const tool = LIFE_STATUS_TOOLS.find((t) => t.name === "read_integrations");
+    if (!tool) throw new Error("Missing read_integrations");
+    const speech: Integration = {
+      ...row("Speech", "waiting_on_user"),
+      group: "voice",
+      id: "voice",
+      openStep: "transcription",
+    };
+    const server = buildServer();
+    const call = (app?: "phone" | "mac") =>
+      tool.run(
+        {},
+        {
+          can: capabilitiesAtConnector(server),
+          isHisPhone: app === "phone",
+          isMacApp: app === "mac",
+          reader: app ? { kind: "owner" } : { kind: "agent", id: "worker" },
+          report: () => undefined,
+          server,
+        }
+      );
+    const turn = async () => (await read(unlocked, null)).connectionsNotWorking;
+    const cache = spyOn(integrations, "integrationsNow").mockResolvedValue([
+      speech,
+    ]);
+    const live = spyOn(integrations, "readAgentIntegrations").mockResolvedValue(
+      [speech]
+    );
+    try {
+      expect(await turn()).toMatchObject([
+        { name: "Speech", openStep: "transcription" },
+      ]);
+      expect(await call()).toEqual([speech]);
+      const repaired: Integration = {
+        ...row("Speech", "working"),
+        group: "voice",
+        id: "voice",
+      };
+      live.mockResolvedValue([repaired]);
+      expect(await call("phone")).toEqual([speech]);
+      expect(await call("mac")).toEqual([speech]);
+      expect(await call()).toEqual([repaired]);
+      expect(await turn()).toEqual([]);
+    } finally {
+      live.mockRestore();
+      cache.mockRestore();
+    }
   });
 
   it("a late sign-out read never becomes a later turn's advice after the owner has repaired it", async () => {

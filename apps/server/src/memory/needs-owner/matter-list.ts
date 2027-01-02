@@ -70,15 +70,18 @@ import { isMoveHiddenOf, moveGateNow } from "./your-move";
 
 // Shared matter reads for the app and connector.
 
-/** The id of the project or area `query` is, by id or name; undefined when it is neither. */
+/** The id of the project or area `query` is, by id (any case) or name; undefined when it is neither. */
 export const namedIdOf = (
   list: { id: string; name: string }[],
   query: string
-) =>
-  (
+) => {
+  const lowered = query.trim().toLowerCase();
+  return (
     list.find((x) => x.id === query) ??
+    list.find((x) => x.id.toLowerCase() === lowered) ??
     list.find((x) => nameKey(x.name) === nameKey(query))
   )?.id;
+};
 
 type Role = "owedTo" | "waitingOn" | "with";
 const ROLES: readonly Role[] = ["owedTo", "waitingOn", "with"];

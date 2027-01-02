@@ -51,6 +51,8 @@ class ComputerScreenView(
         data class Ended(val why: Ending) : Phase
         /** The computer refused this phone's pairing (`LifeError.UnknownPhone`): pairing again is the way back in. */
         data object UnknownPhone : Phase
+        /** His computer is proven too old to show it (`LifeError.Failed.needsUpdate`): Updates is the way on. */
+        data class NeedsUpdate(val why: String) : Phase
         /** Transport or decoder failure, in words. */
         data class Lost(val why: String) : Phase
     }
@@ -60,6 +62,8 @@ class ComputerScreenView(
         data object Empty : ClipboardCopyOutcome
         data object Image : ClipboardCopyOutcome
         data object TooLarge : ClipboardCopyOutcome
+        /** Nothing ran: `updateNeeded` says why. */
+        data object NeedsUpdate : ClipboardCopyOutcome
         data class Failed(val why: String) : ClipboardCopyOutcome
     }
 
@@ -70,12 +74,16 @@ class ComputerScreenView(
         data object CopiedOnly : ClipboardPasteOutcome
         data object Empty : ClipboardPasteOutcome
         data object TooLarge : ClipboardPasteOutcome
+        /** Nothing ran: `updateNeeded` says why. */
+        data object NeedsUpdate : ClipboardPasteOutcome
         data class Failed(val why: String) : ClipboardPasteOutcome
     }
 
     sealed interface CardFillOutcome {
         /** The parts the page then holds; none when Life found no field for them. */
         data class Filled(val parts: Set<ComputerScreen.CardPart.Kind>) : CardFillOutcome
+        /** Nothing was typed: `updateNeeded` says why. */
+        data object NeedsUpdate : CardFillOutcome
         data class Failed(val why: String) : CardFillOutcome
     }
 
@@ -96,6 +104,9 @@ class ComputerScreenView(
         private set
     /** Latest non-fatal status/fallback notice pushed over frame 10. */
     var notice by mutableStateOf<Notice?>(null)
+        private set
+    /** What his last clipboard or card tap needs his computer updated for; the screen itself goes on. */
+    var updateNeeded by mutableStateOf<String?>(null)
         private set
 
     /** Draws each frame (`ScreenDecoder.draw`); returns `false` when a whole keyframe must be requested. */
@@ -119,7 +130,7 @@ class ComputerScreenView(
     private var noticeCount = 0
 
     private val isOver: Boolean
-        get() = phase is Phase.Ended || phase == Phase.UnknownPhone || phase is Phase.Lost
+        get() = phase is Phase.Ended || phase == Phase.UnknownPhone || phase is Phase.NeedsUpdate || phase is Phase.Lost
 
     /** Opens the stream, or reopens after an ending. */
     fun open() {
@@ -163,11 +174,19 @@ class ComputerScreenView(
         if (reading == null && job.isActive) reading = job
     }
 
-    /** What a failed call leaves here: only a typed refusal speaks of the pairing. */
-    private fun phaseAfter(error: LifeError?): Phase = when (error) {
-        LifeError.NotPaired -> Phase.Ended(Ending.Revoked)
-        LifeError.UnknownPhone -> Phase.UnknownPhone
+    /** What a failed call leaves here: only a typed refusal speaks of the pairing or of a version. */
+    private fun phaseAfter(error: LifeError?): Phase = when {
+        error == LifeError.NotPaired -> Phase.Ended(Ending.Revoked)
+        error == LifeError.UnknownPhone -> Phase.UnknownPhone
+        error is LifeError.Failed && error.needsUpdate -> Phase.NeedsUpdate(error.reason)
         else -> Phase.Lost(error?.reason ?: DROPPED)
+    }
+
+    /** Whether his computer is proven too old for what he tapped; kept to show only while `asked` is still the view here. */
+    private fun needsUpdate(error: LifeError, asked: String): Boolean {
+        val isOlder = error is LifeError.Failed && error.needsUpdate
+        if (asked == view) updateNeeded = error.reason.takeIf { isOlder }
+        return isOlder
     }
 
     private fun isTransientStartupError(error: LifeError?): Boolean = when (error) {
@@ -286,6 +305,7 @@ class ComputerScreenView(
         return try {
             val content = readClipboard(currentView)
             clipboardPreview = content.summary
+            updateNeeded = null
             when (content.kind) {
                 ClipboardKind.Text -> {
                     val text = content.text
@@ -302,7 +322,7 @@ class ComputerScreenView(
         } catch (e: CancellationException) {
             throw e
         } catch (e: LifeError) {
-            ClipboardCopyOutcome.Failed(e.reason)
+            if (needsUpdate(e, currentView)) ClipboardCopyOutcome.NeedsUpdate else ClipboardCopyOutcome.Failed(e.reason)
         }
     }
 
@@ -320,6 +340,7 @@ class ComputerScreenView(
         return try {
             writeClipboard(ClipboardWrite(view = currentView, text = text))
             clipboardPreview = ClipboardPreview(ClipboardKind.Text, ComputerScreen.clipboardPreview(text))
+            updateNeeded = null
             if (screen?.canControl == true) {
                 val mod = if (screen?.isWindows == true) Modifier.Control else Modifier.Command
                 act(listOf(Input.key("v", listOf(mod))))
@@ -330,7 +351,7 @@ class ComputerScreenView(
         } catch (e: CancellationException) {
             throw e
         } catch (e: LifeError) {
-            ClipboardPasteOutcome.Failed(e.reason)
+            if (needsUpdate(e, currentView)) ClipboardPasteOutcome.NeedsUpdate else ClipboardPasteOutcome.Failed(e.reason)
         }
     }
 
@@ -339,9 +360,11 @@ class ComputerScreenView(
         val currentView = view?.takeIf { phase == Phase.Live }
             ?: return CardFillOutcome.Failed("Your computer’s screen is no longer open here.")
         return try {
-            CardFillOutcome.Filled(giveCard(ComputerScreen.CardWrite(currentView, parts, isTapped.takeIf { it })))
+            val filled = giveCard(ComputerScreen.CardWrite(currentView, parts, isTapped.takeIf { it }))
+            updateNeeded = null
+            CardFillOutcome.Filled(filled)
         } catch (e: LifeError) {
-            CardFillOutcome.Failed(e.reason)
+            if (needsUpdate(e, currentView)) CardFillOutcome.NeedsUpdate else CardFillOutcome.Failed(e.reason)
         }
     }
 
@@ -434,6 +457,7 @@ class ComputerScreenView(
         canFillCard = false
         clipboardPreview = null
         notice = null
+        updateNeeded = null
         batches = 0
         waiting.clear()
         askedDisplay = null

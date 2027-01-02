@@ -339,6 +339,7 @@ class CardPage(
                     is CardLoadPhase.Ask -> {
                         androidx.compose.runtime.LaunchedEffect(activeRef) { app.store.uiFailures.clear("card_action") }
                         val shown = ask ?: return@ScrollingColumn
+                        shown.card?.let { RechecksCalendar(it, app.pages, app.store.settingsModel, app.thread, app.matters, app::refresh) }
                         shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
                         RequestCard(
                             shown, app.store.answers,
@@ -358,6 +359,7 @@ class CardPage(
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                             onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.EncryptionPage) },
+                            onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
                             },

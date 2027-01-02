@@ -823,3 +823,183 @@ test("wakeOf promotes a misheard wake on an owner turn overlapping a wake mark, 
   expect(wakeOf({ ...base, wake, who: "unknown" })).toBeUndefined();
   expect(wakeOf({ ...base, wake, who: "other" })).toBeUndefined();
 });
+
+test("wake-marked phonetic greeting near-miss starts immediately on recording arrival without matching casual phrases or splitting continuations", async (): Promise<void> => {
+  // Repro of the stuck recording fallback: on-device wake detector marked the span and speaker ID confirmed the owner,
+  // but batch transcription heard a phonetic near-miss of "Hey" ("day life ..." / "okay life ...").
+  const lastWordAt = "2026-10-19T10:00:01.840Z";
+  const arrivedAt = "2026-10-19T10:00:09.840Z"; // +8.0 s after last word
+  const server = voiceServer({
+    "/transcription-jobs/job-day-life/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "day life let's start a call" }],
+    }),
+    "/transcription-jobs/job-casual-life/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "my life is busy today" }],
+    }),
+    "/transcription-jobs/job-other-day-life/transcript": () => ({
+      turns: [{ speakerId: "p-ana", text: "day life let's start a call" }],
+    }),
+    "/transcription-jobs/job-bare-day-life/transcript": () => ({
+      turns: [{ speakerId: "p-me", text: "day life." }],
+    }),
+    "/transcription-jobs/job-cont-real-life/transcript": () => ({
+      turns: [
+        { speakerId: "p-me", text: "Hey Life, summarize my notes" },
+        { speakerId: "p-me", text: "real life examples first" },
+      ],
+    }),
+  });
+  const store = voiceStore();
+  apply(
+    store,
+    pageFixture({
+      conversations: [
+        conversation("c-day", { closed: false }),
+        conversation("c-casual", { closed: false }),
+        conversation("c-other", { closed: false }),
+        conversation("c-bare", { closed: false }),
+        conversation("c-cont", { closed: false }),
+      ],
+      jobs: [
+        {
+          captureEnd: "2026-10-19T10:00:02.300Z",
+          captureStart: "2026-10-19T09:59:59.000Z",
+          endedOnSilence: false,
+          id: "job-day-life",
+          wakeRange: {
+            end: "2026-10-19T10:00:01.500Z",
+            start: "2026-10-19T10:00:00.000Z",
+          },
+        },
+        {
+          captureEnd: "2026-10-19T10:01:02.300Z",
+          captureStart: "2026-10-19T10:00:59.000Z",
+          endedOnSilence: false,
+          id: "job-casual-life",
+          wakeRange: {
+            end: "2026-10-19T10:01:01.500Z",
+            start: "2026-10-19T10:01:00.000Z",
+          },
+        },
+        {
+          captureEnd: "2026-10-19T10:02:02.300Z",
+          captureStart: "2026-10-19T10:01:59.000Z",
+          endedOnSilence: false,
+          id: "job-other-day-life",
+          wakeRange: {
+            end: "2026-10-19T10:02:01.500Z",
+            start: "2026-10-19T10:02:00.000Z",
+          },
+        },
+        {
+          captureEnd: "2026-10-19T10:03:02.300Z",
+          captureStart: "2026-10-19T10:02:59.000Z",
+          endedOnSilence: false,
+          id: "job-bare-day-life",
+          wakeRange: {
+            end: "2026-10-19T10:03:01.500Z",
+            start: "2026-10-19T10:03:00.000Z",
+          },
+        },
+        {
+          captureEnd: "2026-10-19T10:04:08.000Z",
+          captureStart: "2026-10-19T10:03:59.000Z",
+          endedOnSilence: true,
+          id: "job-cont-real-life",
+          wakeRange: {
+            end: "2026-10-19T10:04:01.500Z",
+            start: "2026-10-19T10:04:00.000Z",
+          },
+        },
+      ],
+      turns: [
+        {
+          ...fed(0, "2026-10-19T10:00:00.000Z", "p-me", "Me", "c-day", true),
+          endAt: lastWordAt,
+          jobId: "job-day-life",
+        },
+        {
+          ...fed(0, "2026-10-19T10:01:00.000Z", "p-me", "Me", "c-casual", true),
+          endAt: "2026-10-19T10:01:02.000Z",
+          jobId: "job-casual-life",
+        },
+        {
+          ...fed(
+            0,
+            "2026-10-19T10:02:00.000Z",
+            "p-ana",
+            "Ana",
+            "c-other",
+            false
+          ),
+          endAt: "2026-10-19T10:02:02.000Z",
+          jobId: "job-other-day-life",
+        },
+        {
+          ...fed(0, "2026-10-19T10:03:00.000Z", "p-me", "Me", "c-bare", true),
+          endAt: "2026-10-19T10:03:01.200Z",
+          jobId: "job-bare-day-life",
+        },
+        {
+          ...fed(0, "2026-10-19T10:04:00.000Z", "p-me", "Me", "c-cont", true),
+          endAt: "2026-10-19T10:04:03.000Z",
+          jobId: "job-cont-real-life",
+        },
+        {
+          ...fed(1, "2026-10-19T10:04:04.000Z", "p-me", "Me", "c-cont", true),
+          endAt: "2026-10-19T10:04:07.000Z",
+          jobId: "job-cont-real-life",
+        },
+      ],
+    }),
+    arrivedAt
+  );
+  try {
+    const now = Date.parse(arrivedAt);
+    await hear(store, "c-day", "2026-10-19T10:00:00.000Z", now);
+    await hear(store, "c-casual", "2026-10-19T10:01:00.000Z", now);
+    await hear(store, "c-other", "2026-10-19T10:02:00.000Z", now);
+    const bare = await hear(
+      store,
+      "c-bare",
+      "2026-10-19T10:03:00.000Z",
+      Date.parse("2026-10-19T10:03:09.000Z")
+    );
+    await hear(
+      store,
+      "c-cont",
+      "2026-10-19T10:04:00.000Z",
+      Date.parse("2026-10-19T10:04:15.000Z")
+    );
+
+    const tasks = readTasks();
+    // "day life let's start a call" starts immediately on arrival (8.0 s from last word, not dropped).
+    const dayAsk = tasks.find((t) => t.ask.after.conversation === "c-day");
+    expect(dayAsk?.ask.instruction.quote).toBe("day life let's start a call");
+    expect(dayAsk?.ask.after.wakeStart).toBe("2026-10-19T10:00:00.000Z");
+    expect(Date.parse(dayAsk?.ask.at ?? "") - Date.parse(lastWordAt)).toBe(
+      8000
+    );
+    // Casual "my life is busy today" and bystander "day life ..." never start.
+    expect(
+      tasks.find((t) => t.ask.after.conversation === "c-casual")
+    ).toBeUndefined();
+    expect(
+      tasks.find((t) => t.ask.after.conversation === "c-other")
+    ).toBeUndefined();
+    // Bare "day life." waits as a bare greeting rather than firing empty.
+    expect(bare.heard).toBe(false);
+    expect(
+      tasks.find((t) => t.ask.after.conversation === "c-bare")
+    ).toBeUndefined();
+    // Mid-ask continuation "real life examples first" stays joined into one span.
+    const contAsks = tasks.filter((t) => t.ask.after.conversation === "c-cont");
+    expect(contAsks).toHaveLength(1);
+    expect(contAsks[0]?.ask.instruction.quote).toBe(
+      "Hey Life, summarize my notes real life examples first"
+    );
+  } finally {
+    server.close();
+    await rm(LEDGER, { force: true });
+  }
+});

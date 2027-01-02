@@ -1630,6 +1630,46 @@ describe("hey-life-verified: wake mode (his Hey Life is enough)", () => {
     ).toEqual({ why: "short_greeting" });
   });
 
+  it("allows a 1.0–1.49 s wake-marked greeting turn under check=wake while keeping 1.5 s for other turns, continuations, and check=everything", () => {
+    // Repro: a crisp ~1.25 s solo request ("Hey Life, start a call") clipped below 1.5 s in live diarization.
+    const shortWake = heardOf(
+      [turn("0", 0, 1.25)],
+      [
+        spokenWord(0, "Hey"),
+        spokenWord(0.25, "Life,"),
+        spokenWord(0.55, "start"),
+        spokenWord(0.85, "a"),
+        spokenWord(0.95, "call"),
+      ]
+    );
+    expect(verdict(shortWake, { 0: HIS }, { check: "wake" })).toEqual({
+      text: "Hey Life, start a call",
+    });
+    // Stranger on a 1.25 s wake turn is still refused by ownerTurnOf.
+    expect(verdict(shortWake, { 0: CLARA }, { check: "wake" })).toEqual({
+      why: "not_his",
+    });
+    // Strict `everything` mode and continuations still require 1.5 s.
+    expect(verdict(shortWake, { 0: HIS }, { check: "everything" })).toEqual({
+      why: "no_clean_sample",
+    });
+    expect(
+      verdict(shortWake, { 0: HIS }, { check: "wake", continuation: true })
+    ).toEqual({ why: "no_clean_sample" });
+    // Non-greeting turns (e.g. a bystander's 1.25 s turn after his greeting) still require 1.5 s clean speech.
+    const withShortOther = heardOf(
+      [turn("0", 0, 2), turn("1", 2.2, 3.45)],
+      [
+        ...said(0, "Hey Life, check my schedule"),
+        ...said(2.25, "wait a second"),
+      ]
+    );
+    const sampled = heyLifeCandidatesOf(withShortOther, { check: "wake" });
+    expect(
+      "candidates" in sampled ? sampled.candidates.map((c) => c.turnIndex) : []
+    ).toEqual([0]);
+  });
+
   it("lets a friend's laugh over part of his greeting go via cleanClipRange (1.5 s min)", () => {
     // His greeting turn is 0..3.8 s, overlapped by a friend's laugh at 0.8..1.5 s -> clean 1.8 s stretch [1.7, 3.5].
     const laughedOver = heardOf(

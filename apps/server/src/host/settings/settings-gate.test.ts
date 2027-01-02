@@ -39,6 +39,7 @@ import { hostPlatform } from "../platform/host-platform";
 import * as neverSleep from "../platform/never-sleep";
 import * as unlockMac from "../platform/unlock-mac";
 import * as voice from "../processes/voice";
+import { retryFailedSpeech } from "../processes/voice-recognition";
 import { reconcileVoiceSwitches } from "../processes/voice-switches";
 import { readSettingsView } from "../setup/settings-view";
 import { clearDisplayProbes } from "./display-probes";
@@ -693,6 +694,31 @@ test("settings-backup-restarts-voice: pausing the backup and taking it up again 
   }
 });
 
+test("settings-speech-try-again: only his yes asks voice start to retry failed speech", async (): Promise<void> => {
+  const started = spyOn(voice, "voiceStart").mockResolvedValue({});
+  const jobs = spyOn(voice, "hasVoiceJobs").mockReturnValue(true);
+  try {
+    const save = (value: boolean) =>
+      changeSetting(
+        [{ key: "voice.speechModelsConsent", value }],
+        "test",
+        "tap",
+        { by: "tap" }
+      );
+    await save(true);
+    await save(true);
+    await save(false);
+    expect(started.mock.calls.map(([, o]) => o?.retryFailedSpeech)).toEqual([
+      retryFailedSpeech,
+      retryFailedSpeech,
+      undefined,
+    ]);
+  } finally {
+    started.mockRestore();
+    jobs.mockRestore();
+  }
+});
+
 test("settings-pair-is-one: when the second key of a pair is refused, neither is saved", async (): Promise<void> => {
   const before = readSettings();
   await expect(
@@ -858,7 +884,7 @@ test("list and calendar access are checked independently on both hosts, only on 
   ).mockResolvedValue("refused");
   const disk = spyOn(
     await import("../../core/file-access"),
-    "hasFullDiskAccessFor"
+    "readFullDiskAccessFor"
   ).mockReturnValue(true);
   const row = async (key: string, windows: boolean) =>
     (
@@ -888,6 +914,8 @@ test("list and calendar access are checked independently on both hosts, only on 
     expect(apple).toHaveBeenCalledWith(2000);
     apple.mockResolvedValue([]);
     expect(await access("todoList")).toEqual({ state: "no_list" });
+    disk.mockReturnValue(null);
+    expect(await access("todoList")).toEqual({ state: "unknown" });
     disk.mockReturnValue(false);
     expect(await access("todoList")).toEqual({
       state: "full_disk_access",

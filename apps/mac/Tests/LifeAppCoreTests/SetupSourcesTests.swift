@@ -444,7 +444,17 @@ func menuIntegrationStatus() throws {
     #expect(pendant.menuStatus.contains("speech"))
     #expect(pendant.menuHelp.contains("phone"))
     let waiting = try fixtureIntegration("source:notes", ["state": "waiting_on_user"])
-    #expect(waiting.menuOpensDiskAccess)
+    #expect(waiting.menuOpensDiskAccess && waiting.isMissingFullDiskAccess)
+    // A check that couldn't be read is no refusal.
+    let unread = try fixtureIntegration(
+        "source:notes",
+        [
+            "state": "waiting_on_user",
+            "requirements": [
+                ["kind": "permission", "check": "full_disk_access", "done": false, "isUnread": true]
+            ],
+        ])
+    #expect(!unread.menuOpensDiskAccess && !unread.isMissingFullDiskAccess)
     let unknown = try fixtureIntegration("source:notes", ["state": "future"])
     #expect(!unknown.menuOpensDiskAccess)
     #expect(unknown.menuStatus == "Status unavailable")

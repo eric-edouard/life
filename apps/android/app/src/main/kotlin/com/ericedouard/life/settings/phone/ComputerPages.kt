@@ -811,8 +811,7 @@ internal data object SpeechModelsPage : SettingsPlace {
         PageFrame(app, "Speech") { padding ->
             SpeechModelsContent(
                 padding = padding,
-                model = app.store.settingsModel,
-                isReached = app.isLifeReached != false,
+                app = app,
                 onClose = { app.pages.back() },
             )
         }
@@ -842,7 +841,7 @@ internal class ComputerSpeechSetup(private val app: App) : SpeechSetup {
                 containerColor = Brand.current.page,
             ) {
                 Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 8.dp).padding(bottom = 28.dp)) {
-                    SpeechModelsBody(model, isReached = app.isLifeReached != false, onClose = close)
+                    SpeechModelsBody(app, onClose = close)
                 }
             }
         }

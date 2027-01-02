@@ -17,6 +17,9 @@ struct AgentAIPage: View {
     @State private var isTurningOn = false
     /// Why OpenRouter isn't an account after "Turn on".
     @State private var openRouterFailure: String?
+    /// Turned on, and still no account to use: its page on his computer finishes it.
+    @State private var isOpenRouterUnready = false
+    @State private var isOpeningAccounts = false
     /// Its computer is too old to turn it on from here.
     @State private var openRouterUpdate: String?
     /// What he last tapped, shown while it saves.
@@ -75,6 +78,12 @@ struct AgentAIPage: View {
             .accessibilityIdentifier(AID.settingsRow(setting.key))
             AISwitchResult(change: change)
             SettingsFailure(text: openRouterFailure)
+            if isOpenRouterUnready, !accounts.contains(where: { $0.instanceId == AIAccountChangeRequest.openRouter }) {
+                SettingsFailure(text: "OpenRouter isn’t ready yet. Set it up in Life on your computer.")
+                Button("Open on your computer", action: openAccounts)
+                    .buttonStyle(.pill(.quiet, isBusy: isOpeningAccounts))
+                    .disabled(isOpeningAccounts || life.isOutOfReach)
+            }
             if let openRouterUpdate { SettingsUpdateNeeded(text: openRouterUpdate) { door.openUpdates() } }
         }
         if !accounts.isEmpty, pick.instanceId != nil {
@@ -94,7 +103,7 @@ struct AgentAIPage: View {
     }
 
     private func turnOnOpenRouter() async {
-        (isTurningOn, openRouterFailure, openRouterUpdate) = (true, nil, nil)
+        (isTurningOn, openRouterFailure, openRouterUpdate, isOpenRouterUnready) = (true, nil, nil, false)
         let result = await life.turnOnOpenRouter()
         isTurningOn = false
         switch result {
@@ -104,9 +113,16 @@ struct AgentAIPage: View {
             let choices = settings.value?.setting(SettingsMap.agentAI)?.choices ?? []
             let isListed = AgentMenu(choices: choices, value: .null).accounts.compactMap(\.agent)
                 .contains { $0.instanceId == AIAccountChangeRequest.openRouter }
-            if !isListed {
-                openRouterFailure = "OpenRouter isn’t ready yet. Set it up in Life on your computer."
-            }
+            isOpenRouterUnready = !isListed
+        }
+    }
+
+    private func openAccounts() {
+        guard !isOpeningAccounts else { return }
+        (isOpeningAccounts, openRouterFailure) = (true, nil)
+        Task {
+            openRouterFailure = await life.openMacSetupStep("agents")
+            isOpeningAccounts = false
         }
     }
 

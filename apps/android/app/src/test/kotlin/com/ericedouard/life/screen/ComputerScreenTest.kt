@@ -449,12 +449,14 @@ class ComputerScreenTest {
         assertEquals(3, attempts)
         assertEquals(listOf(400L, 800L), delays)
 
-        // A refused pairing is said as one, and opens again only on his tap. Nothing else speaks of the pairing.
+        // A refused pairing or a proven older computer is said as one, and opens again only on his tap. Nothing else is.
         for ((error, phase) in listOf(
             LifeError.NotPaired to ComputerScreenView.Phase.Ended(Ending.Revoked),
             LifeError.UnknownPhone to ComputerScreenView.Phase.UnknownPhone,
             LifeError.KeyUnusable to ComputerScreenView.Phase.Lost(LifeError.KeyUnusable.reason),
             LifeError.Failed("Not from here", status = 403).let { it to ComputerScreenView.Phase.Lost(it.reason) },
+            LifeError.Failed("Update Life", status = 404, needsUpdate = true).let { it to ComputerScreenView.Phase.NeedsUpdate(it.reason) },
+            LifeError.Failed("Update Life", status = 404).let { it to ComputerScreenView.Phase.Lost(it.reason) },
         )) {
             var refusedAttempts = 0
             val refused = ComputerScreenView(
