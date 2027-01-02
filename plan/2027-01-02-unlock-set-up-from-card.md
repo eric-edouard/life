@@ -94,7 +94,7 @@ the Mac app, the line's first frame, late settings on setup's last page, a stamp
 ## Milestones
 
 - [x] Plan review · U01
-- [ ] Unlock asks and goes on, iPhone and Android · U02
-- [ ] Setup after a move, iPhone and Android · U03
+- [x] Unlock asks and goes on, iPhone and Android · U02
+- [x] Setup after a move, iPhone and Android · U03
 - [ ] Proof, review, landed · U04
 - [ ] Installed on the iPhone · U05
