@@ -70,7 +70,6 @@ import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.NetworkMarkIcon

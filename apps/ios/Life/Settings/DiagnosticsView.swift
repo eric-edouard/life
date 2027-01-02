@@ -2,6 +2,7 @@ import AudioPipeline
 import Capture
 import CaptureTypes
 import LifeNavigation
+import LifeSettingsMeta
 import LifeReadState
 import LifeThreadState
 import LifeUI

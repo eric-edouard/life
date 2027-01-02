@@ -1,5 +1,4 @@
 import { appendFileSync, existsSync, readFileSync } from "node:fs";
-import { chmod, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import process from "node:process";
 
@@ -12,28 +11,24 @@ import {
   versionInPage,
   webManifestOf,
 } from "./ota-page";
-import type { PushSubscriptionJson, VapidKeys } from "./ota-push";
-import { isPushSubscription, newVapidKeys, pushRequestOf } from "./ota-push";
+import { isPushSubscription } from "./ota-push";
+import type { OtaBuild, OtaPush, PushSend } from "./ota-server-push";
+import { otaPushOf, readJson, sendPush } from "./ota-server-push";
 import type {
   HostCompatibility,
-  HostCompatibilityState,
   OtaHostConfig,
   PageBuild,
   PageMaking,
   PageStatus,
   PhoneReport,
 } from "./ota-view";
-import { changesSinceOf } from "./ota-view";
 
-// The install page's server (`install-phone-ota.ts` copies this file and every `./` file it imports beside its
 // `config.json` and runs it under launchd, behind `tailscale serve`): the page and its Home Screen parts, the manifest,
 // the build's .ipa, and `status.json`, what the page shows. It sees what an iPhone does with an install: the manifest
 // read once he taps Install (`asked`), the .ipa sent (`downloading`), then all of it (`downloaded`); the build each of
 // his iPhones then runs comes from its own heartbeats, read from the voice server on loopback (`phones`). iOS's
 // installer names no model when it fetches, so a download is never tied to one phone. When a new build appears it pushes one
 // notification to each subscribed Home Screen copy (`ota-push.ts`). Standalone: it imports nothing of the repo.
-
-type OtaBuild = PageBuild;
 
 interface OtaEvent {
   at: string;
@@ -63,12 +58,6 @@ interface OtaConfig {
   voice?: { secretsPath: string; url: string };
 }
 
-/** What the server sends a push service with: `fetch` in the running server, a recorder in tests. */
-type PushSend = (
-  endpoint: string,
-  init: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }
-) => Promise<{ status: number }>;
-
 /** Each iPhone's newest report, empty before any; undefined when unreadable. */
 type PhoneState = PhoneReport[] | undefined;
 type PhoneReader = () => Promise<PhoneState>;
@@ -78,32 +67,6 @@ interface Transfer {
   model?: string;
   sent: number;
   total: number;
-}
-
-interface PushMessage {
-  body: string;
-  tag: string;
-  title: string;
-}
-
-/** The push side: its keys, his subscriptions, and one announcement per new build. */
-interface OtaPush {
-  /** Announces `latest` once when the host is compatible: the first compatible build seen is remembered, never
-   * announced; a build seen while the host is too old or unknown is held and announced once the host catches up. */
-  announce: (
-    latest: PageBuild | null,
-    hostState?: HostCompatibilityState
-  ) => Promise<number>;
-  publicKey: () => Promise<string>;
-  subscribe: (sub: PushSubscriptionJson) => Promise<void>;
-  test: (endpoint: string) => Promise<number>;
-  unsubscribe: (endpoint: string) => Promise<void>;
-}
-
-interface PushFiles {
-  announced: string;
-  keys: string;
-  subscriptions: string;
 }
 
 /** One running server: its config, its parts and what it remembers between requests. */
@@ -151,7 +114,6 @@ const HTTP = {
   notSuccess: 300,
 } as const;
 
-const OWNER_ONLY = 0o600;
 const NO_STORE = { "cache-control": "no-store" };
 const ASSETS = new Map([
   ["DMSans.ttf", "font/ttf"],
@@ -205,23 +167,6 @@ const statusOf = (
   };
 };
 
-const readJson = <T>(path: string, fallback: T): T => {
-  try {
-    if (!existsSync(path)) {
-      return fallback;
-    }
-    const value: T = JSON.parse(readFileSync(path, "utf-8"));
-    return value;
-  } catch {
-    return fallback;
-  }
-};
-const writeOwnerOnly = async (path: string, value: unknown): Promise<void> => {
-  await writeFile(path, `${JSON.stringify(value)}\n`, { mode: OWNER_ONLY });
-  await chmod(path, OWNER_ONLY);
-};
-
-/** Each iPhone's newest heartbeat as the voice server's `/status/live` lists it. */
 interface VoiceLive {
   phones?: Partial<PhoneReport>[] | null;
 }
@@ -294,189 +239,6 @@ const phoneReaderOf = (voice: OtaConfig["voice"]): PhoneReader =>
   voice === undefined
     ? (): Promise<PhoneState> => Promise.resolve(undefined)
     : (): Promise<PhoneState> => readPhoneBuild(voice);
-
-const readVapidKeys = async (path: string): Promise<VapidKeys> => {
-  const kept = readJson<VapidKeys | undefined>(path, undefined);
-  if (kept) {
-    return kept;
-  }
-  const made = await newVapidKeys();
-  await writeOwnerOnly(path, made);
-  return made;
-};
-const readSubscriptions = (path: string): PushSubscriptionJson[] =>
-  readJson<PushSubscriptionJson[]>(path, []).filter(isPushSubscription);
-
-/** Sends one message to one subscription: sent, gone (its service answered 404 or 410) or failed. A push that could
- * not go is not retried: the page still shows the build. */
-const pushOne = async (
-  sub: PushSubscriptionJson,
-  message: PushMessage,
-  vapid: VapidKeys,
-  subject: string,
-  send: PushSend
-): Promise<"failed" | "gone" | "sent"> => {
-  try {
-    const req = await pushRequestOf(
-      JSON.stringify(message),
-      sub,
-      vapid,
-      subject,
-      Date.now()
-    );
-    const { status } = await send(req.endpoint, {
-      body: req.body,
-      headers: req.headers,
-    });
-    if (status === HTTP.gone || status === HTTP.notFound) {
-      return "gone";
-    }
-    return status < HTTP.notSuccess ? "sent" : "failed";
-  } catch {
-    return "failed";
-  }
-};
-
-/** Sends one message to the given subscriptions; a service that answers 404 or 410 loses its subscription. */
-const pushTo = async (
-  files: PushFiles,
-  sendTo: (sub: PushSubscriptionJson, vapid: VapidKeys) => Promise<string>,
-  targets: PushSubscriptionJson[]
-): Promise<number> => {
-  const vapid = await readVapidKeys(files.keys);
-  const outcomes = await Promise.all(
-    targets.map((sub: PushSubscriptionJson): Promise<string> =>
-      sendTo(sub, vapid)
-    )
-  );
-  const gone = new Set(
-    targets
-      .filter(
-        (_: PushSubscriptionJson, i: number): boolean => outcomes[i] === "gone"
-      )
-      .map((sub: PushSubscriptionJson): string => sub.endpoint)
-  );
-  if (gone.size > 0) {
-    await writeOwnerOnly(
-      files.subscriptions,
-      readSubscriptions(files.subscriptions).filter(
-        (s: PushSubscriptionJson): boolean => !gone.has(s.endpoint)
-      )
-    );
-  }
-  return outcomes.filter((outcome: string): boolean => outcome === "sent")
-    .length;
-};
-
-/** "Build X is ready to install, with 3 changes." counting the changes made since the build announced before. */
-const announcementOf = (latest: PageBuild, previous: string): string => {
-  const changes = changesSinceOf(latest, previous);
-  const tail = changes === "" ? "" : `, with ${changes}`;
-  return `Build ${latest.build} is ready to install${tail}.`;
-};
-
-const announceTo = async (
-  files: PushFiles,
-  pushAll: (message: PushMessage) => Promise<number>,
-  latest: PageBuild | null,
-  hostState: HostCompatibilityState = "compatible"
-): Promise<number> => {
-  if (!latest) {
-    return 0;
-  }
-  const last = readJson<{ build?: string }>(files.announced, {}).build;
-  if (hostState !== "compatible") {
-    // Remember that a build was held even on a fresh server so it announces once the host catches up (including across restarts).
-    if (last === undefined) {
-      await writeOwnerOnly(files.announced, { build: "" });
-    }
-    return 0;
-  }
-  if (last === latest.build) {
-    return 0;
-  }
-  await writeOwnerOnly(files.announced, { build: latest.build });
-  if (last === undefined) {
-    return 0;
-  }
-  const sent = await pushAll({
-    body: announcementOf(latest, last),
-    tag: "build",
-    title: "New Life build",
-  });
-  // His tap on the page is the only way a build installs, and this push is what asks for it: say whether it went.
-  process.stdout.write(
-    `${new Date().toISOString()} build ${latest.build} announced: ${sent} push service(s) accepted it\n`
-  );
-  return sent;
-};
-
-/** The push side: its keys, his subscriptions, and one announcement per new build. */
-const otaPushOf = (config: OtaConfig, send: PushSend): OtaPush => {
-  const dir = config.pushDir ?? join(config.publicDir, "..");
-  const files: PushFiles = {
-    announced: join(dir, "push-announced.json"),
-    keys: join(dir, "push-keys.json"),
-    subscriptions: join(dir, "push-subscriptions.json"),
-  };
-  const subject = config.origin ?? "https://localhost";
-  const pushMessage = (
-    targets: PushSubscriptionJson[],
-    message: PushMessage
-  ): Promise<number> =>
-    pushTo(
-      files,
-      (sub: PushSubscriptionJson, vapid: VapidKeys): Promise<string> =>
-        pushOne(sub, message, vapid, subject, send),
-      targets
-    );
-  const keepWithout = (endpoint: string): PushSubscriptionJson[] =>
-    readSubscriptions(files.subscriptions).filter(
-      (s: PushSubscriptionJson): boolean => s.endpoint !== endpoint
-    );
-  return {
-    announce: (
-      latest: PageBuild | null,
-      hostState: HostCompatibilityState = "compatible"
-    ): Promise<number> =>
-      announceTo(
-        files,
-        (message: PushMessage): Promise<number> =>
-          pushMessage(readSubscriptions(files.subscriptions), message),
-        latest,
-        hostState
-      ),
-    publicKey: async (): Promise<string> =>
-      (await readVapidKeys(files.keys)).publicKey,
-    subscribe: (sub: PushSubscriptionJson): Promise<void> =>
-      writeOwnerOnly(files.subscriptions, [...keepWithout(sub.endpoint), sub]),
-    test: (endpoint: string): Promise<number> =>
-      pushMessage(
-        readSubscriptions(files.subscriptions).filter(
-          (s: PushSubscriptionJson): boolean => s.endpoint === endpoint
-        ),
-        {
-          body: "Notifications from your Mac work.",
-          tag: "test",
-          title: "Life Updates",
-        }
-      ),
-    unsubscribe: (endpoint: string): Promise<void> =>
-      writeOwnerOnly(files.subscriptions, keepWithout(endpoint)),
-  };
-};
-
-/** Posts one push to the service his phone named. */
-const sendPush: PushSend = (
-  endpoint: string,
-  init: { body: Uint8Array<ArrayBuffer>; headers: Record<string, string> }
-): Promise<{ status: number }> =>
-  fetch(endpoint, {
-    body: init.body,
-    headers: init.headers,
-    method: "POST",
-    signal: AbortSignal.timeout(TIMINGS_MS.pushTimeout),
-  });
 
 const notFound = (): Response =>
   new Response("not found\n", { status: HTTP.notFound });

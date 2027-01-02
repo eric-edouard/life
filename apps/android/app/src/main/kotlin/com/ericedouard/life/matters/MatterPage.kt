@@ -85,7 +85,6 @@ import com.ericedouard.life.settings.HiddenInLifeTarget
 import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame

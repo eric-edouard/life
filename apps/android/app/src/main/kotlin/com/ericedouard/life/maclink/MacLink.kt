@@ -21,8 +21,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withTimeoutOrNull
-import com.ericedouard.life.MacLinkAddress
-import com.ericedouard.life.PairLink
 import okhttp3.OkHttpClient
 import java.io.IOException
 import java.security.MessageDigest

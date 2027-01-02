@@ -292,7 +292,7 @@ function drawNow() {
   const noticeKey = JSON.stringify([said, nodeOf("ai")?.health]);
   if (noticeKey !== noticeSeen) {
     noticeSeen = noticeKey;
-    if (said?.retry === true) {
+    if (said !== undefined && "retry" in said && said.retry === true) {
       reportUiFailure("host_start", "shown");
     } else if (said === undefined) {
       clearUiFailure("host_start");
@@ -330,7 +330,7 @@ function drawNow() {
                   ),
                 ]
               : []),
-            ...(said.showLife === true
+            ...("showLife" in said && said.showLife === true
               ? [
                   h(
                     "button",
@@ -346,7 +346,7 @@ function drawNow() {
                   ),
                 ]
               : []),
-            ...(said.pairAgain === true
+            ...("pairAgain" in said && said.pairAgain === true
               ? [
                   h(
                     "button",
@@ -361,7 +361,7 @@ function drawNow() {
                   ),
                 ]
               : []),
-            ...(said.retry === true
+            ...("retry" in said && said.retry === true
               ? [
                   h(
                     "button",
@@ -449,7 +449,7 @@ function drawPanel() {
         },
         satellite: sat,
         work,
-      }).filter((x) => x !== false)
+      }).filter(Boolean)
     );
     return;
   }
@@ -564,7 +564,7 @@ function drawPanel() {
             satelliteState: overview?.satellite?.state,
             work,
           })
-    ).filter((x) => x !== false && x !== null && x !== undefined)
+    ).filter(Boolean)
   );
   panel.scrollTop = scroll;
   if (hadFocus) {

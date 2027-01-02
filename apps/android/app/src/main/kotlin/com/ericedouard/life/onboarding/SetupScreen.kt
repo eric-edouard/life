@@ -51,8 +51,6 @@ import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.health.HealthAvailability
 import com.ericedouard.life.health.HealthConnectReader
-import com.ericedouard.life.health.HealthStep
-import com.ericedouard.life.location.LocationStep
 import com.ericedouard.life.pendant.DayPendantPage
 import com.ericedouard.life.pendant.PendantStep
 import com.ericedouard.life.pendant.ReportedPendant

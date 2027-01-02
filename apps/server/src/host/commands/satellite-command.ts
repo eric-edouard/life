@@ -1,6 +1,5 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
-import { homedir } from "node:os";
 import { join } from "node:path";
 
 import { z } from "zod";
@@ -71,23 +70,6 @@ async function readStdinText(): Promise<string> {
     }
   }
   return Buffer.concat(chunks).toString("utf8");
-}
-
-function launchctlDomain(): string | undefined {
-  const uid = process.getuid?.();
-  return uid === undefined ? undefined : `gui/${uid}`;
-}
-
-function runLaunchctl(args: string[]): number {
-  try {
-    const proc = Bun.spawnSync(["launchctl", ...args], {
-      stderr: "ignore",
-      stdout: "ignore",
-    });
-    return proc.exitCode ?? 1;
-  } catch {
-    return 1;
-  }
 }
 
 async function pairSatellite(
@@ -260,7 +242,7 @@ async function installLaunchAgent(binaryPath?: string): Promise<number> {
     err("install-agent requires macOS launchd");
     return 2;
   }
-  const appContents = "/Applications/Life.app/Contents";
+  const appContents = hostPlatform.launchd.appContentsDir;
   const lifeHelperBin = join(appContents, "Helpers", "life");
   const bin =
     binaryPath ??
@@ -270,7 +252,7 @@ async function installLaunchAgent(binaryPath?: string): Promise<number> {
   mkdirSync(paths.logDir, { mode: 0o700, recursive: true });
   mkdirSync(LOGS, { recursive: true });
   // Both paths below: launchd starts nothing while Life's encrypted folder is locked, and writes nothing into it.
-  const plistDir = join(homedir(), "Library", "LaunchAgents");
+  const plistDir = hostPlatform.launchd.launchAgentsDir();
   mkdirSync(plistDir, { recursive: true });
   const plistPath = join(plistDir, `${LAUNCH_AGENT_LABEL}.plist`);
   const envBlock = existsSync(lifeHelperBin)
@@ -351,15 +333,10 @@ function clearAcknowledgedCollect(
 function uninstallLaunchAgent(): void {
   hostPlatform.launchd.refuseJobChange();
   const plistPath = join(
-    homedir(),
-    "Library",
-    "LaunchAgents",
+    hostPlatform.launchd.launchAgentsDir(),
     `${LAUNCH_AGENT_LABEL}.plist`
   );
-  const domain = launchctlDomain();
-  if (domain !== undefined) {
-    runLaunchctl(["bootout", `${domain}/${LAUNCH_AGENT_LABEL}`]);
-  }
+  hostPlatform.launchd.bootoutJobSync(LAUNCH_AGENT_LABEL);
   rmSync(plistPath, { force: true });
 }
 

@@ -52,12 +52,11 @@ import {
   pair,
   provePairing as provePairingWithProof,
 } from "./oauth";
+import { exportMoveOAuthHandoff, mergeMoveOAuthHandoff } from "./oauth-handoff";
 import {
   hasPairedOwnerApp,
   hasPairedPhone,
   pairPhone,
-  exportMoveOAuthHandoff,
-  mergeMoveOAuthHandoff,
   isPairedClient,
   isPairedOwnersApp,
   isPairedToken,

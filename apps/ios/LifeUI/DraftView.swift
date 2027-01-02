@@ -1,6 +1,5 @@
 import LifeWire
 import SwiftUI
-import Translation
 import UIKit
 
 /// Where the quoted conversation ends inside a request. A long quote can fill the whole viewport.
@@ -105,9 +104,9 @@ public struct DraftView: View {
     /// The part drawn (`all` but on iPhone Duo's split card).
     public var section: Section = .all
 
-    @Environment(\.calendar) private var calendar
-    @Environment(\.draftFileOpening) private var opening
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.calendar) var calendar
+    @Environment(\.draftFileOpening) var opening
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     @State private var zoomScope = UUID()
 
     /// A draft from its parts: the chat page's (`ChatPage.DraftCard`) and any other.
@@ -162,7 +161,7 @@ public struct DraftView: View {
     }
 
     /// The recipient is Life's guess: its head says so with a "~", its face is initials.
-    private var isGuessed = false
+    var isGuessed = false
 
     /// Life's note on a card's draft: the older draft it replaces (his own words are its provenance, `isHandEdited`).
     public static func note(of requestForOwner: RequestForOwner) -> String? {
@@ -172,7 +171,7 @@ public struct DraftView: View {
     private var provenance: DraftProvenance { DraftProvenance(isHandEdited: isHandEdited, isRedrafting: isRedrafting) }
     /// The matter page heads the draft with its provenance and the chat page shows its words alone; the card and the
     /// notification head it with its chat, so their note says it.
-    private var shownNote: String? {
+    var shownNote: String? {
         context == .chat || context == .matter ? note : provenance.note ?? note
     }
 
@@ -183,11 +182,11 @@ public struct DraftView: View {
         return delivery.isDrafted(bubble: i)
     }
 
-    private var look: ChatLook { ChatLook.of(draft.channel) }
-    private func isDrafted(bubble i: Int) -> Bool {
+    var look: ChatLook { ChatLook.of(draft.channel) }
+    func isDrafted(bubble i: Int) -> Bool {
         Self.isBubbleDrafted(bubble: i, delivery: delivery, confirmed: confirmed)
     }
-    private var isDrafted: Bool { isDrafted(bubble: 0) }
+    var isDrafted: Bool { isDrafted(bubble: 0) }
     /// Nil while bubble `i` is a draft, or where it wears no foot; then whether its network has it.
     private func isConfirmed(bubble i: Int) -> Bool? { isDrafted(bubble: i) ? nil : i < confirmed || delivery == .sent }
     private var destination: DraftDestination {
@@ -195,13 +194,13 @@ public struct DraftView: View {
         DraftDestination(
             draft: draft, name: recipient.name, network: draft.isMail ? nil : recipient.network, isGuessed: isGuessed)
     }
-    private var shownName: String { DraftDestination.shownName(recipient.name, isGuessed: isGuessed) }
+    var shownName: String { DraftDestination.shownName(recipient.name, isGuessed: isGuessed) }
     /// The chat page draws his side's column: the draft sits right, as his messages do.
     private var isOnHisSide: Bool { context == .chat }
     /// Per-bubble translations paired with chat draft bubbles; mail drafts show a single translation block below.
     private var hasInlineChatTranslations: Bool { !draft.isMail && !draft.bubbleWords.isEmpty }
     /// The translations of its bubbles that have one, in order (shown below mail drafts).
-    private var translations: [String] {
+    var translations: [String] {
         draft.bubbleTranslations.compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }.filter {
             !$0.isEmpty
         }
@@ -271,9 +270,9 @@ public struct DraftView: View {
 
     /// The card and the notification show the chat's last messages above the draft; the chat page and the matter
     /// page show none (the chat is right there, the matter is the minimal place).
-    private var showsRecent: Bool { (context == .card || context == .notification) && section != .outgoing }
+    var showsRecent: Bool { (context == .card || context == .notification) && section != .outgoing }
     /// The note sits right over what goes when the chat's last messages, or a mail's thread line, show above it.
-    private var isNoteOverBubbles: Bool {
+    var isNoteOverBubbles: Bool {
         showsRecent && (!draft.isMail || draft.mailSheet(isRecipientGuessed: isGuessed)?.thread != nil)
     }
     /// What goes (the draft, its note, its line) is drawn: all but Duo's left pane.
@@ -294,23 +293,6 @@ public struct DraftView: View {
         case .sent, .notSent, .handed, .mayHaveGone, .partlySent:
             EmptyView()
         }
-    }
-
-    private var mailTranslation: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-            Text(PhoneCopy.translation)
-                .font(.metaStrong)
-                .foregroundStyle(Palette.muted)
-            // One paragraph per bubble, as they go.
-            Text(translations.joined(separator: "\n\n"))
-                .font(.body15)
-                .foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(Metrics.Spacing.m)
-        .background(Palette.paper, in: .rect(cornerRadius: Metrics.Radius.control))
-        .padding(.top, Metrics.Spacing.s)
     }
 
     private func inlineTranslation(for i: Int) -> String? {
@@ -516,108 +498,6 @@ public struct DraftView: View {
         }
     }
 
-    private func indexedFiles(_ slice: ArraySlice<RequestForOwner.Draft.File>)
-        -> [(index: Int, file: RequestForOwner.Draft.File)]
-    {
-        zip(slice.indices, slice).map { (index: $0, file: $1) }
-    }
-
-    private var draftPhotos: RequestMediaGallery {
-        RequestMediaGallery.draftPhotos(card: card, files: draft.files)
-    }
-
-    private var hasDraftPhotoGallery: Bool { !draftPhotos.isEmpty }
-
-    private var otherDraftFiles: [(index: Int, file: RequestForOwner.Draft.File)] {
-        (draft.files ?? []).enumerated().compactMap { index, file in
-            file.isPhoto ? nil : (index: index, file: file)
-        }
-    }
-
-    private var draftPhotoGallery: some View {
-        RequestMediaGalleryView(
-            gallery: draftPhotos,
-            thumbnails: thumbnails,
-            namespace: opening?.namespace,
-            zoomPrefix: "\(zoomScope)/gallery",
-            onOpen: opening.map { opening in
-                { items, initialIndex, zoomID in
-                    let photoItems = items.compactMap { item -> DraftPhotoItem? in
-                        guard case .draftFile(_, let originalIndex) = item.source else { return nil }
-                        return DraftPhotoItem(index: originalIndex, name: item.name)
-                    }
-                    guard !photoItems.isEmpty else { return }
-                    if let openPhotos = opening.openPhotos {
-                        openPhotos(card, photoItems, initialIndex, zoomID)
-                    } else if photoItems.indices.contains(initialIndex) {
-                        let picked = photoItems[initialIndex]
-                        opening.open(card, picked.index, picked.name, zoomID)
-                    }
-                }
-            }
-        )
-    }
-
-    /// A file of the draft: a photo or a video as its thumbnail (`GET /files/<card>/<n>`), anything else its chip.
-    @ViewBuilder private func draftFile(_ index: Int, _ file: RequestForOwner.Draft.File) -> some View {
-        if file.isPhoto || file.isVideo, !card.isEmpty {
-            DraftThumb(
-                source: .draftFile(card: card, index: index), name: file.name, isVideo: file.isVideo,
-                loader: thumbnails)
-        } else {
-            fileRow(file.name, size: file.size, glyph: file.glyph)
-        }
-    }
-
-    @ViewBuilder private func receivedFile(_ file: RequestForOwner.Draft.Recent.File) -> some View {
-        let shown: AnyView =
-            if let token = file.token, file.kind == .photo || file.kind == .video {
-                AnyView(
-                    DraftThumb(
-                        source: .chatFile(token: token), name: file.name, isVideo: file.kind == .video,
-                        loader: thumbnails))
-            } else {
-                AnyView(fileRow(file.name, size: file.size, glyph: file.kind.glyph))
-            }
-        if let token = file.token, let opening, let open = opening.openChat {
-            let id = "\(zoomScope)/\(token)"
-            Button {
-                open(token, file.name, id)
-            } label: {
-                shown
-            }.buttonStyle(.plain).matchedTransitionSource(id: id, in: opening.namespace)
-        } else {
-            shown
-        }
-    }
-
-    /// A file of the draft: where the app draws it, a tap opens it full page, growing from it.
-    @ViewBuilder private func opens(
-        _ index: Int, _ file: RequestForOwner.Draft.File, @ViewBuilder _ content: () -> some View
-    ) -> some View {
-        if let opening, !card.isEmpty {
-            let id = "\(zoomScope)/file\(index)"
-            Button {
-                if file.isPhoto, let openPhotos = opening.openPhotos {
-                    let photos = (draft.files ?? []).enumerated().compactMap { offset, candidate -> DraftPhotoItem? in
-                        candidate.isPhoto ? DraftPhotoItem(index: offset, name: candidate.name) : nil
-                    }
-                    if photos.count > 1, let initialIndex = photos.firstIndex(where: { $0.index == index }) {
-                        openPhotos(card, photos, initialIndex, id)
-                        return
-                    }
-                }
-                opening.open(card, index, file.name, id)
-            } label: {
-                content()
-            }
-            .buttonStyle(.plain).accessibilityHint("Opens it")
-            .matchedTransitionSource(id: id, in: opening.namespace)
-        } else {
-            content()
-        }
-    }
-
     private var isCaptionApart: Bool {
         look.isCaptionApart && !(draft.files ?? []).isEmpty && !draft.bubbleWords.isEmpty
     }
@@ -685,7 +565,7 @@ public struct DraftView: View {
     }
 
     /// His first bubble's words, rendered with the draft's approved formatting contract and mentions; held, they select.
-    private var words: Text {
+    var words: Text {
         formattedBubbleText(draft.bubbleWords.first ?? "", mentions: draft.mentions ?? [])
     }
 
@@ -706,7 +586,7 @@ public struct DraftView: View {
     /// A bubble of a draft to copy (`sendBlocked`: Life can't send into its chat) with its copy mark: on his side
     /// (`leading`), placed as a message, each mark in one column just outside the room bubbles take and each row a tap
     /// target tall, so no two marks touch; inside a mail's sheet (`trailing`), beside its words. Any other bubble as it is.
-    @ViewBuilder private func copyable(
+    @ViewBuilder func copyable(
         _ bubble: some View, _ words: String?, beside edge: HorizontalEdge = .leading
     ) -> some View {
         let mark = words.map { CopyButton(text: $0, label: PhoneCopy.copyTheMessage) }
@@ -744,236 +624,6 @@ public struct DraftView: View {
         .accessibilityLabel(said ?? "", isEnabled: said != nil)
     }
 
-    // MARK: Mail
-
-    @ViewBuilder private var mail: some View {
-        let sheet = draft.mailSheet(isRecipientGuessed: isGuessed)
-        if showsRecent, let thread = sheet?.thread {
-            let who = Text(thread.sender).foregroundStyle(Palette.fg).bold()
-            let when =
-                thread.at.map {
-                    " · "
-                        + $0.formatted(
-                            Date.FormatStyle(timeZone: calendar.atZone(thread.timeZone).timeZone).day().month(
-                                .abbreviated))
-                } ?? ""
-            Text("\(who)\(when) · \(thread.text)").font(.line).foregroundStyle(Palette.muted)
-                .fixedSize(horizontal: false, vertical: true)
-                .anchorPreference(key: DraftContextEnd.self, value: .bottom) { $0 }
-            if isNoteOverBubbles, let shownNote {
-                // Under the mail it answers, right over his outgoing sheet: it names his mail, never theirs.
-                Text(shownNote).font(.line).foregroundStyle(Palette.muted).padding(.top, Metrics.Spacing.s)
-            }
-        }
-        VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            ForEach(sheet?.fields ?? [], id: \.label) { field in
-                mailFieldRow(field)
-            }
-            if !draft.bubbleWords.isEmpty {
-                copyable(
-                    words.font(.body15).padding(.top, Metrics.Spacing.optical).textSelection(.enabled)
-                        .frame(maxWidth: .infinity, alignment: .leading),
-                    draft.bubbleWords.first, beside: .trailing)
-            }
-            if hasDraftPhotoGallery {
-                draftPhotoGallery
-                ForEach(otherDraftFiles, id: \.index) { entry in
-                    opens(entry.index, entry.file) {
-                        if entry.file.isVideo, !card.isEmpty {
-                            draftFile(entry.index, entry.file)
-                        } else {
-                            mailFileChip(entry.file)
-                        }
-                    }
-                }
-            } else {
-                ForEach(Array((draft.files ?? []).enumerated()), id: \.offset) { index, file in
-                    opens(index, file) {
-                        if file.isPhoto || file.isVideo, !card.isEmpty {
-                            draftFile(index, file)
-                        } else {
-                            mailFileChip(file)
-                        }
-                    }
-                }
-            }
-        }
-        .beingRewritten(isRedrafting)
-        .foregroundStyle(Palette.fg).padding(Metrics.Spacing.content).frame(maxWidth: .infinity, alignment: .leading)
-        .background(Palette.glass, in: .rect(cornerRadius: Metrics.Radius.control))
-        .overlay {
-            if isDrafted {
-                // The same dashes as a chat's draft: Life's own look takes `fg`, softened.
-                RoundedRectangle(cornerRadius: Metrics.Radius.control).strokeBorder(
-                    look.accent.opacity(Metrics.Opacity.earlier), style: ChatLook.dashed)
-            }
-        }
-    }
-
-    // MARK: Parts
-
-    private func mailFileChip(_ file: RequestForOwner.Draft.File) -> some View {
-        Label(
-            "\(file.name) · \(file.size.formatted(.byteCount(style: .file)))",
-            systemImage: file.glyph
-        )
-        .font(.line)
-        .padding(.horizontal, Metrics.Spacing.m).padding(.vertical, Metrics.Spacing.s)
-        .background(Palette.tint, in: .rect(cornerRadius: Metrics.Radius.control))
-    }
-
-    private func fileRow(_ name: String, size: Int?, glyph: String) -> some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            Image(systemName: glyph).frame(width: Metrics.ratingMark, height: Metrics.ratingMark)
-                .background(look.quoteTint, in: .rect(cornerRadius: Metrics.Radius.control))
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                Text(name).fontWeight(.semibold)
-                if let size {
-                    Text(size.formatted(.byteCount(style: .file))).font(.line).opacity(
-                        Metrics.Opacity.faded + Metrics.Opacity.earlier)
-                }
-            }
-        }
-    }
-
-    @ViewBuilder private func mailFieldRow(_ field: RequestForOwner.MailSheet.Field) -> some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VStack(alignment: .leading, spacing: Metrics.Spacing.hairlineGap) {
-                Text(field.label).foregroundStyle(Palette.muted)
-                Text(field.value).fontWeight(field.isBold ? .semibold : nil)
-            }
-            .font(.line)
-        } else {
-            HStack(alignment: .firstTextBaseline, spacing: Metrics.Spacing.m) {
-                Text(field.label)
-                    .foregroundStyle(Palette.muted)
-                    .frame(minWidth: Metrics.Chat.rowFace, alignment: .leading)
-                    .fixedSize(horizontal: true, vertical: false)
-                Text(field.value).fontWeight(field.isBold ? .semibold : nil)
-            }
-            .font(.line)
-        }
-    }
-}
-
-extension DraftView.Recipient {
-    /// A card's recipient: the chat as its head names it, the face of whoever Life holds the chat to be.
-    public static func of(_ requestForOwner: RequestForOwner) -> Self {
-        let draft = requestForOwner.draft
-        let network = requestForOwner.head?.network ?? NetworkName.name(draft?.channel)
-        let name =
-            requestForOwner.isRecipientGuessed
-            ? requestForOwner.networkIdentity?.shownName ?? draft?.to ?? ""
-            : requestForOwner.head?.name ?? draft?.to ?? ""
-        return Self(
-            name: name, network: network,
-            party: requestForOwner.draftParty,
-            openUrl: requestForOwner.networkIdentity?.openUrl)
-    }
-}
-
-/// A photo's or a video's thumbnail where a draft draws it, or a loader of it: the chat page and the card page load
-/// chat files by their token (`form=thumb`) and a draft's own files by card and index (`GET /files/<card>/<n>?form=thumb`,
-/// a video's poster frame; none where the host can't make one, a Windows PC without ffmpeg); the
-/// notification hands none and each tile waits, drawn at its final size.
-public struct DraftThumbnails {
-    public enum Source: Hashable, Sendable {
-        case chatFile(token: String)
-        case draftFile(card: String, index: Int)
-        case requestFile(id: String)
-        case reviewFile(card: String, index: Int, sha256: String)
-
-        /// Its key in `Thumbnails`: a chat file's shares its chat bubble's.
-        var key: String? {
-            switch self {
-            case .chatFile(let token): token
-            case .draftFile(let card, let index): "\(card)/\(index)"
-            case .requestFile, .reviewFile: nil
-            }
-        }
-    }
-
-    public let load: @MainActor (Source) async -> UIImage?
-
-    @preconcurrency public init(load: @escaping @MainActor (Source) async -> UIImage?) { self.load = load }
-}
-
-/// One thumbnail, at its final size from the start (a row never grows when its picture lands): the picture once loaded,
-/// a video with its play mark; its file's name for VoiceOver ("Photo", as Life names a file with none).
-private struct DraftThumb: View {
-    let source: DraftThumbnails.Source
-    let name: String
-    let isVideo: Bool
-    let loader: DraftThumbnails?
-    /// With its key: a tile reused for another file never keeps the last one's picture.
-    @State private var loaded: (source: DraftThumbnails.Source, image: UIImage)?
-    /// Decoded once while the app runs (`Thumbnails`): drawn at once when the tile comes back.
-    private var image: UIImage? {
-        loaded.flatMap { $0.source == source ? $0.image : nil } ?? source.key.flatMap { Thumbnails.image($0) }
-    }
-
-    var body: some View {
-        ZStack {
-            Palette.tint
-            if let image {
-                Image(uiImage: image).resizable().scaledToFill()
-            } else {
-                Glyph(isVideo ? .play : .photo, size: Metrics.Chat.badge).foregroundStyle(Palette.muted)
-            }
-            if isVideo, image != nil {
-                Glyph(.play, size: Metrics.Chat.badge).foregroundStyle(Palette.fg)
-            }
-        }
-        .frame(width: Metrics.attachTile, height: Metrics.attachTile)
-        .clipShape(.rect(cornerRadius: Metrics.Radius.control))
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .task(id: source) {
-            guard image == nil, let loader,
-                let image = await loader.load(source)
-            else { return }
-            if let key = source.key { Thumbnails.keep(image, for: key) }
-            loaded = (source, image)
-        }
-    }
-}
-
-/// One photo entry of a draft for swipe paging across related draft images.
-public struct DraftPhotoItem: Sendable, Equatable {
-    public let index: Int
-    public let name: String
-
-    public init(index: Int, name: String) {
-        self.index = index
-        self.name = name
-    }
-}
-
-/// What a tap on a draft's file does where the app draws it (the notification's draft opens none): opens the
-/// `index`th file of card `card` full page, growing from the view `zoomFrom` names in `namespace`.
-public struct DraftFileOpening {
-    public let open: (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void
-    public let namespace: Namespace.ID
-    public let openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)?
-    public let openPhotos:
-        ((_ card: String, _ items: [DraftPhotoItem], _ initialIndex: Int, _ zoomFrom: String) -> Void)?
-
-    public init(
-        open: @escaping (_ card: String, _ index: Int, _ name: String, _ zoomFrom: String) -> Void,
-        namespace: Namespace.ID,
-        openChat: ((_ token: String, _ name: String, _ zoomFrom: String) -> Void)? = nil,
-        openPhotos: ((_ card: String, _ items: [DraftPhotoItem], _ initialIndex: Int, _ zoomFrom: String) -> Void)? =
-            nil
-    ) {
-        self.open = open
-        self.namespace = namespace
-        self.openChat = openChat
-        self.openPhotos = openPhotos
-    }
-}
-
-extension EnvironmentValues {
-    @Entry public var draftFileOpening: DraftFileOpening?
 }
 
 /// A draft card's head: the face, who it goes to (Life's guess with a "~", no more) on which network, and, when the
@@ -1089,59 +739,5 @@ private struct ChatHead: View {
     private func open(_ url: URL) {
         isUnopened = false
         openURL(url) { isUnopened = !$0 }
-    }
-}
-
-extension FileKind {
-    /// Its glyph in a chat's file bubble.
-    fileprivate var glyph: String {
-        switch self {
-        case .photo: "photo"
-        case .video: "video"
-        case .audio: "waveform"
-        case .pdf, .document, .unknown: "doc"
-        }
-    }
-}
-
-extension RequestForOwner.Draft.File {
-    fileprivate var glyph: String { isPhoto ? "photo" : isVideo ? "video" : "doc" }
-    fileprivate var isVideo: Bool { mime?.hasPrefix("video/") ?? false }
-}
-
-/// Apple's on-device Translation, the app's one door to it, both ways: a message into his language (`MessageTranslation`),
-/// his words into a chat's and back (the composer). The words never leave the phone. It translates only between
-/// languages the phone already holds; else it throws.
-public enum OnDeviceTranslation {
-    public static func translate(_ text: String, from source: Locale.Language, to target: Locale.Language) async throws
-        -> String
-    {
-        try await TranslationSession(installedSource: source, target: target).translate(text).targetText
-    }
-}
-
-extension View {
-    /// Once `pair` is set, the system's own prompt asks him to download its languages for Translation (nothing when
-    /// they are there); then `done`, downloaded or not. The one door to a download.
-    @preconcurrency
-    public func downloadsTranslation(
-        _ pair: TranslationSession.Configuration?, then done: @escaping @MainActor @Sendable () async -> Void
-    ) -> some View {
-        translationTask(pair) { @concurrent session in
-            do {
-                try await session.prepareTranslation()
-            } catch {
-                // Downloaded or not, `done` still runs so the caller can clear the configuration.
-            }
-            await done()
-        }
-    }
-}
-
-/// A draft's delivery line: small, on his side, under his last bubble.
-private struct DeliveryLineStyle: ViewModifier {
-    func body(content: Content) -> some View {
-        content.font(.meta).labelStyle(.titleAndIcon).frame(maxWidth: .infinity, alignment: .trailing)
-            .padding(.top, Metrics.Spacing.optical).transition(.opacity)
     }
 }

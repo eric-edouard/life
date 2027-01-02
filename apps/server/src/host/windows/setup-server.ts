@@ -1,28 +1,13 @@
-import { readFileSync } from "node:fs";
-
-import { AddressLabel } from "@life/web-relay/wire";
 import { Hono } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { renderSVG } from "uqr";
 import { z } from "zod";
 
-import mark from "../../../../../assets/brand/life-l.svg" with { type: "file" };
-import dmSans from "../../../../../assets/fonts/DMSans.ttf" with { type: "file" };
-import googleDriveMark from "../../../../../assets/marks/networks/google-drive.svg" with { type: "file" };
-import googleMark from "../../../../../assets/marks/networks/google.svg" with { type: "file" };
-import icloudMark from "../../../../../assets/marks/networks/icloud.svg" with { type: "file" };
-import onedriveMark from "../../../../../assets/marks/networks/onedrive.svg" with { type: "file" };
-import whatsappMark from "../../../../../assets/marks/networks/whatsapp.png" with { type: "file" };
-import openrouterMark from "../../../../../assets/marks/products/openrouter.svg" with { type: "file" };
-import claudeMark from "../../../../../assets/marks/providers/claude.svg" with { type: "file" };
-import deepseekMark from "../../../../../assets/marks/providers/deepseek.svg" with { type: "file" };
-import openaiMark from "../../../../../assets/marks/providers/openai.svg" with { type: "file" };
 import { clock, MIN, SECOND } from "../../core/clock";
 import {
   reportToDeveloper,
   UiFailureEvent,
 } from "../../core/developer-reporting";
-import { ENGINE_CHOICES } from "../../core/engine";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -50,19 +35,14 @@ import {
 } from "../platform/children";
 import { WINDOWS_HOST } from "../platform/host-platform-windows";
 import { hasPhoneLink } from "../platform/phone-link";
-import { isValidBcp47Tag } from "../platform/screen-windows";
-import { hasSpeechBundle, isSpeechModel } from "../platform/speech-windows";
-import { SETUP_SETTINGS } from "../settings/setup-settings";
-import { parseSetupLanguages } from "../setup/setup-languages";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
-import { appAnswer, setupCatalogOf } from "../status/app-answer";
+import { appAnswer } from "../status/app-answer";
+import type { OverviewPageHost } from "../status/overview/overview-page";
 import {
   overviewFileOf,
   overviewRoutes,
 } from "../status/overview/overview-page";
-import type { OverviewPageHost } from "../status/overview/overview-page";
-import pageClockJs from "./page-clock.js" with { type: "file" };
 import {
   isSetupCursor,
   readSetupCursor,
@@ -73,25 +53,30 @@ import {
   NETWORK_SIGN_IN_HOST,
   networkSignInLines,
 } from "./setup-network-sign-in";
-import setupHtml from "./setup/index.html" with { type: "file" };
-import setupActionsJs from "./setup/setup-actions.js" with { type: "file" };
-import setupAddressJs from "./setup/setup-address.js" with { type: "file" };
-import setupAgentsJs from "./setup/setup-agents.js" with { type: "file" };
-import setupComputerScreenJs from "./setup/setup-computer-screen.js" with { type: "file" };
-import setupHandlersJs from "./setup/setup-handlers.js" with { type: "file" };
-import setupMessagingJs from "./setup/setup-messaging.js" with { type: "file" };
-import setupMoveJs from "./setup/setup-move.js" with { type: "file" };
-import setupRunJs from "./setup/setup-run.js" with { type: "file" };
-import setupStateJs from "./setup/setup-state.js" with { type: "file" };
-import setupStepsJs from "./setup/setup-steps.js" with { type: "file" };
-import setupVoiceJs from "./setup/setup-voice.js" with { type: "file" };
-import setupWhatsappJs from "./setup/setup-whatsapp.js" with { type: "file" };
-import setupJs from "./setup/setup.js" with { type: "file" };
+import {
+  catalogJs,
+  isSetupCommand,
+  isSetupSetting,
+  isVoiceStepCommand,
+  SETUP_MARK_SVG as MARK,
+  SETUP_STATIC_FILES as STATIC,
+  SETUP_TOKENS_CSS as TOKENS,
+} from "./setup-server-commands";
+import setupActionsAiJs from "./setup/setup-actions-ai.js" with { type: "file" };
+import setupActionsPairJs from "./setup/setup-actions-pair.js" with { type: "file" };
+import setupBootJs from "./setup/setup-boot.js" with { type: "file" };
+import setupCodexJs from "./setup/setup-codex.js" with { type: "file" };
+import setupDrawJs from "./setup/setup-draw.js" with { type: "file" };
+import setupHandlersAgentsJs from "./setup/setup-handlers-agents.js" with { type: "file" };
+import setupHandlersWireJs from "./setup/setup-handlers-wire.js" with { type: "file" };
+import setupMoveRenderJs from "./setup/setup-move-render.js" with { type: "file" };
+import setupStateDefaultsJs from "./setup/setup-state-defaults.js" with { type: "file" };
+import setupStepsDoneJs from "./setup/setup-steps-done.js" with { type: "file" };
+import setupStepsHelpersJs from "./setup/setup-steps-helpers.js" with { type: "file" };
 import { speechInstallation } from "./speech-installation";
 import { importWhatsappUpload } from "./whatsapp-import";
 
-import tokensCss from "../../../../../assets/brand/tokens.css" with { type: "file" };
-import setupCss from "./setup/setup.css" with { type: "file" };
+export { isSetupCommand } from "./setup-server-commands";
 
 // Setup's page on Windows: the Mac's setup window, as a page the supervisor serves on 127.0.0.1 alone (`serveSetup`),
 // behind the local key (`http/local-key.ts`) and with its own origin checked, so no other page and no rebinding name reaches
@@ -99,116 +84,6 @@ import setupCss from "./setup/setup.css" with { type: "file" };
 // and the settings in process: nothing of it is read from the source tree, and nothing of it leaves the PC but setup's
 // progress report (`setup-reporting.ts`). The page's own
 // files are in `setup/`; the processes it starts are `children.ts`.
-
-/** The page itself: Bun types an `.html` import as a bundle, and with `type: "file"` it is the file's path, as the
- * icons' are. */
-const PAGE = setupHtml;
-
-/** Setup's page: its static files, embedded in the exe (`with { type: "file" }`) and served as they are. */
-const STATIC: Record<string, { file: string; type: string }> = {
-  "/": { file: PAGE, type: "text/html; charset=utf-8" },
-  "/DMSans.ttf": { file: dmSans, type: "font/ttf" },
-  "/marks/networks/google-drive.svg": {
-    file: googleDriveMark,
-    type: "image/svg+xml",
-  },
-  "/marks/networks/google.svg": {
-    file: googleMark,
-    type: "image/svg+xml",
-  },
-  "/marks/networks/icloud.svg": {
-    file: icloudMark,
-    type: "image/svg+xml",
-  },
-  "/marks/networks/onedrive.svg": {
-    file: onedriveMark,
-    type: "image/svg+xml",
-  },
-  "/marks/networks/whatsapp.png": {
-    file: whatsappMark,
-    type: "image/png",
-  },
-  "/marks/providers/openrouter.svg": {
-    file: openrouterMark,
-    type: "image/svg+xml",
-  },
-  "/marks/providers/claude.svg": {
-    file: claudeMark,
-    type: "image/svg+xml",
-  },
-  "/marks/providers/deepseek.svg": {
-    file: deepseekMark,
-    type: "image/svg+xml",
-  },
-  "/marks/providers/openai.svg": {
-    file: openaiMark,
-    type: "image/svg+xml",
-  },
-  "/page-clock.js": {
-    file: pageClockJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-agents.js": {
-    file: setupAgentsJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-actions.js": {
-    file: setupActionsJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-address.js": {
-    file: setupAddressJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-computer-screen.js": {
-    file: setupComputerScreenJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-handlers.js": {
-    file: setupHandlersJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-messaging.js": {
-    file: setupMessagingJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-move.js": {
-    file: setupMoveJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-voice.js": {
-    file: setupVoiceJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-whatsapp.js": {
-    file: setupWhatsappJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-run.js": { file: setupRunJs, type: "text/javascript; charset=utf-8" },
-  "/setup-state.js": {
-    file: setupStateJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup-steps.js": {
-    file: setupStepsJs,
-    type: "text/javascript; charset=utf-8",
-  },
-  "/setup.css": { file: setupCss, type: "text/css; charset=utf-8" },
-  "/setup.js": { file: setupJs, type: "text/javascript; charset=utf-8" },
-};
-
-/** The brand's tokens, as the page reads them: the one source of its colours, less the Google Fonts import (the font is
- * served here instead: no request leaves the PC for the page). */
-const TOKENS = readFileSync(tokensCss, "utf-8").replace(/^@import .*$/mu, "");
-
-/** Life's L, in the page's own colour: the page inlines it (`currentColor`), so the mark is cream on black. */
-const MARK = readFileSync(mark, "utf-8").replace(
-  /fill="[^"]*"/u,
-  'fill="currentColor"'
-);
-
-/** The setup catalog as the page imports it (`setup/setup-catalog.js` names it for Bun): computed per request so installing Codex and retrying refreshes visibility immediately. */
-const catalogJs = () => `export default ${JSON.stringify(setupCatalogOf())};\n`;
 
 const runSetupBody = z.object({
   args: z.array(z.string()).optional(),
@@ -230,224 +105,6 @@ interface SetupServer {
   url: string;
 }
 
-/** The arguments `init` takes, with their values: setup's one command with flags. */
-const INIT_FLAGS = new Set([
-  "--draft-replies",
-  "--email",
-  "--engine",
-  "--language",
-  "--name",
-  "--never-sleep",
-  "--phone",
-]);
-/** What `init --engine` offers (`ENGINE_CHOICES`): memory on one engine, or memory on one and the agent service on the other. */
-const ENGINES: readonly string[] = ENGINE_CHOICES;
-
-/** Setup's commands that take no argument, and those whose words are the whole command. */
-const NO_ARGUMENT_COMMANDS = new Set(["computer"]);
-const WHOLE_COMMANDS = new Set([
-  ...ENGINES.map((engine) => `ai ${engine}`),
-  "agent-service providers",
-  "backup check",
-  "backup folders",
-  "backup key-saved",
-  "backup unsaved-key",
-  "bridge restart",
-  "computer-screen ocr-status",
-  "computer-screen status",
-  "pair --link",
-  "sign-in codex",
-  "sign-in codex install",
-  "sign-in codex update",
-  "sign-in codex remove",
-  "sign-in codex models",
-  "sign-in claude",
-  "sign-in claude install",
-  "sign-in openrouter",
-  "sign-in openrouter credits",
-  "sign-in openrouter key --stdin",
-  "voice status",
-]);
-
-/** `init`'s flags and their values, as `cli.ts` takes them: a name, a supported engine, and the rest optional. */
-function isInit(rest: readonly string[]): boolean {
-  if (rest.length === 0 || rest.length % 2 !== 0) {
-    return false;
-  }
-  const pairs: [string, string][] = Array.from(
-    { length: rest.length / 2 },
-    (_, i) => [rest[i * 2] ?? "", rest[i * 2 + 1] ?? ""]
-  );
-  const engine = pairs.filter(([flag]) => flag === "--engine");
-  const booleans = pairs.filter(
-    ([flag]) => flag === "--never-sleep" || flag === "--draft-replies"
-  );
-  return (
-    pairs.every(
-      ([flag, value]) =>
-        INIT_FLAGS.has(flag) && !!value && !value.startsWith("--")
-    ) &&
-    pairs.some(([flag]) => flag === "--name") &&
-    engine.length === 1 &&
-    engine.every(([, value]) => value === "later" || ENGINES.includes(value)) &&
-    booleans.every(([, value]) => value === "true" || value === "false")
-  );
-}
-
-/** The commands that take one argument: the account, the folder. */
-const ONE_ARG: Record<string, (arg: string) => boolean> = {
-  "backup start": (arg) => !!arg,
-  "computer-screen install-ocr": isValidBcp47Tag,
-  "connect-google": (arg) => arg.includes("@"),
-  "sign-in codex model": (arg) => {
-    const trimmed = arg.trimStart();
-    return trimmed.length > 0 && !trimmed.startsWith("-");
-  },
-};
-
-/** `settings set <key> <json> --setup`, for a key setup changes. */
-const isSetupSetting = ([
-  command,
-  verb,
-  key = "",
-  value,
-  flag,
-]: readonly string[]) =>
-  command === "settings" &&
-  verb === "set" &&
-  SETUP_SETTINGS.has(key) &&
-  value !== undefined &&
-  value !== "" &&
-  flag === "--setup";
-
-const isWebAddressCommand = (rest: readonly string[]): boolean => {
-  const [op, name] = rest;
-  return (
-    (rest.length === 1 && (op === "status" || op === "pick")) ||
-    (rest.length === 2 &&
-      (op === "pick" || op === "check" || op === "change") &&
-      AddressLabel.safeParse(name).success)
-  );
-};
-
-/** The voice step's commands (`life voice owner-…`): the helper checks their words, and only its owner's page runs them. */
-const VOICE_STEP_ARGS: Record<string, number> = {
-  "owner-clip": 2,
-  "owner-confirm": 1,
-  "owner-state": 0,
-  "owner-turns": 1,
-};
-const isVoiceStepCommand = ([command, verb = "", ...rest]: readonly string[]) =>
-  command === "voice" &&
-  rest.length === VOICE_STEP_ARGS[verb] &&
-  rest.every((arg) => arg !== "" && !arg.startsWith("-"));
-
-const isSpeechJobCommand = (
-  command: string,
-  rest: readonly string[]
-): boolean =>
-  (command === "cancel-speech" || command === "retry-speech") &&
-  rest.length === 1 &&
-  typeof rest[0] === "string" &&
-  /^[a-f0-9-]{36}$/.test(rest[0]);
-
-const isSetupLanguagesCommand = (
-  rest: readonly string[],
-  bundled: () => boolean
-): boolean => {
-  if (
-    rest.length !== 2 ||
-    !(
-      rest[1] === "mai" ||
-      ((rest[1] === "local" || rest[1] === "hybrid") && bundled())
-    )
-  ) {
-    return false;
-  }
-  try {
-    parseSetupLanguages(rest[0] ?? "");
-    return true;
-  } catch {
-    return false;
-  }
-};
-
-const isMoveCommand = (rest: readonly string[]): boolean => {
-  const [verb = "", arg = "", ...flags] = rest;
-  if (
-    rest.length === 1 &&
-    (verb === "discover" ||
-      verb === "status" ||
-      verb === "summary" ||
-      verb === "finish" ||
-      verb === "prepare" ||
-      verb === "resume")
-  ) {
-    return true;
-  }
-  if (verb === "prepare" && rest.length === 2 && arg === "--progress") {
-    return true;
-  }
-  if (
-    verb === "discover" &&
-    rest.length === 2 &&
-    arg.length > 0 &&
-    !arg.startsWith("-")
-  ) {
-    return true;
-  }
-  if (verb === "restore" && arg.length > 0 && !arg.startsWith("-")) {
-    const allowed = new Set(["--key-stdin", "--progress", "--takeover"]);
-    return (
-      flags.includes("--key-stdin") &&
-      flags.length <= 3 &&
-      new Set(flags).size === flags.length &&
-      flags.every((f) => allowed.has(f))
-    );
-  }
-  return false;
-};
-
-/**
- * Whether `args` is one of setup's commands, matched exactly: the page runs these and nothing else (`POST /run` refuses
- * the rest). One function, so the list has one home and one test.
- */
-export function isSetupCommand(
-  args: readonly string[],
-  bundled = hasSpeechBundle
-): boolean {
-  const [command = "", ...rest] = args;
-  if (command === "web-address") {
-    return isWebAddressCommand(rest);
-  }
-  if (command === "move") {
-    return isMoveCommand(rest);
-  }
-  if (
-    WHOLE_COMMANDS.has(args.join(" ")) ||
-    (rest.length === 0 && NO_ARGUMENT_COMMANDS.has(command))
-  ) {
-    return true;
-  }
-  if (isSpeechJobCommand(command, rest) || isVoiceStepCommand(args)) {
-    return true;
-  }
-  if (command === "install-speech") {
-    return rest.length === 1 && isSpeechModel(rest[0]) && bundled();
-  }
-  if (command === "setup-languages") {
-    return isSetupLanguagesCommand(rest, bundled);
-  }
-  if (command === "init") {
-    return isInit(rest);
-  }
-  if (args.length === 5 && isSetupSetting(args)) {
-    return true;
-  }
-  const one = ONE_ARG[args.slice(0, -1).join(" ")];
-  return one?.(args.at(-1) ?? "") === true;
-}
-
 /** Whether a request's `Host` is this server's own address: anything else is a name that rebinds to loopback. */
 const isOwnHost = (host: string | undefined, port: number) =>
   host === `127.0.0.1:${port}` || host === `localhost:${port}`;
@@ -456,6 +113,21 @@ const isOwnHost = (host: string | undefined, port: number) =>
 const isOwnOrigin = (origin: string | null, port: number) =>
   origin === `http://127.0.0.1:${port}` ||
   origin === `http://localhost:${port}`;
+
+const JS_TYPE = "text/javascript; charset=utf-8";
+const SPLIT_STATIC_FILES: Record<string, { file: string; type: string }> = {
+  "/setup-actions-ai.js": { file: setupActionsAiJs, type: JS_TYPE },
+  "/setup-actions-pair.js": { file: setupActionsPairJs, type: JS_TYPE },
+  "/setup-boot.js": { file: setupBootJs, type: JS_TYPE },
+  "/setup-codex.js": { file: setupCodexJs, type: JS_TYPE },
+  "/setup-draw.js": { file: setupDrawJs, type: JS_TYPE },
+  "/setup-handlers-agents.js": { file: setupHandlersAgentsJs, type: JS_TYPE },
+  "/setup-handlers-wire.js": { file: setupHandlersWireJs, type: JS_TYPE },
+  "/setup-move-render.js": { file: setupMoveRenderJs, type: JS_TYPE },
+  "/setup-state-defaults.js": { file: setupStateDefaultsJs, type: JS_TYPE },
+  "/setup-steps-done.js": { file: setupStepsDoneJs, type: JS_TYPE },
+  "/setup-steps-helpers.js": { file: setupStepsHelpersJs, type: JS_TYPE },
+};
 
 const INLINE_FILES: Record<string, { body: string; type: string }> = {
   "/tokens.css": { body: TOKENS, type: "text/css; charset=utf-8" },
@@ -478,7 +150,7 @@ function fileOf(pathname: string): Response | null {
       headers: { "content-type": "text/javascript; charset=utf-8" },
     });
   }
-  const file = STATIC[pathname];
+  const file = STATIC[pathname] ?? SPLIT_STATIC_FILES[pathname];
   if (file) {
     return new Response(Bun.file(file.file), {
       headers: { "content-type": file.type },

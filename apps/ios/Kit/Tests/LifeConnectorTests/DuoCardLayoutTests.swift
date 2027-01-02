@@ -1,4 +1,5 @@
 import LifeNavigation
+import LifeSettingsMeta
 import Testing
 
 /// SHARED-RULES §9: iPhone Duo split detection and reading-anchor preservation across portrait ↔ landscape rotation.

@@ -185,7 +185,7 @@ const NETWORK_BRANCH = new RegExp(
 );
 // Each file that still asks for one network by name, how often, and why its entry can't say it.
 const ASKS_FOR_ONE: Record<string, { reason: string; times: number }> = {
-  "apps/server/src/host/bridges/bridges.ts": {
+  "apps/server/src/host/bridges/bridges-config.ts": {
     reason:
       "WhatsApp's bridge alone asks for its full history on a first link.",
     times: 1,

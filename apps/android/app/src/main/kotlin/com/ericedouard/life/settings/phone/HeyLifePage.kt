@@ -47,11 +47,11 @@ import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.listed
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.Brand
@@ -202,13 +202,13 @@ internal fun HeyLifeContent(app: App) {
                 step.fixLabel?.let { label ->
                     Pill(label, primary = step.needsHim, Modifier.fillMaxWidth()) {
                         when (step) {
-                            HeyLifeSetup.Step.Words -> app.pages.open(SettingsPathPage(SettingsPath.SpeechToText))
+                            HeyLifeSetup.Step.Words -> app.openSettings(SettingsOpening(listOf(SettingsPath.SpeechToText)))
                             HeyLifeSetup.Step.ComputerAway, HeyLifeSetup.Step.Unread -> refreshNonce += 1
                             HeyLifeSetup.Step.Voice, HeyLifeSetup.Step.MoreVoice ->
                                 app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
                             HeyLifeSetup.Step.NeedsPendant -> app.pages.open(PairPendantPage)
                             HeyLifeSetup.Step.PendantAway -> app.pages.open(PendantPage)
-                            HeyLifeSetup.Step.AiSignedOut -> app.pages.open(SettingsPathPage(SettingsPath.Area(SettingsArea.AiUsage)))
+                            HeyLifeSetup.Step.AiSignedOut -> app.openSettings(SettingsOpening(listOf(SettingsPath.Area(SettingsArea.AiUsage))))
                             HeyLifeSetup.Step.TryIt ->
                                 app.pages.open(RecordVoicePage(VoiceSampleMode.WakeSeed, activeVoicePairingId))
                             HeyLifeSetup.Step.Off, HeyLifeSetup.Step.Ready -> Unit

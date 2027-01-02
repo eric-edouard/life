@@ -1,6 +1,7 @@
 import Foundation
 import LifeMessaging
 import LifeNavigation
+import LifeSettingsMeta
 import LifeReadState
 import LifeSettingsCore
 import LifeTransport

@@ -3,6 +3,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 @testable import LifeWire
 
 // Settings → AI usage's lower pages: limits, the backup, AI by project, models and effort. Every person, account and

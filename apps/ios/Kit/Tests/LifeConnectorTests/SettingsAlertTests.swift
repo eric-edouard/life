@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 private let now = Date(timeIntervalSince1970: 1_790_000_000)
 

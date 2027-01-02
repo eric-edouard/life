@@ -88,7 +88,6 @@ import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.isOn
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.LandedWords
 import com.ericedouard.life.ui.Motion
@@ -404,8 +403,11 @@ fun AskField(
     }
     val pageId = app.pages.top.id
     val activeEdit = visibleAnswer()
-    val draft = activeEdit?.let { app.draftEdits.field(it.target) } ?: app.draft(subject)
+    val draft = activeEdit?.let { app.answerField(it.target) } ?: app.draft(subject)
     val words = draft.text
+    LaunchedEffect(activeEdit?.target, words) {
+        activeEdit?.let { app.draftEdits.setAnswerWords(it.target, words.toString()) }
+    }
     val liveVoice = app.store.liveVoice
     val liveVoiceState by liveVoice.state.collectAsState()
     val supportsLiveVoice = isThreads && onOverrideSend == null && activeEdit == null
@@ -534,7 +536,7 @@ fun AskField(
         val landed = dictationState.landed ?: return@LaunchedEffect
         val recorded = landed.recoveryTarget
         if (recorded != null && recorded != destination) {
-            dictation.consumeAside(landed, destination, subject, app::draft, app.draftEdits::field)
+            dictation.consumeAside(landed, destination, subject, app::draft, app::answerField)
         } else {
             consumeDictationLanded(
                 dictation, landed, draft, expectedTarget = destination,

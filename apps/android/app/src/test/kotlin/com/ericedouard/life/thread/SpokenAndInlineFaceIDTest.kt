@@ -1,7 +1,7 @@
 package com.ericedouard.life.thread
 
-import com.ericedouard.life.MacLinkAddress
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.MacLinkAddress
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.answers.AnswerCall
 import com.ericedouard.life.answers.AnswerRecords
 import com.ericedouard.life.answers.AnswerRequest

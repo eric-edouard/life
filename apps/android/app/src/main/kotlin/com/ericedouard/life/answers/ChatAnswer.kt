@@ -1,11 +1,30 @@
 package com.ericedouard.life.answers
 
-import com.ericedouard.life.messaging.OwnerComposedMessage
-import com.ericedouard.life.messaging.OwnerMessageSubmission
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.JsonObject
+
+/**
+ * Contract for an owner-composed chat message card submitted via `submit_request_for_owner` (`typed` part).
+ * Implemented by `messaging.OwnerComposedMessage` so `answers` never depends on `messaging`.
+ */
+interface TypedMessageCard {
+    val hasSeenUpTo: Boolean
+    val sameSecond: List<String>?
+    val hasFiles: Boolean
+    fun withSameSecond(ids: List<String>): TypedMessageCard
+    fun toTypedJson(): JsonObject
+
+    companion object {
+        const val SEND = "send"
+    }
+}
+
+/** `submit_request_for_owner`'s answer to a typed card: its ref and `cardVersion`. */
+@Serializable data class OwnerMessageSubmission(val ref: String, val cardVersion: String)
 
 /** Submits the owner's own typed message card (`submit_request_for_owner` `typed`, with NO answer key). */
 fun interface TypedSubmitCall {
-    suspend fun submit(card: OwnerComposedMessage, pairingId: String): OwnerMessageSubmission
+    suspend fun submit(card: TypedMessageCard, pairingId: String): OwnerMessageSubmission
 }
 
 /** An answer to one of Life's drafts from a chat page (`ChatAnswer` in `ChatSends.swift`). */

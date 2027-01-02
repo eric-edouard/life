@@ -1,7 +1,7 @@
 package com.ericedouard.life.connector
 
 import com.ericedouard.life.BuildConfig
-import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.MacLinkAddress
 import com.ericedouard.life.maclink.HeldAnswer
 import com.ericedouard.life.maclink.MacLinkDropped
 import kotlinx.coroutines.CoroutineStart

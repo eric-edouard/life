@@ -58,7 +58,6 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.rememberLandedWords
 import com.ericedouard.life.ui.shows
-import com.ericedouard.life.unlock.UnlockPage
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
@@ -66,13 +65,6 @@ import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import com.ericedouard.life.settings.agents.AISelection
-import com.ericedouard.life.settings.agents.AgentMenu
-import com.ericedouard.life.settings.ai.OpenRouterModelPickerDialog
-import com.ericedouard.life.settings.ai.OpenRouterPickerJob
-import com.ericedouard.life.settings.ai.agentOpenRouterOptions
-import com.ericedouard.life.settings.ai.stepped
-import com.ericedouard.life.settings.ai.typedNumber
 
 /** One setting whole: its control, why a change was not kept, its default with the way back, and what it does. `isNamed`
  * when its page doesn't already carry its name; `hasAbout`: what it is and does under it. */
@@ -103,7 +95,7 @@ fun SettingEditorOf(
             if (shown.isOn) "Manage Unlock" else "Set up Unlock",
             primary = !shown.isOn,
             Modifier.inset.padding(vertical = 4.dp),
-        ) { app.pages.open(UnlockPage) }
+        ) { app.openSettings(SettingsOpening(sheet = SettingsSheet.Own(SettingsMap.UNLOCK_FROM_PHONE))) }
         else -> Control(app, setting, shown, onPick)
     }
     setting.notYet?.let { Said(it) }

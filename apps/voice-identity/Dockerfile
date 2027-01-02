@@ -11,7 +11,7 @@ ENV MODEL_DIR=/models \
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-project
 
-COPY app.py test_app.py test_contract.py ./
+COPY app.py audio.py check.py dictation.py models.py scheduler.py server.py test_app.py test_contract.py ./
 RUN python -m unittest -v test_contract
 
 # The models (about 3 GB) live in a volume at /models, fetched at the first start; later starts find

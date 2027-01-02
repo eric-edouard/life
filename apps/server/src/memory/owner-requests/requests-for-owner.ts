@@ -430,7 +430,6 @@ export {
   RECIPIENT_RULE,
   readAskPage,
   readRequestRules,
-  TOOL_RECIPIENT_RULE,
 } from "./owner-request-pages";
 export { askedOrRecentMailWarningOf } from "./owner-request-preview";
 export type { CardActRow } from "./owner-request-store";

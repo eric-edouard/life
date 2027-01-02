@@ -6,10 +6,7 @@ import { LIFE_CODE_DIR } from "../../core/paths";
 import type { VerifyLifeBrowserOptions } from "./browser-platform";
 import { verifyLifeBrowserOutcome } from "./browser-platform";
 
-export type {
-  VerifyBrowserOutcome,
-  VerifyLifeBrowserOptions,
-} from "./browser-platform";
+export type { VerifyBrowserOutcome } from "./browser-platform";
 export { verifyLifeBrowserOutcome } from "./browser-platform";
 
 /** Verifies the isolated browser executable is signed by its publisher before launching it. Fails closed on timeout or bad signature. */

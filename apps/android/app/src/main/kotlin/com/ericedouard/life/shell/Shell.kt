@@ -165,12 +165,12 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             app.toasts,
             isMoving = app.hostMove.isMoving,
             hostUpdates = app.hostUpdates,
-            isViewingUpdates = app.pages.top.page == com.ericedouard.life.settings.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates),
-            openUpdates = { app.pages.open(com.ericedouard.life.settings.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates)) },
+            isViewingUpdates = app.pages.top.page == com.ericedouard.life.settings.hub.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates),
+            openUpdates = { app.pages.open(com.ericedouard.life.settings.hub.SettingsPathPage(com.ericedouard.life.settings.SettingsPath.Updates)) },
             openPairing = { app.openHostMoveScanner(autoScan = false) },
             openConnection = {
                 app.pages.open(
-                    com.ericedouard.life.settings.SettingsPathPage(
+                    com.ericedouard.life.settings.hub.SettingsPathPage(
                         com.ericedouard.life.settings.SettingsPath.Phone(com.ericedouard.life.settings.PhonePage.Connection),
                     ),
                 )

@@ -15,7 +15,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.pairing.PairingStore
 import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.shell.TabbedPages
 import kotlinx.coroutines.flow.first
 

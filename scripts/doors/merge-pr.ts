@@ -3,7 +3,6 @@ import process from "node:process";
 import { git as runGitProc } from "@life/server/src/core/git";
 import { z } from "zod";
 
-import policy from "../../.work-on-code.json" with { type: "json" };
 import { checkBaselinesMerge } from "../gates/baselines";
 import { canRaiseBaselines, readChangedPaths } from "../gates/check-scope";
 import { hasPublicationProof } from "../gates/check-trees";
@@ -18,347 +17,36 @@ import { execSyncResult } from "../shared/script-cli";
 import { creditLinesOf, readCommitAuthors } from "./commit-credits";
 import {
   baseFetchOf,
-  blockersOf,
   execGhWithRetry,
   fetchPastRefRace,
-  findUntickedCheckboxes,
-  focusedReviewSectionOf,
   isBaseInHead,
-  isRateLimitError,
-  parseMarkdown,
   parseMergeArgs,
   readPrFiles,
   readRepository,
   reportDoorResult,
-  reviewStatusOf,
-  runGhOrExit,
   runOrExit,
 } from "./door-helpers";
+import type { PrMergeInput } from "./merge-pr-checks";
+import {
+  checkPrForMerge,
+  gh,
+  isOpenIssueJson,
+  issueReaderOf,
+  parseJson,
+} from "./merge-pr-checks";
+import { FULL_SHA, isStrictPath, reviewEvidenceOf } from "./merge-pr-review";
 import { doorMergeMessageOf, reviewedLandingMessageOf } from "./merge-trace";
 import {
   createGitHubStaticGateReader,
   ensureStaticCheckForMerge,
 } from "./static-gate";
 
-export interface PrMergeInput {
-  baseOid: string;
-  baseRefName: string;
-  body: string;
-  /** GitHub's own parse of what the PR closes (body forms and the sidebar). */
-  closingIssues?: string[];
-  files: string[];
-  headRefOid: string;
-  isOpenIssue: (id: string) => boolean;
-  issueBody?: (id: string) => string | null;
-  mergeBaseOid: string;
-  retiringIssues?: Set<number>;
-  /** Becomes the squash subject on main, so its closing keywords count too. */
-  title?: string;
-}
+export type { PrMergeInput };
+export { checkPrForMerge, isOpenIssueJson, isStrictPath, reviewEvidenceOf };
 
-const INLINE_CODE = /`[^`]*`/gu;
-const CLOSING_REF =
-  /\b(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?):?\s+(?:[\w.-]+\/[\w.-]+#|https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/issues\/|#)(?<capture1>\d+)\b/giu;
-interface TextLine {
-  line: number;
-  text: string;
-}
-
-const checkClosingRefs = (refs: Set<string>, input: PrMergeInput): string[] =>
-  [...refs].flatMap((id: string): string[] => {
-    const body = input.issueBody?.(id);
-    if (body === null) {
-      return [`PR closes #${id}, which could not be read; refusing`];
-    }
-    const why = [
-      ...(input.retiringIssues?.has(Number(id))
-        ? ["has entries in scripts/gates/retiring.json"]
-        : []),
-      ...(findUntickedCheckboxes(body ?? "").length > 0
-        ? ["has unticked checkboxes"]
-        : []),
-    ];
-    return why.length > 0
-      ? [
-          `PR closes #${id} (${why.join(" and ")}); use \`Part of #${id}\` and tools/close-epic.sh`,
-        ]
-      : [];
-  });
-
-/** Code a person can see or feel in the iPhone, Mac or Android app. */
-const APP_CODE =
-  /^apps\/(?:ios\/(?:Life|LifeUI|LifeSettingsUI|Shared|Widgets|Watch|Share|NotificationContent|NotificationService|(?:Kit|LifeWire)\/Sources)|android\/(?:app|wear|watch)\/src\/main)\//u;
-
-/** An app change says what happens on all three apps, one line each, so none is forgotten (the owner, 28 Dec 2026). */
-const appPlatformProblemsOf = (
-  lines: TextLine[],
-  files: string[]
-): string[] => {
-  if (!files.some((file: string): boolean => APP_CODE.test(file))) {
-    return [];
-  }
-  const missing = ["iPhone", "Mac app", "Android"].filter(
-    (app: string): boolean =>
-      !lines.some((l: TextLine): boolean =>
-        new RegExp(
-          `^\\s*(?:[-*]\\s+)?(?:\\*\\*)?${app}(?::\\*\\*|\\*\\*:|:)\\s*[^\\s*]`,
-          "iu"
-        ).test(l.text)
-      )
-  );
-  return missing.length === 0
-    ? []
-    : [
-        `This changes the app: the PR body needs one line each for \`iPhone:\`, \`Mac app:\` and \`Android:\` saying what changes there and how it was checked, or why nothing does (missing: ${missing.join(", ")}). apps/ios/Life also builds the Mac app: build it too.`,
-      ];
-};
-
-export const checkPrForMerge = (input: PrMergeInput): string[] => {
-  const { lines, hasOpenFence } = parseMarkdown(input.body);
-  if (hasOpenFence) {
-    return ["Unclosed Markdown fence in PR body"];
-  }
-  const flat = lines
-    .map((l: TextLine): string => l.text.replace(INLINE_CODE, ""))
-    .join("\n");
-  const closingRefs = new Set([
-    ...[...`${input.title ?? ""}\n${flat}`.matchAll(CLOSING_REF)].map(
-      (m: RegExpExecArray): string => m[1] ?? ""
-    ),
-    ...(input.closingIssues ?? []),
-  ]);
-  return [
-    ...blockersOf(lines),
-    ...checkClosingRefs(closingRefs, input),
-    ...(input.baseRefName === "main"
-      ? appPlatformProblemsOf(lines, input.files)
-      : []),
-  ];
-};
-
-const parseJson = (raw: string): Record<string, unknown> | undefined => {
-  try {
-    const v: unknown = JSON.parse(raw);
-    return v instanceof Object && !Array.isArray(v)
-      ? Object.fromEntries(Object.entries(v))
-      : undefined;
-  } catch {
-    return undefined;
-  }
-};
-
-interface IssueEntry {
-  body: string | null;
-  isOpen: boolean;
-}
-
-const parseIssueJson = (raw: string): IssueEntry => {
-  const d = parseJson(raw);
-  if (d === undefined) {
-    return { body: null, isOpen: false };
-  }
-  const hasPull = (v: unknown): boolean =>
-    typeof v === "string" && v.includes("/pull/");
-  const isPr = Boolean(d.pull_request) || hasPull(d.url) || hasPull(d.html_url);
-  const state = typeof d.state === "string" ? d.state.toLowerCase() : "";
-  return {
-    body: typeof d.body === "string" ? d.body : null,
-    isOpen: state === "open" && !isPr,
-  };
-};
-
-export const isOpenIssueJson = (raw: string): boolean =>
-  parseIssueJson(raw).isOpen;
-
-const gh = (...args: string[]): string => runGhOrExit(args);
-
-const issueReaderOf = (repository: string): ((id: string) => IssueEntry) => {
-  const cache = new Map<string, IssueEntry>();
-  return (id: string): IssueEntry => {
-    const hit = cache.get(id);
-    if (hit) {
-      return hit;
-    }
-    const res = execGhWithRetry(["api", `repos/${repository}/issues/${id}`]);
-    if (res.code !== 0 && isRateLimitError(res.stderr)) {
-      console.error(
-        `GitHub rate-limited while reading issue #${id}: ${res.stderr.trim()}`
-      );
-      process.exit(1);
-    }
-    const entry =
-      res.code === 0
-        ? parseIssueJson(res.stdout)
-        : { body: null, isOpen: false };
-    cache.set(id, entry);
-    return entry;
-  };
-};
-
-const FULL_SHA = /^[0-9a-f]{40}$/u;
+const SHORT_SHA_LEN = 12;
 const WHITESPACE = /\s+/u;
 const TRAILER_LINE = /^(?:Merged-through-door|Reviewed-landing):[^\r\n]*/gmu;
-const REVIEWED_HEAD =
-  /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewed head(?:\*\*)?:\s*`?(?<sha>[0-9a-f]{12,40})`?\s*$/iu;
-const PROOF_START =
-  /^\s*(?:[-*+]\s+)?(?:\*\*)?Proof(?:\*\*)?:(?<rest>.*)$|^\s*#{3,6}\s+Proof\s*$/iu;
-
-const HEADING = /^\s*(?<hashes>#{1,6})\s+/u;
-const LINE_BREAK = /\r?\n/u;
-const FENCE_DELIMITER = /^\s*(?:`{3,}|~{3,})/u;
-const REVIEW_FIELD =
-  /^\s*(?:[-*+]\s+)?(?:\*\*)?(?:Reviewed head|Reviewed target|Reviewed base|Target ref|Reviewer|Result|Checks|Coverage(?:\s*\/\s*Gaps)?)(?:\*\*)?\s*:/iu;
-
-/**
- * The proof, verbatim from the body: from `Proof:` (or a `### Proof` heading) up to its next sibling or higher heading,
- * at any length and in any order with the review's fields. Unfenced review field lines (`Result:`, `Reviewer:`…) are
- * left out, so metadata never counts as proof; fenced content (a mermaid diagram, HTML, a log) stays verbatim, and a
- * fenced fake heading or field changes nothing.
- */
-const proofOf = (
-  body: string,
-  lines: { line: number; text: string }[],
-  section: { line: number; text: string }[]
-): string => {
-  const first = section.find((line) => PROOF_START.test(line.text));
-  if (first === undefined) {
-    return "";
-  }
-  const level = HEADING.exec(first.text)?.groups?.hashes?.length;
-  const after = lines.filter((line) => line.line > first.line);
-  const end = after.find((line) => {
-    const heading = HEADING.exec(line.text)?.groups?.hashes?.length;
-    return heading !== undefined && (level === undefined || heading <= level);
-  })?.line;
-  const fields = new Set(
-    after
-      .filter((line) => REVIEW_FIELD.test(line.text))
-      .map((line) => line.line)
-  );
-  const raw = body
-    .split(LINE_BREAK)
-    .slice(first.line, end === undefined ? undefined : end - 1)
-    .filter((_, index) => !fields.has(first.line + 1 + index));
-  const rest = PROOF_START.exec(first.text)?.groups?.rest ?? "";
-  return [rest, ...raw].join("\n").trim();
-};
-
-const REVIEWER =
-  /^\s*(?:[-*+]\s+)?(?:\*\*)?Reviewer(?:\*\*)?:\s*(?<who>.*?)\s*$/iu;
-// Every commit comes from an agent, so neither the agent that built a change nor the coordinator that directed it reviews strict work.
-const SELF_REVIEWER =
-  /\b(?:self|myself|me|i|builder|author|implementer|coordinator|orchestrator|worker|this session|same (?:session|thread|agent|model)|none|no one|nobody|n\/?a|not applicable|not reviewed|not yet|tbd|pending|skipped|unreviewed)\b/iu;
-const IDENTITY_END = /[,(]/u;
-const LETTER = /\p{L}/u;
-// Anywhere on the line, a builder's or coordinator's own check counts as theirs: "Opus (primary), coordinator delta check".
-const SELF_CHECK =
-  /\b(?:(?:self|builder|author|implementer|coordinator|orchestrator|worker)(?:'s)?[\s-]+(?:[\w-]+\s+)?(?:re-?)?(?:check|review|pass|verif|clear)\w*|(?:re-?)?(?:checked|reviewed|cleared|verified)\s+by\s+(?:the\s+|its\s+|a\s+)?(?:self|builder|author|implementer|coordinator|orchestrator|worker))\b/iu;
-/** The reviewer's identity, before any comma or bracket, names no self or placeholder; the rest names no self check. */
-const selfWordOf = (reviewer: string): string | undefined => {
-  const [identity = ""] = reviewer.split(IDENTITY_END);
-  if (!LETTER.test(identity)) {
-    return identity.trim() || reviewer;
-  }
-  return SELF_REVIEWER.exec(identity)?.[0] ?? SELF_CHECK.exec(reviewer)?.[0];
-};
-const EXCLUSION = /^!/u;
-const SHOWN_STRICT_PATHS = 3;
-const strictGlobs = policy.strict.map((pattern: string) => ({
-  glob: new Bun.Glob(pattern.replace(EXCLUSION, "")),
-  isExclusion: pattern.startsWith("!"),
-}));
-
-/** A path `.work-on-code.json` marks strict; the last matching pattern wins, so a later `!pattern` excludes it. */
-export const isStrictPath = (file: string): boolean => {
-  const last = strictGlobs.findLast(({ glob }) => glob.match(file));
-  return last !== undefined && !last.isExclusion;
-};
-
-const acceptedReviewShapeOf = (head: string, isStrict: boolean): string =>
-  [
-    "    Accepted shape (use either Proof: or ### Proof, never both):",
-    "    ## Focused review",
-    `    Reviewed head: ${shortSha(head)}`,
-    "    Result: clear",
-    ...(isStrict ? ["    Reviewer: <independent reviewer>"] : []),
-    "    Proof: <shown outcome>",
-  ].join("\n");
-
-/** Strict work needs one named reviewer other than the agent that built it. */
-const reviewerProblemsOf = (
-  section: { text: string }[],
-  files: string[],
-  shape: string
-): string[] => {
-  const strict = files.filter(isStrictPath);
-  if (strict.length === 0) {
-    return [];
-  }
-  const reviewers = section.flatMap((line): string[] => {
-    const named = REVIEWER.exec(line.text)?.groups?.who;
-    return named === undefined ? [] : [named];
-  });
-  const [reviewer = ""] = reviewers;
-  const selfWord = selfWordOf(reviewer);
-  if (reviewers.length === 1 && reviewer !== "" && selfWord === undefined) {
-    return [];
-  }
-  const shown = strict.slice(0, SHOWN_STRICT_PATHS).join(", ");
-  const more = strict.length > SHOWN_STRICT_PATHS ? ", …" : "";
-  const named = selfWord === undefined ? "" : `, which names "${selfWord}"`;
-  const found =
-    reviewers.length === 1
-      ? `found "${reviewer}"${named}`
-      : `found ${reviewers.length}`;
-  return [
-    `Strict paths (${shown}${more}) need one Reviewer: line naming an independent reviewer, never the builder itself (${found})\n${shape}`,
-  ];
-};
-
-/**
- * Main admits a PR on its review, never on a check: a clear `## Focused review` of this exact head and its proof of the
- * shown outcome, as rich as useful (Markdown, screenshots, video, diagrams, HTML links), never empty. Returns the
- * problems and the proof.
- */
-export const reviewEvidenceOf = (
-  body: string,
-  head: string,
-  files: string[] = []
-): { problems: string[]; proof: string } => {
-  const { lines } = parseMarkdown(body);
-  const section = focusedReviewSectionOf(lines).review;
-  const reviewed = section
-    .map((line) => REVIEWED_HEAD.exec(line.text)?.groups?.sha?.toLowerCase())
-    .filter((sha): sha is string => sha !== undefined);
-  const proof = proofOf(body, lines, section);
-  const status = reviewStatusOf(body);
-  const shape = acceptedReviewShapeOf(head, files.some(isStrictPath));
-  return {
-    problems: [
-      ...(status === "review: clear"
-        ? []
-        : [
-            `Main needs a clear ## Focused review (found: ${status})\n${shape}`,
-          ]),
-      ...(reviewed.length === 1 &&
-      head.toLowerCase().startsWith(reviewed[0] ?? "-")
-        ? []
-        : [
-            `Focused review must name one Reviewed head matching ${shortSha(head)}; review the current head\n${shape}`,
-          ]),
-      ...(proof
-        .split(LINE_BREAK)
-        .some((line) => line.trim() !== "" && !FENCE_DELIMITER.test(line))
-        ? []
-        : [
-            `Focused review needs its proof: a Proof: line or ### Proof section showing the outcome (a Proof: line immediately followed by a ### Proof heading yields an empty proof)\n${shape}`,
-          ]),
-      ...reviewerProblemsOf(section, files, shape),
-    ],
-    proof,
-  };
-};
-const SHORT_SHA_LEN = 12;
 const SQUASH_FMT = `--format=${["%H", "%T", "%P", "%s", "%b"].join("%x00")}`;
 const isFullSha = (v: unknown): v is string =>
   typeof v === "string" && FULL_SHA.test(v.toLowerCase());

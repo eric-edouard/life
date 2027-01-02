@@ -1,10 +1,12 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.hub.Found
+
 import android.app.ApplicationExitInfo
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.voiceHttp
 import com.ericedouard.life.connection.ConnectionCheck
 import com.ericedouard.life.connector.FakeLife

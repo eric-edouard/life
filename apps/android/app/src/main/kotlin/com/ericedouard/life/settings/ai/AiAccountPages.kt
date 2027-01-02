@@ -1,5 +1,12 @@
 package com.ericedouard.life.settings.ai
 
+import com.ericedouard.life.settings.AccountShare
+import com.ericedouard.life.settings.AiAccount
+import com.ericedouard.life.settings.AiOverview
+import com.ericedouard.life.settings.ModelsInUse
+import com.ericedouard.life.settings.UsagePace
+import com.ericedouard.life.settings.priceOf
+
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -33,7 +40,6 @@ import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.StepRow
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
-import com.ericedouard.life.settings.hasOpenRouterAccount
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.text
 

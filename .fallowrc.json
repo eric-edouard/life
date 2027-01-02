@@ -113,6 +113,10 @@
         "patterns": ["apps/push-relay/**"]
       },
       {
+        "name": "web-relay",
+        "patterns": ["apps/web-relay/**"]
+      },
+      {
         "name": "voice-model-call",
         "patterns": ["apps/server/src/models/voice-model-call*.ts"]
       },
@@ -588,6 +592,10 @@
       },
       {
         "from": "push-relay",
+        "allow": []
+      },
+      {
+        "from": "web-relay",
         "allow": []
       },
       {

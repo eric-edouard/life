@@ -14,7 +14,7 @@ import com.ericedouard.life.settings.agents.RegisteredAgents
 import com.ericedouard.life.settings.networks.DraftAlerts
 import com.ericedouard.life.settings.networks.NetworkReach
 import com.ericedouard.life.settings.phone.ComputerLoad
-import com.ericedouard.life.settings.phone.Yesterday
+import com.ericedouard.life.settings.Yesterday
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.thread.PressAsk
 import com.ericedouard.life.thread.PressTurn

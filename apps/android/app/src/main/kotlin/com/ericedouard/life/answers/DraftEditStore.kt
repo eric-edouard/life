@@ -1,6 +1,5 @@
 package com.ericedouard.life.answers
 
-import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -69,18 +68,25 @@ data class DraftEditSubmission(
 class DraftEditStore(
     private val lease: MatterHoldLease? = null,
     private val pairing: () -> String? = { null },
+    private val onDropAnswerTargets: ((String) -> Boolean) -> Unit = {},
 ) {
     var answer by mutableStateOf<CardAnswer?>(null)
         private set
-    private val fields = mutableMapOf<String, TextFieldState>()
-    fun field(target: String) = fields.getOrPut(target) { TextFieldState() }
+    private val answerWords = mutableStateMapOf<String, String>()
+    fun answerWords(target: String): String = answerWords[target].orEmpty()
+    fun setAnswerWords(target: String, words: String) {
+        if (words.isEmpty()) answerWords.remove(target) else answerWords[target] = words
+    }
     fun openAnswer(next: CardAnswer) {
         cancel()
         closeChange()
         answer = next
     }
     fun closeAnswer(sent: Boolean = false) {
-        if (sent) answer?.let { fields.remove(it.target) }
+        if (sent) answer?.let {
+            answerWords.remove(it.target)
+            onDropAnswerTargets { key -> key == it.target }
+        }
         answer = null
     }
     fun cardVersionChanged(ref: String, version: String?) {
@@ -311,7 +317,9 @@ class DraftEditStore(
         if (answer?.ref == ref) closeAnswer()
         if (changingRef == ref) closeChange()
         changeWords.remove(ref)
-        fields.keys.removeAll { it.startsWith("answer:$ref:") }
+        val prefix = "answer:$ref:"
+        answerWords.keys.removeAll { it.startsWith(prefix) }
+        onDropAnswerTargets { it.startsWith(prefix) }
         finishSession(ref, remove = true)
     }
 
@@ -375,7 +383,8 @@ class DraftEditStore(
         closeAnswer()
         closeChange()
         changeWords.clear()
-        fields.clear()
+        answerWords.clear()
+        onDropAnswerTargets { true }
         activeRef = null
         sessions.clear()
         lease?.startOver()

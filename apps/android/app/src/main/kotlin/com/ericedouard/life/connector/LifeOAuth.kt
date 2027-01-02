@@ -1,7 +1,7 @@
 package com.ericedouard.life.connector
 
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.MacLinkAddress
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.MacLinkAddress
 import com.ericedouard.life.maclink.MacLink
 import com.ericedouard.life.maclink.MacLinkKeyUnusable
 import com.ericedouard.life.maclink.MacLinkNotPaired

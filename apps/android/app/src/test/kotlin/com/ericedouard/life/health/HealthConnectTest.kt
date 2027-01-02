@@ -3,7 +3,7 @@ package com.ericedouard.life.health
 import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
 import java.io.File

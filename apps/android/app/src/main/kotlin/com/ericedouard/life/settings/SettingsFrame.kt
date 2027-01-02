@@ -119,7 +119,7 @@ internal fun AskForChange(app: App, ask: SettingsAsk) {
     Box(
         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)
             .clip(RoundedCornerShape(Brand.panel)).background(brand.tint)
-            .clickable(role = Role.Button) { app.pages.open(SettingsAskPage(ask)) }
+            .clickable(role = Role.Button) { app.openSettingsAsk(ask) }
             .heightIn(min = 52.dp).padding(horizontal = 18.dp, vertical = 14.dp),
         contentAlignment = Alignment.CenterStart,
     ) { BasicText(SettingsAsk.PROMPT, style = body(brand.muted)) }

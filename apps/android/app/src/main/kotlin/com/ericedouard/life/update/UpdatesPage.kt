@@ -42,7 +42,7 @@ import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
+import com.ericedouard.life.settings.hub.SettingsPathPage
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.inset

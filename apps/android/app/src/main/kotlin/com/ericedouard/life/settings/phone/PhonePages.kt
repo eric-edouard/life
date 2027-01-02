@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.PhoneSettings
+
 import android.Manifest
 import android.app.AlarmManager
 import android.app.UiModeManager
@@ -51,7 +53,7 @@ import com.ericedouard.life.location.mayAlwaysLocate
 import com.ericedouard.life.pendant.PendantState
 import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pendant.pendantState
-import com.ericedouard.life.settings.phone.PhoneSettings.Appearance
+import com.ericedouard.life.settings.PhoneSettings.Appearance
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
 import kotlinx.serialization.json.JsonElement
@@ -68,7 +70,6 @@ import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SkipSetupStep
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.text
 
 /** Life light, dark, or as the phone is: his pick at once, what this phone kept while Life is out of reach. Android

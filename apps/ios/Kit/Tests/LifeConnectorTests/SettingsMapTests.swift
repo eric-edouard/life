@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 /// The server's own list of settings, as rows: what the map must place.
 private struct SettingDefinition: Decodable {

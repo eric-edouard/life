@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 private let noon = Date(timeIntervalSince1970: 1_797_854_400)  // 21 December 2026, 12:00 in London
 

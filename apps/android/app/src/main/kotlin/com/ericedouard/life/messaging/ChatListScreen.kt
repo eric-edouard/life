@@ -67,7 +67,6 @@ import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.hiddenInLifeAction
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic

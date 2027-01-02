@@ -314,14 +314,17 @@ export function createSettings({ back, call }) {
     return { changed, developer, sectionTitles, sections, visible };
   }
 
-  /** @param {ReturnType<typeof partition>} parts */
+  /**
+   * @param {ReturnType<typeof partition>} parts
+   * @returns {{ kind: "section", id: string } | { kind: "changed" } | { kind: "developer" } | null}
+   */
   function resolveSelection(parts) {
     if (selection) {
-      if (
-        selection.kind === "section" &&
-        parts.sections.some((e) => e.section.id === selection?.id)
-      ) {
-        return selection;
+      if (selection.kind === "section") {
+        const currentId = selection.id;
+        if (parts.sections.some((e) => e.section.id === currentId)) {
+          return selection;
+        }
       }
       if (selection.kind === "changed" && parts.changed.length > 0) {
         return selection;
@@ -966,7 +969,7 @@ export function createSettings({ back, call }) {
         items.length === 0
           ? h("p", { class: "quiet" }, emptyMessage)
           : h("ul", { class: "settings-list" }, ...items.map(settingCard)),
-      ].filter((x) => x !== false)
+      ].filter(Boolean)
     );
 
     detail.scrollTop = detailScroll;

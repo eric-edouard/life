@@ -49,7 +49,7 @@ import com.ericedouard.life.pendant.PendantPage
 import com.ericedouard.life.pendant.pendantInShort
 import com.ericedouard.life.pendant.ReportedPendant
 import com.ericedouard.life.pendant.pendantPlace
-import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.dictation.SaysFootRoom
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic

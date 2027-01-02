@@ -1,10 +1,10 @@
 import { expect, test } from "bun:test";
 
+import { isValidBcp47Tag } from "./bcp47";
 import { clipboardTextOf } from "./host-platform-windows";
 import {
   CLIPBOARD_MAX_BYTES,
   clipboardPreviewOf,
-  isValidBcp47Tag,
   isWindowsLockedOf,
   letGoOfScreenOnWindows,
   parseClipboardReadOutput,

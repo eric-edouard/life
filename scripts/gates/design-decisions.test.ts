@@ -305,7 +305,7 @@ const checks: Record<string, () => void> = {
       ".background(brand.card)"
     );
     for (const page of [
-      "thread/ThreadScreen.kt",
+      "thread/ThreadScreenHelpers.kt",
       "messaging/ChatPageScreen.kt",
     ]) {
       const text = read(android + page);
@@ -820,9 +820,9 @@ const checks: Record<string, () => void> = {
     );
   },
   "people-links-in-answers": () => {
-    expect(read("apps/server/src/host/life-thread/life-thread.ts")).toContain(
-      "withPeopleLinked"
-    );
+    expect(
+      read("apps/server/src/host/life-thread/life-thread-state.ts")
+    ).toContain("withPeopleLinked");
   },
   ...extraDesignDecisionChecksOf({
     app,

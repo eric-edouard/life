@@ -1,5 +1,7 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.settings.PhoneSettings
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -95,7 +97,6 @@ import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RemindAgain
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
-import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsAlert
@@ -104,8 +105,8 @@ import com.ericedouard.life.settings.SettingsHeading
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.SettingsRow
+import com.ericedouard.life.settings.SettingsSheet
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.settings.Standing
 import com.ericedouard.life.settings.StepRow
@@ -116,8 +117,7 @@ import com.ericedouard.life.settings.amount
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.settings.lineOf
-import com.ericedouard.life.settings.openSettings
-import com.ericedouard.life.settings.privacy.listed
+import com.ericedouard.life.settings.listed
 import com.ericedouard.life.settings.text
 
 /** Whether the pendant's `"Off"` light option is shown: developer mode on, or already off so it can be turned back on (`#5486`). */
@@ -166,7 +166,7 @@ internal fun PendantSettingsRows(app: App, view: SettingsView) {
         val alerts = listed.filter { it.key in SettingsMap.pendantAlerts }
         if (alerts.isNotEmpty()) {
             SettingsRow("Alerts", lineOf(alerts.associateWith(model::shown))) {
-                app.pages.open(SettingDetailPage("Pendant alerts", alerts.map { it.key }))
+                app.openSettings(SettingsOpening(sheet = SettingsSheet.Detail("Pendant alerts", alerts.map { it.key })))
             }
         }
         val drawn = SettingsMap.speechToText + SettingsMap.recordingPrivacy +
@@ -365,7 +365,7 @@ internal fun SpeechToTextRows(app: App, view: SettingsView) {
         val speakers = visible.filter { it.key in SettingsMap.speakerNames }
         if (speakers.isNotEmpty()) {
             SettingsRow("Speaker names", lineOf(speakers.associateWith(app.store.settingsModel::shown))) {
-                app.pages.open(SettingDetailPage("Speaker names", speakers.map { it.key }))
+                app.openSettings(SettingsOpening(sheet = SettingsSheet.Detail("Speaker names", speakers.map { it.key })))
             }
         }
         SettingsRow(

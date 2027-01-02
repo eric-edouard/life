@@ -228,12 +228,12 @@ class ReportedPendantTest {
     @Test fun settingsHidesPairAPendantWhenElsewhere() {
         // B: "Pair a pendant" is hidden when another phone holds one, even if state is None.
         assertFalse(
-            com.ericedouard.life.settings.showsAddPendantRow(
+            com.ericedouard.life.settings.hub.showsAddPendantRow(
                 state = PendantState.None, isElsewhere = true, hasBle = true,
             ),
         )
         assertTrue(
-            com.ericedouard.life.settings.showsAddPendantRow(
+            com.ericedouard.life.settings.hub.showsAddPendantRow(
                 state = PendantState.None, isElsewhere = false, hasBle = true,
             ),
         )

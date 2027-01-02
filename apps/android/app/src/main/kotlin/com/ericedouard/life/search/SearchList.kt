@@ -31,7 +31,7 @@ import com.ericedouard.life.messaging.rowTime
 import com.ericedouard.life.people.People
 import com.ericedouard.life.search.PhoneSearchReply.Tier
 import com.ericedouard.life.settings.HiddenInLife
-import com.ericedouard.life.settings.SettingsFind
+import com.ericedouard.life.settings.hub.SettingsFind
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.thread.ThreadModel

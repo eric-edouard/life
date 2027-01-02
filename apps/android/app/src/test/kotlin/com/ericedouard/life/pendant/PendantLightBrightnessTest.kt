@@ -2,7 +2,7 @@ package com.ericedouard.life.pendant
 
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.settings.SettingNames
-import com.ericedouard.life.settings.phone.PhoneSettings
+import com.ericedouard.life.settings.PhoneSettings
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking

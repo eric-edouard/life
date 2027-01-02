@@ -10,12 +10,12 @@ import UIKit
 /// Single unified phone-first Updates page (`SettingsPath.updates`, Variant B pick of 26 Dec 2026).
 /// Holds the live status, 3-step progress, clean release notes, computer/phone visuals, and update switches in one place.
 struct UpdatesPage: View {
-    @Environment(LifeStore.self) private var life
-    @Environment(HostUpdates.self) private var updates
-    @Environment(ReadStore<SettingsView>.self) private var settings
+    @Environment(LifeStore.self) var life
+    @Environment(HostUpdates.self) var updates
+    @Environment(ReadStore<SettingsView>.self) var settings
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.scenePhase) private var scenePhase
-    @Environment(\.openURL) private var openURL
+    @Environment(\.openURL) var openURL
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var expandedNotes = false
     @State private var distributionChannel: DistributionChannel = .unknown
@@ -36,16 +36,16 @@ struct UpdatesPage: View {
         }
     }
 
-    private var isPhoneOffline: Bool { !life.hasPath }
+    var isPhoneOffline: Bool { !life.hasPath }
     private var installedBuild: String? {
         Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String
     }
 
-    private var phoneStoreTitle: String? {
+    var phoneStoreTitle: String? {
         distributionChannel == .testFlight ? "Open TestFlight" : nil
     }
 
-    private var phoneStoreURL: URL? {
+    var phoneStoreURL: URL? {
         distributionChannel == .testFlight ? URL(string: "itms-beta://") : nil
     }
 
@@ -61,7 +61,7 @@ struct UpdatesPage: View {
         }
     }
 
-    private var isWaitingOverFiveMinutes: Bool {
+    var isWaitingOverFiveMinutes: Bool {
         guard updates.status?.phase == .waiting, let since = updates.waitingSince else { return false }
         return Date().timeIntervalSince(since) >= 300
     }
@@ -511,7 +511,7 @@ struct UpdatesPage: View {
     }
 
     /// Friendly short version for the phone glyph (never raw build stamps like `20261227.0234`).
-    private var friendlyPhoneVersion: String? {
+    var friendlyPhoneVersion: String? {
         if let short = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String,
             !short.isEmpty
         {
@@ -520,320 +520,13 @@ struct UpdatesPage: View {
         return installedBuild
     }
 
-    /// Unified device versions and update switches (Pick #5: device pictures stay visible during an update).
-    @ViewBuilder private var devicesAndSwitchesSection: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            UpdateDevicePair(
-                computerVersion: updates.lastVersion,
-                computerState: updates.isInProgress
-                    ? "Updating…"
-                    : updates.isConfirmedUpToDate
-                        ? "Up to date"
-                        : updates.needsRecoveryAttention
-                            ? nil : updates.status?.target.map { "\($0) ready" },
-                phoneVersion: friendlyPhoneVersion,
-                phoneState: updates.needsPhoneUpdate
-                    ? (updates.phone?.pilotBuild.map { "\($0) ready" } ?? "Update available")
-                    : (updates.isConfirmedUpToDate ? "Up to date" : nil))
-            if let sat = updates.status?.satellite {
-                SatelliteUpdateRow(satellite: sat)
-            }
-            VStack(alignment: .leading, spacing: Metrics.Spacing.zero) {
-                if let checks = settings.value?.setting("updateChecks") {
-                    SettingsLiveSwitch(setting: checks, title: "Check for Life updates")
-                    if checks.value.isOn, let downloads = settings.value?.setting("updateDownloads") {
-                        SettingsLiveSwitch(
-                            setting: downloads, detail: "Your computer gets them ready. You choose when to install.")
-                    }
-                }
-                if let programs = settings.value?.setting("agentService.autoUpdateProviders") {
-                    SettingsLiveSwitch(setting: programs, title: "Update agent programs")
-                }
-            }
-        }
-        .padding(.top, Metrics.Spacing.m)
-    }
-
-    @ViewBuilder private var actionBar: some View {
-        if let paired = life.pairedLife, let exchange = life.hostExchange {
-            VStack(spacing: Metrics.Spacing.s) {
-                if updates.isInProgress {
-                    if isWaitingOverFiveMinutes, updates.canCancel, let status = updates.status {
-                        ActionPill(title: "Not now", isFilled: false) {
-                            Task { await updates.choose(.cancel, status: status, for: paired, exchange: exchange) }
-                        }
-                        .disabled(isPhoneOffline)
-                    } else if updates.isSilentTenMinutes() {
-                        ActionPill(title: "Check again", isFilled: false) { passiveRefresh() }
-                            .disabled(isPhoneOffline)
-                    }
-                } else if updates.needsRecoveryAttention, let status = updates.status {
-                    if !updates.isPuttingOff {
-                        if updates.canRecover, status.supports("retry") {
-                            ActionPill(title: "Try again") {
-                                life.reportUiFailure("updates", action: "retry")
-                                Task { await updates.choose(.retry, status: status, for: paired, exchange: exchange) }
-                            }
-                            .onAppear { life.reportUiFailure("updates", action: "shown") }
-                            .disabled(isPhoneOffline)
-                        } else {
-                            ActionPill(title: "Check for updates") { explicitCheck() }
-                                .disabled(updates.checkingNow || isPhoneOffline)
-                        }
-                        if updates.canRecover, status.supports("skip") {
-                            ActionPill(title: "Skip this version", isFilled: false) {
-                                Task { await updates.choose(.skip, status: status, for: paired, exchange: exchange) }
-                            }
-                            .disabled(isPhoneOffline)
-                        }
-                    }
-                } else {
-                    let showPhone =
-                        updates.coordination == .phoneFirst || updates.coordination == .phoneOnly
-                        || updates.isTwoDeviceStepTwo
-                    if showPhone, let title = phoneStoreTitle, let url = phoneStoreURL {
-                        ActionPill(title: title) {
-                            updates.markPhoneHandoffOpened(expectedBuild: updates.phone?.pilotBuild)
-                            openURL(url)
-                        }
-                    }
-                    if updates.canChoose, let status = updates.status {
-                        let buttonTitle =
-                            updates.coordination == .computerOnly ? "Update" : "Update computer"
-                        ActionPill(title: buttonTitle, isFilled: !showPhone || phoneStoreURL == nil) {
-                            Task { await updates.choose(.update, status: status, for: paired, exchange: exchange) }
-                        }
-                        .disabled(isPhoneOffline)
-                        if !showPhone, status.deferred != true {
-                            ActionPill(title: UICopy.later, isFilled: false) {
-                                Task { await updates.choose(.later, status: status, for: paired, exchange: exchange) }
-                            }
-                            .disabled(isPhoneOffline)
-                        }
-                    } else {
-                        ActionPill(
-                            title: "Check for updates",
-                            isFilled: false
-                        ) { explicitCheck() }
-                        .disabled(updates.checkingNow || updates.isSettling || isPhoneOffline)
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
-        }
-    }
-
-    private func followWhileOpen() async {
-        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
-        while !Task.isCancelled {
-            await updates.refreshNow(for: paired, exchange: exchange)
-            do { try await Task.sleep(for: .seconds(5)) } catch { return }
-        }
-    }
-
-    private func passiveRefresh() {
-        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
-        Task { await updates.refreshNow(for: paired, exchange: exchange) }
-    }
-
-    private func explicitCheck() {
-        guard let paired = life.pairedLife, let exchange = life.hostExchange else { return }
-        Task { await updates.checkNow(for: paired, exchange: exchange) }
-    }
 }
 
 /// Computer and phone side by side on the unified Updates page.
-private struct UpdateDevicePair: View {
-    let computerVersion: String?
-    let computerState: String?
-    let phoneVersion: String?
-    let phoneState: String?
-    @Environment(\.dynamicTypeSize) private var size
-
-    var body: some View {
-        let layout =
-            size.isAccessibilitySize
-            ? AnyLayout(VStackLayout(spacing: Metrics.Spacing.l))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: Metrics.Spacing.row))
-        layout {
-            deviceCell(name: "Computer", version: computerVersion, state: computerState) {
-                LaptopPicture().frame(width: Metrics.Settings.updateLaptop)
-            }
-            deviceCell(name: "Phone", version: phoneVersion, state: phoneState) {
-                HandsetPicture().frame(height: Metrics.Settings.updateHandset)
-            }
-        }
-        .padding(.vertical, Metrics.Spacing.s)
-    }
-
-    private func deviceCell<Picture: View>(
-        name: String, version: String?, state: String?, @ViewBuilder picture: () -> Picture
-    ) -> some View {
-        VStack(spacing: Metrics.Spacing.s) {
-            picture().frame(height: Metrics.Settings.updatePicture, alignment: .bottom)
-                .accessibilityHidden(true)
-            VStack(spacing: Metrics.Spacing.xs) {
-                Text(version ?? "Unknown").font(.settingsFigure).foregroundStyle(Palette.fg)
-                    .accessibleLineLimit().minimumScaleFactor(0.5)
-                if let state {
-                    Text(state).font(.line).foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .multilineTextAlignment(.center)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(name)
-            .accessibilityValue([version.map { "Version \($0)" }, state].compactMap(\.self).joined(separator: ". "))
-        }
-        .frame(maxWidth: .infinity)
-    }
-}
-
-/// Quiet secondary row for a paired helper computer (Variant A: hidden completely for 1-Mac 1-phone users).
-private struct SatelliteUpdateRow: View {
-    let satellite: HostUpdate.Satellite
-
-    private var needsClick: Bool {
-        satellite.state == "awake" && satellite.updateState == "needsClick"
-    }
-    private var isAsleepOrOffline: Bool {
-        satellite.state == "asleep" || satellite.state == "offline" || satellite.state == "never_seen"
-    }
-    private var isPaused: Bool { satellite.state == "paused" }
-    private var computerShape: ComputerShape {
-        let shape = satellite.hostComputer?.shape ?? satellite.shape
-        if shape == "mini" {
-            return .mini(hasScreen: satellite.hostComputer?.hasScreen != false)
-        }
-        return .laptop
-    }
-
-    private var detail: String {
-        switch satellite.state {
-        case "never_seen": return "Waiting for helper"
-        case "offline": return "Offline"
-        case "asleep": return "Asleep"
-        case "paused": return "Paused"
-        case "updating": return "Updating…"
-        default:
-            if needsClick { return "Needs a click there" }
-            if let version = satellite.version { return "Life \(version)" }
-            return "Connected"
-        }
-    }
-
-    var body: some View {
-        HStack(spacing: Metrics.Spacing.m) {
-            // Pick #2: Life's L appears only on the main computer; helper screen is lit but blank.
-            LaptopPicture(
-                screen: isAsleepOrOffline ? .dark : .blank,
-                shape: computerShape,
-                isShutLid: computerShape == .laptop && isAsleepOrOffline,
-                isPaused: isPaused,
-                isDimmed: computerShape != .laptop && isAsleepOrOffline
-            )
-            .frame(width: 38)
-            .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(satellite.name)
-                    .font(.rowTitle)
-                    .foregroundStyle(Palette.fg)
-                Text(detail)
-                    .font(.line)
-                    .foregroundStyle(needsClick ? Palette.flag : Palette.muted)
-            }
-            Spacer(minLength: Metrics.Spacing.s)
-        }
-        .padding(.vertical, Metrics.Spacing.xs)
-        .accessibilityElement(children: .combine)
-    }
-}
-
-/// Top-of-Settings Update card on iPhone (matching Android's UpdateRow).
-struct SettingsUpdateCard: View {
-    let updates: HostUpdates
-    let life: LifeStore
-    let openUpdates: () -> Void
-
-    static func noticeTitle(for updates: HostUpdates) -> String? {
-        if updates.isInProgress { return "Updating your computer" }
-        if updates.needsRecoveryAttention { return "Update needs attention" }
-        if updates.hasComputerUpdateAvailable {
-            if let target = updates.status?.target { return "Life \(target) is ready" }
-            return "Update available"
-        }
-        if updates.needsPhoneUpdate { return "Update Life on this \(DestinationCopy.device)" }
-        return nil
-    }
-
-    private var title: String {
-        Self.noticeTitle(for: updates) ?? "Update available"
-    }
-
-    private var detail: String {
-        if updates.isInProgress { return "Life restarts there and comes back by itself." }
-        if updates.needsRecoveryAttention { return "Open Updates to see what happened." }
-        if updates.canChoose {
-            return updates.status?.downloaded == true
-                ? "Already downloaded on your computer. Life restarts to install it."
-                : "On your computer. Life restarts to install it."
-        }
-        if updates.needsPhoneUpdate { return "On this \(DestinationCopy.device)." }
-        return "On your computer."
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Button(action: openUpdates) {
-                VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
-                    Text(title)
-                        .font(.rowTitle)
-                        .foregroundStyle(updates.needsRecoveryAttention ? Palette.flag : Palette.fg)
-                    Text(detail)
-                        .font(.line)
-                        .foregroundStyle(Palette.muted)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-
-            if updates.canChoose, let status = updates.status, let paired = life.pairedLife,
-                let exchange = life.hostExchange
-            {
-                HStack(spacing: Metrics.Spacing.s) {
-                    ActionPill(title: "Update") {
-                        choose(.update, status: status, paired: paired, exchange: exchange)
-                    }
-                    if status.deferred != true {
-                        ActionPill(title: UICopy.later, isFilled: false) {
-                            choose(.later, status: status, paired: paired, exchange: exchange)
-                        }
-                    }
-                }
-            } else {
-                ActionPill(title: updates.needsRecoveryAttention ? "Review" : "Open", isFilled: false) {
-                    openUpdates()
-                }
-            }
-        }
-        .padding(Metrics.Spacing.l)
-        .background(Palette.tile, in: .rect(cornerRadius: Metrics.Settings.tileRadius))
-    }
-
-    private func choose(
-        _ action: HostUpdate.Action, status: HostUpdate, paired: PairedLife, exchange: @escaping HostUpdates.Exchange
-    ) {
-        Task { await updates.choose(action, status: status, for: paired, exchange: exchange) }
-    }
-}
-
-/// Variant B in-chat update row bound to live `HostUpdates` state (26 Dec 2026 pick).
 struct HostUpdateThreadRow: View {
     let target: String
-    @Environment(HostUpdates.self) private var updates
-    @Environment(LifeStore.self) private var life
+    @Environment(HostUpdates.self) var updates
+    @Environment(LifeStore.self) var life
     @Environment(OutsideThreadDoor.self) private var door
 
     private var rowState: HostUpdates.ThreadRowState {

@@ -21,9 +21,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import android.text.format.DateFormat
+import androidx.compose.ui.platform.LocalContext
 import com.ericedouard.life.App
-import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.thread.AskedFrom
+import java.time.ZoneId
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
@@ -31,6 +34,9 @@ import com.ericedouard.life.ui.SectionHeading
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 import java.time.Instant
+
+@Composable
+private fun hisClock() = HisClock(ZoneId.systemDefault(), DateFormat.is24HourFormat(LocalContext.current))
 
 /** His instructions of one kind, newest first, with a way to add one. `detail` says what one did, in place of its status. */
 @Composable

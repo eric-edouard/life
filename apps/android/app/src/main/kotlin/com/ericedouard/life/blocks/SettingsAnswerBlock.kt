@@ -12,10 +12,9 @@ import com.ericedouard.life.App
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingLine
 import com.ericedouard.life.settings.SettingsOpening
-import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.SettingsRow
-import com.ericedouard.life.settings.openSettings
 
 /** Resolved destination for one key inside a `life:settings` answer block (matches Swift's `SettingsPlace`). */
 internal sealed interface SettingsBlockItem {

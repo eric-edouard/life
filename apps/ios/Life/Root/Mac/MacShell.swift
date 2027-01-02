@@ -1,5 +1,6 @@
 import LifeMessaging
 import LifeNavigation
+import LifeSettingsMeta
 import LifeReadState
 import LifeTransport
 import LifeUI
@@ -29,31 +30,6 @@ extension RootView {
 
 extension Binding where Value == [OutsideThreadDoor.Shown] {
     var rootStack: Self { .constant([]) }
-}
-
-private struct DesktopPage<BottomBar: View>: View {
-    let page: OutsideThreadDoor.Shown
-    let life: LifeStore
-    let bottomBar: (OutsideThreadDoor.Shown, Binding<TranslationReview?>) -> BottomBar
-    @Environment(OutsideThreadDoor.self) private var door
-
-    var body: some View {
-        RoutePageContent.view(for: page.what, life: life)
-            .id(page.id)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .background(Palette.bg)
-            .dictationBarOverFoot()
-            .modifier(
-                BarWithTranslationReview { review in
-                    if page.tab == .life, door.isLifeRootCovered, page.what.isFieldPage {
-                        bottomBar(page, review)
-                    }
-                }
-            )
-            .environment(\.pageID, page.id)
-            .environment(\.isTopLayer, door.isTopLayer(page.id, in: page.tab))
-            .toastsUnderHeader()
-    }
 }
 
 private enum MacSidebarLayout {
@@ -750,98 +726,3 @@ private struct MacShell<Root: View, Detail: View>: View {
 }
 
 /// Dispatches the native macOS titlebar double-click action on the key window using public AppKit selectors.
-private enum MacTitlebarZoom {
-    static let stripHeight: CGFloat = 52
-
-    static func performDoubleClickAction() {
-        let preference = UserDefaults.standard.string(forKey: "AppleActionOnDoubleClick")?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .lowercased()
-        let selectorName: String
-        switch preference {
-        case "minimize": selectorName = "performMiniaturize:"
-        case "none": return
-        default: selectorName = "performZoom:"
-        }
-        guard let appClass = NSClassFromString("NSApplication") as? NSObject.Type else { return }
-        let sharedSelector = NSSelectorFromString("sharedApplication")
-        guard appClass.responds(to: sharedSelector),
-            let app = appClass.perform(sharedSelector)?.takeUnretainedValue() as? NSObject
-        else { return }
-        let keyWindowSelector = NSSelectorFromString("keyWindow")
-        guard app.responds(to: keyWindowSelector),
-            let nsWindow = app.perform(keyWindowSelector)?.takeUnretainedValue() as? NSObject
-        else { return }
-        let actionSelector = NSSelectorFromString(selectorName)
-        guard nsWindow.responds(to: actionSelector) else { return }
-        nsWindow.perform(actionSelector, with: nil)
-    }
-}
-
-private struct WindowLimits: UIViewRepresentable {
-    let onFullScreen: (Bool) -> Void
-
-    final class Probe: UIView {
-        var onFullScreen: (Bool) -> Void
-        private var lastFullScreen: Bool?
-
-        init(onFullScreen: @escaping (Bool) -> Void) {
-            self.onFullScreen = onFullScreen
-            super.init(frame: .zero)
-        }
-
-        @available(*, unavailable) required init?(coder: NSCoder) { fatalError() }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            configure()
-        }
-
-        override func layoutSubviews() {
-            super.layoutSubviews()
-            reportFullScreen()
-        }
-
-        private func configure() {
-            guard let scene = window?.windowScene else { return }
-            window?.tintColor = UIColor(Palette.fg)
-            scene.titlebar?.titleVisibility = .hidden
-            scene.titlebar?.toolbar = nil
-            scene.sizeRestrictions?.minimumSize = CGSize(
-                width: MacColumnLayout.windowMinWidth, height: MacColumnLayout.windowMinHeight)
-            reportFullScreen()
-        }
-
-        private func reportFullScreen() {
-            let full = window?.windowScene?.isFullScreen ?? false
-            guard full != lastFullScreen else { return }
-            lastFullScreen = full
-            let callback = onFullScreen
-            Task { @MainActor in callback(full) }
-        }
-    }
-
-    func makeUIView(context: Context) -> Probe { Probe(onFullScreen: onFullScreen) }
-    func updateUIView(_ uiView: Probe, context: Context) { uiView.onFullScreen = onFullScreen }
-}
-
-extension View {
-    @ViewBuilder func presentedPage(_ route: OutsideThread, close: @escaping () -> Void) -> some View {
-        Group {
-            switch route {
-            case .computerUnlock, .computerScreen, .pendantPair, .pendantReplace, .camera:
-                PhoneOnlyPage(message: "Open Life on your phone to do this.", close: close)
-            default: self
-            }
-        }
-        .background {
-            Button("Close", action: close)
-                .keyboardShortcut(.cancelAction)
-                .opacity(0).allowsHitTesting(false).accessibilityHidden(true)
-        }
-    }
-}
-
-extension View {
-    func searchPageBackground() -> some View { background(Palette.bg.ignoresSafeArea()) }
-}

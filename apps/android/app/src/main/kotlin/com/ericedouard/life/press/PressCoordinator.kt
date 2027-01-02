@@ -1,8 +1,7 @@
 package com.ericedouard.life.press
 
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.pendant.LimitlessStatus
 import com.ericedouard.life.spokenask.SpokenAskLiveAudio
 import com.ericedouard.life.thread.AskRequest
 import com.ericedouard.life.thread.AskResult
@@ -51,7 +50,7 @@ class PressCoordinator(
     private val hurry: () -> Unit,
     private val clearReceipt: () -> Unit = {},
     private val onLiveVoiceAct: (entry: Int) -> Unit = {},
-    private val pressStatus: (suspend () -> LimitlessStatus?)? = null,
+    private val pressStatus: (suspend () -> PressSilenceStatus?)? = null,
     private val onFastEvent: (Map<String, String>) -> Unit = {},
     private val clockMs: () -> Long = System::currentTimeMillis,
     private val pendingMs: Long = 180_000,

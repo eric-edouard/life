@@ -1,5 +1,12 @@
 package com.ericedouard.life.settings.ai
 
+import com.ericedouard.life.settings.AccountShare
+import com.ericedouard.life.settings.OpenRouterModelPickerDialog
+import com.ericedouard.life.settings.OpenRouterPauseCard
+import com.ericedouard.life.settings.OpenRouterPickerJob
+import com.ericedouard.life.settings.agentOpenRouterOptions
+import com.ericedouard.life.settings.currentModelSummary
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -41,8 +48,8 @@ import kotlin.random.Random
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
-import com.ericedouard.life.settings.agents.AISelection
-import com.ericedouard.life.settings.agents.AgentMenu
+import com.ericedouard.life.settings.AISelection
+import com.ericedouard.life.settings.AgentMenu
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.AnyNumber
 import com.ericedouard.life.settings.AreYouSure
@@ -50,13 +57,11 @@ import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Default
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.ModelChoices
-import com.ericedouard.life.settings.OneAIPick
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RemindAgain
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Save
 import com.ericedouard.life.settings.Setting
-import com.ericedouard.life.settings.SettingDetailPage
 import com.ericedouard.life.settings.SettingEditorOf
 import com.ericedouard.life.settings.SettingSwitch
 import com.ericedouard.life.settings.SettingsAlert
@@ -75,12 +80,8 @@ import com.ericedouard.life.settings.StepRow
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.amount
-import com.ericedouard.life.settings.countCustomAgentScopes
-import com.ericedouard.life.settings.differentAiSummary
-import com.ericedouard.life.settings.hasOpenRouterAccount
 import com.ericedouard.life.settings.inset
-import com.ericedouard.life.settings.privacy.listed
-import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.listed
 import com.ericedouard.life.settings.parts
 import com.ericedouard.life.settings.settingNumber
 import com.ericedouard.life.settings.text

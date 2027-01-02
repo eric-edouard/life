@@ -4,155 +4,112 @@
 import pageNow from "../page-clock.js";
 import { isAddressAnswerOff } from "./setup-address.js";
 import SETUP_CATALOG from "./setup-catalog.js";
-import { cleanPhone, E164, invalidPhone, isBackupSet } from "./setup-steps.js";
+import {
+  AI_PICKS,
+  FAR,
+  FIRST_RUN_STEPS,
+  LANGS,
+  MAC_ONLY,
+  OPENROUTER_CREDITS,
+  OUTSIDE_STEPS,
+  S,
+  STEPS,
+} from "./setup-state-defaults.js";
 
-/** The Mac's pages Windows has none of, each with why: any other page of the catalog must be here too. */
-export const MAC_ONLY = new Map([
-  ["permissions", "macOS permission panes don't exist on Windows."],
-  ["power", "Windows manages sleep directly from Computer sleep."],
-  ["unlock", "Unlock from iPhone works with a Mac only."],
-]);
+export {
+  AI_PICKS,
+  FAR,
+  FIRST_RUN_STEPS,
+  LANGS,
+  MAC_ONLY,
+  OPENROUTER_CREDITS,
+  OUTSIDE_STEPS,
+  S,
+  STEPS,
+} from "./setup-state-defaults.js";
 
-/** First-run pages on Windows in catalog order (`pair` follows `ai`; `address` and `agents` are outside-only). */
-export const FIRST_RUN_STEPS = SETUP_CATALOG.firstRunPages.filter(
-  (id) => !MAC_ONLY.has(id)
-);
+/**
+ * Shared state typedefs for the Windows setup page (`setup.js`, `setup-actions.js`, `setup-handlers.js`, `setup-steps.js`).
+ * @typedef {{ clientId: string, lastUsedAt?: string }} ActivityPhone
+ * @typedef {{ phase: "choose" | "loading" | "ready" | "expired" | "failed" | "done", clientId?: string, choices?: ActivityPhone[] }} ActivityScan
+ * @typedef {{ path: string, name?: string }} SetupFolder
+ * @typedef {{ abort: AbortController | null, label: string, since: number }} SetupBusy
+ * @typedef {{ controller?: AbortController, fix?: string, help?: string, needsSavedAI?: boolean, run?: () => Promise<unknown>, since?: number, t?: string, wait?: string, why?: string }} SetupFlowLine
+ * @typedef {{ at?: number, cancellable?: boolean, cancelled?: boolean, done?: boolean, lines?: SetupFlowLine[], runId?: number, running?: boolean, why?: string }} SetupFlow
+ * @typedef {{ activityConfirmations?: ActivityPhone[], diagnosticsSince?: number | null, speechJob?: { id: string, model: string, state: string, since: number, line: string }, backupKeyUnsaved?: boolean, moveParked?: boolean, moveUnfinished?: boolean, owner?: { name?: string, email?: string, languages?: string[], phone?: string }, phonePaired?: boolean, phonePairProblem?: string, showTeachVoice?: boolean, started?: boolean, transcriptionStatus?: string, setup?: { aiPicks?: { id: string }[] } }} SetupApp
+ * @typedef {{ speech?: boolean | { model?: string, recheck?: string }, model?: string, recheck?: string, suggestedName?: string }} SetupComputer
+ * @typedef {{ id: string, state?: string, group?: string, isHiddenInSetup?: boolean }} SetupIntegration
+ * @typedef {{ aiDeferred?: boolean, backfillFrom?: string, engine?: string, sources?: string[], backup?: { repository: string } | null, reporting?: { setup?: boolean | [string, number] }, voice?: { transcriber?: string }, connector?: { origin?: string } }} SetupSettings
+ * @typedef {{ address?: string | null, name?: string | null, canChange?: boolean, pendingName?: string | null, refused?: string | null, customPick?: string | null, expires?: string | null, renewFailed?: string | null }} SetupWeb
+ * @typedef {{
+ *   activityScan?: ActivityScan, ai: string | null, aiInterrupted?: string, app: SetupApp | null,
+ *   backupKey: string | null, backupWhy: string, busy: SetupBusy | null, checkedBackup: boolean,
+ *   checkedFolders: boolean, checkingComputer?: boolean, checkingFar?: boolean, checkingFolders: boolean,
+ *   checkingPair: boolean, code: string, codeExpired?: boolean, codeTimer: number,
+ *   computer: SetupComputer | false | null, confirmedDraft?: unknown, confirmingDeepSeek?: boolean,
+ *   current: string, done: boolean, draftReplies?: boolean, drawn: string, email: string,
+ *   explicitStep: string, extraGoogle: string, far: string | null, farSince?: number, farTimedOut?: boolean,
+ *   flows: Record<string, SetupFlow | undefined>, folder: SetupFolder | null, folders: SetupFolder[],
+ *   hasBackup: boolean, ints: SetupIntegration[], isAfterSources: boolean, isCloudForOthers: boolean,
+ *   isKeyReadFailed: boolean, keepsAI: boolean, key: string, langs: Record<string, boolean>,
+ *   langsRead: boolean, link: string, loadingCode?: boolean, lost: boolean, markSvg: string,
+ *   moveBusy?: "" | "discovering" | "preparing" | "restoring" | "resuming", moveError?: string,
+ *   moveErrorCode?: string, moveFolder?: string, moveKey?: string,
+ *   moveMode?: "arrive" | "leave" | "resting" | "restored", moveSourcesLoaded?: boolean, name: string,
+ *   needsAI: boolean, openedUrl: string, openRouterKey?: string, openRouterKeyWhy?: string,
+ *   origin: string, originWhy: string, pairCheckNote?: string, pairedAtEntry: boolean | undefined,
+ *   pairEpoch?: number, pairSince: number, phone: string, picked: Record<string, boolean>,
+ *   popupBlocked?: boolean, qrFailed?: boolean, recoveringKey: boolean, recoveryReturn: string,
+ *   reportFailed?: boolean, reportSaving?: boolean, reportWanted?: boolean | null, returnStep?: string,
+ *   rowWhy: Record<string, string | undefined>, saveWhy: string, savingOpenRouterKey?: boolean,
+ *   sawPendingKey: boolean, screenAt?: number, settings: SetupSettings, setupCursor: string | null,
+ *   speechChoice: string, speechProgress: string, started: boolean, unloading: boolean,
+ *   voiceKeySet: boolean, web: SetupWeb | null, webCheck: { reason?: string, status: string, suggestions?: string[] } | null,
+ *   webName: string, webOwn: boolean, webPassed: string[], webPhase: "later" | "making" | "picking" | "waiting",
+ *   webRefused: string, webState: string, youConfirmed?: boolean, youReviewNotice?: string
+ * }} SetupPageState
+ */
 
-/** Outside-only or directly reachable pages on Windows (tray, closing screen, or phone Settings links). */
-export const OUTSIDE_STEPS = SETUP_CATALOG.outsidePages.filter(
-  (id) => !MAC_ONLY.has(id)
-);
+export const E164 = /^\+\d{6,15}$/;
+/** @param {unknown} raw */
+export const cleanPhone = (raw) =>
+  String(raw ?? "")
+    .trim()
+    .replaceAll(/[\s().-]+/g, "");
+/** @param {unknown} raw */
+export const invalidPhone = (raw) =>
+  String(raw ?? "").trim() !== "" && !E164.test(cleanPhone(raw));
 
-/** Every supported Windows setup page (first-run + outside-only). */
-export const STEPS = [
-  ...FIRST_RUN_STEPS,
-  ...OUTSIDE_STEPS.filter((id) => !FIRST_RUN_STEPS.includes(id)),
-];
-/** The languages setup offers, in the design's order. */
-export const LANGS = SETUP_CATALOG.languages.map((l) => l.name);
-/** The three answers of "How far back", by the range's place (the helper offers exactly these three). */
-export const FAR = SETUP_CATALOG.farAnswers;
-/** Where OpenRouter's credits are bought. */
-export const OPENROUTER_CREDITS = "https://openrouter.ai/settings/credits";
+/** The helper still holds a key he hasn't saved, and this page hasn't read it yet: the backup is never "ready" until he saves it.
+ * @param {unknown} raw */
+export const isKeyUnread = (raw) => {
+  const { app, backupKey, busy } =
+    /** @type {{ app?: { backupKeyUnsaved?: boolean } | null, backupKey: string | null, busy: unknown }} */ (
+      raw
+    );
+  return (
+    app?.backupKeyUnsaved === true && (backupKey ?? "") === "" && busy === null
+  );
+};
+
+/** A backup is set already (never while one is being made): there is nothing to start, and starting one would fail.
+ * @param {unknown} raw */
+export const isBackupSet = (raw) => {
+  const { backupKey, busy, settings } =
+    /** @type {{ backupKey: string | null, busy: unknown, settings?: { backup?: { repository?: string } } | null }} */ (
+      raw
+    );
+  return (
+    settings?.backup?.repository !== undefined &&
+    (backupKey ?? "") === "" &&
+    busy === null &&
+    !isKeyUnread(raw)
+  );
+};
 
 const storage = /** @type {Storage | undefined} */ (
   /** @type {unknown} */ (globalThis.sessionStorage)
 );
-
-/** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
- * @type {any} */
-export const S = {
-  activityScan: undefined,
-  ai: null,
-  aiInterrupted: "",
-  draftReplies: true,
-  app: null,
-  backupKey: null,
-  // The last read of a key he hasn't saved failed: the page says so, and asks again.
-  isKeyReadFailed: false,
-  backupWhy: "",
-  checkedFolders: false,
-  checkingComputer: false,
-  checkingFar: false,
-  checkingFolders: false,
-  checkingPair: false,
-  confirmingDeepSeek: false,
-  web: null,
-  webName: "",
-  webCheck: null,
-  webOwn: false,
-  webPassed: [],
-  webPhase: "picking",
-  webRefused: "",
-  webState: "",
-  // The foot's running answer (`busy()` in `setup.js`): null when none runs.
-  busy: null,
-  code: "",
-  codeExpired: false,
-  codeTimer: 0,
-  codexBusy: "",
-  codexLastAction: undefined,
-  codexModels: [],
-  codexSelectedModel: "",
-  codexStatus: "",
-  codexWhy: "",
-  computer: null,
-  current: "computer",
-  // The closing screen is shown: set by `finish()`, or at start on a finished install.
-  done: Boolean(storage?.getItem("done")),
-  // `start` entered the page's step: until then nothing ends the setup by itself. Read from the page, not a literal,
-  // so the linter does not fold it to a constant.
-  started: Boolean(globalThis.document?.body?.dataset.started),
-  drawn: "",
-  email: "",
-  explicitStep: "",
-  extraGoogle: "",
-  far: null,
-  farSince: undefined,
-  farTimedOut: false,
-  flows: {},
-  folder: null,
-  folders: [],
-  hasBackup: false,
-  // `backup check` answered: until then "not ready" is not known.
-  checkedBackup: false,
-  ints: [],
-  key: "",
-  langs: {},
-  // The pills started from his saved languages, or from this PC's when none are saved.
-  langsRead: false,
-  // His choice to send the languages this PC doesn't cover to the cloud, beside `speechChoice`'s model.
-  isCloudForOthers: false,
-  // The Messaging page was reached from Sources, so Back leads there.
-  isAfterSources: storage?.getItem("afterSources") === "true",
-  link: "",
-  loadingCode: false,
-  lost: false,
-  markSvg: "",
-  name: "",
-  needsAI: false,
-  // Life has an AI already: the new pick is saved only once its sign-in worked, so a cancel or a quit keeps the old one.
-  keepsAI: false,
-  openedUrl: "",
-  origin: "",
-  originWhy: "",
-  // Whether a phone was paired when he entered the pair step; unknown (undefined) until `/app` answers there.
-  pairedAtEntry: undefined,
-  pairCheckNote: "",
-  pairEpoch: 0,
-  pairSince: 0,
-  phone: "",
-  picked: {},
-  popupBlocked: false,
-  qrFailed: false,
-  recoveringKey: false,
-  recoveryReturn: "",
-  reportWanted: null,
-  reportSaving: false,
-  reportFailed: false,
-  returnStep: "",
-  sawPendingKey: false,
-  setupCursor: null,
-  // "Let your computer reach you": what Windows allows, the language it can't read yet and where adding it stands, the
-  // uses the page walks through and where it is, then the parts asked for that one on this visit.
-  screenAccess: null,
-  screenAdding: "",
-  screenAsked: [],
-  screenAt: 0,
-  screenSaveFailed: false,
-  screenUnread: "",
-  screenUses: ["find", "phone"],
-  rowWhy: {},
-  saveWhy: "",
-  settings: {},
-  speechChoice: "",
-  speechProgress: "",
-  unloading: false,
-  voiceKeySet: false,
-  confirmedDraft: null,
-  youConfirmed: false,
-  youReviewNotice: "",
-};
 
 /** @typedef {{
  *   confirmedDraft: { email: string, name: string, phone: string } | null,
@@ -210,7 +167,7 @@ export function invalidateYouConfirmation() {
  *   ai: string | null, app: { started?: boolean, phonePaired?: boolean, backupKeyUnsaved?: boolean, setup?: { aiPicks?: typeof AI_PICKS } } | null,
  *   backupKey: string | null, backupWhy: string, checkedFolders: boolean, current: string,
  *   explicitStep: string, far: string | null, folders: unknown[], hasBackup: boolean,
- *   ints: import("../../integrations/integrations").Integration[], recoveringKey: boolean,
+ *   ints: import("../../integrations/integration-types").Integration[], recoveringKey: boolean,
  *   settings?: { aiDeferred?: boolean, backfillFrom?: string, engine?: string },
  *   setupCursor: string | null
  * }} NavigationState */
@@ -226,7 +183,7 @@ export const aiIntegration = () => integrationWithId("ai");
 export const started = () => navigation.app?.started === true;
 
 /** Where his words go, and what each costs: the AI's picks from the latest `/app` refresh, falling back to the initial catalog. */
-export const AI_PICKS = SETUP_CATALOG.aiPicks;
+/** The AI picks as the app's answer reports them, or the catalog's default. */
 export const aiPicks = () => navigation.app?.setup?.aiPicks ?? AI_PICKS;
 
 /** The PC's own language, named in English: what `init --language` writes his memory in. */

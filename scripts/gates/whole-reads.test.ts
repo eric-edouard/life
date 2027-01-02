@@ -161,7 +161,7 @@ const BASELINE: Record<string, Record<string, number>> = {
     "apps/server/src/host/agents/registered-agents.ts": 3,
   },
   "apps/server/src/host/owner-requests:agentQuestionsNow": {
-    "apps/server/src/host/owner-requests/answer-result.ts": 1,
+    "apps/server/src/host/owner-requests/answer-result-helpers.ts": 1,
     "apps/server/src/host/owner-requests/answer-undo.ts": 1,
     "apps/server/src/host/owner-requests/owner-request-push.ts": 2,
     "apps/server/src/host/owner-requests/done-seen.ts": 4,

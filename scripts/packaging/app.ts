@@ -344,7 +344,17 @@ const copyResources = async (): Promise<void> => {
       join(resources, "embedder", "NOTICE"),
       "The model (EmbeddingGemma-300M) is Gemma, provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms.\n"
     ),
-    ...["app.py", "pyproject.toml", "uv.lock"].map((f) =>
+    ...[
+      "app.py",
+      "audio.py",
+      "check.py",
+      "dictation.py",
+      "models.py",
+      "scheduler.py",
+      "server.py",
+      "pyproject.toml",
+      "uv.lock",
+    ].map((f) =>
       cp(
         join(ROOT, "apps", "voice-identity", f),
         join(resources, "identity", f)

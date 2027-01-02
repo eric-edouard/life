@@ -61,6 +61,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   ],
   ["wire", words("apps/server/src/wire/**"), words("core-pure core-clock")],
   ["push-relay", words("apps/push-relay/**"), words("")],
+  ["web-relay", words("apps/web-relay/**"), words("")],
   // The voice server's one door into models/ (the owner's decision of 22 Dec 2026).
   [
     "voice-model-call",

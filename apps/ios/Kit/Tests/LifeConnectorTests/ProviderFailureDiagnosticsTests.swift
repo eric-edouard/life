@@ -4,6 +4,7 @@ import Testing
 import Wire
 
 @testable import LifeNavigation
+@testable import LifeSettingsMeta
 
 private func settingsViewWithAI(
     memoryProvider: String = "Claude",

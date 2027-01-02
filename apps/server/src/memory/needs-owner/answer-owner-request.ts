@@ -2,30 +2,10 @@ import { clock } from "../../core/clock";
 import { cardMoved, notDone } from "../../core/refused";
 import { readMonthlyUsd } from "../../core/settings";
 import { isMatterCardRef } from "../../records/correction";
-import { PersonRef } from "../../records/fields";
-import type { ComputerHandoffSummary } from "../asks/computer-handoff";
 import type { SentFrom } from "../asks/draft";
 import { recordCorrection } from "../corrections/record-corrections";
 import { nextLookOfMatter } from "../matters/matter-attention";
 import { recordMatterControl, reopenMatter } from "../matters/matter-controls";
-import {
-  answerVoice,
-  answerVoiceSamePerson,
-  checkUntilOf,
-  deferInLog,
-  effectiveDeadlineOf,
-  LATER,
-  monthEndOf,
-  NO_LONGER_OPEN,
-  personIn,
-  readVoice,
-  thisIs,
-  voiceTurn,
-} from "../owner-requests/answer-owner-request-helpers";
-import type {
-  OwnerAnswer,
-  Voice,
-} from "../owner-requests/answer-owner-request-helpers";
 import {
   laterKeyOf,
   laterMatterOf,
@@ -52,13 +32,31 @@ import type {
 import type { HeldNow } from "../owner-requests/send-outcome";
 import type { Answered } from "../owner-requests/submitted-request-events";
 import { readAll } from "../owner-requests/submitted-request-state";
-import {
-  atOrganizationRefOf,
-  readAtOrganizationPairs,
-} from "../people/at-organization";
-import type { People } from "../people/read-people";
-import { readPeople } from "../people/read-people";
 import { samePersonPairOf } from "../people/same-person";
+import type {
+  OwnerAnswer,
+  Voice,
+  Writer,
+  WriterExtras,
+} from "./answer-owner-request-helpers";
+import {
+  answerVoice,
+  answerVoiceSamePerson,
+  atOrganizationNow,
+  checkUntilOf,
+  deferInLog,
+  effectiveDeadlineOf,
+  endingOf,
+  endYourMoveOf,
+  LATER,
+  monthEndOf,
+  namedPartyIn,
+  partyNamed,
+  readVoice,
+  resolveTypedPerson,
+  thisIs,
+  voiceTurn,
+} from "./answer-owner-request-helpers";
 import type {
   EndByHisWord,
   LookForDone,
@@ -72,148 +70,18 @@ import {
 } from "./voice-owner-requests";
 
 export {
+  type CheckMessagesAutomation,
   LATER,
   NO_LONGER_OPEN,
   type OwnerAnswer,
-} from "../owner-requests/answer-owner-request-helpers";
+  type StartAgent,
+} from "./answer-owner-request-helpers";
 
 // His answer to a check (`answer_request_for_owner`, `bun life memory answer-request-for-owner`): one call for every kind. Each option goes to
 // the writer its kind already has, and the line written names the check it settled (the request's id, the fact
 // check's ref, the person, card or name, the matter's steps). A your move's Start and a request's `ends` option are
 // the answers that act through host: it hands them in (`startAgent`, `end`, `addDirectoryEntry`), since only host reaches the
 // agent service, the to-do list and his directory.
-
-/** Asks the agent service to start an agent on `c`'s matter with the goal he saw as its brief (host: `changeRegisteredAgent`); gives the ask's ledger line id. */
-export type StartAgent = (
-  c: RequestForOwner,
-  goal: string
-) => Promise<{ ask: string }>;
-
-/** Adds a person or an organization to his directory by the name he gave answering a check, with what it is to him (host: `addDirectoryEntryByHisWord`); gives its ref. */
-export type AddDirectoryEntry = (
-  kind: "person" | "organization",
-  name: string,
-  fields?: { relation?: string }
-) => Promise<string>;
-
-/** Adds a person of his directory to an organization of it with a role, by his Yes on an at organization card (host: `addOrganizationPersonByHisWord`); gives what was done. */
-export type AddOrganizationPerson = (
-  organization: string,
-  person: string,
-  role: string
-) => Promise<string>;
-
-/** Ends by his word a your move card's step (its matter with it when the last open one), on its Mark step done or Drop (read by host before the plan: host's `closingOf` and `endByHisWord`); gives the lines written. */
-export type EndYourMove = () => Promise<unknown[]>;
-
-/** Ends by his word an ending card's closing matter and any open linked to-dos (`endByHisWord`); gives the lines written. */
-export type EndEnding = () => Promise<unknown[]>;
-
-/**
- * His "Check Messages again" (`run-check`) on the Messages automation fix ask (host: `checkMessagesAutomation`):
- * `messages-check` once the live test started, or Life's `done-seen` `not_found` (with `computerHandoff` and Life's
- * words) when Accessibility or Automation is off and the step was put in Life's menu bar on his computer.
- */
-export type CheckMessagesAutomation = (ref?: string) => Promise<
-  | { at: string; kind: "messages-check" }
-  | {
-      at: string;
-      computerHandoff?: ComputerHandoffSummary;
-      kind: "done-seen";
-      line: string;
-      state: "not_found";
-    }
->;
-
-/**
- * His "Show on my computer" on the Messages permission card leaves the card open until fixed. Never starts a
- * live Messages test; if live access is already complete on a stale Messages card, returns a ready notice instead.
- */
-export type ShowMessagesAutomationOnComputer = (ref: string) => Promise<{
-  at: string;
-  computerHandoff?: ComputerHandoffSummary;
-  kind: "done-seen";
-  line: string;
-  state: "not_found";
-}>;
-
-/** Changes his settings on his answer to a card (host: the settings gate's `changeSetting`, confirmed by the card). */
-export type ChangeSettingByCard = (
-  changes: { key: string; value: unknown }[],
-  allowedBy: string
-) => Promise<unknown>;
-
-/** What a writer is given besides the check and his answer: a voice's queue item with the people it was read with, the steps to report, the agent service's start, a your move's end, the settings gate and the Messages automation check (his phone's own `answer_request_for_owner` only). */
-interface WriterExtras {
-  addDirectoryEntry?: AddDirectoryEntry;
-  addOrganizationPerson?: AddOrganizationPerson;
-  changeSetting?: ChangeSettingByCard;
-  checkMessagesAutomation?: CheckMessagesAutomation;
-  endEnding?: EndEnding;
-  endYourMove?: EndYourMove;
-  onStep?: OnStep;
-  showMessagesAutomationOnComputer?: ShowMessagesAutomationOnComputer;
-  startAgent?: StartAgent;
-  voice?: Voice;
-}
-
-type Writer = (
-  c: RequestForOwner,
-  a: OwnerAnswer,
-  x: WriterExtras
-) => Promise<unknown[]>;
-
-/**
- * A name his app typed as `person`, read as the one person it names, so his answer is never written against a guess: only
- * by his own word, his truth/ or his Contacts, and only a name no two of them share. Gives the answer with that person's
- * ref and their name, to show what was recorded; a `person:<id>`, or no person, passes as it is.
- */
-async function resolveTypedPerson(a: OwnerAnswer, read?: People) {
-  if (!a.person || PersonRef.safeParse(a.person).success) {
-    return { a, recordedAs: undefined };
-  }
-  const people = read ?? (await readPeople());
-  const r = people.readingNow(a.person);
-  if (!r || r.by === "guess" || (r.isShared && r.by !== "his word")) {
-    throw notDone(
-      `Life doesn't know who "${a.person}" is for sure; pick from the card or use their full name.`
-    );
-  }
-  return { a: { ...a, person: r.ref }, recordedAs: people.nameOf(r.ref) };
-}
-
-/** Who an answer that takes "person or name" names: its `person`, else his new person's `name` (`partyNamed`), his `note` as who they are. */
-const namedIn = (a: OwnerAnswer, x: WriterExtras) =>
-  a.name ? partyNamed(a.name, "person", x, a.note) : personIn(a);
-
-/**
- * The one party of `kind` his word, truth/ or Contacts already holds by `name`, else a new `kind` added to his directory
- * with what it is to him (`addDirectoryEntry`, his own token's answer only). A party of the other kind by that name is
- * refused, never reused nor doubled.
- */
-async function partyNamed(
-  name: string,
-  kind: "person" | "organization",
-  x: WriterExtras,
-  relation?: string
-) {
-  const people = await readPeople();
-  const r = people.readingNow(name);
-  if (r && r.by !== "guess" && !r.isShared) {
-    if (people.isOrganization(r.ref) !== (kind === "organization")) {
-      throw notDone(
-        `"${name}" is already ${kind === "organization" ? "a person" : "an organization"} he knows.`
-      );
-    }
-    return r.ref;
-  }
-  if (!x.addDirectoryEntry) {
-    throw notDone(
-      `Life knows no one called "${name}"; add them to his directory first.`
-    );
-  }
-  return await x.addDirectoryEntry(kind, name, relation ? { relation } : {});
-}
 
 const correct = (said: object[], a: OwnerAnswer) =>
   Promise.all(
@@ -225,17 +93,6 @@ const correct = (said: object[], a: OwnerAnswer) =>
 /** His "I don't care" on one of Life's own questions: that question (`ref`) is never asked again (`owner-request-dismissed`), as his words through Ask Life dismiss it. */
 const dismissedOf = (c: Pick<RequestForOwner, "ref">, a: OwnerAnswer) =>
   correct([{ kind: "owner-request-dismissed", ref: c.ref }], a);
-
-/** The pair an at organization card asks about, while Life still finds it as he saw it, its role too (its ref). */
-async function atOrganizationNow(c: Pick<RequestForOwner, "ref">) {
-  const found = readAtOrganizationPairs(await readPeople()).find(
-    (p) => atOrganizationRefOf(p) === c.ref
-  );
-  if (!found) {
-    throw new Error(NO_LONGER_OPEN);
-  }
-  return found;
-}
 
 /**
  * His Later on check `c`: one `deferred` correction by its ref, plus its `Matter` if any held the same way. A
@@ -357,25 +214,6 @@ export async function liftLaterOf(ref: string) {
   return written;
 }
 
-/** His answer to an ending check: written on its matter (`write`), the one kind of ending check left. */
-function endingOf<T>(ref: string, write: (id: string) => T | null | undefined) {
-  const done = ref.startsWith("matter_") ? write(ref) : null;
-  if (!done) {
-    throw notDone(`no open ending question ${ref}.`);
-  }
-  return done;
-}
-
-/** Mark step done or Drop on a your move card: only through his own answer_request_for_owner, which gives `endYourMove`. */
-function endYourMoveOf(x: WriterExtras) {
-  if (!x.endYourMove) {
-    throw notDone(
-      "Mark step done and Drop come only through his own answer_request_for_owner."
-    );
-  }
-  return x.endYourMove();
-}
-
 /** What each option of Life's guesses writes, by group; typed by `LIFE_OWNER_REQUESTS`, so every option has its writer. */
 const WRITERS: {
   [G in keyof typeof LIFE_OWNER_REQUESTS]: Record<
@@ -408,7 +246,7 @@ const WRITERS: {
   "contacts card": {
     "same-person": async (c, a, x) =>
       await correct(
-        [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],
+        [{ from: c.ref, kind: "same-person", to: await namedPartyIn(a, x) }],
         a
       ),
   },
@@ -478,7 +316,7 @@ const WRITERS: {
     "not-relevant": dismissedOf,
     "same-person": async (c, a, x) =>
       await correct(
-        [{ from: c.ref, kind: "same-person", to: await namedIn(a, x) }],
+        [{ from: c.ref, kind: "same-person", to: await namedPartyIn(a, x) }],
         a
       ),
     // One name or handle is enough: his `this-is` to the guess is what confirms it (`guessTestOf`).
@@ -510,7 +348,7 @@ const WRITERS: {
       );
     },
     "this-is": async (c, a, x) => {
-      const person = await namedIn(a, x);
+      const person = await namedPartyIn(a, x);
       return await correct(
         c.about.map((n) => ({ kind: "this-is", nameOrHandle: n, person })),
         a

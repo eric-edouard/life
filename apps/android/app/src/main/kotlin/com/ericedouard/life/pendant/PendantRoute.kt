@@ -33,7 +33,6 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
 import com.ericedouard.life.settings.phone.LatestTurns
 import com.ericedouard.life.settings.phone.PendantSettingsRows
 import com.ericedouard.life.settings.phone.isLifeReached

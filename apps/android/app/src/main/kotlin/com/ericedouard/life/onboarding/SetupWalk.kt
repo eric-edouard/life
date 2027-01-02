@@ -2,7 +2,7 @@ package com.ericedouard.life.onboarding
 
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.ListedSetupStep
-import com.ericedouard.life.settings.phone.MyConversationsNeeds
+import com.ericedouard.life.settings.MyConversationsNeeds
 
 /**
  * Which pages the phone's setup shows, from what is true on the computer and on this phone now (`SetupWalk.swift`).

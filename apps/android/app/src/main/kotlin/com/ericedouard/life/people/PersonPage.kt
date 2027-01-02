@@ -60,7 +60,7 @@ import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsRow
 import com.ericedouard.life.settings.pluginSymbolDrawable
 import com.ericedouard.life.settings.lives.PersonLifeSection
-import com.ericedouard.life.settings.livesScene
+import com.ericedouard.life.settings.hub.livesScene
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn

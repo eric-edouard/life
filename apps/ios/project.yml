@@ -125,6 +125,10 @@ targetTemplates:
       - package: LifeKit
         product: LifeNavigation
       - package: LifeKit
+        product: LifeSettingsMeta
+      - package: LifeKit
+        product: LifeWebPreview
+      - package: LifeKit
         product: LifeReadState
       - package: LifeSettingsUI
         product: LifeSettingsCore

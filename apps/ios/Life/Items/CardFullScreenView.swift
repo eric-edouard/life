@@ -43,15 +43,15 @@ struct AskPresentation: Identifiable {
 /// and floating bottom action bar. Follows `replacedBy` on hand-edits and redrafts. Never auto-opens the keyboard.
 struct CardFullScreenView: View {
     let presentation: AskPresentation
-    @Environment(LifeStore.self) private var life
-    @Environment(MessagingStore.self) private var messaging
-    @Environment(ThreadRequests.self) private var cards
-    @Environment(ReadStore<PeopleList>.self) private var people
+    @Environment(LifeStore.self) var life
+    @Environment(MessagingStore.self) var messaging
+    @Environment(ThreadRequests.self) var cards
+    @Environment(ReadStore<PeopleList>.self) var people
     @Environment(ReadStore<LifeLinkRead>.self) private var links
-    @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
-    @State private var zoomScope = UUID()
-    @Environment(\.draftFileOpening) private var draftFileOpening
-    @Environment(\.dismiss) private var dismiss
+    @Environment(OutsideThreadDoor.self) var door: OutsideThreadDoor?
+    @State var zoomScope = UUID()
+    @Environment(\.draftFileOpening) var draftFileOpening
+    @Environment(\.dismiss) var dismiss
 
     private var resolution: CardViewResolution {
         get { cards.resolutions[presentation.id] ?? CardViewResolution() }
@@ -74,29 +74,29 @@ struct CardFullScreenView: View {
         if case .evidence = presentation.kind { true } else { false }
     }
 
-    @State private var isConfirmingUndo = false
+    @State var isConfirmingUndo = false
     /// The option his tap answered (`AnswerPills.later` for Later): its pill spins, then settles.
-    @State private var tapped: String?
+    @State var tapped: String?
     /// The answers already given when this page opened, those waiting for his computer among them: they never send him
     /// back (`autoReturnToken`).
     @State private var answersBeforeOpening: [AnswerRequest]?
-    @State private var rated: Reaction?
-    @State private var isRatingClosed = false
-    @State private var earlierDraft: String?
-    @State private var keptRequest: RequestForOwner?
-    @State private var keptTo: String?
+    @State var rated: Reaction?
+    @State var isRatingClosed = false
+    @State var earlierDraft: String?
+    @State var keptRequest: RequestForOwner?
+    @State var keptTo: String?
     /// In-progress multi-select ticks and sign-in selection; kept above `PageShell` across Duo rotation.
-    @State private var inProgress = AskInProgressState()
+    @State var inProgress = AskInProgressState()
     /// Going through guessed people: where he is in the list he opened.
-    @State private var walk: CardWalk?
+    @State var walk: CardWalk?
     /// `cards.readConfirmedAt` when the owner tapped a `show-on-computer` option: clears on the first refresh so a
     /// cleared wire handoff is never resurrected by a stale local answer result.
-    @State private var handoffTapConfirmedAt: Date?
-    @State private var mediaZoomScope = UUID()
-    @State private var failedReviewFileIDs: Set<String> = []
-    @State private var reviewReloadAttempt = 0
+    @State var handoffTapConfirmedAt: Date?
+    @State var mediaZoomScope = UUID()
+    @State var failedReviewFileIDs: Set<String> = []
+    @State var reviewReloadAttempt = 0
 
-    private var isEditingThisDraft: Bool {
+    var isEditingThisDraft: Bool {
         guard let ref = ask?.ref ?? activeRef,
             let edit = cards.draftEdit(in: ask?.requestForOwner?.chatPage)
         else { return false }
@@ -143,7 +143,7 @@ struct CardFullScreenView: View {
         }
     }
 
-    private var ask: RequestThreadItem? {
+    var ask: RequestThreadItem? {
         guard let activeRef else { return nil }
         // Until `seedInitialAsk` holds it, only the notification itself may carry the card.
         return cards.askOnAMatter(cards.latestRef(from: activeRef))
@@ -156,7 +156,7 @@ struct CardFullScreenView: View {
         resolution.phase == .notFound || (activeRef.map { cards.isWithdrawn($0) } ?? false)
     }
 
-    private func isOpen(_ ref: String) -> Bool { cards.askOnAMatter(ref)?.isAnswerable == true }
+    func isOpen(_ ref: String) -> Bool { cards.askOnAMatter(ref)?.isAnswerable == true }
 
     private var topRightMeta: String? {
         if let walk { return walk.counter }
@@ -256,7 +256,7 @@ struct CardFullScreenView: View {
     /// Non-nil once the user's answer or outgoing send is confirmed done: drives the 1-second settle -> auto-return.
     /// Reads the one shared `cardAnswer` fact, so words sent from the composer and remainder sends go back too. A card he
     /// opened again once answered stays open until he leaves it.
-    private var autoReturnToken: String? {
+    var autoReturnToken: String? {
         guard let ask, !isConfirmingUndo, !isEditingThisDraft else { return nil }
         let answer = life.runs.cardAnswer(on: ask.ref, version: ask.requestForOwner?.cardVersion)
             .flatMap { answersBeforeOpening?.contains($0.request) == false ? $0 : nil }
@@ -410,7 +410,7 @@ struct CardFullScreenView: View {
         }
     }
 
-    private func resolveIfNeeded() async {
+    func resolveIfNeeded() async {
         switch presentation.kind {
         case .ref(let ref, let origin, let client), .evidence(let ref, let origin, let client):
             if !isOriginAllowed {
@@ -465,7 +465,7 @@ struct CardFullScreenView: View {
     }
 
     /// Shows `ref`, or the newest card that replaced it, and tells the field which ask is open.
-    private func open(_ ref: String) {
+    func open(_ ref: String) {
         let latest = cards.latestRef(from: ref)
         if latest != resolution.ref { inProgress = AskInProgressState() }
         resolution.phase = .ask(latest)
@@ -494,8 +494,9 @@ struct CardFullScreenView: View {
     }
 
     /// Left pane on iPhone Duo open landscape (and top of the single column in portrait/folded):
+
     /// question, metadata, context, and supporting proof.
-    @ViewBuilder private func askContextPane(_ ask: RequestThreadItem) -> some View {
+    @ViewBuilder func askContextPane(_ ask: RequestThreadItem) -> some View {
         let ownerRequest = ask.requestForOwner
         // The card as Life has it, else as he was asked it (the read's), else as it stood when he tapped: answered, it
         // keeps its shape with its controls off.
@@ -647,269 +648,12 @@ struct CardFullScreenView: View {
     /// Right pane on iPhone Duo open landscape (and directly below context in portrait/folded):
     /// outgoing draft words + destination + edit chips + all answers (or queued bar) stay together in one pane so
     /// Send never sits apart from the words it sends (SHARED-RULES §9).
-    @ViewBuilder private func askActionsPane(_ ask: RequestThreadItem) -> some View {
-        let ownerRequest = ask.requestForOwner
-        let card = ownerRequest ?? ask.asked ?? keptRequest
-        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
-        let isQueued = cards.isQueued(ask.ref)
-        let isAnswered = tapped != nil && tapped != AnswerPills.later && !ask.isAnswerable
 
-        VStack(alignment: .leading, spacing: Metrics.Spacing.l) {
-            if let own = ask.ownMessage {
-                // His own message took the draft's place: his words as they went, or the way to them.
-                if let card, let words = own.words {
-                    DraftCard(
-                        requestForOwner: card.withOwnMessage(words), context: .card, isAnswerable: false,
-                        isSent: own.isSent, isHisOwn: true)
-                } else if let card, let target = card.chatPage {
-                    let source = zoomID(zoomScope, "ownMessageChat")
-                    Button(PhoneCopy.seeFullChat) {
-                        door?.open(
-                            .chatPage(ChatPagePresentation(target: target, name: card.head?.name)),
-                            zoom: .from(source))
-                    }
-                    .buttonStyle(.pill(.quiet))
-                    .pageZoomSource(source)
-                }
-            } else if let card, card.draft != nil {
-                // The draft and its answers, the same card the chat and matter pages draw (`DraftCard`).
-                DraftCard(
-                    requestForOwner: card, context: .card,
-                    isAnswerable: (ask.isAnswerable || isAnswered) && !isQueued,
-                    isSent: ask.closed?.sent != nil,
-                    isBusyFromRelaunch: ask.state == .underWay && !action.isRunning && tapped == nil,
-                    failedReviewFileIDs: failedReviewFileIDs
-                ) { picked in
-                    // Discarded, nothing is left here: on he goes, its Undo in the toast.
-                    let isDiscard: Bool = card.options.first { $0.id == picked }?.isDiscard == true
-                    if isDiscard { goOn() } else { tapped = picked }
-                }
-                .isWaitingDraftTarget(hasWaitingOutgoingDraft(for: ask))
-            }
-
-            // Primary Ask actions sit inline right beneath the draft / card, above the persistent AskField;
-            // while he names who it is, the people to pick stand in their place.
-            if cards.naming == ask.ref, let ownerRequest = card {
-                naming(ownerRequest)
-            } else {
-                // Keyed by the card: going through people, the next one starts fresh (no Later menu left open).
-                AskActionsSection(
-                    ask: ask, requestForOwner: card, action: action, tapped: tapped,
-                    isRedoing: card?.change(sent: cards.sentChange(ask.ref))?.state == .redoing,
-                    isEditingThisDraft: isEditingThisDraft, drawsAnswers: card?.draft == nil,
-                    failedReviewFileIDs: failedReviewFileIDs,
-                    activeHandoff: activeHandoff(for: ask, card: card),
-                    isRequestingHandoff: isRequestingHandoff(for: ask, card: card),
-                    handoffDetailLine: handoffDetailLine(for: ask, card: card),
-                    isConfirmingUndo: $isConfirmingUndo,
-                    inProgress: $inProgress,
-                    answer: { id in answer(id, ask: ask) },
-                    answerPicks: { ids in answerPicks(ids, ask: ask) },
-                    later: { later(ask) },
-                    skip: goOn,
-                    cancelQueued: { cancelQueued(ask) }
-                ) { undoTapped(ask) }
-                .id(ask.ref)
-                #if DEBUG
-                    .modifier(E2E.Rebuilt())
-                #endif
-            }
-
-            if hasRating(ask) {
-                RatingRow(
-                    picked: rated,
-                    pick: { reaction in
-                        let target = life.pairedLife
-                        Task {
-                            await life.answerTapped(
-                                .rating(ask.ref, RatingMark.of(reaction)), on: ask.requestForOwner ?? keptRequest,
-                                for: target)
-                            if case .succeeded = life.state(of: .answer(ref: ask.ref)) {
-                                rated = reaction
-                            } else if cards.isQueued(ask.ref) {
-                                rated = reaction
-                            }
-                        }
-                    },
-                    close: { isRatingClosed = true },
-                    identify: { AID.askRate(ask.ref, RatingMark.of($0).rawValue) }
-                )
-                .appears()
-            }
-        }
-        .motion(Motion.standard, value: ask.state)
-        .motion(Motion.standard, value: action.isRunning)
+    @ViewBuilder func askActionsPane(_ ask: RequestThreadItem) -> some View {
+        askActionsContent(ask)
     }
 
-    /// Bound review files (images and PDFs, leading with changed items) when attached, else legacy context pictures.
-    @ViewBuilder private func requestContextGallery(for card: RequestForOwner) -> some View {
-        let allReview = RequestMediaGallery.reviewFiles(card: card.ref, files: card.reviewFiles)
-        if !allReview.isEmpty {
-            RequestReviewFilesView(
-                card: card,
-                allReview: allReview,
-                mediaZoomScope: mediaZoomScope,
-                failedReviewFileIDs: $failedReviewFileIDs,
-                reviewReloadAttempt: $reviewReloadAttempt
-            )
-        } else {
-            let gallery = RequestMediaGallery.contextPictures(card: card.ref, lifeLinks: card.lifeLinks)
-            if !gallery.isEmpty {
-                RequestMediaGalleryView(
-                    gallery: gallery,
-                    thumbnails: life.draftThumbnails,
-                    reloadToken: life.isOutOfReach ? "offline" : "online",
-                    namespace: draftFileOpening?.namespace,
-                    zoomPrefix: "\(mediaZoomScope)/\(card.ref)",
-                    onOpen: { items, initialIndex, zoomID in
-                        let fileItems = items.compactMap { item -> FileItem? in
-                            guard case .requestFile(let requestCard, let id) = item.source else { return nil }
-                            let file = ThreadFile(id: id, name: item.name, type: "image/*")
-                            return FileItem(
-                                name: item.name,
-                                source: .requestFile(card: requestCard, file: file),
-                                preview: nil
-                            )
-                        }
-                        guard !fileItems.isEmpty else { return }
-                        door?.open(
-                            .file(FilePresentation(items: fileItems, initialIndex: initialIndex)),
-                            zoom: .from(zoomID))
-                    }
-                )
-            }
-        }
-    }
-
-    /// Lead question and supporting context for non-draft asks (never duplicates `AskLook`'s person-picker prompt).
-    @ViewBuilder private func nonDraftLead(requestForOwner: RequestForOwner, title: String) -> some View {
-        if let lead = requestForOwner.leadQuestion(beside: title, drawsPeople: true) {
-            MarkdownView(text: lead, isAnswer: true)
-        }
-
-        if let contextText = requestForOwner.leadContext(beside: title) {
-            MarkdownView(text: contextText, isAnswer: true)
-        }
-    }
-
-    /// The card's own body (its plan, needs, clips, people to pick).
-    @ViewBuilder private func askCardBody(requestForOwner: RequestForOwner, look: AskLook) -> some View {
-        look.body { party in
-            guard let request = requestForOwner.answer(naming: .person(party.ref)) else { return }
-            tap(request, on: requestForOwner)
-        }
-    }
-
-    // MARK: Actions & Helpers
-
-    /// The people he may name instead of Life's guess, and Back to its answers.
-    private func naming(_ requestForOwner: RequestForOwner) -> some View {
-        let (suggested, others, newName) = cards.namingPeople(for: requestForOwner, among: people.value)
-        return VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Button(GlanceCopy.back) {
-                tapped = nil
-                Motion.animate { cards.naming = nil }
-            }
-            .buttonStyle(.pill(.quiet, size: .row))
-            PersonPickList(
-                suggested: suggested, others: others, newName: newName,
-                pick: { party in
-                    let target = life.pairedLife
-                    Task {
-                        await life.answerNaming(
-                            requestForOwner, requestForOwner.answer(naming: .person(party.ref)), who: party.name,
-                            for: target)
-                    }
-                },
-                create: { name in
-                    let target = life.pairedLife
-                    Task {
-                        await life.answerNaming(
-                            requestForOwner, requestForOwner.answer(naming: .name(name)), who: name, for: target)
-                    }
-                }
-            )
-        }
-        .appears(Motion.fade)
-    }
-
-    /// His tap on the answer `id`: Later, the contacts card's guess, else the option with his words when it takes them.
-    private func answer(_ id: String, ask: RequestThreadItem) {
-        guard let ownerRequest = ask.requestForOwner ?? keptRequest else { return }
-        if id == AnswerPills.later { later(ask); return }
-        if id == AppPillID.guess {
-            guard let guess = AskLook(requestForOwner: ownerRequest).guess,
-                let request = ownerRequest.answer(naming: .person(guess.ref))
-            else { return }
-            tap(request, on: ownerRequest)
-            return
-        }
-        guard ownerRequest.unavailableProofReason(forOption: id, failedFileIDs: failedReviewFileIDs) == nil else {
-            return
-        }
-        guard let option = ownerRequest.options.first(where: { $0.id == id }) else { return }
-        // "Someone else…" opens the people to pick; the Ask Life field searches them, and its Send names who it is.
-        if option.takes == .personOrName {
-            tapped = option.id
-            Motion.animate { life.startNaming(ownerRequest) }
-            return
-        }
-        let isLater = option.role == .later || option.role == .putOff
-        if option.role == .showOnComputer {
-            handoffTapConfirmedAt = cards.readConfirmedAt ?? .distantPast
-        }
-        tap(
-            AnswerRequest(
-                ref: ask.ref, options: [option.id], note: nil,
-                cardVersion: isLater ? nil : ownerRequest.cardVersion),
-            on: ownerRequest)
-    }
-
-    /// His tap, through the one in-app gate (`LifeStore.answerTapped`): clears any earlier ended state (such as Undo)
-    /// so only this tap's own success counts, shows its pill at once, and goes back to unpicked when the chat's draft
-    /// can't go out of reach.
-    private func tap(_ request: AnswerRequest, on requestForOwner: RequestForOwner?, showing pill: String? = nil) {
-        let pill = pill ?? request.options.first
-        life.forget(.answer(ref: request.ref))
-        tapped = pill
-        let target = life.pairedLife
-        Task {
-            if await !life.answerTapped(request, on: requestForOwner, for: target), tapped == pill { tapped = nil }
-        }
-    }
-
-    /// His Done on a multi-select card: every option he ticked, in one answer.
-    private func answerPicks(_ ids: [String], ask: RequestThreadItem) {
-        let ownerRequest = ask.requestForOwner ?? keptRequest
-        tap(
-            AnswerRequest(ref: ask.ref, options: ids, cardVersion: ownerRequest?.cardVersion), on: ownerRequest,
-            showing: AppPillID.donePicks)
-    }
-
-    /// One-tap Later with no `until` (Life returns at the card's `askAgainAt`); the ask stays open with Undo.
-    private func later(_ ask: RequestThreadItem) {
-        life.forget(.answer(ref: ask.ref))
-        tapped = AnswerPills.later
-        let target = life.pairedLife
-        Task { await life.later(ask.ref, for: target) }
-    }
-
-    /// The next card of his walk through them, else back to where he came from.
-    private func goOn() {
-        if let next = walk?.next(isOpen: isOpen) {
-            (walk, tapped) = (next, nil)
-            Motion.animate { open(next.ref) }
-        } else {
-            dismiss()
-        }
-    }
-
-    private func cancelQueued(_ ask: RequestThreadItem) {
-        tapped = nil
-        Motion.animate { life.cancelQueued(ask.ref) }
-    }
-
-    private func undoTapped(_ ask: RequestThreadItem) {
+    func undoTapped(_ ask: RequestThreadItem) {
         if ask.undoLine?.isEmpty == false, !isConfirmingUndo {
             isConfirmingUndo = true
         } else {
@@ -922,7 +666,7 @@ struct CardFullScreenView: View {
 
     /// What the header says of his answer (`AnswerOutcome.shown`). A stale live `computerHandoff` result never
     /// lingers in the header once the post-tap refresh confirms the wire handoff is gone.
-    private func outcome(of ask: RequestThreadItem) -> AnswerOutcome? {
+    func outcome(of ask: RequestThreadItem) -> AnswerOutcome? {
         let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
         let card = ask.requestForOwner ?? ask.asked ?? keptRequest
         let isClearedHandoff =
@@ -947,78 +691,23 @@ struct CardFullScreenView: View {
         return tapAt == (cards.readConfirmedAt ?? .distantPast)
     }
 
-    private func activeHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> RequestForOwner.ComputerHandoff? {
+    func activeHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> RequestForOwner.ComputerHandoff? {
         guard ask.isAnswerable else { return nil }
         return card?.resolvedComputerHandoff(
             live: liveAnswerResult(of: ask)?.computerHandoff,
             isBeforeFirstRefresh: isBeforeFirstHandoffRefresh)
     }
 
-    private func isRequestingHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> Bool {
+    func isRequestingHandoff(for ask: RequestThreadItem, card: RequestForOwner?) -> Bool {
         guard ask.isAnswerable, life.state(of: .answer(ref: ask.ref)).isRunning else { return false }
         return card?.options.first { $0.id == tapped }?.role == .showOnComputer
     }
 
-    private func handoffDetailLine(for ask: RequestThreadItem, card: RequestForOwner?) -> String? {
+    func handoffDetailLine(for ask: RequestThreadItem, card: RequestForOwner?) -> String? {
         activeHandoff(for: ask, card: card)?.nextStep
     }
 
-    private func itemState(of ask: RequestThreadItem, outcome: AnswerOutcome?) -> ItemState {
-        switch outcome?.state {
-        case .looking: return .looking
-        case .settled: return .settled
-        case .waitingOnSomeone: return .waitingOnSomeone
-        case .later: return .later
-        case nil: break
-        }
-        if cards.isQueued(ask.ref) { return .queued }
-        return switch ask.state {
-        case .needsYou, .unknown: .needsYou
-        case .later, .scheduled: .later
-        case .underWay: .underWay(progress: 0, estimate: nil)
-        case .waitingOnSomeone: .waitingOnSomeone
-        case .settled: .settled
-        case .outdated: .outdated
-        }
-    }
-
-    /// Only shown when the ask has an active state badge (settled, later, waiting, outdated, or live outcome).
-    /// Queued answers show their full "Waiting for your computer…" bar with Cancel in `AskActionsSection` instead.
-    /// Never duplicates `request.question` under the title.
-    private func stateBadgeLine(of ask: RequestThreadItem, look: AskLook?, outcome: AnswerOutcome?) -> String? {
-        if cards.isQueued(ask.ref) { return nil }
-        let card = ask.requestForOwner ?? ask.asked ?? keptRequest
-        if isRequestingHandoff(for: ask, card: card) || activeHandoff(for: ask, card: card) != nil { return nil }
-        // A look that keeps the card open says what it saw; Later / Not yet show the server's chosen return time.
-        if let outcome,
-            outcome.state == .looking || outcome.state == .waitingOnSomeone || outcome.state == .later
-        {
-            return outcome.line
-        }
-        if tapped != nil, tapped != AnswerPills.later { return nil }
-        if let outcome { return outcome.line }
-        let waitingOn = look?.face.flatMap { face in if case .party(let party) = face { party.name } else { nil } }
-        return ask.standingLine(
-            now: life.now(), recipient: (ask.requestForOwner ?? ask.asked)?.draft?.to ?? keptTo, waitingOn: waitingOn)
-    }
-
-    /// A step he ended, as its own block once his tap's pill is gone: what he picked, then what came of it, else when.
-    private func endedBlock(of ask: RequestThreadItem, outcome: AnswerOutcome?) -> RequestThreadItem.Ended? {
-        guard tapped == nil, outcome.map({ $0.state == .settled }) ?? true, !cards.isQueued(ask.ref),
-            var ended = ask.ended(now: life.now(), card: ask.requestForOwner ?? ask.asked ?? keptRequest)
-        else { return nil }
-        ended.when = outcome?.line ?? ended.when
-        return ended
-    }
-
-    private func hasRating(_ ask: RequestThreadItem) -> Bool {
-        // Right after his answer the page only confirms it, then goes back: the rating waits for the settled ask's page.
-        guard !isRatingClosed, tapped == nil else { return false }
-        if rated != nil { return true }
-        // Life offers it on one card a day, in its zone (`rateOffersOf`).
-        return ask.closed?.rate != nil && ask.closed?.rate?.mark == nil
-    }
-    private func returnAfterSettling() async {
+    func returnAfterSettling() async {
         guard autoReturnToken != nil else { return }
         do {
             try await Task.sleep(for: .seconds(1))
@@ -1028,42 +717,12 @@ struct CardFullScreenView: View {
         guard !Task.isCancelled, !isConfirmingUndo, !isEditingThisDraft else { return }
         goOn()
     }
-
-    /// True only when `ask` is an open, unqueued, unsent, undiscarded outgoing send draft waiting on the owner.
-    private func hasWaitingOutgoingDraft(for ask: RequestThreadItem) -> Bool {
-        guard let ownerRequest = ask.requestForOwner else { return false }
-        let action = life.cardActionState(for: ask.ref, version: ask.requestForOwner?.cardVersion)
-        let isSendingInChat =
-            ownerRequest.chatPage.map { messaging.sends($0).activeDraft(ownerRequest.ref) != nil } ?? false
-        let isDiscarded = life.isDraftDiscarded(
-            ownerRequest.ref, cardVersion: ownerRequest.cardVersion, options: ownerRequest.options)
-        let hasOutgoingOption =
-            DraftAnswers(
-                options: ownerRequest.options, askAgainAt: ownerRequest.askAgainAt, isDebt: ownerRequest.isPayment
-            ).send != nil
-        return PageDraftReveal.isWaitingOutgoingDraft(
-            hasDraft: ownerRequest.draft != nil,
-            hasOutgoingOption: hasOutgoingOption,
-            isAnswerable: ask.isAnswerable,
-            isClosed: ask.closed != nil,
-            isSent: ask.closed?.sent != nil || action.isConfirmed(isSend: true),
-            isQueued: cards.isQueued(ask.ref),
-            isDiscarded: isDiscarded,
-            isAnswering: tapped != nil || action.isRunning || isSendingInChat,
-            isEditing: isEditingThisDraft
-        )
-    }
-
-    private func resolveCard() { Task { await resolveIfNeeded() } }
-
 }
 
-/// Left-pane chat identity and incoming messages for a draft card in iPhone Duo open landscape (`isDuoSplitPane`).
-/// In single-column layouts (`!isDuoSplitPane`), `DraftCard` draws the whole strip intact.
-private struct DuoDraftContext: View {
+struct DuoDraftContext: View {
     let requestForOwner: RequestForOwner
-    @Environment(\.isDuoSplitPane) private var isDuoSplitPane
-    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(\.isDuoSplitPane) var isDuoSplitPane
+    @Environment(OutsideThreadDoor.self) var door
 
     var body: some View {
         if isDuoSplitPane {

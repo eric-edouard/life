@@ -24,15 +24,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A wake cancel queued until the host acknowledges it (survives offline gaps and restarts). */
-@kotlinx.serialization.Serializable
-data class PendingWakeCancel(
-    val pairingId: String,
-    val wakeStartMs: Long,
-    val wroteAtMs: Long,
-    val cancelReason: String? = null,
-)
-
 /**
  * Live coordinator for Order V5b:
  * - Silence timer clock (`1200 ms`, gated on `MIN_SPOKEN_MS`) + max listening cap (`120 s`) run on coroutines even when
@@ -81,34 +72,19 @@ class HeyLifeLiveCoordinator(
     /** The ask he stopped, with the wakes whose cancels Life has still to take. */
     private var stopping: Pair<String, List<Long>>? = null
 
-    private val pendingCancels = mutableListOf<PendingWakeCancel>()
-    private var cancelsLoaded = false
-    private var flushCancelsJob: Job? = null
+    private val cancels = PendingWakeCancelQueue(
+        scope = scope,
+        pairingId = pairingId,
+        cancelTurn = cancelTurn,
+        loadPendingCancels = loadPendingCancels,
+        savePendingCancels = savePendingCancels,
+        onDelivered = ::confirmStop,
+    )
 
     private var silenceJob: Job? = null
     private var noNewsJob: Job? = null
     private var capJob: Job? = null
     private var liveJob: Job? = null
-    private data class SpeculativeOutcome(
-        val snap: HeyLifeAudioWindow,
-        val verdict: HeyLifeVerified? = null,
-        val serverError: HeyLifeServerError? = null,
-    )
-
-    private data class SpeculativeVerify(
-        val askId: String,
-        val lastVoiceMs: Long,
-        val isContinuation: Boolean,
-        val coveredFullPadding: Boolean,
-        val nonVoiceFramesAfterStart: MutableList<Pair<Long, Long>> = mutableListOf(),
-        val job: Deferred<SpeculativeOutcome?>,
-    ) {
-        fun sawNewAudioBeforePadding(snapToMs: Long): Boolean =
-            nonVoiceFramesAfterStart.any { (startMs, endMs) ->
-                endMs > snapToMs && startMs < lastVoiceMs + SPEECH_PADDING_MS
-            }
-    }
-
     private var verifyJob: Job? = null
     private var speculativeTimerJob: Job? = null
     private var speculativeVerify: SpeculativeVerify? = null
@@ -260,70 +236,17 @@ class HeyLifeLiveCoordinator(
     }
 
     /** Retries any persisted wake cancellations belonging to the active pairing. */
-    fun flushPendingCancels() {
-        ensureCancelsLoaded()
-        val activePairing = pairingId() ?: return
-        if (pendingCancels.none { it.pairingId == activePairing }) return
-        if (flushCancelsJob?.isActive == true) return
-        flushCancelsJob = scope.launch {
-            while (true) {
-                val next = pendingCancels.firstOrNull { it.pairingId == activePairing } ?: break
-                val delivered = try {
-                    cancelTurn(next.wakeStartMs, next.wroteAtMs, next.cancelReason)
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (_: Throwable) {
-                    false
-                }
-                if (!delivered || pairingId() != activePairing) break
-                pendingCancels.remove(next)
-                persistCancels()
-                confirmStop(activePairing)
-            }
-        }
-    }
+    fun flushPendingCancels() = cancels.flush()
 
     /** Suspends until persisted wake cancellations for the active pairing flush. Returns true only when none remain. */
-    suspend fun flushPendingCancelsNow(): Boolean = withContext(scope.coroutineContext) {
-        flushPendingCancels()
-        flushCancelsJob?.join()
-        val activePairing = pairingId() ?: return@withContext true
-        pendingCancels.none { it.pairingId == activePairing }
-    }
-
-    private fun ensureCancelsLoaded() {
-        if (cancelsLoaded) return
-        cancelsLoaded = true
-        pendingCancels.addAll(runCatching { loadPendingCancels() }.getOrDefault(emptyList()))
-    }
+    suspend fun flushPendingCancelsNow(): Boolean = cancels.flushNow()
 
     private fun enqueueCancels(
         activePairing: String,
         wakeStartsMs: List<Long>,
         wroteAtMs: Long,
         cancelReason: String?,
-    ) {
-        ensureCancelsLoaded()
-        var changed = false
-        wakeStartsMs.forEachIndexed { index, wakeStartMs ->
-            val reasonForWake = if (index == 0) cancelReason else null
-            if (pendingCancels.none {
-                    it.pairingId == activePairing &&
-                        abs(it.wakeStartMs - wakeStartMs) <= SpokenAskState.SAME_WAKE_WITHIN_MS &&
-                        it.cancelReason == reasonForWake
-                }
-            ) {
-                pendingCancels += PendingWakeCancel(activePairing, wakeStartMs, wroteAtMs, reasonForWake)
-                changed = true
-            }
-        }
-        if (changed) persistCancels()
-        flushPendingCancels()
-    }
-
-    private fun persistCancels() {
-        runCatching { savePendingCancels(pendingCancels.toList()) }
-    }
+    ) = cancels.enqueue(activePairing, wakeStartsMs, wroteAtMs, cancelReason)
 
     /** Stops an accepted or sent Hey Life ask (`#5380`): its wakes' cancels, kept until Life confirms them, so neither
      * the phone's words nor the recording that comes later starts it. */
@@ -341,7 +264,7 @@ class HeyLifeLiveCoordinator(
     /** Its row says "Stopping…" until Life has every cancel, then goes, or ends with its entry. */
     private fun confirmStop(activePairing: String) {
         val (askId, wakes) = stopping ?: return
-        if (pendingCancels.any { it.pairingId == activePairing && it.wakeStartMs in wakes }) return
+        if (cancels.hasAny(activePairing, wakes)) return
         stopping = null
         session.onStopConfirmed(askId, activePairing)
         publish(session.state)
@@ -351,12 +274,7 @@ class HeyLifeLiveCoordinator(
     /** Tears down all active jobs, cues, and state on unpair or re-pair. */
     fun onPairingChanged(activePairingId: String?) {
         cancelJobs()
-        flushCancelsJob?.cancel()
-        flushCancelsJob = null
-        ensureCancelsLoaded()
-        if (pendingCancels.removeAll { it.pairingId != activePairingId }) {
-            persistCancels()
-        }
+        cancels.onPairingChanged(activePairingId)
         requestEnd.reset()
         cueRouter.clear()
         activeAskId = null
