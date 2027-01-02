@@ -281,7 +281,7 @@ export function integrationHealthOf(f: IntegrationFacts): IntegrationHealth {
     }
     return f.kind === "source" && f.imported === true
       ? { state: "waiting_on_user", tone: "idle", why, word: "not imported" }
-      : { state: "waiting_on_user", tone: "bad", why, word: "can't read" };
+      : { state: "broken", tone: "bad", why, word: "can't read" };
   }
   return kindHealthOf(f);
 }

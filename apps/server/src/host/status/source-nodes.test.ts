@@ -202,6 +202,14 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     ["off", "On your phone", null],
   ],
   [
+    "Health, on while voice server is not ready",
+    integration("apple-health", "broken", {
+      why: "Voice server isn't ready. Reopen Life on your computer.",
+    }),
+    {},
+    ["broken", "Stopped", "retry"],
+  ],
+  [
     "an export to add",
     integration("chatgpt", "off"),
     {},

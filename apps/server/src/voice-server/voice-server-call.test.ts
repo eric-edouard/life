@@ -13,7 +13,11 @@ import { voiceServer } from "../test-data/store-fixtures";
 import {
   call,
   readOwnerOnly,
+  readVoiceServerConfig,
+  VOICE_SERVER_NOT_READY,
   VOICE_SERVER_WRITES,
+  VoiceServerConfigError,
+  voiceServerMissing,
   writeVoiceServer,
 } from "./voice-server-call";
 
@@ -75,6 +79,42 @@ test("voice reads bypass local proxies and reject redirects with their status", 
     });
   } finally {
     sent.mockRestore();
+    server.close();
+  }
+});
+
+test("missing voice-server token gives plain recovery copy with operator cause, never misdiagnosing live HTTP failures", async () => {
+  const prevToken = process.env.VOICE_TOKEN;
+  delete process.env.VOICE_TOKEN;
+  try {
+    expect(voiceServerMissing()).toBe(VOICE_SERVER_NOT_READY);
+    expect(voiceServerMissing()).not.toContain("lifeToken");
+    expect(voiceServerMissing()).not.toContain("VOICE_TOKEN");
+    let caught: unknown;
+    try {
+      readVoiceServerConfig();
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(VoiceServerConfigError);
+    expect((caught as VoiceServerConfigError).missing).toBe("token");
+    expect((caught as Error).message).toBe(VOICE_SERVER_NOT_READY);
+    expect(((caught as Error).cause as Error).message).toContain("lifeToken");
+  } finally {
+    if (prevToken !== undefined) {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+  }
+  const server = voiceServer({});
+  const failed = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 500 })
+  );
+  try {
+    const err = await call("/status/live").catch((error: unknown) => error);
+    expect(err).not.toBeInstanceOf(VoiceServerConfigError);
+    expect((err as Error).message).toBe("voice server GET /status/live: 500");
+  } finally {
+    failed.mockRestore();
     server.close();
   }
 });

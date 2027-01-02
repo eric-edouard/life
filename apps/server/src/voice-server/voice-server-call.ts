@@ -44,24 +44,48 @@ const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
   envSecret("VOICE_TOKEN");
 
-/** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
-export function voiceServerMissing() {
-  try {
-    return voiceServerUrl() && voiceServerToken()
-      ? undefined
-      : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
-  } catch (error) {
-    return (error as Error).message;
+/** Plain user-facing error when Life's voice-server config is missing (reopening Life on the computer mints `lifeToken`). */
+export const VOICE_SERVER_NOT_READY =
+  "Voice server isn't ready. Reopen Life on your computer.";
+
+/** Missing voice-server configuration: plain user-facing message, with operator detail in `cause`. */
+export class VoiceServerConfigError extends Error {
+  readonly missing: "token" | "url";
+
+  constructor(missing: "token" | "url") {
+    super(VOICE_SERVER_NOT_READY, {
+      cause: new Error(
+        missing === "url"
+          ? "voice server URL is blank (settings: voice.url)"
+          : "voice server token is missing (voice's lifeToken or env VOICE_TOKEN)"
+      ),
+    });
+    this.name = "VoiceServerConfigError";
+    this.missing = missing;
   }
 }
 
-/** The voice server's address and token, or why it can't be read. */
+/** The voice server's address and token, or throws why it can't be read. */
 export function readVoiceServerConfig() {
-  const why = voiceServerMissing();
-  if (why) {
-    throw new Error(why);
+  const url = voiceServerUrl();
+  if (!url) {
+    throw new VoiceServerConfigError("url");
   }
-  return { token: voiceServerToken() ?? "", url: voiceServerUrl() ?? "" };
+  const token = voiceServerToken();
+  if (!token) {
+    throw new VoiceServerConfigError("token");
+  }
+  return { token, url };
+}
+
+/** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
+export function voiceServerMissing() {
+  try {
+    readVoiceServerConfig();
+    return undefined;
+  } catch (error) {
+    return error instanceof Error ? error.message : String(error);
+  }
 }
 
 /** Every read Life makes, with the least token scope that opens it in voice's published contract. */

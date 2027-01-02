@@ -2,6 +2,7 @@ import { expect, spyOn, test } from "bun:test";
 
 import { DAY, HOUR, MIN } from "../../core/clock";
 import { isModelProviderReachable } from "../../models/llm";
+import { VOICE_SERVER_NOT_READY } from "../../voice-server/voice-server-call";
 import {
   integrationHealthOf,
   toneOf,
@@ -356,5 +357,39 @@ test("an unpaired pendant (Undecided or None) never fires phoneSilent, unreadabl
     state: "connecting",
     tone: "idle",
     word: "not paired",
+  });
+});
+
+test("an enabled source whose voice server is not ready is broken, not waiting on user setup; off stays off", () => {
+  expect(
+    integrationHealthOf({
+      kind: "source",
+      missing: VOICE_SERVER_NOT_READY,
+      now,
+      on: true,
+      read: { at: null, ok: true },
+      requirements: [],
+      silentAfter: 48 * HOUR,
+    })
+  ).toEqual({
+    state: "broken",
+    tone: "bad",
+    why: VOICE_SERVER_NOT_READY,
+    word: "can't read",
+  });
+  expect(
+    integrationHealthOf({
+      kind: "source",
+      missing: VOICE_SERVER_NOT_READY,
+      now,
+      on: false,
+      read: { at: null, ok: true },
+      requirements: [],
+      silentAfter: 48 * HOUR,
+    })
+  ).toEqual({
+    state: "off",
+    tone: "idle",
+    word: "off",
   });
 });
