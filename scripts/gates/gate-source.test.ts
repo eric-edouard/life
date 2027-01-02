@@ -86,7 +86,7 @@ export const textOf = (node: SyntaxNode): string | undefined => {
 export const importsOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
     const source = nameOf(node.source);
-    if (source) {
+    if (source !== undefined && source !== "") {
       return [source];
     }
     if (
@@ -96,7 +96,7 @@ export const importsOf = (nodes: SyntaxNode[]) =>
     ) {
       const [argument] = node.arguments as SyntaxNode[];
       const spec = argument && textOf(argument);
-      return spec ? [spec] : [];
+      return spec !== undefined && spec !== "" ? [spec] : [];
     }
     const typed =
       node.type === "TSImportType"

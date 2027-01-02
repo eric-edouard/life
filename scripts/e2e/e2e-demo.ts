@@ -105,8 +105,8 @@ const {
 });
 const steps = SCENARIOS[name];
 if (!steps) {
-  console.error(
-    `usage: bun run e2e:demo [${Object.keys(SCENARIOS).join("|")}]`
+  process.stderr.write(
+    `usage: bun run e2e:demo [${Object.keys(SCENARIOS).join("|")}]\n`
   );
   process.exit(2);
 }
@@ -140,7 +140,7 @@ const device = (args: string[], timeout = 120_000) =>
 const shown = () => device(["snapshot"]);
 const services: Bun.Subprocess[] = [];
 let sim = "";
-let ownsBoot = false;
+const bootState = { ownsBoot: false };
 
 async function setUp() {
   if (await fetch(`http://127.0.0.1:${PORT}/`).catch(() => null)) {
@@ -179,7 +179,7 @@ for (const s of openAssignmentsOf(db, id)) writeWait(db, s.id, { events: filters
   sim = await createSimulator(session);
   const app = await buildApp(sim, join(root, "dd"));
   await bootAsync(sim);
-  ownsBoot = true;
+  bootState.ownsBoot = true;
   await bootStatus(sim);
   await install(sim, app);
   await device(
@@ -222,36 +222,40 @@ function turnsEnded() {
 }
 
 async function run(step: Step) {
-  if (step.tap) {
+  if (step.tap !== undefined && step.tap !== "") {
     await device(["press", `label="${step.tap}"`]);
   }
 
   const row = step.open;
-  if (row) {
+  if (row !== undefined && row !== "") {
     // A row below a short screen (the iPhone Duo's) is scrolled to first.
     await device(["find", row, "click", "--first"]).catch(async () => {
       await device(["scroll", "down"]);
       await device(["find", row, "click", "--first"]);
     });
   }
-  if (step.back) {
+  if (step.back === true) {
     // The system's back button by name: agent-device's `back` pressed the Pendant item on the iPhone Duo.
     await device(["find", "BackButton", "click"]);
   }
   await untilAnswers(
     async () => {
-      if (step.refresh) {
+      if (step.refresh === true) {
         // Another app in front sends the app to the background; Home doesn't on the iPhone Duo.
         await launchForeground(sim, "com.apple.Preferences");
         await device(["open", APP_ID]);
       }
+      const untilText = step.until;
+      const goneText = step.gone;
+      const hasUntil = untilText !== undefined && untilText !== "";
+      const hasGone = goneText !== undefined && goneText !== "";
       const ok =
         (step.turnsEnded === undefined || turnsEnded() >= step.turnsEnded) &&
-        (!(step.until || step.gone) ||
+        (!(hasUntil || hasGone) ||
           (await shown().then(
             (text) =>
-              (!step.until || text.includes(step.until)) &&
-              !(step.gone && text.includes(step.gone))
+              (!hasUntil || text.includes(untilText)) &&
+              !(hasGone && text.includes(goneText))
           )));
       if (!ok) {
         await Bun.sleep(4000);
@@ -280,7 +284,7 @@ async function stopAll() {
   await exec(["pkill", "-f", door]);
   await exec(["agent-device", "close", "--session", session]);
   if (sim) {
-    await removeDemoSimulator(sim, ownsBoot);
+    await removeDemoSimulator(sim, bootState.ownsBoot);
   }
   rmSync(demo, { force: true, recursive: true });
   rmSync(join(root, "dd"), { force: true, recursive: true });
@@ -290,11 +294,19 @@ for (const [signal, code] of [
   ["SIGINT", 130],
   ["SIGTERM", 143],
 ] as const) {
-  process.on(signal, () => tearDown().then(() => process.exit(code)));
+  process.on(signal, () => {
+    void tearDown()
+      .then(() => {
+        process.exit(code);
+      })
+      .catch(() => {
+        process.exit(1);
+      });
+  });
 }
 const results = join(root, "results.txt");
 const say = (line: string) => {
-  console.log(line);
+  process.stdout.write(`${line}\n`);
   appendFileSync(results, `${line}\n`);
 };
 let failed = false;
@@ -324,10 +336,11 @@ try {
     );
     // Both, when both failed: neither hides the other.
     const error = [stepError, shotError].filter(Boolean).join("; ") || null;
+    const hasError = error !== null && error !== "";
     say(
-      `${error ? "FAIL" : "PASS"} ${n} ${step.name} (${Math.round((performance.now() - t) / 1000)} s)${error ? `: ${error}` : ""}`
+      `${hasError ? "FAIL" : "PASS"} ${n} ${step.name} (${Math.round((performance.now() - t) / 1000)} s)${hasError ? `: ${error}` : ""}`
     );
-    if (error) {
+    if (hasError) {
       failed = true;
       break;
     }
@@ -336,7 +349,7 @@ try {
   failed = true;
   say(`FAIL set up: ${(error as Error).message}`);
   // What the phone showed when it stopped, when there is a phone.
-  if (ownsBoot) {
+  if (bootState.ownsBoot) {
     await screenshot(sim, "primary", join(shots, "00-set-up.png")).catch(
       () => undefined
     );
@@ -344,7 +357,7 @@ try {
 } finally {
   await tearDown();
 }
-console.log(
-  `${failed ? "FAILED" : "PASSED"}: ${results}, screenshots in ${shots}`
+process.stdout.write(
+  `${failed ? "FAILED" : "PASSED"}: ${results}, screenshots in ${shots}\n`
 );
 process.exit(failed ? 1 : 0);

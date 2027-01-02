@@ -238,7 +238,8 @@ export const shouldRunDemo = (
   lastDemoSha: string | null,
   changedSinceLastDemo: string[]
 ) =>
-  !lastDemoSha ||
+  lastDemoSha === null ||
+  lastDemoSha === "" ||
   changedSinceLastDemo.some(
     (f) =>
       isPhoneFile(f) ||
@@ -269,7 +270,8 @@ export function readNightlyLog(file = LOG_FILE): NightlyRecord[] {
 
 /** The most recent SHA where `e2e:demo` passed, or null. */
 export const lastPassedDemoSha = (records: NightlyRecord[]) =>
-  records.findLast((r) => r.demoSha)?.demoSha ?? null;
+  records.findLast((r) => r.demoSha !== undefined && r.demoSha !== "")
+    ?.demoSha ?? null;
 
 /** A failed nightly veto applies only to the exact release SHA; absence never delays a release. */
 export const hasNightlyFailedAt = (
@@ -458,10 +460,10 @@ async function installAgent(repo: string) {
   await exec(["launchctl", "bootout", `${launchdDomain()}/${LABEL}`]);
   const boot = await exec(["launchctl", "bootstrap", launchdDomain(), path]);
   if (boot.code !== 0) {
-    console.error(boot.stderr);
+    process.stderr.write(`${boot.stderr}\n`);
     process.exit(1);
   }
-  console.log(`installed ${LABEL} (daily at 03:30)`);
+  process.stdout.write(`installed ${LABEL} (daily at 03:30)\n`);
 }
 
 const sendPerfAlert = async (
@@ -541,11 +543,12 @@ async function runNightly(
     sha = gitOut(repo, ["rev-parse", "origin/main"]);
     history = readNightlyLog(join(repo, LOG_FILE));
     const lastDemo = lastPassedDemoSha(history);
-    const changedSinceDemo = lastDemo
-      ? gitOut(repo, ["diff", "--name-only", lastDemo, sha])
-          .split("\n")
-          .filter(Boolean)
-      : [];
+    const changedSinceDemo =
+      lastDemo !== null && lastDemo !== ""
+        ? gitOut(repo, ["diff", "--name-only", lastDemo, sha])
+            .split("\n")
+            .filter(Boolean)
+        : [];
     const runDemo = shouldRunDemo(lastDemo, changedSinceDemo);
 
     wt = `/private/tmp/life-nightly-qa-${sha.slice(0, 8)}`;
@@ -575,7 +578,7 @@ async function runNightly(
         demoSha = sha;
       }
     }
-    if (!failedStep) {
+    if (failedStep === undefined || failedStep === "") {
       ({ testSumSeconds, topSlow } = await readWorktreeTestTimingSummary(wt));
     }
   } catch (error) {
@@ -588,16 +591,17 @@ async function runNightly(
     }
   }
 
-  const perfWarnings = failedStep
+  const hasFailedStep = failedStep !== undefined && failedStep !== "";
+  const perfWarnings = hasFailedStep
     ? []
     : perfBudgetWarningsOf({ checkFullSeconds, testSumSeconds }, history);
 
   const record: NightlyRecord = {
     at: iso(realTime()),
-    ...(demoSha ? { demoSha } : {}),
-    ...(failedStep ? { failedStep } : {}),
+    ...(demoSha !== undefined && demoSha !== "" ? { demoSha } : {}),
+    ...(hasFailedStep ? { failedStep } : {}),
     ...(anyFlaky ? { flaky: true } : {}),
-    ok: !failedStep,
+    ok: !hasFailedStep,
     ...(perfWarnings.length > 0 ? { perfWarnings } : {}),
     sha,
     steps,
@@ -605,9 +609,9 @@ async function runNightly(
   };
   mkdirSync(join(repo, "derived/check"), { recursive: true });
   appendFileSync(join(repo, LOG_FILE), `${JSON.stringify(record)}\n`);
-  console.log(JSON.stringify(record));
+  process.stdout.write(`${JSON.stringify(record)}\n`);
 
-  if (failedStep) {
+  if (hasFailedStep) {
     await sendFailureAlert(sha, failedStep, failureTail);
   }
   await sendPerfAlert(sha, perfWarnings, topSlow);
@@ -637,7 +641,7 @@ if (import.meta.main) {
     await runReleaseChecks(repo);
   } else if (cmd === "status") {
     for (const r of readNightlyLog(join(repo, LOG_FILE)).slice(-5)) {
-      console.log(JSON.stringify(r));
+      process.stdout.write(`${JSON.stringify(r)}\n`);
     }
   } else if (cmd === "install") {
     await installAgent(repo);
@@ -647,8 +651,8 @@ if (import.meta.main) {
       (values["no-yield"] !== true && !process.stdout.isTTY);
     await runNightly(repo, { yieldIfBusy });
   } else {
-    console.error(
-      "usage: bun scripts/e2e/nightly-qa.ts [run [--yield|--no-yield]|status|install|release-check <sha>]"
+    process.stderr.write(
+      "usage: bun scripts/e2e/nightly-qa.ts [run [--yield|--no-yield]|status|install|release-check <sha>]\n"
     );
     process.exit(1);
   }

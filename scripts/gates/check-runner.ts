@@ -73,8 +73,8 @@ const reportListedStepOutput = (
 const failNonProduction = (name: string, output: string): never => {
   const tail = output.trim().split("\n").slice(-LOG_TAIL_LINES).join("\n");
   const suffix = tail ? `\n${tail}` : "";
-  console.error(
-    `✗ ${name} failed (full log: derived/check/running/${name}.log)${suffix}`
+  process.stderr.write(
+    `✗ ${name} failed (full log: derived/check/running/${name}.log)${suffix}\n`
   );
   process.exit(1);
 };
@@ -110,10 +110,12 @@ const runNonProductionSteps = async (
   abort: AbortHandle
 ): Promise<void> => {
   const labels = Object.keys(fast);
-  console.log(
-    labels.length > 0
-      ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and the apps' checks)`
-      : "- non-production diff: skipped checks"
+  process.stdout.write(
+    `${
+      labels.length > 0
+        ? `- non-production diff: ${labels.join(", ")} (skipped heavy lane and the apps' checks)`
+        : "- non-production diff: skipped checks"
+    }\n`
   );
   await rm("derived/check/running", { force: true, recursive: true });
   await mkdir("derived/check/running", { recursive: true });
@@ -159,8 +161,8 @@ const runNonProductionSteps = async (
         stage: "non-production",
       });
       reportListedLines(res.output);
-      console.log(
-        `✓ ${name} (${((performance.now() - startedAt) / SECOND).toFixed(1)} s)`
+      process.stdout.write(
+        `✓ ${name} (${((performance.now() - startedAt) / SECOND).toFixed(1)} s)\n`
       );
     })
   );
@@ -183,10 +185,12 @@ const reportStepFailure = (
 ): void => {
   const log = `derived/check/running/${name}.log`;
   if (slowFailure) {
-    console.error(`✗ ${name}: slow test files\n${slowFailure.output.trim()}`);
+    process.stderr.write(
+      `✗ ${name}: slow test files\n${slowFailure.output.trim()}\n`
+    );
   } else {
-    console.error(
-      `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-LOG_TAIL_LINES).join("\n")}`
+    process.stderr.write(
+      `✗ ${name} (full log: ${log})\n${output.trim().split("\n").slice(-LOG_TAIL_LINES).join("\n")}\n`
     );
   }
 };
@@ -210,7 +214,9 @@ const reportStepSuccess = (
   startedAt: number,
   waveStarted: number
 ): void => {
-  console.log(`✓ ${name} (${formatStepDuration(startedAt, waveStarted)})`);
+  process.stdout.write(
+    `✓ ${name} (${formatStepDuration(startedAt, waveStarted)})\n`
+  );
   for (const line of output.split("\n")) {
     if (line.startsWith("listed:")) {
       process.stdout.write(`${line}\n`);
@@ -218,7 +224,7 @@ const reportStepSuccess = (
       line.startsWith("matter eval skipped") ||
       line.startsWith("matter eval coverage:")
     ) {
-      console.log(`  ${line}`);
+      process.stdout.write(`  ${line}\n`);
     }
   }
 };
@@ -290,9 +296,9 @@ const readTestReport = async (
           .catch((): string => "")
       : "";
   if (!ctx.checkTiming && report.length > 0 && hasReport) {
-    await persistSuiteTimings(reportPath, fileTimesOf(report)).catch(() =>
-      console.warn("Could not save test timings")
-    );
+    await persistSuiteTimings(reportPath, fileTimesOf(report)).catch(() => {
+      process.stderr.write("Could not save test timings\n");
+    });
   }
   const slow =
     ctx.checkTiming && input.code === 0 && report.length > 0 && hasReport
@@ -358,8 +364,8 @@ const finishJudgedStep = async (
   });
   reportStepFailure(input.name, input.output, input.slowFailure);
   if (isTestStep(input.name)) {
-    console.error(
-      "Reproduce with bun test --isolate <failed-file> using the path in the log."
+    process.stderr.write(
+      "Reproduce with bun test --isolate <failed-file> using the path in the log.\n"
     );
   }
   process.exit(input.isInterrupted ? INTERRUPTED_CHECK : 1);
@@ -373,10 +379,11 @@ const createWaveJudge = (
     hasDecisiveFailure: false,
     slowChecks: Promise.resolve(undefined),
   };
+  const hasDecisiveFailure = (): boolean => state.hasDecisiveFailure;
   return (wave: RunningStep[]) =>
     async ({ name, result, startedAt }: RunningStep): Promise<void> => {
       const { code, output, killed } = await result;
-      if (state.hasDecisiveFailure) {
+      if (hasDecisiveFailure()) {
         return;
       }
       const siblings = wave.filter((p): boolean => p.name !== name);
@@ -406,7 +413,7 @@ const createWaveJudge = (
         ctx,
         state
       );
-      if (state.hasDecisiveFailure) {
+      if (hasDecisiveFailure()) {
         return;
       }
       await finishJudgedStep(

@@ -37,7 +37,7 @@ const nameRead = (n: Node | undefined): string | undefined => {
   if (n?.type === "Identifier") {
     return n.name as string;
   }
-  if (n?.type === "MemberExpression" && !n.computed) {
+  if (n?.type === "MemberExpression" && n.computed !== true) {
     return (n.property as Node).name as string;
   }
   return undefined;
@@ -57,7 +57,7 @@ function nameComparedOf(n: Node) {
   );
   const other = literal === a ? b : a;
   return literal && nameRead(other) === "name"
-    ? [`tool name compared: ${literal.value}`]
+    ? [`tool name compared: ${String(literal.value)}`]
     : [];
 }
 
@@ -68,7 +68,7 @@ function nameComparedOf(n: Node) {
 function surfaceReadOf(n: Node, isRoleTable = false) {
   if (
     (n.type !== "MemberExpression" && n.type !== "OptionalMemberExpression") ||
-    n.computed
+    n.computed === true
   ) {
     return [];
   }

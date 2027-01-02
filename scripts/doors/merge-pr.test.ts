@@ -158,7 +158,9 @@ test("gh retry handles rate limits with backoff and skips plain 403/404", () => 
         : { code: 0, stderr: "", stdout: "merged" };
     },
     maxAttempts: 4,
-    sleep: (ms) => delays.push(ms),
+    sleep: (ms) => {
+      delays.push(ms);
+    },
   });
   expect(ok.code).toBe(0);
   expect(calls).toBe(3);

@@ -7,7 +7,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { swiftCodeOf } from "./gate-source.test";
 import { SWIFT_PACKAGES } from "./swift-check-steps";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const SWIFT_TARGET_DEFINITION =
   /\.target\(\s*name:\s*"(\w+)",\s*dependencies:\s*\[([^\]]*)\]/g;
@@ -199,7 +199,7 @@ export function macRulesBrokenIn(file: string, text: string) {
   return [WIRE_SHAPE, RUNS_A_PROCESS].flatMap((rule) =>
     [...code.matchAll(new RegExp(rule, "g"))]
       .map((m) => m[0])
-      .filter((hit) => !allowed?.test(hit))
+      .filter((hit) => allowed?.test(hit) !== true)
       .map((hit) => `${file}: ${hit}`)
   );
 }
@@ -353,7 +353,10 @@ test("split Kit targets have compiler-enforced one-way responsibilities", () => 
         readFileSync(`${LIFE_CODE_DIR}/apps/ios/LifeWire/Package.swift`, "utf8")
       ).matchAll(SWIFT_TARGET_DEFINITION),
     ]
-      .filter(([, name]) => name && name in APPLE_DEPENDENCIES)
+      .filter(
+        ([, name]) =>
+          name !== undefined && name !== "" && name in APPLE_DEPENDENCIES
+      )
       .map(([, name, body]) => [
         name,
         [

@@ -14,7 +14,7 @@ const BARE = /hasPrefix\("(matter_|person:)"\)/;
 test("no Swift source tells a matter or a person by a bare prefix outside LifeRef", async () => {
   const files = (await Bun.$`git ls-files 'apps/**/*.swift'`.cwd(ROOT).text())
     .split("\n")
-    .filter((file) => file && !READERS.has(file));
+    .filter((file) => file !== "" && !READERS.has(file));
   const hits = files.filter((file) =>
     BARE.test(readFileSync(join(ROOT, file), "utf8"))
   );

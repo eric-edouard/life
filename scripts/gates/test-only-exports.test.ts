@@ -4,7 +4,7 @@ import { exec } from "@life/server/src/core/proc";
 
 import { isExempt } from "./exemptions";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 // Compound gate: no new production export used only by tests (test-only CLI wrappers, parse helpers, etc.).
 // Fallow's `--production --unused-exports` with `ignoreExportsUsedInFile: true` finds exports that have zero

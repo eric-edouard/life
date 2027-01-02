@@ -452,7 +452,7 @@ export function startStep(
   let isOver = false;
   let owned: Processes = [];
   const isRunning = (): boolean =>
-    typeof proc.exitCode !== "number" && !proc.signalCode;
+    typeof proc.exitCode !== "number" && proc.signalCode === null;
   const sample = (isCacheAllowed = false): Processes => {
     const rows = readProcesses(isCacheAllowed);
     if (rows.length === 0) {
@@ -516,7 +516,7 @@ export function startStep(
     ([code]) => ({
       code,
       output: output(),
-      ...(proc.signalCode ? { killed: proc.signalCode } : {}),
+      ...(proc.signalCode !== null ? { killed: proc.signalCode } : {}),
     })
   );
   const result = Promise.race([ended, stuck]).finally(() => {

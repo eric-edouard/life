@@ -72,7 +72,9 @@ const gatesOf = (
   }
   const isInvalid = lines.slice(start, summary).some((row, offset) => {
     const { gate, exit } = outcome.exec(row)?.groups ?? {};
-    if (!(gate && exit)) {
+    if (
+      !(gate !== undefined && gate !== "" && exit !== undefined && exit !== "")
+    ) {
       return false;
     }
     const before = lines.slice(start, start + offset);
@@ -181,7 +183,18 @@ const readLog = async (dir: string, job?: Job): Promise<string> => {
 
 if (import.meta.main) {
   const { RUNNER_TEMP: dir, MATRIX, BASE: base, GITHUB_SHA: head } = Bun.env;
-  if (!(dir && MATRIX && base && head)) {
+  if (
+    !(
+      dir !== undefined &&
+      dir !== "" &&
+      MATRIX !== undefined &&
+      MATRIX !== "" &&
+      base !== undefined &&
+      base !== "" &&
+      head !== undefined &&
+      head !== ""
+    )
+  ) {
     throw new Error("Missing comparison inputs");
   }
   const { jobs }: { jobs: Job[] } = await Bun.file(

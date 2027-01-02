@@ -30,7 +30,7 @@ const isGone = (pid: number) => {
 /** Waits until `pid` is gone, at most 10 s: a killed process ends at once, but a loaded Mac reaps it late. */
 const untilGone = (pid: number) =>
   untilAnswers(
-    async () => isGone(pid) || undefined,
+    () => Promise.resolve(isGone(pid) || undefined),
     `${pid} ending`,
     10_000,
     50

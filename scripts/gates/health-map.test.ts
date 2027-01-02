@@ -5,7 +5,7 @@ import { sha256Hex } from "@life/server/src/core/hash";
 
 import map from "../../docs/health/map.json" with { type: "json" };
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const matches = (patterns: string[]): ((path: string) => boolean) => {
   const globs = patterns.map((pattern) => new Bun.Glob(pattern));
@@ -56,7 +56,7 @@ describe("health map", () => {
       const excluded = matches(map.exclude);
       const files = gitOut(".", ["ls-files", "-z"])
         .split("\0")
-        .filter((path) => path && !excluded(path));
+        .filter((path) => path !== "" && !excluded(path));
       const areas = new Map(
         map.areas.map(
           (area) => [area.key, files.filter(matches(area.scope))] as const

@@ -88,12 +88,17 @@ function unresolvedCallOf(
   if (cmd.commands.length === 0) {
     return null;
   }
-  if (!second || second.startsWith("-")) {
-    return (!second && hasDynamicNext) || defaultSubOf(cmd)
+  const hasDefaultSub = (): boolean => {
+    const sub = defaultSubOf(cmd);
+    return sub !== undefined && sub !== "";
+  };
+  if (second === undefined || second === "" || second.startsWith("-")) {
+    return ((second === undefined || second === "") && hasDynamicNext) ||
+      hasDefaultSub()
       ? null
       : `command "${name}" has no default subcommand`;
   }
-  return cmd.commands.some((c) => c.name() === second) || defaultSubOf(cmd)
+  return cmd.commands.some((c) => c.name() === second) || hasDefaultSub()
     ? null
     : `unknown subcommand "${name} ${second}"`;
 }
@@ -176,7 +181,7 @@ test("cli-native-callers-resolve: every literal Helper.run([...]) in apps/mac an
         let hasDynamicNext = false;
         for (const part of (m[1] ?? "").split(",")) {
           const quoted = QUOTED_TOKEN.exec(part);
-          if (!quoted?.[1]) {
+          if (quoted?.[1] === undefined || quoted[1] === "") {
             hasDynamicNext = part.trim().length > 0;
             break;
           }
@@ -186,7 +191,7 @@ test("cli-native-callers-resolve: every literal Helper.run([...]) in apps/mac an
           tokens.length > 0
             ? unresolvedCallOf(program, tokens, hasDynamicNext)
             : null;
-        if (problem) {
+        if (problem !== null && problem !== "") {
           bad.push(`${rel}: [${tokens.join(", ")}] -> ${problem}`);
         }
       }

@@ -46,7 +46,10 @@ const lines: Line[] = events.map((e) => ({
   name: e.name,
   source: e.source === "app" ? "phone" : "server",
   text: `${e.name}  ${Object.entries(e.fields)
-    .map(([k, v]) => `${k}=${v}`)
+    .map(
+      ([k, v]) =>
+        `${k}=${typeof v === "string" || typeof v === "number" || typeof v === "boolean" ? String(v) : JSON.stringify(v)}`
+    )
     .join(" ")}`,
 }));
 
@@ -58,8 +61,8 @@ const shown = lines
 for (const l of shown) {
   // Local time, to the millisecond.
   const time = `${l.at.toLocaleString("sv-SE")}.${String(l.at.getMilliseconds()).padStart(3, "0")}`;
-  console.log(`${time}  ${l.source.padEnd(6)}  ${l.text}`);
+  process.stdout.write(`${time}  ${l.source.padEnd(6)}  ${l.text}\n`);
 }
 if (shown.length === 0) {
-  console.log(`Nothing since ${since.toLocaleString("sv-SE")}.`);
+  process.stdout.write(`Nothing since ${since.toLocaleString("sv-SE")}.\n`);
 }

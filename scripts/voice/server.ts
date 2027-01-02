@@ -46,7 +46,7 @@ export async function serverFetch(path: string) {
     throw new Error("Expected a local voice diagnostic");
   }
   const token = readVoiceProxyToken();
-  if (!token) {
+  if (token === undefined || token === "") {
     throw new Error("Voice is unavailable");
   }
   const res = await fetch(target, {

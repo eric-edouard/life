@@ -95,7 +95,7 @@ function missingCopierTestsOf(
       return [`${name}: no entry`];
     }
     return [tests.rerun, tests.interrupt].flatMap(([file, title]) =>
-      read(file)?.includes(`test(${JSON.stringify(title)}`)
+      read(file)?.includes(`test(${JSON.stringify(title)}`) === true
         ? []
         : [`${name}: ${file} has no test "${title}"`]
     );

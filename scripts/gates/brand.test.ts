@@ -87,7 +87,9 @@ test("the app's colours are tokens.css's, light and dark", async (): Promise<voi
       /static let (\w+) = Color\(light: (0x\w+), dark: (0x\w+)\)/gu
     ),
   ];
-  expect(pairs.map((m) => m[1]).toSorted()).toStrictEqual(copied);
+  expect(
+    pairs.map((m) => m[1] ?? "").toSorted((a, b) => a.localeCompare(b))
+  ).toStrictEqual(copied);
   const appLight = { ...light, ...faceLight };
   const appDark = { ...dark, ...faceDark };
   for (const [, name = "", l = "", d = ""] of pairs) {
@@ -127,7 +129,9 @@ test("the phone's palette is tokens.css's, light and dark", async (): Promise<vo
     ),
   ];
   const names = Object.keys(light).filter((n) => n in dark);
-  expect(pairs.map((m) => m[1]).toSorted()).toStrictEqual(names.toSorted());
+  expect(
+    pairs.map((m) => m[1] ?? "").toSorted((a, b) => a.localeCompare(b))
+  ).toStrictEqual(names.toSorted((a, b) => a.localeCompare(b)));
   for (const [, name = "", d = "", l = ""] of pairs) {
     expect([name, hex(d), hex(l)]).toStrictEqual([
       name,
@@ -178,17 +182,13 @@ test("mac-brand-token-parity: phone and Mac composited colours, phone faces, typ
   const used = new Set(
     [...type.matchAll(/TypeStep\(\s*size: ([\d.]+), weight: (\d+)/gu)].flatMap(
       (m) =>
-        IS_MONO.test(m.input?.split("\n").find((l) => l.includes(m[0])) ?? "")
+        IS_MONO.test(m.input.split("\n").find((l) => l.includes(m[0])) ?? "")
           ? []
           : [Number(m[1]), -Number(m[2])]
     )
   );
   for (const u of used) {
-    if (u > 0) {
-      expect(sizes).toContain(u);
-    } else {
-      expect([450, 600, 650]).toContain(-u);
-    }
+    expect(u > 0 ? sizes : [450, 600, 650]).toContain(Math.abs(u));
   }
   const namedSteps: Record<string, string> = {
     body15: "body",

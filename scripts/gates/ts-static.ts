@@ -14,7 +14,8 @@ const reportOf = (command: string[], cwd?: string) => {
     throw new Error(`${command.join(" ")} (${result.code}): ${result.stderr}`);
   }
   const report = JSON.parse(result.stdout);
-  if (report.error) {
+  const hasError = Boolean(report.error);
+  if (hasError) {
     throw new Error(report.message);
   }
   return report;
@@ -85,7 +86,7 @@ const checkFormat = (): void => {
 const checkLint = (): void => {
   const lint = execSyncResult([...LINT_COMMAND]);
   const { blocking, listed } = lintReportOf(lint.stdout);
-  if (listed) {
+  if (listed !== undefined && listed !== "") {
     process.stdout.write(`${listed}\n`);
   }
   if (lint.code !== 0) {

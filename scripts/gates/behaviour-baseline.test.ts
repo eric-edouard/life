@@ -89,11 +89,11 @@ function collectionLiteralOf(node: SyntaxNode) {
 function objectLiteralOf(node: SyntaxNode) {
   const entries: [string, unknown][] = [];
   for (const prop of node.properties as SyntaxNode[]) {
-    const key = prop.computed ? undefined : nameOf(prop.key);
+    const key = prop.computed === true ? undefined : nameOf(prop.key);
     const value =
       prop.type === "ObjectProperty" ? literalOf(prop.value) : undefined;
     if (key === undefined || value === undefined) {
-      return;
+      return undefined;
     }
     entries.push([key, value]);
   }
@@ -114,7 +114,7 @@ function literalOf(raw: unknown): unknown {
     case "NullLiteral":
       return null;
     case "RegExpLiteral":
-      return `/${node.pattern}/${node.flags}`;
+      return `/${String(node.pattern)}/${String(node.flags)}`;
     case "TemplateLiteral":
       return (node.expressions as unknown[]).length === 0
         ? (node.quasis as { value: { cooked: string } }[])[0]?.value.cooked
@@ -135,7 +135,7 @@ function literalOf(raw: unknown): unknown {
 /** Words as a reader sees them: a template's `${…}` kept as its source. */
 function wordsOf(raw: unknown, text: string): string | undefined {
   if (!isNode(raw)) {
-    return;
+    return undefined;
   }
   const node = unwrapped(raw);
   if (node.type === "StringLiteral") {
@@ -187,7 +187,7 @@ function scanDeclarator(node: SyntaxNode, file: string, add: Add) {
   if (file === CLI_FILE && name === "commands" && isNode(node.init)) {
     for (const prop of unwrapped(node.init).properties as SyntaxNode[]) {
       const key = nameOf(prop.key);
-      if (key) {
+      if (key !== undefined && key !== "") {
         add(`cli:${key}`, "1");
       }
     }
@@ -223,8 +223,11 @@ function scanCall(node: SyntaxNode, file: string, text: string, add: Add) {
     node.type === "CallExpression"
       ? REFUSAL_HELPERS[nameOf(callee) ?? ""]
       : undefined;
-  const words = helper && wordsOf((node.arguments as unknown[])[0], text);
-  if (helper && words !== undefined) {
+  const words =
+    helper !== undefined && helper !== ""
+      ? wordsOf((node.arguments as unknown[])[0], text)
+      : undefined;
+  if (helper !== undefined && helper !== "" && words !== undefined) {
     add(`refusal:${helper}${words}`, "1");
   }
 }
@@ -246,7 +249,7 @@ function scanTs(file: string, text: string, add: Add) {
       node.type === "TemplateLiteral"
     ) {
       const words = wordsOf(node, text);
-      if (words && REFUSAL.test(words)) {
+      if (words !== undefined && words !== "" && REFUSAL.test(words)) {
         add(`refusal:${words}`, "1");
       }
     }
@@ -270,7 +273,10 @@ function scanDefaults(nodes: SyntaxNode[], add: Add) {
     }
     if (node.type === "ObjectProperty") {
       const key = nameOf(node.key);
-      visit(node.value, key ? [...path, key] : path);
+      visit(
+        node.value,
+        key !== undefined && key !== "" ? [...path, key] : path
+      );
       return;
     }
     if (
@@ -302,8 +308,9 @@ function scanDefaults(nodes: SyntaxNode[], add: Add) {
 /** The baseline of a tree: `files` its paths, `read` a file's text; each key's distinct values, sorted. Pure. */
 export function baselineOf(files: string[], read: (file: string) => string) {
   const values = new Map<string, Set<string>>();
-  const add: Add = (key, value) =>
+  const add: Add = (key, value) => {
     values.set(key, (values.get(key) ?? new Set()).add(keptOf(value)));
+  };
   for (const file of files) {
     if (file.startsWith("prompts/")) {
       add(`prompt:${file}`, `sha256:${sha256Hex(read(file)).slice(0, 16)}`);
@@ -352,7 +359,7 @@ export function driftErrorsOf(
   const byKey = new Map(approved.map((a) => [a.key, a]));
   const driftOf = (key: string) => {
     const now = head[key];
-    const lost = (before[key] ?? []).filter((v) => !now?.includes(v));
+    const lost = (before[key] ?? []).filter((v) => now?.includes(v) !== true);
     return lost.length === 0 ? undefined : { after: now ?? null, before: lost };
   };
   for (const key of Object.keys(before)) {
@@ -386,7 +393,7 @@ const trackedFiles = () =>
   gitOut(LIFE_CODE_DIR, ["ls-files"]).split("\n").filter(Boolean);
 
 const writeRef = process.env.LIFE_WRITE_BEHAVIOUR_BASELINE;
-if (writeRef) {
+if (writeRef !== undefined && writeRef !== "") {
   const files = gitOut(LIFE_CODE_DIR, [
     "ls-tree",
     "-r",

@@ -74,7 +74,7 @@ export function isPreviewDebugOnly(
     if (directive.line >= line) {
       break;
     }
-    const [keyword, ...rest] = directive.text.trim().split(WHITESPACE);
+    const [keyword = "", ...rest] = directive.text.trim().split(WHITESPACE);
     const condition = withoutDebug(rest.join(" "));
     switch (keyword) {
       case "#if":

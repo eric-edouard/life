@@ -574,7 +574,7 @@ describe("door-measure errors and queue bound", (): void => {
             pr: "direct",
             queueTimeoutMs: 0,
             sha: badFirst,
-            sleep: async (): Promise<void> => undefined,
+            sleep: (): Promise<void> => Promise.resolve(),
           })
         );
         expect(queued.error).toBe("queue timeout");

@@ -472,13 +472,13 @@ async function compileLifeExe(version: string) {
     { timeout: 300_000 }
   );
   if (!isWindows) {
-    console.log(
-      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no PDF reader and no messaging server: a phone can't see this computer's screen and no messaging network can be added"
+    process.stdout.write(
+      "windows: built off Windows, so this life.exe gets no icon or version metadata (Setup.exe's icon comes from vpk), no life-screen.exe, no PDF reader and no messaging server: a phone can't see this computer's screen and no messaging network can be added\n"
     );
   }
   if (feed === undefined) {
-    console.log(
-      "windows: no LIFE_RELEASES_REPO, so this life.exe checks no updates"
+    process.stdout.write(
+      "windows: no LIFE_RELEASES_REPO, so this life.exe checks no updates\n"
     );
   }
 }
@@ -514,8 +514,8 @@ async function packReleases(
       RollbackShape: shape,
     })
   );
-  console.log(
-    `windows: ${RELEASES} (Setup.exe, the full package, ${FEED_FILE})`
+  process.stdout.write(
+    `windows: ${RELEASES} (Setup.exe, the full package, ${FEED_FILE})\n`
   );
 }
 

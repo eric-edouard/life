@@ -66,7 +66,7 @@ async function setAsideUnopenable(): Promise<void> {
   const listed = await execOk(["security", "list-keychains", "-d", "user"]);
   const others = [...listed.matchAll(QUOTED)]
     .map((m) => m[1] ?? "")
-    .filter((k) => k && k !== SIGNING_KEYCHAIN);
+    .filter((k) => k !== "" && k !== SIGNING_KEYCHAIN);
   if (others.length === 0) {
     throw new Error(
       `${SIGNING_KEYCHAIN} is the only keychain listed: not touching the search list`
@@ -139,7 +139,7 @@ async function findLocalDistributionSerial(
   const match = new RegExp(`"(${SIGNING_CERT}: [^"]*\\(${teamId}\\))"`).exec(
     identities
   );
-  if (!match?.[1]) {
+  if (match?.[1] === undefined || match[1] === "") {
     return null;
   }
   const pem = await execOk([
@@ -163,13 +163,14 @@ async function ensureLocalDistributionCert(
   keychainPass: string
 ): Promise<string> {
   const existing = await findLocalDistributionSerial(teamId);
-  if (existing) {
+  if (existing !== null && existing !== "") {
     const certs = await ascJson<{
       data: { id: string; attributes: { serialNumber?: string } }[];
     }>("certificates", "list", "--certificate-type", "DISTRIBUTION");
     const found = certs.data.find(
       (c) =>
-        c.attributes.serialNumber &&
+        c.attributes.serialNumber !== undefined &&
+        c.attributes.serialNumber !== "" &&
         normalizeHexSerial(c.attributes.serialNumber) === existing
     );
     if (found) {
@@ -337,7 +338,7 @@ export async function ensureAdHocSigning(opts: {
   const createdEntries = await Promise.all(
     opts.targets.map(async (target): Promise<[string, CachedProfile]> => {
       let bundleRecordId = bundleIdsByIdentifier.get(target.bundleId);
-      if (!bundleRecordId) {
+      if (bundleRecordId === undefined || bundleRecordId === "") {
         const createdBundle = await ascJson<{ data: { id: string } }>(
           "bundle-ids",
           "create",
@@ -413,7 +414,7 @@ export async function ensureAdHocSigning(opts: {
 if (import.meta.main) {
   const { positionals } = parseScriptArgs({ allowPositionals: true });
   const [team] = positionals;
-  if (!team) {
+  if (team === undefined || team === "") {
     throw new Error("usage: bun scripts/release/ota-signing.ts <team id>");
   }
   await ensureDistributionSigning(team);

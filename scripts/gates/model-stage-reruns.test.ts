@@ -226,7 +226,7 @@ function proofProblemsOf(s: Stage, read: (path: string) => string | null) {
     return UNPROVEN.includes(s.stage) ? [] : [`${s.stage}: no re-run proof`];
   }
   const [file = "", title = ""] = s.rerun.split("::");
-  return read(file)?.includes(`test("${title}`)
+  return read(file)?.includes(`test("${title}`) === true
     ? []
     : [`${s.stage}: no test ${s.rerun}`];
 }
@@ -294,11 +294,11 @@ test("model-stage-reruns: a model stage with no row, a stale prompt or a missing
     rerun: "memory/a.test.ts::a-case",
     stage: "a",
   };
-  const files = {
+  const files: Record<string, string | undefined> = {
     "../../../prompts/memory-extract.v11.md": "x",
     "memory/a.test.ts": 'test("a-case: x", () => {});',
   };
-  const read = (p: string) => files[p as keyof typeof files] ?? null;
+  const read = (p: string) => files[p] ?? null;
   expect(
     problemsOf([row], ["memory/a.ts"], read, '"memory-extract.v11"')
   ).toEqual([]);

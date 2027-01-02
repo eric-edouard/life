@@ -41,9 +41,9 @@ const walk = (v: unknown): void => {
     for (const item of v) {
       walk(item);
     }
-  } else if (v && typeof v === "object") {
+  } else if (v !== null && typeof v === "object") {
     const { draft } = v as Record<string, unknown>;
-    if (draft && typeof draft === "object" && "to" in draft) {
+    if (draft !== null && typeof draft === "object" && "to" in draft) {
       for (const key of Object.keys(draft)) {
         cardDraftKeys.add(key);
       }
@@ -89,7 +89,7 @@ const lacks = (list: string, kind: string): string[] => {
     )
       ? ""
       : "decode",
-    drawnAs[shownKindOf(list, kind)]?.test(views) ? "" : "view",
+    drawnAs[shownKindOf(list, kind)]?.test(views) === true ? "" : "view",
   ].filter(Boolean);
 };
 
@@ -114,11 +114,11 @@ test("every ask kind is covered or listed in the manifest with its reason", () =
       const now = lacks(list, k);
       const entry = listed.get(shownKindOf(list, k));
       if (now.length && !entry) {
-        missing.push(`${shownKindOf(list, k)} lacks ${now}`);
+        missing.push(`${shownKindOf(list, k)} lacks ${now.join(",")}`);
       }
       if (entry && entry.lacks.join(",") !== now.join(",")) {
         stale.push(
-          `${shownKindOf(list, k)}: manifest says ${entry.lacks}, now ${now}`
+          `${shownKindOf(list, k)}: manifest says ${entry.lacks.join(",")}, now ${now.join(",")}`
         );
       }
     }

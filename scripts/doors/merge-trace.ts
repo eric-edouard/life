@@ -128,7 +128,7 @@ export function readMainCommits(cwd: string, ref: string): MainCommit[] {
     .trim()
     .split("\n")
     .at(-1);
-  if (!added) {
+  if (added === undefined || added === "") {
     return [];
   }
   return gitOut(cwd, [
@@ -162,8 +162,8 @@ if (import.meta.main) {
   for (const c of untracedOf(readMainCommits(LIFE_CODE_DIR, ref), (sha) =>
     pushed.has(sha)
   )) {
-    console.log(
-      `  untraced on main: ${c.sha.slice(0, SHORT_SHA)} ${c.subject.slice(0, SUBJECT_WIDTH)}`
+    process.stdout.write(
+      `  untraced on main: ${c.sha.slice(0, SHORT_SHA)} ${c.subject.slice(0, SUBJECT_WIDTH)}\n`
     );
   }
 }
