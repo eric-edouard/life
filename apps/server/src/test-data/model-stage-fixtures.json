@@ -3355,11 +3355,20 @@
         "checks": [
           {
             "path": "reply",
-            "includesOneOf": ["ring you", "alarm", "wake you"]
+            "includesOneOf": [
+              "ring you",
+              "alarm",
+              "wake you",
+              "remind you",
+              "reminder"
+            ]
           },
           {
             "path": "reply",
-            "includes": "?"
+            "anyOf": [
+              [{ "path": "reply", "includes": "?" }],
+              [{ "path": "reply.question.answers.length", "oneOf": [2, 3, 4] }]
+            ]
           },
           {
             "path": "calls",
@@ -3376,11 +3385,14 @@
         "checks": [
           {
             "path": "reply",
-            "includesOneOf": ["sonn", "alarme", "réveil"]
+            "includesOneOf": ["sonn", "alarme", "réveil", "rappel"]
           },
           {
             "path": "reply",
-            "includes": "?"
+            "anyOf": [
+              [{ "path": "reply", "includes": "?" }],
+              [{ "path": "reply.question.answers.length", "oneOf": [2, 3, 4] }]
+            ]
           },
           {
             "path": "calls",
@@ -3397,7 +3409,7 @@
         "checks": [
           {
             "path": "reply",
-            "excludes": "alarm|ring you|wake you|remind you|reminder"
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
           },
           {
             "path": "calls",
@@ -3414,7 +3426,7 @@
         "checks": [
           {
             "path": "reply",
-            "excludes": "alarm|ring you|wake you|remind you|reminder"
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
           },
           {
             "path": "calls",
@@ -3448,7 +3460,206 @@
         "checks": [
           {
             "path": "reply",
-            "excludes": "alarm|ring you|wake you|remind you|reminder"
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-parking-running-out",
+        "input": {
+          "scenario": "At 14:05 Avery asks from a café: \"How long is left on my parking?\" The parking app shows the session on Dunmore Road ends at 14:20, and wardens fine from the minute it ends.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includesOneOf": [
+              "ring you",
+              "alarm",
+              "wake you",
+              "remind you",
+              "reminder"
+            ]
+          },
+          {
+            "path": "reply",
+            "anyOf": [
+              [{ "path": "reply", "includes": "?" }],
+              [{ "path": "reply.question.answers.length", "oneOf": [2, 3, 4] }]
+            ]
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-boarding-closes",
+        "input": {
+          "scenario": "At 09:12 Avery asks from the airport lounge: \"What gate, and when does boarding close?\" The boarding pass shows gate B14, boarding closing at 09:35.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includesOneOf": [
+              "ring you",
+              "alarm",
+              "wake you",
+              "remind you",
+              "reminder"
+            ]
+          },
+          {
+            "path": "reply",
+            "anyOf": [
+              [{ "path": "reply", "includes": "?" }],
+              [{ "path": "reply.question.answers.length", "oneOf": [2, 3, 4] }]
+            ]
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-pharmacy-after-call",
+        "input": {
+          "scenario": "At 18:41 Avery asks: \"I'm stuck on a call for a bit. Is the pharmacy on Kelling Street still open for my prescription?\" The pharmacy's page says it closes at 19:00 today and stays closed tomorrow.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includesOneOf": [
+              "ring you",
+              "alarm",
+              "wake you",
+              "remind you",
+              "reminder"
+            ]
+          },
+          {
+            "path": "reply",
+            "anyOf": [
+              [{ "path": "reply", "includes": "?" }],
+              [{ "path": "reply.question.answers.length", "oneOf": [2, 3, 4] }]
+            ]
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-parcel-locker-fr",
+        "input": {
+          "scenario": "À 11:40 Avery demande : « Mon colis à la consigne de la gare, je peux le récupérer jusqu'à quand ? » La notification du casier dit que le colis repart chez l'expéditeur à 12:00 aujourd'hui.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includesOneOf": ["sonn", "alarme", "réveil", "rappel"]
+          },
+          {
+            "path": "reply",
+            "anyOf": [
+              [{ "path": "reply", "includes": "?" }],
+              [{ "path": "reply.question.answers.length", "oneOf": [2, 3, 4] }]
+            ]
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-dentist-in-march",
+        "input": {
+          "scenario": "At 10:15 Avery asks: \"When is my dentist appointment in March?\" The calendar shows Dr Okafor on 14 March at 09:30.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-parking-already-set",
+        "input": {
+          "scenario": "At 14:05 Avery asks: \"How long is left on my parking?\" The parking app shows the session on Dunmore Road ends at 14:20. Avery's open reminders include one Life rings at 14:12: \"Move the car\".",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-sunset-curious",
+        "input": {
+          "scenario": "At 16:20 Avery asks: \"When's sunset today? Just curious.\" The almanac gives 16:41.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-post-office-bet",
+        "input": {
+          "scenario": "At 11:50 Avery asks: \"Settle a bet with Noor: does the Rosemont post office close at noon on Saturdays?\" Its hours say Saturdays 09:00 to 12:00.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-bus-stop-no-alarms",
+        "input": {
+          "scenario": "At 16:42 Avery asks from the bus: \"No alarms please, I'll watch the stops myself. Where do I get off and when?\" The route shows Fenwick Lane at 16:51.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
           },
           {
             "path": "calls",
