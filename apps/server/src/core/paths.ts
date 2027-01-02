@@ -297,7 +297,7 @@ export const ROOT_SESSIONS = agentServicePath("root-sessions.json");
 export const TURN_RECIPIENTS = agentServicePath("turn-recipients.json");
 /** Where an agent started with no folder runs: a folder of its own, `<agt_…>`, made by the agent service. */
 export const AGENT_SERVICE_AGENT_FOLDERS = agentServicePath("agents");
-/** One-off projects' work folders, `<id>/` each with its own repo: where its agent's sessions run, made when it registers, kept after it ends (the owner, 28 Nov 2026: outside his agents repo). */
+/** Retired one-off projects keep their working files here, one folder per project. */
 export const PROJECT_WORK_FOLDERS = join(LIFE_STATE_DIR, "projects");
 /** Where `imessage-cli` is unpacked once he turns iMessage automation on, and keeps its own state. */
 export const IMESSAGE_CLI_DIR = join(LIFE_STATE_DIR, "imessage-cli");

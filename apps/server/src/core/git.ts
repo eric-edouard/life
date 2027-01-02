@@ -1,9 +1,9 @@
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { WINDOWS } from "./platform";
 
-// Git, run synchronously: one command, the code a checkout holds, the files it scans, a commit of named paths.
+// Git, run synchronously: one command, the code a checkout holds, the files it scans.
 
 const NULL_DEVICE = WINDOWS ? "NUL" : "/dev/null";
 const STRIPPED_DATA_GIT_ENV: Readonly<Record<string, true>> = {
@@ -122,46 +122,6 @@ export function gitOut(path: string, args: string[]) {
     throw new Error(`git ${command}: ${r.stderr.toString().trim()}`);
   }
   return r.stdout.toString().trim();
-}
-
-/**
- * Commits `paths` (relative to the repo at `repo`, each taken literally, never as a pattern) alone, when any changed:
- * their new, changed and deleted files (a tracked folder gone whole included, staged by `git rm` or not), and nothing
- * else staged there.
- */
-export function commitPaths(repo: string, paths: string[], message: string) {
-  const literal = (args: string[]) =>
-    dataGitOut(repo, ["--literal-pathspecs", ...args]);
-  const isKnown = (p: string) =>
-    existsSync(join(repo, p)) || literal(["ls-files", "--", p]) !== "";
-  // In the last commit only: removed from the disk and the index already (`git rm`); none before a first commit.
-  const isInHead = (p: string) =>
-    dataGit(repo, [
-      "--literal-pathspecs",
-      "ls-tree",
-      "--name-only",
-      "HEAD",
-      "--",
-      p,
-    ])
-      .stdout.toString()
-      .trim() !== "";
-  const added = paths.filter(isKnown);
-  const kept = paths.filter((p) => added.includes(p) || isInHead(p));
-  if (kept.length === 0) {
-    return;
-  }
-  if (added.length > 0) {
-    literal(["add", "-A", "--", ...added]);
-  }
-  if (literal(["status", "--porcelain", "--", ...kept])) {
-    const identity =
-      dataGit(repo, ["config", "--local", "user.name"]).exitCode === 0 &&
-      dataGit(repo, ["config", "--local", "user.email"]).exitCode === 0
-        ? []
-        : ["-c", "user.name=Life", "-c", "user.email=life@localhost"];
-    literal([...identity, "commit", "-m", message, "--", ...kept]);
-  }
 }
 
 /** The code the checkout at `root` holds (its committed apps/server/src/, prompts/ and assets/, the pages it serves): an always-on service exits when it changes, and launchd starts the new code. */

@@ -216,7 +216,7 @@ object SettingsMap {
         Group("Pendant and voice", one("voice.heyLifeThreshold", PENDANT_LIGHT_OFF, "voice.ai", "voice.url")),
         Group(
             "Files and screen",
-            one("agentService.agentsRepo", "reposFolder", "githubRepos", "agentReportSenders", "phone.composerScreenCapture"),
+            one("reposFolder", "githubRepos", "agentReportSenders", "phone.composerScreenCapture"),
         ),
     )
 

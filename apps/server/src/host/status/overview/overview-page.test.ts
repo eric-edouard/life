@@ -359,7 +359,10 @@ test("the page runs its own files alone, and everything but its files wants the 
   ).toBe(404);
   for (const path of ["press", "export?source=chatgpt", "import"]) {
     const url = `${origin}/overview/${path}`;
-    expect((await fetch(url, { method: "POST" })).status).toBe(401);
+    expect((await fetch(url, { method: "POST" })).status).toBe(403);
+    expect(
+      (await fetch(url, { headers: { origin }, method: "POST" })).status
+    ).toBe(401);
     expect(
       (
         await fetch(url, {
@@ -384,6 +387,15 @@ test("a request that holds more than 1 MiB is refused before it is read, told it
     expect((await post(path, body)).status).toBe(413);
     expect(
       (await fetch(`${origin}${path}`, { body, method: "POST" })).status
+    ).toBe(403);
+    expect(
+      (
+        await fetch(`${origin}${path}`, {
+          body,
+          headers: { origin },
+          method: "POST",
+        })
+      ).status
     ).toBe(401);
   }
   // Sent in pieces, with no size: never run either.

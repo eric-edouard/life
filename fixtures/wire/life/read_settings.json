@@ -3216,11 +3216,15 @@
       "value": false
     },
     {
-      "caption": "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
+      "caption": "Applies to new work only. Prior work, including on another computer, can still be running; use Stop in Agents or check a disconnected computer. Ask me first works with Claude, ChatGPT and OpenRouter. Isolated needs OpenRouter connected and selected for Ask Life and agents. Tasks with another AI or project override will not start until their AI uses a supported OpenRouter model.",
       "choices": [
         {
           "label": "Full Access",
           "value": "full"
+        },
+        {
+          "label": "Ask me first",
+          "value": "ask"
         },
         {
           "label": "Isolated",
@@ -3233,7 +3237,7 @@
       "default": "full",
       "info": {
         "default": "Full Access.",
-        "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
+        "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Ask me first lets agents read freely and asks you before commands, file changes or app actions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
         "title": "Access for new agent work",
         "what": "Chooses what new agent work can reach when it starts."
       },
@@ -3526,25 +3530,6 @@
       "isChanged": false,
       "key": "agentService.instanceDefaults",
       "label": "Models and effort",
-      "rules": ["leaves"],
-      "section": "agents",
-      "value": null
-    },
-    {
-      "caption": "Full folder path",
-      "control": {
-        "kind": "text"
-      },
-      "default": null,
-      "info": {
-        "default": "Not set, so agents keep their notes in Life's internal folder and nothing is committed.",
-        "effect": "After every turn, Life saves agent notes and commits them inside that folder. Changing the path asks you to confirm first.",
-        "title": "Agent notes folder",
-        "what": "The full path to a git folder on your Mac where agents keep their home and each task's notes."
-      },
-      "isChanged": false,
-      "key": "agentService.agentsRepo",
-      "label": "Agent notes folder",
       "rules": ["leaves"],
       "section": "agents",
       "value": null

@@ -10,7 +10,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { isAbsolute, join } from "node:path";
+import { join } from "node:path";
 
 import { z } from "zod";
 
@@ -136,7 +136,7 @@ const autoAdd = (on: boolean) => ({
 });
 
 test("none changed: nothing is written, not even a backup", async () => {
-  const life = lifeWith(KEPT);
+  const life = lifeOf({ phone: { siri: false }, preferences: KEPT });
   expect((await life.admit()).settingsMigrated).toBe(false);
   expect(life.preferences()).toEqual(KEPT);
   expect([life.backups(), life.instructions(), life.commits()]).toEqual([
@@ -329,7 +329,10 @@ test("everything-is-gone: a stored Everything becomes Life decides once, its bac
   expect(life.backups()).toHaveLength(1);
   expect([life.commits(), life.instructions()]).toEqual([0, []]);
   for (const level of ["asked", "high", "medium"]) {
-    const other = lifeWith({ minInterruptImpact: level });
+    const other = lifeOf({
+      phone: { siri: false },
+      preferences: { minInterruptImpact: level },
+    });
     expect((await other.admit()).settingsMigrated).toBe(false);
     expect(other.backups()).toEqual([]);
   }
@@ -412,23 +415,13 @@ const PUBLIC_VERSIONS = [
   },
   { kept: V0_17, version: "v0.15.0 and v0.17.0", written: V0_17 },
 ];
-const MAC_AGENTS = "/Users/made-up/agents";
-const PC_AGENTS = "C:\\Users\\made up\\agents";
-const FOLDERS = {
-  "a Mac": { agents: MAC_AGENTS, repos: "~/Work" },
-  // A drive's path is absolute to Windows alone: only there does this Life hold one.
-  "a Windows PC": {
-    agents: isAbsolute(PC_AGENTS) ? PC_AGENTS : MAC_AGENTS,
-    repos: "D:\\Work",
-  },
-};
+const FOLDERS = { "a Mac": "~/Work", "a Windows PC": "D:\\Work" };
 
 for (const { kept, version, written } of PUBLIC_VERSIONS) {
-  for (const [host, { agents, repos }] of Object.entries(FOLDERS)) {
-    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice except the eight numbers, Everything, the dictation engine and the payments selector, once`, async () => {
+  for (const [host, repos] of Object.entries(FOLDERS)) {
+    test(`settings-from-a-public-version: ${version} on ${host} keeps every choice except the eight numbers, Everything, the dictation engine, the notes folder and the payments selector, once`, async () => {
       const on = (whole: typeof written, preferences: object) => ({
         ...whole,
-        agentService: { ...whole.agentService, agentsRepo: agents },
         preferences,
         reposFolder: repos,
       });
@@ -455,6 +448,7 @@ for (const { kept, version, written } of PUBLIC_VERSIONS) {
             }),
             "mail"
           ),
+          agentService: without(kept.agentService, "agentsRepo"),
           // The `{from, to}` mail setting became `pastReportSender` on 28 Dec 2026.
           pastReportSender: V0_17.mail.from,
           payments: without(V0_17.payments, "backend"),

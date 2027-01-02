@@ -1,5 +1,5 @@
 import { afterEach, expect, test as it, setSystemTime, spyOn } from "bun:test";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -14,9 +14,7 @@ import {
   queuedEvents,
 } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN } from "../../core/clock";
-import { gitOut } from "../../core/git";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
-import { setSettings, settings } from "../../core/settings";
 import { answerSubmittedRequest } from "../../memory/needs-owner/answer-submitted-request";
 import { editDraftByHand } from "../../memory/needs-owner/hand-edit";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
@@ -57,7 +55,6 @@ import { steerRunningTurns } from "../wakes/steer-running-turns";
 import { wakeDue } from "../wakes/wake-due";
 import {
   openAssignment,
-  register,
   replaceMatterWorkNotes,
   setAssignmentWakeConditions,
   writeSubject,
@@ -335,42 +332,6 @@ it("a matter's card takes its matter as subject (stored as its newest step), ref
     ).toEqual([]);
     await withdrawOpenRequests(agentService.db, row, "test over");
   });
-});
-
-it("after a turn the agent service commits the agent's home and the assignment's folder in his agents repo", async () => {
-  const repo = mkdtempSync(join(tmpdir(), "life-agents-"));
-  gitOut(repo, ["init", "-q"]);
-  gitOut(repo, ["config", "user.email", "test@example.test"]);
-  gitOut(repo, ["config", "user.name", "Test"]);
-  mkdirSync(join(repo, "worker"));
-  writeFileSync(join(repo, "worker", "AGENTS.md"), "Test rules");
-  writeFileSync(join(repo, "elsewhere.md"), "not the agent service's");
-  const was = settings().agentService;
-  setSettings({ agentService: { agentsRepo: repo } });
-  try {
-    const { agentService, end } = setup();
-    const id = register(agentService, {
-      brief: "Test brief",
-      folder: join(repo, "worker"),
-      runtime: "fake",
-    });
-    await wakeDue(agentService);
-    replaceMatterWorkNotes(agentService, on(agentService, id), "Test notes");
-    await setAssignmentWakeConditions(agentService, on(agentService, id), {
-      events: [],
-      reason: "r",
-      until: ahead(HOUR),
-    });
-    await end(id);
-    expect(gitOut(repo, ["log", "--format=%s"])).toBe(
-      `agent service: ${id}'s turn on ${asgOf(agentService, id)}`
-    );
-    expect(
-      gitOut(repo, ["show", "--name-only", "--format="]).split("\n").toSorted()
-    ).toEqual(["worker/AGENTS.md"]);
-  } finally {
-    setSettings({ agentService: was ?? null });
-  }
 });
 
 // The verdict's rework on PR 2: ownership is enforced where a card or a turn's outcome is written. Made-up agent,

@@ -8,7 +8,6 @@ import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
 import { parseJsonWith } from "../core/json";
 import { off } from "../core/outputs";
-import { pathInside } from "../core/path-inside";
 import { AGENT_SERVICE_STORE } from "../core/paths";
 import { requestedWorkSince } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
@@ -396,15 +395,6 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
         until: s.wait_until,
       }
     : null;
-
-/** Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo, else none. Its rules and know-how live there. */
-export const agentHomeOf = (
-  agentsRepo: string,
-  a: Pick<AgentRow, "folder">
-) => {
-  const rel = pathInside(agentsRepo, a.folder);
-  return rel !== null && rel.length > 0 ? a.folder : null;
-};
 
 /** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (durable Matter subject routing, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfOwnerRequest = (

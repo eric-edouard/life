@@ -452,6 +452,11 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       })
     );
 
+    // The watcher already acknowledged this migrating attempt before the restart.
+    writeFileSync(
+      join(hostUpdateDir, attemptId, "write-boundary.ack"),
+      JSON.stringify(attemptId)
+    );
     const token = await signPairedPhoneToken(externalOrigin);
     // Wired directly to real runStartupAdmission: corrupt settings.json genuinely blocks promotion!
     const booted = await bootGateway(
@@ -459,6 +464,7 @@ describe("Phase 5 continuous migration proof & verification matrix", () => {
       {
         beforePromote: async () => {
           await runStartupAdmission({
+            ackTimeoutMs: 500,
             dataDir,
             stateDir,
             version: "0.15.0",

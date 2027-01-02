@@ -2640,8 +2640,13 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
     expect(launch.args.slice(2)).toEqual(["export", "/tmp/out"]);
   });
 
-  test("OWNER_WRITES still refuses registered agent execution of move prepare, resume, and restore", () => {
-    expect(OWNER_WRITES.move).toEqual(["prepare", "resume", "restore"]);
+  test("OWNER_WRITES still refuses registered agent execution of move prepare, resume, restore, and finish", () => {
+    expect(OWNER_WRITES.move).toEqual([
+      "prepare",
+      "resume",
+      "restore",
+      "finish",
+    ]);
   });
 
   test("prepareMove emits real ordered progress stages (including waiting_lock) and calls backfillPhotoFingerprints best-effort", async () => {

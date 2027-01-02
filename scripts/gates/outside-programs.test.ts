@@ -54,7 +54,7 @@ const PROGRAMS: Record<
 };
 
 const LOOKED_FOR =
-  /\b(?:(?:Bun\.which|binaryPathOf|resolveBinary)\(\s*|(?:exec|execOk|Bun\.spawn|Bun\.spawnSync)\(\s*\[\s*)"(?<name>[^"]+)"/gu;
+  /\b(?:(?:Bun\.which|binaryPathOf|resolveBinary)\(\s*|(?:exec|execOk|spawnBounded|Bun\.spawn|Bun\.spawnSync)\(\s*\[\s*)"(?<name>[^"]+)"/gu;
 
 /** A program's name without its folder or `.exe`. */
 const nameOf = (program: string) =>
