@@ -3,6 +3,8 @@ import XCTest
 /// PC1: a picture an agent made, kept with no extension, is an image to the share sheet and goes to Photos in one tap.
 @MainActor internal final class PC1PictureSavedToPhotosTests: FlowTest {
     internal func testAPictureIsSavedAndSharedAsAnImage() {
+        // iOS asks again, as on a fresh install: an earlier run's answer never decides this one.
+        app.resetAuthorizationStatus(for: .photos)
         launch("PC1")
         askLife("Show me the picture")
         let picture: XCUIElement = app.buttons["Picture"].firstMatch
@@ -16,20 +18,21 @@ import XCTest
         shoot("the page")
 
         save.tap()
-        // iOS asks once per install, to add only; the tick stays two seconds, so neither is waited for alone.
         let allow: XCUIElement = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
         let saved: XCUIElement = app.buttons["Saved to Photos"].firstMatch
-        poll("the tick, or iOS's question") { saved.exists || allow.exists }
-        if !saved.exists {
-            shoot("iOS asks")
-            allow.tap()
-        }
+        Thread.sleep(forTimeInterval: 1)
+        shoot("after the tap")
+        appears(allow, "iOS asks, to add only")
+        allow.tap()
         appears(saved, "the tick, in place")
         XCTAssertEqual(share.frame, place, "Share stays where it was")
         shoot("saved")
 
         share.tap()
-        appears(text("Save Image"), "Save Image, in the system's share sheet")
+        let saveImage: XCUIElement = text("Save Image")
+        appears(saveImage, "Save Image, in the system's share sheet")
+        poll("Save Image, on screen once the sheet has risen") { saveImage.isHittable }
+        Thread.sleep(forTimeInterval: 1)
         shoot("share sheet")
     }
 
