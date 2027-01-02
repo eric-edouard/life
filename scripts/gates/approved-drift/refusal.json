@@ -388,5 +388,35 @@
     "before": ["1"],
     "key": "refusal:Not done: no Mac step `${id}`. Mac steps: ${steps.map((s) => s.id).join(\", \")}.",
     "ruling": "The owner asked on 2 Jan 2027 for a way forward from setup failures (plan/2027-01-02-setup-recovery.md, Computer update and stale status). An unavailable step still opens nothing. Replace internal IDs with the setup menu shared by Mac and Windows."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${agent} is not an active agent of his.",
+    "ruling": "Track 4D-Fix unhobble harness pass: differentiate missing, built-in role, stopped and ended agent handoff refusals with actionable tool hints; no permission change."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${id} is not an assignment of his agents.",
+    "ruling": "Track 4D-Fix unhobble harness pass: differentiate unknown vs built-in role assignment read refusals and add asg_ id hint; no permission change."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: he spoke while you worked. Read what came in and take it up before you finish or ask.",
+    "ruling": "Track 4D-Fix unhobble harness pass: clarify steered refusal points to the steered message above and retrying in the next step succeeds once addressed; no permission change."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: ${given} is not on a matter you hold: a card's subject is a matter of one of your assignments, or one your agent takes.",
+    "ruling": "PR #7067 (2db8dff8ea, One owner per piece of work and lasting project owners): refusal wording updated to include lasting project ownership and last worked on matters."
+  },
+  {
+    "after": null,
+    "before": ["1"],
+    "key": "refusal:Not done: the desk keeps 50 agents active at most.",
+    "ruling": "PR #7067 (2db8dff8ea, One owner per piece of work and lasting project owners): active registered agents cap raised from 50 to 200, updating refusal to 'Not done: the agent service keeps 200 agents active at most.'."
   }
 ]

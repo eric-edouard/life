@@ -77,7 +77,10 @@ test("a payment goes to the smallest episode holding its time, with where he was
   expect(
     paid(place([payment({ eur: 900, spending: false })], new Map(), []))
   ).toBe(0);
-  expect(paymentLine(atDinner as never)).toContain(`in ${dinner.id}`);
+  if (!atDinner) {
+    throw new Error("missing dinner payment");
+  }
+  expect(paymentLine(atDinner)).toContain(`in ${dinner.id}`);
 });
 
 test("payments sort by instant whatever the offset; a refund reads -€5; a merchant stays one line", () => {

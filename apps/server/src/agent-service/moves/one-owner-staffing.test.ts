@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, spyOn, test } from "bun:test";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 import {
   activeProjectOwnerOf,
+  agentChangeOf,
   agentOf,
   assignmentOf,
   MAX_ACTIVE,
@@ -20,8 +21,11 @@ import {
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
+import { OWNER_DATA_DIR } from "../../core/paths";
 import { setSettings, settings } from "../../core/settings";
 import { openWritable } from "../../core/sqlite";
+import { ask } from "../../host/acts/asks";
+import { readProjectAreas } from "../../memory/identity/read-truth";
 import { appendOwnerInstruction } from "../../memory/matters/apply-instruction";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { INSTRUCTIONS } from "../../memory/matters/instructions";
@@ -53,7 +57,7 @@ import {
   withBook,
 } from "../test-support/test-agent-service";
 import { routeMatterWakes } from "../wakes/arrival-route";
-import { startOnHisWords } from "./agent-changes";
+import { applyAgentChanges, startOnHisWords } from "./agent-changes";
 
 // Lane A (plan/2027-01-02-ask-life-one-owner.md): one owner per piece of work, project owners,
 // overlapping unrelated turns, serialized project turns, and v34->v35 migration. Made-up people and projects only.
@@ -409,6 +413,135 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
         defaultRuntime: "fake",
       })
     ).toEqual({ agent: standing[1], kind: "existing" });
+  });
+
+  test("a matter that moves to another project goes to that project's owner, and one with no project stays with its last worker", () => {
+    const owner = (id: string, project: string | null) => ({
+      id,
+      name: id,
+      project,
+      role: null,
+      runtime: "fake",
+    });
+    const standing = [
+      owner("agt_shop", "shop"),
+      owner("agt_app", "app"),
+      owner("agt_plain", null),
+    ];
+    const pick = (lastWorker: string, projects: string[]) => {
+      const c = selectWorkerOf(standing)({
+        defaultRuntime: "fake",
+        lastWorker,
+        projects,
+      });
+      return c.kind === "existing" ? c.agent.id : c.kind;
+    };
+    expect(pick("agt_shop", ["app"])).toBe("agt_app");
+    expect(pick("agt_shop", ["unowned"])).toBe("new");
+    expect(pick("agt_shop", ["app", "shop"])).toBe("agt_shop");
+    expect(pick("agt_shop", [])).toBe("agt_shop");
+    expect(pick("agt_plain", ["app"])).toBe("agt_plain");
+  });
+
+  test("a project owner never starts itself, and another agent's start still reaches it", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const start = (said: string, startedBy?: string) =>
+      startOnHisWords(
+        agentService,
+        { action: "start", project: "bakery" },
+        said,
+        { askId: "entry_0000000000c1", startedBy }
+      );
+    const first = start("Look after the bakery");
+    const owner = "id" in first ? first.id : first.error;
+    const before = openAssignmentsOf(db, owner);
+    expect(start("Order the flour", owner)).toEqual({
+      error: "you already own this project",
+    });
+    expect(openAssignmentsOf(db, owner)).toEqual(before);
+    expect(start("Order the flour", "agt_0000000000ff")).toEqual({ id: owner });
+  });
+
+  test("a project's owner starts on the runtime his choice for that project names, never one it leaves out", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    setSettings({
+      agentService: {
+        defaultSelection: { instanceId: "other" },
+        scopes: {
+          "project:bakery": {
+            allowed: ["fake"],
+            selection: { instanceId: "fake" },
+          },
+          "project:orchard": { allowed: ["fake"] },
+        },
+      },
+    });
+    const started = startOnHisWords(
+      agentService,
+      { action: "start", project: "bakery" },
+      "Look after the bakery"
+    );
+    const owner = "id" in started ? started.id : started.error;
+    expect(agentOf(db, owner)?.runtime).toBe("fake");
+    const claim = claimStandingWorkerForMatter(db, M_B1, {
+      openedBy: "owner",
+      projects: ["bakery"],
+      scope: ["project:bakery"],
+      workerBrief: readWorkerBrief,
+    });
+    expect(claim?.agentId).toBe(owner);
+
+    const before = standingAgents(db).length;
+    expect(
+      startOnHisWords(
+        agentService,
+        { action: "start", project: "orchard" },
+        "Look after the orchard"
+      )
+    ).toHaveProperty("error");
+    expect(standingAgents(db)).toHaveLength(before);
+  });
+
+  test("his ask for a project's owner runs on its area's choice, even while the default can't run", async () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const project = join(OWNER_DATA_DIR, "truth", "projects", "kiosk.md");
+    mkdirSync(dirname(project), { recursive: true });
+    writeFileSync(
+      project,
+      "---\nid: kiosk\nname: Kiosk\nschemaVersion: 1\narea: market\nstatus: waiting\n---\n\nA made-up kiosk.\n"
+    );
+    try {
+      expect(readProjectAreas().get("kiosk")).toBe("market");
+      setSettings({
+        agentService: {
+          defaultSelection: { instanceId: "not-installed" },
+          scopes: { "area:market": { selection: { instanceId: "fake" } } },
+        },
+      });
+      const { id } = ask(
+        {
+          at: clock().toISOString(),
+          quote: "Look after the kiosk",
+          ref: "test:kiosk-owner",
+        },
+        {
+          agent: AGENT_SERVICE_ID,
+          agentChange: { action: "start", project: "kiosk" },
+          confidence: "high",
+        },
+        "connector",
+        "test"
+      );
+      await applyAgentChanges(agentService);
+      expect(agentChangeOf(db, id)?.error).toBeNull();
+      const owner = must(activeProjectOwnerOf(db, "kiosk"), "owner");
+      expect(agentOf(db, owner)?.runtime).toBe("fake");
+    } finally {
+      rmSync(project, { force: true });
+    }
   });
 
   test("one sentence starts an owner for each project it names, and new words reach an owner whose first assignment closed", () => {

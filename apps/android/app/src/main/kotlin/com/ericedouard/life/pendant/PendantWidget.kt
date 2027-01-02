@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.PendantThresholds
+
 import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProvider

@@ -59,9 +59,7 @@ export function speechPaths(
   const valid = (id: unknown): id is string =>
     typeof id === "string" && /^[a-f0-9]{16}$/.test(id);
   const build =
-    valid(version?.build) && valid(version?.runtime)
-      ? version.build
-      : undefined;
+    valid(version?.build) && valid(version.runtime) ? version.build : undefined;
   // Service and fixture updates need a new test but share the same locked Python environment.
   const venv = join(
     home,

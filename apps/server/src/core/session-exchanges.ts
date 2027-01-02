@@ -2,6 +2,12 @@ import { sliceWellFormedOf } from "./clip-words";
 // A pi session file's exchanges (`piExchangesOf`), read by code for Rakazo's replay logs (`scripts/evals/replay-log.ts`);
 // `changesOf` reads a tool call for the send guard.
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const isTextBlock = (value: unknown): value is { text: string } =>
+  isRecord(value) && typeof value.text === "string";
+
 /**
  * One exchange of a session: `told` (a message it was sent), `said` (its model's words), `did` (a tool call: its name
  * and arguments, with the `files` it changed and the `command` it ran, when it did; a command's `outcome` from its
@@ -36,7 +42,8 @@ const cut = (s: string) =>
 
 const parsed = (line: string): Record<string, unknown> | undefined => {
   try {
-    return JSON.parse(line) as Record<string, unknown>;
+    const raw: unknown = JSON.parse(line);
+    return isRecord(raw) ? raw : undefined;
   } catch {
     return undefined; // a torn last line
   }
@@ -68,8 +75,8 @@ export function changesOf(
   name: string,
   args: unknown
 ): Pick<Exchange, "command" | "files"> {
-  const a = typeof args === "object" && args !== null ? args : {};
-  const at = (k: string) => (a as Record<string, unknown>)[k];
+  const a = isRecord(args) ? args : {};
+  const at = (k: string) => a[k];
   const patch = typeof args === "string" ? args : at("input");
   const kind = Object.hasOwn(TOOL_KINDS, name) ? TOOL_KINDS[name] : undefined;
   const files =
@@ -112,8 +119,7 @@ function resultTextOf(content: unknown) {
   if (typeof content === "string") {
     return content;
   }
-  return Array.isArray(content) &&
-    content.every((c) => typeof c?.text === "string")
+  return Array.isArray(content) && content.every(isTextBlock)
     ? content.map((c) => c.text).join("\n")
     : JSON.stringify(content ?? "");
 }
@@ -199,15 +205,6 @@ const one = (at: unknown, kind: Exchange["kind"], text: string): Exchange[] =>
     ? [{ at, kind, text: cut(text.trim()) }]
     : [];
 
-interface Block {
-  arguments?: unknown;
-  id?: string;
-  input?: unknown;
-  name?: string;
-  text?: string;
-  type: string;
-}
-
 /** The text and tool calls of a message's `content` (a string, or blocks of `text` and pi's `toolCall`). */
 function blocksOf(at: unknown, isAgent: boolean, content: unknown): Parsed[] {
   if (typeof content === "string") {
@@ -216,12 +213,24 @@ function blocksOf(at: unknown, isAgent: boolean, content: unknown): Parsed[] {
   if (!Array.isArray(content)) {
     return [];
   }
-  return (content as Block[]).flatMap((b): Parsed[] => {
+  return content.flatMap((b: unknown): Parsed[] => {
+    if (!isRecord(b)) {
+      return [];
+    }
     if (b.type === "text") {
-      return one(at, isAgent ? "said" : "told", b.text ?? "");
+      return one(
+        at,
+        isAgent ? "said" : "told",
+        typeof b.text === "string" ? b.text : ""
+      );
     }
     if (b.type === "toolCall") {
-      return didOf(at, b.name, b.arguments ?? b.input, b.id);
+      return didOf(
+        at,
+        typeof b.name === "string" ? b.name : undefined,
+        b.arguments ?? b.input,
+        b.id
+      );
     }
     return [];
   });
@@ -232,16 +241,13 @@ export const piExchangesOf = (lines: string[]) =>
   withOutcomes(
     lines.flatMap((l): Parsed[] => {
       const e = parsed(l);
-      const m = e?.message as
-        | {
-            content?: unknown;
-            isError?: boolean;
-            role?: string;
-            toolCallId?: string;
-          }
-        | undefined;
+      const m = isRecord(e?.message) ? e.message : undefined;
       if (e?.type === "message" && m?.role === "toolResult") {
-        return resultOf(m.toolCallId, m.content, m.isError ?? false);
+        return resultOf(
+          m.toolCallId,
+          m.content,
+          typeof m.isError === "boolean" ? m.isError : false
+        );
       }
       if (
         !(

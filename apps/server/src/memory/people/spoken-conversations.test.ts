@@ -177,7 +177,7 @@ test("a long conversation is cut into parts of at most 150,000 characters, at it
 });
 
 test("only finished conversations are cut", () => {
-  const turns = sceneOf(talk(4)) as never;
+  const turns = sceneOf(talk(4));
   expect(spokenConversationsOf(turns, new Date(START + 6 * MIN))).toHaveLength(
     0
   );

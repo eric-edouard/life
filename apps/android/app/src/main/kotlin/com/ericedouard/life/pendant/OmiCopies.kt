@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.attempt
+
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow

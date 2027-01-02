@@ -135,7 +135,7 @@
   "main-session.v48.md": {
     "receipt": "prompts/rechecks/main-session.json",
     "rechecked": "pending coordinator live run and Lane P replays (plan/2027-01-02-ask-life-one-owner.md lane B): unified send rule, quick-vs-hand-on trade-off replacing noun list, invisible one-owner staffing, verify before claiming due/confirmed/open/done, never offer to tell owner when handed work finishes",
-    "sha256": "f89cab9ef198f2aac1847baecf80df8b91994485a3c10be8e1ba8d13d6622ba4"
+    "sha256": "eb5756404f434f20102fd1fe26e6dd239c2bf7f64bac45cbe3e4a723ce545f2a"
   },
   "matter-briefing.v2.md": {
     "receipt": "prompts/rechecks/matter-briefing.json",

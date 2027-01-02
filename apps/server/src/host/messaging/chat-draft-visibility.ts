@@ -28,8 +28,11 @@ const cardWithStopped = (
   c: ChatDraftCard,
   stopped: ReadonlyMap<string, string>
 ): ChatDraftCard => {
-  const why = c.remainderOf && stopped.get(c.remainderOf);
-  return why ? { ...c, stoppedWhy: why } : c;
+  const why =
+    c.remainderOf !== undefined && c.remainderOf !== ""
+      ? stopped.get(c.remainderOf)
+      : undefined;
+  return why !== undefined && why !== "" ? { ...c, stoppedWhy: why } : c;
 };
 
 /** Whether `c` is an agent's payment draft whose cited evidence no longer holds (`readPaymentEvidenceProblem`, at once for a card with no payment details). */
@@ -103,7 +106,7 @@ const cardTransitionsOf = (c: ChatDraftCard): number[] => {
   const transitions = deliveryTransitionsOf(c);
   // An agent's card waits behind one he asked for until that one's deadline.
   transitions.push(Date.parse(c.deadline));
-  if (c.contests && c.at) {
+  if (c.contests !== undefined && c.contests !== "" && c.at !== "") {
     transitions.push(Date.parse(c.at) + CONTEST_WAIT);
   }
   if (c.sendAt !== undefined && c.sendAt !== "") {
@@ -125,7 +128,11 @@ const cardsNextTransitionOf = (
 ): number => {
   let until = Number.POSITIVE_INFINITY;
   for (const c of cards) {
-    if (c.draft?.chat && (isActiveReply(c) || c.state === "scheduled")) {
+    if (
+      c.draft?.chat !== undefined &&
+      c.draft.chat !== "" &&
+      (isActiveReply(c) || c.state === "scheduled")
+    ) {
       for (const next of cardTransitionsOf(c)) {
         if (Number.isFinite(next) && next > time) {
           until = Math.min(until, next);

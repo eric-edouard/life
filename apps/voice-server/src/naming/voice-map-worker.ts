@@ -2,11 +2,11 @@
 // Each instance runs one job (`items` for GET /naming-queue, `projection` for GET /speakers/map, `likeness` for
 // GET /turns/latest)
 // so a heavy 3D PCA map build never blocks the phone's naming queue.
-import { tendHeap } from "@life/server/src/core/log";
+import { tendHeap } from "@life/server/src/core/tend-heap";
 import { connect } from "@voice/db";
 
-import { closeArchive } from "../store/archive";
-import { readNamingSnapshot } from "../store/naming-rows";
+import { closeArchive } from "../store/housekeeping/archive";
+import { readNamingSnapshot } from "../store/people/naming-rows";
 import { namingQueue } from "./naming-queue";
 import { readRecentLikeness } from "./sounds-like";
 
@@ -34,6 +34,6 @@ self.onmessage = ({ data }: MessageEvent<WorkerInit | null>) => {
     }
     return kind === "items" ? queue.items() : queue.projection();
   });
-  self.postMessage(result);
+  self.postMessage(result, []);
 };
 process.on("exit", () => closeArchive(db));

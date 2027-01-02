@@ -30,11 +30,13 @@ const create = mock<google.GoogleCalendar["create"]>((event, _, confirm) => {
 const removeOwned = mock<google.GoogleCalendar["removeOwned"]>(() =>
   Promise.resolve(null)
 );
+const baseCalendar = google.googleCalendar("", "");
 const openCalendar = () =>
   spyOn(google, "googleCalendar").mockReturnValue({
+    ...baseCalendar,
     create,
     removeOwned,
-  } as never);
+  });
 let opened: ReturnType<typeof openCalendar>;
 const calendar = () => opened;
 const clean = () => {
@@ -240,7 +242,7 @@ test("a calendar change leaves a plain card's answer and rating alone", async ()
     { ...tap, answerKey: "tap-rate" }
   );
   const r = await afterAnswer(id, { rate: "good" });
-  expect((r.done as unknown[]).at(-1)).toMatchObject({
+  expect(Array.isArray(r.done) ? r.done.at(-1) : undefined).toMatchObject({
     kind: "rated",
     mark: "good",
   });

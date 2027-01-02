@@ -12,14 +12,33 @@ import { isHisOwn } from "./wake-policy";
 // What Life owes on work handed on from his thread (`handed_work`): where its result goes, the result and its delivery,
 // one stored record per handed ask (a cursor). Written by `agent-service/store/handed-results.ts` alone.
 
+const HandedResultSchema = z.object({
+  at: z.string(),
+  isFailure: z.boolean(),
+  readAt: z.string().nullable(),
+  text: z.string(),
+});
+
 /** A handed ask's result, as the assignment it reports to reads it. */
-export interface HandedResult {
-  at: string;
-  /** The work ended without one: `text` says why. */
-  isFailure: boolean;
-  readAt: string | null;
-  text: string;
-}
+export type HandedResult = z.infer<typeof HandedResultSchema>;
+
+export const HandedRecordSchema = z.object({
+  ask: z.string(),
+  card: z
+    .object({
+      id: z.string(),
+      isFailure: z.literal(true).optional(),
+      isQuiet: z.literal(true).optional(),
+      refs: z.array(z.string()).readonly(),
+      text: z.string(),
+    })
+    .optional(),
+  deliveredAt: z.string().optional(),
+  failureToldAt: z.string().optional(),
+  reportsTo: z.string().optional(),
+  result: HandedResultSchema.optional(),
+  stoppedAt: z.string().optional(),
+});
 
 /**
  * One handed ask: its told ask's id, the assignment its result goes to (none: his conversation), its delivery and its
@@ -27,23 +46,9 @@ export interface HandedResult {
  * never notifies him (`isFailure`: they say it ended without a result; `isQuiet`: they
  * come with no notification). `failureToldAt`: when he was last told that the
  * work on it, still open, keeps failing (`tellStillFailing`); the result is still owed.
+ * `stoppedAt`: when the owner stopped this handed work from the under-way row (`ask_life` `stop` + `handed`).
  */
-export interface HandedRecord {
-  ask: string;
-  card?: {
-    id: string;
-    isFailure?: true;
-    isQuiet?: true;
-    refs: readonly string[];
-    text: string;
-  };
-  deliveredAt?: string;
-  failureToldAt?: string;
-  reportsTo?: string;
-  result?: HandedResult;
-  /** When the owner stopped this handed work from the under-way row (`ask_life` `stop` + `handed`). */
-  stoppedAt?: string;
-}
+export type HandedRecord = z.infer<typeof HandedRecordSchema>;
 
 export interface HandedRow {
   /** When it was handed over. */
@@ -51,6 +56,26 @@ export interface HandedRow {
   entry: number;
   record: HandedRecord;
 }
+
+/** Parses one stored `handed_work` cursor record (`HandedRecordSchema`). */
+export const parseHandedRecord = (raw: string): HandedRecord =>
+  parseJsonWith(raw, HandedRecordSchema, "handed_work record");
+
+/** Shared SQL join clause pairing `handed_work h` with its `cursor c` record. */
+export const handedCursorJoin = (kind: "inner" | "left" = "inner"): string =>
+  `${kind === "left" ? "left " : ""}join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask`;
+
+const AwaitedResultsSchema = z.object({
+  at: z.string(),
+  results: z.array(z.string()),
+  subject: z.string().optional(),
+});
+
+const WorkReportedSchema = z.object({
+  at: z.string(),
+  entry: z.number(),
+  from: z.string(),
+});
 
 /** The record name of ask `ask` handed on from entry `entry`: the entry first, so his deletion of the entry finds each. */
 export const handedRecordName = (entry: number, ask: string): string =>
@@ -69,7 +94,7 @@ const handedRowsOf = (
     >(
       `select h.handed_at as at, h.entry_id as entry, c.value as record from handed_work h
         join thread_entry e on e.id = h.entry_id and e.deleted_at is null
-        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
+        ${handedCursorJoin()}
         where h.assignment_id = ?1 and h.rowid > ?2 and (?3 = '' or julianday(h.handed_at) >= julianday(?3))
         ${
           events === "consumed"
@@ -81,7 +106,10 @@ const handedRowsOf = (
         order by h.handed_at, h.rowid`
     )
     .all(assignment, after, requestedWorkSince() ?? "", ASK_TOLD)
-    .map((r) => ({ ...r, record: JSON.parse(r.record) }));
+    .map((r) => ({
+      ...r,
+      record: parseHandedRecord(r.record),
+    }));
 
 /** The handed asks of `assignment`, given to a turn or not, their result still owed or not; past `after` when given. */
 export const handedAsksOf = (
@@ -131,13 +159,13 @@ export const undeliveredWork = (
       `select h.entry_id as entry, h.assignment_id as assignment, c.value as record from handed_work h
         join thread_entry e on e.id = h.entry_id and e.deleted_at is null
         join assignment s on s.id = h.assignment_id and s.closed_at is null
-        join cursor c on c.name = 'work:' || h.entry_id || ':' || h.ask
+        ${handedCursorJoin()}
         where ?1 = '' or julianday(h.handed_at) >= julianday(?1)
         order by h.entry_id, h.rowid`
     )
     .all(requestedWorkSince() ?? "")
     .flatMap(({ assignment, entry, record }) => {
-      const { deliveredAt, reportsTo } = JSON.parse(record) as HandedRecord;
+      const { deliveredAt, reportsTo } = parseHandedRecord(record);
       return deliveredAt === undefined
         ? [
             {
@@ -205,7 +233,9 @@ export const readAwaitedResults = (
   assignment: string
 ): AwaitedResults | undefined => {
   const raw = readCursor(db, awaitedResultsName(assignment));
-  return raw === null ? undefined : (JSON.parse(raw) as AwaitedResults);
+  return raw === null
+    ? undefined
+    : parseJsonWith(raw, AwaitedResultsSchema, awaitedResultsName(assignment));
 };
 
 /** What a `work.reported` event says: whose result, of which of his asks. Facts only. */
@@ -225,7 +255,11 @@ export const isAwaitedResult = (
   e: Pick<SelectedEvent, "payload">,
   subject: string | undefined
 ): boolean => {
-  const { from } = JSON.parse(e.payload) as WorkReported;
+  const { from } = parseJsonWith(
+    e.payload,
+    WorkReportedSchema,
+    "work.reported"
+  );
   const awaited = readAwaitedResults(db, assignment);
   const since = requestedWorkSince();
   return (

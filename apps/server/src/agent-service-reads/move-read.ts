@@ -12,6 +12,7 @@ import {
   MAX_ACTIVE,
   openAssignmentsOf,
 } from "./agent-service-read";
+import { READS_THREAD } from "./t3-thread-class";
 
 // A move's reads of the agent service's store (decision 78; its transitions are `agent-service/moves/agent-moves.ts`'s): its row, where it
 // stands (`movePhaseOf`, worked out, never stored), its turns, the sentences the phone shows, and what the fold leaves.
@@ -91,7 +92,9 @@ export const moveOn = (
   s: Pick<AssignmentRow, "agent_id" | "id">
 ) =>
   unfinishedMoves(db).find((m) =>
-    m.assignment_id ? m.assignment_id === s.id : m.agent_id === s.agent_id
+    m.assignment_id !== null && m.assignment_id.length > 0
+      ? m.assignment_id === s.id
+      : m.agent_id === s.agent_id
   );
 
 /** A move's newest turn after its commit (its holder's, on the matter or, for a switch, on any assignment), if written: a switch whose reopened session failed has a fresh one after it. */
@@ -134,6 +137,8 @@ export function failureWordsOf(db: Database, m: MoveRow) {
       return MOVE_REASONS.agentEnded(to ? shortNameOf(to) : "other");
     case "target_blocked":
       return MOVE_REASONS.blocked(m.to_runtime ?? "");
+    case "agent_service_full":
+    case null:
     default:
       return MOVE_REASONS.full;
   }
@@ -146,14 +151,18 @@ export function failureWordsOf(db: Database, m: MoveRow) {
  */
 export function movePhaseOf(db: Database, m: MoveRow) {
   const refused = agentChangeOf(db, m.ask);
-  if (refused?.error) {
+  if (
+    refused?.error !== undefined &&
+    refused.error !== null &&
+    refused.error.length > 0
+  ) {
     return {
       at: refused.applied_at,
       phase: "failed" as const,
       reason: refused.error,
     };
   }
-  if (m.failed) {
+  if (m.failed !== null) {
     return {
       at: m.failed_at,
       phase: "failed" as const,
@@ -161,7 +170,11 @@ export function movePhaseOf(db: Database, m: MoveRow) {
     };
   }
   const latest = moveLatestTurnOf(db, m);
-  if (latest?.begun_at) {
+  if (
+    latest?.begun_at !== undefined &&
+    latest.begun_at !== null &&
+    latest.begun_at.length > 0
+  ) {
     return { at: latest.begun_at, phase: "done" as const };
   }
   // Before its commit too: what it moves goes once a turn running on it ends (`agent-moves.ts`).
@@ -234,16 +247,17 @@ export const parkedSessionOf = (
   runtime: string
 ) =>
   db
-    .query<ParkedSession, [string, string, string]>(
+    .query<ParkedSession, [string, string, string, string]>(
       `select s.ref, s.link,
         (select m.from_model from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.moved_at is not null order by (m.from_session = s.ref) desc, m.moved_at desc limit 1) as model,
         (select m.from_options from move m where m.agent_id = s.agent_id and m.from_runtime = s.runtime and m.moved_at is not null order by (m.from_session = s.ref) desc, m.moved_at desc limit 1) as options
-      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.is_reads = 0 and s.ref not like 'life-reads-%' and s.ended_at >= ?
+      from session s where s.agent_id = ? and s.runtime = ? and s.why_ended = 'runtime' and s.is_reads = 0 and s.ref not like ? and s.ended_at >= ?
       order by s.ended_at desc, s.rowid desc limit 1`
     )
     .get(
       agentId,
       runtime,
+      `${READS_THREAD}%`,
       new Date(clock().getTime() - PARKED_FOR).toISOString()
     ) ?? null;
 

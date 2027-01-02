@@ -53,15 +53,17 @@ export const CHAT_ACT_REFUSAL =
 /** A send path's thrown refusal as his answer: `not done:`/`not deleted:` refused, `may have happened:` unsure. */
 function answerOf(e: Error): ChatActAnswer {
   const why = e instanceof Refused ? e.words : undefined;
-  const kind = why && refusalKindOf(e);
+  if (why === undefined || why === "") {
+    throw e;
+  }
+  const kind = refusalKindOf(e);
   if (kind === "not_done" || kind === "not_deleted") {
     return {
-      refused: (kind === "not_done" ? notDone : notDeletedShown)(why as string)
-        .message,
+      refused: (kind === "not_done" ? notDone : notDeletedShown)(why).message,
     };
   }
   if (kind === "may_have_happened" || kind === "may_not_be_deleted") {
-    return { done: false, unsure: why as string };
+    return { done: false, unsure: why };
   }
   throw e;
 }
@@ -78,7 +80,7 @@ interface At {
 
 /** The act's message, as its source reads it: refused with words when it names none. */
 function messageIdOf(a: ChatAct, source: string) {
-  if (!a.message) {
+  if (a.message === undefined || a.message === "") {
     throw notDone(`\`${a.act}\` needs \`message\`.`);
   }
   return readIdOf(a.message, source);
@@ -96,13 +98,14 @@ async function unsend(
   const found = s.messaging
     ?.page(chat, { around: id }, 1)
     .find((m) => m.id === id);
-  if (!found?.fromMe) {
+  if (found?.fromMe !== true) {
     return {
       refused: `Not deleted: ${found ? "that message isn't yours" : "that message isn't in this chat"}.`,
     };
   }
   const now = clock();
-  if (!(path.unsend && path.unsendLine?.(chat, found.at, now))) {
+  const unsendLine = path.unsendLine?.(chat, found.at, now);
+  if (!path.unsend || unsendLine === undefined || unsendLine === "") {
     const why =
       windowProblemOf(path.takes(chat), "unsend", found.at, now) ??
       "this chat allows no delete now";
@@ -164,7 +167,7 @@ function actLineOf(a: ChatAct) {
   if (a.act === "typing") {
     const isRenewal = typingNow.get(a.chat) === a.typing;
     typingNow.set(a.chat, a.typing === true);
-    return isRenewal ? undefined : `typing ${a.typing ? "on" : "off"}`;
+    return isRenewal ? undefined : `typing ${a.typing === true ? "on" : "off"}`;
   }
   return {
     read: `read receipt up to ${a.message}`,
@@ -217,8 +220,9 @@ export async function actInChatByHisWord(
   }
   const outcome = Object.keys(answer).find((k) => k !== "done") ?? "done";
   log("chat.act", { act: a.act, outcome, source });
-  const line = (outcome === "done" || outcome === "unsure") && actLineOf(a);
-  if (line) {
+  const line =
+    outcome === "done" || outcome === "unsure" ? actLineOf(a) : undefined;
+  if (line !== undefined && line !== "") {
     recordOwnerChange({
       act: "chat-act",
       allowedBy: "his tap in his phone or Mac app",
@@ -234,7 +238,7 @@ async function unreact(
   a: ChatAct,
   { chat, path, s }: At
 ): Promise<ChatActAnswer> {
-  if (!a.key) {
+  if (a.key === undefined || a.key === "") {
     return { refused: "Not done: `unreact` needs `key`." };
   }
   if (!path.unreact) {

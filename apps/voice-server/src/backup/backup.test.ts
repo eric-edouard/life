@@ -22,19 +22,20 @@ import {
 } from "@voice/db/schema";
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
-import { createApp, LISTENER } from "../app";
-import { services } from "../services";
-import { archiveFile, rowsIn } from "../store/archive";
-import { diskAudioStore, memoryAudioStore } from "../store/audio-store";
-import { loadRecordingChoices } from "../store/recording-choices";
 import {
   mapJob,
   OWNER_TOKEN,
   oggOpus,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp, LISTENER } from "../app";
+import { services } from "../services";
+import { diskAudioStore, memoryAudioStore } from "../store/audio/audio-store";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
+import { archiveFile, rowsIn } from "../store/housekeeping/archive";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { copyArchive } from "./archive-copy";
 import { backupStatus, snapshotArchive } from "./backup";
@@ -62,20 +63,40 @@ const setup = () => {
   return Object.assign(createApp(s), { audioStore });
 };
 type App = ReturnType<typeof setup>;
+const HeldBackup = z.object({
+  keptLess: z.array(z.tuple([z.number(), z.number().nullable()])).optional(),
+  latestSnapshot: z
+    .object({
+      bytes: z.number(),
+      date: z.string(),
+      sha256: z.string(),
+      uploadedAt: z.string(),
+    })
+    .optional(),
+  packs: z.array(
+    z.object({
+      bytes: z.number(),
+      name: z.string(),
+      sha256: z.string(),
+    })
+  ),
+});
 const put = (
   app: ReturnType<typeof createApp>,
   path: string,
-  bytes: Uint8Array,
+  bytes: Uint8Array<ArrayBuffer>,
   sha = sha256Hex(bytes)
 ) =>
   app.request(path, {
-    body: bytes as BodyInit,
+    body: bytes,
     headers: { ...auth, "X-Content-Sha256": sha },
     method: "PUT",
   });
 const pack = (size = 1000) => crypto.getRandomValues(new Uint8Array(size));
 const held = async (app: App) =>
-  await (await app.request(`/backup/${SOURCE}`, { headers: auth })).json();
+  HeldBackup.parse(
+    await (await app.request(`/backup/${SOURCE}`, { headers: auth })).json()
+  );
 
 function completedJob(
   seconds = 60,
@@ -200,8 +221,8 @@ test("source.sqlite keeps one snapshot per date and the last 7 dates", async () 
   ]);
   expect(app.audioStore.objects.size).toBe(7);
   const { latestSnapshot } = await held(app);
-  expect(latestSnapshot.sha256).toBe(sha256Hex(second));
-  expect(latestSnapshot.bytes).toBe(400);
+  expect(latestSnapshot?.sha256).toBe(sha256Hex(second));
+  expect(latestSnapshot?.bytes).toBe(400);
   // The same bytes again change nothing.
   expect(await (await put(app, path, second)).json()).toEqual({
     stored: false,
@@ -356,11 +377,13 @@ const integrityOf = (file: string): string => {
 const copyCallers = async (): Promise<string[]> => {
   const files = (
     await Array.fromAsync(new Glob("**/*.ts").scan(`${import.meta.dir}/..`))
-  ).filter((f) => !(f.endsWith(".test.ts") || f === "store/archive.ts"));
+  ).filter(
+    (f) => !(f.endsWith(".test.ts") || f === "store/housekeeping/archive.ts")
+  );
   const texts = await Promise.all(
     files.map((f) => Bun.file(`${import.meta.dir}/../${f}`).text())
   );
-  return files.filter((_, i) => texts[i]?.includes("copyArchiveFile"));
+  return files.filter((_, i) => texts[i]?.includes("copyArchiveFile") === true);
 };
 
 // The archive copied while timers run: the timer callbacks that fired, and the copy's integrity and row counts.
@@ -474,8 +497,16 @@ describe("voice-verified-restore", () => {
   const tamper = async (corrupt: Uint8Array): Promise<void> => {
     await writeFile(join(folder, "audio", key), corrupt);
     const path = join(folder, "manifest.json");
-    const manifest = await Bun.file(path).json();
-    manifest.files[`audio/${key}`].sha256 = sha256Hex(corrupt);
+    const manifest = z
+      .looseObject({
+        files: z.record(z.string(), z.looseObject({ sha256: z.string() })),
+      })
+      .parse(await Bun.file(path).json());
+    const entry = manifest.files[`audio/${key}`];
+    if (!entry) {
+      throw new Error(`missing audio/${key} in manifest`);
+    }
+    entry.sha256 = sha256Hex(corrupt);
     await writeFile(path, JSON.stringify(manifest));
   };
   it("refuses a corrupt source object", async () => {

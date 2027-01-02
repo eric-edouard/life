@@ -46,7 +46,14 @@ export function periodWorld(failing = false, byRow = false) {
             },
             name: "whatsapp",
           }
-        : { holding: () => ({ version }) as never, name: "whatsapp" },
+        : {
+            holding: () => ({
+              count: version,
+              earliest: null,
+              noun: "messages" as const,
+            }),
+            name: "whatsapp",
+          },
     ],
   };
   return {

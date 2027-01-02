@@ -124,14 +124,19 @@ export async function mailHits(
     candidates.count - top.filter((p) => heldUnits.includes(p.unit)).length;
   return [
     ...(cut ? [notShown(cut)] : []),
-    ...top.map((p) => {
-      const e = p.events[0] as SourceEvent;
+    ...top.flatMap((p) => {
+      const e = p.events[0];
+      if (e === undefined) {
+        return [];
+      }
       const safe = redact(e.text);
       const body =
         e.chatName !== undefined && e.chatName !== ""
           ? safe.slice(safe.indexOf("\n") + 1 || safe.length)
           : safe;
-      return `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${redact(unitTitle(e))}" ${focus(body, words, MAIL_MAX).replaceAll(/\s*\n\s*/g, " / ")}`;
+      return [
+        `- ${p.unit} ${localTime(e.at)} ${namedSenderOf(e, people)}: "${redact(unitTitle(e))}" ${focus(body, words, MAIL_MAX).replaceAll(/\s*\n\s*/g, " / ")}`,
+      ];
     }),
   ];
 }

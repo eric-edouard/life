@@ -4,6 +4,8 @@ import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { queuedEvents } from "../../agent-service-reads/agent-service-read";
 import { clock, DAY, HOUR, MIN, SECOND } from "../../core/clock";
 import { setSettings, settings } from "../../core/settings";
@@ -95,6 +97,13 @@ const turn = (jobId: string, index: number, min: number, conv = "c1") => ({
   jobId,
 });
 
+const CallEndedPayload = z.looseObject({
+  answeredElsewhere: z.boolean().optional(),
+  at: z.string().optional(),
+  recordings: z.unknown().optional(),
+  until: z.string().optional(),
+});
+
 test("a call that ended with its words in queues one call.ended: facts and recordings, no word", async () => {
   const { agent, calls, heard, poll, queued, agentService, path } =
     await calling();
@@ -110,7 +119,7 @@ test("a call that ended with its words in queues one call.ended: facts and recor
   expect(queued()).toHaveLength(1);
   const [row] = queued();
   expect(row?.event_id).toBe("whatsapp:call5.ended");
-  const payload = JSON.parse(row?.payload ?? "{}");
+  const payload = CallEndedPayload.parse(JSON.parse(row?.payload ?? "{}"));
   expect(Object.keys(payload).sort()).toEqual([
     "at",
     "chat",
@@ -326,7 +335,11 @@ test("two voice sources queue one complete set of refs after both settle", async
   });
   await poll();
   await poll();
-  expect(queued().map((e) => JSON.parse(e.payload).recordings)).toEqual([
+  expect(
+    queued().map(
+      (e): unknown => CallEndedPayload.parse(JSON.parse(e.payload)).recordings
+    )
+  ).toEqual([
     [
       { conversation: "c1", lastAt: at(14), turn: `j1:0@${at(6)}`, turns: 2 },
       { conversation: "c2", lastAt: at(9), turn: `j2:0@${at(9)}`, turns: 1 },
@@ -348,9 +361,9 @@ test("late recordings recover a ready call; an older call without speech goes ou
   await poll();
   await poll();
   expect(
-    queued().map((event) => [
+    queued().map((event): [string, unknown] => [
       event.event_id,
-      JSON.parse(event.payload).recordings,
+      CallEndedPayload.parse(JSON.parse(event.payload)).recordings,
     ])
   ).toEqual([
     [
@@ -434,8 +447,8 @@ test("a WhatsApp call picked up on another device ends with the conversation rec
   await poll();
   await poll();
   expect(
-    queued().map((e) => {
-      const payload = JSON.parse(e.payload);
+    queued().map((e): unknown[] => {
+      const payload = CallEndedPayload.parse(JSON.parse(e.payload));
       return [
         e.event_id,
         payload.answeredElsewhere,

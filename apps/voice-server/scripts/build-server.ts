@@ -85,5 +85,5 @@ if (import.meta.main) {
     positionals: [targetOut],
   } = parseScriptArgs({ allowPositionals: true });
   const out = resolve(targetOut ?? join(root, "../../.build/host"));
-  console.log(`built ${await buildServer(out)}`);
+  process.stdout.write(`built ${await buildServer(out)}\n`);
 }

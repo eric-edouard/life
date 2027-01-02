@@ -23,12 +23,14 @@ const SOME_TOOLS = 3;
 /** Each registered tool's listed input schema on `server`, by name. */
 const schemasOf = (server: LifeServer): Map<string, unknown> =>
   new Map(
-    Object.entries(Reflect.get(server.mcp, "_registeredTools")).map(
-      ([name, t]) => [
-        name,
-        t instanceof Object ? Reflect.get(t, "inputSchema") : undefined,
-      ]
-    )
+    Object.entries(
+      z
+        .record(z.string(), z.unknown())
+        .parse(Reflect.get(server.mcp, "_registeredTools"))
+    ).map(([name, t]) => [
+      name,
+      t instanceof Object ? Reflect.get(t, "inputSchema") : undefined,
+    ])
   );
 
 /** The tools whose schema a second server of `make` made again (none when compiled once), and how many it has. */

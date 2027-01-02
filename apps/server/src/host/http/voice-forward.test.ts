@@ -163,9 +163,9 @@ it("withholds the host key from a configured destination and fails closed withou
   }
   expect(seen).toHaveLength(count);
 });
-afterAll(() => {
-  life.stop(true);
-  voice.stop(true);
+afterAll(async () => {
+  await life.stop(true);
+  await voice.stop(true);
 });
 
 it("/voice/… reaches the voice server without its prefix, with its query and token, its body whole", async () => {
@@ -259,7 +259,7 @@ it("the speaker map stays off Life's origin, a look-alike path is not the voice 
     (await fetch(`http://127.0.0.1:${off.port}/voice/health`, { headers }))
       .status
   ).toBe(502);
-  off.stop(true);
+  await off.stop(true);
 });
 
 const rawGet = (
@@ -301,7 +301,7 @@ it("repeated slashes, traversal and backslashes cannot reach a mounted /voices r
   const gateway = lifeAt(`http://127.0.0.1:${mapVoice.port}`);
   try {
     const { port } = gateway;
-    if (!port) {
+    if (port === undefined) {
       throw new Error("gateway bound no port");
     }
     const rawPaths = [
@@ -327,8 +327,8 @@ it("repeated slashes, traversal and backslashes cannot reach a mounted /voices r
     );
     expect(hits).toBe(0);
   } finally {
-    gateway.stop(true);
-    mapVoice.stop(true);
+    await gateway.stop(true);
+    await mapVoice.stop(true);
   }
 });
 

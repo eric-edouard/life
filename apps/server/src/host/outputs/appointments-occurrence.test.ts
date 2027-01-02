@@ -13,7 +13,7 @@ import {
   noReads,
   pushed,
   readNightAppointments as runNight,
-  useAppointmentCalendar,
+  useAppointmentCalendar as setupAppointmentCalendar,
   writeNightAppointments,
 } from "../../test-data/appointments-calendar-test-harness";
 import {
@@ -22,14 +22,14 @@ import {
   syncAppointments,
 } from "./appointments-calendar";
 
-useAppointmentCalendar();
+setupAppointmentCalendar();
 
 test("mismatched provider identity blocks both sheet bounds and Remove", async () => {
   agreed("2031-03-12 09:00", ["whatsapp|m1"], ARRIVAL_AT, "Europe/Paris");
   await syncAppointments(NOW);
   const ev = events.get("ev1");
   const id = ev?.props.lifeAppointment;
-  if (!(ev && id)) {
+  if (!ev || id === undefined || id === "") {
     throw new Error("missing created event");
   }
   ev.props.lifeAppointment = "apt_0000000000ff";
@@ -58,7 +58,7 @@ test("a permanently mismatched receipt preserves its held row and does not starv
     await syncAppointments(NOW);
     const ev = events.get("ev1");
     const id = ev?.props.lifeAppointment;
-    if (!(ev && id)) {
+    if (!ev || id === undefined || id === "") {
       throw new Error("missing created event");
     }
     await writeNightAppointments([
@@ -185,7 +185,9 @@ test("NY spring-gap arrivals match their published instants: 01:30 distinct, 02:
     const sync = await syncAppointments(now);
     expect(sync).toMatchObject({ appointments: 2, created: 2 });
     expect(pushed).toHaveBeenCalledTimes(2);
-    const starts = [...events.values()].map((e) => e.from).toSorted();
+    const starts = [...events.values()]
+      .map((e) => e.from)
+      .toSorted((a, b) => (a ?? "").localeCompare(b ?? ""));
     expect(starts).toEqual([
       "2027-03-14T06:30:00.000Z",
       "2027-03-14T07:30:00.000Z",
@@ -261,11 +263,11 @@ test("Remove preserves published occurrence during pending Bangkok->Paris cut an
   try {
     // Pending cut: recorded Bangkok (+07), current zone Paris (Europe/Paris).
     noteZones([{ from: "2031-03-01T00:00:00Z", tz: "Asia/Bangkok" }]);
-    noteZone("Europe/Paris", new Date("2031-03-10T07:00:00Z"));
+    await noteZone("Europe/Paris", new Date("2031-03-10T07:00:00Z"));
     agreed(`${day} 09:00`, ["whatsapp|m1"]);
     await syncAppointments(NOW);
     const id = events.get("ev1")?.props.lifeAppointment;
-    if (!id) {
+    if (id === undefined || id === "") {
       throw new Error("missing Paris event");
     }
     expect(events.get("ev1")?.from).toBe("2033-07-01T07:00:00.000Z");
@@ -293,7 +295,7 @@ test("Remove preserves published occurrence during pending Bangkok->Paris cut an
       (e) => e.from === "2027-03-14T07:30:00.000Z"
     );
     const gapId = gapEv?.props.lifeAppointment;
-    if (!gapId) {
+    if (gapId === undefined || gapId === "") {
       throw new Error("missing DST gap event");
     }
     expect(await removeAppointment(gapId, gapNow)).toEqual({
@@ -333,7 +335,7 @@ test("direct calendar deletion of a rescheduled arrival stays refused across nig
     agreed(`${day} 09:00`, ["whatsapp|m1"]);
     await syncAppointments(NOW);
     const id = events.get("ev1")?.props.lifeAppointment;
-    if (!id) {
+    if (id === undefined || id === "") {
       throw new Error("missing initial arrival event");
     }
     // Night #1 takes over the arrival ID at 09:00, then Night #2 reschedules it to 15:00.
@@ -405,7 +407,7 @@ test("pending Bangkok->Los Angeles cut keeps a still-upcoming Nov 30 afternoon m
   const now = new Date("2026-11-30T22:00:00Z");
   try {
     noteZones([{ from: "2026-11-01T00:00:00Z", tz: "Asia/Bangkok" }]);
-    noteZone("America/Los_Angeles", new Date("2026-11-30T20:00:00Z"));
+    await noteZone("America/Los_Angeles", new Date("2026-11-30T20:00:00Z"));
     await writeNightAppointments([
       {
         allDay: false,

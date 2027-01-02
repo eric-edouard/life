@@ -25,7 +25,6 @@ import { turnRef } from "../../voice-server/voice-turns";
 import { cutOf, shownKeyOf } from "../corrections/deletions";
 import { preserveComputerCallTwinDeletions } from "../delete-from-memory";
 import { withMemoryStoreRead } from "../index/memory-store";
-import type { Step } from "../runs/run";
 import { CORRECTIONS, UNITS } from "../store/memory-paths";
 import { dayStart, time } from "../time/zone-store";
 import { voiceUnitId } from "../units/unit-ids";
@@ -49,7 +48,7 @@ const people = {
   nameOf: (s: string) => s.replace("person:", ""),
   resolve: (name: string) => `person:${name}`,
   truth: { people: [] },
-} as never;
+};
 
 let dir = "";
 let n = 0;
@@ -157,14 +156,27 @@ const sceneOf = (
 };
 
 let asked: Record<string, unknown>[] = [];
-const stepOf = (reply: (input: Record<string, unknown>) => unknown) => ({
-  ask: (o: { input: Record<string, unknown> }) => {
-    asked.push(o.input);
-    return Promise.resolve(reply(o.input));
+const stepOf = (
+  reply: (input: Record<string, unknown>) => unknown
+): NonNullable<Parameters<typeof conversationSummaries>[3]> => ({
+  ask: (o) => {
+    const input =
+      typeof o.input === "object" && o.input !== null
+        ? Object.fromEntries(Object.entries(o.input))
+        : {};
+    asked.push(input);
+    return Promise.resolve(reply(input));
   },
-  attempt: (work: () => Promise<unknown>) => work().catch(() => undefined),
+  attempt: (work) => work().catch(() => undefined),
   dir: join(dir, "run"),
-  end: (counts: unknown) => counts,
+  end: (counts) => ({
+    calls: 0,
+    failed: 0,
+    model: "test",
+    ms: 0,
+    run: "r1",
+    ...counts,
+  }),
   keeps: () => false,
   llm: { engine: "codex", model: "test" },
   madeBy: (prompt: string) =>
@@ -194,10 +206,10 @@ const run = async (
     found,
     cap,
     s.where,
-    stepOf(reply) as unknown as Step,
+    stepOf(reply),
     s.open
   );
-  return { done: done as { calls: number; stored: number }, found };
+  return { done, found };
 };
 
 test("the size asked for grows with the part: 300, 400 and 2000 words at 15k, 30k and 150k characters", () => {
@@ -213,9 +225,12 @@ test("a long conversation is asked once, stored as given and shown; asking again
   expect(asked[0]?.people).toEqual(["Dana"]);
   expect(readReplies(s.where).flat()).toHaveLength(1);
   const [held] = await currentSummaries(s.open, s.where);
-  expect(held?.speakers.map((v) => v.name)).toEqual(["Dana"]);
-  expect(summaryLine(held as never)).toBe(
-    `- 2026-10-10 ${time(held?.at ?? "")} The quote: They agreed the quote. (\`fetch person:me/conversation/${held?.ref}\`)`
+  if (!held) {
+    throw new Error("expected summary");
+  }
+  expect(held.speakers.map((v) => v.name)).toEqual(["Dana"]);
+  expect(summaryLine(held)).toBe(
+    `- 2026-10-10 ${time(held.at)} The quote: They agreed the quote. (\`fetch person:me/conversation/${held.ref}\`)`
   );
   const again = await run(s, () => SAID);
   expect(again.found.counts.parts).toBe(0);
@@ -247,13 +262,13 @@ test("a part waits for the one before it and is given its summary; a failed call
         ? "Second."
         : "First.",
   }));
-  expect(done).toEqual({ calls: 2, stored: 2 });
+  expect(done).toMatchObject({ calls: 2, stored: 2 });
   expect(asked.map((a) => a.previous)).toEqual([undefined, "First."]);
   const failing = sceneOf([{ day: 0, turns: 20 }]);
   const lost = await run(failing, () => {
     throw new Error("no answer");
   });
-  expect(lost.done).toEqual({ calls: 1, stored: 0 });
+  expect(lost.done).toMatchObject({ calls: 1, stored: 0 });
   expect(asked).toHaveLength(1);
   expect(readReplies(failing.where).flat()).toHaveLength(0);
 });
@@ -353,7 +368,7 @@ test("the cap bounds a night's calls, newest conversation first", async () => {
     { day: 2, turns: 20 },
   ]);
   const { done } = await run(s, () => SAID, 2);
-  expect(done).toEqual({ calls: 2, stored: 2 });
+  expect(done).toMatchObject({ calls: 2, stored: 2 });
   const days = (await currentSummaries(s.open, s.where)).map((h) =>
     h.at.slice(0, 10)
   );
@@ -795,8 +810,14 @@ test("summary-stamp-counts-only-new-lines: the stamp kept as a file grows is the
 
 test("one summary per backfill turn resumes from the stored part", async () => {
   const s = sceneOf([{ day: 0, turns: 160 }]);
-  expect((await run(s, () => SAID, 1)).done).toEqual({ calls: 1, stored: 1 });
-  expect((await run(s, () => SAID, 1)).done).toEqual({ calls: 1, stored: 1 });
+  expect((await run(s, () => SAID, 1)).done).toMatchObject({
+    calls: 1,
+    stored: 1,
+  });
+  expect((await run(s, () => SAID, 1)).done).toMatchObject({
+    calls: 1,
+    stored: 1,
+  });
   expect(asked[0]?.previous).toBe(SAID.summary);
   expect((await run(s, () => SAID, 1)).done.calls).toBe(0);
 });

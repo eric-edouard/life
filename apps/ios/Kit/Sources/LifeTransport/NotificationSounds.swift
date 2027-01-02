@@ -85,7 +85,8 @@ public struct NotificationSounds: Sendable {
     /// picture, since a notification's words are waiting. Whether it arrived just now.
     @discardableResult
     public func fetch(
-        _ sound: String?, from api: any LifeAPI, for target: PairingTarget, within wait: Duration = .seconds(4)
+        _ sound: String?, from api: any NotificationSoundsLifeAPI, for target: PairingTarget,
+        within wait: Duration = .seconds(4)
     ) async -> Bool {
         guard let sound, let file = file(of: sound), fileName(of: sound) == nil else { return false }
         return await withTaskGroup(of: Bool.self) { group in
@@ -100,13 +101,15 @@ public struct NotificationSounds: Sendable {
     }
 
     /// `sound`'s audio, to hear it; nil when it can't be had.
-    public func audio(of sound: String, from api: any LifeAPI, for target: PairingTarget) async -> Data? {
+    public func audio(of sound: String, from api: any NotificationSoundsLifeAPI, for target: PairingTarget) async
+        -> Data?
+    {
         await fetch(sound, from: api, for: target, within: .seconds(20))
         return file(of: sound).flatMap { FileManager.default.contents(atPath: $0.path) }
     }
 
     private func bring(
-        _ sound: String, to file: URL, from api: any LifeAPI, for target: PairingTarget
+        _ sound: String, to file: URL, from api: any NotificationSoundsLifeAPI, for target: PairingTarget
     ) async -> Bool {
         do {
             let read = try await api.readNotificationSound(sound, for: target)
@@ -122,7 +125,7 @@ public struct NotificationSounds: Sendable {
     }
 
     /// Has the sound of every kind here: some pushes are shown with no read of Life, so theirs must be here before.
-    public func fetchChosen(from api: any LifeAPI, for target: PairingTarget) async {
+    public func fetchChosen(from api: any NotificationSoundsLifeAPI, for target: PairingTarget) async {
         for sound in Set(chosen(for: target).values) {
             await fetch(sound, from: api, for: target, within: .seconds(60))
         }

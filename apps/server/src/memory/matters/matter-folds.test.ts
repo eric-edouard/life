@@ -131,8 +131,12 @@ test("his Later on a matter merged since holds on the matter it went into, even 
 
 test("his Later on a matter's own card, from before its line named a matter, holds the matter it was folded into", () => {
   const mergedInto = new Map([["matter_aaaaaaaaaaaa", "matter_bbbbbbbbbbbb"]]);
-  const matterNow = <T extends string | undefined>(id: T) =>
-    (mergedInto.get(id ?? "") ?? id) as T;
+  function matterNow(id: string): string;
+  function matterNow(id: undefined): undefined;
+  function matterNow(id: string | undefined): string | undefined;
+  function matterNow(id: string | undefined) {
+    return id === undefined ? undefined : (mergedInto.get(id) ?? id);
+  }
   expect(laterMatterOf("matter_aaaaaaaaaaaa", matterNow)).toBe(
     "matter_bbbbbbbbbbbb"
   );

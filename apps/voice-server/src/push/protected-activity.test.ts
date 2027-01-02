@@ -18,7 +18,7 @@ import {
 import { heyLifeAsk, heyLifeActivityToken } from "@voice/db/schema";
 import { z } from "zod";
 
-import { testConfig, testDb } from "../test-support/testing";
+import { testConfig, testDb } from "../../test-support/testing";
 import { pusherFor } from "./apns";
 import { heyLifeActivities } from "./hey-life-activity";
 import { lifeActivityDelivery, lifePairedClientCheck } from "./life-activity";

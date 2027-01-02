@@ -47,7 +47,9 @@ export const addEventByHisWord: AddEventByHisWord = async (d, s) => {
       description: clip(
         [
           "Added by Life on your yes to an agent's card.",
-          ...(event.place ? mapLinksOf({ name: event.place }) : []),
+          ...(event.place !== undefined && event.place !== ""
+            ? mapLinksOf({ name: event.place })
+            : []),
         ].join("\n"),
         DESCRIPTION_MAX
       ),
@@ -80,7 +82,14 @@ export async function removeEventByHisWord({
   eventId,
   id,
 }: Pick<Added, "account" | "calendar" | "eventId" | "id">) {
-  if (!(account && calendar && eventId)) {
+  if (
+    account === undefined ||
+    account === "" ||
+    calendar === undefined ||
+    calendar === "" ||
+    eventId === undefined ||
+    eventId === ""
+  ) {
     throw new Error("Not done: Life doesn't know which calendar holds it.");
   }
   refuseOutwardInCopy("removing a card's calendar event");

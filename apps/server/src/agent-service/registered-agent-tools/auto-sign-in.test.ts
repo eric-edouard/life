@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { z } from "zod";
 
 import { isHisOwn } from "../../agent-service-reads/wake-policy";
+import { MIN } from "../../core/clock";
 import { SECRETS } from "../../core/secret";
 import { isAutoSignInOn } from "../../core/settings";
 import {
@@ -11,6 +12,8 @@ import {
   MESSAGE_RECEIVED,
   OWNER_REQUEST_ANSWERED,
   OWNER_REQUEST_LAPSED,
+  ownerRequestCursorOf,
+  pollOwnerRequests,
 } from "../../events/events";
 import { AUTO_SIGN_IN_CHECK_PATH } from "../../host/connector/connector-http";
 import { localKey } from "../../host/connector/local-key";
@@ -58,6 +61,24 @@ import {
 } from "./auto-sign-in-turn";
 
 const SITE = "https://accounts.example.com/login";
+
+/** Classify the event an asker actually receives, including an answer written this instant. */
+function polledAsHisAnswer(id: string) {
+  const card = readAll().get(id);
+  if (!card?.answer) throw new Error("Missing sign-in answer");
+  const name = OWNER_REQUEST_ANSWERED;
+  const at = Date.parse(card.answer.at);
+  const event = pollOwnerRequests(
+    name,
+    ownerRequestCursorOf(new Date(at)),
+    card.asker,
+    undefined,
+    new Date(at + MIN)
+  ).events.find((e) => e.data.id === id);
+  if (!event) throw new Error("Missing sign-in event");
+  return isHisOwn({ name, payload: JSON.stringify(event.data) });
+}
+
 const AutoSignInStatusSchema = z.object({ autoSignIn: z.boolean() });
 const MatchesWithWaitingSchema = z.object({
   waiting: z.object({ outcome: z.string(), why: z.string() }).optional(),
@@ -434,6 +455,7 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     expect(JSON.stringify(r1)).not.toContain(PASSWORD);
     expect(answerOf(id)).toStrictEqual(["sign-in"]);
     expect(readAll().get(id)?.answer?.via).toBe("auto");
+    expect(polledAsHisAnswer(id)).toBe(false);
     expect(tried.length).toBe(beforeTried + 1);
 
     // Second trigger on the same card: skipped (at most one attempt)
@@ -706,5 +728,6 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     expect(codeRes.outcome).toBe("signedIn");
     expect(answerOf(id)).toStrictEqual(["sign-in"]);
     expect(readAll().get(id)?.answer?.via).toBe("connector");
+    expect(polledAsHisAnswer(id)).toBe(true);
   });
 });

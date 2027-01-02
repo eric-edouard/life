@@ -1,5 +1,6 @@
 import { describe, expect, spyOn, test } from "bun:test";
 
+import { READS_THREAD_PREFIXES } from "../../../agent-service-reads/t3-thread-class";
 import * as reporting from "../../../core/developer-reporting";
 import { T3CallFailed } from "./t3-client";
 import { ProviderActUnsure, runAccountAct } from "./t3-provider-account-acts";
@@ -932,7 +933,7 @@ describe("usage limits and confirmed backup controls", () => {
       }),
     ],
     settings: {
-      hostedWebSearchOffThreads: ["life-reads-"],
+      hostedWebSearchOffThreads: [...READS_THREAD_PREFIXES],
       personalConfig: false,
       toolHooks: [{ command: ["guard"] }],
       ...extraSettings,

@@ -1,9 +1,12 @@
 import { expect, test } from "bun:test";
 
 import { ContactPerson, contactIdOf } from "../../records/contact-person";
+import { Correction } from "../../records/correction";
 import { PersonRef } from "../../records/fields";
-import type { InferredPerson } from "../../records/inferred-person";
-import { peopleOutsideDirectoryOf } from "../../records/inferred-person";
+import {
+  InferredPerson,
+  peopleOutsideDirectoryOf,
+} from "../../records/inferred-person";
 import { Person } from "../../records/people-file";
 import type { Contact } from "../../sources/shared/normalize";
 import { answeredBy } from "../episodes/episode-people";
@@ -132,61 +135,58 @@ test("a card's bare number is a phone: it folds into whoever has that number in 
 });
 
 test("his word on a number, typed with spaces, meets the number as a source writes it", () => {
-  const said = {
+  const said = Correction.parse({
     at: AT,
     kind: "this-is",
     nameOrHandle: "+33 6 12 34 56 78",
     person: "person:bea",
     schemaVersion: 1,
-  };
+  });
   expect(
-    foldsOf(truth, [], [said] as never, []).resolve("+33612345678", "whatsapp")
+    foldsOf(truth, [], [said], []).resolve("+33612345678", "whatsapp")
   ).toBe("person:bea");
 });
 
 test("his word on a number never meets a network id holding its digits, nor his word on an id a number (#708)", () => {
-  const said = (nameOrHandle: string, person: string) => ({
-    at: AT,
-    kind: "this-is",
-    nameOrHandle,
-    person,
-    schemaVersion: 1,
-  });
-  const onNumber = foldsOf(
-    truth,
-    [],
-    [said("+33699999999", "person:bea")] as never,
-    []
-  );
+  const said = (nameOrHandle: string, person: string) =>
+    Correction.parse({
+      at: AT,
+      kind: "this-is",
+      nameOrHandle,
+      person,
+      schemaVersion: 1,
+    });
+  const onNumber = foldsOf(truth, [], [said("+33699999999", "person:bea")], []);
   expect(onNumber.resolve("33699999999", "telegram")).toBeNull();
   expect(onNumber.resolve("+33699999999", "whatsapp")).toBe("person:bea");
-  const onId = foldsOf(
-    truth,
-    [],
-    [said("699999999", "person:bea")] as never,
-    []
-  );
+  const onId = foldsOf(truth, [], [said("699999999", "person:bea")], []);
   expect(onId.resolve("+33699999999", "whatsapp")).toBeNull();
   expect(onId.resolve("699999999", "telegram")).toBe("person:bea");
 });
 
 test("kindless stores keep kinds apart too: a rejection of a bare Phone number holds, a guess on a number is not an id, a ruling on an id leaves a card's number alone (#708)", () => {
-  const rejected = {
+  const rejected = Correction.parse({
     at: AT,
     kind: "not-this-person",
     nameOrHandle: "699999999",
     person: "person:guess-1",
     schemaVersion: 1,
-  };
-  const guess = {
+  });
+  const guess: InferredPerson = {
+    area: null,
     at: AT,
     confidence: 0.9,
+    evidence: [{ quote: "hi", unit: "unit_000000000001" }],
     id: "guess-1",
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
     name: "Gus",
     namesAndHandles: ["+33699999999"],
+    project: null,
+    relation: "friend",
+    schemaVersion: 1,
   };
-  const folds = (corrections: unknown[]) =>
-    foldsOf([], [guess] as never, corrections as never, []);
+  const folds = (corrections: Correction[]) =>
+    foldsOf([], [guess], corrections, []);
   expect(folds([]).resolve("699999999", "phone")).toBe("person:guess-1");
   expect(folds([rejected]).resolve("699999999", "phone")).toBeNull();
   expect(folds([]).resolve("33699999999", "telegram")).toBeNull();
@@ -316,7 +316,8 @@ test("a contact person is read by a handle of its card, however written, and by 
   // A name two contact people share is nobody.
   const twin = now("card-ana-2", "Ana Lopez", ["+33688888888"]);
   expect(foldsOf(truth, [], [], [ana, twin]).resolve("Ana Lopez")).toBeNull();
-  const said = (c: object) => ({ at: AT, schemaVersion: 1 as const, ...c });
+  const said = (c: object) =>
+    Correction.parse({ at: AT, schemaVersion: 1, ...c });
   expect(
     foldsOf(
       truth,
@@ -327,7 +328,7 @@ test("a contact person is read by a handle of its card, however written, and by 
           nameOrHandle: "+33611111111",
           person: "person:bea",
         }),
-      ] as never,
+      ],
       [ana]
     ).resolve("+33611111111")
   ).toBe("person:bea");
@@ -341,7 +342,7 @@ test("a contact person is read by a handle of its card, however written, and by 
           nameOrHandle: "+33611111111",
           person: self,
         }),
-      ] as never,
+      ],
       [ana]
     ).resolve("+33611111111")
   ).toBeNull();
@@ -380,7 +381,7 @@ test("one person across every channel: a card of someone in truth/ is that perso
     canon,
     outsideDirectory: peopleOutsideDirectoryOf([bea, byName, ana], inferred),
     resolve,
-    truth: { organizations: [], people: truth } as never,
+    truth: { organizations: [], people: truth },
   });
   expect(found.known).toBe(ana.id);
   // Folded people are not listed twice.
@@ -423,18 +424,15 @@ test("a card that shares only a short name with someone whose numbers are known 
   expect(foldsOf(truth, [], [], [second]).resolve("0600000044", "phone")).toBe(
     "person:bea"
   );
-  const notHer = {
+  const notHer = Correction.parse({
     at: AT,
     kind: "not-this-person",
     nameOrHandle: "+33600000044",
     person: "person:bea",
     schemaVersion: 1,
-  };
+  });
   expect(
-    foldsOf(truth, [], [notHer] as never, [second]).resolve(
-      "0600000044",
-      "phone"
-    )
+    foldsOf(truth, [], [notHer], [second]).resolve("0600000044", "phone")
   ).toBe(`person:${second.id}`);
   // Someone truth/ gives no number: nothing says otherwise, so a card under one of their names is them.
   const cy = Person.parse({
@@ -483,14 +481,14 @@ test("a card whose whole name says one person and whose number says another is n
     [...truth, cyril],
     [],
     [
-      {
+      Correction.parse({
         at: AT,
         from: self,
         kind: "same-person",
         schemaVersion: 1,
         to: "person:bea",
-      },
-    ] as never,
+      }),
+    ],
     [mixed]
   );
   expect(settled.ambiguousCards).toEqual([]);
@@ -535,7 +533,7 @@ test("a card whose whole name says one person and whose number says another is n
     readDetails(
       {
         ownerOfCard: requestOwnerOf({ ...f, contacts: [mixed] }),
-        truth: { areas: [], people: [], projects: [] } as never,
+        truth: { people: [] },
       },
       [mixedRecord]
     )(ref).find((l) => l.kind === "work")?.text;
@@ -622,14 +620,14 @@ test("a card whose birthday says one person and whose handle says another is amb
   // Two directory people with that first name and birthday: torn too.
   const twin = Person.parse({ ...ruth, id: "ruth-two", name: "Ruth Cole" });
   expect(foldsOf([ruth, twin], [], [], [c]).ambiguousCards).toHaveLength(1);
-  const notHer = {
+  const notHer = Correction.parse({
     at: AT,
     kind: "not-this-person",
     nameOrHandle: "+33677777777",
     person: "person:ruth",
     schemaVersion: 1,
-  };
-  expect(foldsOf([ruth], [], [notHer] as never, [c]).canon(self)).toBe(self);
+  });
+  expect(foldsOf([ruth], [], [notHer], [c]).canon(self)).toBe(self);
 });
 
 test("a kept card that gains a birthday appends one line, and a second night none", () => {

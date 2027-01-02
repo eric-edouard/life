@@ -29,7 +29,6 @@ import com.ericedouard.life.settings.networks.MessagingNetworkPage
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.privacy.OtherSourcesPage
 import com.ericedouard.life.settings.privacy.ProfilePage
-import com.ericedouard.life.settings.privacy.ProfilePart
 import com.ericedouard.life.settings.privacy.SharedWithPage
 import com.ericedouard.life.shell.TabbedPages
 import java.io.File

@@ -1,38 +1,17 @@
 package com.ericedouard.life.signin
 
+import com.ericedouard.life.browserturn.ApprovalKind
+
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import com.ericedouard.life.browserturn.OnePasswordOtp
+import com.ericedouard.life.browserturn.SignInApproval
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
-
-/** What explicit one-attempt approval the sign-in pauses for. */
-@Serializable
-enum class ApprovalKind {
-    @SerialName("redirect") Redirect,
-    @SerialName("uncertainAccount") UncertainAccount,
-    Unknown,
-}
-
-/** Pending one-attempt approval metadata returned with `Outcome.ApprovalNeeded`. */
-@Serializable
-data class SignInApproval(
-    val kind: ApprovalKind = ApprovalKind.Unknown,
-    val targetOrigin: String = "",
-    val targetHost: String = "",
-)
-
-/** Non-secret 1Password binding metadata enabling an owner-confirmed OTP on the active code challenge. */
-@Serializable
-data class OnePasswordOtp(
-    val vaultId: String,
-    val itemId: String,
-    val itemVersion: String,
-    val challengeOrigin: String,
-)
 
 /** What the site showed after a sign-in or code step, and why, in Life's words with no secret in them (`SiteSignIn.Answer`). */
 @Serializable

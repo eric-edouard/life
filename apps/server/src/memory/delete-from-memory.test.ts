@@ -938,31 +938,57 @@ it("deleting an unanswered 1:1 chat message hides the person's communication sty
   const unitId = dayUnitId({
     at: "2026-12-03T09:00:00.000Z",
     chat,
+    fromMe: false,
+    id: "whatsapp:unanswered:1",
+    sender: "Test Ana",
     source: "whatsapp",
-  } as SourceEvent);
+    text: "hi",
+  });
   const pageFile = join(PAGES, "people", "test-ana.md");
   const styleFile = communicationStylePath(anaRef);
   const unitFile = join(UNITS, "2026-12-03.jsonl");
   const wa = SOURCES.find((s) => s.name === "whatsapp");
   const spy = spyOn(sourcesModule, "enabledSources").mockReturnValue(
-    (wa
+    wa?.messaging
       ? [
           {
             ...wa,
             messaging: {
+              ...wa.messaging,
               chatList: () => [
                 {
                   chat,
                   isGroup: false,
+                  last: {
+                    at: "2026-12-03T09:00:00.000Z",
+                    call: null,
+                    chat,
+                    deleted: null,
+                    delivery: null,
+                    edited: null,
+                    files: [],
+                    fromMe: false,
+                    id: "whatsapp:unanswered:1",
+                    kind: "text" as const,
+                    link: null,
+                    reactions: [],
+                    replyTo: null,
+                    sender: "Test Ana",
+                    senderName: null,
+                    sticker: null,
+                    text: "hi",
+                  },
+                  lastIncoming: null,
                   members: ["Test Ana"],
                   name: null,
+                  reactionsToHim: [],
                 },
               ],
               readChatKeyOf: () => (c: string) => c,
             },
           },
         ]
-      : []) as never
+      : []
   );
   try {
     mkdirSync(dirname(pageFile), { recursive: true });

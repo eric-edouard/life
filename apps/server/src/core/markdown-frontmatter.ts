@@ -10,5 +10,10 @@ export function parseFrontmatter(text: string) {
     return undefined;
   }
   const head = match[1] ?? "";
-  return { body: text.slice(match[0].length), data: parse(head), head };
+  const raw: unknown = parse(head);
+  const data =
+    typeof raw === "object" && raw !== null && !Array.isArray(raw)
+      ? Object.fromEntries<unknown>(Object.entries(raw))
+      : undefined;
+  return { body: text.slice(match[0].length), data, head };
 }

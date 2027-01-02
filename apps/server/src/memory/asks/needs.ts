@@ -1,3 +1,4 @@
+import { BlockList, isIP, isIPv4 } from "node:net";
 import { hostname } from "node:os";
 
 import { z } from "zod";
@@ -103,19 +104,178 @@ const Call = z
     source: oneLine(80),
   })
   .strict();
+/** Maximum allowed length of a verified zero-cookie checkout URL. */
+export const MAX_CHECKOUT_URL_CHARS = 2048;
+
+const LOOPBACK_V4 = new BlockList();
+LOOPBACK_V4.addSubnet("127.0.0.0", 8, "ipv4");
+
+const NOT_PUBLIC_V4 = new BlockList();
+for (const [net, bits] of [
+  ["0.0.0.0", 8],
+  ["10.0.0.0", 8],
+  ["100.64.0.0", 10],
+  ["127.0.0.0", 8],
+  ["169.254.0.0", 16],
+  ["172.16.0.0", 12],
+  ["192.0.0.0", 24],
+  ["192.0.2.0", 24],
+  ["192.88.99.0", 24],
+  ["192.168.0.0", 16],
+  ["198.18.0.0", 15],
+  ["198.51.100.0", 24],
+  ["203.0.113.0", 24],
+  ["224.0.0.0", 3],
+] as const) {
+  NOT_PUBLIC_V4.addSubnet(net, bits, "ipv4");
+}
+
+const LOOPBACK_V6 = new BlockList();
+LOOPBACK_V6.addAddress("::1", "ipv6");
+LOOPBACK_V6.addSubnet("::ffff:127.0.0.0", 104, "ipv6");
+
+const PUBLIC_V6 = new BlockList();
+PUBLIC_V6.addSubnet("2000::", 3, "ipv6");
+
+const NOT_PUBLIC_V6 = new BlockList();
+NOT_PUBLIC_V6.addSubnet("2001::", 23, "ipv6");
+NOT_PUBLIC_V6.addSubnet("2001:db8::", 32, "ipv6");
+NOT_PUBLIC_V6.addSubnet("2002::", 16, "ipv6");
+NOT_PUBLIC_V6.addSubnet("3fff::", 20, "ipv6");
+
+const hasControlChars = (raw: string): boolean => {
+  for (let i = 0; i < raw.length; i += 1) {
+    const code = raw.charCodeAt(i);
+    if (code < 0x20 || code === 0x7f) {
+      return true;
+    }
+  }
+  return false;
+};
+
+export interface ValidateCheckoutUrlOptions {
+  /** Test-only: permits local loopback hosts (`127.0.0.1`, `::1`, `localhost`) over `http:` or `https:`. */
+  allowLoopback?: boolean;
+}
+
+const isLoopbackHost = (host: string): boolean =>
+  host === "localhost" ||
+  host.endsWith(".localhost") ||
+  (isIPv4(host) && LOOPBACK_V4.check(host, "ipv4")) ||
+  (isIP(host) === 6 && LOOPBACK_V6.check(host, "ipv6"));
+
+/**
+ * Strictly validates a checkout/cart URL before verification or card storage: `https:` only (no `http:`, `javascript:`,
+ * `data:`, `file:`), no embedded credentials, max 2048 chars, and no loopback, private RFC1918, link-local, or `.local`
+ * host unless `allowLoopback: true` is explicitly set for local tests.
+ */
+export function validateCheckoutUrl(
+  raw: string,
+  options?: ValidateCheckoutUrlOptions
+): URL {
+  if (raw.length === 0) {
+    throw new Error("Checkout URL must not be empty.");
+  }
+  if (raw.length > MAX_CHECKOUT_URL_CHARS) {
+    throw new Error(
+      `Checkout URL exceeds ${MAX_CHECKOUT_URL_CHARS} characters.`
+    );
+  }
+  if (raw.trim() !== raw || hasControlChars(raw)) {
+    throw new Error(
+      "Checkout URL must not contain surrounding whitespace or control characters."
+    );
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    throw new Error("Checkout URL is not a valid URL.");
+  }
+  if (parsed.username !== "" || parsed.password !== "") {
+    throw new Error("Checkout URL must not include a username or password.");
+  }
+  const host = parsed.hostname
+    .toLowerCase()
+    .replaceAll(/^\[|\]$/gu, "")
+    .replace(/\.+$/u, "");
+  if (host === "") {
+    throw new Error("Checkout URL must include a host.");
+  }
+  const loopback = isLoopbackHost(host);
+  const allowLoopback = options?.allowLoopback === true;
+  if (parsed.protocol !== "https:") {
+    if (!(allowLoopback && loopback && parsed.protocol === "http:")) {
+      throw new Error(
+        `Refused checkout URL scheme "${parsed.protocol}": only https is allowed.`
+      );
+    }
+  }
+  if (loopback) {
+    if (!allowLoopback) {
+      throw new Error("Checkout URL must not target a loopback host.");
+    }
+    return parsed;
+  }
+  if (host === "local" || host.endsWith(".local")) {
+    throw new Error("Checkout URL must not target a .local host.");
+  }
+  if (isIPv4(host)) {
+    if (NOT_PUBLIC_V4.check(host, "ipv4")) {
+      throw new Error(
+        "Checkout URL must not target a private or non-public IP address."
+      );
+    }
+    return parsed;
+  }
+  if (isIP(host) === 6) {
+    if (!PUBLIC_V6.check(host, "ipv6") || NOT_PUBLIC_V6.check(host, "ipv6")) {
+      throw new Error(
+        "Checkout URL must not target a private or non-public IPv6 address."
+      );
+    }
+    return parsed;
+  }
+  if (!host.includes(".")) {
+    throw new Error("Checkout URL must target a public domain.");
+  }
+  return parsed;
+}
+
+const CheckoutUrl = z
+  .string()
+  .max(MAX_CHECKOUT_URL_CHARS)
+  .superRefine((raw, ctx) => {
+    try {
+      validateCheckoutUrl(raw);
+    } catch (error) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          error instanceof Error ? error.message : "Invalid checkout URL.",
+      });
+    }
+  });
+
 /** The longest a browser-turn card may wait: its page waits no longer. */
 export const BROWSER_TURN_MINUTES = 30;
 /** A page in Life's isolated browser that the owner acts on directly (`life browser captcha` or `life browser hand`). */
 const BrowserNeed = z
   .object({
     browser: z.string().regex(/^web_[0-9a-f]{16}$/u),
+    /** Verified zero-cookie checkout/cart URL (`mode: "page"` only) for system browser sheet, with `browser` as fallback. */
+    checkoutUrl: CheckoutUrl.optional(),
     kind: z.literal("browser"),
     /** `captcha`: reversible inline CAPTCHA; `page`: one-way full-screen hand-over (checkout, 3DS, etc.). */
     mode: z.enum(["captcha", "page"]),
     /** The page's initial host, where his taps go. */
     site: z.string().regex(/^[a-z0-9.-]{1,253}(?::\d{1,5})?$/u),
   })
-  .strict();
+  .strict()
+  .refine(
+    (n) => n.mode === "page" || n.checkoutUrl === undefined,
+    '`checkoutUrl` is only allowed when `mode` is `"page"`'
+  );
 const Event = z
   .object({
     end: isoDateTime,
@@ -325,8 +485,40 @@ const KINDS: {
 };
 
 /** Life's plain words of a need: what a phone that doesn't know its kind draws. */
-export const needLineOf = (n: RequestNeed) =>
-  (KINDS[n.kind].line as (x: RequestNeed) => string)(n);
+export const needLineOf = (n: RequestNeed): string => {
+  switch (n.kind) {
+    case "access":
+      return KINDS.access.line(n);
+    case "account":
+      return KINDS.account.line(n);
+    case "admin":
+      return KINDS.admin.line(n);
+    case "amount":
+      return KINDS.amount.line(n);
+    case "app":
+      return KINDS.app.line(n);
+    case "browser":
+      return KINDS.browser.line(n);
+    case "call":
+      return KINDS.call.line(n);
+    case "event":
+      return KINDS.event.line(n);
+    case "link":
+      return KINDS.link.line(n);
+    case "place":
+      return KINDS.place.line(n);
+    case "qr":
+      return KINDS.qr.line(n);
+    case "signin":
+      return KINDS.signin.line(n);
+    case "text":
+      return KINDS.text.line(n);
+    default: {
+      const unreachable: never = n;
+      return unreachable;
+    }
+  }
+};
 
 /** The app he pays a card's `amount` with (`payWith`): the entry of its currency for its payer, else the one for no payer; none when the card names an app. */
 const payWithNeedOf = (needs: readonly RequestNeed[], payWith: PayWith) => {
@@ -423,8 +615,10 @@ export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
 
+const isNeedKind = (name: string): name is Kind => Object.hasOwn(KINDS, name);
+
 /** Every kind's name. */
-export const NEED_KINDS = Object.keys(KINDS) as Kind[];
+export const NEED_KINDS: Kind[] = Object.keys(KINDS).filter(isNeedKind);
 
 /** The kinds in the card's rules, one line each. */
 export const NEED_KINDS_LINE = NEED_KINDS.map(
@@ -433,7 +627,7 @@ export const NEED_KINDS_LINE = NEED_KINDS.map(
 
 /** A kind's page (`fetch("ask/<kind>")`), or undefined for a name that is no kind. */
 export const needPageOf = (name: string) =>
-  Object.hasOwn(KINDS, name) ? KINDS[name as Kind].page : undefined;
+  isNeedKind(name) ? KINDS[name].page : undefined;
 
 /** Titles before a name: they say nothing of who it is. Thai ones as `nameKey` leaves them ("น.ส." is `น ส`). */
 const TITLES = new Set([

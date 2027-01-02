@@ -1,8 +1,5 @@
 package com.ericedouard.life.settings.ai
 
-import com.ericedouard.life.settings.PAY_AS_YOU_GO
-import com.ericedouard.life.settings.priceOf
-
 import com.ericedouard.life.settings.OpenRouterRetention
 
 /**

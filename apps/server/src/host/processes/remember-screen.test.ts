@@ -27,7 +27,7 @@ import { rowsIn, stage } from "../backups/export";
 import {
   createComputerScreen,
   isScreenStreamActive,
-} from "../connector/computer-screen";
+} from "../remote-control/computer-screen";
 import { SCREEN_HINT_FILE, searchFor } from "../search/search-worker";
 import { screenWords } from "./remember-screen";
 

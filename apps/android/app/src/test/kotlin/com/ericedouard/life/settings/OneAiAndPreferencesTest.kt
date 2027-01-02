@@ -240,13 +240,13 @@ class OneAiAndPreferencesTest {
         assertTrue(SETTINGS_HOME_PREFERENCES_CARD.path.isBuilt)
         assertTrue(SettingsPath.AiScopes.isBuilt)
 
-        val settingsPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/SettingsPages.kt").readText()
-        val preferencesPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/PreferencesPages.kt").readText()
+        val settingsPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/hub/SettingsPages.kt").readText()
+        val preferencesPagesSrc = File("src/main/kotlin/com/ericedouard/life/settings/hub/PreferencesPages.kt").readText()
         assertTrue(preferencesPagesSrc.contains("SwitchRow(\"Developer mode\""))
         assertFalse(settingsPagesSrc.contains("SwitchRow(\"Developer mode\""))
         assertFalse(settingsPagesSrc.contains("SwitchRow(\"Show Developer\""))
 
-        val oneAiSrc = File("src/main/kotlin/com/ericedouard/life/settings/OneAIPick.kt").readText()
+        val oneAiSrc = File("src/main/kotlin/com/ericedouard/life/settings/ai/OneAIPick.kt").readText()
         for (banned in listOf("\"Fast\"", "\"Normal\"", "\"Deep\"")) {
             assertFalse("OneAIPick must not contain $banned preset (#5477)", oneAiSrc.contains(banned))
         }

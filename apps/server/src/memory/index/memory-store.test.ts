@@ -483,7 +483,12 @@ test("situations-hide-not-important-episodes: a not-important or wrong episode n
     people: [person],
     start: "2031-07-06 19:00",
   });
-  const said = (kind: "not-important" | "wrong", id: string) => ({
+  const said = (
+    kind: "not-important" | "wrong",
+    id: string
+  ): Parameters<
+    typeof readRecentEpisodesForPeople
+  >[2]["corrections"][number] => ({
     at: "2031-07-07T00:00:00.000Z",
     kind,
     observations: [id],
@@ -495,7 +500,7 @@ test("situations-hide-not-important-episodes: a not-important or wrong episode n
       said("wrong", wrong.id),
     ],
     refOf: (ref: string) => ref,
-  } as unknown as Parameters<typeof readRecentEpisodesForPeople>[2];
+  };
   try {
     mkdirSync(EPISODES, { recursive: true });
     for (const e of [older, unimportant, wrong]) {

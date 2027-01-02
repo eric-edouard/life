@@ -18,11 +18,13 @@ import { IDS } from "../../core/log-line";
 import type { RefusalKind } from "../../core/refused";
 import { Refused, refusalClassOf, refusalKindOf } from "../../core/refused";
 import { recordIntent } from "../../core/replay";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { lap, measureLaps } from "../../core/trace";
 import type { Reader } from "../../memory/corrections/corrections";
 import { dayNow } from "../../memory/time/zone-store";
 import { clip } from "../../memory/units/units";
 import type { Caller } from "../connector/tool-call";
+import { appKindOfAuth } from "./auth";
 import type {
   ConnectorTool,
   LifeServer,
@@ -33,7 +35,6 @@ import type {
 import {
   agentIn,
   answerPageOf,
-  appKindOf,
   argNamesOf,
   boundedByClockOf,
   callerOf,
@@ -55,7 +56,6 @@ import {
 
 export {
   answerPageOf,
-  appKindOf,
   boundedByClockOf,
   capabilitiesAtConnector,
   compiledToolOf,
@@ -122,11 +122,13 @@ const createNotifier = (
         progress,
         progressToken,
       };
-      sent = sent
-        .then(() =>
-          ctx.mcpReq.notify({ method: "notifications/progress", params })
-        )
-        .catch(() => undefined);
+      sent = sent.then(async () => {
+        try {
+          await ctx.mcpReq.notify({ method: "notifications/progress", params });
+        } catch {
+          // A lost progress notification never aborts the tool call.
+        }
+      });
     },
   };
 };
@@ -135,10 +137,14 @@ const createNotifier = (
  * The arguments with every string clipped to 200 chars: kept only in a frozen Life's log (`isMeasuredCopy`),
  * never his Life's.
  */
-const cut = (args: unknown) =>
-  JSON.parse(
-    JSON.stringify(args, (_, v) => (typeof v === "string" ? clip(v, 200) : v))
+const cut = (args: unknown): unknown => {
+  const parsed: unknown = JSON.parse(
+    JSON.stringify(args, (_, v: unknown): unknown =>
+      typeof v === "string" ? clip(v, 200) : v
+    )
   );
+  return parsed;
+};
 
 const logMcpCall = (params: {
   args: unknown;
@@ -182,7 +188,7 @@ const logMcpCall = (params: {
       : {}),
     ...(steps.length ? { steps } : {}),
     tool: name,
-    ...(traceId ? { traceId } : {}),
+    ...(traceId !== undefined && traceId !== "" ? { traceId } : {}),
   });
 };
 
@@ -211,7 +217,8 @@ async function answer(
   dataOf?: string,
   page?: { field?: string; cursor?: string }
 ) {
-  const shown = (text: string) => (dataOf ? asDataOf(dataOf, text) : text);
+  const shown = (text: string) =>
+    dataOf !== undefined && dataOf !== "" ? asDataOf(dataOf, text) : text;
   try {
     const a = await run();
     // What the read itself named no part of.
@@ -227,7 +234,7 @@ async function answer(
     // A read that failed took its time reading, not as text.
     lap("read");
     return respond(
-      withinBudgetOf((e as Error).message, budget),
+      withinBudgetOf(thrownErrorOf(e).message, budget),
       true,
       refusalKindOf(e)
     );
@@ -297,7 +304,7 @@ export function tool<S extends z.ZodObject>(
     return { parsed, paging, version };
   };
   const [line, page] = saysOf(description);
-  if (page) {
+  if (page !== undefined && page !== "") {
     server.pages.set(name, page);
   }
   // An agent's reads (the reads-only server's, or an agent's grant on the connector) stay within `READ_BUDGET`; his own
@@ -356,7 +363,9 @@ export function tool<S extends z.ZodObject>(
       const can = capabilitiesAtConnector(server, agent);
       const isDataCall = isData ?? (access === "read" && !can.isHisRead);
       const appKind =
-        server.mode === "connector" ? appKindOf(ctx.http?.authInfo) : "other";
+        server.mode === "connector"
+          ? appKindOfAuth(ctx.http?.authInfo)
+          : "other";
       const caller: Caller<LifeServer> = {
         agent,
         can,
@@ -368,7 +377,7 @@ export function tool<S extends z.ZodObject>(
         ...(typeof key === "string" ? { answerKey: key } : {}),
         ...(Array.isArray(carriesOut) ? { carriesOut } : {}),
         ...(fromChat === true ? { isFromChat: true } : {}),
-        ...(traceId ? { traceId } : {}),
+        ...(traceId !== undefined && traceId !== "" ? { traceId } : {}),
         ...(isBudgeted
           ? {
               wordsBudget:
@@ -482,7 +491,7 @@ export function requestHandler<P extends z.ZodObject, R extends Result>(
     const started = performance.now();
     const auth = ctx.http?.authInfo;
     const reader = readerOf(auth);
-    const { logged, result } = await run(p as z.infer<P>, {
+    const { logged, result } = await run(params.parse(p), {
       agent: agentIn(auth),
       auth,
       ctx,

@@ -23,6 +23,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -475,5 +476,21 @@ fun EarlierDraftRow(
             BasicText(words, style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold))
             BasicText(why, style = small(brand.muted))
         }
+    }
+}
+
+/** A long draft's first lines; his own message in its place stands in their room. */
+@Composable
+internal fun ClippedWords(preview: String, own: OwnInPlace?) {
+    val style = body(Brand.current.ink)
+    Box {
+        BasicText(
+            preview, if (own == null) Modifier else Modifier.alpha(0f).clearAndSetSemantics {},
+            style = style, maxLines = 4, overflow = TextOverflow.Ellipsis,
+        )
+        if (own != null) BasicText(
+            own.words.joinToString("\n"), Modifier.matchParentSize().alpha(if (own.isGoing) 0.6f else 1f),
+            style = style, overflow = TextOverflow.Ellipsis,
+        )
     }
 }

@@ -132,4 +132,4 @@ for (const [i, r] of records.entries()) {
   bytes.set(r, i * 444);
 }
 await Bun.write(join(out, "omi.bin"), bytes);
-console.log(`${records.length} records in ${join(out, "omi.bin")}`);
+process.stdout.write(`${records.length} records in ${join(out, "omi.bin")}\n`);

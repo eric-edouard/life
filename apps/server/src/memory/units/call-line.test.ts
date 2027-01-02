@@ -42,7 +42,8 @@ test("a phone call is a line of its chat: its kind and span, or that no one pick
   });
   const later = unitOf("2026-10-09T11:00:00.000Z", { seconds: 0, video: true });
   expect(missed?.text).toMatch(CALL_MISSED);
-  expect(missed?.unit.hash).not.toBe(later?.unit.hash as string);
+  expect(missed?.unit.hash).toBeDefined();
+  expect(missed?.unit.hash).not.toBe(later?.unit.hash);
   expect(unitOf("2026-10-09T10:00:00.000Z", { video: false })?.text).toMatch(
     CALL_ON
   );
@@ -71,7 +72,8 @@ test("call-answered-elsewhere: a WhatsApp call he picked up on another device re
   expect(taken?.text).toContain("picked up on another device");
   expect(taken?.text).not.toMatch(CALL_MISSED);
   expect(missed?.text).toMatch(CALL_MISSED);
-  expect(taken?.unit.hash).toBe(missed?.unit.hash as string);
+  expect(taken?.unit.hash).toBeDefined();
+  expect(taken?.unit.hash).toBe(missed?.unit.hash);
   expect(isAnsweredCall(event(true))).toBe(true);
   expect(isAnsweredCall(event())).toBe(false);
 });

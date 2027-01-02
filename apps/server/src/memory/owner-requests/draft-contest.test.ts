@@ -165,12 +165,11 @@ test("silent 10 minutes, the waiting card is asked replacing the held one; while
     via: "connector",
   });
   // Withdrawn only once his message may have gone: a `not sent:` leaves it as it was.
-  expect(sentWhile).toEqual([
-    "open",
-    expect.stringContaining(
-      "a newer message he sent into its chat is still going"
-    ),
-  ]);
+  expect(sentWhile).toHaveLength(2);
+  expect(sentWhile[0]).toBe("open");
+  expect(sentWhile[1]).toContain(
+    "a newer message he sent into its chat is still going"
+  );
   const list = agentQuestionsNow(later(CONTEST_WAIT + MIN));
   expect(list.find((d) => d.id === held.id)?.withdrawn).toMatchObject({
     replacedBy: waiting.id,
@@ -393,12 +392,31 @@ test("the change he asked for on a card whose push is held comes with no push: h
 });
 
 test("openCardsByChat keys each pending card with a chat draft by its channel and chat; settled cards and mail are left out", () => {
-  const d = (id: string, state: string, chat?: string) =>
-    ({
-      draft: { channel: "whatsapp", chat, styleDigest: "none" },
-      id,
-      state,
-    }) as never;
+  const d = (
+    id: string,
+    state: "open" | "waiting" | "answered",
+    chat?: string
+  ): Parameters<typeof openCardsByChat>[0][number] => ({
+    asker: "test",
+    at: NOW.toISOString(),
+    context: "",
+    deadline: NOW.toISOString(),
+    draft: {
+      channel: "whatsapp",
+      ...(chat !== undefined ? { chat } : {}),
+      styleDigest: "none",
+      to: "Mai",
+    },
+    id,
+    kind: "asked",
+    links: [],
+    onSilence: null,
+    options: [],
+    question: "Send?",
+    schemaVersion: 3,
+    state,
+    title: "Draft",
+  });
   const byChat = openCardsByChat([
     d("dec_a", "open", "33600000001@s.whatsapp.net"),
     d("dec_b", "waiting", "33600000001@s.whatsapp.net"),

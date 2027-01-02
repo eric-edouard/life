@@ -1,14 +1,22 @@
-import { isLocalHelper } from "@life/server/src/core/local-http";
+import { isLocalHelper, localHttp } from "@life/server/src/core/local-http";
 // Client for the speech service (apps/identity): speaker embeddings for recognition, and a block's
 // speaker turns, languages and words for transcription. Audio is forwarded from memory and never
 // stored; only what comes back is kept, with its provenance.
 import { z } from "zod";
 
+import { EMBEDDING_DIMENSIONS } from "../shared/index";
 import { switches } from "../store/index";
 import type { IdentityConfig, TranscriptionConfig } from "./config";
 import type { Priority } from "./mai-slots";
 
-export const EMBEDDING_DIMENSIONS = 192;
+const isLocalHttpUrl = (base: string, path = "/"): boolean => {
+  try {
+    localHttp(new URL(path, base));
+    return true;
+  } catch {
+    return false;
+  }
+};
 
 // Why a call can't be answered now.
 export type Unanswered =
@@ -156,7 +164,7 @@ async function post<T>(
   try {
     const target = new URL(path, config.IDENTITY_URL);
     res = await fetch(target, {
-      body: ogg as BodyInit,
+      body: ogg.slice(),
       headers: {
         "Content-Type": "audio/ogg",
         "X-Identity-Secret": config.IDENTITY_SECRET,
@@ -249,11 +257,7 @@ export async function embedRanges(
         message: "IDENTITY_URL or IDENTITY_SECRET is not set",
       };
     }
-    const url = new URL("/embed-ranges", config.IDENTITY_URL);
-    if (
-      url.protocol !== "http:" ||
-      !["127.0.0.1", "[::1]"].includes(url.hostname)
-    ) {
+    if (!isLocalHttpUrl(config.IDENTITY_URL, "/embed-ranges")) {
       return {
         error: "identity_unavailable",
         message: "No local speech service",
@@ -338,8 +342,7 @@ export const warmSpeechService = async (
   );
 
 export const isLocalSpeechService = (config: IdentityConfig): boolean =>
-  isSpeechServiceTranscribing(config) &&
-  isLocalHelper(new URL(config.IDENTITY_URL));
+  isSpeechServiceTranscribing(config) && isLocalHttpUrl(config.IDENTITY_URL);
 
 // Composer recordings may only reach the speech helper on this computer, never through a proxy or a redirect.
 // Uses POST /dictate with full pipeline priority (Parakeet-only on previews; languages on finals).

@@ -34,7 +34,10 @@ test("a measurement-day keeps every night and workout as a timed span, in order"
       stage: "asleep",
       startAt: "2026-10-09T00:00:00Z",
     },
-  ]) as [SourceEvent];
+  ]);
+  if (!night) {
+    throw new Error("expected night event");
+  }
   const workout: SourceEvent = {
     at: "2026-10-09T07:00:00.000Z",
     chat: "apple-health",

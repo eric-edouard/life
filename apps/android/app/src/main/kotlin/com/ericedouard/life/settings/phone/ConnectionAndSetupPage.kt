@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.isLifeReached
+import com.ericedouard.life.connectionWord
+
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable

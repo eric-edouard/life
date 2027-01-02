@@ -2,7 +2,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 
-import type { z } from "zod";
+import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import type { Engine } from "../../core/engine";
@@ -11,6 +11,7 @@ import { digest } from "../../core/hash";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { SourceName } from "../../core/source-name";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { CallReads, Llm, Tier } from "../../models/contract/model-call";
 import {
   askOnce,
@@ -121,7 +122,7 @@ export function trackProcessingSteps(
     failed(e: unknown) {
       rec.error(e, { failedAt: p.at });
       process.stderr.write(
-        `${rec.step} failed at ${p.at}: ${(e as Error).message}\n`
+        `${rec.step} failed at ${p.at}: ${thrownErrorOf(e).message}\n`
       );
       return { ...errorOf(e), failedAt: p.at, outcome: "failed" as const };
     },
@@ -188,7 +189,12 @@ export async function begin(
     ) {
       const given = keeps(opts.prompt) && {
         callParts: [...(opts.callParts ?? []), MAY_KEEP],
-        context: { ...(opts.context as object | undefined), mayKeep },
+        context: {
+          ...(typeof opts.context === "object" && opts.context !== null
+            ? opts.context
+            : {}),
+          mayKeep,
+        },
       };
       const call = () => askOnce({ ...opts, ...given, ephemeral, llm, run });
       const around = callsAlone.getStore();
@@ -314,7 +320,8 @@ export function replyLines<T>(
   schema: z.ZodType<T>,
   key = "lines"
 ) {
-  const list = (reply as Record<string, unknown> | null)?.[key];
+  const parsed = z.record(z.string(), z.unknown()).safeParse(reply);
+  const list = parsed.success ? parsed.data[key] : undefined;
   return (Array.isArray(list) ? list : []).flatMap((raw) => {
     const r = schema.safeParse(raw);
     return r.success ? [r.data] : [];
@@ -343,10 +350,14 @@ export async function inBatches<T>(
     while (!failed && next < batches.length) {
       const i = next;
       next += 1;
+      const batch = batches[i];
+      if (batch === undefined) {
+        continue;
+      }
       const bdir = join(step.dir, `batch-${String(i).padStart(3, "0")}`);
       try {
         await mkdir(bdir, { recursive: true });
-        await one(batches[i] as T, bdir);
+        await one(batch, bdir);
       } catch (error) {
         failed = true;
         throw error;

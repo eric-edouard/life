@@ -379,7 +379,8 @@ export function endNoticeFor(kind, current) {
   }
   if (!current) {
     return {
-      detail: "Life is running on this Mac. Checking that everything is ready…",
+      detail:
+        "Life is running on this computer. Checking that everything is ready…",
       showLife: true,
       title: "Checking Life…",
     };
@@ -403,7 +404,7 @@ export function endNoticeFor(kind, current) {
     };
   }
   return {
-    detail: "Life is running on this Mac. Go on with your phone.",
+    detail: "Life is running on this computer. Go on with your phone.",
     showLife: true,
     title: "You’re connected",
   };

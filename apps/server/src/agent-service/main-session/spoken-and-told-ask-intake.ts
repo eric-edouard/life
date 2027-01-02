@@ -1,7 +1,15 @@
+import { z } from "zod";
+
 import {
   assignmentOf,
   currentAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  isSuperseded,
+  forwardedAskReceiptOf,
+  openTakerOf,
+  toldToOf,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { reportToDeveloper } from "../../core/developer-reporting";
 import { readLines } from "../../core/file-lines";
 import { log } from "../../core/log";
@@ -22,7 +30,8 @@ import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
 import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
 import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
-import { PressTurns } from "../../wire/main-session-wire";
+import type { VoiceRefusal } from "../../wire/main-session-wire";
+import { PressTurns, VOICE_REFUSAL } from "../../wire/main-session-wire";
 import { roleAssignmentOf, roleStartBlockOf } from "../assignments/role-agents";
 import type { AgentService } from "../store/agent-service-writes";
 import {
@@ -31,12 +40,6 @@ import {
   recordToldWork,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
-import {
-  isSuperseded,
-  forwardedAskReceiptOf,
-  openTakerOf,
-  toldToOf,
-} from "../store/forwarded-ask-reads";
 import { moveHandedWork } from "../store/handed-results";
 import { postLiveActivities, trackLiveActivity } from "./live-activities";
 import { askLife, isAsking, wakeDismissalLineOf } from "./main-session";
@@ -276,7 +279,11 @@ const sentByTapOf = (db: AgentService["db"], a: LedgerEntry) =>
 /** When and where spoken ask `a` was said, when the hearing recorded it: its local time, conversation, turn and trigger, and whether someone else spoke in between. */
 const spokenOf = (a: LedgerEntry) => {
   const { conversation, trigger, turns } = a.after;
-  const turn = Array.isArray(turns) ? turns[0] : undefined;
+  const parsedTurns = z.array(z.unknown()).safeParse(turns);
+  const turn =
+    parsedTurns.success && typeof parsedTurns.data[0] === "number"
+      ? parsedTurns.data[0]
+      : undefined;
   const how =
     trigger === "press"
       ? ("press" as const)
@@ -295,21 +302,14 @@ const spokenOf = (a: LedgerEntry) => {
     : { at, ...between, trigger: how };
 };
 
-/** What he sees on a spoken ask said before his requests-only boundary (`ownerWorkSince`). */
-const TOO_OLD = "That request was too old. Say it again if you still want it.";
-
 /** What he sees on words heard with low confidence (his misheard wake): no turn runs on them. */
 export const NOT_SURE = "Life wasn't sure that was for it. Say it again.";
-
-/** The profile was ready, but this wake was not recognized as his. */
-export const VOICE_UNVERIFIED =
-  "Life didn’t recognize your voice. Say “Hey Life” to try again.";
 
 /** What he sees when a wake his phone marked ended with no ask of his words (`markedWakeEnd`): never anyone's words. */
 export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
   noRequest: "Life didn't hear “Hey Life”, so it did nothing.",
   notYou: "That wasn't your voice, so Life did nothing.",
-  voiceUnknown: VOICE_UNVERIFIED,
+  voiceUnknown: VOICE_REFUSAL.notRecognized,
   wordsFailed: "Your words didn't come through. Say it again.",
 };
 
@@ -323,16 +323,11 @@ const isFalseWake = (a: LedgerEntry, needsProfile: boolean) =>
   a.after.markedWakeEnd !== undefined &&
   a.after.markedWakeEnd !== "wordsFailed";
 
-/** Only a current profile check can say whether setup would help. */
-export const VOICE_NOT_SET_UP =
-  "Life didn’t know your voice yet, so it did nothing.";
-export const VOICE_UNCHECKED =
-  "Life couldn’t check your voice. Say “Hey Life” to try again.";
 const CHECK_VOICE = Symbol("unverified voice");
 const wakeFailures = new Map([
-  [VOICE_UNVERIFIED, "wake_voice_unverified"],
-  [VOICE_UNCHECKED, "wake_voice_unverified"],
-  [VOICE_NOT_SET_UP, "wake_voice_not_set_up"],
+  [VOICE_REFUSAL.notRecognized, "wake_voice_unverified"],
+  [VOICE_REFUSAL.unchecked, "wake_voice_unverified"],
+  [VOICE_REFUSAL.notSetUp, "wake_voice_not_set_up"],
   [MARKED_WAKE_ENDS.noRequest, "wake_no_request"],
   [MARKED_WAKE_ENDS.wordsFailed, "wake_transcript_failed"],
 ] as const);
@@ -354,7 +349,8 @@ const spokenRejectionOf = (
   const since = ownerWorkSince();
   // However old, it runs, told when it was said (the owner's decision of 19 Dec 2026); "already received" stops repeats.
   if (since !== undefined && said < Date.parse(since)) {
-    return TOO_OLD;
+    // Said before his requests-only boundary.
+    return VOICE_REFUSAL.tooOld;
   }
   if (a.why === "speaker not identified" && a.after.confidence === "low") {
     return CHECK_VOICE;
@@ -559,12 +555,13 @@ export async function receiveSpokenAndForwardedOwnerAsks(
       continue;
     }
     const state = checked?.state;
-    const reason =
+    // Only a current profile check can say whether setup would help.
+    const reason: VoiceRefusal =
       state === "needed"
-        ? VOICE_NOT_SET_UP
+        ? VOICE_REFUSAL.notSetUp
         : state === "ready"
-          ? VOICE_UNVERIFIED
-          : VOICE_UNCHECKED;
+          ? VOICE_REFUSAL.notRecognized
+          : VOICE_REFUSAL.unchecked;
     askSpoken(agentService, a, reason, state === "needed");
   }
   let resolvedMerges: ((id: string) => string) | undefined;

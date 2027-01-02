@@ -1,5 +1,7 @@
 package com.ericedouard.life.pluginchat
 
+import com.ericedouard.life.files.readPluginChatFile
+
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.FakeLife.Companion.answer
 import com.ericedouard.life.connector.LifeAPI
@@ -17,7 +19,7 @@ import com.ericedouard.life.files.FileItem
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.ComposerFieldRules
-import com.ericedouard.life.thread.PluginChatPage
+import com.ericedouard.life.PluginChatPage
 import com.ericedouard.life.thread.stepLineText
 import com.sun.net.httpserver.HttpExchange
 import mockwebserver3.Dispatcher

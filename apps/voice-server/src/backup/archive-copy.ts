@@ -12,7 +12,7 @@ export async function runArchiveWorker<T>(
   message: object = {}
 ): Promise<T> {
   const file = archiveFile(db);
-  if (!file) {
+  if ((file ?? "") === "") {
     throw new Error("archive workers require a file-backed archive");
   }
   const worker = new Worker(workerUrl);
@@ -23,10 +23,10 @@ export async function runArchiveWorker<T>(
       worker.addEventListener("close", () =>
         reject(new Error("archive worker exited"))
       );
-      worker.postMessage({ file, ...message });
+      worker.postMessage({ file, ...message }, []);
     });
   } finally {
-    await worker.terminate();
+    worker.terminate();
   }
 }
 

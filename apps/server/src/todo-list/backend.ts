@@ -2,6 +2,7 @@ import { isOn, off } from "../core/outputs";
 import { WINDOWS } from "../core/platform";
 import { settings } from "../core/settings";
 import type { Settings } from "../core/settings";
+import { thrownErrorOf } from "../core/thrown-error";
 import type { LedgerEntry } from "../records/ledger-entry";
 import { reminders } from "./apple-reminders";
 import type { Can, Change, TodoItem, TodoListBackend } from "./contract";
@@ -204,7 +205,7 @@ export async function checks(): Promise<string[]> {
     await b.lists();
     return [];
   } catch (error) {
-    return [`${b.label}: ${(error as Error).message}`];
+    return [`${b.label}: ${thrownErrorOf(error).message}`];
   }
 }
 
@@ -302,5 +303,9 @@ export async function write(c: Change, b = backend()): Promise<Done> {
 }
 
 /** What a change sets, for its intent and a failed try: its fields, or the state a tick, a removal or a restore leaves. */
-export const intended = (c: Change) =>
-  c.kind in FINISH ? FINISH[c.kind as keyof typeof FINISH](c) : fieldsOf(c);
+export const intended = (c: Change) => {
+  if (c.kind === "add" || c.kind === "edit") {
+    return fieldsOf(c);
+  }
+  return FINISH[c.kind](c);
+};

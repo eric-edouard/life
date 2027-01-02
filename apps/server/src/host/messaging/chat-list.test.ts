@@ -14,11 +14,14 @@ import { join } from "node:path";
 import { DAY, MIN } from "../../core/clock";
 import { setSettings } from "../../core/settings";
 import { openWritable } from "../../core/sqlite";
+import type { StoredDraft } from "../../memory/asks/draft";
 import type { Deletions } from "../../memory/corrections/deletions";
 import { NO_DELETIONS } from "../../memory/corrections/deletions";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
+import { OWNER_REQUESTS_VERSION } from "../../memory/owner-requests/submitted-request-events";
 import { chatRefOf } from "../../memory/refs/refs";
 import * as sourcesModule from "../../memory/units/sources";
-import type { Descriptor } from "../../sources/shared/contract";
+import { NO_MESSAGE_ACTS } from "../../sources/shared/chat-takes";
 import { fakeMessaging, fakePeople } from "../../test-data/messaging-fake";
 import { OWNER_CHANGES } from "../health/owner-changes";
 import type { ChatPeople, ChatReadDeps, MessagingSource } from "./chat-fold";
@@ -184,16 +187,52 @@ test("chats come newest first, a pinned chat in pin order first however old, arc
   );
 });
 
+const openCard = (
+  id: string,
+  draft: StoredDraft
+): SubmittedRequestForOwner => ({
+  asker: "agent_service",
+  at: ago(0, -1),
+  context: "Reply",
+  deadline: ago(-1),
+  draft,
+  id,
+  kind: "asked",
+  links: [],
+  onSilence: "wait",
+  options: [
+    { id: "send", label: "Send", outgoing: true },
+    { id: "drop", label: "Drop" },
+  ],
+  question: "Send this?",
+  schemaVersion: OWNER_REQUESTS_VERSION,
+  state: "open",
+  title: "Reply",
+});
+
 test("notify-settings-scoped: each network says his notify mark on it, his signals switches and which it takes; the version moves with a switch", async () => {
   state.sources = [
     {
       ...source("whatsapp", wa),
       // Has typing's act, yet its chats take no typing: the network shows none.
       send: {
+        block: () => Promise.resolve(undefined),
+        holds: (chats) => chats,
+        limitMs: () => 0,
         markRead: () => Promise.resolve(),
-        takes: () => ({ readReceipts: true, typing: false }),
+        refusal: () => Promise.resolve(undefined),
+        send: () => Promise.resolve([]),
+        takes: () => ({
+          ...NO_MESSAGE_ACTS,
+          file: false,
+          mentions: false,
+          reaction: false,
+          readReceipts: true,
+          reply: false,
+          typing: false,
+        }),
         typing: () => Promise.resolve(),
-      } as unknown as Descriptor["send"],
+      },
     },
     source("imessage", im),
   ];
@@ -243,7 +282,7 @@ test("`before` pages the fold with no gap or duplicate", async () => {
     }
     paged.push(...refsOf(page));
     before = page.earlier;
-    if (!before) {
+    if (before === null || before === "") {
       break;
     }
   }
@@ -594,15 +633,22 @@ test("chat-fold-rekeys-drifted-chat: a draft to a `@lid` chat moves to its phone
     },
   ];
   // A card's chat is folded where it is keyed (`chatKeyOf`), through the sources Life reads.
+  const whatsappDescriptor = sourcesModule.SOURCES.find(
+    (d) => d.name === "whatsapp"
+  );
+  if (!whatsappDescriptor) {
+    throw new Error("missing whatsapp descriptor");
+  }
   using _sources = spyOn(sourcesModule, "enabledSources").mockReturnValue(
-    state.sources as Descriptor[]
+    state.sources.map((s) => ({ ...whatsappDescriptor, ...s }))
   );
   state.cards = [
-    {
-      draft: { channel: "whatsapp", chat: Lid, text: "On my way", to: "Zoe" },
-      id: "dec_000000000009",
-      state: "open",
-    } as unknown as ReturnType<ChatReadDeps["cards"]>[number],
+    openCard("dec_000000000009", {
+      channel: "whatsapp",
+      chat: Lid,
+      text: "On my way",
+      to: "Zoe",
+    }),
   ];
   const { list } = reader();
   const drafts = (a: ChatListAnswer) =>
@@ -696,16 +742,12 @@ test("with no messaging source the list answers no chats and no network reach", 
 
 test("an open card shows as its chat's draft", async () => {
   state.cards = [
-    {
-      draft: {
-        channel: "whatsapp",
-        chat: ANA,
-        text: "See you at 8",
-        to: "Ana",
-      },
-      id: "dec_000000000001",
-      state: "open",
-    } as unknown as ReturnType<ChatReadDeps["cards"]>[number],
+    openCard("dec_000000000001", {
+      channel: "whatsapp",
+      chat: ANA,
+      text: "See you at 8",
+      to: "Ana",
+    }),
   ];
   const answer = await reader().list({});
   expect(
@@ -813,14 +855,11 @@ test("row-reuse: a moved chat replaces only its own row", async () => {
   const first = chatRowsOf(await fold(), false);
   wa.add(BEN, { at: ago(0), id: "b2", sender: "+33600000001" });
   const second = chatRowsOf(await fold(), false);
-  for (const row of first) {
-    const next = second.find((r) => r.ref === row.ref);
-    if (row.ref === chatRefOf("whatsapp", BEN)) {
-      expect(next).not.toBe(row);
-    } else {
-      expect(next).toBe(row);
-    }
-  }
+  expect(
+    first.map((row) => [row.ref, second.find((r) => r.ref === row.ref) === row])
+  ).toEqual(
+    first.map((row) => [row.ref, row.ref !== chatRefOf("whatsapp", BEN)])
+  );
 });
 
 describe("chat-row-reaction: the newest reaction to him since a chat's last message", () => {

@@ -2,30 +2,13 @@ package com.ericedouard.life.pairing
 
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.connector.LifeCredentials
+import com.ericedouard.life.connector.TokenStore
 import com.ericedouard.life.maclink.MacLinkAddress
 import com.ericedouard.life.maclink.PairLink
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.maclink.addressWords
-import com.ericedouard.life.answers.AnswerStore
-import com.ericedouard.life.cards.CardsTold
-import com.ericedouard.life.connection.HostMoveState
-import com.ericedouard.life.connection.ReachStore
-import com.ericedouard.life.connection.WebAddressProver
-import com.ericedouard.life.connector.LifeCredentials
-import com.ericedouard.life.connector.TokenStore
-import com.ericedouard.life.health.HealthCursorStore
-import com.ericedouard.life.livevoice.LiveVoicePresenceStore
 import com.ericedouard.life.maclink.Seal
-import com.ericedouard.life.onboarding.SetupWalkCursor
-import com.ericedouard.life.settings.SettingsStore
-import com.ericedouard.life.push.NotificationSounds
-import com.ericedouard.life.push.NotificationWordingStore
-import com.ericedouard.life.thread.ReplyStore
-import com.ericedouard.life.thread.ReminderRingerStore
-import com.ericedouard.life.thread.ToldStore
-import com.ericedouard.life.signin.VaultKeyRetention
-import com.ericedouard.life.unlock.UnlockStore
-import com.ericedouard.life.update.HostUpdates
+import com.ericedouard.life.maclink.addressWords
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.json.Json
@@ -56,6 +39,7 @@ class PairingStore(
         val voice = pairing
         val life = load()
         return PairingStatus(
+            pairingId = life?.pairingId,
             server = voice?.host, life = life?.endpoint?.let { addressWords(it.origin, it.macLink) },
             unread = setOfNotNull(Half.Life.takeIf { life == null && LIFE in kept }, Half.Voice.takeIf { voice == null && VOICE in kept }),
             unknown = setOfNotNull(Half.Life.takeIf { life == null && kept[LIFE] != null }, Half.Voice.takeIf { voice == null && kept[VOICE] != null }),
@@ -181,20 +165,38 @@ class PairingStore(
 
         /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing. */
         val OF_COMPUTER = listOf("pendantPresses", "pendantWakePresses", "pendantLastPress.", "pendantPressPairing")
+        /** What belongs to one pairing with Life, by the start of its name: gone in the same write as the pairing.
+         * Verified against every feature store's constant by `PairingStoreTest.ofPairingMatchesFeatureStorePrefixes`. */
         val OF_PAIRING = listOf(
-            AnswerStore.PREFIX, ToldStore.NAME, CardsTold.NAME, ReachStore.NAME, HostMoveState.NAME, SettingsStore.REMINDERS, HostUpdates.NAME,
-            NotificationWordingStore.KEY, NotificationSounds.KEY, ReplyStore.KEY, SetupWalkCursor.KEY,
-            ReminderRingerStore.PLAN_KEY, ReminderRingerStore.PAST_KEY, ReminderRingerStore.ALARMS_KEY,
-            ReminderRingerStore.WARNED_INEXACT_KEY, UnlockStore.PREFIX, HealthCursorStore.PREFIX, WebAddressProver.PREFIX,
-            LiveVoicePresenceStore.PREFIX, VaultKeyRetention.PREFIX,
+            "answers/", // AnswerStore.PREFIX
+            "told", // ToldStore.NAME
+            "cardsTold", // CardsTold.NAME
+            "computerReach", // ReachStore.NAME
+            "hostMoveState", // HostMoveState.NAME
+            "settingsReminders", // SettingsStore.REMINDERS
+            "hostUpdate", // HostUpdates.NAME
+            "notificationWording", // NotificationWordingStore.KEY
+            "notificationSounds", // NotificationSounds.KEY
+            "pendingNotificationReply", // ReplyStore.KEY
+            "setupWalk.cursor", // SetupWalkCursor.KEY
+            "reminderPlanToSet", // ReminderRingerStore.PLAN_KEY
+            "reminderPlan", // ReminderRingerStore.PAST_KEY
+            "reminderAlarms", // ReminderRingerStore.ALARMS_KEY
+            "reminderWarnedInexact", // ReminderRingerStore.WARNED_INEXACT_KEY
+            "unlock.", // UnlockStore.PREFIX
+            "health.", // HealthCursorStore.PREFIX
+            "webAddress.", // WebAddressProver.PREFIX
+            "livevoice.", // LiveVoicePresenceStore.PREFIX
+            "vaultSyncRememberedKey/", // VaultKeyRetention.PREFIX
         )
     }
 }
 
-/** Each pairing's host, or none; `unread`: the halves that are paired, though this phone cannot read them now; `unknown`: those of
+/** Each pairing's host, or none; `pairingId`: which pairing with Life, as two encrypted links read the same; `unread`: the halves that are paired, though this phone cannot read them now; `unknown`: those of
  * them it opens, in a shape this version of the app does not know. */
 data class PairingStatus(
     val server: String? = null, val life: String? = null, val unread: Set<Half> = emptySet(), val unknown: Set<Half> = emptySet(),
+    val pairingId: String? = null,
 ) {
     fun of(half: Half) = if (half == Half.Life) life else server
 

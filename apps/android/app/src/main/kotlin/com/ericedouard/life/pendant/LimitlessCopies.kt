@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.attempt
+
 import com.ericedouard.life.press.ButtonReport
 import com.ericedouard.life.press.PressMode
 import java.util.TreeSet

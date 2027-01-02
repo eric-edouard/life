@@ -11,21 +11,24 @@ import {
 import type { SQL } from "drizzle-orm";
 import { sql } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { readRecentLikeness } from "../naming/sounds-like";
-import { services } from "../services";
-import type { Target } from "../speakers/owner-actions";
-import { assign } from "../speakers/owner-actions";
-import { heldSpeechSql } from "../store/job-status";
-import { addQuietRange } from "../store/quiet-ranges";
-import { keepServerSamples } from "../store/samples";
-import { newestTurnsQuery, RECENT_TURNS } from "../store/transcript-rows";
 import {
   OWNER_TOKEN,
   seedConversation,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { readRecentLikeness } from "../naming/sounds-like";
+import { services } from "../services";
+import type { Target } from "../speakers/owner-actions";
+import { assign } from "../speakers/owner-actions";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import {
+  newestTurnsQuery,
+  RECENT_TURNS,
+} from "../store/conversations/transcript-rows";
+import { heldSpeechSql } from "../store/jobs/job-status";
+import { keepServerSamples } from "../store/people/samples";
 import { latestPassages, wordless } from "./latest-turns";
 
 const { db, drop, reset } = testDb();
@@ -416,7 +419,9 @@ test("only the phone's token opens it, and nothing keeps a copy", async () => {
   expect(answer.status).toBe(200);
   expect(answer.headers.get("Cache-Control")).toBe("no-store");
   expect(await answer.json()).toMatchObject({ passages: [{ turns: [{}] }] });
-  const refused = await Promise.all(Object.values(others).map(get));
+  const refused = await Promise.all(
+    Object.values(others).map(async (token) => await get(token))
+  );
   expect(refused.map((r) => r.status)).toEqual([403, 403, 403, 403]);
 });
 

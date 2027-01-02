@@ -34,7 +34,7 @@ import SwiftUI
                 .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
                 .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
                 .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .browserTurn,
-                .messageVersions,
+                .checkoutPage, .messageVersions,
                 .pluginAnnotation, .leavePluginChat, .forward, .sendRecovery, .pairOtherOptions, .gallery:
                 EmptyView()
             }

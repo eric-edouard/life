@@ -47,12 +47,12 @@ type Fix = z.infer<typeof Fix>;
  * comes from the voice and the name (a v5-shaped UUID, as the voice server wants), so a replay makes nobody twice.
  */
 function speakerTarget(a: Fix) {
-  if (a.to) {
+  if (a.to !== undefined && a.to !== "") {
     return SPECIAL.has(a.to)
       ? { kind: a.to }
       : { kind: "person", personId: a.to };
   }
-  if (a.newName) {
+  if (a.newName !== undefined && a.newName !== "") {
     const h = digest("sha1", `${a.jobId}|${a.label}|${a.newName}`, 32);
     const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20)}`;
     return { id, kind: "new", name: a.newName };

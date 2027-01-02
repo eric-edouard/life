@@ -18,21 +18,26 @@ const mark = (ok: boolean, color: boolean): string => {
 export const messagingStatus = async (): Promise<0 | 1> => {
   const reads = await readIntegrationReads(clock());
   const on = networkIntegrationsOf(reads).filter((i) => i.state !== "off");
-  const color = process.stdout.isTTY === true && !process.env.NO_COLOR;
+  const color =
+    process.stdout.isTTY === true &&
+    (process.env.NO_COLOR === undefined || process.env.NO_COLOR === "");
   if (on.length === 0) {
-    console.log("no messaging network on");
+    process.stdout.write("no messaging network on\n");
     return 0;
   }
   const lines = on.map((i) => {
     const ok = isWorkingOrConnecting(i.state);
     const command = reads.bridges.get(i.id.slice("network:".length))?.command;
+    const why = i.why !== undefined && i.why !== "" ? `: ${i.why}` : "";
+    const fix =
+      command !== undefined && command !== "" ? ` (run: ${command})` : "";
     return {
       ok,
-      text: `${mark(ok, color)} ${i.name.padEnd(10)} ${i.state}${i.why ? `: ${i.why}` : ""}${command ? ` (run: ${command})` : ""}`,
+      text: `${mark(ok, color)} ${i.name.padEnd(10)} ${i.state}${why}${fix}`,
     };
   });
   for (const line of lines) {
-    console.log(line.text);
+    process.stdout.write(`${line.text}\n`);
   }
   return lines.every((l) => l.ok) ? 0 : 1;
 };

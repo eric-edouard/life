@@ -5,13 +5,13 @@ import {
 } from "node:crypto";
 
 import type { RelayAnswer } from "@life/web-relay/wire";
-import { AddressLabel, Proof } from "@life/web-relay/wire";
-import { z } from "zod";
+import type { z } from "zod";
 
 import { clock, DAY } from "../../core/clock";
 import { digest } from "../../core/hash";
 import type { Settings } from "../../core/settings";
 import { isConnectorOn } from "../../core/settings";
+import type { WebAddressState } from "../connector/web-address-state";
 
 /** Within this of its end, the certificate is a warning in the status. */
 const WARN_MS = 10 * DAY;
@@ -19,49 +19,6 @@ const WARN_MS = 10 * DAY;
 /** The phone's install proof (Apple App Attest or Android Keystore hardware attestation), from the relay's wire. */
 export { Proof } from "@life/web-relay/wire";
 
-export const PendingTransfer = z.object({
-  domain: z.string().optional(),
-  domainSince: z.string().optional(),
-  epoch: z.number().int().min(0),
-  isRandomPick: z.boolean().optional(),
-  issuedAt: z.number().int().min(0),
-  name: AddressLabel,
-  nonce: z.string().min(16).max(64),
-  fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
-  originalAddress: z.string().optional(),
-  pick: z.string().optional(),
-  signature: z.string().min(1).max(128),
-});
-export type PendingTransfer = z.infer<typeof PendingTransfer>;
-
-export const WebAddressState = z.object({
-  accountUri: z.string().optional(),
-  /** `<name>.hostedbyme.app`, once the relay gave it. */
-  address: z.string().optional(),
-  /** His own domain, once the relay routes it (`own-domain`): on the same certificate. */
-  domain: z.string().optional(),
-  /** When his own domain was added: older certificates for it (a tunnel's, a host's) aren't strangers. */
-  domainSince: z.string().optional(),
-  /** Setup's pick was made (his name, or the random one shown): the sign-up may run. */
-  isPicked: z.boolean().optional(),
-  /** The name asked for at sign-up: his pick at setup, else a random one made once (`nameToAsk`). */
-  isRandomPick: z.boolean().optional(),
-  originalAddress: z.string().optional(),
-  pendingName: AddressLabel.optional(),
-  /** Signed relay transfer voucher restored from an encrypted move snapshot, claimed once online. */
-  pendingTransfer: PendingTransfer.optional(),
-  pick: z.string().optional(),
-  proof: Proof.optional(),
-  /** The relay's last refusal of a sign-up, for the status. */
-  refused: z.string().optional(),
-  /** The last certificate request's failure, for the status; cleared by the next success. */
-  renewFailed: z.string().optional(),
-  /** Certificate Transparency entries for his names whose key isn't this Mac's (Cert Spotter ids). */
-  strangers: z.array(z.string()).optional(),
-  /** Incremented by `transfer-cancel` on `resumeMove()` and persisted by `claimPendingTransfer()` so later move vouchers sign the live relay epoch. */
-  transferEpoch: z.number().int().min(0).optional(),
-});
-export type WebAddressState = z.infer<typeof WebAddressState>;
 export type ParsedRelayAnswer = z.infer<typeof RelayAnswer>;
 
 export const relayErrorTextOf = (error: unknown, fallback: string): string =>

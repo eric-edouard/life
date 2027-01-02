@@ -14,10 +14,9 @@ import {
   scopeOf,
 } from "./check-scope";
 import { scopedHostedSteps } from "./hosted-check";
+import type { HostedGroup } from "./hosted-digest";
 import { doesAffectHostedGroup, readHostedGroupDigests } from "./hosted-digest";
 import { swiftGateStepsOf } from "./swift-check-steps";
-
-type HostedGroup = "apple" | "application" | "static" | "voice";
 
 interface HostedMatrixEntry {
   concurrencyGroup?: string;
@@ -251,7 +250,7 @@ const planPullRequestMatrix = (
 
 // What a Windows host runs or packs: a branch run touching these gets the Windows install proof (windows-codex.yml).
 const WINDOWS_PATHS =
-  /^(?:apps\/server\/src\/host\/(?:windows|bridges|platform|health|connector|updates|status)\/|apps\/server\/src\/host\/http\/(?:channel-events|computer-screen|event|owner-request-events)[^/]*$|apps\/server\/src\/core\/(?:chrome|windows-powershell|platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|tool-guard|t3\/)|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/(?:voice-identity|windows-screen)\/|apps\/server\/src\/sources\/shared\/networks\.ts$|scripts\/packaging\/(?:bundled-tools|telegram-app|windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-(?:codex|t3-stage)\.yml$|bun\.lock$)/u;
+  /^(?:apps\/server\/src\/host\/(?:windows|bridges|platform|health|connector|remote-control|updates|status)\/|apps\/server\/src\/host\/http\/(?:channel-events|computer-screen|event|owner-request-events)[^/]*$|apps\/server\/src\/core\/(?:chrome|windows-powershell|platform|helper-environment|paths|lock|process-start)\.ts$|apps\/server\/src\/agent-service\/runtimes\/(?:send-guard|tool-guard|t3\/)|apps\/server\/src\/models\/providers\/codex\/codex-|apps\/(?:voice-identity|windows-screen)\/|apps\/server\/src\/sources\/shared\/networks\.ts$|scripts\/packaging\/(?:bundled-tools|telegram-app|windows|check-windows-)|scripts\/e2e\/(?:fake-models\.ts$|windows-)|\.github\/workflows\/windows-(?:codex|t3-stage)\.yml$|bun\.lock$)/u;
 
 const dispatchGroupOf = (dispatchGroup?: string): string => {
   const trimmed = dispatchGroup?.trim();
@@ -653,8 +652,8 @@ if (import.meta.main) {
   await runCli();
 }
 
+export type { HostedGroup } from "./hosted-digest";
 export type {
-  HostedGroup,
   HostedMatrixEntry,
   HostedPlanInput,
   ProofKeyOptions,

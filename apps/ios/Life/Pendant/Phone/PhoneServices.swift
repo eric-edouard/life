@@ -19,6 +19,8 @@ nonisolated enum PhoneServices {
     static let canKeepBackupKey = true
     /// Payment cards stay on his phone: never on a computer.
     static let keepsPaymentCards = true
+    /// A checkout opens over its card, not in another app.
+    static let opensCheckoutOverCard = true
     static let usesLocalChatNotifications = false
     static let localChatNotificationsAside: String? = nil
     static let permissions: [PhonePermission] = PhonePermission.allCases

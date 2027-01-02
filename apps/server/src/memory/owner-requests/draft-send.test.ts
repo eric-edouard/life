@@ -37,6 +37,13 @@ import { SEND_FILES_DIR, sweepSendFiles } from "./send-files";
 
 setupSendnetBridge();
 
+const mustSend = (d: Descriptor): SendPath => {
+  if (!d.send) {
+    throw new Error("missing send path");
+  }
+  return d.send;
+};
+
 test("a draft to copy is never sent, even once its bridge is back", async () => {
   const sent: unknown[] = [];
   const back = source(
@@ -54,10 +61,10 @@ test("a draft to copy is never sent, even once its bridge is back", async () => 
     NOW,
     [back]
   );
-  const online = {
+  const online: Descriptor = {
     ...back,
-    send: { ...back.send, block: () => Promise.resolve(undefined) },
-  } as Descriptor;
+    send: { ...mustSend(back), block: () => Promise.resolve(undefined) },
+  };
   await expect(
     sendDraft(
       stored,
@@ -330,7 +337,7 @@ test("a send that can never go says so: the file gone, the chat's refusal, a cha
   expect(off).toMatchObject({ canRetry: false });
   const blocked = source("sendnet", [ana()], false);
   blocked.send = {
-    ...(blocked.send as SendPath),
+    ...mustSend(blocked),
     block: () => Promise.resolve("the bridge is down"),
   };
   const later = await sendDraft(
@@ -359,13 +366,15 @@ test("a failure before the hand-off is not sent, whatever it says: the archive's
       throw new Error("database is locked");
     },
   });
-  const failed = (await sendDraft(
+  const failed = await sendDraft(
     stored,
     "t",
     { isChatChecked: true, since: SINCE },
     [net]
-  ).catch((e: unknown) => e)) as Error;
-  expect(failed.message).toContain("not sent: sendnet can't be read now");
+  ).catch((e: unknown) => e);
+  expect(failed instanceof Error ? failed.message : "").toContain(
+    "not sent: sendnet can't be read now"
+  );
   expect(send).not.toHaveBeenCalled();
 });
 
@@ -405,10 +414,10 @@ test("each try of a send is one `draft.send` line: its outcome and channel, neve
 test("Undo of a send: only a path that deletes, inside the window it says; a path that can't (iMessage, mail) offers none and nothing is tried", async () => {
   const deleted: string[] = [];
   const base = source("telegram", []);
-  const deleting = {
+  const deleting: Descriptor = {
     ...base,
     send: {
-      ...base.send,
+      ...mustSend(base),
       unsend: (_chat: string, id: string) => {
         deleted.push(id);
         return Promise.resolve();
@@ -417,8 +426,8 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
         now.getTime() - Date.parse(sentAt) < 60_000
           ? "Deleted for both"
           : undefined,
-    } as SendPath,
-  } as Descriptor;
+    },
+  };
   const d = {
     channel: "telegram",
     chat: "!ana",
@@ -443,16 +452,16 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   await unsendDraft(d, { eventIds: ["ev2", "ev3"], sentAt: at }, [deleting]);
   expect(deleted).toEqual(["ev1", "ev3", "ev2"]);
   // A delete failing partway says how many parts went: the first, the card's message, stays.
-  const partly = {
+  const partly: Descriptor = {
     ...deleting,
     send: {
-      ...deleting.send,
+      ...mustSend(deleting),
       unsend: (_chat: string, id: string) =>
         id === "ev4"
           ? Promise.reject(notDeleted("too old"))
           : Promise.resolve(),
-    } as SendPath,
-  } as Descriptor;
+    },
+  };
   const recorded: string[][] = [];
   const parts = {
     eventIds: ["ev4", "ev5", "ev6"],
@@ -468,16 +477,16 @@ test("Undo of a send: only a path that deletes, inside the window it says; a pat
   // Every part deleted so far is handed back to be recorded, and a retry deletes only what is left.
   expect(recorded).toEqual([["ev6", "ev5"]]);
   const retried: string[] = [];
-  const again = {
+  const again: Descriptor = {
     ...deleting,
     send: {
-      ...deleting.send,
+      ...mustSend(deleting),
       unsend: (_chat: string, id: string) => {
         retried.push(id);
         return Promise.resolve();
       },
-    } as SendPath,
-  } as Descriptor;
+    },
+  };
   await unsendDraft(d, { ...parts, deleted: recorded[0] }, [again]);
   expect(retried).toEqual(["ev4"]);
   // Done, every part is recorded too: an Undo failing after the delete never deletes them again.

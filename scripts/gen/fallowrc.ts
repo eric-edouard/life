@@ -41,10 +41,10 @@ const zones: Zone[] = [
     words(
       `apps/server/src/core/add-ons.ts apps/server/src/core/agent-acts.ts apps/server/src/core/chat-file-token.ts apps/server/src/core/chrome.ts apps/server/src/core/codex-login.ts apps/server/src/core/developer-reporting.ts apps/server/src/core/embedder.ts apps/server/src/core/file-access.ts
 apps/server/src/core/file-lines.ts apps/server/src/core/file-read-cache.ts apps/server/src/core/file-stamp.ts apps/server/src/core/file-trigger.ts apps/server/src/core/files.ts
-apps/server/src/core/git.ts apps/server/src/core/gog.ts apps/server/src/core/hash.ts apps/server/src/core/helper-environment.ts apps/server/src/core/host-lease.ts apps/server/src/core/host-update-dir.ts apps/server/src/core/imessage-automation.ts
+apps/server/src/core/git.ts apps/server/src/core/gog.ts apps/server/src/core/hash.ts apps/server/src/core/helper-environment.ts apps/server/src/core/host-lease-read.ts apps/server/src/core/host-lease.ts apps/server/src/core/host-update-dir.ts apps/server/src/core/imessage-automation.ts
 apps/server/src/core/jsonl.ts apps/server/src/core/live-voice-providers.ts apps/server/src/core/lock.ts apps/server/src/core/log.ts apps/server/src/core/notification-sounds.ts apps/server/src/core/outputs.ts apps/server/src/core/paths.ts apps/server/src/core/pi-login.ts apps/server/src/core/pinned.ts
 apps/server/src/core/platform.ts apps/server/src/core/proc.ts apps/server/src/core/process-start.ts apps/server/src/core/push-id.ts apps/server/src/core/replay.ts apps/server/src/core/restic-locks.ts apps/server/src/core/secret.ts apps/server/src/core/settings.ts
-apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/core/windows-powershell.ts`
+apps/server/src/core/sqlite.ts apps/server/src/core/tend-heap.ts apps/server/src/core/trace.ts apps/server/src/core/windows-powershell.ts`
     ),
     words("core-clock core-pure"),
   ],
@@ -264,7 +264,7 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
   [
     "voice-tests",
     words(
-      "apps/voice-server/**/*.test.ts packages/voice-db/**/*.test.ts apps/voice-server/**/fixtures/** apps/voice-server/src/test-support/**"
+      "apps/voice-server/**/*.test.ts packages/voice-db/**/*.test.ts apps/voice-server/**/fixtures/** apps/voice-server/test-support/**"
     ),
     words(
       "core-pure core-clock core-io push-relay voice-server voice-backup voice-cut voice-db voice-entry voice-intelligence voice-mac voice-keeping voice-naming voice-phone voice-push voice-reads voice-search voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-wake voice-wiring voice-workers"
@@ -399,7 +399,11 @@ apps/server/src/core/sqlite.ts apps/server/src/core/trace.ts apps/server/src/cor
       "core-pure core-clock core-io push-relay voice-backup voice-cut voice-db voice-intelligence voice-mac voice-naming voice-phone voice-push voice-reads voice-shared voice-speakers voice-store voice-thin-phone voice-transcribe voice-voices voice-wake voice-wiring"
     ),
   ],
-  ["voice-voices", words("apps/voice-server/src/voices/**"), words("")],
+  [
+    "voice-voices",
+    words("apps/voice-server/src/voices/** apps/voice-server/assets/**"),
+    words(""),
+  ],
   ["design", words("apps/design/**"), words("")],
 ];
 

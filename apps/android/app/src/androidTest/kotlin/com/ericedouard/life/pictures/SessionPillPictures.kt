@@ -65,7 +65,7 @@ class SessionPillPictures : Pictures() {
         val block = """{"pluginId":"timer","headline":"18:24","detail":"Focus timer, second round","accent":"ok","progress":0.5}"""
             .takeIf { hasBlock }.orEmpty()
         return MadeUpLife(
-            mapOf("read_life_conversation" to thread, "read_agent_work" to """{"version":"p","running":[${running.joinToString()}],"finished":[$finished],"pillBlocks":[$block]}"""),
+            mapOf("read_life_conversation" to thread, "read_settings" to MadeUpLife.settings(MadeUpLife.READY_AI), "read_agent_work" to """{"version":"p","running":[${running.joinToString()}],"finished":[$finished],"pillBlocks":[$block]}"""),
         )
     }
 

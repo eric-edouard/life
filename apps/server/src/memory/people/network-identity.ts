@@ -156,7 +156,7 @@ const refsOf = (c: PersonCheck, refOf: People["refOf"]) =>
  */
 export function readNetworkIdentities(
   checks: readonly PersonCheck[],
-  people: People
+  people: Pick<People, "nameOf" | "partyOf" | "refOf" | "resolve">
 ): Promise<Map<string, NetworkIdentity>> {
   return Promise.try(() => {
     const asked = [
@@ -226,7 +226,7 @@ function groupIdentityIn(
   ids: readonly string[],
   units: ReadonlyMap<string, Unit>,
   refs: ReadonlySet<string>,
-  people: People
+  people: Pick<People, "resolve">
 ) {
   const groups = ids
     .map((id) => units.get(id))

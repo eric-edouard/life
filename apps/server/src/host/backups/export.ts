@@ -173,7 +173,7 @@ const readHeader = (file: string, size = HEADER_SIZE): Buffer => {
 };
 const isProjectJournal = (file: string): boolean => {
   const stat = lstatSync(file, { throwIfNoEntry: false });
-  if (!stat?.isFile()) {
+  if (stat?.isFile() !== true) {
     return false;
   }
   accessSync(file, constants.R_OK);
@@ -238,7 +238,7 @@ const isDbSideFile = (
       return false;
     }
     const base = from.slice(0, -e.length);
-    if (!lstatSync(base, { throwIfNoEntry: false })?.isFile()) {
+    if (lstatSync(base, { throwIfNoEntry: false })?.isFile() !== true) {
       return false;
     }
     if (
@@ -364,15 +364,11 @@ export function rowsIn(path: string) {
         .all()
         .map(({ name }) => [
           name,
-          (
-            db
-              .query(
-                `select count(*) as n from "${name.replaceAll('"', '""')}"`
-              )
-              .get() as {
-              n: number;
-            }
-          ).n,
+          db
+            .query<{ n: number }, []>(
+              `select count(*) as n from "${name.replaceAll('"', '""')}"`
+            )
+            .get()?.n ?? 0,
         ])
     );
   } finally {
@@ -526,8 +522,13 @@ const omitConsent = (path: string): void => {
   if (!isThere(path)) {
     return;
   }
-  const { reporting, ...rest } = JSON.parse(readFileSync(path, "utf8"));
-  if (reporting !== undefined) {
+  const parsed: unknown = JSON.parse(readFileSync(path, "utf8"));
+  if (typeof parsed !== "object" || parsed === null) {
+    return;
+  }
+  const record: Record<string, unknown> = { ...parsed };
+  const { reporting, ...rest } = record;
+  if (typeof reporting === "object" && reporting !== null) {
     // His Off is kept; an ID never is: a restore mints its own.
     const offs = Object.fromEntries(
       Object.entries(reporting).filter(([, consent]) => consent === false)
@@ -604,9 +605,10 @@ export async function stage(
       preserveTimestamps: true,
       recursive: true,
       verbatimSymlinks: true,
-      ...(inData && {
-        filter: (from: string) => pathIn(OWNER_DATA_DIR, from) !== inData,
-      }),
+      ...(inData !== null &&
+        inData !== "" && {
+          filter: (from: string) => pathIn(OWNER_DATA_DIR, from) !== inData,
+        }),
     });
     underLock();
     return Promise.resolve(true);
@@ -621,12 +623,12 @@ export async function stage(
     cpSync(cursor, join(watch, basename(cursor)), { preserveTimestamps: true });
   }
   if (existsSync(file)) {
-    await copyDb(file, join(watch, basename(file)));
+    copyDb(file, join(watch, basename(file)));
   }
   for (const db of ARCHIVED.map((s) => archiveDb(s.name, archive)).filter(
     existsSync
   )) {
-    await copyDb(db, join(dir, "archive", basename(db)));
+    copyDb(db, join(dir, "archive", basename(db)));
   }
   if (existsSync(join(archive, "media"))) {
     cpSync(join(archive, "media"), join(dir, "archive", "media"), {

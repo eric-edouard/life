@@ -124,11 +124,11 @@ export function switchRoutes({
           worker.poke();
         }
         if (after.transcription && !before.transcription) {
-          nudge("resumed", { switch: "transcription" });
+          void nudge("resumed", { switch: "transcription" });
           worker.poke();
         }
         if (after.ai && (!before.ai || after.engine !== before.engine)) {
-          rolling.drain();
+          void rolling.drain();
         }
         return c.json(after, 200);
       }

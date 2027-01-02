@@ -53,7 +53,10 @@ export const episodesNow = (
   const deletions = deletionsOf(corrections);
   const gone = deletions.refs;
   return [...Map.groupBy(lines, (m) => m.id).values()].flatMap((ls) => {
-    const m = ls.at(-1) as Episode;
+    const m = ls.at(-1);
+    if (m === undefined) {
+      return [];
+    }
     const all = (k: "copies" | "units") =>
       [...new Set(ls.flatMap((l) => l[k]))].filter((u) => !gone.has(u));
     const units = all("units");

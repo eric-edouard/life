@@ -3,7 +3,7 @@ package com.ericedouard.life.search
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.search.PhoneSearchHit.Kind as Hit
 import com.ericedouard.life.search.PhoneSearchReply.Tier
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.matters.ProjectInFull
 import com.ericedouard.life.matters.visibleMatters
 import com.ericedouard.life.settings.Setting

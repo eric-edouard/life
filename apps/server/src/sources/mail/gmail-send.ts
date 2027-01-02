@@ -1,7 +1,4 @@
-import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { basename, dirname, join } from "node:path";
 
 import { z } from "zod";
 
@@ -12,11 +9,13 @@ import { exec } from "../../core/proc";
 import type { Refused } from "../../core/refused";
 import { mayHaveGone, notSent } from "../../core/refused";
 import type { ChatTakes, Outgoing, SendPath } from "../shared/chat-contract";
-import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
+import { NO_MESSAGE_ACTS } from "../shared/chat-takes";
+import { withStagedFiles } from "../shared/file-wait";
 import { formatMailContent, GMAIL_FORMATTING } from "../shared/format-message";
-import { isMailAddress, messageIdOfMail } from "../shared/normalize";
+import { messageIdOfMail } from "../shared/normalize";
 import { readGmailIdOfSent } from "./gmail-archive";
 import { readOwnMailAddressesNow } from "./mail";
+import { mailAddressesIn, validateMailDraft } from "./mail-send-shared";
 
 // Life's mail send: gog's Gmail does it, from an account gog holds (the only places Life names `gogCall("gmail"`,
 // `scripts/gates/imports.test.ts`: here, his nightly report to himself in `mail-nightly-report-send.ts`, and the archive's copy,
@@ -67,11 +66,6 @@ const gogSendAnswerSchema = z.object({
 const gogMessageSearchSchema = z.object({
   messages: z.array(z.object({ id: z.string() })).optional(),
 });
-
-/** A comma-separated list of addresses, or the one it isn't. */
-const addressesIn = (list: string) => list.split(",").map((a) => a.trim());
-const isAddresses = (list: string) =>
-  addressesIn(list).every((a) => isMailAddress(a));
 
 export const SIGN_IN_AGAIN = "Sign in with Google again";
 
@@ -214,37 +208,12 @@ export function gmailSend({
     // Two lookups of up to gog's minute each (the refusal asked again, then the send's own), then the send.
     limitMs: (d) => 2 * MIN + sendMs(d),
     messageIdOf: (_chat, id) => readGmailIdOfSent(id),
-    refusal: async (d) => {
-      const cannot = takesProblemOf(d, TAKES);
-      if (cannot !== undefined && cannot !== "") {
-        return cannot;
-      }
-      if (
-        d.from === undefined ||
-        d.from === "" ||
-        d.to === undefined ||
-        d.to === "" ||
-        d.subject === undefined ||
-        d.subject === ""
-      ) {
-        return "a mail needs `from`, `to` and `subject`";
-      }
-      if ((d.files ?? []).reduce((n, f) => n + f.size, 0) > FILE_MAX) {
-        return `a mail's files are at most ${FILE_MAX / 1e6} MB together`;
-      }
-      if (!(await addresses()).includes(d.from.toLowerCase())) {
-        return `${d.from} isn't one of his mail addresses`;
-      }
-      if (
-        !(
-          isAddresses(d.to) &&
-          (d.cc === undefined || d.cc === "" || isAddresses(d.cc))
-        )
-      ) {
-        return "`to` and `cc` are addresses separated by commas";
-      }
-      return (await lookup(d)).problem;
-    },
+    refusal: async (d) =>
+      (await validateMailDraft(d, {
+        addresses,
+        maxBytes: FILE_MAX,
+        takes: TAKES,
+      })) ?? (await lookup(d)).problem,
     send: async (d, _txn, onHanded, onBody) => {
       const found = await lookup(d);
       if (found.problem !== undefined) {
@@ -253,61 +222,48 @@ export function gmailSend({
           : found.problem;
       }
       const from = d.from ?? "";
-      const files = d.files ?? [];
-      const folder =
-        files.length > 0
-          ? await mkdtemp(join(staging, "life-mail-"))
-          : undefined;
-      try {
-        const attach: string[] = [];
-        if (folder !== undefined) {
-          for (const [i, file] of files.entries()) {
-            // Each in a folder of its own: two files of one name never overwrite each other.
-            const path = join(
-              folder,
-              String(i),
-              basename(file.name).replaceAll(",", "_")
-            );
-            await mkdir(dirname(path));
-            await copyFile(file.path, path, constants.COPYFILE_FICLONE);
-            attach.push(`--attach=${path}`);
+      return await withStagedFiles(
+        d.files ?? [],
+        {
+          prefix: "life-mail-",
+          root: staging,
+          sanitizeName: (name) => name.replaceAll(",", "_"),
+        },
+        async (paths) => {
+          const formatted = formatMailContent(
+            d.text ?? "",
+            d.preserveLiteral ?? true
+          );
+          if (d.text !== undefined) {
+            onBody?.(formatted.text);
           }
+          const to = mailAddressesIn(d.to).join(",");
+          const cc = mailAddressesIn(d.cc).join(",");
+          const r = await gog(
+            from,
+            [
+              ...GMAIL_SEND,
+              `--to=${to}`,
+              ...(cc !== "" ? [`--cc=${cc}`] : []),
+              `--from=${from}`,
+              `--subject=${d.subject}`,
+              `--body=${formatted.text}`,
+              ...(formatted.html !== undefined
+                ? [`--body-html=${formatted.html}`]
+                : []),
+              ...(found.id !== undefined && found.id !== ""
+                ? [`--reply-to-message-id=${found.id}`]
+                : []),
+              ...paths.map((path) => `--attach=${path}`),
+            ],
+            sendMs(d)
+          );
+          if (!wasKilled(r) && r.code === 0) {
+            onHanded?.();
+          }
+          return [answerOf(r, from)];
         }
-        const formatted = formatMailContent(
-          d.text ?? "",
-          d.preserveLiteral ?? true
-        );
-        if (d.text !== undefined) {
-          onBody?.(formatted.text);
-        }
-        const r = await gog(
-          from,
-          [
-            ...GMAIL_SEND,
-            `--to=${d.to}`,
-            ...(d.cc !== undefined && d.cc !== "" ? [`--cc=${d.cc}`] : []),
-            `--from=${from}`,
-            `--subject=${d.subject}`,
-            `--body=${formatted.text}`,
-            ...(formatted.html !== undefined
-              ? [`--body-html=${formatted.html}`]
-              : []),
-            ...(found.id !== undefined && found.id !== ""
-              ? [`--reply-to-message-id=${found.id}`]
-              : []),
-            ...attach,
-          ],
-          sendMs(d)
-        );
-        if (!wasKilled(r) && r.code === 0) {
-          onHanded?.();
-        }
-        return [answerOf(r, from)];
-      } finally {
-        if (folder !== undefined) {
-          await rm(folder, { force: true, recursive: true });
-        }
-      }
+      );
     },
     takes: () => TAKES,
   };

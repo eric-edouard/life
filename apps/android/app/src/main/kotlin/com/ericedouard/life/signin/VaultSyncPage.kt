@@ -27,7 +27,7 @@ import com.ericedouard.life.App
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.messaging.CodeSaves
+import com.ericedouard.life.connector.CodeSaves
 import com.ericedouard.life.settings.AreYouSure
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.Said

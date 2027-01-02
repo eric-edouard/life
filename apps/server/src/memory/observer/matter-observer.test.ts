@@ -50,8 +50,8 @@ const item = (over: Partial<MatterBatchItem> = {}): MatterBatchItem => ({
 });
 
 test("observer-pays: the observer's `pays: true` on a next step is kept; anything else is dropped, never a failed parse", () => {
-  const open = (pays: unknown) =>
-    ObserverAction.parse({
+  const open = (pays: unknown) => {
+    const parsed = ObserverAction.parse({
       action: "open",
       evidence: "strong",
       goal: "Facture 42819 réglée",
@@ -67,7 +67,12 @@ test("observer-pays: the observer's `pays: true` on a next step is kept; anythin
         },
       ],
       title: "Payer la facture 42819",
-    }) as { nextStep?: { pays?: true } };
+    });
+    if (parsed.action !== "open") {
+      throw new Error(`expected open action, got ${parsed.action}`);
+    }
+    return parsed;
+  };
   expect(open(true).nextStep?.pays).toBe(true);
   expect(open(false).nextStep?.pays).toBeUndefined();
 });

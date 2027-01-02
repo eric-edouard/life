@@ -121,7 +121,8 @@ async function withSubject({
       throw notDone(`no project ${rest.project}.`);
     }
   }
-  const matter = step ? await matterNamed(step) : undefined;
+  const matter =
+    step !== undefined && step !== "" ? await matterNamed(step) : undefined;
   change.steps = matter?.steps;
   change.matter = matter?.id;
   return change;
@@ -138,7 +139,10 @@ export const START_STAGES = [
 function stagesOf(s: ReturnType<typeof readStartFacts>) {
   const { change, session, turn } = s;
   return [
-    ...(change?.agent_id && !change.error
+    ...(change?.agent_id !== undefined &&
+    change.agent_id !== null &&
+    change.agent_id !== "" &&
+    (change.error === null || change.error === "")
       ? [
           {
             agent: change.agent_id,
@@ -157,13 +161,21 @@ function stagesOf(s: ReturnType<typeof readStartFacts>) {
           },
         ]
       : []),
-    ...(turn?.begun_at ? [{ at: turn.begun_at, stage: START_STAGES[2] }] : []),
+    ...(turn?.begun_at !== undefined &&
+    turn.begun_at !== null &&
+    turn.begun_at !== ""
+      ? [{ at: turn.begun_at, stage: START_STAGES[2] }]
+      : []),
   ];
 }
 
 /** Why a start did not happen, from what the agent service wrote: its refusal, or the agent it ended before its first turn began. */
 function startFailure(s: ReturnType<typeof readStartFacts>) {
-  if (s.change?.error) {
+  if (
+    s.change?.error !== undefined &&
+    s.change.error !== null &&
+    s.change.error !== ""
+  ) {
     return s.change.error;
   }
   return s.assignment?.why_not_started ?? null;
@@ -181,7 +193,7 @@ function startResult(
   const reason = s ? startFailure(s) : null;
   const isStarted = stages.length === START_STAGES.length;
   let state: "not_started" | "started" | "unconfirmed" = "unconfirmed";
-  if (reason) {
+  if (reason !== null && reason !== "") {
     state = "not_started";
   } else if (isStarted) {
     state = "started";
@@ -247,9 +259,10 @@ async function waitForStart(
       report({ step: stage, ...detail });
     }
     reported = stages.length;
+    const failure = s ? startFailure(s) : null;
     if (
       reported === START_STAGES.length ||
-      (s && startFailure(s)) ||
+      (failure !== null && failure !== "") ||
       waited >= limitMs
     ) {
       return startResult(s, isSubjectHeld, stages, line.id, change, limitMs);
@@ -328,7 +341,7 @@ async function waitForChange(
       null
     );
     const done = read.state === "ok" ? read.value : null;
-    if (done?.error) {
+    if (done?.error !== undefined && done.error !== null && done.error !== "") {
       throw notDone(`${done.error}.`);
     }
     if (done) {
@@ -365,7 +378,7 @@ async function recordAgentAsk(
   source: AgentChangeSource
 ) {
   const why = off("agentService");
-  if (why) {
+  if (why !== undefined && why !== "") {
     throw notDone(why);
   }
   const change = await withSubject(rest);

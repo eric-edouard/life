@@ -31,17 +31,23 @@ describe("night voice naming", (): void => {
         import("../../memory/units/sources"),
       ]);
     const listening = spyOn(sources, "listening").mockReturnValue(false);
+    const people = await who.readPeople();
     const spies = [
       listening,
-      spyOn(who, "readPeople").mockResolvedValue({} as never),
+      spyOn(who, "readPeople").mockResolvedValue(people),
       spyOn(summaries, "readConversationSummaryWork").mockResolvedValue({
         counts: { conversations: 0, parts: 0 },
         parts: [],
         readAt: new Date("2026-10-20T00:00:00.000Z"),
       }),
-      spyOn(summaryWriter, "conversationSummaries").mockResolvedValue(
-        undefined as never
-      ),
+      spyOn(summaryWriter, "conversationSummaries").mockResolvedValue({
+        calls: 0,
+        failed: 0,
+        model: "test",
+        ms: 0,
+        run: "r1",
+        stored: 0,
+      }),
       spyOn(naming, "readVoiceNamingWork").mockRejectedValue(
         new Error("voice naming needs a newer voice server")
       ),
@@ -99,15 +105,15 @@ describe("night phase inventory", (): void => {
 
   it("host-phase-inventory: replacing a phase preserves order and a logged failure remains an outcome", async (): Promise<void> => {
     const visited: string[] = [];
-    const rows = PROCESSING_STEPS.map((step) => ({
+    const rows: typeof PROCESSING_STEPS = PROCESSING_STEPS.map((step) => ({
       ...step,
       nightWhen: undefined,
-      run: (): Promise<never> => {
+      run: () => {
         visited.push(step.name);
         if (step.name === "project-situations") {
-          throw new Error("made-up failure");
+          return Promise.reject(new Error("made-up failure"));
         }
-        return Promise.resolve({ failed: 0 } as never);
+        return Promise.resolve({ failed: 0 });
       },
     }));
     const result = await runNightProcessing(
@@ -116,7 +122,7 @@ describe("night phase inventory", (): void => {
       rows
     );
     expect(visited).toStrictEqual(
-      PROCESSING_STEPS.filter((s): boolean | undefined => s.inNight).map(
+      PROCESSING_STEPS.filter((s): boolean => s.inNight === true).map(
         (s) => s.name
       )
     );

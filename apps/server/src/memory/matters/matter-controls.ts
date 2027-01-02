@@ -32,7 +32,46 @@ interface MatterControlResult {
 }
 
 /** One event as `appendMatterEvents` takes it, his unless it names code (`by`), Life stamping when and which matter. */
-type Draft = Record<string, unknown>;
+type OmitMeta<T> = T extends unknown
+  ? Omit<T, "at" | "by" | "matterId"> & { by?: "code" | "owner" }
+  : never;
+type Draft = OmitMeta<
+  Extract<
+    MatterEventDraft,
+    { kind: "closed" | "control" | "reopened" | "step_ended" | "step_reopened" }
+  >
+>;
+
+const toMatterEventDraft = (
+  draft: Draft,
+  at: string,
+  matterId: string,
+  said: { said?: string }
+): MatterEventDraft => {
+  const by = draft.by ?? ("owner" as const);
+  const meta = {
+    at,
+    by,
+    matterId,
+    ...(draft.by !== undefined ? {} : said),
+  };
+  switch (draft.kind) {
+    case "closed":
+      return { ...draft, ...meta };
+    case "control":
+      return { ...draft, ...meta };
+    case "reopened":
+      return { ...draft, ...meta };
+    case "step_ended":
+      return { ...draft, ...meta };
+    case "step_reopened":
+      return { ...draft, ...meta };
+    default: {
+      const unreachable: never = draft;
+      return unreachable;
+    }
+  }
+};
 
 /**
  * Writes `drafts` on `matterId` in order, `said` on his own; whether one of his was accepted (`isWritten`), and the
@@ -53,16 +92,7 @@ function appendHis(
       ? { said: words }
       : {};
   const { events, matters, refused } = appendMatterEvents(
-    drafts.map(
-      (draft) =>
-        ({
-          at: o.at,
-          by: "owner",
-          matterId,
-          ...(typeof draft.by === "string" && draft.by !== "" ? {} : said),
-          ...draft,
-        }) as MatterEventDraft
-    ),
+    drafts.map((draft) => toMatterEventDraft(draft, o.at, matterId, said)),
     { file: o.file }
   );
   // Another process held the matter index past the wait: his tap did nothing, and he hears it.
@@ -132,8 +162,8 @@ function eventsOfControl(
         ...(added.length > 0
           ? [
               {
-                action: "reject_close",
-                kind: "control",
+                action: "reject_close" as const,
+                kind: "control" as const,
                 rejectedRefs: added.slice(-50),
               },
             ]
@@ -169,10 +199,10 @@ export function recordMatterControl(
   }
   const at = (opts.now ?? clock()).toISOString();
   // Explicit Reopen reopens every ended step, without an Undo citation.
-  const reopenedSteps =
+  const reopenedSteps: Draft[] =
     control.kind === "reopen" &&
     (!isOpenMatter(now) || now.steps.every((s) => s.ending))
-      ? now.steps.flatMap((s) =>
+      ? now.steps.flatMap((s): Draft[] =>
           s.ending ? [{ kind: "step_reopened", step: s.id }] : []
         )
       : [];
@@ -398,8 +428,12 @@ export function restoreMatter(
     [
       ...(isOpenMatter(now)
         ? []
-        : [{ kind: "reopened", refs: [], undoes: anchor }]),
-      ...steps.map((step) => ({ kind: "step_reopened", step, undoes: anchor })),
+        : [{ kind: "reopened" as const, refs: [], undoes: anchor }]),
+      ...steps.map((step) => ({
+        kind: "step_reopened" as const,
+        step,
+        undoes: anchor,
+      })),
     ],
     { at: (opts.now ?? clock()).toISOString(), file }
   );

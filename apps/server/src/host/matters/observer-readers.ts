@@ -55,7 +55,8 @@ const chatStateReader = (
         chatNotifyOf(
           marks,
           chat,
-          item.people.length === 1 && firstPerson?.startsWith("person:")
+          item.people.length === 1 &&
+            firstPerson?.startsWith("person:") === true
             ? firstPerson
             : "",
           item.channel

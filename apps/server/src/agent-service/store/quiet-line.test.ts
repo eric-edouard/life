@@ -429,11 +429,10 @@ it("the quiet line's rules, in code: 80 characters, no link, no tool name; a ref
       })
     )
   );
-  expect(refusals).toEqual([
-    expect.stringContaining("80"),
-    expect.stringContaining("no link"),
-    expect.stringContaining("no link"),
-    expect.stringContaining("names no tool"),
-  ]);
+  expect(refusals).toHaveLength(4);
+  expect(refusals[0]).toContain("80");
+  expect(refusals[1]).toContain("no link");
+  expect(refusals[2]).toContain("no link");
+  expect(refusals[3]).toContain("names no tool");
   expect(lineOf(t.agentService.db, id).doing).toBeNull();
 });

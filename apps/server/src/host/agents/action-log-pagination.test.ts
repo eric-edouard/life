@@ -144,7 +144,7 @@ function referenceActionLog(
         (e) =>
           isListed(e) &&
           stands(e) &&
-          e.instruction &&
+          e.instruction !== undefined &&
           !isGone(e.instruction.ref, deleted) &&
           !isCut(e.instruction.ref, deleted)
       )
@@ -164,7 +164,10 @@ function referenceActionLog(
             .get(e.id);
           let outcome = "not applied yet";
           if (row) {
-            outcome = row.error ? `refused: ${row.error}` : "done";
+            outcome =
+              row.error !== null && row.error !== ""
+                ? `refused: ${row.error}`
+                : "done";
           }
           return {
             ...base,
@@ -200,18 +203,20 @@ function referenceActionLog(
       const picked = d.answer.options.map(
         (id) => d.options.find((o) => o.id === id)?.label ?? id
       );
-      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer.note ? `: ${d.answer.note}` : ""}`;
+      const allowedBy = `his answer ${picked.map((l) => `"${l}"`).join(", ") || "in words"} to "${d.question}"${d.answer.note !== undefined && d.answer.note !== "" ? `: ${d.answer.note}` : ""}`;
+      const body = d.draft ? bubblesOf(d.draft).join(" ") : "";
       const items = [
         ...(d.send?.kind === "sent"
           ? [
               {
                 act: "sent",
                 at: d.send.at,
-                what: `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${(d.draft && bubblesOf(d.draft).join(" ")) || "(a file)"}`,
+                what: `to ${d.draft ? shownRecipientOf(d.draft) : "?"}: ${body.length > 0 ? body : "(a file)"}`,
               },
             ]
           : []),
-        ...(d.added && !d.added.error
+        ...(d.added !== undefined &&
+        (d.added.error === undefined || d.added.error === "")
           ? [{ act: "calendar event", at: d.added.at, what: d.title }]
           : []),
       ];
@@ -232,7 +237,9 @@ function referenceActionLog(
     const corrections = readCorrections().flatMap((c) => {
       const refs = Object.entries(c)
         .filter(([k]) => !ABOUT.has(k))
-        .flatMap(([, v]) => [v].flat())
+        .flatMap(([, v]: [string, unknown]): unknown[] =>
+          Array.isArray(v) ? v.map((x: unknown) => x) : [v]
+        )
         .filter((v): v is string => typeof v === "string");
       if (
         c.kind !== "deleted" &&
@@ -306,13 +313,16 @@ function referenceActionLog(
           "select t.agent_id as agent, t.assignment_id as assignment, s.matter_id as matter, g.name, s.said from turn t join assignment s on s.id = t.assignment_id join agent g on g.id = t.agent_id where t.session = ? and t.started_at <= ? and cause not in ('compaction') order by t.id desc limit 1"
         )
         .get(a.session, a.at);
-      if (!t || (t.matter && isGone(t.matter, deleted))) {
+      if (
+        !t ||
+        (t.matter !== null && t.matter !== "" && isGone(t.matter, deleted))
+      ) {
         return [];
       }
       let allowedBy = "its brief";
-      if (t.said) {
+      if (t.said !== null && t.said !== "") {
         allowedBy = clip(t.said, MAX_WHAT);
-      } else if (t.matter) {
+      } else if (t.matter !== null && t.matter !== "") {
         allowedBy = `Life's automatic assignment of matter ${t.matter}`;
       }
       return [
@@ -750,7 +760,8 @@ it("action-log-bounded-cursor-and-turn-join: readActionLog({ limit: 50 }) keeps 
 
     // Measure a cold readActionLog({ limit: PAGE_SIZE }) BEFORE running the whole-history oracle.
     let parsedRows = 0;
-    const origParse = JSON.parse;
+    const origParse: (...args: Parameters<typeof JSON.parse>) => unknown =
+      JSON.parse;
     const parseSpy = spyOn(JSON, "parse").mockImplementation((...args) => {
       parsedRows += 1;
       return origParse(...args);

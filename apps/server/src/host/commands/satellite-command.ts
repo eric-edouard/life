@@ -6,9 +6,10 @@ import { z } from "zod";
 
 import { clock } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
-import { log, tendHeap } from "../../core/log";
+import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LOGS } from "../../core/platform";
+import { tendHeap } from "../../core/tend-heap";
 import {
   detectFriendlyComputerName,
   parseSatellitePairKey,
@@ -42,7 +43,6 @@ import {
 } from "../watcher/satellite-store";
 
 const RegisterResponse = z.object({ client_id: z.string().min(1) });
-export { parseSatellitePairKey as parseSatellitePairLink } from "../connector/satellite-pair-key";
 const TokenResponse = z.object({
   access_token: z.string().min(1),
   expires_in: z.number().positive(),
@@ -331,6 +331,9 @@ function clearAcknowledgedCollect(
 }
 
 function uninstallLaunchAgent(): void {
+  if (hostPlatform.keepsVoice !== "launchd") {
+    return;
+  }
   hostPlatform.launchd.refuseJobChange();
   const plistPath = join(
     hostPlatform.launchd.launchAgentsDir(),
@@ -398,7 +401,7 @@ export async function runSatelliteCli(
       return res === "ok" ? 0 : 1;
     }
     case "run": {
-      tendHeap("satellite");
+      tendHeap("satellite", (fields) => log("perf.heap", fields));
       const ac = new AbortController();
       process.on("SIGINT", () => ac.abort());
       process.on("SIGTERM", () => ac.abort());

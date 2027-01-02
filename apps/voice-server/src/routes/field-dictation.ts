@@ -11,17 +11,20 @@ import {
 import type { Services } from "../services";
 import { OffsetInstant } from "../shared/index";
 import { quietIn, reportError, switches } from "../store/index";
-import type { HeardWord, Said } from "../transcribe/index";
+import type { HeardWord, Said, Unanswered } from "../transcribe/index";
 import { composerDictation, heldRecordings } from "../transcribe/index";
 import {
   ApiError,
   invalidShortOgg,
   json,
+  readShortOgg,
   router,
   ShortOggBody,
   shortOggLimit,
   shortOggRefusals,
   shortOggSecondsOf,
+  spanQuery,
+  withSpanLimit,
 } from "./common";
 
 const NOT_KEPT = { "Cache-Control": "no-store" };
@@ -235,6 +238,20 @@ const composerRecording = (
   return bytes;
 };
 
+const unansweredDictationReply = (said: Unanswered) =>
+  said.error === "invalid_audio"
+    ? ({
+        body: { error: "invalid_audio" as const, message: said.message },
+        status: STATUS.invalid_audio,
+      } as const)
+    : ({
+        body: {
+          error: "identity_busy" as const,
+          message: "local speech service unavailable",
+        },
+        status: STATUS.identity_busy,
+      } as const);
+
 export function dictationRoutes({
   config,
   db,
@@ -245,27 +262,23 @@ export function dictationRoutes({
     from: OffsetInstant,
     to: OffsetInstant,
   });
-  const spanValid = (q: { from: string; to: string }) =>
-    Date.parse(q.from) <= Date.parse(q.to) &&
-    Date.parse(q.to) - Date.parse(q.from) <= MAX_SPAN_MS;
-  const spanMsg = { message: "from must be before to, at most 10 minutes" };
-  const heyLifePreviewQuery = heyLifePreviewQueryBase.refine(
-    spanValid,
+  const spanMsg = "from must be before to, at most 10 minutes";
+  const heyLifePreviewQuery = withSpanLimit(
+    heyLifePreviewQueryBase,
+    MAX_SPAN_MS,
     spanMsg
   );
-  const heyLifeVerifiedQuery = heyLifePreviewQueryBase
-    .extend({ partlyUnconfirmed: z.literal("1").optional() })
-    .refine(spanValid, spanMsg);
-  const pressQuery = z
-    .object({ from: OffsetInstant, to: OffsetInstant })
-    .refine(
-      (q) =>
-        Date.parse(q.from) <= Date.parse(q.to) &&
-        Date.parse(q.to) - Date.parse(q.from) <= MAX_PRESS_SPAN_MS,
-      {
-        message: `from must be before to, at most ${MAX_PRESS_SECONDS} seconds`,
-      }
-    );
+  const heyLifeVerifiedQuery = withSpanLimit(
+    heyLifePreviewQueryBase.extend({
+      partlyUnconfirmed: z.literal("1").optional(),
+    }),
+    MAX_SPAN_MS,
+    spanMsg
+  );
+  const pressQuery = spanQuery(
+    MAX_PRESS_SPAN_MS,
+    `from must be before to, at most ${MAX_PRESS_SECONDS} seconds`
+  );
   const composer = composerDictation({ config, db, worker });
   const held = heldRecordings();
   const routes = router();
@@ -342,18 +355,17 @@ export function dictationRoutes({
       const { continuation, from, partlyUnconfirmed, to } =
         c.req.valid("query");
       const span: [number, number] = [Date.parse(from), Date.parse(to)];
-      const bytes = new Uint8Array(await c.req.arrayBuffer());
-      const seconds = shortOggSecondsOf(bytes);
-      if (seconds === null) {
+      const ogg = await readShortOgg(c);
+      if (!ogg) {
         return c.json(invalidShortOgg, STATUS.invalid_audio, NOT_KEPT);
       }
-      const held = heyLifePreviewHeld(db, span, seconds);
+      const held = heyLifePreviewHeld(db, span, ogg.seconds);
       if (held) {
         return c.json(held, STATUS[held.error], NOT_KEPT);
       }
       const said = await hearVerifiedHeyLife(
         { config, db },
-        bytes,
+        ogg.bytes,
         span,
         c.req.raw.signal,
         undefined,
@@ -381,20 +393,8 @@ export function dictationRoutes({
       if ("why" in said) {
         return c.json({ text: null, why: said.why }, HTTP_OK, NOT_KEPT);
       }
-      return said.error === "invalid_audio"
-        ? c.json(
-            { error: "invalid_audio" as const, message: said.message },
-            STATUS.invalid_audio,
-            NOT_KEPT
-          )
-        : c.json(
-            {
-              error: "identity_busy" as const,
-              message: "local speech service unavailable",
-            },
-            STATUS.identity_busy,
-            NOT_KEPT
-          );
+      const reply = unansweredDictationReply(said);
+      return c.json(reply.body, reply.status, NOT_KEPT);
     }
   );
   routes.openapi(
@@ -418,9 +418,8 @@ export function dictationRoutes({
     async (c) => {
       const { from, to } = c.req.valid("query");
       const span: [number, number] = [Date.parse(from), Date.parse(to)];
-      const bytes = new Uint8Array(await c.req.arrayBuffer());
-      const seconds = shortOggSecondsOf(bytes);
-      if (seconds === null || seconds > MAX_PRESS_SECONDS) {
+      const ogg = await readShortOgg(c, { maxSeconds: MAX_PRESS_SECONDS });
+      if (!ogg) {
         return c.json(
           {
             error: "invalid_audio" as const,
@@ -430,7 +429,7 @@ export function dictationRoutes({
           NOT_KEPT
         );
       }
-      const held = dictationClipHeld(db, span, seconds, {
+      const held = dictationClipHeld(db, span, ogg.seconds, {
         requireHeyLife: false,
       });
       if (held) {
@@ -438,7 +437,7 @@ export function dictationRoutes({
       }
       const said = await hearPress(
         { config, db },
-        bytes,
+        ogg.bytes,
         span,
         c.req.raw.signal
       );
@@ -458,20 +457,8 @@ export function dictationRoutes({
           NOT_KEPT
         );
       }
-      return said.error === "invalid_audio"
-        ? c.json(
-            { error: "invalid_audio" as const, message: said.message },
-            STATUS.invalid_audio,
-            NOT_KEPT
-          )
-        : c.json(
-            {
-              error: "identity_busy" as const,
-              message: "local speech service unavailable",
-            },
-            STATUS.identity_busy,
-            NOT_KEPT
-          );
+      const reply = unansweredDictationReply(said);
+      return c.json(reply.body, reply.status, NOT_KEPT);
     }
   );
   routes.openapi(

@@ -10,7 +10,6 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { strangerRows } from "../store/profiles";
 import {
   app,
   assignSpeaker,
@@ -29,8 +28,9 @@ import {
   turn,
   upload,
   v,
-} from "../test-support/recognize-fixture";
-import { seedTranscript } from "../test-support/testing";
+} from "../../test-support/recognize-fixture";
+import { seedTranscript } from "../../test-support/testing";
+import { strangerRows } from "../store/people/profiles";
 import { nearbyVoices, recognize as recognizeJob } from "./recognize";
 import { regroup } from "./upkeep";
 
@@ -240,7 +240,7 @@ test("a stranger's clips: the turns he said aren't anyone he knows, never severa
   expect(
     strangerRows(env.db)
       .map((r) => r.embedding.indexOf(1))
-      .sort()
+      .sort((a, b) => a - b)
   ).toEqual([72, 73]);
 });
 

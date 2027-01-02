@@ -125,10 +125,11 @@ test("payment.booked: a seen id is kept while any read could return it, never by
   // Past every look-back, the id goes from the cursor.
   setSystemTime(START + 40 * DAY);
   const late = await poll({}, empty.cursor);
-  const { seen } = JSON.parse(
-    Buffer.from(late.cursor as string, "base64url").toString()
+  expect(late.cursor).not.toBeNull();
+  const decoded: unknown = JSON.parse(
+    Buffer.from(late.cursor ?? "", "base64url").toString()
   );
-  expect(seen).toEqual({});
+  expect(decoded).toMatchObject({ seen: {} });
 });
 
 test("payment.booked: a message's keys or a place are refused, as an agent service wait's", async () => {
@@ -166,33 +167,35 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
     const heard = new Set<string>();
     const poll = async (
       cursor: string | null,
-      args = { chat: "1@s.whatsapp.net" }
+      args: Record<string, unknown> = { chat: "1@s.whatsapp.net" }
     ) =>
       await pollChannelEvents(
         { arguments: args, cursor, name: "call.ended" },
         () => NO_DELETIONS,
         [],
         () => calls,
-        async (events) =>
-          events.flatMap((e) =>
-            e.call && heard.has(e.call.id)
-              ? [
-                  {
-                    ...e,
-                    payload: {
-                      ...e.call,
-                      recordings: [
-                        {
-                          conversation: "c1",
-                          lastAt: "2026-11-18T09:09:00.000Z",
-                          turn: "turn:t1",
-                          turns: 3,
-                        },
-                      ],
+        (events) =>
+          Promise.resolve(
+            events.flatMap((e) =>
+              e.call && heard.has(e.call.id)
+                ? [
+                    {
+                      ...e,
+                      payload: {
+                        ...e.call,
+                        recordings: [
+                          {
+                            conversation: "c1",
+                            lastAt: "2026-11-18T09:09:00.000Z",
+                            turn: "turn:t1",
+                            turns: 3,
+                          },
+                        ],
+                      },
                     },
-                  },
-                ]
-              : []
+                  ]
+                : []
+            )
           )
       );
     const first = await poll(null);
@@ -222,10 +225,10 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
       ],
     ]);
     expect((await poll(got.cursor)).events).toEqual([]);
-    await expect(poll(null, { text_matches: "hi" } as never)).rejects.toThrow();
+    await expect(poll(null, { text_matches: "hi" })).rejects.toThrow();
     // A call's group or 1:1 is a key the poll takes, as an agent service wait does.
     await expect(
-      poll(null, { chat: "1@s.whatsapp.net", is_group: false } as never)
+      poll(null, { chat: "1@s.whatsapp.net", is_group: false })
     ).resolves.toBeDefined();
   } finally {
     setSettings({ sources });
@@ -234,9 +237,9 @@ test("call.ended: a call in the chat named comes once its words are heard, with 
 
 test("events/list names calls, payments and arrivals", () => {
   const names = listEvents().events.map((e) => e.name);
-  expect(names).toEqual(
-    expect.arrayContaining(["call.ended", "payment.booked", "stay.arrived"])
-  );
+  for (const name of ["call.ended", "payment.booked", "stay.arrived"]) {
+    expect(names).toContain(name);
+  }
 });
 
 test("stay.arrived: an arrival near the point named comes once, its coordinates and never the place's name", async () => {
@@ -249,7 +252,7 @@ test("stay.arrived: an arrival near the point named comes once, its coordinates 
     longitude: 2,
     place,
   });
-  const channels = [placesChannelOf(async () => stays)];
+  const channels = [placesChannelOf(() => Promise.resolve(stays))];
   const poll = async (cursor: string | null) =>
     await pollChannelEvents(
       {

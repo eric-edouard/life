@@ -63,11 +63,11 @@ IMMUTABLE_EVIDENCE_FILES = {
 BEHAVIOUR_RENAMES = "scripts/gates/behaviour-renames.json"
 APPROVED_DRIFT_DIR = "scripts/gates/approved-drift/"
 APPROVED_DRIFT_FIELD = re.compile(r'^\s*"(after|before|key|ruling)":')
-
-
 def is_approved_drift(path):
     return path.startswith(APPROVED_DRIFT_DIR) and path.endswith(".json")
-VENDOR_MIN = "apps/voice-server/src/voices/plotly-4.0.0.min.js"
+
+
+VENDOR_MIN = "apps/voice-server/assets/plotly-4.0.0.min.js"
 
 WEB_RELAY_FILES = {
     "apps/web-relay/relay.ts",
@@ -103,7 +103,7 @@ DOORS_ORDINARY_PROSE = re.compile(
 SPENDING_PATH = re.compile(
     r"spending|money-tools|spends(?:\.test)?\.ts|run-log|source-use|"
     r"agent-tools\.ts|fixtures/(?:wire/life|design)/read_(?:model_spending|matter|registered_agents)|"
-    r"^docs/(?:SCHEMA|glossary|operations)\.md$"
+    r"^docs/(?:SCHEMA|glossary|operations)\.md$|^docs/glossary/[^/]+\.md$"
 )
 SPENDING_LINE = re.compile(
     r'amountOf\(|basis["\']?\s*:|meteredUsageCost|estimatedListPriceCost|hasCompleteCostData|'
@@ -275,7 +275,7 @@ def evidence(path, line, match):
         return "persistent identity"
     if "_" in match[0] or before.endswith("__"):
         return "active"
-    if other_finish(path, line) or path == "apps/voice-server/src/voices/plotly-4.0.0.min.js":
+    if other_finish(path, line) or path == "apps/voice-server/assets/plotly-4.0.0.min.js":
         return "unrelated literal"
     if (before.endswith(('"', "'", "`")) and after.lstrip("\\").startswith(before[-1]) or
             re.search(r"\b(?:tool|call|invoke|nor|refuses?|both)\s+$", before, re.I) and not after.startswith("()") or
@@ -654,6 +654,7 @@ def request_patch(paths):
     for path in paths:
         if not (path.startswith("apps/server/src/") and path.endswith(".ts") or
                 path.startswith("docs/") and path.count("/") == 1 and path.endswith(".md") or
+                path.startswith(("docs/glossary/", "docs/product/", "docs/security/")) and path.endswith(".md") or
                 path in {"scripts/gates/names.test.ts", "scripts/gen/prompt-catalog.ts"}):
             continue
         text = Path(path).read_text()

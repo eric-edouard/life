@@ -40,8 +40,10 @@ export function clearParkedUpdate(
   }
   const attempt = join(folder, parked.id);
   mkdirSync(attempt, { recursive: true });
-  renameSync(
-    join(folder, "transaction.json"),
-    join(attempt, "transaction.json")
+  whileBusy(() =>
+    renameSync(
+      join(folder, "transaction.json"),
+      join(attempt, "transaction.json")
+    )
   );
 }

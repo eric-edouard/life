@@ -45,15 +45,13 @@ import com.ericedouard.life.messaging.SendRecovery
 import com.ericedouard.life.messaging.heldSendOf
 import com.ericedouard.life.messaging.isRemovedByHisOwn
 import com.ericedouard.life.messaging.openRecovery
-import com.ericedouard.life.messaging.ownInPlaceOf
-import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.messaging.target
 import com.ericedouard.life.messaging.toPageTarget
+import com.ericedouard.life.settings.ComputerState
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.TryAgain
 import com.ericedouard.life.settings.phone.PendantSettingsRows
-import com.ericedouard.life.settings.phone.isLifeReached
 import com.ericedouard.life.settings.phone.isMyConversationsChosen
 import com.ericedouard.life.shell.Page
 import kotlinx.coroutines.delay
@@ -295,4 +293,29 @@ internal fun App.remainingPendantComputerSteps(): List<String> {
             .map { listOfNotNull(it.label, it.caption).joinToString("\n") }
     }
     return steps
+}
+
+/** Whether Life answers this phone; null until it was asked. */
+internal val App.isLifeReached: Boolean?
+    get() = when {
+        thread.outOfReachSince != null || store.settingsModel.problem != null -> false
+        store.settingsModel.view != null -> true
+        else -> null
+    }
+
+internal val App.connectionWord: String? get() = when (isLifeReached) { true -> "Connected"; false -> "Not connected"; null -> null }
+
+/** His computer as every screen says it now. */
+internal val App.computerState: ComputerState get() = ComputerState.of(store.settingsModel.view, isLifeReached, sleptComputer.isAsleep)
+
+/** His own message in the place of draft `ref`, null when none is. */
+internal fun App.replacing(ref: String): DraftAside? = thread.replacedInView(ref)?.let { ended ->
+    ended.ownMessageLine?.let { DraftAside.Ended(it, isSent = ended.ownMessage?.isSent == true) }
+} ?: DraftAside.Replaced.takeIf { ref in chats.replacedDrafts }
+
+/** His words in that draft's place, as Life has them once it went; null when none is, or Life has none to show. */
+internal fun App.ownInPlaceOf(ref: String): OwnInPlace? = when (val aside = replacing(ref)) {
+    null -> null
+    else -> (thread.replacedInView(ref)?.ownMessage?.words ?: chats.replacedDrafts[ref])
+        ?.let { OwnInPlace(it, isGoing = aside == DraftAside.Replaced) }
 }

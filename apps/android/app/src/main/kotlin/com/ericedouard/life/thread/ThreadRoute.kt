@@ -46,12 +46,11 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.connection.HostMovePausedBar
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
+import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.onboarding.isInterviewing
 import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.pluginchat.PluginChatRoute
 import com.ericedouard.life.settings.agents.AgentWorkList
 import com.ericedouard.life.settings.AiPage
 import com.ericedouard.life.settings.PhonePage
@@ -74,31 +73,17 @@ import java.time.Instant
 import kotlinx.coroutines.delay
 
 /** The single plugin chat page, opened only from the Life chat's session pill. */
-data object PluginChatPage : Page {
-    override val tab: Tab = Tab.Life
-    override val hidesTabs: Boolean = true
-
-    @Composable
-    override fun Content(app: App) {
-        val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
-        val network by app.store.network.network.collectAsStateWithLifecycle()
-        PluginChatRoute(
-            model = app.pluginChat,
-            dictationHost = app.dictationHost,
-            isPaired = pairing.life != null,
-            network = network,
-            onAttach = { _, uris, from, copied -> app.attachPluginChat(uris, from, copied) },
-            onToast = app.toasts::say,
-            onOpenFile = { app.pages.open(com.ericedouard.life.files.FilePage(it, isPluginChat = true)) },
-            onGone = { if (app.pages.top.page == PluginChatPage) app.pages.back() },
-            onLeave = app.pages::back,
-        )
-    }
-}
+/** On a thread Life says is empty, or under earlier words when he asked for it from Settings (B39). */
+fun Setup.isInterviewing(thread: ThreadModel): Boolean =
+    isInterviewing(hasLoadedPage = thread.pagesRead > 0 && thread.page != null, isEmpty = thread.timeline.lines.isEmpty())
 
 /** The Life tab: his thread, or the way to pair. */
 @Composable
-fun ThreadRoute(app: App) {
+fun ThreadRoute(
+    app: App,
+    hostMoveBar: @Composable (pendingRecordings: Int) -> Unit = {},
+    heyLifeBanner: @Composable (Modifier) -> Unit = {},
+) {
     val pairing by app.store.pairing.status.collectAsStateWithLifecycle()
     if (pairing.life == null) {
         PageFrame(app, "Life", isRoot = true) { padding ->
@@ -120,11 +105,7 @@ fun ThreadRoute(app: App) {
     // While the paired computer is moving, replace AskField with a clear paused-move bar and direct scanner entry.
     val field = @Composable {
         if (app.hostMove.isMoving) {
-            HostMovePausedBar(
-                pendingRecordings = pendant.queued.coerceAtMost(Int.MAX_VALUE.toLong()).toInt(),
-                onConnect = { app.openHostMoveScanner(autoScan = true) },
-                onManualCode = { app.openHostMoveScanner(autoScan = false) },
-            )
+            hostMoveBar(pendant.queued.coerceAtMost(Int.MAX_VALUE.toLong()).toInt())
         } else {
             AskField(
                 app,
@@ -214,7 +195,7 @@ fun ThreadRoute(app: App) {
                         0.dp,
                     )
                     if (showInterviewBelow) {
-                        Box(Modifier.weight(1f)) { ThreadScreen(app, threadPadding) }
+                        Box(Modifier.weight(1f)) { ThreadScreen(app, threadPadding, heyLifeBanner) }
                         Column(
                             Modifier.fillMaxWidth().padding(
                                 start = LocalDesign.current[DesignBasic.Gutter].dp,
@@ -224,7 +205,7 @@ fun ThreadRoute(app: App) {
                             ),
                         ) { Interview(later = app.setup::finishInterview) }
                     } else {
-                        ThreadScreen(app, threadPadding)
+                        ThreadScreen(app, threadPadding, heyLifeBanner)
                     }
                 }
             }
@@ -263,7 +244,7 @@ fun ThreadRoute(app: App) {
                 pluginChatNote = app.pluginChat.entryNote,
                 onOpenPluginChat = {
                     app.isSessionPillOpen = false
-                    app.pages.open(PluginChatPage)
+                    app.openPluginChat()
                 },
                 modifier = Modifier.align(Alignment.TopEnd)
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -274,9 +255,9 @@ fun ThreadRoute(app: App) {
                     isOutOfReach = app.thread.outOfReachSince != null,
                     now = now,
                     mainModel = mainSessionPill.modelTitle.takeIf { mainSessionPill.hasKnownModel },
-                ) { matter ->
+                ) { matterId, title ->
                     app.isSessionPillOpen = false
-                    app.pages.open(matter)
+                    app.openMatter(matterId, title)
                 }
             }
         }

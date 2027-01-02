@@ -463,10 +463,22 @@ export function createIssuer(
       token_endpoint_auth_methods_supported: ["none"],
     });
 
+  const stringEntriesOf = (
+    entries: Iterable<[string, FormDataEntryValue | string]>
+  ): Record<string, string> => {
+    const out: Record<string, string> = {};
+    for (const [k, v] of entries) {
+      if (typeof v === "string") {
+        out[k] = v;
+      }
+    }
+    return out;
+  };
+
   async function authorize(req: Request, url: URL) {
     const form =
       req.method === "POST" ? await req.formData() : url.searchParams;
-    const a = Authorize.safeParse(Object.fromEntries(form as URLSearchParams));
+    const a = Authorize.safeParse(stringEntriesOf(form.entries()));
     if (!a.success || a.data.resource !== resource) {
       return text("This sign-in request is not one Life can answer.", 400);
     }
@@ -480,7 +492,8 @@ export function createIssuer(
     if (!(client && returnsToRedirect(client.redirects, a.data.redirect_uri))) {
       return text("Unknown app or return address.", 400);
     }
-    const typed = String(form.get("pairing") ?? "");
+    const rawPairing = form.get("pairing");
+    const typed = typeof rawPairing === "string" ? rawPairing : "";
     const registered =
       pending.get(a.data.client_id) ??
       readPendingOAuthClients(at, pendingPath)[a.data.client_id];
@@ -522,7 +535,7 @@ export function createIssuer(
     }
     back.searchParams.set("code", code);
     back.searchParams.set("iss", issuer);
-    if (a.data.state) {
+    if (a.data.state !== undefined && a.data.state !== "") {
       back.searchParams.set("state", a.data.state);
     }
     return new Response(null, {
@@ -532,9 +545,7 @@ export function createIssuer(
   }
 
   async function token(req: Request) {
-    const f = Object.fromEntries(await req.formData()) as Partial<
-      Record<string, string>
-    >;
+    const f = stringEntriesOf((await req.formData()).entries());
     if (f.grant_type === "authorization_code") {
       const c = codes.get(f.code ?? "");
       codes.delete(f.code ?? "");
@@ -546,7 +557,9 @@ export function createIssuer(
         c.expires < now() ||
         c.client !== f.client_id ||
         c.redirect !== f.redirect_uri ||
-        (f.resource && f.resource !== resource) ||
+        (f.resource !== undefined &&
+          f.resource !== "" &&
+          f.resource !== resource) ||
         !same(challenge, c.challenge)
       ) {
         return Response.json({ error: "invalid_grant" }, { status: 400 });

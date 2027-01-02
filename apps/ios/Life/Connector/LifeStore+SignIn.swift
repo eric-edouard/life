@@ -66,6 +66,16 @@ extension LifeStore {
         return answer
     }
 
+    /// The handed-over page as it moves (`GET /browser-turn/stream`), from the same Life.
+    func streamBrowserTurn(
+        of card: RequestForOwner, viewport: BrowserTurn.Viewport, for life: PairedLife,
+        hear: @escaping @Sendable (BrowserTurnStream.Heard) -> Void
+    ) async throws {
+        guard life.generation == parties.generation.current else { throw MCPError.notPaired }
+        try await api.streamBrowserTurn(
+            ref: card.ref, cardVersion: card.cardVersion, viewport: viewport, for: life.target, hear: hear)
+    }
+
     /// Fills payment-card parts into a handed-over browser page (`POST /browser-turn/card`), over the Mac link alone.
     func fillBrowserTurnCard(_ write: BrowserTurn.CardWrite, for life: PairedLife) async -> BrowserTurn.CardFillOutcome
     {

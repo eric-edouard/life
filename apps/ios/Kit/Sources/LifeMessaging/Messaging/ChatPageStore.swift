@@ -115,7 +115,7 @@ public final class ChatPageStore {
     @ObservationIgnored var window: Task<Void, Never>?
     @ObservationIgnored let list: ChatListStore
     @ObservationIgnored let archived: ChatListStore
-    @ObservationIgnored let api: any LifeAPI
+    @ObservationIgnored let api: any LifeMessagingAPI
     /// The thumbs asked ahead while open (`warmThumbs`): every one queued, those still waiting, and the one run asking
     /// them; all end on close.
     @ObservationIgnored var warmed: Set<String> = []
@@ -134,7 +134,8 @@ public final class ChatPageStore {
     static let runGap: TimeInterval = 120
 
     init(
-        target: ChatPageTarget, list: ChatListStore, archived: ChatListStore, api: any LifeAPI, reads: LatestRead,
+        target: ChatPageTarget, list: ChatListStore, archived: ChatListStore, api: any LifeMessagingAPI,
+        reads: LatestRead,
         calendar: Calendar, sleep: @escaping @Sendable (Duration) async throws -> Void, isInFront: @escaping () -> Bool
     ) {
         (self.target, self.list, self.archived, self.api, self.reads) = (target, list, archived, api, reads)

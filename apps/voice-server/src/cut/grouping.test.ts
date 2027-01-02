@@ -16,14 +16,6 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { setOwnerTitle } from "../intelligence/titles";
-import type { Inputs } from "../reads/conversation-state";
-import { conversationStates } from "../reads/conversation-state";
-import { feed } from "../reads/feed";
-import { services } from "../services";
-import { markDirty } from "../store/sources";
-import { setSwitches } from "../store/switches";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -31,7 +23,15 @@ import {
   storeEdit,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { setOwnerTitle } from "../intelligence/titles";
+import type { Inputs } from "../reads/conversation-state";
+import { conversationStates } from "../reads/conversation-state";
+import { feed } from "../reads/feed";
+import { services } from "../services";
+import { markDirty } from "../store/audio/sources";
+import { setSwitches } from "../store/housekeeping/switches";
 import type { Edit, GroupingInput, Range } from "./grouping";
 import {
   anchorId,
@@ -49,24 +49,38 @@ const BASE = 1_800_000_000_000;
 const at = (s: number) => BASE + Math.round(s * 1000);
 const r = ([a, b]: [number, number]): Range => [at(a), at(b)];
 
-interface Case {
-  case: string;
-  dictation?: [number, number][];
-  edits?: {
-    at?: number;
-    from?: number;
-    kind: "split" | "aiSplit" | "merge";
-    to?: number;
-    undone?: boolean;
-  }[];
-  expected: { end: number; id: string; start: number }[];
-  pauses?: number[];
-  previous?: number[];
-  spans: { breaks: string[]; end: number; start: number }[];
-  speech?: [number, number][];
-  unanalyzed?: [number, number][];
-  words?: [number, number][];
-}
+const RangeTuple = z.tuple([z.number(), z.number()]);
+const CaseSchema = z.object({
+  case: z.string(),
+  dictation: z.array(RangeTuple).optional(),
+  edits: z
+    .array(
+      z.object({
+        at: z.number().optional(),
+        from: z.number().optional(),
+        kind: z.enum(["split", "aiSplit", "merge"]),
+        to: z.number().optional(),
+        undone: z.boolean().optional(),
+      })
+    )
+    .optional(),
+  expected: z.array(
+    z.object({ end: z.number(), id: z.string(), start: z.number() })
+  ),
+  pauses: z.array(z.number()).optional(),
+  previous: z.array(z.number()).optional(),
+  spans: z.array(
+    z.object({
+      breaks: z.array(z.string()),
+      end: z.number(),
+      start: z.number(),
+    })
+  ),
+  speech: z.array(RangeTuple).optional(),
+  unanalyzed: z.array(RangeTuple).optional(),
+  words: z.array(RangeTuple).optional(),
+});
+type Case = z.infer<typeof CaseSchema>;
 
 const dir = new URL("../../fixtures/segmentation/", import.meta.url);
 const cases = (
@@ -74,12 +88,14 @@ const cases = (
     (await readdir(dir))
       .filter((f) => f.endsWith(".json"))
       .sort()
-      .map(async (f) => (await Bun.file(new URL(f, dir)).json()) as Case[])
+      .map(async (f) =>
+        z.array(CaseSchema).parse(await Bun.file(new URL(f, dir)).json())
+      )
   )
 ).flat();
 
 const editOf = (e: NonNullable<Case["edits"]>[number]): Edit[] => {
-  if (e.undone) {
+  if (e.undone === true) {
     return [];
   }
   return e.kind === "merge"
@@ -267,18 +283,18 @@ test("a timeline makes conversations with anchor ids, logged, closed once heard-
 test("history is data: a handed-over conversation keeps its range under the phone's facts", async () => {
   // As the cutover wrote it: a span over [0, 600) the phone never
   // analyzed, under a negative page, and an AI split at its start.
-  const history = [iso(0), iso(600)];
+  const history: [string, string] = [iso(0), iso(600)];
   env.db.insert(sources).values({ id: SOURCE }).run();
   env.db
     .insert(timelineSpans)
     .values({
       endAt: new Date(at(600)),
       facts: {
-        audible: [history] as [string, string][],
+        audible: [history],
         breaks: [],
         pauses: [],
         speech: [],
-        unanalyzed: [history] as [string, string][],
+        unanalyzed: [history],
       },
       firstPage: -at(0),
       sourceId: SOURCE,
@@ -320,7 +336,9 @@ test("a span sent again replaces the old one: a clock change regroups", async ()
   await timeline(100, [span(0, [5, 305], [[15, 65]])]);
   // Within the anchor tolerance? No: 5 s. The new start makes a new id; the old retires to it.
   const all = env.db.select().from(conversations).all();
-  expect(all.map((c) => anchorOf(c.id)).sort()).toEqual([at(10), at(15)]);
+  expect(
+    all.map((c) => anchorOf(c.id)).sort((a, b) => (a ?? 0) - (b ?? 0))
+  ).toEqual([at(10), at(15)]);
   const old = all.find((c) => anchorOf(c.id) === at(10));
   expect(old?.retiredAt).not.toBeNull();
   expect(old?.successorId).toBe(anchorId(at(15)));
@@ -551,12 +569,13 @@ test("a title edit while grouping runs: every writer logs last, so neither waits
   const id = conversation?.id ?? "";
   await Promise.all(
     Array.from({ length: 10 }, (_, i) =>
-      i % 2
-        ? setOwnerTitle(env.db, id, `Title ${i}`)
-        : Promise.resolve().then(() => {
-            markDirty(env.db, [SOURCE], [at(0), at(300)]);
-            return groupSource(env.db, SOURCE);
-          })
+      Promise.resolve().then(() => {
+        if (i % 2) {
+          return setOwnerTitle(env.db, id, `Title ${i}`);
+        }
+        markDirty(env.db, [SOURCE], [at(0), at(300)]);
+        return groupSource(env.db, SOURCE);
+      })
     )
   );
   expect(live()[0]?.ownerTitle).toStartWith("Title");
@@ -602,12 +621,32 @@ test("phoneQuiet only while the conversation's own audio is behind", async () =>
     creditsOut: () => false,
     macAble: () => true,
   };
+  const heartbeatId = randomUUID();
+  const observedAt = new Date();
+  const observedIso = observedAt.toISOString();
   env.db
     .insert(heartbeats)
     .values({
-      body: { recording: { state: "recording" } },
-      id: randomUUID(),
-      observedAt: new Date(),
+      body: {
+        build: {
+          appBuild: "1",
+          appVersion: "1.0",
+          device: "iPhone17,1",
+          os: "iOS 27",
+        },
+        connection: { since: observedIso, state: "ready" },
+        id: heartbeatId,
+        incidents: [],
+        observedAt: observedIso,
+        pendant: {},
+        phone: { lowPowerMode: false },
+        reason: HEARTBEAT_REASON,
+        recording: { state: "recording" },
+        sync: "caught_up",
+        wakes: { bytes24h: 0, duplicates24h: 0, last24h: 0, pagesSaved24h: 0 },
+      },
+      id: heartbeatId,
+      observedAt,
       reason: HEARTBEAT_REASON,
     })
     .run();
@@ -628,15 +667,10 @@ test("a regroup that throws is recorded, and its range stays dirty for the tick"
   db.insert(sources).values({ id: "broken" }).run();
   markDirty(db, ["broken"], [from, from + 60_000]);
   // Facts no grouping can read.
-  db.insert(timelineSpans)
-    .values({
-      endAt: new Date(from + 60_000),
-      facts: { speech: 5 } as never,
-      firstPage: 0,
-      sourceId: "broken",
-      startAt: new Date(from),
-    })
-    .run();
+  db.$client.run(
+    "insert into timeline_spans (end_at, facts, first_page, source_id, start_at, updated_at) values (?, ?, ?, ?, ?, ?)",
+    [from + 60_000, JSON.stringify({ speech: 5 }), 0, "broken", from, from]
+  );
   regroupAfterCommit(db, ["broken"]);
   const failed = db
     .select()

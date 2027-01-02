@@ -1,4 +1,5 @@
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import {
   cardResultsOf,
   handedAsksOf,
@@ -14,7 +15,6 @@ import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submi
 import { readSubmittedRequestsByIds } from "../../memory/owner-requests/submitted-requests";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import {
   deliverHandedWork,
   markToldByCard,

@@ -2,6 +2,7 @@ package com.ericedouard.life.shell
 
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
+import com.ericedouard.life.pendant.syncNowWords
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test

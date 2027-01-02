@@ -1,12 +1,17 @@
 {
+  "storageEncryption": {
+    "reason": "no_backup",
+    "state": "off"
+  },
   "aiOverview": {
     "agents": {
-      "configured": "Agents are turned off",
+      "configured": "Not set up yet",
       "effective": "Off"
     },
     "askLife": {
-      "configured": "Agents are turned off",
+      "configured": "Not set up yet",
       "effective": "Off",
+      "setup": "needed",
       "source": "unset"
     },
     "at": "2026-11-18T10:00:00.000Z",
@@ -4057,9 +4062,5 @@
       "value": null
     }
   ],
-  "storageEncryption": {
-    "reason": "no_backup",
-    "state": "off"
-  },
   "version": "0123456789abcdef"
 }

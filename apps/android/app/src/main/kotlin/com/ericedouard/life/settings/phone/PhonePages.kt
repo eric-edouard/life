@@ -74,7 +74,7 @@ import com.ericedouard.life.settings.SkipSetupStep
 import com.ericedouard.life.settings.SwitchRow
 import com.ericedouard.life.settings.WhileInFront
 import com.ericedouard.life.settings.text
-import com.ericedouard.life.thread.mayFillScreen
+import com.ericedouard.life.connector.mayFillScreen
 import kotlinx.coroutines.launch
 
 /** Life light, dark, or as the phone is: his pick at once, what this phone kept while Life is out of reach. Android

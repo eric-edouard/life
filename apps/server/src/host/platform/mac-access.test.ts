@@ -29,7 +29,11 @@ import {
 } from "../../memory/asks/computer-handoff";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
-import { submittedRequestOf } from "../../memory/needs-owner/submitted-request-summary";
+import {
+  agentQuestionCheckOf,
+  submittedRequestOf,
+} from "../../memory/needs-owner/submitted-request-summary";
+import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
 import { agentQuestionsNow } from "../../memory/owner-requests/submitted-requests";
 import { storedCardVersionNow } from "../../test-data/card-version";
@@ -64,7 +68,12 @@ const ALL_DONE = {
   photos: "done",
   screen_recording: "done",
 };
-const STEPS = [
+type AccessStep = Extract<
+  NonNullable<SubmittedRequestForOwner["needs"]>[number],
+  { kind: "access" }
+>["steps"][number];
+
+const STEPS: AccessStep[] = [
   { check: "photos", text: "Allow Life to see your photos" },
   { check: "contacts", text: "Allow Life to read your contacts" },
 ];
@@ -93,7 +102,7 @@ const untilAsked = async (tries = 1000): Promise<void> => {
   }
 };
 
-let listed: ReturnType<typeof spyOn>;
+let listed: { mockRestore: () => void } | undefined;
 beforeEach(async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   rmSync(ACCESS_STATUSES, { force: true });
@@ -106,25 +115,24 @@ beforeEach(async () => {
   listed = spyOn(
     await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
-  ).mockImplementation(async () =>
-    agentQuestionsNow()
-      .filter((d) => d.state === "open")
-      .map(
-        (d) =>
-          ({
-            about: [],
-            cardVersion: storedCardVersionNow(d.id),
-            deadline: d.deadline,
-            group: "agent question",
-            matter: null,
-            pushId: "",
-            ref: d.id,
-          }) as unknown as OpenRequestForOwner
-      )
+  ).mockImplementation(() =>
+    Promise.resolve(
+      agentQuestionsNow()
+        .filter((d) => d.state === "open")
+        .map((d): OpenRequestForOwner => ({
+          ...agentQuestionCheckOf(d, readAccessStatuses()),
+          cardVersion: storedCardVersionNow(d.id),
+          confirm: [],
+          isWaitingOnOwner: true,
+          lifeLinks: [],
+          matter: null,
+          pushId: "",
+        }))
+    )
   );
 });
 afterEach(() => {
-  listed.mockRestore();
+  listed?.mockRestore();
   delete process.env.LIFE_EVENTKIT;
 });
 afterAll(() => {
@@ -201,9 +209,9 @@ test("his Show on my computer: puts the missing step in Life's menu bar without 
 
 test("a refused step or disk_free step is placed in Life's menu bar without opening System Settings; free space is the step's own amount", async () => {
   const placed: { check: string; status: string }[] = [];
-  const need = (steps: object[]) => ({
+  const need = (steps: AccessStep[]) => ({
     id: "dec_000000000001",
-    needs: [{ kind: "access" as const, steps } as never],
+    needs: [{ kind: "access" as const, steps }],
   });
   const read = (s: AccessStatuses) => () => Promise.resolve(s);
   const place: typeof import("./computer-handoffs").placeComputerHandoff = (
@@ -327,7 +335,7 @@ test("his off on the Mac's tile: no act on and no check asked again after a macO
     provenFor: "0.26.6 25B200",
     testRows: ["imessage:row-1"],
   });
-  const printed = spyOn(console, "log").mockImplementation(() => undefined);
+  const printed = spyOn(process.stdout, "write").mockReturnValue(true);
   expect(await runCommander(buildImessageAutomationCommand, ["off"])).toBe(0);
   const [said] = printed.mock.calls.map((c) => String(c[0]));
   printed.mockRestore();
@@ -364,14 +372,13 @@ test("imessage-automation's answers, as Life.app's AutomationCheck decodes them"
     provenFor: "1.0 25A1",
     testRows: [],
   };
-  expectWire(
-    "life_imessage_automation",
-    automationReadOf(
-      { accessibility: "done", automation: "done" },
-      { ...proven, acts: [...proven.acts] },
-      "1.0 25A1"
-    )
+  const read = automationReadOf(
+    { accessibility: "done", automation: "done" },
+    { ...proven, acts: [...proven.acts] },
+    "1.0 25A1"
   );
+  expect(read.isStale).toBe(false);
+  expectWire("life_imessage_automation", read);
   expectWire(
     "life_imessage_automation_asked",
     automationCheckAnswerOf({ asked: "automation" })

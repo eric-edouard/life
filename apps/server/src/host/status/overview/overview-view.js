@@ -67,7 +67,7 @@ export function noticeNowOf(ctx) {
       return {
         detail: "Pair again to see your computer here.",
         pairAgain: true,
-        title: "This Mac is no longer paired",
+        title: `${computerSentenceStart()} is no longer paired`,
       };
     }
     if (

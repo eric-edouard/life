@@ -1,6 +1,7 @@
 package com.ericedouard.life.pluginchat
 
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.PluginChatAppearance
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.readable
@@ -19,8 +20,6 @@ import okhttp3.MultipartBody
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.asRequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
-import okio.buffer
-import okio.sink
 import java.io.File
 import java.net.URLEncoder
 
@@ -157,14 +156,6 @@ data class PluginChatBudget(
     val text: String,
 )
 
-/** Optional icon metadata carried on `/plugin-chat` responses. */
-@Serializable
-data class PluginChatAppearance(
-    val symbol: String? = null,
-    val path: String? = null,
-    val iconPaths: List<String>? = null,
-)
-
 /** Whole wire state of `/plugin-chat` and `{"chat": ...}` stream events (plan decision 7). */
 @Serializable
 data class PluginChatState(
@@ -296,25 +287,6 @@ suspend fun LifeAPI.sendPluginChat(
         ask = { post(body) },
         cancelCallOnCancel = true,
     ) {}
-}
-
-/** `GET /plugin-chat/files/:id`: downloads one file of the current side chat to `to`, whole or not at all. */
-suspend fun LifeAPI.readPluginChatFile(id: String, to: File) {
-    val safeId = id.trim()
-    if (safeId.isEmpty() || safeId.contains('/') || safeId.contains('\\') || safeId.contains("..")) {
-        throw LifeError.Failed("Life couldn’t open this file.")
-    }
-    val encoded = URLEncoder.encode(safeId, "UTF-8").replace("+", "%20")
-    to.parentFile?.mkdirs()
-    val part = File(to.path + ".part")
-    try {
-        exchange("/plugin-chat/files/$encoded", { get() }) { answer ->
-            part.sink().buffer().use { it.writeAll(answer.body.source()) }
-        }
-        if (!part.renameTo(to)) throw LifeError.Failed("This phone could not keep the file.")
-    } finally {
-        part.delete()
-    }
 }
 
 /** `POST /plugin-chat/model`: 202 accepted. */

@@ -174,7 +174,7 @@ final class ChatMessageSearchStore {
     private var activeQuery = ""
     private var task: Task<Void, Never>?
 
-    func update(query raw: String, api: any LifeAPI, isOutOfReach: Bool, isRetry: Bool = false) {
+    func update(query raw: String, api: any LifeMessagingAPI, isOutOfReach: Bool, isRetry: Bool = false) {
         let query = String(raw.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Self.maxQueryLength))
         guard query != activeQuery || isRetry else { return }
         activeQuery = query
@@ -200,7 +200,7 @@ final class ChatMessageSearchStore {
         }
     }
 
-    private func run(query: String, api: any LifeAPI) async {
+    private func run(query: String, api: any LifeMessagingAPI) async {
         do {
             let reply = try await api.searchChatMessages(q: query, limit: Self.limit)
             guard !Task.isCancelled else { return }

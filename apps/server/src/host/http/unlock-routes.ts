@@ -2,17 +2,15 @@
 // link alone, checked before a body is read. Never a connector tool, never an agent, never another paired app.
 
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 import { z } from "zod";
 
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { createUnlockSession } from "../connector/unlock-session";
+import { createUnlockSession } from "../remote-control/unlock-session";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
-import { signInJsonOf } from "./sign-in-routes";
+import { jsonBodyLimit, readJsonBody } from "./owner-route-helpers";
 
 const BAD_REQUEST = 400;
-const TOO_LARGE = 413;
 const BODY_BYTES = 1024;
 /** The phone's sealed password, always this size (`UnlockSeal.sealedBytes`, Swift): 32 of key, 256 padded, 16 of tag. */
 export const SEALED_BYTES = 304;
@@ -27,17 +25,14 @@ const Sealed = z
 export const unlockRoutes = (
   session = createUnlockSession()
 ): Hono<Admitted> => {
-  const limit = bodyLimit({
-    maxSize: BODY_BYTES,
-    onError: (): Response => text("too large", TOO_LARGE),
-  });
+  const limit = jsonBodyLimit(BODY_BYTES);
   const phoneOnly = requireOwnerRoute("phone", { macLink: true });
   return new Hono<Admitted>()
     .post("/unlock/start", phoneOnly, async () =>
       Response.json(await session.start(), { headers: HEADERS })
     )
     .post("/unlock/finish", phoneOnly, limit, async (c) => {
-      const sealed = Sealed.safeParse(await signInJsonOf(c));
+      const sealed = Sealed.safeParse(await readJsonBody(c));
       if (!sealed.success) {
         return text("not a sealed password", BAD_REQUEST);
       }

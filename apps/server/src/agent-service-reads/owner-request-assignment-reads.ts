@@ -79,15 +79,18 @@ export function requestAssignmentsOf(
     const owner =
       (typeof d.matter === "string" ? byMatter.get(d.matter) : undefined) ??
       d.assignment;
-    if (owner) {
+    if (owner !== undefined && owner.length > 0) {
       out.set(d.id, owner);
-    } else if (d.agent) {
+    } else if (d.agent !== undefined && d.agent.length > 0) {
       missingAgents.add(d.agent);
     }
   }
   const firstByAgent = firstAssignmentsOf(db, missingAgents);
   for (const d of agentCards) {
-    const first = !out.has(d.id) && d.agent ? firstByAgent.get(d.agent) : null;
+    const first =
+      !out.has(d.id) && d.agent !== undefined && d.agent.length > 0
+        ? firstByAgent.get(d.agent)
+        : null;
     if (first !== null && first !== undefined && first.length > 0) {
       out.set(d.id, first);
     }

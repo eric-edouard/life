@@ -1,17 +1,23 @@
 import { expect, test } from "bun:test";
 
+import { z } from "zod";
+
 import { renderSpeakers } from "./speaker-tokens";
 
-interface Case {
-  case: string;
-  names: Record<string, string>;
-  rendered: string;
-  text: string;
-}
+const CaseSchema = z.object({
+  case: z.string(),
+  names: z.record(z.string(), z.string()),
+  rendered: z.string(),
+  text: z.string(),
+});
 
-const cases = (await Bun.file(
-  new URL("../../fixtures/speaker-tokens.json", import.meta.url)
-).json()) as Case[];
+const cases = z
+  .array(CaseSchema)
+  .parse(
+    await Bun.file(
+      new URL("../../fixtures/speaker-tokens.json", import.meta.url)
+    ).json()
+  );
 
 test.each(cases.map((c) => [c.case, c] as const))(
   "speaker tokens render: %s",

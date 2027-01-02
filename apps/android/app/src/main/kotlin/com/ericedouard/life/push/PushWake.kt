@@ -1,6 +1,5 @@
 package com.ericedouard.life.push
 
-import com.ericedouard.life.cards.CardNotices
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async

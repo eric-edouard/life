@@ -1,6 +1,4 @@
-import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 
 import { z } from "zod";
 
@@ -23,7 +21,11 @@ import {
   takesProblemOf,
   windowProblemOf,
 } from "../shared/chat-takes";
-import { APP_FILES_FOLDER, fileWaitMs } from "../shared/file-wait";
+import {
+  APP_FILES_FOLDER,
+  fileWaitMs,
+  withStagedFiles,
+} from "../shared/file-wait";
 import { isMailAddress } from "../shared/normalize";
 import { DB, messageIdOf, textFromAttributedBody, toAppleNs } from "./imessage";
 import type { CliRun } from "./imessage-app-automation";
@@ -234,28 +236,20 @@ export function messagesApp({
     );
   };
   /** Clones `file` into a fresh folder of its own Messages can read, sends it into chat `guid`, then removes the folder. */
-  const tellFile = async (
+  const tellFile = (
     guid: string,
     file: NonNullable<Outgoing["files"]>[number],
     onHanded: () => void,
     onShown: (guid: string) => void
-  ) => {
-    await mkdir(staging, { recursive: true });
-    const folder = await mkdtemp(join(staging, "send-"));
-    const name = basename(file.name);
-    try {
-      const path = join(folder, name);
-      await copyFile(file.path, path, constants.COPYFILE_FICLONE);
-      return await tell(
+  ) =>
+    withStagedFiles([file], { prefix: "send-", root: staging }, ([path = ""]) =>
+      tell(
         guid,
-        { name, path, size: file.size },
+        { name: basename(path), path, size: file.size },
         onHanded,
         onShown
-      );
-    } finally {
-      await rm(folder, { force: true, recursive: true });
-    }
-  };
+      )
+    );
   /** Each file of `d`, then its text, by osascript, into its chat, or the one its first part made: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
   const tellParts = async (
     d: Outgoing,

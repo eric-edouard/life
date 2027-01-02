@@ -7,23 +7,30 @@ import {
   VOICE_SERVER_READS,
   voiceRoutePattern,
 } from "@life/server/src/voice-server/voice-server-call";
+import { z } from "zod";
 
+import { testConfig, testDb } from "../test-support/testing";
 import { createApp, DEVICE } from "./app";
 import { services } from "./services";
-import { testConfig, testDb } from "./test-support/testing";
 
 const template = (s: string) => s.replaceAll(/\{[^}]+\}/g, "{}");
 const missingRights = (routes: readonly string[], calls: string[]) =>
   calls.filter((r) => !new Set(routes.map(template)).has(template(r)));
 
 test("voice-reader-route-contract: explicit DEVICE rights cover the real phone and OpenAPI methods", () => {
-  const spec = JSON.parse(
-    readFileSync(join(import.meta.dir, "../openapi.json"), "utf-8")
-  );
+  const spec = z
+    .object({
+      paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(join(import.meta.dir, "../openapi.json"), "utf-8")
+      )
+    );
   const methods = new Set(["get", "post", "put", "patch", "delete"]);
   const protectedRoutes = Object.entries(spec.paths)
     .flatMap(([path, verbs]) =>
-      Object.keys(verbs as object)
+      Object.keys(verbs)
         .filter((v) => methods.has(v))
         .map((v) => `${v.toUpperCase()} ${path}`)
     )
@@ -106,11 +113,7 @@ test("voice-token-hash-boundary: each explicit capability is independently revok
         const response = await app.request(path, {
           headers: { Authorization: `Bearer ${token}` },
         });
-        if (key === revoked) {
-          expect(response.status).toBe(401);
-        } else {
-          expect([200, 202]).toContain(response.status);
-        }
+        expect(key === revoked ? [401] : [200, 202]).toContain(response.status);
       }
     }
     const app = createApp(

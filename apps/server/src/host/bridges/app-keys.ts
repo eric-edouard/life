@@ -20,7 +20,10 @@ const valueAt = (c: unknown, path: string) =>
   path
     .split(".")
     .reduce<unknown>(
-      (o, k) => (o as Record<string, unknown> | undefined)?.[k],
+      (o, k) =>
+        typeof o === "object" && o !== null && k in o
+          ? Reflect.get(o, k)
+          : undefined,
       c
     );
 

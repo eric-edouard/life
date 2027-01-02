@@ -3,7 +3,7 @@ package com.ericedouard.life.settings
 import com.ericedouard.life.messaging.hiddenInLifeAction
 import com.ericedouard.life.messaging.hiddenInLifeActions
 
-import com.ericedouard.life.ReadCache
+import com.ericedouard.life.connector.ReadCache
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI

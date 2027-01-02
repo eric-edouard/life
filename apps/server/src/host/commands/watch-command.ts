@@ -8,28 +8,30 @@ import type { ExitSlot } from "./cli-output";
 import { addSub } from "./cli-output";
 
 const ago = (iso: string | null): string =>
-  iso
+  iso !== null && iso !== ""
     ? `${Math.round((clock().getTime() - new Date(iso).getTime()) / SECOND)}s ago`
     : "never";
 
 export const watcherStatus = (): number => {
   if (!listening()) {
-    console.log("watcher: no voice source, not listening");
+    process.stdout.write("watcher: no voice source, not listening\n");
     return 0;
   }
   const h = readWatcherHealth();
   if (!h) {
-    console.log("watcher: never ran (no derived/watch/health.json)");
+    process.stdout.write("watcher: never ran (no derived/watch/health.json)\n");
     return 1;
   }
   const healthy = isWatcherPolling(h);
-  console.log(
-    [
+  process.stdout.write(
+    `${[
       `watcher: ${healthy ? "ok" : "NOT POLLING"}`,
       `last poll ${ago(h.lastPollAt)}, last ok ${ago(h.lastOkAt)}`,
       `cursor ${h.cursor}, lag ${h.lagSec}s, consecutive errors ${h.consecutiveErrors}`,
-      ...(h.lastError ? [`last error: ${h.lastError}`] : []),
-    ].join("\n")
+      ...(h.lastError !== null && h.lastError !== ""
+        ? [`last error: ${h.lastError}`]
+        : []),
+    ].join("\n")}\n`
   );
   return healthy ? 0 : 1;
 };
@@ -41,11 +43,11 @@ export const buildWatchCommand = (slot: ExitSlot) => {
     "run",
     slot,
     async () => {
-      await watch((event) =>
-        console.log(
-          `${clock().toISOString()} ${event === "quiet" ? "watcher: no voice source, not listening" : "new code or sources: restarting"}`
-        )
-      );
+      await watch((event) => {
+        process.stdout.write(
+          `${clock().toISOString()} ${event === "quiet" ? "watcher: no voice source, not listening" : "new code or sources: restarting"}\n`
+        );
+      });
       return 0;
     },
     { cmd: { hidden: true, isDefault: true } }

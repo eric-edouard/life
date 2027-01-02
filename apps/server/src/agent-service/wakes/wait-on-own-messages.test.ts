@@ -38,21 +38,20 @@ const sourceOf = (
   name: "whatsapp" | "gmail",
   kind: "chat" | "mail",
   list: SourceEvent[]
-) =>
-  ({
-    incoming: (from: number) => ({
-      end: list.length,
-      rows: list
-        .map((e, row) => ({ at: e.at, id: e.id, row }))
-        .filter((r) => r.row >= from),
-    }),
-    kind,
-    label: name,
-    name,
-    read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
-    onMap: false,
-    silentAfter: 0,
-  }) as ListenedSource;
+): ListenedSource => ({
+  incoming: (from = 0) => ({
+    end: list.length,
+    rows: list
+      .map((e, row) => ({ at: e.at, id: e.id, row }))
+      .filter((r) => r.row >= from),
+  }),
+  kind,
+  label: name,
+  name,
+  read: (since: Date) => list.filter((e) => e.at >= since.toISOString()),
+  onMap: false,
+  silentAfter: 0,
+});
 
 it("a wait omitting `from_me` wakes on the owner's own message; `from_me: false` does not", async () => {
   const { agentService, waiting } = setup();

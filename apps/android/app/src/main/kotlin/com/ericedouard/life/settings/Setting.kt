@@ -1,6 +1,6 @@
 package com.ericedouard.life.settings
 
-import com.ericedouard.life.search.GlobalSearch
+import com.ericedouard.life.ui.SearchMatch
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.Transient
@@ -304,9 +304,9 @@ import kotlinx.serialization.json.JsonPrimitive
 
     /** Whether it matches what he searched: its names, old ones too, its caption or "i". */
     fun matches(search: String): Boolean {
-        val tokens = GlobalSearch.tokens(search)
+        val tokens = SearchMatch.tokens(search)
         return (listOf(given, label, caption, info?.what) + SettingNames.all[key]?.also.orEmpty())
-            .any { it != null && GlobalSearch.matches(it, tokens) }
+            .any { it != null && SearchMatch.matches(it, tokens) }
     }
 
     companion object {

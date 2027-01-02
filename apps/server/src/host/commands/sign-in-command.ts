@@ -336,8 +336,8 @@ const buildCodexSubcommand = (
 };
 
 const resultCode = (result: SignInResult): number => {
-  if (result.error) {
-    console.error(result.error);
+  if (result.error !== undefined && result.error !== "") {
+    writeErr(result.error);
   }
   return result.exitCode ?? Number(!result.ok);
 };
@@ -417,7 +417,7 @@ export function buildSignInCommand(
       setExit(slot, () =>
         withProcessAbort(async (activeSignal) => {
           const result = await signInOpenRouter(
-            (url) => console.log(`open: ${url}`),
+            (url) => writeOut(`open: ${url}`),
             activeSignal
           );
           if (
@@ -445,7 +445,7 @@ export function buildSignInCommand(
     .description("Install Claude Code")
     .action(
       setExit(slot, async () =>
-        resultCode(await installClaude(() => console.log("installing")))
+        resultCode(await installClaude(() => writeOut("installing")))
       )
     );
   return cmd;

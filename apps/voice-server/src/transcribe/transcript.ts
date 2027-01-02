@@ -3,7 +3,6 @@
 
 import type { Db } from "@voice/db";
 import type {
-  JobMap,
   Turn,
   TurnRef,
   TurnWord,
@@ -12,7 +11,7 @@ import type {
   Word,
 } from "@voice/db/schema";
 
-import { startsOf } from "../shared/index";
+import { keptAt } from "../shared/index";
 import {
   overlapsWake,
   assignmentsByJob,
@@ -26,31 +25,6 @@ import {
 } from "../store/index";
 import type { quietIn, WakeMark } from "../store/index";
 import { textOf } from "./provider-transcript";
-
-// Capture instant (epoch ms) of a prepared-audio position. A position before an interval's start
-// (in a separator) moves forward to it, as the client's TimeMap rounds turn starts. Cases both
-// read: fixtures/time-map.json.
-export function captureMillis(map: JobMap, preparedSeconds: number) {
-  const position = Math.round(preparedSeconds * 1000);
-  const starts = startsOf(map);
-  const i = map.segments.findIndex(
-    ([from, to], k) => position < (starts[k] ?? 0) + to - from
-  );
-  const [start = 0] = map.segments[i] ?? [];
-  return i === -1
-    ? null
-    : Math.round(start + Math.max(0, position - (starts[i] ?? 0)));
-}
-
-// The kept interval holding capture instant `at` (epoch ms): where it ends, and where `at` plays in
-// the prepared audio (ms), `captureMillis` the other way. Null outside the kept intervals.
-export function keptAt(map: JobMap, at: number) {
-  const i = map.segments.findIndex(([from, to]) => from <= at && at < to);
-  const [start = 0, end = 0] = map.segments[i] ?? [];
-  return i === -1
-    ? null
-    : { end, prepared: (startsOf(map)[i] ?? 0) + at - start };
-}
 
 // The marked job's wake clip in its own block seconds: from the greeting's start (clamped to the
 // first overlapping kept segment if detector start leads VAD by a few ms) to the block's end, so
@@ -404,6 +378,10 @@ export const personOf = (
     | { personId: string | null; personName: string | null; status: string }
     | undefined
 ) =>
-  assigned?.status === "person" && assigned.personId && assigned.personName
+  assigned?.status === "person" &&
+  assigned.personId !== null &&
+  assigned.personId !== "" &&
+  assigned.personName !== null &&
+  assigned.personName !== ""
     ? { id: assigned.personId, name: assigned.personName }
     : null;

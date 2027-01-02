@@ -5,7 +5,6 @@ import { dirname } from "node:path";
 import { appendJsonl } from "../../core/jsonl";
 import { AGENT_WORD } from "../../core/life-names";
 import { LedgerEntry } from "../../records/ledger-entry";
-import type { SourceEvent } from "../../records/source";
 import { Unresolved } from "../../records/unresolved";
 import { action } from "../../test-data/record-fixtures";
 import { LEDGER, UNRESOLVED } from "../store/memory-paths";
@@ -45,8 +44,13 @@ test("an agent's own name opening its report is no unresolved person; other name
     }),
   ]);
   const [report] = readAgent(new Date(0));
-  const agentUnit = messageUnits([report as SourceEvent], () => null)[0]?.unit
-    .id as string;
+  if (!report) {
+    throw new Error("expected agent report");
+  }
+  const agentUnit = messageUnits([report], () => null)[0]?.unit.id;
+  if (agentUnit === undefined) {
+    throw new Error("expected agent unit id");
+  }
   const row = (unit: string, nameAsWritten: string) => ({
     at: "2026-10-21T10:00:00.000Z",
     date: "2026-10-20",

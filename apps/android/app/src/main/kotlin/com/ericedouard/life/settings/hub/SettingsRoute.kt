@@ -69,10 +69,10 @@ import com.ericedouard.life.settings.privacy.ProfilePage
 import com.ericedouard.life.settings.privacy.SharedWithPage
 import com.ericedouard.life.settings.networks.ChatFilterPage
 import com.ericedouard.life.settings.networks.MessagingNetworkPage
-import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
-import com.ericedouard.life.settings.phone.computerState
-import com.ericedouard.life.settings.phone.isLifeReached
+import com.ericedouard.life.computerState
+import com.ericedouard.life.isLifeReached
+import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.ai.shares
 
 /** A card displayed on Settings home. */
@@ -260,6 +260,7 @@ private fun isAskBeside(app: App): Boolean =
 
 /** One setting, or a few read as one, on a page of their own. */
 data class SettingDetailPage(val title: String, val keys: List<String>) : SettingsPlace {
+    override val isDetail: Boolean get() = true
     @Composable override fun Content(app: App) = SettingsFrame(app, title, ask = askOf(app.store.settingsModel.view)) { view ->
         val settings = keys.mapNotNull(view::setting)
         settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }

@@ -89,8 +89,8 @@ it("listenWithRetry binds once an occupied port frees up, and stop() cancels pen
     port: 0,
   });
   const { port } = blocker;
-  if (!port) {
-    blocker.stop(true);
+  if (port === undefined) {
+    await blocker.stop(true);
     throw new Error("blocker bound no port");
   }
   const app = new Hono().get("/ok", (c) => c.text("recovered"));
@@ -103,7 +103,7 @@ it("listenWithRetry binds once an occupied port frees up, and stop() cancels pen
     expect(await (await fetch(`http://127.0.0.1:${port}/ok`)).text()).toBe(
       "blocker"
     );
-    blocker.stop(true);
+    await blocker.stop(true);
     for (let i = 0; i < 100 && !local.server(); i += 1) {
       await Bun.sleep(10);
     }
@@ -111,7 +111,7 @@ it("listenWithRetry binds once an occupied port frees up, and stop() cancels pen
     const res = await fetch(`http://127.0.0.1:${port}/ok`);
     expect([res.status, await res.text()]).toEqual([200, "recovered"]);
   } finally {
-    blocker.stop(true);
+    await blocker.stop(true);
     local.stop();
   }
 
@@ -122,8 +122,8 @@ it("listenWithRetry binds once an occupied port frees up, and stop() cancels pen
     port: 0,
   });
   const { port: port2 } = blocker2;
-  if (!port2) {
-    blocker2.stop(true);
+  if (port2 === undefined) {
+    await blocker2.stop(true);
     throw new Error("blocker2 bound no port");
   }
   const cancelled = listenWithRetry(port2, app, {
@@ -133,11 +133,11 @@ it("listenWithRetry binds once an occupied port frees up, and stop() cancels pen
   try {
     expect(cancelled.server()).toBeUndefined();
     cancelled.stop();
-    blocker2.stop(true);
+    await blocker2.stop(true);
     await Bun.sleep(60);
     expect(cancelled.server()).toBeUndefined();
   } finally {
-    blocker2.stop(true);
+    await blocker2.stop(true);
     cancelled.stop();
   }
 });

@@ -57,7 +57,7 @@ internal fun Store.createLiveAudio(): HeyLifeAudioController = HeyLifeAudioContr
 
 internal fun Store.createPresses(): PressCoordinator = PressCoordinator(
     scope, pendant.presses, liveAudio.liveAudio, ::currentVoicePairingId,
-    { pairing.pairing }, ::voiceHttp, ::api, { readScreenInFront?.invoke() },
+    { pairing.pairing }, ::voiceHttp, ::api, { foreground.current?.readScreenInFront() },
     {
         liveAudio.liveAudio.transcriptionOn == true && pendant.isSyncOn && pendant.recorder != null &&
             pendant.status.value.recording !is RecordingState.Paused

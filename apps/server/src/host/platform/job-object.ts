@@ -25,13 +25,16 @@ export const LIMIT_FLAGS_AT = 16;
 /** What `AssignProcessToJobObject` needs of a process handle: `PROCESS_SET_QUOTA` (0x100) and `PROCESS_TERMINATE` (0x1). */
 export const ASSIGN_ACCESS = 0x01_01;
 
+/** A native Windows handle from kernel32 (`Pointer` or 64-bit `bigint`). */
+type JobHandle = Pointer | bigint;
+
 /** The kernel32 calls a job object takes: Windows' own in the supervisor (`windowsKernel`), a test's fake elsewhere. */
 export interface JobKernel {
-  assign: (job: Pointer, process: Pointer) => boolean;
-  close: (handle: Pointer) => void;
-  create: () => Pointer | null;
-  open: (pid: number) => Pointer | null;
-  setLimits: (job: Pointer, info: Uint8Array) => boolean;
+  assign: (job: JobHandle, process: JobHandle) => boolean;
+  close: (handle: JobHandle) => void;
+  create: () => JobHandle | null;
+  open: (pid: number) => JobHandle | null;
+  setLimits: (job: JobHandle, info: Uint8Array) => boolean;
 }
 
 /** The limits the job is made with: every other field zero, only kill-on-close set. */
@@ -54,7 +57,7 @@ export type Containment = "contained" | "no job" | "refused";
  * its own children are born in the job too.
  */
 export function jobOf(kernel: () => JobKernel) {
-  let made: { job: Pointer | null; kernel: JobKernel | null } | undefined;
+  let made: { job: JobHandle | null; kernel: JobKernel | null } | undefined;
 
   function opened() {
     if (!made) {
@@ -62,9 +65,9 @@ export function jobOf(kernel: () => JobKernel) {
       try {
         const k = kernel();
         const job = k.create();
-        if (job && k.setLimits(job, killOnCloseLimitsOf())) {
+        if (job !== null && k.setLimits(job, killOnCloseLimitsOf())) {
           made = { job, kernel: k };
-        } else if (job) {
+        } else if (job !== null) {
           k.close(job);
         }
       } catch {
@@ -76,18 +79,18 @@ export function jobOf(kernel: () => JobKernel) {
 
   return {
     close() {
-      if (made?.job && made.kernel) {
+      if (made && made.job !== null && made.kernel !== null) {
         made.kernel.close(made.job);
         made.job = null;
       }
     },
     add(pid: number): Containment {
       const { job, kernel: k } = opened();
-      if (!(job && k)) {
+      if (job === null || k === null) {
         return "no job";
       }
       const process = k.open(pid);
-      if (!process) {
+      if (process === null) {
         return "refused";
       }
       try {
@@ -120,17 +123,14 @@ function windowsKernel(): JobKernel {
       returns: FFIType.i32,
     },
   });
-  // Bun's types allow a bigint for a returned pointer; a handle is a number to every other call, so it is made one.
-  const handleOf = (h: bigint | Pointer | null) =>
-    typeof h === "bigint" ? (Number(h) as Pointer) : h;
   return {
     assign: (job, process) =>
       symbols.AssignProcessToJobObject(job, process) !== 0,
     close: (handle) => {
       symbols.CloseHandle(handle);
     },
-    create: () => handleOf(symbols.CreateJobObjectW(null, null)),
-    open: (pid) => handleOf(symbols.OpenProcess(ASSIGN_ACCESS, 0, pid)),
+    create: () => symbols.CreateJobObjectW(null, null),
+    open: (pid) => symbols.OpenProcess(ASSIGN_ACCESS, 0, pid),
     setLimits: (job, info) =>
       symbols.SetInformationJobObject(
         job,

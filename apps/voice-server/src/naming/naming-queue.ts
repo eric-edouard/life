@@ -163,7 +163,7 @@ export function namingQueue(db: ReturnType<typeof connect>) {
         ([id, members]) => {
           const previous = reusable?.groups.get(id);
           const unchanged =
-            previous &&
+            previous !== undefined &&
             previous.members.length === members.length &&
             members.every((v, i) => v === previous.members[i]);
           return [
@@ -285,7 +285,7 @@ export function answerVoices(
       target = several;
     } else if (action.kind === "media" || action.kind === "not_relevant") {
       target = { kind: action.kind };
-    } else if (personId) {
+    } else if (personId !== null && personId !== "") {
       target = { kind: "person", personId };
     } else if (action.kind === "confirm") {
       target = { id: randomUUID(), kind: "new", name: action.name };

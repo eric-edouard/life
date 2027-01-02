@@ -1,7 +1,13 @@
 import { expect, test } from "bun:test";
 
 import type { Observation } from "../../records/observation";
-import type { Known, PageLine, ReplyLimits, Sections } from "./page-format";
+import type {
+  Key,
+  Known,
+  PageLine,
+  ReplyLimits,
+  Sections,
+} from "./page-format";
 import {
   assemble,
   bodyOf,
@@ -35,15 +41,45 @@ const ON = () => true;
 const PLAIN = layoutOf("person:hans", false, ON);
 const OWNED = layoutOf("person:me", false, ON);
 
-const obs = (id: string, date: string, over: Partial<Observation> = {}) =>
-  ({
-    date,
-    id,
-    source: { channel: "whatsapp", ref: "r" },
-    speaker: "person:dad",
-    validFrom: null,
-    ...over,
-  }) as Observation;
+const obs = (
+  id: string,
+  date: string,
+  over: Partial<Observation> = {}
+): Observation => ({
+  area: null,
+  at: `${date}T10:00:00.000Z`,
+  confidence: 0.9,
+  date,
+  id,
+  importance: 2,
+  madeBy: {
+    engine: "claude",
+    model: "m",
+    prompt: "p",
+    run: "r",
+    unitHash: "h",
+  },
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: "r" },
+  speaker: "person:dad",
+  subjects: [],
+  text: "t",
+  type: "news",
+  tz: "UTC",
+  unit: "unit_000000000001",
+  validFrom: null,
+  validTo: null,
+  when: null,
+  ...over,
+});
+
+const mustLine = (l: PageLine | undefined): PageLine => {
+  if (!l) {
+    throw new Error("missing page line");
+  }
+  return l;
+};
 
 const known = (list: Observation[], retired: string[] = []): Known => ({
   byId: new Map(list.map((o) => [o.id, o])),
@@ -72,7 +108,7 @@ const sections = (): Sections =>
     ],
   });
 
-const page = (s = sections(), owner: { section: "now"; text: string }[] = []) =>
+const page = (s = sections(), owner: { section: Key; text: string }[] = []) =>
   renderPage({
     hold: "> **Hans** · builder",
     layout: PLAIN,
@@ -117,7 +153,7 @@ test("a page reads back as written: frontmatter, Now and Earlier lines with cite
   const parsed = parsePage(text);
   expect(parsed?.meta.page).toBe("person:hans");
   expect(parsed && generated(parsed)).toEqual(sections());
-  const l = sections().earlier[0] as PageLine;
+  const l = mustLine(sections().earlier[0]);
   expect(readLine("earlier", renderLine("earlier", l))).toEqual(l);
   expect(parsed && ownerEdits(parsed)).toEqual({ lines: [], removed: [] });
 });
@@ -151,7 +187,22 @@ test("the owner's edits: a rewritten line is his, a deleted one is remembered by
 });
 
 test("one fact, one page: a person who has a page owns what is only about them, else the project's area, else Jean's page for what is his alone, else the observation's area", () => {
-  const truth = { projects: [{ area: "construction", id: "house" }] } as never;
+  const truth: Parameters<typeof homePageOf>[1] = {
+    projects: [
+      {
+        area: "construction",
+        chats: [],
+        deadlines: [],
+        id: "house",
+        name: "House",
+        notes: "",
+        people: [],
+        repos: [],
+        schemaVersion: 1,
+        status: "active",
+      },
+    ],
+  };
   const paged = new Set(["person:hans", "person:dad", "person:me"]);
   const home = (
     subjects: string[],
@@ -195,16 +246,20 @@ test("one fact, one page: a person who has a page owns what is only about them, 
 });
 
 test("placed: the pages and the email file a page line by its home; a conditional claim or one with no home is no page line", () => {
-  const line = (id: string, subjects: string[], over = {}) =>
-    ({
+  const line = (
+    id: string,
+    subjects: string[],
+    over: Partial<Observation> = {}
+  ): Observation & { unmapped: boolean } => ({
+    ...obs(id, TODAY, {
       area: null,
-      id,
       importance: 3,
       subjects,
       type: "news",
-      unmapped: false,
       ...over,
-    }) as Observation & { unmapped: boolean };
+    }),
+    unmapped: false,
+  });
   const { homes } = placed(
     [
       line("hans", ["person:hans"]),
@@ -254,8 +309,10 @@ test("kept lines stay word for word; one that lost an observation keeps the live
 
 test("the reply may add for new observations, finish a line, rewrite a changed line; nothing else gets in, a line over 45 words or a kept line's words included", () => {
   const s = sections();
-  const first = lineHash(renderLine("now", s.now[0] as PageLine));
-  const second = lineHash(renderLine("now", s.now[1] as PageLine));
+  const now0 = mustLine(s.now[0]);
+  const now1 = mustLine(s.now[1]);
+  const first = lineHash(renderLine("now", now0));
+  const second = lineHash(renderLine("now", now1));
   const r = checkReply(
     {
       done: [first, "nope"],
@@ -269,14 +326,14 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
         { cites: [D, "obs_999999999999"], text: "Unknown." },
         { cites: [], text: "No cite." },
         { cites: [D], text: "Mine." },
-        { cites: [D], text: (s.now[1] as PageLine).text },
+        { cites: [D], text: now1.text },
         {
           cites: [D],
           text: Array.from({ length: 46 }, () => "word").join(" "),
         },
       ],
       rewrite: [
-        { cites: [C], line: second, text: (s.now[0] as PageLine).text },
+        { cites: [C], line: second, text: now0.text },
         { cites: [C], line: second, text: "Changed." },
         { cites: [C], line: first, text: "Not changed." },
       ],
@@ -302,19 +359,21 @@ test("the reply may add for new observations, finish a line, rewrite a changed l
 
 test("a rewrite may use words another rewrite just replaced: duplicates are checked against the page as written", () => {
   const s = sections();
-  const first = lineHash(renderLine("now", s.now[0] as PageLine));
-  const second = lineHash(renderLine("now", s.now[1] as PageLine));
+  const now0 = mustLine(s.now[0]);
+  const now1 = mustLine(s.now[1]);
+  const first = lineHash(renderLine("now", now0));
+  const second = lineHash(renderLine("now", now1));
   const r = checkReply(
     {
       rewrite: [
         { cites: [C], line: second, text: "Changed." },
-        { cites: [B], line: first, text: (s.now[1] as PageLine).text },
+        { cites: [B], line: first, text: now1.text },
         { cites: [B], line: first, text: "Changed." },
       ],
     },
     check({ changed: new Set([first, second]) })
   );
-  expect(r.rewrite.get(first)?.text).toBe((s.now[1] as PageLine).text);
+  expect(r.rewrite.get(first)?.text).toBe(now1.text);
   expect(r.rejects.map((x) => x.reason)).toEqual(["duplicate"]);
 });
 
@@ -348,7 +407,7 @@ test("aging: a Now line with nothing newer than 21 days moves to Earlier, dated 
 
 test("a finished line moves to Earlier", () => {
   const s = sections();
-  const first = lineHash(renderLine("now", s.now[0] as PageLine));
+  const first = lineHash(renderLine("now", mustLine(s.now[0])));
   const next = assemble(
     s,
     checkReply(
@@ -491,7 +550,7 @@ test("his page takes lines in its own sections; a section a page lacks is refuse
 
 test("a kept line may take in new observations, keeping its own; it may not drop them or reuse old ones", () => {
   const s = sections();
-  const first = lineHash(renderLine("now", s.now[0] as PageLine));
+  const first = lineHash(renderLine("now", mustLine(s.now[0])));
   const r = checkReply(
     {
       rewrite: [
@@ -596,7 +655,7 @@ test("his page renders its sections in order and reads back; other pages keep No
   // A line of his under Health on someone else's page stays his, in Now there.
   const onTimo = page(sections(), [
     { section: "health", text: "- Hans hurt his back." },
-  ] as never);
+  ]);
   expect(onTimo).not.toContain("## Health");
   expect(parsePage(onTimo)?.raw.now).toContain("- Hans hurt his back.");
   expect(bodyOf(text)).toContain(
@@ -650,10 +709,16 @@ test("a close person's page has Between us before Now; once not close, its lines
 });
 
 test("new to a page: extracted since its last reading, or refiled onto it and not offered yet", () => {
-  const fact = (id: string, run: string, refiled = false) =>
-    ({ id, madeBy: { run }, refiled }) as unknown as Observation & {
-      refiled: boolean;
-    };
+  const fact = (
+    id: string,
+    run: string,
+    refiled = false
+  ): Observation & { refiled: boolean } => ({
+    ...obs(id, TODAY, {
+      madeBy: { engine: "claude", model: "m", prompt: "p", run, unitHash: "h" },
+    }),
+    refiled,
+  });
   const facts = [
     fact("obs_a", "r2"),
     fact("obs_b", "r1"),
@@ -693,11 +758,18 @@ test("a page keeps what it was offered: rendered and parsed back, nothing is new
   });
   const parsed = parsePage(rendered);
   expect(parsed?.meta.offered).toEqual(["obs_c"]);
-  const refiled = {
-    id: "obs_c",
-    madeBy: { run: "r1" },
+  const refiled: Observation & { refiled: boolean } = {
+    ...obs("obs_c", TODAY, {
+      madeBy: {
+        engine: "claude",
+        model: "m",
+        prompt: "p",
+        run: "r1",
+        unitHash: "h",
+      },
+    }),
     refiled: true,
-  } as unknown as Observation & { refiled: boolean };
+  };
   expect(newOn([refiled], parsed?.meta ?? null)).toEqual([]);
 });
 

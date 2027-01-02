@@ -11,17 +11,17 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
-import { setSwitches } from "../store/switches";
-import { env, setUpRecognizeDb, v } from "../test-support/recognize-fixture";
+import { env, setUpRecognizeDb, v } from "../../test-support/recognize-fixture";
 import {
   mapJob,
   pendantOgg,
   seedTranscript,
   testConfig,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { setSwitches } from "../store/housekeeping/switches";
 import { decodeOggWav } from "../wake/index";
 
 setUpRecognizeDb();

@@ -11,6 +11,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { writeJson } from "../../../core/files";
 import { installCodex } from "./codex-component";
 import type {
@@ -158,7 +160,9 @@ const setupInstalledFixture = async (
   const options = baseOptionsOf(componentRoot);
   await installCodex("install", options);
   const manifestPath = join(componentRoot, "active.json");
-  const initialState = JSON.parse(await readFile(manifestPath, "utf8"));
+  const initialState = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(await readFile(manifestPath, "utf8")));
   writeJson(manifestPath, { ...initialState, model: "chosen-model" });
   const prevBin = join(componentRoot, "versions", PREV_SHA, "codex");
   const prevHost = join(
@@ -206,10 +210,22 @@ interface RecoverySnapshot {
   prevHostText: string;
 }
 
+const RecoveryManifestSchema = z.object({
+  active: z.object({
+    hostSha256: z.string(),
+    sha256: z.string(),
+    version: z.string(),
+  }),
+  blocked: z.string().optional(),
+  model: z.string(),
+});
+
 const readRecoverySnapshot = async (
   env: InstalledFixture
 ): Promise<RecoverySnapshot> => {
-  const state = JSON.parse(await readFile(env.manifestPath, "utf8"));
+  const state = RecoveryManifestSchema.parse(
+    JSON.parse(await readFile(env.manifestPath, "utf8"))
+  );
   const failedDir = join(env.componentRoot, "versions", NEXT_SHA);
   const [prevBinText, prevHostText, names, homeLogin, sideLogin] =
     await Promise.all([

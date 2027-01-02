@@ -10,13 +10,18 @@ import { clock } from "../../core/clock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { setSettings } from "../../core/settings";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { text } from "../connector/connector-http";
 import { macLinkAddress } from "../connector/mac-link";
+import {
+  readWebAddressState,
+  writeWebAddressState,
+} from "../connector/web-address-state";
 import { recordOwnerChange } from "../health/owner-changes";
 import { writeConnectorOriginPolicy } from "../health/update-checks-policy";
 import { isBeforeWriteBoundary } from "../updates/recovery-handshake";
 import type { Admitted } from "./auth";
-import { isHisPhone } from "./sign-in-routes";
+import { isHisPhone } from "./owner-route-helpers";
 import {
   askRelay,
   coversNames,
@@ -27,14 +32,12 @@ import {
   randomNameOf,
   readAccountUri,
   readWebAddressCertInfo,
-  readWebAddressState,
   serveSafely,
   setWebAddressServer,
   TLS_PORT_FAILED,
   watchTransparencyIfDue,
   WEB_ADDRESS_CERT,
   withCertificate,
-  writeWebAddressState,
 } from "./web-address-acme";
 import type { ParsedRelayAnswer } from "./web-address-rules";
 import {
@@ -47,11 +50,7 @@ import {
   relayErrorTextOf,
 } from "./web-address-rules";
 
-export {
-  askRelay,
-  randomNameOf,
-  readWebAddressState,
-} from "./web-address-acme";
+export { askRelay, randomNameOf } from "./web-address-acme";
 
 // The web address: `https://<name>.hostedbyme.app`, this install's own public address for Claude.ai and ChatGPT, with
 // nothing to set up. The Mac signs up with the web relay (`apps/web-relay`) over the Mac link, once the paired phone
@@ -171,20 +170,16 @@ export async function answerSetupAsk(
   ask: SetupAsk,
   onStage: OnStage = () => undefined
 ) {
-  switch (ask.op) {
-    case "change": {
-      return await changeAddress(ask.name);
-    }
-    case "check": {
-      return await askRelay({ name: ask.name, op: "check" });
-    }
-    case "pick": {
-      return await pickName(ask.name, onStage);
-    }
-    default: {
-      return { domain: await addOwnDomain(ask.domain) };
-    }
+  if (ask.op === "change") {
+    return await changeAddress(ask.name);
   }
+  if (ask.op === "check") {
+    return await askRelay({ name: ask.name, op: "check" });
+  }
+  if (ask.op === "pick") {
+    return await pickName(ask.name, onStage);
+  }
+  return { domain: await addOwnDomain(ask.domain) };
 }
 
 let signing: Promise<Record<string, string>> | undefined;
@@ -394,11 +389,10 @@ const DEFINITIVE_TRANSFER_ERRORS = new Set([
 
 /**
  * Claims a pending signed relay transfer voucher restored from an encrypted move snapshot.
- * Falls back gracefully if talking to an older relay that replies `malformed request`.
  */
 export async function claimPendingTransfer(
   ask: (request: MacRequest) => Promise<ParsedRelayAnswer> = askRelay
-): Promise<{ address?: string; fallback?: boolean; refused?: string }> {
+): Promise<{ address?: string; refused?: string }> {
   const state = readWebAddressState();
   const voucher = state.pendingTransfer;
   if (voucher === undefined) {
@@ -457,14 +451,6 @@ export async function claimPendingTransfer(
     "error" in answer ? answer.error : undefined,
     "refused"
   );
-  if (error === "malformed request") {
-    // Older relay unaware of `transfer`: drop voucher quietly so normal phone-proof signup proceeds.
-    writeWebAddressState({
-      ...readWebAddressState(),
-      pendingTransfer: undefined,
-    });
-    return { fallback: true };
-  }
   if (DEFINITIVE_TRANSFER_ERRORS.has(error)) {
     writeWebAddressState({
       ...readWebAddressState(),
@@ -522,7 +508,7 @@ export async function hourly(isBeforeBoundary = isBeforeWriteBoundary) {
     await watchTransparencyIfDue(failure);
   }
   if (failure !== undefined) {
-    throw failure;
+    throw thrownErrorOf(failure);
   }
 }
 
@@ -537,12 +523,13 @@ export function startWebAddress(
   if (existsSync(WEB_ADDRESS_CERT)) {
     serveSafely();
   }
-  const tick = () =>
-    hourly().catch((error: unknown) =>
-      console.error(
-        `Life: the web address's check failed: ${error instanceof Error ? error.message : String(error)}`
-      )
-    );
+  const tick = (): void => {
+    void hourly().catch((error: unknown) => {
+      process.stderr.write(
+        `Life: the web address's check failed: ${thrownErrorOf(error).message}\n`
+      );
+    });
+  };
   tick();
   const timer = setInterval(tick, HOUR_MS);
   timer.unref();
@@ -564,7 +551,7 @@ export function webAddressStatus() {
     ...(state.originalAddress !== undefined
       ? { originalAddress: state.originalAddress }
       : {}),
-    ...(state.isRandomPick === false && !state.address
+    ...(state.isRandomPick === false && state.address === undefined
       ? { customPick: state.pick }
       : {}),
     domain: state.domain ?? null,
@@ -613,7 +600,7 @@ export function webAddressRoutes() {
       try {
         return c.json(proof ? await receiveProof(proof) : await proofRequest());
       } catch (error) {
-        return text((error as Error).message, 502);
+        return text(thrownErrorOf(error).message, 502);
       }
     }
   );

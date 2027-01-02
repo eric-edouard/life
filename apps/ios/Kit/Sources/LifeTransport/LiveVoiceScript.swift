@@ -65,7 +65,7 @@ public final class ScriptedLiveVoiceNetwork: LiveVoiceNetwork {
         isEnded() ? .ended : .sent
     }
 
-    public func end(conversation: String) async {
+    public func end(conversation: String, byDevice: Bool) async {
         let cont: CheckedContinuation<Void, Never>? = state.withLock { s in
             s.ended = true
             let c = s.finishContinuation

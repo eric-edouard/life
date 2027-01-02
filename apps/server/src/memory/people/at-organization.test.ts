@@ -27,13 +27,18 @@ const garage = Organization.parse({
   id: "test-garage",
   name: "Test Garage",
 });
-const card = (company: string | null, work: string | null) =>
-  ({
-    company,
-    handles: [],
-    id: "card-lou",
-    work,
-  }) as unknown as Contact;
+const card = (company: string | null, work: string | null): Contact => ({
+  addresses: [],
+  birthday: null,
+  company,
+  handles: [],
+  id: "card-lou",
+  labels: {},
+  name: "Lou Martin",
+  profiles: [],
+  related: [],
+  work,
+});
 const pairsOf = (
   cards: Contact[],
   over: { corrections?: ReturnType<typeof said>[]; members?: string[] } = {}
@@ -53,7 +58,7 @@ const pairsOf = (
         ],
         people: [lou],
       },
-    } as never,
+    },
     (r) => (r === "person:lou" ? cards : [])
   );
 
@@ -126,18 +131,29 @@ test("the card: asked while the person matters, with the role it writes; one of 
 });
 
 // The test data's owner (owner@example.com) and Test Bakery; his card says he is its owner.
-const shown = (role: string) =>
-  ({
-    about: [],
+const shown = (role: string): OpenRequestForOwner => {
+  const req = requestsForOwnerOf(
+    inputs([about("person:me")], {
+      atOrganizations: [
+        {
+          evidence: "Their Contacts card says “Owner, Test Bakery”.",
+          organization: "person:test-bakery",
+          person: "person:me",
+          role,
+        },
+      ],
+    })
+  ).find((x) => x.group === "at organization");
+  if (!req) {
+    throw new Error("expected at-organization request");
+  }
+  return {
+    ...req,
     cardVersion: "0000000000000000",
-    group: "at organization",
-    kind: "person",
-    ref: atOrganizationRefOf({
-      organization: "person:test-bakery",
-      person: "person:me",
-      role,
-    }),
-  }) as unknown as OpenRequestForOwner;
+    isWaitingOnOwner: false,
+    pushId: "push-1",
+  };
+};
 const asked = shown("Owner");
 beforeEach(() => {
   rmSync(CORRECTIONS, { force: true });

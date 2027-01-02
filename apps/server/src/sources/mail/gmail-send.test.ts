@@ -141,6 +141,14 @@ test("refused: an address that isn't his, a bad address, a search miss, an accou
   expect(
     await g.path.refusal({ ...mail, to: "ana@example.com, nobody" })
   ).toContain("addresses");
+  expect(await g.path.refusal({ ...mail, to: " , " })).toContain("addresses");
+  expect(
+    await g.path.refusal({
+      ...mail,
+      to: "ana@example.com, ",
+      cc: "bo@example.com, ",
+    })
+  ).toBeUndefined();
   expect(await g.path.refusal({ ...mail, cc: "x y@example.com" })).toContain(
     "addresses"
   );
@@ -394,4 +402,27 @@ test("gmail-send formatting: passes --body and --body-html for formatted mail wi
   const plainCmd = plain.calls.at(-1) ?? [];
   expect(plainCmd).toContain("--body=Just plain words");
   expect(plainCmd.some((a) => a.startsWith("--body-html="))).toBe(false);
+});
+
+test("gmail-send normalizes trailing commas in to/cc and omits whitespace-only cc before calling gog", async () => {
+  const g = gog();
+  await g.path.send(
+    { ...mail, cc: "   ", to: "ana@example.com,  " },
+    "t-norm-blank-cc"
+  );
+  const blankCcCmd = g.calls.at(-1) ?? [];
+  expect(blankCcCmd).toContain("--to=ana@example.com");
+  expect(blankCcCmd.some((a) => a.startsWith("--cc="))).toBe(false);
+
+  await g.path.send(
+    {
+      ...mail,
+      cc: "bo@example.com, ",
+      to: "ana@example.com, cara@example.com,",
+    },
+    "t-norm-cc"
+  );
+  const withCcCmd = g.calls.at(-1) ?? [];
+  expect(withCcCmd).toContain("--to=ana@example.com,cara@example.com");
+  expect(withCcCmd).toContain("--cc=bo@example.com");
 });

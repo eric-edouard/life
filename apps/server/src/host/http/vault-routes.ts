@@ -1,8 +1,7 @@
-import type { Context } from "hono";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import { HEADERS, text } from "../connector/connector-http";
+import { HEADERS } from "../connector/connector-http";
 import type { OpRunner } from "../site-sign-in/one-password-op";
 import { defaultOpRunner } from "../site-sign-in/one-password-op";
 import { readOnePasswordStatus } from "../site-sign-in/one-password-vault";
@@ -12,21 +11,20 @@ import {
 } from "../site-sign-in/sign-in-by-his-word";
 import { type Admitted, requireOwnerRoute } from "./auth";
 import {
-  signInBodyLimit,
-  signInJsonOf,
-  signInRefusalOf,
-} from "./sign-in-routes";
+  jsonBodyLimit,
+  jsonPost,
+  refusalResponse,
+} from "./owner-route-helpers";
 
 // Vault 1Password status, disconnect and auto sign-in switch routes: `GET /vault/1password`,
 // `POST /vault/1password/disconnect`, and `POST /vault/1password/auto-sign-in`, his phone or Mac app only, never in `read_settings`.
 
-const BAD_REQUEST = 400;
 const AutoSignInBody = z.object({ enabled: z.boolean() }).strict();
 
 /** `GET /vault/1password`, `POST /vault/1password/disconnect`, and `POST /vault/1password/auto-sign-in`, his phone or Mac app only. */
 const vaultRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
   const owner = requireOwnerRoute("phoneOrMac");
-  const limit = signInBodyLimit();
+  const limit = jsonBodyLimit();
   return new Hono<Admitted>()
     .get("/vault/1password", owner, async () => {
       try {
@@ -34,7 +32,7 @@ const vaultRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
           headers: HEADERS,
         });
       } catch (error: unknown) {
-        return signInRefusalOf(error);
+        return refusalResponse(error);
       }
     })
     .post("/vault/1password/disconnect", owner, limit, async () => {
@@ -43,27 +41,16 @@ const vaultRoutes = (op: OpRunner = defaultOpRunner): Hono<Admitted> => {
           headers: HEADERS,
         });
       } catch (error: unknown) {
-        return signInRefusalOf(error);
+        return refusalResponse(error);
       }
     })
     .post(
       "/vault/1password/auto-sign-in",
       owner,
       limit,
-      async (c: Context<Admitted>) => {
-        const body = AutoSignInBody.safeParse(await signInJsonOf(c));
-        if (!body.success) {
-          return text("not an auto sign-in setting", BAD_REQUEST);
-        }
-        try {
-          return Response.json(
-            await setAutoSignInByHisWord(body.data.enabled, op),
-            { headers: HEADERS }
-          );
-        } catch (error: unknown) {
-          return signInRefusalOf(error);
-        }
-      }
+      jsonPost(AutoSignInBody, "not an auto sign-in setting", (b) =>
+        setAutoSignInByHisWord(b.enabled, op)
+      )
     );
 };
 

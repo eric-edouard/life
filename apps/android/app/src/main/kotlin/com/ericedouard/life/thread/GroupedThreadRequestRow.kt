@@ -65,17 +65,17 @@ import com.ericedouard.life.cards.hisClock
 import com.ericedouard.life.cards.holdsStill
 import com.ericedouard.life.cards.notSentLine
 import com.ericedouard.life.cards.AsideLine
-import com.ericedouard.life.messaging.ClippedWords
+import com.ericedouard.life.cards.ClippedWords
 import com.ericedouard.life.heldSendLineOf
-import com.ericedouard.life.messaging.ownInPlaceOf
-import com.ericedouard.life.messaging.replacing
+import com.ericedouard.life.ownInPlaceOf
+import com.ericedouard.life.replacing
 import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.phone.AUTOMATION_STEP
-import com.ericedouard.life.settings.privacy.GoogleSignIn
+import com.ericedouard.life.settings.LocalGoogleSignIn
+import com.ericedouard.life.settings.AUTOMATION_STEP
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.ThreadRequestVerbPill
 import com.ericedouard.life.ui.Motion
@@ -335,7 +335,7 @@ internal fun GroupedThreadRequestRow(
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
-                    onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
+                    onOpenEncryption = { app.openEncryption() },
                     onToast = app.toasts::say,
                     onSignInNetwork = { net ->
                         app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
@@ -353,7 +353,7 @@ internal fun GroupedThreadRequestRow(
                     own = app.ownInPlaceOf(ask.ref),
                     onCheckWho = { app.pages.open(CardPage(it)) },
                     heldSendLine = app.heldSendLineOf(card),
-                    googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                    googleSignIn = { address, close -> LocalGoogleSignIn.current(app, address, true, false, close) },
                     allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                     openRequest = shortCall?.let { { app.pages.open(app.cardPage(ask.ref)) } },
                 )

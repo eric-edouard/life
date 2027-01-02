@@ -99,8 +99,10 @@ test("the screen window starts no earlier than the calendar listing (a day befor
 
 test("an app open across midnight is charged to each date and split in the Past calendar", () => {
   const day = localDate(iso(T0));
-  const edge = windowRanges({ from: day, to: day }, readZones())[0]
-    ?.to as string;
+  const edge = windowRanges({ from: day, to: day }, readZones())[0]?.to;
+  if (edge === undefined) {
+    throw new Error("missing day edge");
+  }
   const at = iso(Date.parse(edge) - 7 * MIN);
   const until = iso(Date.parse(edge) + 13 * MIN);
   const app = { ...stint("MAC", 0, 1, "com.google.Chrome"), at, until };
@@ -108,9 +110,10 @@ test("an app open across midnight is charged to each date and split in the Past 
     [at, edge],
     [edge, until],
   ]);
-  expect(messageUnits([app], () => null).map(({ unit }) => unit.title)).toEqual(
-    [expect.stringContaining("7 min"), expect.stringContaining("13 min")]
-  );
+  const titles = messageUnits([app], () => null).map(({ unit }) => unit.title);
+  expect(titles).toHaveLength(2);
+  expect(titles[0]).toContain("7 min");
+  expect(titles[1]).toContain("13 min");
 });
 
 test("a deleted original device-day cannot reappear as the clipped remainder of a website visit", async () => {

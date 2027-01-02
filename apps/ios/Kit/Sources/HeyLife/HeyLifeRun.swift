@@ -347,6 +347,7 @@ public final class HeyLifeRun {
     private static let speculativeSilenceCeiling: Double = 0.1
     private var quietFloor: (wake: SpokenAskState.Wake, lastLoud: Date, minLevel: Double)?
     private var latestPreview: (ask: UUID, words: String, end: Date)?
+    private var lastRequestEndAsked: (ask: UUID, end: Date)?
     private var warmRequestEndTask: Task<Void, Never>?
 
     private struct SpeculativeResult: Sendable {
@@ -590,7 +591,8 @@ public final class HeyLifeRun {
         warmRequestEndTask?.cancel()
         warmRequestEndTask = nil
         if !isContinuation, !isHeld, request == nil,
-            let preview = latestPreview, preview.ask == ask, !preview.words.isEmpty, preview.end >= end
+            let preview = latestPreview, preview.ask == ask, !preview.words.isEmpty, preview.end >= end,
+            lastRequestEndAsked?.ask != ask || (lastRequestEndAsked?.end ?? .distantPast) < preview.end
         {
             let words = preview.words
             warmRequestEndTask = Task { [needs] in _ = await needs.requestEnd([words]) }
@@ -671,6 +673,7 @@ public final class HeyLifeRun {
     private func askRequestEnd() {
         guard !isAskingRequestEnd, let asked = requestMoment, let question = requestEnd.next() else { return }
         isAskingRequestEnd = true
+        lastRequestEndAsked = (asked.ask, question.audio.upperBound)
         Task {
             let reading = await needs.requestEnd(question.lines.map(\.text))
             guard requestMoment == asked else { return }

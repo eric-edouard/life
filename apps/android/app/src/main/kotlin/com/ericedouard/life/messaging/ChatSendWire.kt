@@ -1,8 +1,8 @@
 package com.ericedouard.life.messaging
 
 import com.ericedouard.life.answers.TypedMessageCard
+import com.ericedouard.life.connector.sha256Hex
 import com.ericedouard.life.files.ThreadFile
-import java.security.MessageDigest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -303,9 +303,9 @@ data class OwnerComposedMessage(
 object ForwardDigest {
     fun of(text: String, files: List<ByteArray>): String {
         val words = text.replace("\uFFFC", "").trim()
-        val parts = listOf(words) + files.map(::sha256Hex)
+        val parts = listOf(words) + files.map { sha256Hex(it) }
         val json = "[" + parts.joinToString(",") { jsonString(it) } + "]"
-        return sha256Hex(json.toByteArray(Charsets.UTF_8))
+        return sha256Hex(json)
     }
 
     /** JavaScript `JSON.stringify` escaping: quotes, backslashes and control chars only. */
@@ -325,9 +325,6 @@ object ForwardDigest {
         }
         append('"')
     }
-
-    private fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
 }
 
 /** One content-free chat act (`act_in_chat`). */

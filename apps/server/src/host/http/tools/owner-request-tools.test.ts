@@ -9,6 +9,8 @@ import {
 } from "bun:test";
 import { appendFileSync, rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import * as clocks from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { mayHaveGone } from "../../../core/refused";
@@ -62,20 +64,47 @@ const PHONE = { agent: undefined, phone: true };
 const MAC = { agent: undefined, macApp: true };
 const PLAIN = { agent: undefined };
 const AGENT = {};
+const ToolCallResult = z.object({
+  result: z.object({
+    content: z.array(z.object({ text: z.string() })),
+    isError: z.boolean().default(false),
+  }),
+});
+const CardAnswer = z
+  .object({
+    cardVersion: z.string().optional(),
+    kind: z.string().optional(),
+    ref: z.string().optional(),
+    stopped: z
+      .object({
+        of: z.number(),
+        remainder: z.string().optional(),
+        remainderCardVersion: z.string().optional(),
+        sent: z.number(),
+        why: z.string(),
+      })
+      .optional(),
+  })
+  .loose();
+const parseCardAnswer = (text: string | undefined) =>
+  CardAnswer.parse(JSON.parse(text ?? "{}"));
+
 /** One tool call as a token with `over`'s claims (the harness's default: a paired agent's). */
 const call = async (
   name: string,
   args: object,
   over: Record<string, unknown>,
   meta: Record<string, unknown> = {}
-) =>
-  (
+) => {
+  const raw: unknown = (
     await rpc(await token(over), "tools/call", {
       _meta: meta,
       arguments: args,
       name,
     })
-  ).json.result as { content: { text: string }[]; isError: boolean };
+  ).json;
+  return ToolCallResult.parse(raw).result;
+};
 const askTyped = (over: Record<string, unknown>, extra: object = {}) =>
   call(
     "submit_request_for_owner",
@@ -83,23 +112,31 @@ const askTyped = (over: Record<string, unknown>, extra: object = {}) =>
     over
   );
 
-let resolved: ReturnType<typeof spyOn>;
-let sends: ReturnType<typeof spyOn>;
-let seen: ReturnType<typeof spyOn>;
+let resolved: ReturnType<typeof spyOn<typeof draftAsk, "resolveDraft">>;
+let sends: ReturnType<typeof spyOn<typeof draftSend, "sendDraft">>;
+let seen: ReturnType<typeof spyOn<typeof messageById, "findMessageIn">>;
 beforeEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
   resolved = spyOn(draftAsk, "resolveDraft").mockImplementation(readChat);
   sends = spyOn(draftSend, "sendDraft").mockResolvedValue(["$ev1"]);
   // The messages his page showed, as WhatsApp's archive keeps them: `166/…` in Mai's chat, `177/…` in another one.
-  seen = spyOn(messageById, "findMessageIn").mockImplementation((_, id) => ({
-    event: {
+  seen = spyOn(messageById, "findMessageIn").mockImplementation((_, id) => {
+    const event: SourceEvent = {
       at: SEEN_AT,
       chat: id.startsWith("whatsapp:166/") ? CHAT : "177@s.whatsapp.net",
+      files: [],
+      fromMe: false,
       id,
-    } as SourceEvent,
-    found: true,
-    kind: "message",
-  }));
+      sender: "+33600000001",
+      source: "whatsapp",
+      text: "Hi",
+    };
+    return {
+      event,
+      found: true,
+      kind: "message",
+    };
+  });
 });
 afterEach(() => {
   resolved.mockRestore();
@@ -139,7 +176,7 @@ test("typed-card-only-from-his-app: asked only by his phone's token, never by an
   const asked = await askTyped(PHONE);
   expect(asked.isError, asked.content[0]?.text).toBe(false);
   expectWire("submit_request_for_owner_typed", asked.content[0]?.text, true);
-  const { ref } = JSON.parse(asked.content[0]?.text ?? "{}");
+  const { ref = "" } = parseCardAnswer(asked.content[0]?.text);
   expect(readAll().get(ref)).toMatchObject({
     asker: OWNER_ASKER,
     delivered: { silent: true },
@@ -171,7 +208,7 @@ test("typed-send-after-thread-moved: his phone's `sameSecond` refs are stored as
     },
   });
   expect(asked.isError, asked.content[0]?.text).toBe(false);
-  const { ref } = JSON.parse(asked.content[0]?.text ?? "{}");
+  const { ref = "" } = parseCardAnswer(asked.content[0]?.text);
   expect(readAll().get(ref)?.seenUpTo?.sameSecond).toEqual(["whatsapp:166/2"]);
   const wrong = await askTyped(PHONE, {
     typed: { draft: typedDraft, sameSecond: ["obs_1"], seenUpTo: SEEN },
@@ -217,8 +254,8 @@ test("typed-card-only-from-his-app: a new message or a reaction goes without `se
 });
 
 test("typed-card-only-from-his-app: his open typed card is answered from his phone alone, never another app on his token or the command line", async () => {
-  const { cardVersion, ref } = JSON.parse(
-    (await askTyped(PHONE)).content[0]?.text ?? "{}"
+  const { cardVersion = "", ref = "" } = parseCardAnswer(
+    (await askTyped(PHONE)).content[0]?.text
   );
   for (const args of [
     { cardVersion, options: ["send"], ref },
@@ -277,8 +314,8 @@ test.each([PHONE, MAC])(
       question: "Tell Mai you are late?",
       title: "Answer Mai",
     });
-    const { cardVersion, ref } = JSON.parse(
-      (await askTyped(app)).content[0]?.text ?? "{}"
+    const { cardVersion = "", ref = "" } = parseCardAnswer(
+      (await askTyped(app)).content[0]?.text
     );
     const of = (id: string) =>
       agentQuestionsNow(new Date(), {
@@ -390,14 +427,14 @@ const bubblesDraft = {
 };
 
 test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles is one call, answered with the same ref, still open", async () => {
-  const { cardVersion, ref } = JSON.parse(
+  const { cardVersion = "", ref = "" } = parseCardAnswer(
     (
       await call(
         "submit_request_for_owner",
         { typed: { draft: bubblesDraft, seenUpTo: SEEN } },
         PHONE
       )
-    ).content[0]?.text ?? "{}"
+    ).content[0]?.text
   );
   const edited = await call(
     "answer_request_for_owner",
@@ -414,18 +451,22 @@ test("hand-edit-one-call: his phone's `edit: {bubbles}` changing several bubbles
     PHONE
   );
   expect(edited.isError, edited.content[0]?.text).toBe(false);
-  const answer = JSON.parse(edited.content[0]?.text ?? "{}");
+  const answer = parseCardAnswer(edited.content[0]?.text);
   expect(answer).toMatchObject({
     changed: { state: "open" },
     kind: "edited",
     ref,
   });
-  expect(readAll().get(answer.ref)?.draft?.bubbles).toEqual([
+  expect(readAll().get(answer.ref ?? "")?.draft?.bubbles).toEqual([
     "Hi Mai!",
     "On my way",
     "10 min",
   ]);
-  expectWire("answer_request_for_owner_edited", answer, true);
+  expectWire(
+    "answer_request_for_owner_edited",
+    edited.content[0]?.text ?? "{}",
+    true
+  );
 });
 
 test("bubbles-card-shown-whole: an agent's card with bubbles is asked, every bubble kept and no `text`", async () => {
@@ -472,13 +513,17 @@ test("revise-from-phone-wire: his phone's `revise` on an agent's draft card is a
     PHONE
   );
   expect(revised.isError, revised.content[0]?.text).toBe(false);
-  const answer = JSON.parse(revised.content[0]?.text ?? "{}");
+  const answer = parseCardAnswer(revised.content[0]?.text);
   expect(answer).toMatchObject({ kind: "revising", ref: card.id });
   expect(readAll().get(card.id)?.revision?.words).toBe("Shorter");
   expect(
     agentQuestionsNow(new Date()).find((d) => d.id === card.id)?.state
   ).toBe("open");
-  expectWire("answer_request_for_owner_revising", answer, true);
+  expectWire(
+    "answer_request_for_owner_revising",
+    revised.content[0]?.text ?? "{}",
+    true
+  );
 });
 
 test("revise-names-the-card-version: his change on a card edited since he saw it is refused `card_moved`; the version he saw is asked; none named is refused", async () => {
@@ -509,7 +554,7 @@ test("revise-names-the-card-version: his change on a card edited since he saw it
     PHONE
   );
   expect(edited.isError, edited.content[0]?.text).toBe(false);
-  const { cardVersion: now } = JSON.parse(edited.content[0]?.text ?? "{}");
+  const { cardVersion: now = "" } = parseCardAnswer(edited.content[0]?.text);
   expect(now).not.toBe(versionBefore);
   const stale = await call(
     "answer_request_for_owner",
@@ -537,8 +582,8 @@ test("revise-names-the-card-version: his change on a card edited since he saw it
 });
 
 test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string edit is refused", async () => {
-  const { cardVersion, ref } = JSON.parse(
-    (await askTyped(PHONE)).content[0]?.text ?? "{}"
+  const { cardVersion = "", ref = "" } = parseCardAnswer(
+    (await askTyped(PHONE)).content[0]?.text
   );
   const plain = await call(
     "answer_request_for_owner",
@@ -552,20 +597,20 @@ test("edit-as-is-answers-returned-ref: `edit` takes only `{bubbles}`; a string e
     PHONE
   );
   expect(edited.isError, edited.content[0]?.text).toBe(false);
-  const answer = JSON.parse(edited.content[0]?.text ?? "{}");
+  const answer = parseCardAnswer(edited.content[0]?.text);
   expect(answer.kind).toBe("edited");
-  expect(readAll().get(answer.ref)?.draft?.text).toBe("On my way!");
+  expect(readAll().get(answer.ref ?? "")?.draft?.text).toBe("On my way!");
 });
 
 test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 answers `stopped` with the remainder card's ref", async () => {
-  const { cardVersion, ref } = JSON.parse(
+  const { cardVersion = "", ref = "" } = parseCardAnswer(
     (
       await call(
         "submit_request_for_owner",
         { typed: { draft: bubblesDraft, seenUpTo: SEEN } },
         PHONE
       )
-    ).content[0]?.text ?? "{}"
+    ).content[0]?.text
   );
   sends.mockRejectedValue(
     Object.assign(
@@ -584,17 +629,21 @@ test("multi-bubble-remainder-never-resends: a bubble run stopped after 1 of 3 an
     PHONE
   );
   expect(r.isError, r.content[0]?.text).toBe(false);
-  const answer = JSON.parse(r.content[0]?.text ?? "{}");
+  const answer = parseCardAnswer(r.content[0]?.text);
   const remainder = [...readAll().values()].find((d) => d.remainderOf === ref);
-  expect(answer.stopped).toEqual({
+  expect(answer.stopped?.remainderCardVersion).toMatch(CARD_VERSION_HEX);
+  expect(answer.stopped).toMatchObject({
     of: 3,
     remainder: remainder?.id,
-    remainderCardVersion: expect.stringMatching(CARD_VERSION_HEX),
     sent: 1,
     why: "Mai Tran wrote since",
   });
   expect(remainder?.draft?.bubbles).toEqual(["On my way", "5 min"]);
-  expectWire("answer_request_for_owner_stopped", answer, true);
+  expectWire(
+    "answer_request_for_owner_stopped",
+    r.content[0]?.text ?? "{}",
+    true
+  );
 });
 
 test("in-chat-send: only his phone's `life/fromChat` sends Life's draft unchecked; without it, and from another app on his token that claims it, the send is checked; his own edit of it goes unchecked from his phone alone", async () => {
@@ -667,8 +716,8 @@ describe("connector-answer-says-names-card-version", () => {
   });
 
   it("refuses an acting answer without it, and sends with it", async () => {
-    const { cardVersion, ref } = JSON.parse(
-      (await askTyped(PHONE)).content[0]?.text ?? "{}"
+    const { cardVersion = "", ref = "" } = parseCardAnswer(
+      (await askTyped(PHONE)).content[0]?.text
     );
     const without = await call(
       "answer_request_for_owner",

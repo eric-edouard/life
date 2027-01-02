@@ -28,7 +28,7 @@ let isReadEachMinute = true;
  */
 async function readTodoList(byFallback = false) {
   if (reading || !isOn("todoList")) {
-    return;
+    return undefined;
   }
   reading = true;
   try {

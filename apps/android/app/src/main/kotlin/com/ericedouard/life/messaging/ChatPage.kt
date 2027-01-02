@@ -28,7 +28,6 @@ import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connector.OutOfReachReason
 import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -83,7 +82,7 @@ data class ChatPage(val target: ChatTarget, val name: String?, val around: Strin
         val openLinks = remember(chat) { chat?.let(::chatOpenLinks).orEmpty() }
         val about: Pair<String, () -> Unit>? = when (headAction) {
             is ChatHeadAction.OpenPerson -> "Open profile" to {
-                app.pages.open(PersonPage(headAction.personRef, headAction.name, chatTarget = activeTarget))
+                app.openPerson(headAction.personRef, headAction.name, chatTarget = activeTarget)
             }
             ChatHeadAction.OpenChatInfo -> chat?.let { "Chat info" to { isInfoOpen = true } }
         }

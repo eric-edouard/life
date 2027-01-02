@@ -1,5 +1,7 @@
 package com.ericedouard.life.pendant
 
+import com.ericedouard.life.connector.attempt
+
 import android.os.SystemClock
 import com.ericedouard.life.pendant.OmiUpdate.Refusal
 import com.ericedouard.life.connector.PhoneReport

@@ -149,24 +149,36 @@ test("a conversation in person goes to each person heard in it, never to him", a
     const people = await readPeople();
     const resolve = (s: string) =>
       ({ Ann: "person:test-ann", "p-me": OWNER })[s] ?? null;
-    const talk = {
+    const talk: HeldSummary = {
       at: "2026-09-05T11:00:00.000Z",
+      doubts: [],
+      keys: [],
+      quotes: [],
+      ref: "conversation:test-talk",
       // A voice wrongly named after him is never his own history.
       speakers: [
         { id: null, name: "Ann" },
         { id: "p-me", name: null },
       ],
+      subjects: [],
       summary: "They talked about the move.",
-    } as HeldSummary;
+    };
+    const stubPerson = (id: string, name: string) => ({
+      aliases: [],
+      handles: { email: [], phone: [], whatsapp: [] },
+      id,
+      name,
+      projects: [],
+    });
     const work = await readHistoryWork(
       {
         ...people,
         resolve,
         truth: {
           ...people.truth,
-          people: [{ id: "test-ann" }, { id: "bo" }],
+          people: [stubPerson("test-ann", "Test Ann"), stubPerson("bo", "Bo")],
         },
-      } as never,
+      },
       span,
       () => Promise.resolve([talk]),
       periodWorld().deps
@@ -396,7 +408,11 @@ test("a history is dated months only: each on its last day, newest first, with i
   });
   expect(dated.at(-1)?.day).toBe("2025-01-31");
   // A short month ends on its own last day (a wrong one would break the paging).
-  const leap = { ...months[0], month: "2024-02" } as History["months"][number];
+  const firstMonth = months[0];
+  if (!firstMonth) {
+    throw new Error("missing first month");
+  }
+  const leap = { ...firstMonth, month: "2024-02" };
   expect(historyOf({ ...history, months: [leap, ...months] }).at(-1)?.day).toBe(
     "2024-02-29"
   );
@@ -431,7 +447,13 @@ test("a history in a shape the code does not know is an error naming the file an
   expect(() => readHistory(ref)).toThrow(UNKNOWN_SHAPE);
   // The write of a month reads first: it never happens, and the stored months stay as they were.
   const write = () =>
-    withMonth(readHistory(ref), month("2026-10", { parts: [] }) as never);
+    withMonth(readHistory(ref), {
+      built: "2026-11-11T22:00:00.000Z",
+      inputs: "2026-10",
+      madeBy,
+      month: "2026-10",
+      parts: [],
+    });
   expect(write).toThrow();
   expect(readFileSync(path, "utf8")).toBe(stored);
   // What an assistant reads says so in one line, with no absolute path, rather than throwing or reading as empty.
@@ -450,8 +472,19 @@ test("a history in a shape the code does not know is an error naming the file an
     work = await readHistoryWork(
       {
         ...people,
-        truth: { ...people.truth, people: [{ id: "test-unknown-shape" }] },
-      } as never,
+        truth: {
+          ...people.truth,
+          people: [
+            {
+              aliases: [],
+              handles: { email: [], phone: [], whatsapp: [] },
+              id: "test-unknown-shape",
+              name: "Test Unknown Shape",
+              projects: [],
+            },
+          ],
+        },
+      },
       span,
       () => Promise.resolve([]),
       periodWorld().deps

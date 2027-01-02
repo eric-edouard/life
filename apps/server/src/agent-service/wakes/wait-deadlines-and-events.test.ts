@@ -185,12 +185,15 @@ it("W9: an event read twice is handed once, then a new reply and a changed deadl
   const { agentService, end, eventRow, turns, waiting, write } = setup();
   const id = await waiting();
   await pollMessages(agentService, readPeopleOnce());
-  const start = agentService.db.query("select value from cursor").get();
+  const start = agentService.db
+    .query<{ value: string }, []>("select value from cursor")
+    .get();
+  if (!start) {
+    throw new Error("missing cursor");
+  }
   const m = write();
   await pollMessages(agentService, readPeopleOnce());
-  seeding(agentService.db).run("update cursor set value = ?", [
-    (start as { value: string }).value,
-  ]);
+  seeding(agentService.db).run("update cursor set value = ?", [start.value]);
   await pollMessages(agentService, readPeopleOnce());
   expect(
     agentService.db.query("select count(*) as n from event").get()

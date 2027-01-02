@@ -162,13 +162,13 @@ it("a worker never asks or finishes while his words wait unread; withdraw stays 
     "he said more"
   );
   // Withdrawing what it asked stays open: it takes nothing new to him.
-  const withdrawal = { ...card, why: "he said more", withdraw: asked };
+  const withdrawal = { why: "he said more", withdraw: asked };
   await withAgentTools(
     agentService,
     id,
     SUBMITS_OWNER_REQUEST,
     withdrawal,
-    () => submitAgentRequest(agentService, assignment, withdrawal as never)
+    () => submitAgentRequest(agentService, assignment, withdrawal)
   );
   // Work the main session handed on since the turn began counts, before the intake queues it.
   markHanded(agentService, asgOf(agentService, id), "ask_2");

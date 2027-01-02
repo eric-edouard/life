@@ -8,17 +8,13 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.CalendarContract
-import androidx.core.net.toUri
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.PushLevel
-import com.ericedouard.life.cards.cardChannel
-import com.ericedouard.life.cards.Appointment
 import com.ericedouard.life.connector.LifeCredentials
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.thread.ThreadActionReceiver
 import com.ericedouard.life.thread.ThreadActionTap
-import com.ericedouard.life.thread.threadChannel
 
 /** The notifications made of a push's fixed words alone, each until its real ones come or it is over, plus rich
  * appointment notifications (C114). */
@@ -54,7 +50,7 @@ class SystemStandIns(
         val title = template?.titleOf(push.kind.title) ?: push.kind.title
         val body = template?.bodyOf(push.kind.body) ?: push.kind.body
         val link = linkFor(push, credentials)
-        val open = Intent(Intent.ACTION_VIEW, link.toUri(), context, MainActivity::class.java)
+        val open = MainScreenIntent.view(context, link)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val notification = Notification.Builder(context, channel(push))
             .setSmallIcon(R.drawable.ic_mark).setAutoCancel(true).setLocalOnly(true)
@@ -80,7 +76,7 @@ class SystemStandIns(
             "client" to credentials.endpoint.clientId,
         )
         val openLink = "life://open?" + stamp.joinToString("&") { (k, v) -> "$k=${Uri.encode(v)}" }
-        val open = Intent(Intent.ACTION_VIEW, openLink.toUri(), context, MainActivity::class.java)
+        val open = MainScreenIntent.view(context, openLink)
             .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
         val builder = Notification.Builder(context, sounding(newsChannel(), push))
             .setSmallIcon(R.drawable.ic_mark).setAutoCancel(true).setLocalOnly(true)

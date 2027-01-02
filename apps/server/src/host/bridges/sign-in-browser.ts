@@ -9,6 +9,8 @@ import {
 } from "../../core/chrome";
 import type { SignInBrowser } from "../../core/chrome";
 import { SECOND } from "../../core/clock";
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { sleepAbortable, untilAnswers } from "../../core/proc";
 import { thrownErrorOf } from "../../core/thrown-error";
 import type { MatrixCookieStep as CookieStep } from "../../sources/matrix/matrix-service";
@@ -50,9 +52,25 @@ interface Seen {
   storage: Record<string, string>;
 }
 
-const lower = (headers: unknown) =>
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const stringRecordOf = (value: unknown): Record<string, string> => {
+  if (!isRecord(value)) {
+    return {};
+  }
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(value)) {
+    if (typeof v === "string") {
+      out[k] = v;
+    }
+  }
+  return out;
+};
+
+const lower = (headers: unknown): Map<string, string> =>
   new Map(
-    Object.entries((headers ?? {}) as Record<string, string>).map(([k, v]) => [
+    Object.entries(stringRecordOf(headers)).map(([k, v]) => [
       k.toLowerCase(),
       v,
     ])
@@ -68,7 +86,9 @@ function sourceValue(s: Source, seen: Seen): string | undefined {
   if (s.type === "cookie") {
     const domain = s.cookie_domain?.replace(LEADING_DOT, "");
     return seen.cookies.find(
-      (c) => c.name === s.name && (!domain || onDomain(c.domain, domain))
+      (c) =>
+        c.name === s.name &&
+        (domain === undefined || domain === "" || onDomain(c.domain, domain))
     )?.value;
   }
   if (s.type === "local_storage") {
@@ -77,9 +97,10 @@ function sourceValue(s: Source, seen: Seen): string | undefined {
   if (s.type === "special") {
     return seen.extracted[s.name];
   }
-  const pattern = s.request_url_regex
-    ? new RegExp(s.request_url_regex)
-    : undefined;
+  const pattern =
+    s.request_url_regex !== undefined && s.request_url_regex !== ""
+      ? new RegExp(s.request_url_regex)
+      : undefined;
   for (const r of seen.requests.toReversed()) {
     if (pattern && !pattern.test(r.url)) {
       continue;
@@ -88,7 +109,7 @@ function sourceValue(s: Source, seen: Seen): string | undefined {
       s.type === "request_header"
         ? r.headers.get(s.name.toLowerCase())
         : bodyOf(r)[s.name];
-    if (value) {
+    if (value !== undefined && value !== "") {
       return value;
     }
   }
@@ -98,7 +119,10 @@ function sourceValue(s: Source, seen: Seen): string | undefined {
 /** A request's JSON body, or nothing (none, not JSON, cut short). */
 function bodyOf(r: Request): Record<string, string> {
   try {
-    return JSON.parse(r.body?.startsWith("{") ? r.body : "{}");
+    const parsed: unknown = JSON.parse(
+      r.body?.startsWith("{") === true ? r.body : "{}"
+    );
+    return stringRecordOf(parsed);
   } catch {
     return {};
   }
@@ -115,7 +139,7 @@ export const openingCalls = (
     "Page.navigate",
     { url: step.url ?? "about:blank" },
   ];
-  return step.user_agent
+  return step.user_agent !== undefined && step.user_agent !== ""
     ? [
         ["Network.setUserAgentOverride", { userAgent: step.user_agent }],
         navigate,
@@ -221,11 +245,10 @@ async function collect(
     method: string,
     params: Record<string, unknown> = {},
     callMs?: number
-  ) =>
-    (await pipe.send(method, params, sessionId, callMs)) as Record<
-      string,
-      unknown
-    >;
+  ): Promise<Record<string, unknown>> => {
+    const response = await pipe.send(method, params, sessionId, callMs);
+    return isRecord(response) ? response : {};
+  };
   // His closing the window: the browser itself may run on.
   pipe.listen("Target.detachedFromTarget", () => {
     over.abort(new Error(CLOSED));
@@ -237,30 +260,34 @@ async function collect(
     on: (id: string, p: Record<string, unknown>) => void
   ) => {
     pipe.listen(method, (params) => {
-      const p = params as Record<string, unknown>;
-      on(String(p.requestId), p);
+      if (!isRecord(params)) {
+        return;
+      }
+      on(String(params.requestId), params);
     });
   };
   listen("Network.requestWillBeSent", (id, p) => {
-    const r = p.request as {
-      headers?: unknown;
-      postData?: string;
-      url: string;
-    };
+    const req = isRecord(p.request) ? p.request : undefined;
+    if (req === undefined || typeof req.url !== "string") {
+      return;
+    }
     // Its extra info (the headers really sent) may have come first: kept, over these.
-    const known = requests.get(id)?.headers ?? new Map();
+    const known = requests.get(id)?.headers ?? new Map<string, string>();
     requests.set(id, {
-      body: r.postData,
-      headers: new Map([...lower(r.headers), ...known]),
-      url: r.url,
+      body: typeof req.postData === "string" ? req.postData : undefined,
+      headers: new Map<string, string>([...lower(req.headers), ...known]),
+      url: req.url,
     });
   });
   listen("Network.requestWillBeSentExtraInfo", (id, p) => {
     // The headers the browser really sent, its cookies among them.
-    const r = requests.get(id) ?? { headers: new Map(), url: "" };
+    const r = requests.get(id) ?? {
+      headers: new Map<string, string>(),
+      url: "",
+    };
     requests.set(id, {
       ...r,
-      headers: new Map([...r.headers, ...lower(p.headers)]),
+      headers: new Map<string, string>([...r.headers, ...lower(p.headers)]),
     });
   });
   await send("Network.enable");
@@ -268,7 +295,8 @@ async function collect(
     // A slow site answers `Page.navigate` late: the sign-in's own limit holds.
     await send(method, params, SIGN_IN_WAIT_MS);
   }
-  if (step.extract_js) {
+  let isDone = false;
+  if (step.extract_js !== undefined && step.extract_js !== "") {
     // It resolves once it finds its fields: in the background, while he signs in.
     send(
       "Runtime.evaluate",
@@ -279,59 +307,86 @@ async function collect(
       },
       SIGN_IN_WAIT_MS
     )
-      .then((r) =>
-        Object.assign(
-          extracted,
-          (r.result as { value?: Record<string, string> } | undefined)?.value ??
-            {}
-        )
-      )
-      .catch(() => undefined);
+      .then((r) => {
+        const result = isRecord(r.result) ? r.result : undefined;
+        Object.assign(extracted, stringRecordOf(result?.value));
+      })
+      .catch((error: unknown) => {
+        if (!isDone && !over.signal.aborted) {
+          log("run.error", {
+            ...errorOf(error),
+            step: "bridge.sign-in.extract",
+          });
+        }
+      });
   }
   const fields = step.fields ?? [];
-  const reached = step.wait_for_url_pattern
-    ? new RegExp(step.wait_for_url_pattern)
-    : undefined;
-  for (;;) {
-    const { cookies = [] } = (await send("Network.getAllCookies")) as {
-      cookies?: Seen["cookies"];
-    };
-    // The page's address (a single-page site moves without navigating) and its local storage, read in it.
-    const here = await send("Runtime.evaluate", {
-      expression:
-        "JSON.stringify({ storage: Object.assign({}, localStorage), url: location.href })",
-      returnByValue: true,
-    })
-      .then((r) => {
-        const raw = (r.result as { value?: unknown } | undefined)?.value;
-        return JSON.parse(typeof raw === "string" ? raw : "{}") as {
-          storage?: Record<string, string>;
-          url?: string;
-        };
+  const reached =
+    step.wait_for_url_pattern !== undefined && step.wait_for_url_pattern !== ""
+      ? new RegExp(step.wait_for_url_pattern)
+      : undefined;
+  try {
+    for (;;) {
+      const cookieResp = await send("Network.getAllCookies");
+      const cookies: Seen["cookies"] = Array.isArray(cookieResp.cookies)
+        ? cookieResp.cookies.flatMap((c: unknown) =>
+            isRecord(c) &&
+            typeof c.domain === "string" &&
+            typeof c.name === "string" &&
+            typeof c.value === "string"
+              ? [{ domain: c.domain, name: c.name, value: c.value }]
+              : []
+          )
+        : [];
+      // The page's address (a single-page site moves without navigating) and its local storage, read in it.
+      const here = await send("Runtime.evaluate", {
+        expression:
+          "JSON.stringify({ storage: Object.assign({}, localStorage), url: location.href })",
+        returnByValue: true,
       })
-      .catch((): { storage?: Record<string, string>; url?: string } => ({}));
-    const storage = here.storage ?? {};
-    const url = here.url ?? "";
-    const seen = {
-      cookies,
-      extracted,
-      requests: [...requests.values()],
-      storage,
-    };
-    const values = new Map(
-      fields.flatMap((f) => {
-        const v = (f.sources ?? [])
-          .map((s) => sourceValue(s, seen))
-          .find(Boolean);
-        return v ? [[f.id, v] as const] : [];
-      })
-    );
-    if (
-      fields.every((f) => !f.required || values.has(f.id)) &&
-      (!reached || reached.test(url))
-    ) {
-      return values;
+        .then((r): { storage?: Record<string, string>; url?: string } => {
+          const result = isRecord(r.result) ? r.result : undefined;
+          const raw = result?.value;
+          const parsed: unknown = JSON.parse(
+            typeof raw === "string" ? raw : "{}"
+          );
+          if (!isRecord(parsed)) {
+            return {};
+          }
+          return {
+            storage: stringRecordOf(parsed.storage),
+            url: typeof parsed.url === "string" ? parsed.url : undefined,
+          };
+        })
+        .catch((): { storage?: Record<string, string>; url?: string } => ({}));
+      const storage = here.storage ?? {};
+      const url = here.url ?? "";
+      const seen = {
+        cookies,
+        extracted,
+        requests: [...requests.values()],
+        storage,
+      };
+      const values = new Map(
+        fields.flatMap((f) => {
+          const v = (f.sources ?? [])
+            .map((s) => sourceValue(s, seen))
+            .find(
+              (candidate): candidate is string =>
+                candidate !== undefined && candidate !== ""
+            );
+          return v !== undefined && v !== "" ? [[f.id, v] as const] : [];
+        })
+      );
+      if (
+        fields.every((f) => f.required !== true || values.has(f.id)) &&
+        (!reached || reached.test(url))
+      ) {
+        return values;
+      }
+      await sleepAbortable(2000, over.signal);
     }
-    await sleepAbortable(2000, over.signal);
+  } finally {
+    isDone = true;
   }
 }

@@ -23,7 +23,9 @@ import { selectWorkerOf } from "../../memory/matters/held-matters";
 import { readMatterById } from "../../memory/matters/matter-index-reads";
 import {
   readScopeOfMatter,
+  readScopeOfProject,
   scopeRecipientsOf,
+  scopeRefusalOf,
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import { START_HELD_REF_PREFIX } from "../../records/ledger-entry";
@@ -262,7 +264,8 @@ function startNewWorker(
   blocked: string | undefined,
   cannotRun: CannotRun | undefined
 ): { error: string } | { id: string } {
-  const runtime = runtimeOf(c);
+  const scope = c.project === undefined ? [] : readScopeOfProject(c.project);
+  const runtime = runtimeOf({ ...c, scope });
   const started = (id: string, isNewWords = false) => {
     if (
       told !== undefined &&
@@ -279,6 +282,9 @@ function startNewWorker(
   if (c.project !== undefined) {
     const existingOwner = activeProjectOwnerOf(agentService.db, c.project);
     if (existingOwner !== undefined) {
+      if (existingOwner === told?.startedBy) {
+        return { error: "you already own this project" };
+      }
       if (cannotRun?.agent === existingOwner) {
         return { error: cannotRun.why };
       }
@@ -301,6 +307,10 @@ function startNewWorker(
   }
   if (runtime === undefined || runtime === "") {
     return { error: NO_AGENT_CHOICE };
+  }
+  const outOfScope = scopeRefusalOf(scope, runtime);
+  if (outOfScope !== undefined) {
+    return { error: outOfScope };
   }
   if (
     c.folder !== undefined &&

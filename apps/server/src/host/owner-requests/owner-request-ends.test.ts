@@ -3,7 +3,8 @@ import { rmSync } from "node:fs";
 
 import { DAY } from "../../core/clock";
 import { readCorrections } from "../../memory/corrections/corrections";
-import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
+import type { MatterStepNow } from "../../memory/matters/matter-steps";
+import type { MatterView } from "../../memory/matters/matters";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
 import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
@@ -14,21 +15,66 @@ import { answerWithResult } from "./answer-result";
 
 // His answer to a request's `ends` option, with its proof (`answerWithResult`). Made-up matters and steps throughout.
 
-let listed: ReturnType<typeof spyOn>;
+const EMPTY_RECORDS = {
+  episodeOf: new Map(),
+  episodes: [],
+  isMailer: () => false,
+  ledger: [],
+  observations: [],
+  refOf: (r: string) => r,
+  retired: new Map(),
+  stamp: undefined,
+  todoItems: [],
+};
+
+const stepOf = (
+  ref: string,
+  kind: MatterStepNow["kind"] = "to_do"
+): MatterStepNow => ({
+  at: "2026-11-01T09:00:00.000Z",
+  day: "2026-11-01",
+  kind,
+  quote: "it",
+  ref,
+  text: "it",
+});
+
+const matterViewOf = (m: {
+  id: string;
+  lifecycle: MatterView["lifecycle"];
+  status?: MatterView["status"];
+  steps: MatterStepNow[];
+}): MatterView => ({
+  areas: [],
+  hasOwnOpenStep: false,
+  id: m.id,
+  important: false,
+  lifecycle: m.lifecycle,
+  name: m.id,
+  openSteps: m.steps,
+  owedTo: [],
+  projects: [],
+  status: m.status ?? "moving",
+  steps: m.steps,
+  waitingOn: [],
+  with: [],
+});
+
+let listed: { mockRestore: () => void };
 // `closingOf` reads the book with his owner steps: it reads each test's `readMatterBook` spy, and `ownerSteps`.
-let bookAndSteps: ReturnType<typeof spyOn>;
-let ownerSteps: never[] = [];
+let bookAndSteps: { mockRestore: () => void };
+let ownerSteps: MatterView[] = [];
 // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
-let refs: ReturnType<typeof spyOn>;
+let refs: { mockRestore: () => void };
 beforeEach(async () => {
   ownerSteps = [];
   const matters = await import("../../memory/matters/matters");
   bookAndSteps = spyOn(matters, "readMatterBookAndRecords").mockImplementation(
-    async (...a) =>
-      ({
-        book: await matters.readMatterBook(...a),
-        ownerSteps,
-      }) as never
+    async (...a) => ({
+      book: await matters.readMatterBook(...a),
+      ownerSteps,
+      records: EMPTY_RECORDS,
+    })
   );
   refs = spyOn(
     await import("../../memory/lookups/find-refs"),
@@ -48,13 +94,35 @@ beforeEach(async () => {
     }
     return {
       about: [],
+      asker: found.asker,
+      at: found.at,
       cardVersion: await versionNow(found.id),
+      clips: [],
+      confirm: [],
+      context: found.context || null,
       deadline: found.deadline,
+      draft: found.draft ?? null,
+      goal: null,
       group: "agent question",
+      isWaitingOnOwner: true,
+      kind: "agent question",
+      lifeLinks: [],
+      likelyPeople: [],
+      links: found.links,
       matter: null,
+      notSent: null,
+      onMatters: [],
+      onSilence: found.onSilence,
+      options: [],
       pushId: "",
+      question: found.question,
       ref: found.id,
-    } as unknown as OpenRequestForOwner;
+      ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+      said: null,
+      since: null,
+      subject: found.subject ?? null,
+      title: found.title,
+    };
   });
 });
 afterEach(() => {
@@ -77,7 +145,9 @@ const call = (ref: string, options: string[]) => {
       { cardVersion, options },
       {
         reader: { clientId: "test", kind: "app" as const },
-        report: (s) => steps.push(s),
+        report: (s) => {
+          steps.push(s);
+        },
       }
     )
   );
@@ -95,18 +165,18 @@ const versionNow = async (ref: string) => {
 // 20 Nov 2026: "Done" on an agent's card ended nothing in Life. His pick of an `ends` option closes the matter by his
 // word: its to-do items ticked, its observations outdated, with Life's words naming the card.
 test("an `ends` option: the plan counts the ticks, the matter closes by his word, the asker hears it ended", async () => {
-  const matter = {
+  const matter = matterViewOf({
     id: "matter_aaaaaaaaaaaa",
     lifecycle: "open",
     steps: [
-      { kind: "to_do", ref: "obs_000000000001" },
-      { kind: "todo_item", ref: "entry_000000000001" },
+      stepOf("obs_000000000001", "to_do"),
+      stepOf("entry_000000000001", "todo_item"),
     ],
-  };
+  });
   const book = spyOn(
     await import("../../memory/matters/matters"),
     "readMatterBook"
-  ).mockResolvedValue([matter] as never);
+  ).mockResolvedValue([matter]);
   const tick = spyOn(
     await import("../acts/change-todo-item"),
     "changeMatterTodoItems"
@@ -163,28 +233,28 @@ test("an `ends` option: the plan counts the ticks, the matter closes by his word
 // Verdict on PR 699: the card's matter is the one closed. A matter's id stores its newest open step, never a unit other
 // matters share; the answer finds it among open matters only, never a smaller closed one holding the same step.
 test("an `ends` card on a matter's id closes that matter only: not one sharing its unit, not a closed one holding its step", async () => {
-  const todo = (ref: string) => ({ kind: "to_do", ref });
-  const shared = { kind: "episode", ref: "unit_000000000001" };
+  const todo = (ref: string) => stepOf(ref, "to_do");
+  const shared = stepOf("unit_000000000001", "episode");
   const book = spyOn(
     await import("../../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
-    {
+    matterViewOf({
       id: "matter_aaaaaaaaaaaa",
       lifecycle: "open",
       steps: [todo("obs_00000000000a"), shared],
-    },
-    {
+    }),
+    matterViewOf({
       id: "matter_bbbbbbbbbbbb",
       lifecycle: "open",
       steps: [shared, todo("obs_00000000000b")],
-    },
-    {
+    }),
+    matterViewOf({
       id: "matter_cccccccccccc",
       lifecycle: "closed",
       steps: [todo("obs_00000000000a")],
-    },
-  ] as never);
+    }),
+  ]);
   try {
     const { id } = await submitOwnerRequest("planner", {
       context: "Each step is done: [step 1](life:obs_00000000000a).",
@@ -216,12 +286,12 @@ test("a step card whose step no open matter holds any more, and that never ended
     "readMatterBook"
   )
     .mockResolvedValueOnce([
-      {
+      matterViewOf({
         id: "matter_aaaaaaaaaaaa",
         lifecycle: "open",
-        steps: [{ kind: "to_do", ref: "obs_00000000000a" }],
-      },
-    ] as never)
+        steps: [stepOf("obs_00000000000a", "to_do")],
+      }),
+    ])
     .mockResolvedValue([]);
   try {
     const { id } = await submitOwnerRequest("planner", {
@@ -237,9 +307,16 @@ test("a step card whose step no open matter holds any more, and that never ended
       title: "Mend the boiler",
     });
     const r = await call(id, ["done"]).result;
-    expect(r.changed).toMatchObject({
-      ended: { error: expect.stringContaining("nothing was closed") },
-    });
+    const ended =
+      typeof r.changed === "object" &&
+      r.changed !== null &&
+      "ended" in r.changed &&
+      typeof r.changed.ended === "object" &&
+      r.changed.ended !== null &&
+      "error" in r.changed.ended
+        ? r.changed.ended.error
+        : undefined;
+    expect(String(ended)).toContain("nothing was closed");
     expect(readCorrections()).toEqual([]);
   } finally {
     book.mockRestore();
@@ -249,9 +326,9 @@ test("a step card whose step no open matter holds any more, and that never ended
 // The closing half of case owner-step-not-a-matter: an owner step raises no card of its own, but an agent's card asked
 // while a matter held the step still ends that step alone.
 test("a step card whose step is his owner step now ends that step, with no matter to close", async () => {
-  const step = { kind: "to_do", ref: "obs_00000000000a" };
+  const step = stepOf("obs_00000000000a", "to_do");
   const holding = (id: string) =>
-    ({ id, lifecycle: "open", steps: [step] }) as never;
+    matterViewOf({ id, lifecycle: "open", steps: [step] });
   const book = spyOn(
     await import("../../memory/matters/matters"),
     "readMatterBook"
@@ -283,24 +360,24 @@ test("a step card whose step is his owner step now ends that step, with no matte
 // Verdict on PR 841: a card on a matter whose newest step another open matter shares closed the other one (the
 // answer found the matter again from that step alone). The ask keeps the matter it resolved, and the answer takes it.
 test("an `ends` card on a matter sharing its newest step with another closes the matter it was asked on, exactly its steps; nothing once that matter ended", async () => {
-  const todo = (ref: string) => ({ kind: "to_do", ref });
+  const todo = (ref: string) => stepOf(ref, "to_do");
   const shared = todo("obs_0000000000ab");
-  const b = {
+  const b = matterViewOf({
     id: "matter_bbbbbbbbbbbb",
     lifecycle: "open",
     steps: [todo("obs_00000000000b"), shared],
-  };
+  });
   const book = spyOn(
     await import("../../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
-    {
+    matterViewOf({
       id: "matter_aaaaaaaaaaaa",
       lifecycle: "open",
       steps: [todo("obs_00000000000a"), shared],
-    },
+    }),
     b,
-  ] as never);
+  ]);
   const ask = () =>
     submitOwnerRequest("planner", {
       context:
@@ -342,13 +419,13 @@ test("an `ends` card on a matter Life reads over (closed, its steps not ended) c
     await import("../../memory/matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
-    {
+    matterViewOf({
       id: "matter_dddddddddddd",
       lifecycle: "closing",
       status: "closing",
-      steps: [{ kind: "to_do", ref: "obs_00000000000d" }],
-    },
-  ] as never);
+      steps: [stepOf("obs_00000000000d", "to_do")],
+    }),
+  ]);
   try {
     const { id } = await submitOwnerRequest("planner", {
       context: "Each step is done: [step 1](life:obs_00000000000d).",

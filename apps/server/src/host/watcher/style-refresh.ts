@@ -190,7 +190,11 @@ export function styleRefresher(deps: StyleRefreshDeps = depsNow()) {
       .filter(([ref, d]) => d.at <= t && !wants.some((w) => w.ref === ref))
       .flatMap(([ref, d]) => {
         const built = readStyleOf(ref)?.built;
-        if (built && t - Date.parse(built) < DAY) {
+        if (
+          built !== undefined &&
+          built !== "" &&
+          t - Date.parse(built) < DAY
+        ) {
           due.delete(ref);
           return [];
         }
@@ -276,11 +280,16 @@ export function readChangedChats(
         chats: [
           ...new Set(
             rows
-              .filter((r) =>
-                (JSON.parse(r.changes) as ChatChange[]).some((c) =>
-                  kinds.includes(c)
-                )
-              )
+              .filter((r) => {
+                const parsed: unknown = JSON.parse(r.changes);
+                return (
+                  Array.isArray(parsed) &&
+                  parsed.some(
+                    (c): c is ChatChange =>
+                      typeof c === "string" && kinds.some((kind) => kind === c)
+                  )
+                );
+              })
               .map((r) => r.chat)
           ),
         ],
@@ -298,16 +307,34 @@ function hisWritingIn(
   cards: StyleRefreshDeps["cards"]
 ) {
   const chatOf = (d: { draft?: { channel?: string; chat?: string } }) =>
-    d.draft?.channel && d.draft.chat
+    d.draft?.channel !== undefined &&
+    d.draft.channel !== "" &&
+    d.draft.chat !== undefined &&
+    d.draft.chat !== ""
       ? [chatRefOf(d.draft.channel, d.draft.chat)]
       : [];
-  const edits = parsed.flatMap((l) =>
-    l.kind === "draft-edited"
-      ? chatOf(l as { draft?: { channel?: string; chat?: string } })
-      : []
-  );
+  const edits = parsed.flatMap((l) => {
+    if (l.kind !== "draft-edited") {
+      return [];
+    }
+    const draft =
+      typeof l.draft === "object" && l.draft !== null ? l.draft : undefined;
+    const channel =
+      draft !== undefined &&
+      "channel" in draft &&
+      typeof draft.channel === "string"
+        ? draft.channel
+        : undefined;
+    const chat =
+      draft !== undefined && "chat" in draft && typeof draft.chat === "string"
+        ? draft.chat
+        : undefined;
+    return chatOf({ draft: { channel, chat } });
+  });
   const sentIds = new Set(
-    parsed.flatMap((l) => (l.kind === "sent" ? [l.id as string] : []))
+    parsed.flatMap((l) =>
+      l.kind === "sent" && typeof l.id === "string" ? [l.id] : []
+    )
   );
   const typed =
     sentIds.size > 0

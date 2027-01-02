@@ -4,7 +4,7 @@ import type { AuthInfo } from "@modelcontextprotocol/server";
 import { Hono } from "hono";
 
 import * as macLink from "../connector/mac-link";
-import type { createUnlockSession } from "../connector/unlock-session";
+import type { createUnlockSession } from "../remote-control/unlock-session";
 import type { Admitted } from "./auth";
 import { SEALED_BYTES, unlockRoutes } from "./unlock-routes";
 

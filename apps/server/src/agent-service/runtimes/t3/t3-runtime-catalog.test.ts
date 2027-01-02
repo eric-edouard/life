@@ -4,6 +4,7 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import { z } from "zod";
 
 import { readAgentChoices } from "../../../agent-service-reads/agent-choices";
+import { READS_THREAD } from "../../../agent-service-reads/t3-thread-class";
 import { AGENT_CHOICES } from "../../../core/paths";
 import { readSettings, SETTINGS, writeSettings } from "../../../core/settings";
 import { PrePromptCancelled } from "../../contracts/contract";
@@ -14,7 +15,7 @@ import {
   t3RuntimeOf,
   t3TestAgent as agent,
 } from "../../test-support/t3-runtime-harness";
-import { READS_THREAD, readsRefusalOf } from "../tool-guard";
+import { readsRefusalOf } from "../tool-guard";
 import {
   instructionsOf,
   lifeTitleOf,

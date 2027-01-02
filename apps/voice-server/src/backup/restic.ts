@@ -6,26 +6,23 @@
 // memory. The password goes to restic in its environment, never to a log; `GET /status` (readers
 // see it) shows neither it nor the repository.
 
-import {
-  closeSync,
-  constants,
-  existsSync,
-  lstatSync,
-  openSync,
-  readSync,
-} from "node:fs";
+import { constants } from "node:fs";
 import { copyFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join } from "node:path";
 
 import { clock, HOUR, MIN } from "@life/server/src/core/clock";
 import { cmdBehindOtherWork } from "@life/server/src/core/cpu-priority";
 import { readJson, writeJson } from "@life/server/src/core/files";
 import { appMachineDir } from "@life/server/src/core/helper-environment";
 import {
+  isHostTakenOverReadOnly,
+  readExistingHostIdIn,
+} from "@life/server/src/core/host-lease-read";
+import {
   interpretResticBackup,
-  isLocalRepository,
   isNoResticRepository,
+  matchTaggedSnapshotId,
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_CHECK_ARGS,
@@ -78,75 +75,11 @@ const reportMissingAudio = (db: Db, missingAudio: number): void => {
   }
 };
 
-const HOST_ID_RE = /^[a-zA-Z0-9-]{8,128}$/u;
-const readVoiceHostId = (machineDir: string): string | undefined => {
-  const path = join(machineDir, "host-id");
-  try {
-    if (lstatSync(path, { throwIfNoEntry: false })?.isFile() !== true) {
-      return undefined;
-    }
-    const buf = Buffer.alloc(256);
-    const fd = openSync(path, "r");
-    try {
-      const n = readSync(fd, buf, 0, buf.length, 0);
-      if (n === 0 || n === buf.length) {
-        return undefined;
-      }
-      const id = buf.subarray(0, n).toString("utf8").trim();
-      return HOST_ID_RE.test(id) ? id : undefined;
-    } finally {
-      closeSync(fd);
-    }
-  } catch {
-    return undefined;
-  }
-};
-
 const voiceMachineDir = (): string =>
   process.env.LIFE_MACHINE_DIR !== undefined &&
   process.env.LIFE_MACHINE_DIR !== ""
     ? process.env.LIFE_MACHINE_DIR
     : appMachineDir(process.platform, process.env, homedir());
-
-/** Read-only check for local park marker or active-host lease owned by another host. */
-async function isVoiceHostTakenOver(
-  repository: string | undefined
-): Promise<boolean> {
-  const machineDir = voiceMachineDir();
-  if (existsSync(join(machineDir, "move-parked.json"))) {
-    return true;
-  }
-  if (
-    repository === undefined ||
-    repository === "" ||
-    !isLocalRepository(repository)
-  ) {
-    return false;
-  }
-  try {
-    const raw: unknown = await Bun.file(
-      join(dirname(resolve(repository)), "active-host.json")
-    ).json();
-    if (
-      typeof raw !== "object" ||
-      raw === null ||
-      !("state" in raw) ||
-      !("hostId" in raw) ||
-      raw.state !== "active" ||
-      typeof raw.hostId !== "string" ||
-      raw.hostId === ""
-    ) {
-      return false;
-    }
-    const idFile = join(machineDir, "host-id");
-    if (!existsSync(idFile)) {
-      return true;
-    }
-    return (await Bun.file(idFile).text()).trim() !== raw.hostId;
-  } catch {
-    return false;
-  }
-}
 
 export function resticFor(
   db: Db,
@@ -160,7 +93,14 @@ export function resticFor(
     RESTIC_PASSWORD,
     RESTIC_REPOSITORY,
   } = config;
-  if (!(RESTIC_BINARY && RESTIC_PASSWORD && RESTIC_REPOSITORY)) {
+  if (
+    RESTIC_BINARY === undefined ||
+    RESTIC_BINARY === "" ||
+    RESTIC_PASSWORD === undefined ||
+    RESTIC_PASSWORD === "" ||
+    RESTIC_REPOSITORY === undefined ||
+    RESTIC_REPOSITORY === ""
+  ) {
     return null;
   }
   const env: NodeJS.ProcessEnv = {
@@ -270,24 +210,9 @@ export function resticFor(
       "--tag",
       `daily,voice,${RESTIC_COMPLETE_TAG}`,
     ]);
-    try {
-      const snapshots: unknown = JSON.parse(listed.stdout);
-      const entries: unknown[] = Array.isArray(snapshots) ? snapshots : [];
-      const match = entries.find(
-        (entry): entry is { id: string; original: string } =>
-          typeof entry === "object" &&
-          entry !== null &&
-          "original" in entry &&
-          entry.original === originalId &&
-          "id" in entry &&
-          typeof entry.id === "string" &&
-          entry.id.length > 0
-      );
-      if (match) {
-        return match.id;
-      }
-    } catch {
-      // Invalid JSON falls through to throw below.
+    const matched = matchTaggedSnapshotId(listed.stdout, originalId);
+    if (matched !== undefined) {
+      return matched;
     }
     throw new Error(
       `restic tag: could not find complete snapshot rewritten from ${originalId}`
@@ -295,7 +220,7 @@ export function resticFor(
   };
 
   async function snapshot(now: Date) {
-    if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
+    if (isHostTakenOverReadOnly(voiceMachineDir(), RESTIC_REPOSITORY)) {
       throw new Error(TAKEN_OVER_ERROR);
     }
     // No repository there yet: the first snapshot makes it (the same read as Life's own backup).
@@ -355,7 +280,7 @@ export function resticFor(
       }
       throw new Error(checked.error);
     }
-    if (await isVoiceHostTakenOver(RESTIC_REPOSITORY)) {
+    if (isHostTakenOverReadOnly(voiceMachineDir(), RESTIC_REPOSITORY)) {
       throw new Error(TAKEN_OVER_ERROR);
     }
     const tagged = await run(resticCompleteTagArgs(summary.snapshot_id));
@@ -383,7 +308,7 @@ export function resticFor(
       writeVoiceBackupStatus({
         error: missed.join("; ") || undefined,
         verifiedAt: now.toISOString(),
-        verifiedHostId: readVoiceHostId(voiceMachineDir()),
+        verifiedHostId: readExistingHostIdIn(voiceMachineDir()),
         verifiedSnapshot: snapshotId,
         verifyError: undefined,
       });
@@ -492,7 +417,7 @@ export function resticFor(
           await rm(`${staging}.date`, { force: true });
           return true;
         } catch (error) {
-          lastError = (error as Error).message;
+          lastError = error instanceof Error ? error.message : String(error);
           if (lastError !== TAKEN_OVER_ERROR) {
             try {
               writeVoiceBackupStatus({ error: lastError });
@@ -500,7 +425,7 @@ export function resticFor(
               // A full disk must not mask the backup error already held in memory.
             }
           }
-          console.error(`restic: ${lastError}`);
+          process.stderr.write(`restic: ${lastError}\n`);
           return false;
         }
       }, false);

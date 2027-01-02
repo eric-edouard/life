@@ -255,12 +255,13 @@ it("one-watch-facts-only-wake: a leased matter's until routes facts-only matter.
     [MATTER_WOKE, `${leasedId}:watch:msg:whatsapp|m1`],
     [MATTER_WOKE, `${leasedId}:until:${at}`],
   ]);
-  expect(Object.keys(JSON.parse(queued[1]?.payload ?? "")).sort()).toEqual([
-    "at",
-    "matter",
-    "until",
-    "why",
-  ]);
+  expect(
+    Object.keys(
+      z
+        .record(z.string(), z.unknown())
+        .parse(JSON.parse(queued[1]?.payload ?? ""))
+    ).sort()
+  ).toEqual(["at", "matter", "until", "why"]);
 });
 
 // Regression case: one-watch-owner-hold-until-hand-back

@@ -14,8 +14,6 @@ import { PassThrough } from "node:stream";
 import { Hono } from "hono";
 import { z } from "zod";
 
-import type { ComputerScreenDeps } from "../connector/computer-screen";
-import { createComputerScreen } from "../connector/computer-screen";
 import type { PipeStream } from "../connector/mac-link";
 import { pipe } from "../connector/mac-link";
 import {
@@ -23,6 +21,8 @@ import {
   clipboardPreviewOf,
   parseClipboardReadOutput,
 } from "../platform/screen-windows";
+import type { ComputerScreenDeps } from "../remote-control/computer-screen";
+import { createComputerScreen } from "../remote-control/computer-screen";
 import type { Admitted } from "./auth";
 import { computerScreenRoutes } from "./computer-screen-routes";
 import { createPromotableGateway } from "./minimal-gateway";

@@ -1,8 +1,10 @@
 package com.ericedouard.life.settings.phone
 
+import com.ericedouard.life.isLifeReached
 import com.ericedouard.life.pendant.HeyLifeReadiness
 import com.ericedouard.life.pendant.JustHeardSection
 import com.ericedouard.life.pendant.LatestTurns
+import com.ericedouard.life.pendant.readHeyLifeReadiness
 
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
@@ -44,7 +46,6 @@ import com.ericedouard.life.R
 import com.ericedouard.life.pendant.PairPendantPage
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantPage
-import com.ericedouard.life.pendant.readHeyLifeReadiness
 import com.ericedouard.life.settings.ListedSetupStep
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.PlainRow

@@ -16,7 +16,6 @@ import com.ericedouard.life.settings.PhoneSettings
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.hub.PairPage
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.Tab
@@ -112,7 +111,7 @@ internal fun App.heldSendOf(card: RequestForOwner?): HeldSend? = heldSendNow(car
 
 /** Opens the page that lifts it. What waits stays as it is, and goes on his next tap on Send. */
 internal fun App.openRecovery(recovery: SendRecovery) = when (recovery) {
-    SendRecovery.Pair -> pages.open(PairPage)
+    SendRecovery.Pair -> openHostMoveScanner(autoScan = false)
     is SendRecovery.ShowPin -> pages.open(CardPage(recovery.ref))
     is SendRecovery.Reconnect -> openSettings(
         SettingsOpening(listOf(SettingsPath.ReconnectNetwork(recovery.source, NetworkName.of(recovery.source)))),

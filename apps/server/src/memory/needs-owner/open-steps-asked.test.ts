@@ -20,23 +20,34 @@ import { requestsForOwnerOf } from "./owner-request-model";
 
 const TODAY = "2026-11-20";
 const pad = (n: number) => String(n).padStart(12, "0");
-const step = (n: number, over: Partial<Observation> = {}) =>
-  ({
-    area: null,
-    at: "2026-10-01T09:00:00.000Z",
-    date: "2026-10-01",
-    id: `obs_${pad(n)}`,
-    importance: 2,
-    quote: "I'll sort it",
-    source: { channel: "whatsapp", ref: `msg-${n}` },
-    speaker: OWNER,
-    subjects: [OWNER],
-    text: `Sort errand ${n}`,
-    type: "to_do",
-    unit: `unit_${pad(n)}`,
-    when: null,
-    ...over,
-  }) as Observation;
+const step = (n: number, over: Partial<Observation> = {}): Observation => ({
+  area: null,
+  at: "2026-10-01T09:00:00.000Z",
+  confidence: 0.9,
+  date: "2026-10-01",
+  id: `obs_${pad(n)}`,
+  importance: 2,
+  madeBy: {
+    engine: "claude",
+    model: "m",
+    prompt: "p",
+    run: "r",
+    unitHash: "h",
+  },
+  quote: "I'll sort it",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: `msg-${n}` },
+  speaker: OWNER,
+  subjects: [OWNER],
+  text: `Sort errand ${n}`,
+  type: "to_do",
+  tz: "UTC",
+  unit: `unit_${pad(n)}`,
+  validFrom: null,
+  validTo: null,
+  when: null,
+  ...over,
+});
 const matter = (n: number, refs: string[]) => ({
   areas: [],
   id: `matter_${pad(n)}`,

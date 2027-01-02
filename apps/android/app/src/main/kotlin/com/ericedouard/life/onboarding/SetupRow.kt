@@ -13,7 +13,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.settings.SetupProgress
-import com.ericedouard.life.thread.ThreadModel
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.body
@@ -41,9 +40,8 @@ fun SetupRow(setup: Setup, needsUnlockPassword: Boolean) {
 }
 
 /** On a thread Life says is empty, or under earlier words when he asked for it from Settings (B39). */
-fun Setup.isInterviewing(thread: ThreadModel) =
-    !record.isInterviewDone && thread.pagesRead > 0 && thread.page != null &&
-        (thread.timeline.lines.isEmpty() || isInterviewAsked)
+fun Setup.isInterviewing(hasLoadedPage: Boolean, isEmpty: Boolean): Boolean =
+    !record.isInterviewDone && hasLoadedPage && (isEmpty || isInterviewAsked)
 
 /** Life's first question, on a thread with nothing in it yet: he answers it in the field below. */
 @Composable

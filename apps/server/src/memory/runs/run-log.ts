@@ -33,12 +33,14 @@ export async function readCallsToday(prompts: string[]) {
   const day = dayNow();
   return (
     await recentEvents<{ at: string; prompt?: string }>(2, "model.run")
-  ).filter(
-    (e) =>
-      e.prompt !== undefined &&
-      prompts.some((p) => isPromptVersion(e.prompt as string, p)) &&
+  ).filter((e) => {
+    const { prompt } = e;
+    return (
+      prompt !== undefined &&
+      prompts.some((p) => isPromptVersion(prompt, p)) &&
       localDate(e.at) === day
-  ).length;
+    );
+  }).length;
 }
 
 // --- runs ----------------------------------------------------------------------------------------------------------
@@ -113,8 +115,10 @@ const NO_CALLS: Calls = {
 };
 const addReads = (a: ReadCounts, b: ReadCounts): ReadCounts => {
   const sum = { ...a };
-  for (const [k, n] of Object.entries(b) as [keyof ReadCounts, number][]) {
-    sum[k] = (sum[k] ?? 0) + n;
+  for (const [k, n] of Object.entries(b)) {
+    if (n !== undefined) {
+      sum[k] = (sum[k] ?? 0) + n;
+    }
   }
   return sum;
 };
@@ -236,6 +240,16 @@ export function spendLines(
   });
 }
 
+const QuotaRecord = z.object({
+  resetsAt: z.string().nullable(),
+  used: z.number(),
+});
+
+const parseQuota = (v: unknown): Quota | null => {
+  const parsed = QuotaRecord.safeParse(v);
+  return parsed.success ? parsed.data : null;
+};
+
 /**
  * A run's use, derived from the log: its model calls (`model.run` lines with its run id) and its steps', and for a
  * metered run (`metered`, run.ts) the quota it logged as it started and ended (null while it runs).
@@ -253,8 +267,8 @@ function usageOf(
   const quota =
     r.input && "quota" in r.input
       ? {
-          after: (r.result?.quota as Quota | undefined) ?? null,
-          before: r.input.quota as Quota | null,
+          after: parseQuota(r.result?.quota),
+          before: parseQuota(r.input.quota),
         }
       : null;
   if (!(parts.length || quota)) {
@@ -411,14 +425,16 @@ export function modelCallsOf(
       e.kind === "model.run" && typeof e.run === "string" && e.run !== ""
         ? groupOf(e)
         : undefined;
-    const spends =
-      typeof key === "string" && key !== "" ? spendsOfLine(e, "daytime") : [];
+    if (typeof key !== "string" || key === "") {
+      continue;
+    }
+    const spends = spendsOfLine(e, "daytime");
     // A call is not reported once, whichever of its routers' tries sent no cost.
     const isNotReported = spends.some((s) => !s.hasCompleteCostData);
     for (const s of spends) {
       by.set(
-        key as string,
-        addCalls(by.get(key as string) ?? NO_CALLS, {
+        key,
+        addCalls(by.get(key) ?? NO_CALLS, {
           billedUsd: s.basis === "meteredUsageCost" ? (s.usd ?? 0) : 0,
           calls: s.calls,
           equivalentUsd: s.equivalentUsd ?? 0,
@@ -598,7 +614,7 @@ export function readSystemResourceSamples(now = clock(), dir = LOG_DIR) {
             level: _l,
             msg: _m,
             ...sample
-          } = JSON.parse(line);
+          } = z.record(z.string(), z.unknown()).parse(JSON.parse(line));
           back.push(sample);
         } catch {
           // A torn last line: the next read has it whole.

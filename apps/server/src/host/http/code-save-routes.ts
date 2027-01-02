@@ -1,5 +1,4 @@
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 
 import {
   CodeChange,
@@ -14,6 +13,7 @@ import {
 } from "../backups/code-saves";
 import { HEADERS, text } from "../connector/connector-http";
 import { type Admitted, requireOwnerRoute } from "./auth";
+import { jsonBodyLimit, readJsonBody } from "./owner-route-helpers";
 
 export function codeSaveRoutes() {
   const app = new Hono<Admitted>();
@@ -33,13 +33,11 @@ export function codeSaveRoutes() {
       .post(
         collection === "items" ? "/vault/items/replace" : path,
         owner,
-        bodyLimit({
-          maxSize:
-            collection === "items" ? MAX_VAULT_BYTES * 2 + 4096 : 90 * 1024,
-          onError: () => text("Too large", 413),
-        }),
+        jsonBodyLimit(
+          collection === "items" ? MAX_VAULT_BYTES * 2 + 4096 : 90 * 1024
+        ),
         async (c) => {
-          const body = await c.req.json<unknown>().catch(() => null);
+          const body = await readJsonBody(c);
           try {
             if (collection === "items") {
               const snapshot = VaultReplacement.safeParse(body);

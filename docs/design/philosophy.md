@@ -978,7 +978,7 @@ Reversed later:
   technology disappear" (22 Nov).
 
 [product]: ../product.md
-[product-rules]: ../product.md#the-rules
+[product-rules]: ../product/rules.md#the-rules
 [brand]: ../brand.md
 [brand-values]: ../brand.md#the-values
 [brand-wording]: ../brand.md#wording

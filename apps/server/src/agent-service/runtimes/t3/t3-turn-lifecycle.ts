@@ -1,6 +1,15 @@
 import { existsSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import {
+  isIsolatedThread,
+  isPluginChatThread,
+  makeIsolatedThreadId,
+  makeT3ThreadId,
+  NO_TOOLS_THREAD,
+  parseT3ThreadKind,
+  PLUGIN_READS_THREAD,
+} from "../../../agent-service-reads/t3-thread-class";
 import { agentToolUrlsOf } from "../../../core/agent-tool-wire";
 import { clock } from "../../../core/clock";
 import { DATA_GIT_FLAGS, dataGitEnvOf } from "../../../core/git";
@@ -22,12 +31,6 @@ import type {
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import { isReadingThisLife } from "../connector-reads";
 import { TURN_CREDENTIAL_PREFIX } from "../session-tool-credentials";
-import {
-  MAIN_THREAD,
-  READS_THREAD,
-  NO_TOOLS_THREAD,
-  PLUGIN_READS_THREAD,
-} from "../tool-guard";
 import type { T3Client } from "./t3-client";
 import { runUsageOf } from "./t3-run-events";
 import { LIFE_THREAD_GROUP } from "./t3-thread-list";
@@ -76,9 +79,9 @@ export function resolveT3ThreadId(
         : agent.isMainSession === true
           ? "main"
           : "worker";
-    return `life-isolated-${kind}-${newId()}`;
+    return makeIsolatedThreadId(kind, newId());
   }
-  if (ref?.startsWith("life-isolated-") === true)
+  if (isIsolatedThread(ref))
     throw new PrePromptCancelled("Start a fresh session.", {
       reason: "isolated_unavailable",
     });
@@ -92,23 +95,17 @@ export function resolveT3ThreadId(
       throw new PrePromptCancelled("Wrong chat thread.");
     return threadId;
   }
-  if (
-    ref !== null &&
-    (ref.startsWith(NO_TOOLS_THREAD) || ref.startsWith(PLUGIN_READS_THREAD))
-  )
+  if (ref !== null && isPluginChatThread(ref))
     throw new PrePromptCancelled("Private chat thread.");
-  const isReads = agent.power === "reads";
-  const isMain = agent.isMainSession === true;
-  const prefix = isReads ? READS_THREAD : isMain ? MAIN_THREAD : "";
-  const matchesKind = (id: string) =>
-    isReads
-      ? id.startsWith(READS_THREAD)
-      : isMain
-        ? id.startsWith(MAIN_THREAD)
-        : !id.startsWith(READS_THREAD) && !id.startsWith(MAIN_THREAD);
-  return ref !== null && isNew !== true && matchesKind(ref)
+  const kind =
+    agent.power === "reads"
+      ? "reads"
+      : agent.isMainSession === true
+        ? "main"
+        : "worker";
+  return ref !== null && isNew !== true && parseT3ThreadKind(ref) === kind
     ? ref
-    : `${prefix}${newId()}`;
+    : makeT3ThreadId(kind, newId());
 }
 
 function armManagedT3Turn(

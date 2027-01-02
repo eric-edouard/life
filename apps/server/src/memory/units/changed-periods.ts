@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { DAY } from "../../core/clock";
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
@@ -107,9 +109,11 @@ export interface ChatRow {
   source: string;
 }
 
+const SendersSchema = z.array(z.string());
+
 /** A chat's other senders, as its row holds them. */
 const sendersOf = (r: Pick<ChatRow, "senders">) =>
-  JSON.parse(r.senders) as string[];
+  SendersSchema.parse(JSON.parse(r.senders));
 
 export function readChatPersons(db: Database, resolve: Resolve) {
   const out = new Map<string, string>();
@@ -237,7 +241,7 @@ export function personChatsOf(
       add(one, chat);
       continue;
     }
-    const source = chat.split("|")[0] as SourceEvent["source"];
+    const source = chat.split("|")[0] ?? "";
     for (const s of list) {
       const ref = resolve(s, source);
       if (typeof ref === "string" && ref !== "") {
@@ -248,20 +252,37 @@ export function personChatsOf(
   return out;
 }
 
-export const readPeriodCursor = <T>(
+export function readPeriodCursor(
   db: Database,
   consumer: string,
   source: string
-) => {
+): unknown;
+export function readPeriodCursor<T>(
+  db: Database,
+  consumer: string,
+  source: string,
+  schema: z.ZodType<T>
+): T | undefined;
+export function readPeriodCursor<T>(
+  db: Database,
+  consumer: string,
+  source: string,
+  schema?: z.ZodType<T>
+): unknown {
   const row = db
     .query<{ cursor_json: string }, [string, string]>(
       "select cursor_json from period_cursors where consumer = ? and source = ?"
     )
     .get(consumer, source);
-  return row
-    ? ((JSON.parse(row.cursor_json) ?? undefined) as T | undefined)
-    : undefined;
-};
+  if (!row) {
+    return undefined;
+  }
+  const parsed: unknown = JSON.parse(row.cursor_json);
+  if (parsed === null || parsed === undefined) {
+    return undefined;
+  }
+  return schema ? schema.parse(parsed) : parsed;
+}
 /** A consumer's directory as `prepareChangedPeriods` (period-writer.ts) made it: its `commit` stores a read's `top`. */
 export interface PreparedPeriods {
   commit: (top: number, state?: unknown) => void;
@@ -301,7 +322,7 @@ export function readChangedPeriods(
   prepared: Omit<PreparedPeriods, "commit">
 ): ChangedPeriods {
   const { db, failed, files, isDry } = prepared;
-  const was = readPeriodCursor<number>(db, consumer, "seq");
+  const was = readPeriodCursor(db, consumer, "seq", z.number());
   const cold = was === undefined;
   const rows = db
     .query<

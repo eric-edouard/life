@@ -1,5 +1,7 @@
 import { describe, expect, it } from "bun:test";
 
+import { z } from "zod";
+
 import type { AgentPower } from "../../core/agent-role";
 import { clock } from "../../core/clock";
 import { AGENT_SERVICE_ID } from "../../core/life-names";
@@ -99,10 +101,22 @@ const rpc = async (
   );
   const text = await res.text();
   const data = text.split("\n").find((l) => l.startsWith(DATA_PREFIX));
-  const answer: ToolsAnswer = JSON.parse(
-    typeof data === "string" && data !== ""
-      ? data.slice(DATA_PREFIX.length)
-      : "{}"
+  const ToolsAnswerSchema = z.object({
+    error: z.object({ message: z.string() }).optional(),
+    result: z
+      .object({
+        content: z.array(z.object({ text: z.string() })).optional(),
+        isError: z.boolean().optional(),
+        tools: z.array(z.object({ name: z.string() })).optional(),
+      })
+      .optional(),
+  });
+  const answer: ToolsAnswer = ToolsAnswerSchema.parse(
+    JSON.parse(
+      typeof data === "string" && data !== ""
+        ? data.slice(DATA_PREFIX.length)
+        : "{}"
+    )
   );
   return answer;
 };

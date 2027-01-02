@@ -165,7 +165,7 @@ test("chats never read Life's own chat with the bot", async () => {
     text,
   });
   const line = () => [
-    event(lifeChat() as string, "Life's own answer"),
+    event(lifeChat() ?? "", "Life's own answer"),
     event("!other", "a real chat"),
   ];
   expect(await readChatsPage({ chat: "!other" }, { line })).toContain(
@@ -413,14 +413,14 @@ test("search's mail: a line per thread-day, the newest 5 holding all the words, 
   expect(found.join("\n")).not.toContain("sale");
   expect(found.join("\n")).not.toContain("nightly");
   // His agent's report, from Life's own address, is kept; Life's nightly is not.
-  expect(await hits("vitre 3")).toEqual([
-    expect.stringContaining('"Agent report" vitre 3'),
-  ]);
+  const vitre3 = await hits("vitre 3");
+  expect(vitre3).toHaveLength(1);
+  expect(vitre3[0]).toContain('"Agent report" vitre 3');
   expect(await hits("vitre 2")).toEqual(["(nothing found)"]);
   // Every word must be there.
-  expect(await hits("vitre glazier")).toEqual([
-    expect.stringContaining('"Subject 0" the glazier and the vitre'),
-  ]);
+  const vitreGlazier = await hits("vitre glazier");
+  expect(vitreGlazier).toHaveLength(1);
+  expect(vitreGlazier[0]).toContain('"Subject 0" the glazier and the vitre');
   // A failed refresh leaves the production reader's last published passages searchable.
   const cached = await storedMailHits("vitre", {});
   expect(cached.join("\n")).toContain("vitre");

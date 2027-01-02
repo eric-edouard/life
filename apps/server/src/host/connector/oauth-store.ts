@@ -4,7 +4,6 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
-import { forgetRingingPhone } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
@@ -14,6 +13,7 @@ import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
 import { forgetActivityBinding } from "./activity-binding";
 import { createActivityProof, forgetActivityProof } from "./activity-direct";
+import { forgetRingingPhone } from "./reminder-ringing-writes";
 
 export const isUsableRefresh = (
   r: { expires: number; uses?: number },
@@ -278,7 +278,7 @@ export function isPhoneClient(s: Stored, clientId: string): boolean {
   const client = s.clients[clientId];
   return (
     client?.phone === true ||
-    client?.phoneIds?.some((id) => s.phoneIds?.includes(id)) === true
+    client?.phoneIds?.some((id) => s.phoneIds?.includes(id) === true) === true
   );
 }
 
@@ -332,7 +332,7 @@ export function hasPairedPhone(
   const s = readOAuthStateAt(oauthPath);
   return Object.values(s.refresh).some(
     (r) =>
-      !r.agent &&
+      (r.agent === undefined || r.agent === "") &&
       r.expires >= now &&
       (r.uses ?? 0) < 2 &&
       isPhoneClient(s, r.client)
@@ -393,7 +393,7 @@ function readPairings(now: number, oauthPath = SECRETS.oauth) {
       app: {
         client,
         name: appNameOf(s, client),
-        ...(agent ? { agent } : {}),
+        ...(agent !== undefined && agent !== "" ? { agent } : {}),
         isPhone: isPhoneClient(s, client),
         ...(s.clients[client]?.macApp ? { isMacApp: true as const } : {}),
         ...(isSatelliteClient(s, client) ? { isSatellite: true as const } : {}),

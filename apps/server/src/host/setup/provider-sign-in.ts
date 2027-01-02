@@ -128,8 +128,12 @@ async function exchangeSignInCode(
     if (!answered.ok || isAborted(signal)) {
       return undefined;
     }
-    const key = (await answered.json()) as { key?: unknown };
-    return typeof key.key === "string" && key.key ? key.key : undefined;
+    const body: unknown = await answered.json();
+    const key =
+      typeof body === "object" && body !== null && "key" in body
+        ? body.key
+        : undefined;
+    return typeof key === "string" && key !== "" ? key : undefined;
   } catch {
     // A refused, cancelled, or timed-out exchange mints no key; the caller prints the failure.
   }
@@ -157,7 +161,7 @@ export async function signInOpenRouter(
   const server = Bun.serve({
     fetch: (request) => {
       const found = codeOf(new URL(request.url), state);
-      if (found) {
+      if (found !== undefined && found !== "") {
         code = found;
         clearTimeout(timer);
         answer.resolve();
@@ -180,14 +184,14 @@ export async function signInOpenRouter(
     open(authUrlOf({ challenge: challengeOf(verifier), port, state }));
     await answer.promise;
   } finally {
-    server.stop();
+    void server.stop();
     clearTimeout(timer);
     signal?.removeEventListener("abort", onAbort);
   }
   if (isAborted(signal)) {
     return { ok: false };
   }
-  if (!code) {
+  if (code === undefined || code === "") {
     return {
       error: "OpenRouter didn’t confirm your sign-in in 10 minutes. Try again.",
       ok: false,
@@ -197,7 +201,7 @@ export async function signInOpenRouter(
   if (isAborted(signal)) {
     return { ok: false };
   }
-  if (!key) {
+  if (key === undefined || key === "") {
     return { error: "OpenRouter refused the key's exchange.", ok: false };
   }
   writeSignInKey(openRouterKeyName(), key);
@@ -263,8 +267,13 @@ async function hasClaudeCode() {
 
 export function parseClaudeLoginState(stdout: string): boolean | undefined {
   try {
-    const status = JSON.parse(stdout);
-    return typeof status?.loggedIn === "boolean" ? status.loggedIn : undefined;
+    const status: unknown = JSON.parse(stdout);
+    return typeof status === "object" &&
+      status !== null &&
+      "loggedIn" in status &&
+      typeof status.loggedIn === "boolean"
+      ? status.loggedIn
+      : undefined;
   } catch {
     return undefined;
   }
@@ -408,16 +417,25 @@ export async function signInClaude(
     open && host.isPageCaught
       ? mkdtempSync(join(tmpdir(), "life-claude-sign-in-"))
       : undefined;
-  const catcher = folder ? pageCatcherOf(folder) : undefined;
-  let isHandedOn = false;
+  const catcher =
+    folder !== undefined && folder !== "" ? pageCatcherOf(folder) : undefined;
+  const pageState = { isHandedOn: false };
   const emitPage = (page: string | undefined) => {
-    if (page !== undefined && open && !isHandedOn && !signal.aborted) {
-      isHandedOn = true;
+    if (
+      page !== undefined &&
+      open &&
+      !pageState.isHandedOn &&
+      !signal.aborted
+    ) {
+      pageState.isHandedOn = true;
       open(page);
     }
   };
   const handOn = () => {
-    if (isHandedOn || !(catcher && open && existsSync(catcher.page))) {
+    if (
+      pageState.isHandedOn ||
+      !(catcher && open && existsSync(catcher.page))
+    ) {
       return;
     }
     emitPage(claudeSignInPageOf(readFileSync(catcher.page, "utf8")));
@@ -440,7 +458,7 @@ export async function signInClaude(
     const flushUrl = () => {
       clearTimeout(flushTimer);
       flushTimer = undefined;
-      if (!isHandedOn && urlBuffer !== "") {
+      if (!pageState.isHandedOn && urlBuffer !== "") {
         emitPage(extractClaudeSignInUrl(urlBuffer));
       }
     };
@@ -464,7 +482,7 @@ export async function signInClaude(
           // A blank or non-URL line after an earlier URL line signals any terminal line-wrap has finished.
           const trimmed = line.replace(ANSI_ESCAPE, "").trim();
           if (
-            !isHandedOn &&
+            !pageState.isHandedOn &&
             urlBuffer.includes("https://claude.") &&
             !trimmed.includes("https://claude.") &&
             (trimmed === "" || !URL_CONTINUATION.test(trimmed))
@@ -472,7 +490,7 @@ export async function signInClaude(
             flushUrl();
           }
         }
-        if (!isHandedOn && urlBuffer.includes("https://claude.")) {
+        if (!pageState.isHandedOn && urlBuffer.includes("https://claude.")) {
           scheduleFlush();
         }
       }
@@ -526,7 +544,7 @@ export async function signInClaude(
           ok: false,
           error:
             problem ??
-            (isHandedOn
+            (pageState.isHandedOn
               ? "Claude didn’t confirm the account. Try again and finish in the browser on this PC."
               : "Claude couldn’t open sign-in. Check your connection and try again."),
         };
@@ -540,7 +558,7 @@ export async function signInClaude(
     isClosing = true;
     login.kill();
     signal.removeEventListener("abort", abort);
-    if (folder) {
+    if (folder !== undefined && folder !== "") {
       rmSync(folder, { force: true, recursive: true });
     }
   }

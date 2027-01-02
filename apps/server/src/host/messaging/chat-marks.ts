@@ -43,7 +43,6 @@ export {
   foldedMarksOf,
   foldedRefOf,
   isPast,
-  LIST_SCOPE,
   MARKED_CHATS_MAX,
   messageNotifyOf,
   readIdOf,
@@ -100,10 +99,15 @@ export function readChatMarks(now = clock(), messaging = messagingNow) {
     }
   }
   const chats = Object.fromEntries(
-    [...grouped].map(([ref, list]) => [
-      ref,
-      list.length === 1 ? (list[0] as ChatMarks) : withinHiddenMax(list),
-    ])
+    [...grouped].map(([ref, list]) => {
+      const [first] = list;
+      return [
+        ref,
+        list.length === 1 && first !== undefined
+          ? first
+          : withinHiddenMax(list),
+      ];
+    })
   );
   return { ...file, chats };
 }

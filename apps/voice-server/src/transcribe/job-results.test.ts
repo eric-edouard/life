@@ -5,10 +5,11 @@ import { DAY, SECOND } from "@life/server/src/core/clock";
 import { countRows } from "@voice/db";
 import { transcriptionJobs, turns } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
-import { setSwitches } from "../store/switches";
-import { jobBench } from "../test-support/job-bench";
-import { storeTranscript } from "../test-support/testing";
+import { jobBench } from "../../test-support/job-bench";
+import { storeTranscript } from "../../test-support/testing";
+import { setSwitches } from "../store/housekeeping/switches";
 import { reconcile, SPEECH_CUT_OFF_MS } from "./job-results";
 
 const {
@@ -153,11 +154,13 @@ test("a synchronous MAI transcript completes the job with usage seconds and buil
     ["speaker_0", "Hello there.", T0],
     ["speaker_1", "Bonjour!", T0 + 1500],
   ]);
-  const transcript = await (
-    await app.request(`/transcription-jobs/${job.id}/transcript`, {
-      headers: auth,
-    })
-  ).json();
+  const transcript = z.object({ turns: z.array(z.unknown()) }).parse(
+    await (
+      await app.request(`/transcription-jobs/${job.id}/transcript`, {
+        headers: auth,
+      })
+    ).json()
+  );
   expect(transcript.turns).toHaveLength(2);
   expect(countRows(env.db, turns)).toBe(2);
 });

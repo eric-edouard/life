@@ -178,20 +178,21 @@ export const updateFeed = () =>
 const inFeed = (source: string, name: string) =>
   source.includes("://") ? new URL(name, source).href : join(source, name);
 
-const isFeedAsset = (value: unknown): value is FeedAsset => {
-  if (typeof value !== "object" || value === null) {
-    return false;
-  }
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.FileName === "string" &&
-    typeof v.PackageId === "string" &&
-    typeof v.SHA256 === "string" &&
-    typeof v.Size === "number" &&
-    typeof v.Type === "string" &&
-    typeof v.Version === "string"
-  );
-};
+const isFeedAsset = (value: unknown): value is FeedAsset =>
+  typeof value === "object" &&
+  value !== null &&
+  "FileName" in value &&
+  typeof value.FileName === "string" &&
+  "PackageId" in value &&
+  typeof value.PackageId === "string" &&
+  "SHA256" in value &&
+  typeof value.SHA256 === "string" &&
+  "Size" in value &&
+  typeof value.Size === "number" &&
+  "Type" in value &&
+  typeof value.Type === "string" &&
+  "Version" in value &&
+  typeof value.Version === "string";
 
 /** The feed's assets, read from that folder or over the network. */
 export async function readFeed(source: string) {
@@ -533,7 +534,7 @@ export const handoffToVelopack = (file: string) => {
 export const UPDATE_MINUTES = (6 * HOUR) / MIN;
 
 /** How long a download ahead that failed, or met a limited network, rests before the next try. */
-export const AHEAD_REST_MS = HOUR;
+export { HOUR as AHEAD_REST_MS } from "../../core/clock";
 
 export interface ActiveOffer {
   asset: FeedAsset;

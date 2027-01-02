@@ -75,7 +75,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
-import com.ericedouard.life.pluginchat.PluginChatAppearance
+import com.ericedouard.life.connector.PluginChatAppearance
 import com.ericedouard.life.settings.agents.AGENT_DISC
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.ListedSetupStep

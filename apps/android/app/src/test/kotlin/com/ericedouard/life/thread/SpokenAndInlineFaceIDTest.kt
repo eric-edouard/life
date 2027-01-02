@@ -220,11 +220,11 @@ class SpokenAndInlineFaceIDTest {
         assertEquals(VoiceTurn(jobA, 2), entry.spokenTurn)
     }
 
-    /** Every line Life says or said for a voice: none of them may bring the offer, only its flag. */
+    /** Every line Life says for a voice, and unrelated words: none of them may bring the offer, only its flag. */
     private val voiceLines = listOf(
         "Life didn’t know your voice yet, so it did nothing.", "Life didn’t recognize your voice. Say “Hey Life” to try again.",
         "Life couldn’t check your voice. Say “Hey Life” to try again.",
-        "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant on iPhone.",
+        "Turn the blue dial on the kitchen radio.",
     )
 
     private fun refusedVoice(line: String, flag: String): ThreadEntry = ThreadEntry.of(

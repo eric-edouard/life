@@ -234,9 +234,9 @@ it("matter-wire-v2: a matter's work is derived from assignment/agent/turn: agent
     "readAgentServiceStore"
   ).mockImplementation((f) => {
     try {
-      return { state: "ok", value: f(agentService) } as never;
+      return { state: "ok" as const, value: f(agentService) };
     } catch {
-      return { state: "unreadable" } as never;
+      return { state: "unreadable" as const, why: "error" };
     }
   });
   try {
@@ -330,41 +330,45 @@ it("readMatterTalk gives deadline, sources and unknowns from the matter log alon
     quote: "Service takes 5 days.",
     ref: "msg:whatsapp|w9",
   };
-  const write = (e: Record<string, unknown>) =>
-    appendMatterEvent({ by: "code", matterId: id, ...e } as Parameters<
-      typeof appendMatterEvent
-    >[0]);
   try {
-    write({
+    appendMatterEvent({
       at: "2026-12-03T10:00:00Z",
+      by: "code",
       deadline: "2026-12-06T18:00:00Z",
       goal: "Watch serviced and picked up",
       kind: "opened",
+      matterId: id,
       origin: "inferred",
       people: [],
       primary: source,
       projects: [],
     });
-    write({
+    appendMatterEvent({
       at: "2026-12-03T10:30:00Z",
+      by: "code",
       kind: "revised",
+      matterId: id,
       refs: [source],
       unknowns: ["Whether the original crystal is still sealed"],
     });
-    write({
+    appendMatterEvent({
       at: "2026-12-03T11:00:00Z",
+      by: "code",
       kind: "watch",
+      matterId: id,
       watch: {
+        ends: false,
         expects: "Quote and pickup day from the shop",
         triggers: [{ from_me: false, person: "person:test-sam" }],
         until: "2026-12-05T09:00:00Z",
       },
     });
-    write({
+    appendMatterEvent({
       action: "take",
       at: "2026-12-03T12:00:00Z",
       by: "owner",
       kind: "control",
+      matterId: id,
     });
     const talk = readMatterTalk(id);
     expect(talk).toMatchObject({

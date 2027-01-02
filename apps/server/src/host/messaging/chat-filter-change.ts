@@ -36,7 +36,7 @@ const addedTo = (
   filters: readonly ChatFilter[],
   { on = true, remove, words }: ChatFilterChange
 ) => {
-  if (!words || remove) {
+  if (words === undefined || words === "" || remove === true) {
     throw notDone("a new filter needs its words.");
   }
   if (filters.length >= CHAT_FILTERS_MAX) {
@@ -59,15 +59,15 @@ export function filtersAfter(
   if (isTaken) {
     throw notDone("another filter already says that.");
   }
-  if (!c.id) {
+  if (c.id === undefined || c.id === "") {
     return addedTo(filters, c);
   }
   const was = filters.find((f) => f.id === c.id);
   if (!was) {
     throw notDone(`no chat filter "${c.id}".`);
   }
-  if (c.remove) {
-    if (c.on !== undefined || c.words) {
+  if (c.remove === true) {
+    if (c.on !== undefined || (c.words !== undefined && c.words !== "")) {
       throw notDone("remove takes no other field.");
     }
     return {
@@ -75,7 +75,7 @@ export function filtersAfter(
       line: `removed the chat filter "${was.words}"`,
     };
   }
-  if (c.on === undefined && !c.words) {
+  if (c.on === undefined && (c.words === undefined || c.words === "")) {
     throw notDone("say the filter's words, on or remove.");
   }
   const now = { ...was, on: c.on ?? was.on, words: c.words ?? was.words };

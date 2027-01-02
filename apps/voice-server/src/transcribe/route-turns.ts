@@ -196,7 +196,7 @@ export function transcriptOf(
       const turn = turnOf[i];
       // MAI's spacing holds within one of its turns (some scripts have none); anywhere else, a space.
       const spacing =
-        before?.fromMAI && w.fromMAI && turnOf[i - 1] === turn
+        before?.fromMAI === true && w.fromMAI && turnOf[i - 1] === turn
           ? w.spacing
           : " ";
       return [

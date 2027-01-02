@@ -160,7 +160,11 @@ async function sendPushToToken(
     });
     return response.status === 200
       ? { sent: true }
-      : { reason: reason || String(response.status), sent: false };
+      : {
+          reason:
+            reason !== null && reason !== "" ? reason : String(response.status),
+          sent: false,
+        };
   } catch (error) {
     record(db, "apns.failed", { ...logged, error: String(error) });
     return { reason: "failed", sent: false };
@@ -170,7 +174,11 @@ async function sendPushToToken(
 // APNs answers a refusal with {"reason": "BadDeviceToken"}.
 function reasonOf(body: string) {
   try {
-    return String(JSON.parse(body).reason);
+    const parsed: unknown = JSON.parse(body);
+    if (typeof parsed === "object" && parsed !== null && "reason" in parsed) {
+      return String(parsed.reason);
+    }
+    return "undefined";
   } catch {
     return body.slice(0, 100);
   }
@@ -204,7 +212,7 @@ interface PendingNudge {
 
 const defaultSchedule = (fn: () => void, ms: number): (() => void) => {
   const id: ReturnType<typeof setTimeout> = setTimeout(fn, ms);
-  id.unref?.();
+  id.unref();
   return (): void => {
     clearTimeout(id);
   };
@@ -256,10 +264,17 @@ export function phoneNudger(
     pending = undefined;
     if (next !== undefined) {
       lastSentAt = now();
-      sendReady(next.ready, {
+      void sendReady(next.ready, {
         ...next.fields,
         coalesced: next.coalesced,
-      }).catch((): undefined => undefined);
+      }).catch((error: unknown) => {
+        record(db, "apns.failed", {
+          about: "processing",
+          error: String(error),
+          kind: "voice.ready",
+          ready: next.ready,
+        });
+      });
     }
   };
 

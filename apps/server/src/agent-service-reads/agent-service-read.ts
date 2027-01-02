@@ -1,6 +1,8 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import type { AgentStatus } from "../core/agent-lifecycle";
 import type { AgentRole } from "../core/agent-role";
 import { clock, DAY } from "../core/clock";
@@ -12,8 +14,8 @@ import { requestedWorkSince } from "../core/settings";
 import { openReadOnly } from "../core/sqlite";
 import { MAIN_QUESTION } from "../events/events";
 import type { AgentHold, StandingAgent } from "../memory/matters/held-matters";
-import type { OpenedBy, WaitFilter } from "../records/registered-agent";
-import { isWokenOnlyByHisWords } from "../records/registered-agent";
+import type { OpenedBy } from "../records/registered-agent";
+import { isWokenOnlyByHisWords, WaitFilter } from "../records/registered-agent";
 import { isOldShape, NOT_MIGRATED } from "./agent-service-shape";
 import {
   openAssignmentAgentsOf,
@@ -368,8 +370,10 @@ export const selectQueuedEvents = (
 export const isWaiting = (a: AgentRow, s: AssignmentRow) =>
   a.status === "active" && s.closed_at === null;
 
-export const filtersOf = (s: Pick<AssignmentRow, "wait_events">) =>
-  JSON.parse(s.wait_events) as WaitFilter[];
+export const filtersOf = (
+  s: Pick<AssignmentRow, "wait_events">
+): WaitFilter[] =>
+  parseJsonWith(s.wait_events, z.array(WaitFilter), "assignment wait_events");
 
 /** The agent wait an active agent still holds for this assignment, flagged when it is the default; none for an agent woken only by his words. */
 export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
@@ -386,8 +390,13 @@ export const agentWaitOf = (a: AgentRow, s: AssignmentRow) =>
     : null;
 
 /** Agent `a`'s home in his agents repo (`agentsRepo`): its folder when that sits in the repo, else none. Its rules and know-how live there. */
-export const agentHomeOf = (agentsRepo: string, a: Pick<AgentRow, "folder">) =>
-  pathInside(agentsRepo, a.folder) ? a.folder : null;
+export const agentHomeOf = (
+  agentsRepo: string,
+  a: Pick<AgentRow, "folder">
+) => {
+  const rel = pathInside(agentsRepo, a.folder);
+  return rel !== null && rel.length > 0 ? a.folder : null;
+};
 
 /** Which assignment owns card `d`: delegates to `requestAssignmentsOf` (durable Matter subject routing, else its line's assignment, else legacy asker's first assignment; none for a card no registered agent asked). */
 export const assignmentOfOwnerRequest = (
@@ -514,9 +523,9 @@ export const hasEventInput = (db: Database, id: number) =>
     )
     .get(id) !== null;
 
-/** How many turns event row alias `e` was handed (`turn_input`), as SQL. */
-export const handedCountOf = (e: string) =>
-  `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id)`;
+/** How many turns event row alias `e` was handed (`turn_input`), as SQL; `triesOnly` leaves out the turns cut (`cut`), which never failed on it. */
+export const handedCountOf = (e: string, triesOnly = false) =>
+  `(select count(*) from turn_input i join turn t on t.id = i.turn_id where i.source = 'event' and i.ref = ${eventRefOf(e)} and t.assignment_id = ${e}.assignment_id${triesOnly ? " and t.outcome is not 'cut'" : ""})`;
 
 /** Whether any of `rowids` is still queued (`consumed_at is null and dropped_at is null`) and never handed to a turn. */
 export const hasUnhandedEvent = (
@@ -752,7 +761,10 @@ export function readAgentServiceStore<T>(
     }
     return { state: "ok", value: read(db) };
   } catch (e) {
-    return { state: "unreadable", why: (e as Error).message };
+    return {
+      state: "unreadable",
+      why: e instanceof Error ? e.message : String(e),
+    };
   } finally {
     db?.close();
   }

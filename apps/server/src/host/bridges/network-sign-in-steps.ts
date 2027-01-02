@@ -3,7 +3,10 @@ import { z } from "zod";
 import { forgetCached } from "../../core/cached";
 import { notDone, Refused } from "../../core/refused";
 import { refuseOutwardInCopy } from "../../core/replay";
-import type { MatrixLoginStep as LoginStep } from "../../sources/matrix/matrix-service";
+import type {
+  MatrixCookieStep,
+  MatrixLoginStep as LoginStep,
+} from "../../sources/matrix/matrix-service";
 import { matrixService } from "../../sources/matrix/matrix-service";
 import type { Network } from "../../sources/shared/networks";
 import { NETWORKS, networkNamed } from "../../sources/shared/networks";
@@ -18,8 +21,9 @@ const { forgetForm, pinFromInstructions, unlinkBridge } = matrixService;
 const StepId = z.string().regex(/^(?!\.{1,2}$)[\w.:-]{1,200}$/u);
 
 /** The valid messaging bridge names, in NETWORKS order. */
-const NETWORK_NAMES = NETWORKS.map((n): Network["name"] => n.name) as [
-  Network["name"],
+const NETWORK_NAMES: [Network["name"], ...Network["name"][]] = [
+  NETWORKS[0].name,
+  ...NETWORKS.slice(1).map((n): Network["name"] => n.name),
 ];
 
 export const NetworkSignIn = z
@@ -94,27 +98,50 @@ export type PhoneNetworkRemove = z.infer<typeof PhoneNetworkRemove>;
 export const PHONE_REMOVE_REFUSAL =
   "Not done: removing a messaging network comes only from his phone or Mac app.";
 
-/** Wire shape of a `cookies` step for Mac and iPhone WebView sign-in. */
-export interface CookieStepWire {
-  extractJs?: string;
-  fields: {
-    id: string;
-    required: boolean;
-    sources: {
-      cookieDomain?: string;
-      name: string;
-      requestUrlRegex?: string;
-      type: string;
-    }[];
-  }[];
-  url?: string;
-  userAgent?: string;
-  waitForUrlPattern?: string;
-}
+/** Wire schema of a `cookies` step for Mac, iPhone, and Windows setup sign-in. */
+export const CookieStepWire = z.object({
+  extractJs: z.string().optional(),
+  fields: z.array(
+    z.object({
+      id: z.string(),
+      required: z.boolean(),
+      sources: z.array(
+        z.object({
+          cookieDomain: z.string().optional(),
+          name: z.string(),
+          requestUrlRegex: z.string().optional(),
+          type: z.string(),
+        })
+      ),
+    })
+  ),
+  url: z.string().optional(),
+  userAgent: z.string().optional(),
+  waitForUrlPattern: z.string().optional(),
+});
+export type CookieStepWire = z.infer<typeof CookieStepWire>;
 
-export const cookiesOf = (
-  cookies: NonNullable<LoginStep["cookies"]>
-): CookieStepWire => ({
+/** One step emitted on the `POST /network/sign-in` wire stream. */
+const NetworkSignInStepWire = z.looseObject({
+  cookies: CookieStepWire.optional(),
+  display: z
+    .object({ data: z.string().optional(), type: z.string().optional() })
+    .optional(),
+  loginId: z.string(),
+  stepId: z.string(),
+  type: z.string(),
+});
+
+/** One NDJSON line emitted by `POST /network/sign-in`. */
+export const NetworkSignInStreamLine = z.union([
+  z.object({ stage: z.string() }),
+  z.object({ error: z.string() }),
+  z.object({ status: z.literal("step"), step: NetworkSignInStepWire }),
+  z.object({ status: z.enum(["done", "waiting"]) }),
+]);
+export type NetworkSignInStreamLine = z.infer<typeof NetworkSignInStreamLine>;
+
+export const cookiesOf = (cookies: MatrixCookieStep): CookieStepWire => ({
   ...(cookies.extract_js === undefined
     ? {}
     : { extractJs: cookies.extract_js }),
@@ -139,6 +166,30 @@ export const cookiesOf = (
   ...(cookies.wait_for_url_pattern === undefined
     ? {}
     : { waitForUrlPattern: cookies.wait_for_url_pattern }),
+});
+
+/** Inverse of `cookiesOf`: converts a wire `CookieStepWire` back to `MatrixCookieStep` for `signInWithChrome`. Pure. */
+export const matrixCookieStepOf = (wire: CookieStepWire): MatrixCookieStep => ({
+  ...(wire.extractJs === undefined ? {} : { extract_js: wire.extractJs }),
+  fields: wire.fields.map(({ id, required, sources }) => ({
+    id,
+    required,
+    sources: sources.map((s) => ({
+      ...(s.cookieDomain === undefined
+        ? {}
+        : { cookie_domain: s.cookieDomain }),
+      name: s.name,
+      ...(s.requestUrlRegex === undefined
+        ? {}
+        : { request_url_regex: s.requestUrlRegex }),
+      type: s.type,
+    })),
+  })),
+  ...(wire.url === undefined ? {} : { url: wire.url }),
+  ...(wire.userAgent === undefined ? {} : { user_agent: wire.userAgent }),
+  ...(wire.waitForUrlPattern === undefined
+    ? {}
+    : { wait_for_url_pattern: wire.waitForUrlPattern }),
 });
 
 /** One step as the Mac app draws it: only what it draws, never the bridge's whole answer. */

@@ -72,23 +72,20 @@ const LATER: RawRef = {
 function openDeposit(log: string) {
   const at = (h: number) =>
     `2026-12-02T${String(h).padStart(2, "0")}:00:00.000Z`;
-  const write = (e: Record<string, unknown>) => {
-    const r = appendMatterEvent(
-      { by: "code", matterId: ID, ...e } as Parameters<
-        typeof appendMatterEvent
-      >[0],
-      { file: log }
-    );
+  const write = (e: Parameters<typeof appendMatterEvent>[0]) => {
+    const r = appendMatterEvent(e, { file: log });
     expect(r.refused).toBeUndefined();
   };
   write({
     at: at(9),
+    by: "code",
     deadline: "2026-12-12T18:00:00.000Z",
     delivery: "offer",
     evidence: "strong",
     goal: "Get the deposit back from Ana",
     impact: "high",
     kind: "opened",
+    matterId: ID,
     origin: "inferred",
     people: [ANA],
     primary: ASKED,
@@ -98,7 +95,9 @@ function openDeposit(log: string) {
   write({
     areas: ["finance"],
     at: at(10),
+    by: "code",
     kind: "revised",
+    matterId: ID,
     nextStep: { kind: "wait_event", text: "Ana sends it", waitsOn: "Ana" },
     refs: [ASKED, LATER],
     title: "Deposit back from Ana",
@@ -106,8 +105,10 @@ function openDeposit(log: string) {
   });
   write({
     at: at(11),
+    by: "code",
     due: "2026-12-10",
     kind: "step",
+    matterId: ID,
     owes: "owner",
     refs: [LATER],
     stepKind: "promise",
@@ -115,14 +116,23 @@ function openDeposit(log: string) {
   });
   write({
     at: at(12),
+    by: "code",
     kind: "watch",
+    matterId: ID,
     watch: {
+      ends: false,
       expects: "Ana's transfer",
       triggers: [{ from_me: false, person: ANA }],
       until: "2026-12-12T09:00:00.000Z",
     },
   });
-  write({ action: "take", at: at(13), by: "owner", kind: "control" });
+  write({
+    action: "take",
+    at: at(13),
+    by: "owner",
+    kind: "control",
+    matterId: ID,
+  });
 }
 
 it("matter-readers-on-log: readUnmergedMatters serves the whole matter from the event log without a snapshot file", () => {
@@ -147,6 +157,7 @@ it("matter-readers-on-log: readUnmergedMatters serves the whole matter from the 
     title: "Deposit back from Ana",
     unknowns: ["Which account it goes to"],
     watch: {
+      ends: false,
       expects: "Ana's transfer",
       since: "2026-12-02T12:00:00.000Z",
       until: "2026-12-12T09:00:00.000Z",
@@ -532,7 +543,10 @@ it("undo-then-retick-ends-step: a re-tick after his Undo ends the step; an endin
     ).matters[0]?.steps[0];
   const indexed = () =>
     readMatterById(ID, NO_DELETIONS, opts.file, index)?.steps[0];
-  const stepId = stepOf()?.id as string;
+  const stepId = stepOf()?.id;
+  if (stepId === undefined) {
+    throw new Error("missing step");
+  }
   tick("2026-12-02T10:00:00Z", true);
   const his = { by: "owner" as const, matterId: ID, step: stepId };
   appendMatterEvent(

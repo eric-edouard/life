@@ -116,7 +116,10 @@ test("a mail draft warns before submission only when he recently mailed its reci
       (e: unknown) => e
     );
     expect(err).toBeInstanceOf(RecentOwnerMailWarning);
-    const { warning } = err as RecentOwnerMailWarning;
+    if (!(err instanceof RecentOwnerMailWarning)) {
+      throw new Error("expected RecentOwnerMailWarning");
+    }
+    const { warning } = err;
     expect(warning.split("\n")[0]).toContain(
       "He already wrote to them himself"
     );
@@ -141,10 +144,13 @@ test("a mail draft warns before submission only when he recently mailed its reci
 
 test("his own mail to a draft: mail drafts only, from every mail source whichever inbox the draft goes from, one mail read by two sources once, newest first, three at most; a source that fails says nothing", () => {
   const sent = (at: string, id: string) => ({ at, id, subject: id });
-  const sources = [
+  const sources: Parameters<typeof readHisMailTo>[2] = [
     {
       kind: "mail",
+      label: "Mail",
       name: "mail",
+      onMap: false,
+      read: () => [],
       readSentTo: (to: readonly string[]) =>
         to.includes("ana@example.test")
           ? [
@@ -152,27 +158,48 @@ test("his own mail to a draft: mail drafts only, from every mail source whicheve
               sent("2026-11-12T09:00:00.000Z", "mail:b@x.test"),
             ]
           : [],
+      silentAfter: 1,
     },
     {
       kind: "mail",
+      label: "Gmail",
       name: "gmail",
+      onMap: false,
+      read: () => [],
       readSentTo: () => [
         sent("2026-11-11T09:00:00.000Z", "gmail:t1/c@x.test"),
         sent("2026-11-13T09:00:00.000Z", "gmail:t2/d@x.test"),
         sent("2026-11-12T09:00:00.000Z", "gmail:t3/b@x.test"),
       ],
+      silentAfter: 1,
     },
     {
       kind: "mail",
-      name: "broken",
+      label: "Broken",
+      name: "gmail",
+      onMap: false,
+      read: () => [],
       readSentTo: () => {
         throw new Error("test: no access");
       },
+      silentAfter: 1,
     },
-    { kind: "chat", name: "whatsapp" },
-  ] as never;
-  const ids = (d: object) =>
-    readHisMailTo(d as never, NOW, sources).map((m) => m.id);
+    {
+      kind: "chat",
+      label: "WhatsApp",
+      name: "whatsapp",
+      onMap: false,
+      read: () => [],
+      silentAfter: 1,
+    },
+  ];
+  const ids = (d: {
+    cc?: string;
+    channel?: string;
+    styleDigest?: string;
+    subject?: string;
+    to: string;
+  }) => readHisMailTo(d, NOW, sources).map((m) => m.id);
   const newest = [
     "gmail:t2/d@x.test",
     "gmail:t3/b@x.test",
@@ -192,17 +219,22 @@ test("his own mail to a draft: mail drafts only, from every mail source whicheve
   ).toEqual([]);
   // Only to its recipients, never its cc alone: his mail to his father, copied on a notary's draft, is no reply (8 Dec 2026).
   const asked: string[][] = [];
-  const cc = [
+  const cc: Parameters<typeof readHisMailTo>[2] = [
     {
       kind: "mail",
+      label: "Gmail",
       name: "gmail",
-      readSentTo: (a: string[]) => {
-        asked.push(a);
+      onMap: false,
+      read: () => [],
+      readSentTo: (a: readonly string[]) => {
+        asked.push([...a]);
         return [];
       },
+      silentAfter: 1,
     },
-  ] as never;
-  readHisMailTo({ ...mail, cc: "bo@example.test" } as never, NOW, cc);
+  ];
+  const ccDraft = { ...mail, cc: "bo@example.test", channel: "mail" };
+  readHisMailTo(ccDraft, NOW, cc);
   expect(asked).toEqual([["ana@example.test"]]);
 });
 

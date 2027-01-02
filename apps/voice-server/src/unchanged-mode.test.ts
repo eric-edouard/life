@@ -28,14 +28,6 @@ import {
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "./app";
-import { exportArchive } from "./backup/export";
-import { pendantOggOpus } from "./cut/audio";
-import { services } from "./services";
-import { diskAudioStore } from "./store/audio-store";
-import { withHeldAudio } from "./store/holding-sweep";
-import { loadRecordingChoices } from "./store/recording-choices";
-import { loadSwitches, setSwitches } from "./store/switches";
 import {
   fakeMai,
   fakeModel,
@@ -46,7 +38,15 @@ import {
   spokenWord,
   testConfig,
   testDb,
-} from "./test-support/testing";
+} from "../test-support/testing";
+import { createApp } from "./app";
+import { exportArchive } from "./backup/export";
+import { pendantOggOpus } from "./cut/audio";
+import { services } from "./services";
+import { diskAudioStore } from "./store/audio/audio-store";
+import { loadRecordingChoices } from "./store/audio/recording-choices";
+import { loadSwitches, setSwitches } from "./store/housekeeping/switches";
+import { withHeldAudio } from "./store/jobs/holding-sweep";
 import { vadWorker } from "./thin-phone/index";
 import { ARCHIVE_COPY_WORKER_URL, VAD_WORKER_URL } from "./worker-urls";
 

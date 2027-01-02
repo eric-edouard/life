@@ -3,6 +3,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { PREFERENCE_DEFAULTS } from "../../core/preferences";
 import type { MatterFollowedFor } from "../../records/matter-event";
 import { countReads, rowsFrom } from "../../test-data/read-counter";
@@ -91,7 +93,9 @@ test("quiet-matter-backs-off & sweep-update-on-stored-raw: clean no-op advances 
   const res = await sweepMatters({
     mayStart: anytime,
     ask: (payload) => {
-      const [m] = (payload as { matters: { id: string }[] }).matters;
+      const [m] = z
+        .object({ matters: z.array(z.object({ id: z.string() })) })
+        .parse(payload).matters;
       if (m?.id === "matter_0000000000a2") {
         return Promise.reject(new Error("model down"));
       }
@@ -266,10 +270,13 @@ interface WrittenEvent {
   kind: string;
   policyHash?: string;
 }
-const lastOf = async (file: string): Promise<WrittenEvent> => {
-  const last: WrittenEvent = JSON.parse((await linesOf(file)).at(-1) ?? "{}");
-  return last;
-};
+const WrittenEventSchema = z.object({
+  by: z.string(),
+  kind: z.string(),
+  policyHash: z.string().optional(),
+});
+const lastOf = async (file: string): Promise<WrittenEvent> =>
+  WrittenEventSchema.parse(JSON.parse((await linesOf(file)).at(-1) ?? "{}"));
 const seedOne = (file: string): void => {
   seedMatterEvents(
     [

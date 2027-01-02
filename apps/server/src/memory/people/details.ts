@@ -5,6 +5,7 @@ import {
   readContactRecords,
 } from "../../sources/contacts/contacts";
 import type { Contact } from "../../sources/shared/normalize";
+import type { Truth } from "../identity/read-truth";
 import { handlesOf, phonesAndEmailsOf } from "../identity/read-truth";
 import { nameKey } from "../identity/unit-names";
 import { when } from "../time/zone-time";
@@ -147,7 +148,10 @@ export function detailsOf({
             : []
         )
       );
-      return refs.size === 1 ? { ...l, ref: [...refs][0] as string } : l;
+      const [onlyRef] = refs;
+      return refs.size === 1 && onlyRef !== undefined
+        ? { ...l, ref: onlyRef }
+        : l;
     });
 }
 
@@ -156,7 +160,9 @@ export function detailsOf({
  * alias it is, whole (`nameKey`); a relation's name, the person it resolves to (`resolve`), never an organization; else null.
  */
 export function detailRefOf(
-  people: Pick<People, "isOrganization" | "resolve" | "truth">
+  people: Pick<People, "isOrganization" | "resolve"> & {
+    truth: Pick<Truth, "organizations">;
+  }
 ) {
   const organizations = new Map(
     people.truth.organizations.flatMap((o) =>
@@ -241,7 +247,7 @@ export function readCards(
 
 /** Every person's details now (`detailsOf`): truth/ and his Contacts (`readCards`). */
 export function readDetails(
-  people: Pick<People, "ownerOfCard" | "truth">,
+  people: Pick<People, "ownerOfCard"> & { truth: Pick<Truth, "people"> },
   records: Contact[] = readContactRecords()
 ) {
   const cardsOf = readCards(people, records);

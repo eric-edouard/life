@@ -4,7 +4,7 @@ description: How a spoken conversation runs between the phone, Life and Gemini o
 code:
   - apps/server/src/host/http/live-voice/**
   - apps/server/src/core/live-voice-providers.ts
-  - apps/server/src/host/http/live-voice-context.ts
+  - apps/server/src/host/http/live-voice/live-voice-context.ts
   - apps/server/src/host/http/live-voice/live-voice-conversation.ts
   - apps/server/src/host/http/live-voice-routes.ts
 ---

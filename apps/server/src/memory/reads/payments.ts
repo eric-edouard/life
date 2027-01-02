@@ -1,5 +1,6 @@
 import { daysBefore, MIN } from "../../core/clock";
 import { redact } from "../../core/redact";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { payments } from "../../payments/backend";
 import type { Payment } from "../../payments/contract";
 import { paymentAccountOf } from "../../payments/contract";
@@ -156,6 +157,6 @@ export async function placedOn(
         : [new Map<Episode, EpisodeSpan>(), []];
     return { list: place(inside, windows, stays) };
   } catch (e) {
-    return { error: (e as Error).message, list: [] };
+    return { error: thrownErrorOf(e).message, list: [] };
   }
 }

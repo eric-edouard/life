@@ -146,7 +146,8 @@ function wordsByRefOf(input: unknown, shown: ReadonlySet<string>) {
         walk(item);
       }
     } else if (x !== null && x !== undefined && typeof x === "object") {
-      const o = x as Record<string, unknown>;
+      const parsed = z.record(z.string(), z.unknown()).safeParse(x);
+      const o = parsed.success ? parsed.data : {};
       const ref = [o.id, o.ref].find(
         (r): r is string => typeof r === "string" && shown.has(r)
       );

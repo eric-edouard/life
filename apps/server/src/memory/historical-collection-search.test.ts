@@ -76,16 +76,22 @@ test("stored ancient mail retains its owning thread-day fetch id", async () => {
 });
 
 /** A unit of `events`' chat-day, filed with `people` as the index lists them. */
-const chatDay = (n: number, events: SourceEvent[], people: string[]) =>
-  unitFixture({
-    date: (events[0] as SourceEvent).at.slice(0, 10),
-    end: (events.at(-1) as SourceEvent).at,
+const chatDay = (n: number, events: SourceEvent[], people: string[]) => {
+  const first = events[0];
+  const last = events.at(-1);
+  if (first === undefined || last === undefined) {
+    throw new Error("chatDay requires at least one event");
+  }
+  return unitFixture({
+    date: first.at.slice(0, 10),
+    end: last.at,
     id: `unit_${String(n).padStart(12, "0")}`,
-    key: (events[0] as SourceEvent).chat,
+    key: first.chat,
     people,
     source: "line",
-    start: (events[0] as SourceEvent).at,
+    start: first.at,
   });
+};
 
 test("who: their one-to-one chats whole and their own words in groups, deleted ones included, through their units; before pages back", async () => {
   const say = (
@@ -484,7 +490,7 @@ test("who: a name no one is known by but a chat's title finds that chat, as `cha
     lineSaid("c2", at(4), "!room-garden", "me", "Garden Club"),
     lineSaid("c3", at(3), "!room-chess", "Zed Moss", "Chess"),
     // Life's own chat under the same title: indexed as built here (before the rules), so it must be left out when read.
-    lineSaid("c4", at(2), lifeChat() as string, "me", "Garden Club"),
+    lineSaid("c4", at(2), lifeChat() ?? "", "me", "Garden Club"),
   ];
   try {
     await indexedFrom(all);
@@ -548,7 +554,7 @@ test("who: a title's rooms the call cannot read, or Life's own, never take the f
   const five = [2, 3, 4, 5, 6].map((n) =>
     said(`f${n}`, n, `!f${n}`, "whatsapp")
   );
-  const life = said("l1", 1, lifeChat() as string, "whatsapp");
+  const life = said("l1", 1, lifeChat() ?? "", "whatsapp");
   try {
     await indexedFrom([...unreadable, mine]);
     expect(
@@ -603,19 +609,21 @@ test("chats keeps both portions of a travel day and excludes instants outside it
       { from: "2026-11-02T23:00:00.000Z", tz: "Europe/Paris" },
     ]);
     const chat = "travel-test";
-    const source = [
-      ["2026-11-02T16:59:00.000Z", "previous day"],
-      ["2026-11-02T17:10:00.000Z", "first time zone"],
-      ["2026-11-03T22:59:00.000Z", "second time zone"],
-      ["2026-11-03T23:00:00.000Z", "following day"],
-    ].map(([at, text], i) => ({
-      at: at as string,
+    const source = (
+      [
+        ["2026-11-02T16:59:00.000Z", "previous day"],
+        ["2026-11-02T17:10:00.000Z", "first time zone"],
+        ["2026-11-03T22:59:00.000Z", "second time zone"],
+        ["2026-11-03T23:00:00.000Z", "following day"],
+      ] as const
+    ).map(([at, text], i) => ({
+      at,
       chat,
       fromMe: true,
       id: `line:${i}`,
       sender: "owner",
       source: "line" as const,
-      text: text as string,
+      text,
     }));
     const line = (since: Date, before?: Date) =>
       source.filter(

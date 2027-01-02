@@ -35,18 +35,14 @@ import { Reporting } from "./reporting-consent";
 
 export {
   countBucketOf,
-  DiagnosticContext,
   durationBucketOf,
   HostUpdateFailureCause,
-  InstallActiveEvent,
   type ProviderDiagnostic,
   providerDiagnosticOf,
-  RepeatBucket,
   repeatBucketOf,
   runFailureOf,
   type SettingToggledKey,
   UiFailureEvent,
-  UiSurface,
   VoiceStage,
 } from "./developer-reporting-events";
 export { Consent, Reporting } from "./reporting-consent";
@@ -399,13 +395,13 @@ const basePropertiesOf = (
   distinctId: string,
   platform?: Platform
 ): Record<string, unknown> =>
-  Object.fromEntries([
+  Object.fromEntries<unknown>([
     ["$app_version", RELEASE],
     ["$ip", "0.0.0.0"],
     ["distinct_id", distinctId],
     ["$process_person_profile", false],
     ["$geoip_disable", true],
-    ...(platform ? [["platform", platform]] : []),
+    ...(platform ? [["platform", platform] as const] : []),
   ]);
 
 // Privacy: only fixed events, numeric versions, elapsed seconds and an independent random ID per switch to PostHog EU.

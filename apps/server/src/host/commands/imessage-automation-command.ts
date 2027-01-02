@@ -18,7 +18,9 @@ async function printImessageAutomationState(): Promise<number> {
   const { statuses } = await readAccessNow();
   const proven = readImessageAutomation();
   const build = proven.provenFor === "" ? "" : automationBuildNow();
-  console.log(JSON.stringify(automationReadOf(statuses, proven, build)));
+  process.stdout.write(
+    `${JSON.stringify(automationReadOf(statuses, proven, build))}\n`
+  );
   return 0;
 }
 
@@ -30,16 +32,16 @@ export function buildImessageAutomationCommand(slot: ExitSlot): Command {
   addSub(cmd, "check", slot, async () => {
     try {
       const started = await startMessagesAutomationCheck();
-      console.log(
-        JSON.stringify(
+      process.stdout.write(
+        `${JSON.stringify(
           automationCheckAnswerOf(
             "proof" in started ? { proof: await started.proof } : started
           )
-        )
+        )}\n`
       );
       return 0;
     } catch (e) {
-      console.error((e as Error).message);
+      process.stderr.write(`${e instanceof Error ? e.message : String(e)}\n`);
       return 1;
     }
   });

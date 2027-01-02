@@ -1,16 +1,15 @@
 import { Hono } from "hono";
-import { bodyLimit } from "hono/body-limit";
 
+import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import { directOverMacLink } from "../connector/mac-link";
 import {
   createComputerScreen,
   ScreenBatch,
   ScreenClipboardWrite,
-} from "../connector/computer-screen";
-import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
-import { directOverMacLink } from "../connector/mac-link";
+} from "../remote-control/computer-screen";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
-import { signInJsonOf } from "./sign-in-routes";
+import { jsonBodyLimit, jsonPost } from "./owner-route-helpers";
 
 // His computer on his phone (his "full on, full permission" of 22 Dec 2026): `GET /computer-screen` streams it and
 // `POST /computer-screen/input` carries his hands; `GET /computer-screen/still` is one small picture for Settings >
@@ -63,20 +62,13 @@ export const computerScreenRoutes = (
     .post(
       "/computer-screen/input",
       phoneOnly,
-      bodyLimit({
-        maxSize: INPUT_BYTES,
-        onError: (): Response => text("too large", TOO_LARGE),
-      }),
-      async (c) => {
-        const batch = ScreenBatch.safeParse(await signInJsonOf(c));
-        if (!batch.success) {
-          return text("not an input batch", BAD_REQUEST);
-        }
-        const taken = screen.take(c.get("auth").clientId, batch.data);
+      jsonBodyLimit(INPUT_BYTES),
+      jsonPost(ScreenBatch, "not an input batch", (batch, c) => {
+        const taken = screen.take(c.get("auth").clientId, batch);
         return taken === "taken" || taken === "repeated"
-          ? Response.json({ taken }, { headers: HEADERS })
+          ? { taken }
           : text(taken, CONFLICT);
-      }
+      })
     )
     .get("/computer-screen/clipboard", phoneOnly, async (c) => {
       const view = c.req.query("view");
@@ -92,23 +84,16 @@ export const computerScreenRoutes = (
     .post(
       "/computer-screen/clipboard",
       phoneOnly,
-      bodyLimit({
-        maxSize: CLIPBOARD_BODY_BYTES,
-        onError: (): Response => text("too-large", TOO_LARGE),
-      }),
-      async (c) => {
-        const parsed = ScreenClipboardWrite.safeParse(await signInJsonOf(c));
-        if (!parsed.success) {
-          return text("not a clipboard write", BAD_REQUEST);
-        }
+      jsonBodyLimit(CLIPBOARD_BODY_BYTES, "too-large"),
+      jsonPost(ScreenClipboardWrite, "not a clipboard write", async (b, c) => {
         const { clientId, expiresAt } = c.get("auth");
         const outcome = await screen.writeClipboard(
           { clientId, expiresAt },
-          parsed.data.view,
-          parsed.data.text
+          b.view,
+          b.text
         );
         if (outcome === "ok") {
-          return Response.json({ ok: true }, { headers: HEADERS });
+          return { ok: true };
         }
         if (outcome === "empty") {
           return text("empty", BAD_REQUEST);
@@ -117,6 +102,6 @@ export const computerScreenRoutes = (
           return text("too-large", TOO_LARGE);
         }
         return text(outcome, CONFLICT);
-      }
+      })
     );
 };

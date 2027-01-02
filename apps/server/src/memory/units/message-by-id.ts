@@ -1,4 +1,5 @@
 import { SECOND } from "../../core/clock";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { SourceEvent } from "../../records/source";
 import type { Descriptor } from "../../sources/shared/contract";
 import { chatMessagesShownOf } from "../corrections/chat-deletions";
@@ -89,7 +90,7 @@ export function findMessageIn(
   } catch (error) {
     return {
       found: false,
-      why: `${d.label} can't be read now: ${(error as Error).message}`,
+      why: `${d.label} can't be read now: ${thrownErrorOf(error).message}`,
     };
   }
 }
@@ -111,7 +112,16 @@ function readStickerEvent(
           deletionsNow()
         ).find((m) => m.id === id && m.sticker !== null)
       : undefined;
-  if (!(typeof chat === "string" && chat !== "" && sticker !== undefined)) {
+  const source = d.name;
+  if (
+    !(
+      typeof source === "string" &&
+      source !== "" &&
+      typeof chat === "string" &&
+      chat !== "" &&
+      sticker !== undefined
+    )
+  ) {
     return undefined;
   }
   const event = {
@@ -121,7 +131,7 @@ function readStickerEvent(
     fromMe: sticker.fromMe,
     id,
     sender: sticker.sender,
-    source: d.name as SourceEvent["source"],
+    source,
     text: sticker.sticker?.alt ?? "",
   };
   return isLifeOutput(event) ? undefined : event;

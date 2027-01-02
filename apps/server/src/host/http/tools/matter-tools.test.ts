@@ -185,32 +185,49 @@ const wholeReadOf = async (id: string, isHis: boolean): Promise<WholeRead> => {
   );
 };
 
+const ToolReply = z.object({
+  result: z.object({
+    content: z.tuple([z.object({ text: z.string() })]),
+    isError: z.boolean().optional(),
+  }),
+});
+
 const read = async (
   id: string,
   isHis = true,
   page: { cursor?: string; limit?: number } = {}
 ): Promise<{ isError: boolean; text: string }> => {
-  const { json } = await rpc(
-    await token(isHis ? { agent: undefined, client_id: "phone" } : {}),
-    "tools/call",
-    { arguments: { id, ...page }, name: "read_matter" }
-  );
+  const raw: unknown = (
+    await rpc(
+      await token(isHis ? { agent: undefined, client_id: "phone" } : {}),
+      "tools/call",
+      { arguments: { id, ...page }, name: "read_matter" }
+    )
+  ).json;
+  const { result } = ToolReply.parse(raw);
   return {
-    isError: Boolean(json.result.isError),
-    text: json.result.content[0].text,
+    isError: Boolean(result.isError),
+    text: result.content[0].text,
   };
 };
+
+const MatterRequestsView = z.object({
+  requestsForOwner: z.array(
+    z.object({ laterUntil: z.string().optional(), ref: z.string() }).loose()
+  ),
+});
 
 describe("read_matter", () => {
   it("read-matter-scoped-parity: answers what the whole book and open requests give, to him and to an agent, by a matter's id or a step's", async () => {
     // What the matter view leaves out, so the comparison below can tell: the draft's chat as its network shows it.
-    expect(await wholeReadOf(DRAFTED, true)).toMatchObject({
-      requestsForOwner: expect.arrayContaining([
-        expect.objectContaining({
-          head: { name: "Kit Moreau", network: "WhatsApp" },
-          networkIdentity: expect.objectContaining({ shownName: "Kit Moreau" }),
-        }),
-      ]),
+    const draftedWhole = await wholeReadOf(DRAFTED, true);
+    const draftedCards =
+      MatterRequestsView.parse(draftedWhole).requestsForOwner;
+    expect(
+      draftedCards.find((entry) => entry.head !== undefined)
+    ).toMatchObject({
+      head: { name: "Kit Moreau", network: "WhatsApp" },
+      networkIdentity: { shownName: "Kit Moreau" },
     });
     expect(await wholeReadOf(SHARED, true)).toMatchObject({ id: DRAFTED });
     for (const id of [DRAFTED, CLOSING, LONG, SHARED]) {
@@ -304,10 +321,9 @@ describe("read_matter", () => {
     try {
       expect((await read(DRAFTED)).isError).toBe(false);
       for (const id of [MERGED, "matter_0000000000ff", "obs_0000000000ff"]) {
-        expect(await read(id)).toMatchObject({
-          isError: true,
-          text: expect.stringContaining(`No matter ${id}.`),
-        });
+        const missing = await read(id);
+        expect(missing.isError).toBe(true);
+        expect(missing.text).toContain(`No matter ${id}.`);
       }
       expect(queue).not.toHaveBeenCalled();
       expect(book).not.toHaveBeenCalled();
@@ -323,11 +339,12 @@ describe("read_matter", () => {
     );
     const until = at(-1);
     await recordCorrection({ kind: "deferred", ref: card?.ref, until });
-    const shown: { requestsForOwner: { laterUntil?: string; ref: string }[] } =
-      JSON.parse((await read(DRAFTED)).text);
-    expect(shown.requestsForOwner).toContainEqual(
-      expect.objectContaining({ laterUntil: until, ref: card?.ref })
+    const shown = MatterRequestsView.parse(
+      JSON.parse((await read(DRAFTED)).text)
     );
+    expect(
+      shown.requestsForOwner.find((entry) => entry.ref === card?.ref)
+    ).toMatchObject({ laterUntil: until, ref: card?.ref });
   });
 
   it("read-matter-on-the-rule: read_matter and read_pending_owner_requests show a card only as the one rule says (`readMatter`, `openRequests`)", async () => {
@@ -336,8 +353,8 @@ describe("read_matter", () => {
         (c) => c.group === "agent question" && c.matter?.id === DRAFTED
       )?.ref ?? "no card";
     const refsOnMatter = async () => {
-      const shown: { requestsForOwner: { ref: string }[] } = JSON.parse(
-        (await read(DRAFTED)).text
+      const shown = MatterRequestsView.parse(
+        JSON.parse((await read(DRAFTED)).text)
       );
       return shown.requestsForOwner.map((c) => c.ref);
     };

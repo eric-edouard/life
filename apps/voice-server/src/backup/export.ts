@@ -24,6 +24,7 @@ import { stageBeside } from "@life/server/src/core/files";
 import { sha256Of } from "@life/server/src/core/hash";
 import type { Db } from "@voice/db";
 import { connect, holdArchive } from "@voice/db";
+import { z } from "zod";
 
 import {
   archivedAudioDigests,
@@ -55,14 +56,31 @@ interface Manifest {
   format: number;
 }
 
-const missing = (error: unknown) =>
-  (error as NodeJS.ErrnoException).code === "ENOENT";
+const ManifestSchema = z.object({
+  app: z.string(),
+  counts: z.record(z.string(), z.number()),
+  createdAt: z.string().default(""),
+  files: z.record(
+    z.string(),
+    z.object({ sha256: z.string(), size: z.number() })
+  ),
+  format: z.number(),
+});
+
+const missing = (error: unknown): boolean =>
+  typeof error === "object" &&
+  error !== null &&
+  "code" in error &&
+  error.code === "ENOENT";
+
+const asError = (error: unknown): Error =>
+  error instanceof Error ? error : new Error(String(error));
 
 // Every file under `dir` (none when it doesn't exist), as paths relative to it with `/`, as audio keys and the
 // manifest write them on every OS.
 async function* filesUnder(dir: string, prefix = ""): AsyncGenerator<string> {
   const entries = await opendir(dir).catch((error: unknown) =>
-    missing(error) ? undefined : Promise.reject(error)
+    missing(error) ? undefined : Promise.reject(asError(error))
   );
   if (!entries) {
     return;
@@ -104,7 +122,7 @@ const verifyAudio = async (
   folder: string,
   files: Manifest["files"]
 ): Promise<void> => {
-  for await (const { key, sha } of archivedAudioDigests(archive)) {
+  for (const { key, sha } of archivedAudioDigests(archive)) {
     const record = files[AUDIO + key];
     if (
       record?.sha256 !== sha ||
@@ -186,15 +204,13 @@ export async function exportArchive(
   await mkdir(folder, { recursive: true });
   try {
     if (resume) {
-      const prior = await readFile(join(folder, "manifest.json"), "utf-8")
-        .then((text) => JSON.parse(text) as Manifest)
+      const parsedPrior = await readFile(join(folder, "manifest.json"), "utf-8")
+        .then((text) => ManifestSchema.safeParse(JSON.parse(text)))
         .catch(() => null);
-      if (
-        prior?.format === FORMAT &&
-        typeof prior.app === "string" &&
-        prior.files?.[ARCHIVE]
-      ) {
-        await verifyResumedExport(folder, prior, prior.files[ARCHIVE]);
+      const prior = parsedPrior?.success === true ? parsedPrior.data : null;
+      const archiveReceipt = prior?.files[ARCHIVE];
+      if (prior?.format === FORMAT && archiveReceipt) {
+        await verifyResumedExport(folder, prior, archiveReceipt);
         return {
           ...totals(prior),
           missingAudio: await missingAudioOf(folder),
@@ -222,7 +238,7 @@ export async function exportArchive(
         }
         await copyKept(join(audioDir, key), join(folder, AUDIO, key)).catch(
           (error: unknown) =>
-            missing(error) ? undefined : Promise.reject(error)
+            missing(error) ? undefined : Promise.reject(asError(error))
         );
       }
     };
@@ -249,7 +265,7 @@ export async function exportArchive(
       files[path] = await hashes.hash(
         join(folder, path),
         path,
-        path.startsWith(AUDIO) && audioDir
+        path.startsWith(AUDIO) && audioDir !== undefined && audioDir !== ""
           ? join(audioDir, path.slice(AUDIO.length))
           : undefined
       );
@@ -276,7 +292,7 @@ export async function exportArchive(
   }
 }
 
-const totals = (m: Manifest) => ({
+const totals = (m: Pick<Manifest, "files">) => ({
   bytes: Object.values(m.files).reduce((sum, f) => sum + f.size, 0),
   files: Object.keys(m.files).length,
 });
@@ -353,18 +369,17 @@ export async function importArchive(
   let committed = false;
   let result: { bytes: number; files: number };
   try {
-    const m = JSON.parse(
-      await readFile(join(folder, "manifest.json"), "utf-8")
-    ) as Manifest;
+    const parsedManifest = ManifestSchema.safeParse(
+      JSON.parse(await readFile(join(folder, "manifest.json"), "utf-8"))
+    );
     if (
-      typeof m.app !== "string" ||
-      m.format !== FORMAT ||
-      !m.files?.[ARCHIVE] ||
-      typeof m.counts !== "object" ||
-      m.counts === null
+      !parsedManifest.success ||
+      parsedManifest.data.format !== FORMAT ||
+      !(ARCHIVE in parsedManifest.data.files)
     ) {
       throw new Error(`not a voice export of format ${FORMAT}`);
     }
+    const m = parsedManifest.data;
     assertEmptyArchive(databasePath, options);
     const kept = await audioThere(audioDir, m, options);
     await using db = await stageBeside(databasePath);
@@ -413,7 +428,7 @@ export async function importArchive(
     result = totals(m);
   } catch (error) {
     if (!committed) {
-      throw new Error(`${(error as Error).message}: nothing was changed`, {
+      throw new Error(`${asError(error).message}: nothing was changed`, {
         cause: error,
       });
     }
@@ -447,33 +462,46 @@ export async function runCommand(
   const folder = rest.find((arg) => !arg.startsWith("--"));
   const { AUDIO_DIR: audioDir, DATABASE_PATH: databasePath } = env;
   try {
-    if (!(folder && databasePath && (audioDir || command === "export"))) {
+    if (
+      folder === undefined ||
+      folder === "" ||
+      databasePath === undefined ||
+      databasePath === ""
+    ) {
       throw new Error(
         "usage: voice-server export|import <folder>, with DATABASE_PATH and AUDIO_DIR set"
       );
     }
-    const result =
-      command === "export"
-        ? await exportArchive(
-            connect(databasePath, { readonly: true }),
-            audioDir,
-            folder,
-            archiveWorkerUrl
-          )
-        : await importArchive(folder, databasePath, audioDir as string, {
-            replaceBootstrap,
-          });
-    console.log(JSON.stringify({ ok: true, ...result }));
+    let result: { bytes: number; files: number; missingAudio?: number };
+    if (command === "export") {
+      result = await exportArchive(
+        connect(databasePath, { readonly: true }),
+        audioDir,
+        folder,
+        archiveWorkerUrl
+      );
+    } else {
+      if (audioDir === undefined || audioDir === "") {
+        throw new Error(
+          "usage: voice-server export|import <folder>, with DATABASE_PATH and AUDIO_DIR set"
+        );
+      }
+      result = await importArchive(folder, databasePath, audioDir, {
+        replaceBootstrap,
+      });
+    }
+    process.stdout.write(`${JSON.stringify({ ok: true, ...result })}\n`);
     return 0;
   } catch (error) {
-    const { cause, message } = error as Error;
+    const cause = error instanceof Error ? error.cause : undefined;
+    const { message } = asError(error);
     const isOccupied = [error, cause].some((e) => e instanceof OccupiedError);
-    console.log(
-      JSON.stringify({
+    process.stdout.write(
+      `${JSON.stringify({
         error: message,
         ...(isOccupied && { occupied: true }),
         ok: false,
-      })
+      })}\n`
     );
     return 1;
   }

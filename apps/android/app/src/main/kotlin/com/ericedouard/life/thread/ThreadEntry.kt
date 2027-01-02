@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.PressWording
+
 import com.ericedouard.life.connector.AskedFrom
 
 import androidx.compose.runtime.Immutable
@@ -10,7 +12,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.ericedouard.life.answers.WireInstant
 import com.ericedouard.life.files.ThreadFile
-import com.ericedouard.life.press.PressWording
 import com.ericedouard.life.settings.lives.PeerDirect
 import com.ericedouard.life.voice.VoiceTurn
 import kotlinx.serialization.Serializable

@@ -83,8 +83,14 @@ export function storeHistory(
         db,
         [...byInstant.values()].map((v) => ({
           accuracyM: v.accuracyM,
-          arrivedAt: v.arrivedAt ? new Date(v.arrivedAt) : null,
-          departedAt: v.departedAt ? new Date(v.departedAt) : null,
+          arrivedAt:
+            v.arrivedAt !== null && v.arrivedAt !== ""
+              ? new Date(v.arrivedAt)
+              : null,
+          departedAt:
+            v.departedAt !== null && v.departedAt !== ""
+              ? new Date(v.departedAt)
+              : null,
           latitude: v.latitude,
           longitude: v.longitude,
           observedAt: v.observedAt,
@@ -249,7 +255,7 @@ function pointsBetween(db: Db, from: number, to: number) {
 function placeCircles(db: Db, place: string) {
   const wanted = place.toLocaleLowerCase();
   return namedLocationCircles(db)
-    .filter((f) => f.name?.toLocaleLowerCase().includes(wanted))
+    .filter((f) => f.name?.toLocaleLowerCase().includes(wanted) === true)
     .map(({ latitude, longitude }) => ({
       latitude,
       longitude,
@@ -284,7 +290,7 @@ function visitOf(
     latitude: at.latitude,
     leftAt: underWay ? null : new Date(to).toISOString(),
     longitude: at.longitude,
-    ...(place ? { place } : {}),
+    ...(place !== null && place !== "" ? { place } : {}),
   };
 }
 

@@ -1,5 +1,7 @@
 package com.ericedouard.life.shell
 
+import com.ericedouard.life.pairing.WaitingLink
+
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeEndpoint
 import com.ericedouard.life.pendant.PendantPage

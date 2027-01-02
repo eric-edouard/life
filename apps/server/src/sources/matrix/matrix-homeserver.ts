@@ -51,8 +51,8 @@ export const readYaml = (path: string): Record<string, unknown> => {
 const keptYaml = keptReader(readYaml);
 
 /** A bridge's own config (`config.yaml`), the one place its settings are read from (kept until the file changes): never copied. */
-export const configOf = (bridge: string) =>
-  keptYaml(join(BRIDGES, bridge, "config.yaml")) as {
+export const configOf = (bridge: string, bridges = BRIDGES) =>
+  keptYaml(join(bridges, bridge, "config.yaml")) as {
     appservice?: {
       bot?: { username?: string };
       port?: number;

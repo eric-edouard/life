@@ -11,10 +11,12 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { chatRefOf } from "../../memory/refs/refs";
 import type { IndexedSource } from "../../memory/search/chat-search-index";
+import { SOURCES } from "../../memory/units/sources";
 import type { MatrixSyncAnswer as SyncAnswer } from "../../sources/matrix/matrix-service";
-import type { Descriptor } from "../../sources/shared/contract";
 import { fakeMessaging } from "../../test-data/messaging-fake";
 import * as bridges from "../bridges/bridges";
 import {
@@ -112,7 +114,10 @@ function made(more: Partial<ChatSyncDeps> = {}) {
     reaches: () => Promise.resolve(new Map()),
     sources: () => sources,
     stamp: join(dir, "chat-changes.stamp"),
-    sync: () => new Promise(() => undefined),
+    sync: () =>
+      new Promise(() => {
+        // Stays pending until stopped.
+      }),
     translations: () => ({ chats: [], to: 0 }),
     ...more,
   };
@@ -144,10 +149,21 @@ const rowsOf = (path: string) => {
       >("select chat, changes, typing, readThrough from changes order by seq")
       .all()
       .map((r) => ({
-        changes: JSON.parse(r.changes) as string[],
+        changes: z.array(z.string()).parse(JSON.parse(r.changes)),
         chat: r.chat,
-        ...(r.typing ? { typing: JSON.parse(r.typing) as string[] } : {}),
-        ...(r.readThrough ? { readThrough: JSON.parse(r.readThrough) } : {}),
+        ...(r.typing !== null && r.typing !== ""
+          ? { typing: z.array(z.string()).parse(JSON.parse(r.typing)) }
+          : {}),
+        ...(r.readThrough !== null && r.readThrough !== ""
+          ? {
+              readThrough: z
+                .object({
+                  delivered: z.string().nullable(),
+                  theirs: z.string().nullable(),
+                })
+                .parse(JSON.parse(r.readThrough)),
+            }
+          : {}),
       }));
   } finally {
     db.close();
@@ -304,7 +320,9 @@ describe("chat sync 3", (): void => {
       if (sinces.length === 2) secondSync.resolve();
       if (sinces.length === 3) thirdSync.resolve();
       if (answered) {
-        return new Promise<undefined>(() => undefined);
+        return new Promise<undefined>(() => {
+          // Stays pending until stopped.
+        });
       }
       answered = true;
       return Promise.resolve({ next_batch: "batch-7" });
@@ -333,10 +351,17 @@ describe("chat sync 4", (): void => {
         // 20,000 rows, 500 a slice.
         return { isDone: slices >= 40 };
       },
-      reaches: () => new Promise(() => undefined),
+      reaches: () =>
+        new Promise(() => {
+          // Stays pending to verify non-blocking sync.
+        }),
       sync: () => {
         calls += 1;
-        return calls === 1 ? first : new Promise(() => undefined);
+        return calls === 1
+          ? first
+          : new Promise(() => {
+              // Stays pending after first answer.
+            });
       },
     });
     stops.push(startChatSync(m.deps));
@@ -362,9 +387,12 @@ describe("chat sync 5", (): void => {
     });
     const db = openChatChanges(m.deps.path);
     const [line] = m.deps.sources();
+    if (!line) {
+      throw new Error("missing line source");
+    }
     // A cold pass reads where the source ends, never its rows (#2676).
-    const changed = spyOn((line as IndexedSource).messaging, "changed");
-    expect(changedPass(db, m.deps, [line as IndexedSource])).toStrictEqual([]);
+    const changed = spyOn(line.messaging, "changed");
+    expect(changedPass(db, m.deps, [line])).toStrictEqual([]);
     expect(changed).not.toHaveBeenCalled();
     changed.mockRestore();
     expect(rowsOf(m.deps.path)).toStrictEqual([]);
@@ -373,7 +401,7 @@ describe("chat sync 5", (): void => {
       id: "!line-room/2",
     });
     // Returns the chats that got messages.
-    expect(changedPass(db, m.deps, [line as IndexedSource])).toStrictEqual([
+    expect(changedPass(db, m.deps, [line])).toStrictEqual([
       "chat:line|!line-room",
     ]);
     expect(db.query("select newest from changes").all()).toStrictEqual([
@@ -593,15 +621,17 @@ describe("chat sync 9", (): void => {
     const gate = readPortalJoins(m.deps.portalJoins);
     expect(gate).toStrictEqual(passed);
     // The daily heal rebuilds each bridge's config from this gate: double puppeting stays on.
-    expect(
-      bridges.bridgeConfigOf(
-        {},
-        { asToken: "made-up", gate, network: "linkedin" }
-      )
-    ).toMatchObject({
+    const cfg = bridges.bridgeConfigOf(
+      {},
+      { asToken: "made-up", gate, network: "linkedin" }
+    );
+    expect(cfg).toMatchObject({
       bridge: { mute_only_on_create: false, tag_only_on_create: false },
-      double_puppet: { secrets: expect.any(Object) },
     });
+    expect(
+      typeof (cfg as { double_puppet?: { secrets?: unknown } }).double_puppet
+        ?.secrets
+    ).toBe("object");
   });
 });
 
@@ -756,6 +786,7 @@ describe("chat sync 12", (): void => {
       runCommander(buildChatSyncCommand, args);
     const logSpy = spyOn(console, "log").mockImplementation(() => undefined);
     const errSpy = spyOn(console, "error").mockImplementation(() => undefined);
+    const outSpy = spyOn(process.stdout, "write").mockReturnValue(true);
     const writeSpy = spyOn(process.stderr, "write").mockImplementation(
       () => true
     );
@@ -764,11 +795,12 @@ describe("chat sync 12", (): void => {
       token: "tok",
     });
     const depsSpy = spyOn(chatSync, "chatSyncDepsNow").mockReturnValue({
+      ...made().deps,
       join: (room: string) => {
         joined.push(room);
         return Promise.resolve();
       },
-    } as unknown as ChatSyncDeps);
+    });
     const healSpy = spyOn(bridges, "healBridges").mockImplementation(() => {
       healed += 1;
       return Promise.resolve();
@@ -805,6 +837,7 @@ describe("chat sync 12", (): void => {
       depsSpy.mockRestore();
       accSpy.mockRestore();
       writeSpy.mockRestore();
+      outSpy.mockRestore();
       errSpy.mockRestore();
       logSpy.mockRestore();
     }
@@ -816,10 +849,9 @@ describe("chat sync 13", (): void => {
     const dir = mkdtempSync(join(tmpdir(), "freshen-"));
     dirs.push(dir);
     const arrived = join(dir, "arrived");
-    const sources = [
-      { name: "whatsapp", store: "whatsapp.sqlite" },
-      { name: "imessage" },
-    ] as unknown as Descriptor[];
+    const sources = SOURCES.filter(
+      (d) => d.name === "whatsapp" || d.name === "imessage"
+    );
     await freshenChannel("imessage", sources, dir, arrived);
     expect(readdirSync(dir)).toStrictEqual([]);
     // On the fake clock: the freshen waits until messages arrive, then ends at its next look, long before its limit.

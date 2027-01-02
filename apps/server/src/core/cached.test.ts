@@ -82,7 +82,10 @@ test("opaque projections and nested promises keep strong identity under the entr
 });
 
 test("TTL memos, promise and closure caches retain their values across GC until eviction", async () => {
-  const cache = new BoundedCache<string, unknown>(2);
+  const cache = new BoundedCache<
+    string,
+    Promise<string> | { read: () => string }
+  >(2);
   cache.set("promise", Promise.resolve("retained"));
   cache.set("closure", { read: () => "retained" });
   let reads = 0;
@@ -99,7 +102,8 @@ test("TTL memos, promise and closure caches retain their values across GC until 
   }
   expect(reads).toBe(1);
   expect(await cache.get("promise")).toBe("retained");
-  expect((cache.get("closure") as { read: () => string }).read()).toBe(
+  const closure = cache.get("closure");
+  expect(closure && "read" in closure ? closure.read() : undefined).toBe(
     "retained"
   );
   forgetCached("ttl-survives-gc");

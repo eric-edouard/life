@@ -59,10 +59,12 @@ test("today's sync writes its own sources' units, keeps lifelog's and a failed s
   const prepared = spyOn(
     await import("./passage-writer"),
     "preparePassages"
-  ).mockReturnValue((() => undefined) as never);
+  ).mockReturnValue(
+    Object.assign(() => undefined, { window: { from: day, to: day } })
+  );
   const publish = (want: Unit[], failed: string[] = []) =>
     publishTodayUnits({
-      built: want.map((u) => ({ unit: u })) as Built[],
+      built: want.map((u): Built => ({ messages: [], text: "", unit: u })),
       events: [],
       failed,
       read: { mail: 1, whatsapp: 1 },
@@ -131,17 +133,22 @@ test("today's tick after a file was described writes the unit once with it, then
   const prepared = spyOn(
     await import("./passage-writer"),
     "preparePassages"
-  ).mockReturnValue((() => undefined) as never);
+  ).mockReturnValue(
+    Object.assign(() => undefined, {
+      window: { from: "2026-10-17", to: "2026-10-17" },
+    })
+  );
   const tick = (files: Parameters<typeof showFiles>[1]) => {
     const built = sourceUnitsOf(showFiles([event], files), () => null);
+    const date = built[0]?.unit.date ?? "";
     return publishTodayUnits({
       built,
       events: [],
       failed: [],
       read: { whatsapp: 1 },
       window: {
-        from: built[0]?.unit.date as string,
-        to: built[0]?.unit.date as string,
+        from: date,
+        to: date,
       },
     });
   };
@@ -182,7 +189,7 @@ test("a gather with the voice source on counts it under its name, and its public
     );
     expect(e.read).toEqual({ voice: 0 });
     await publishUnits(e);
-    const line = JSON.parse(linesOf(PUBLICATIONS).at(-1) ?? "");
+    const line: unknown = JSON.parse(linesOf(PUBLICATIONS).at(-1) ?? "");
     expect(Published.parse(line).sources).toEqual(["voice"]);
   } finally {
     server.close();

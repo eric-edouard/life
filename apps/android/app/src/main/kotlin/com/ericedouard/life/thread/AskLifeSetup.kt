@@ -64,9 +64,7 @@ internal fun SetupBeforeFirstAsk(settings: SettingsView?, open: (FailedAskSetupS
         AskLifeReadiness.Paused -> FailedAskSetupStep.PAUSED_WORDS to FailedAskSetupStep.Automation
         AskLifeReadiness.NeedsAccount -> "Choose an AI account for Ask Life." to FailedAskSetupStep.AiUsage
         AskLifeReadiness.Ready -> "Ask Life anything" to null
-        AskLifeReadiness.Unknown ->
-            if (MainSessionPillPresentation.needsAISetup(settings)) "Set up AI in Settings to ask Life questions." to FailedAskSetupStep.AiUsage
-            else "Life couldn’t check your AI account." to FailedAskSetupStep.AiUsage
+        AskLifeReadiness.Unknown -> "Life couldn’t check your AI account." to FailedAskSetupStep.AiUsage
     }
     QuietNote(why)
     if (step != null) Pill(step.label, primary = false) { open(step) }

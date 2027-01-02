@@ -40,24 +40,48 @@ let newMessages: Record<string, number> = {};
 let cards: ReturnType<StyleRefreshDeps["cards"]> = [];
 
 const ref = (chat: string) => chatRefOf("whatsapp", chat);
-const messaging = {
+const fakeMessage = (chat: string): ChatMessage => ({
+  at: "2026-12-09T09:00:00.000Z",
+  call: null,
+  chat,
+  deleted: null,
+  delivery: null,
+  edited: null,
+  files: [],
+  fromMe: false,
+  id: `${chat}:1`,
+  kind: "text",
+  link: null,
+  reactions: [],
+  replyTo: null,
+  sender: "+66800000001",
+  senderName: null,
+  sticker: null,
+  text: "",
+});
+const messaging: MessagingReads = {
+  changed: () => ({ chats: [], messages: [], to: {} }),
   chatList: (_s, _b, o) =>
-    (o?.chats ?? []).map(
-      (chat) =>
-        ({
-          chat,
-          isGroup: true,
-          members: ["+66800000001", "+66800000002"],
-          name: chat,
-        }) as ChatSummary
-    ),
+    (o?.chats ?? []).map((chat): ChatSummary => ({
+      chat,
+      isGroup: true,
+      last: fakeMessage(chat),
+      lastIncoming: null,
+      members: ["+66800000001", "+66800000002"],
+      name: chat,
+      reactionsToHim: [],
+    })),
+  end: () => ({}),
+  fileOf: () => undefined,
   page: (chat, _at, limit) => {
     const rows = Math.min(limit, newMessages[chat] ?? 0);
     pages.push({ chat, limit, rows });
-    return Array.from({ length: rows }, () => ({}) as ChatMessage);
+    return Array.from({ length: rows }, () => fakeMessage(chat));
   },
   readChatKeyOf: () => (key) => key,
-} as MessagingReads;
+  readThrough: () => new Map(),
+  versions: () => [],
+};
 
 const writeStyle = (target: string, built: number) =>
   Bun.write(
@@ -151,7 +175,9 @@ const ownerRequestLine = (line: {
     schemaVersion: 3,
     ...fields,
     ...line,
-    ...(line.draft ? { draft: { to: "Avery", ...line.draft } } : {}),
+    ...(typeof line.draft === "object" && line.draft !== null
+      ? { draft: { to: "Avery", ...line.draft } }
+      : {}),
   });
   appendFileSync(
     join(dir, "requests-for-owner.jsonl"),

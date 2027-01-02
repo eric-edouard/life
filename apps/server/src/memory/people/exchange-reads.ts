@@ -2,6 +2,7 @@ import { DAY } from "../../core/clock";
 import { MENTIONS_READ } from "../../records/model-analysis-result";
 import type { SourceEvent } from "../../records/source";
 import { chatGroups, eventKey } from "../../records/source";
+import type { Truth } from "../identity/read-truth";
 import { directoryPartiesOf } from "../identity/read-truth";
 import { readsOf } from "../runs/run";
 import { READ_REPLIES } from "../store/memory-paths";
@@ -24,7 +25,12 @@ export interface With {
   name: string;
   relation: string | null;
 }
-export const withOf = (known: string, people: People): With => ({
+export const withOf = (
+  known: string,
+  people: Pick<People, "nameOf"> & {
+    truth: Pick<Truth, "organizations" | "people">;
+  }
+): With => ({
   name: people.nameOf(`person:${known}`),
   relation:
     directoryPartiesOf(people.truth).find((p) => p.id === known)?.relation ??
@@ -67,7 +73,9 @@ export function readExchangeReadWork(
     readAt,
   }: Pick<WithPeople, "events" | "failed"> & { readAt: Date },
   directory: Pick<ChatDirectory, "failed" | "persons" | "twoWay">,
-  people: People,
+  people: Pick<People, "nameOf" | "resolve"> & {
+    truth: Pick<Truth, "organizations" | "people">;
+  },
   now: Date,
   from: string,
   where = READ_REPLIES

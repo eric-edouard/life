@@ -16,12 +16,10 @@ import {
 import { apply } from "../../voice-server/voice-server-feed";
 import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
 import { readConversations } from "../../voice-server/voice-turns";
-import type { Truth } from "../identity/read-truth";
 import { readFetch } from "../lookups/words";
 import { READ_REPLIES } from "../store/memory-paths";
 import { voiceUnitId } from "../units/unit-ids";
 import { voiceLines, voiceText } from "../units/unit-words";
-import type { Built } from "../units/units";
 import { unnamedTurnKey, voiceUnitsOf } from "../units/voice-units";
 import { READS } from "./read-replies";
 import { storeReply } from "./store-reply";
@@ -100,13 +98,14 @@ test("a guess is kept for each turn of its voice, the newest wins, and an entry 
     [entry(), entry({ lines: [2], person: "person:dana", voice: "V2" })],
     "2026-10-11T00:00:00.000Z"
   );
-  expect(guessOf(MESSAGES[1] as string)).toBe("person:dana");
-  expect(guessOf(MESSAGES[3] as string)).toBe("person:dana");
-  expect(guessOf(MESSAGES[2] as string)).toBe("person:dana");
+  const [, msg1 = "", msg2 = "", msg3 = ""] = MESSAGES;
+  expect(guessOf(msg1)).toBe("person:dana");
+  expect(guessOf(msg3)).toBe("person:dana");
+  expect(guessOf(msg2)).toBe("person:dana");
   // A newer line that is a guess of `me` wins, even for one turn only...
   line([entry({ person: "me" })], "2026-10-12T00:00:00.000Z");
-  expect(guessOf(MESSAGES[1] as string)).toBe("me");
-  expect(guessOf(MESSAGES[2] as string)).toBe("person:dana");
+  expect(guessOf(msg1)).toBe("me");
+  expect(guessOf(msg2)).toBe("person:dana");
   // ...but a newer entry that is dropped never overrides it: a cited line absent, one of another voice (line 2 is V2),
   // or one that is not an unnamed turn (line 0 is his).
   for (const bad of [
@@ -115,7 +114,7 @@ test("a guess is kept for each turn of its voice, the newest wins, and an entry 
     entry({ lines: [0] }),
   ]) {
     line([bad], "2026-10-13T00:00:00.000Z");
-    expect(guessOf(MESSAGES[1] as string)).toBe("me");
+    expect(guessOf(msg1)).toBe("me");
   }
 });
 
@@ -128,13 +127,10 @@ test("a guess an older prompt made stays one until a newer line replaces it", ()
     at(0),
     "memory-voice-naming.v1"
   );
-  expect(
-    voiceGuessesNow(people, folder).get(MESSAGES[1] as string)?.person
-  ).toBe("person:dana");
+  const msg1 = MESSAGES[1] ?? "";
+  expect(voiceGuessesNow(people, folder).get(msg1)?.person).toBe("person:dana");
   line([entry({ person: "me" })], "2026-10-12T00:00:00.000Z", folder);
-  expect(
-    voiceGuessesNow(people, folder).get(MESSAGES[1] as string)?.person
-  ).toBe("me");
+  expect(voiceGuessesNow(people, folder).get(msg1)?.person).toBe("me");
 });
 
 test("when the newest guess names a person not known now the key has none, never an older guess", () => {
@@ -147,7 +143,7 @@ test("when the newest guess names a person not known now the key has none, never
       other
     );
     const now = voiceGuessesNow(people, other);
-    expect(now.get(MESSAGES[1] as string)).toBeUndefined();
+    expect(now.get(MESSAGES[1] ?? "")).toBeUndefined();
   } finally {
     rmSync(other, { force: true, recursive: true });
   }
@@ -287,12 +283,10 @@ test("a guess shows in fetch only: the lines the other steps read never carry it
       readConversations(open(), new Date(0)),
       new Set()
     );
-    const [episode] = await voiceText(
-      [day as Built],
-      () => null,
-      { people: [] } as unknown as Truth,
-      open
-    );
+    if (!day) {
+      throw new Error("expected voice unit");
+    }
+    const [episode] = await voiceText([day], () => null, { people: [] }, open);
     expect(episode?.text).toContain("speaker_0: Allo");
     expect(episode?.text).not.toContain("probably");
   } finally {
@@ -320,17 +314,22 @@ test("a voice card asks about the one person the group's sure or likely guesses 
       folder,
       "2026-08-01T00:00:00.000Z"
     );
-    const item = {
+    const item: NamingQueueItem = {
       clips: [],
+      conversations: 1,
+      evidence: [],
+      id: "group-1",
       isLikely: false,
+      kind: "new_person",
       likely: ["lf-dana", "lf-kofi"],
       name: null,
       personId: null,
       voices: [
-        { jobId: "job-1", speakerLabel: "speaker_1" },
-        { jobId: "job-1", speakerLabel: "speaker_2" },
+        { conversationId: "c1", jobId: "job-1", speakerLabel: "speaker_1" },
+        { conversationId: "c1", jobId: "job-1", speakerLabel: "speaker_2" },
       ],
-    } as unknown as NamingQueueItem;
+      words: 100,
+    };
     const months = () => Promise.resolve(["2026-08", "2026-10"]);
     const voiceNames = { "lf-dana": "Dana", "lf-new": "Dana" };
     const [guessed] = await withVoiceGuesses([item], folder, months, () =>
@@ -495,7 +494,10 @@ test("a voice card asks about the one person the group's sure or likely guesses 
     const card = (o: Record<string, unknown>) =>
       voiceSuggestionOf(who, { ...item, guessed: ["person:dana"], ...o });
     // Two people guessed: no one.
-    expect(voiceSuggestionOf(who, guessed as NamingQueueItem)).toBeNull();
+    if (!guessed) {
+      throw new Error("expected guessed item");
+    }
+    expect(voiceSuggestionOf(who, guessed)).toBeNull();
     expect(card({})).toBe("person:dana");
     // Unverified transcript name (`name`) never vetoes a Life-context AI guess,
     // while a strong sound match (`isLikely && personId`) for someone else does.

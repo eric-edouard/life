@@ -41,7 +41,7 @@ test("the status reads only read: no write, log, model call, action or send", as
   }
   // git only reads: log and show.
   for (const m of source.matchAll(/git\(\w+, \[\s*"([a-z-]+)"/g)) {
-    expect(["log", "show"]).toContain(m[1] as string);
+    expect(["log", "show"]).toContain(m[1] ?? "");
   }
 });
 

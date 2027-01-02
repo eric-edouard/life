@@ -47,19 +47,29 @@ const MAX_UPLOAD_SIZE = "1T";
 export const writeYaml = (path: string, value: unknown): void =>
   writePrivate(path, stringify(value, { indent: 2 }));
 
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
 /** The config with each key set (a dotted path), the rest kept. */
 export function withKeys(config: unknown, values: Record<string, unknown>) {
-  const out = structuredClone(config) as Record<
-    string,
-    Record<string, unknown>
-  >;
+  const cloned: unknown = structuredClone(config);
+  const out: Record<string, unknown> = isRecord(cloned) ? cloned : {};
   for (const [path, value] of Object.entries(values)) {
     const keys = path.split(".");
-    const last = keys.pop() as string;
+    const last = keys.pop();
+    if (last === undefined) {
+      continue;
+    }
     let o: Record<string, unknown> = out;
     for (const k of keys) {
-      o[k] ??= {};
-      o = o[k] as Record<string, unknown>;
+      const next = o[k];
+      if (!isRecord(next)) {
+        const created: Record<string, unknown> = {};
+        o[k] = created;
+        o = created;
+      } else {
+        o = next;
+      }
     }
     o[last] = value;
   }
@@ -119,21 +129,23 @@ export function bridgeConfigOf(
   }
 ) {
   const on = Boolean(
-    asToken && isPortalJoinGateOpen(gate) && gate.doublePuppet.includes(network)
+    asToken !== null &&
+    asToken !== "" &&
+    isPortalJoinGateOpen(gate) &&
+    gate.doublePuppet.includes(network)
   );
-  const { double_puppet: puppet, matrix } = config as {
-    double_puppet?: { secrets?: object };
-    matrix?: { max_download_size?: number };
-  };
-  const had = puppet?.secrets;
+  const cfg = isRecord(config) ? config : {};
+  const puppet = isRecord(cfg.double_puppet) ? cfg.double_puppet : undefined;
+  const matrix = isRecord(cfg.matrix) ? cfg.matrix : undefined;
+  const had = isRecord(puppet?.secrets) ? puppet.secrets : undefined;
   const kept = Object.fromEntries(
     Object.entries(had ?? {}).filter(([server]) => server !== SERVER)
   );
   return withKeys(config, {
     ...(matrix ? { "matrix.message_status_events": true } : {}),
-    ...(matrix?.max_download_size === undefined
-      ? {}
-      : { "matrix.max_download_size": MAX_BRIDGED_FILE }),
+    ...(typeof matrix?.max_download_size === "number"
+      ? { "matrix.max_download_size": MAX_BRIDGED_FILE }
+      : {}),
     ...(fresh === true && network === "whatsapp"
       ? {
           "network.history_sync.request_full_sync": true,
@@ -159,7 +171,12 @@ export function bridgeConfigOf(
 
 export const registrationsOf = (homeserver: {
   app_service_config_files?: unknown;
-}) => (homeserver.app_service_config_files ?? []) as string[];
+}): string[] =>
+  Array.isArray(homeserver.app_service_config_files)
+    ? homeserver.app_service_config_files.filter(
+        (item): item is string => typeof item === "string"
+      )
+    : [];
 
 /** The registrations the homeserver loads (`path`, one registration file), the one writer of its list. */
 export function setRegistration(path: string, on: boolean): void {

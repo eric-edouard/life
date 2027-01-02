@@ -20,7 +20,7 @@ describe("commands chat-sync-command", (): void => {
     );
     const heal = spyOn(bridges, "healBridges").mockResolvedValue(undefined);
     const live = spyOn(platform, "isAppState").mockReturnValue(true);
-    const output = spyOn(console, "log").mockImplementation(() => undefined);
+    const output = spyOn(process.stdout, "write").mockReturnValue(true);
     try {
       await expect(runCommander(buildChatSyncCommand, ["run"])).rejects.toThrow(
         "held by another process"
@@ -57,7 +57,6 @@ describe("commands chat-sync-command", (): void => {
     const record = spyOn(joins, "recordPortalJoinProof");
     const join = spyOn(sync, "chatSyncDepsNow");
     const live = spyOn(platform, "isAppState").mockReturnValue(false);
-    const output = spyOn(console, "log").mockImplementation(() => undefined);
     const refusal = spyOn(process.stderr, "write").mockReturnValue(true);
     const said = spyOn(process.stdout, "write").mockReturnValue(true);
     const run = (...args: string[]) => runCommander(buildChatSyncCommand, args);
@@ -72,7 +71,7 @@ describe("commands chat-sync-command", (): void => {
       expect(record).toHaveBeenCalledTimes(1);
       expect(heal).not.toHaveBeenCalled();
     } finally {
-      for (const spy of [heal, record, join, live, output, refusal, said]) {
+      for (const spy of [heal, record, join, live, refusal, said]) {
         spy.mockRestore();
       }
     }

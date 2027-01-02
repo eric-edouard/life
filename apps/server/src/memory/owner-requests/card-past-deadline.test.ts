@@ -65,16 +65,27 @@ test("card-past-deadline: past its deadline a card stays his; a poll after his l
   ).toEqual([]);
 });
 
-const asked = (id: string, over: Partial<SubmittedRequestForOwner> = {}) =>
-  ({
-    agent: "agt_0a0a",
-    asker: "agent_service",
-    at: NOW.toISOString(),
-    deadline: NOW.toISOString(),
-    id,
-    state: "open",
-    ...over,
-  }) as SubmittedRequestForOwner;
+const asked = (
+  id: string,
+  over: Partial<SubmittedRequestForOwner> = {}
+): SubmittedRequestForOwner => ({
+  agent: "agt_0a0a",
+  asker: "agent_service",
+  at: NOW.toISOString(),
+  context: "",
+  deadline: NOW.toISOString(),
+  id,
+  kind: "asked",
+  links: [],
+  onSilence: null,
+  options: [],
+  question: "Q?",
+  recommended: "yes",
+  schemaVersion: 3,
+  state: "open",
+  title: "T",
+  ...over,
+});
 const supersededByOf = (list: SubmittedRequestForOwner[]) =>
   withSupersededOf(list, later(DAY)).map((d) => d.supersededBy ?? null);
 
@@ -208,11 +219,30 @@ const withStepMatter = async (run: () => Promise<void>) => {
     "readMatterBook"
   ).mockResolvedValue([
     {
+      areas: [],
+      hasOwnOpenStep: false,
       id: "matter_aaaaaaaaaaaa",
+      important: false,
       lifecycle: "open",
-      steps: [{ kind: "to_do", ref: "obs_000000000001" }],
+      name: "Matter",
+      openSteps: [],
+      owedTo: [],
+      projects: [],
+      status: "moving",
+      steps: [
+        {
+          at: NOW.toISOString(),
+          day: "2026-11-18",
+          kind: "to_do",
+          quote: "",
+          ref: "obs_000000000001",
+          text: "",
+        },
+      ],
+      waitingOn: [],
+      with: [],
     },
-  ] as never);
+  ]);
   const refs = spyOn(
     await import("../lookups/find-refs"),
     "readRequestRefsProblem"
@@ -348,11 +378,17 @@ test("card-past-deadline: a release in one chat that replaces a card holding ano
 // Stored instants compare as instants, never as strings (one-way.md): an offset's text sorts apart from its instant.
 test("card-past-deadline: a `not sent:` written with an offset before the deadline leaves the lapse at the deadline", () => {
   const deadline = "2026-11-18T02:00:00.000Z";
-  const card = {
+  const card = asked("dec_000000000001", {
     deadline,
-    notSent: { at: "2026-11-18T08:00:00+07:00" },
+    notSent: {
+      at: "2026-11-18T08:00:00+07:00",
+      error: "not sent: failed",
+      id: "dec_000000000001",
+      kind: "send-failed",
+      schemaVersion: 3,
+    },
     options: [],
     state: "lapsed",
-  } as unknown as SubmittedRequestForOwner;
+  });
   expect(settledAtOf(card)).toBe(deadline);
 });

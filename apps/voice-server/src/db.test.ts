@@ -13,6 +13,7 @@ import { join } from "node:path";
 
 import { connect, holdArchive, MIGRATIONS, migrateDb } from "@voice/db";
 import { migrate } from "drizzle-orm/bun-sqlite/migrator";
+import { z } from "zod";
 
 test("a second server on the same archive stops before it touches it", async () => {
   const dir = await mkdtemp(join(tmpdir(), "voice-lock-"));
@@ -69,9 +70,13 @@ setInterval(() => undefined, 1000);`,
 
 // Each old journal prefix is a real Drizzle DB; no hand-written reverse migration.
 test("voice-migration-recovery-deleted-or-tested: every journal prefix preserves source rows and upgrades once", () => {
-  const journal = JSON.parse(
-    readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8")
-  );
+  const journal = z
+    .looseObject({
+      entries: z.array(z.looseObject({ tag: z.string() })),
+    })
+    .parse(
+      JSON.parse(readFileSync(join(MIGRATIONS, "meta/_journal.json"), "utf8"))
+    );
   const dir = mkdtempSync(join(tmpdir(), "voice-prefixes-"));
   try {
     mkdirSync(join(dir, "meta"));
@@ -115,20 +120,24 @@ test("voice-migration-recovery-deleted-or-tested: every journal prefix preserves
             )
             .get()
         ).toEqual({ name: "quick_transcriptions" });
-        if (hasQuick) {
-          expect(
-            db.$client
-              .query(
-                "select id,created_at,duration_seconds,billable_seconds from quick_transcriptions where id='fixture-quick'"
-              )
-              .get()
-          ).toEqual({
-            billable_seconds: 3,
-            created_at: 1,
-            duration_seconds: 2,
-            id: "fixture-quick",
-          });
-        }
+        expect(
+          hasQuick
+            ? db.$client
+                .query(
+                  "select id,created_at,duration_seconds,billable_seconds from quick_transcriptions where id='fixture-quick'"
+                )
+                .get()
+            : null
+        ).toEqual(
+          hasQuick
+            ? {
+                billable_seconds: 3,
+                created_at: 1,
+                duration_seconds: 2,
+                id: "fixture-quick",
+              }
+            : null
+        );
         const count = db.$client
           .query("select count(*) as n from __drizzle_migrations")
           .get();

@@ -1,5 +1,7 @@
 package com.ericedouard.life.thread
 
+import com.ericedouard.life.connector.PressWording
+
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -76,8 +78,6 @@ import com.ericedouard.life.pageOf
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantProblem
 import com.ericedouard.life.pendant.RecordingState
-import com.ericedouard.life.press.PressWording
-import com.ericedouard.life.spokenask.HeyLifeCueRouter
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.lives.DirectAnswer
@@ -86,7 +86,7 @@ import kotlinx.coroutines.launch
 import com.ericedouard.life.settings.OwnWordsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.WhileInFront
-import com.ericedouard.life.settings.phone.AiSignInSheet
+import com.ericedouard.life.onboarding.AiSignInSheet
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.shareAnswerText
 import com.ericedouard.life.ui.CopyButton
@@ -549,7 +549,7 @@ private fun Ending(
 ) {
     if (entry.phase == ThreadEntry.Phase.Stopped) return QuietNote("Stopped")
     if (entry.phase != ThreadEntry.Phase.Failed) return
-    if (entry.words.isBlank() && HeyLifeCueRouter.isCalmWakeDismissal(entry.failure)) {
+    if (entry.words.isBlank() && PressWording.isCalmWakeDismissal(entry.failure)) {
         return QuietNote(entry.failure)
     }
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {

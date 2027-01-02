@@ -299,7 +299,10 @@ export function assertVoiceTranscriberChange(
       "Not done: `hybrid` needs a computer that supports local speech; use `mai` for cloud-only transcription."
     );
   }
-  if ((value === "hybrid" || value === "mai") && !readOpenRouterKey()) {
+  if (
+    (value === "hybrid" || value === "mai") &&
+    (readOpenRouterKey() ?? "") === ""
+  ) {
     throw new Error(
       "Not done: connect OpenRouter on your Mac before turning on cloud transcription."
     );

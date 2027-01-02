@@ -1,5 +1,7 @@
 import type { Database } from "bun:sqlite";
 
+import { z } from "zod";
+
 import { agentLabelOf } from "../../agent-service-reads/agent-label";
 import {
   agentRowsOnMatter,
@@ -162,20 +164,22 @@ export type AgentRead = AgentNow & {
  * none of `s`'s newest `SEEN_EVENTS` came from it. Only for the reads of what wakes an agent.
  * ponytail: a chat last heard more than `SEEN_EVENTS` events ago shows no name (nothing deletes from `event`); a chat column on `event` would find it.
  */
+const ChatEventPayload = z.object({
+  chat: z.string().optional(),
+  chatName: z.string().optional(),
+  source: z.string().optional(),
+});
+
 const SEEN_EVENTS = 200;
 function seenChatsOf(db: Database, s: AssignmentRow, filters: WaitFilter[]) {
   const chats = new Set(filters.flatMap((f) => f.chat ?? []));
   if (chats.size === 0) {
     return {};
   }
-  const recent = newestChatEventPayloadsOf(db, s.id, SEEN_EVENTS).map(
-    (r) =>
-      JSON.parse(r.payload) as {
-        chat?: string;
-        chatName?: string;
-        source?: string;
-      }
-  );
+  const recent = newestChatEventPayloadsOf(db, s.id, SEEN_EVENTS).map((r) => {
+    const parsed: unknown = JSON.parse(r.payload);
+    return ChatEventPayload.safeParse(parsed).data ?? {};
+  });
   const seen: AgentRead["chatsSeen"] = {};
   for (const chat of chats) {
     const e = recent.find((x) => x.chat === chat);
@@ -272,9 +276,10 @@ function subjectPartOf(
       : null;
   const line = quietLineOf(db, s.id);
   const filters = filtersOf(s);
-  const storedMatter = s.matter_id
-    ? readMatterById(readMergedInto()(s.matter_id))
-    : undefined;
+  const storedMatter =
+    s.matter_id !== null && s.matter_id !== ""
+      ? readMatterById(readMergedInto()(s.matter_id))
+      : undefined;
   return {
     amber: amberOf(a, s, last, open, dropped, now),
     assignment: s.id,
@@ -329,14 +334,19 @@ function switchOf(
   now: number
 ): AgentSwitch | undefined {
   const m = latestMoveOf(db, { agent: agentId });
-  if (!m?.to_runtime) {
+  if (m === null || m.to_runtime === null || m.to_runtime === "") {
     return undefined;
   }
   const p = movePhaseOf(db, m);
   const waiting = p.phase === "starting" && isWaitingSwitch(db, m, agentId);
   const phase: AgentSwitchPhase = waiting ? "waiting" : p.phase;
   const settledAt = waiting ? m.moved_at : p.at;
-  if (phase !== "starting" && settledAt && now - at(settledAt) > HOUR) {
+  if (
+    phase !== "starting" &&
+    settledAt !== null &&
+    settledAt !== "" &&
+    now - at(settledAt) > HOUR
+  ) {
     return undefined;
   }
   return {
@@ -358,7 +368,10 @@ function nowOf(
   on?: AssignmentRow
 ): AgentRead {
   const last = latestTurnOfAgent(db, a.id);
-  const waiting = last && !last.ended_at ? "running" : "waiting";
+  const waiting =
+    last && (last.ended_at === null || last.ended_at === "")
+      ? "running"
+      : "waiting";
   const status = a.status === "active" ? waiting : a.status;
   const { matterTitle, ...subject } = subjectPartOf(
     db,
@@ -437,7 +450,13 @@ export function agentsOnMatter(
   const seen = new Set<string>();
   const around = readAround(db);
   return rows
-    .filter((r) => isVisibleAgent(r) && !seen.has(r.id) && seen.add(r.id))
+    .filter((r) => {
+      if (!isVisibleAgent(r) || seen.has(r.id)) {
+        return false;
+      }
+      seen.add(r.id);
+      return true;
+    })
     .slice(0, MAX_ACTIVE + PAST_SHOWN)
     .map((r) =>
       nowOf(

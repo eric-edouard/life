@@ -820,9 +820,7 @@ const checks: Record<string, () => void> = {
       "DictationBar(dictations: state.dictations, isAway: isAwayFromLife)"
     );
     expect(
-      read(
-        "apps/android/app/src/main/kotlin/com/ericedouard/life/shell/Shell.kt"
-      )
+      read("apps/android/app/src/main/kotlin/com/ericedouard/life/Shell.kt")
     ).toContain("DictationBar(");
   },
   "thread-catch-up-pill": () => {

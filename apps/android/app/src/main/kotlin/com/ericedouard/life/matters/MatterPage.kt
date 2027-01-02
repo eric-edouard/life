@@ -79,10 +79,10 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.cards.AsideLine
-import com.ericedouard.life.messaging.ClippedWords
+import com.ericedouard.life.cards.ClippedWords
 import com.ericedouard.life.heldSendLineOf
-import com.ericedouard.life.messaging.ownInPlaceOf
-import com.ericedouard.life.messaging.replacing
+import com.ericedouard.life.ownInPlaceOf
+import com.ericedouard.life.replacing
 import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.AreYouSure
@@ -91,7 +91,7 @@ import com.ericedouard.life.settings.HowLifeHandles
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.pluginSymbolDrawable
-import com.ericedouard.life.settings.phone.AUTOMATION_STEP
+import com.ericedouard.life.settings.AUTOMATION_STEP
 import com.ericedouard.life.settings.ComputerStepSheet
 import com.ericedouard.life.settings.privacy.GoogleSignIn
 import com.ericedouard.life.shell.Page
@@ -143,6 +143,7 @@ internal data class ProjectPage(val id: String, val name: String) : Page {
  * optional drawing, "Needs you" grouped requests, "Also open"/"Still open" pieces, and "History".
  */
 data class MatterPage(val id: String, val name: String? = null) : Page {
+    override val showsRequests: Boolean get() = true
     @Composable override fun Content(app: App) {
         val matter = app.matters[id]
         val shownName = matter?.name ?: name
@@ -539,7 +540,7 @@ private fun MatterInlineRequestRow(
     val states by app.store.answers.states.collectAsStateWithLifecycle()
     val isHeld = holdsStill(states[ask.ref], app.store.answers.answerGiven(ask.ref), card)
 
-    RechecksCalendar(card, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters, app::refresh)
+    RechecksCalendar(card, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters::read, app::refresh)
     LaunchedEffect(card.cardVersion) {
         rowState = rowState.onCardVersionChanged()
     }
@@ -608,7 +609,7 @@ private fun MatterInlineRequestRow(
                     adminRuns = app.store.adminRuns,
                     onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                     onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
-                    onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
+                    onOpenEncryption = { app.openEncryption() },
                     onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                     onSignInNetwork = { net -> app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net))))) },
                     draftEdits = app.draftEdits,

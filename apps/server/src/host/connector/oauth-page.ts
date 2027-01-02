@@ -72,7 +72,7 @@ export async function readOauthClient(
     redirect: "error",
     signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
-  const body = res?.ok ? await res.text() : "";
+  const body = res?.ok === true ? await res.text() : "";
   const doc = z
     .object({
       client_id: z.literal(id),

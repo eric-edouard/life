@@ -84,11 +84,21 @@ const isUnread = () =>
   shownUse() === "find" &&
   S.settings.screen?.source !== "satellite" &&
   S.screenUnread !== "";
+/** Matches `host/platform/bcp47.ts`: only valid tags may be passed to `install-ocr`. @param {string} tag */
+const isValidBcp47Tag = (tag) =>
+  /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/u.test(tag);
 /** His language's name, as the page says it ("fr-FR": "French"). */
-const languageName = () =>
-  new Intl.DisplayNames(["en"], { type: "language" }).of(
-    S.screenUnread.split("-")[0] ?? ""
-  ) ?? S.screenUnread;
+const languageName = () => {
+  try {
+    return (
+      new Intl.DisplayNames(["en"], { type: "language" }).of(
+        S.screenUnread.split("-")[0] ?? ""
+      ) ?? S.screenUnread
+    );
+  } catch {
+    return S.screenUnread;
+  }
+};
 
 /** The foot's answer, and its quiet one while this use is still his to turn on.
  * @returns {{ go: string, skip: string | null }} */
@@ -101,11 +111,15 @@ function answers() {
     return { go: "Try again", skip };
   }
   if (isUnread()) {
+    const canInstall = isValidBcp47Tag(S.screenUnread);
     return {
       "": { go: `Add ${languageName()}`, skip },
       adding: { go: on, skip: null },
       failed: { go: "Try again", skip },
-      settings: { go: on, skip: null },
+      settings:
+        canInstall || USES.find.isOn() === true
+          ? { go: on, skip: null }
+          : { go: "Turn it on", skip },
     }[S.screenAdding];
   }
   if (refused() !== null) {
@@ -134,8 +148,9 @@ function under() {
       adding:
         "Windows is adding it. You can go on: Life starts reading by itself once it’s there.",
       failed: "",
-      settings:
-        "Add it in Windows’ settings. You can go on: Life starts reading by itself once it’s there.",
+      settings: isValidBcp47Tag(S.screenUnread)
+        ? "Add it in Windows’ settings. You can go on: Life starts reading by itself once it’s there."
+        : "Add text reading in Windows’ Region & Language settings. You can go on: Life starts reading by itself once it’s there.",
     }[S.screenAdding];
     return said === ""
       ? whyLine("Windows couldn’t add it. Nothing else is affected.")
@@ -183,10 +198,13 @@ export function createComputerScreen(ctx) {
       );
       S.screenUnread =
         said.ok === false
-          ? said.language !== undefined && said.language !== ""
+          ? said.language !== undefined && isValidBcp47Tag(said.language)
             ? said.language
             : "your language"
           : "";
+      if (S.screenUnread !== "" && !isValidBcp47Tag(S.screenUnread)) {
+        S.screenAdding = "settings";
+      }
     } else if (S.screenAdding === "") {
       // An older answer proves nothing now. While he is adding the language, what was missing stands.
       S.screenUnread = "";
@@ -227,6 +245,11 @@ export function createComputerScreen(ctx) {
 
   /** Asks Windows to add its text reading for his language, which can take a minute: he can go on meanwhile. */
   async function addLanguage() {
+    if (!isValidBcp47Tag(S.screenUnread)) {
+      S.screenAdding = "settings";
+      draw();
+      return;
+    }
     S.screenAdding = "adding";
     draw();
     const { code, out } = await command([

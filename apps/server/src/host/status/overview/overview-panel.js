@@ -380,7 +380,7 @@ export function detailOf({
         h(
           "div",
           { class: "pair" },
-          h("span", {}, "Work on another Mac too?"),
+          h("span", {}, "Work on another computer too?"),
           chip("Add a computer", onAddComputer)
         )
       ),
@@ -542,7 +542,7 @@ export function satellitePanelOf({
           h(
             "span",
             {},
-            "Choose Connect to your main Mac, then paste the key. If Life is new there, choose I already have a Life first."
+            "Choose Connect to your main computer, then paste the key. If Life is new there, choose I already have a Life first."
           )
         )
       ),

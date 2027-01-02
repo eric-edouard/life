@@ -3,8 +3,12 @@ import { describe, expect, it, test } from "bun:test";
 import { reminders, unshared } from "./apple-reminders";
 import { openOf, pull } from "./backend";
 import gog from "./gog.json" with { type: "json" };
-import type { GoogleTask } from "./google";
-import { google, taskArgs, itemOfTask as taskItem } from "./google";
+import {
+  google,
+  GoogleTaskSchema,
+  taskArgs,
+  itemOfTask as taskItem,
+} from "./google";
 
 // Each backend's answers as Life reads them: Reminders, and gog's (gog.json).
 
@@ -27,11 +31,11 @@ test("a reminder's due is local wall time, as `read_open_todo_items` shows it, a
 
 test("a Google task reads as an item: its list's id in its id, its day only, ticked by its status", () => {
   const [list] = gog.lists.tasklists;
-  const [open, , gone] = gog.list.tasks as GoogleTask[];
-  const item = taskItem(
-    list as { id: string; title: string },
-    open as GoogleTask
-  );
+  const [open, , gone] = GoogleTaskSchema.array().parse(gog.list.tasks);
+  if (list === undefined || open === undefined || gone === undefined) {
+    throw new Error("missing gog.json fixtures");
+  }
+  const item = taskItem(list, open);
   expect(item.id).toBe("bGlzdEhvbWU/dGFza0EwMQ");
   expect(openOf(item)).toMatchObject({
     due: "2026-10-22",
@@ -39,9 +43,7 @@ test("a Google task reads as an item: its list's id in its id, its day only, tic
     notes: "the blue one",
     title: "Buy a lamp",
   });
-  expect(
-    taskItem(list as { id: string; title: string }, gone as GoogleTask)
-  ).toMatchObject({
+  expect(taskItem(list, gone)).toMatchObject({
     completed: true,
   });
 });

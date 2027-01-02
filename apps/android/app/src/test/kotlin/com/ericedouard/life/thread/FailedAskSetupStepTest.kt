@@ -31,13 +31,20 @@ class FailedAskSetupStepTest {
     private fun step(ask: ThreadEntry, now: AskLifeReadiness, wasMissing: Boolean = true, hasRead: Boolean = true, isLatest: Boolean = true) =
         FailedAskSetupStep.of(ask, now, wasMissing, hasRead, isLatest)
 
-    @Test fun askLifeIsReadyOnlyOnProofAndOffAloneIsUnknown() {
+    @Test fun askLifeReadinessComesFromDeclaredStateNeverFromWords() {
         assertEquals(AskLifeReadiness.Unknown, AskLifeReadiness.of(null))
         for ((setup, expected) in listOf(
             "needed" to AskLifeReadiness.NeedsSetup, "paused" to AskLifeReadiness.Paused, "later" to AskLifeReadiness.Unknown,
-            // An older computer says Off for a pause and for a missing setup.
-            null to AskLifeReadiness.Unknown,
         )) assertEquals("$setup", expected, AskLifeReadiness.of(settings(AiOverview.User("Off", setup = setup))))
+        // What it runs on is a label: its words declare nothing, memory AI missing or not.
+        for (words in listOf("Off", "Not set", "No account")) {
+            for (memory in listOf("Claude", "Not set up")) {
+                val unproven = settings(AiOverview.User(words), memory = memory)
+                assertEquals(words, AskLifeReadiness.Unknown, AskLifeReadiness.of(unproven))
+                assertNull(MainSessionPillPresentation.offTitle(unproven))
+            }
+            assertEquals(words, AskLifeReadiness.Ready, AskLifeReadiness.of(settings(on.copy(effective = words))))
+        }
         assertEquals(AskLifeReadiness.NeedsAccount, AskLifeReadiness.of(settings(on.copy(hasNoAccount = true))))
         assertEquals(AskLifeReadiness.Ready, AskLifeReadiness.of(settings(on)))
         assertEquals(AskLifeReadiness.Unknown, AskLifeReadiness.of(settings(on.copy(isUnready = true))))
@@ -128,11 +135,14 @@ class FailedAskSetupStepTest {
     @Test fun aPauseIsNeverCalledMissingSetup() {
         // Memory AI was never set up either: still a pause.
         val paused = settings(AiOverview.User("Off", setup = "paused"), memory = "Not set up")
-        assertFalse(MainSessionPillPresentation.needsAISetup(paused))
+        assertEquals("Automatic work is off", MainSessionPillPresentation.offTitle(paused))
         assertEquals("Automatic work is off", MainSessionPillPresentation.of(status = null, settings = paused).modelTitle)
         assertEquals("Offline", MainSessionPillPresentation.of(status = null, settings = paused, isOutOfReach = true).modelTitle)
         val needed = settings(AiOverview.User("Off", setup = "needed"))
         assertEquals("AI not set up", MainSessionPillPresentation.of(status = null, settings = needed).modelTitle)
-        for (view in listOf(paused, needed)) assertFalse(MainSessionPillPresentation.canStartFirstConversation(null, view))
+        // A reason only a newer computer knows is neither, and no model's name.
+        val later = settings(AiOverview.User("Off", setup = "later"))
+        assertEquals("Model unavailable", MainSessionPillPresentation.of(status = null, settings = later).modelTitle)
+        for (view in listOf(paused, needed, later)) assertFalse(MainSessionPillPresentation.canStartFirstConversation(null, view))
     }
 }

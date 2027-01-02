@@ -7,7 +7,10 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 
+import { realTime } from "@life/server/src/core/clock";
 import { z } from "zod";
+
+import { parseScriptArgs } from "../shared/script-cli";
 
 // PreToolUse hook for turn evaluation (`scripts/evals/replay-turns.ts`):
 // - Shell (`Bash`): swaps `updatedInput.command` to `printf '%s' <quoted>` of the recorded output
@@ -196,7 +199,7 @@ export function evaluatePreToolUse(
       seq,
       source,
       tool,
-      ts: Date.now(),
+      ts: realTime(),
     };
     appendFileSync(state.logPath, `${JSON.stringify(entry)}\n`, "utf8");
   };
@@ -331,7 +334,7 @@ const HookEventSchema = z.looseObject({
 });
 
 if (import.meta.main) {
-  const statePath = process.argv[2];
+  const statePath = parseScriptArgs({ allowPositionals: true }).positionals[0];
   if (statePath === undefined || statePath === "") {
     throw new Error("usage: bun turn-replay-hook.ts <state.json>");
   }

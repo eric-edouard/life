@@ -79,12 +79,10 @@
     "ruling": "B-BASE exact mechanical hunk granted by orchestrator, recorded in acommon.md (10 Dec 2026, standing Wave-2B authorization): Provider.basis replaces the private model-provider list; billed/equivalent behavior unchanged."
   },
   {
-    "after": [
-      "\"/^\\\\{\\\"click\\\":\\\"(agent-accounts|connect-google|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)\\\"\\\\}$/\""
-    ],
+    "after": null,
     "before": ["\"/^\\\\{\\\"click\\\":\\\"(pair-an-app|quit)\\\"\\\\}$/\""],
     "key": "const:CLICK",
-    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the tray opens Life's window (Open Life, #4748). Then, on 23 Dec 2026, decided for him, not his own pick or words on this click: he had told the coordinator at 02:43 that day \"Feel free to make recommended decisions on my behalf\". A click on a tray row that is broken or waits on him sends the same open-life: Life's window holds its fix. A row the window can't fix has no click. The Mac's menu shows the fix in the row itself instead. Then 25 Dec 2026 (plan/2026-12-25-platform-parity.md W2-D2, PR #5756): closes Windows tray parity with Mac's inline messaging sign-in action by adding `messaging-sign-in`. Then 25 Dec 2026 (Move Life UI, PR #5784 / #5804): adds `move-life` tray action. Then 2 Jan 2027 (setup guidance audit, the independently reviewed plan at git blob 8fd726a7134c, not his own words on this click): adds `connect-google`, so a Google row without Gmail, which Life's window has no fix for, opens setup's sources page."
+    "ruling": "12 Dec 2026 owner instruction to ship the debt backlog (#3106). #2878 adds a separate Set up Life action to the Windows tray. The owner approved on 20 Dec 2026 (\"Yes approve\") #3860 adding Agent accounts…, the Mac menu bar's entry, which opens setup's agents page. Pair an app and Quit remain available. Then the owner's pick of 22 Dec 2026 (setup teaches Life your voice through the pendant, design option A, #4633): the tray opens the voice step. The owner said yes on 23 Dec 2026 (\"Yes to all six decisions\"): the tray opens Life's window (Open Life, #4748). Then, on 23 Dec 2026, decided for him, not his own pick or words on this click: he had told the coordinator at 02:43 that day \"Feel free to make recommended decisions on my behalf\". A click on a tray row that is broken or waits on him sends the same open-life: Life's window holds its fix. A row the window can't fix has no click. The Mac's menu shows the fix in the row itself instead. Then 25 Dec 2026 (plan/2026-12-25-platform-parity.md W2-D2, PR #5756): closes Windows tray parity with Mac's inline messaging sign-in action by adding `messaging-sign-in`. Then 25 Dec 2026 (Move Life UI, PR #5784 / #5804): adds `move-life` tray action. Then 2 Jan 2027 (setup guidance audit, the independently reviewed plan at git blob 8fd726a7134c, not his own words on this click): adds `connect-google`, so a Google row without Gmail, which Life's window has no fix for, opens setup's sources page. Then #7148 replaced the regex constant with TrayClickSchema (z.enum of the same 9 tray actions); no behaviour change."
   },
   {
     "after": null,
@@ -2377,10 +2375,10 @@
     "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Constant removed in shipped main PRs."
   },
   {
-    "after": ["\"/[\\\\u0000-\\\\u001F]/g\""],
+    "after": null,
     "before": ["\"/[\\\\u0000-\\\\u001f]/g\""],
     "key": "const:CONTROL",
-    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change."
+    "ruling": "Owner approved on 21 Dec 2026 (~16:13 Paris) in release thread 0a054e72 (\"Approve the listed changes and run all 116 calls\") for promotion batch 9db7ca48. Lint upper-case hex escape change only; no behaviour change. Then #7147 replaced the control-character regex constant with stripControl() in draft-files.ts; same control characters stripped."
   },
   {
     "after": ["\"Life was interrupted. Continue to check what finished.\""],
@@ -2833,10 +2831,10 @@
     "ruling": "Owner, 24 Dec 2026, asked \"cut GitHub\" or \"keep it\" about the send guard's GitHub block: \"cut\"."
   },
   {
-    "after": ["34"],
+    "after": ["35"],
     "before": ["3"],
     "key": "const:STORE_VERSION",
-    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`). Then 28 Dec 2026 (PR #6288, nightly report by email from his own Google account; Resend leaves Life): stepped the agent service store to 33 (`renamed-mail-setting-block`) to migrate stored `life:settings` blocks from retired `mail` to `nightlyReportAccount`. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): stepped the agent service store to 34 (`reminder-sound`) to add nullable `sound` column on `reminder`."
+    "ruling": "Owner ruling 22 Dec 2026 (plan/2026-12-22-continuous-updates-and-migrations.md), .claude/rules/memory.md category B: a derived store bumps its version and is rebuilt. #5252 bumped the voice store 3 to 4; owner approved nuking phrase, which_person and settings.offer on 25 Dec 2026 (\"yes to all full send\"), stepping the agent service store to 31; owner nuked computer call recording on 28 Dec 2026, stepping the agent service store to 32 to drop retired `voice.listensToCalls` from stored `life:settings` blocks, and on 28 Dec 2026 decided not to keep archived computer call recordings (\"I don’t want to keep them\"), stepping the voice store 4 to 5 to refold without computer recordings or `heard_turns` (#6232 exported it as `VOICE_STORE_VERSION`, leaving `const:STORE_VERSION` at `[\"32\"]`). Then 28 Dec 2026 (PR #6288, nightly report by email from his own Google account; Resend leaves Life): stepped the agent service store to 33 (`renamed-mail-setting-block`) to migrate stored `life:settings` blocks from retired `mail` to `nightlyReportAccount`. Then 30 Dec 2026 (#6788, plan/2026-12-30-notification-sounds.md): stepped the agent service store to 34 (`reminder-sound`) to add nullable `sound` column on `reminder`. Then 2 Jan 2027 (#7067, One owner per piece of work and lasting project owners): stepped the agent service store to 35."
   },
   {
     "after": ["\"memory-extract.v12\""],
@@ -3076,5 +3074,47 @@
     ],
     "key": "const:AUTH",
     "ruling": "The owner asked for setup help only when the cause is known (plan/2027-01-02-setup-recovery.md, Gmail, 2 Jan 2027). #7011 removed the text match for Gmail authorization errors. A provider refusal needs evidence and an uncertain send stays closed."
+  },
+  {
+    "after": null,
+    "before": ["\"-1743\""],
+    "key": "const:NO_ACCESS",
+    "ruling": "Setup recovery (2 Jan 2027, #7045 / 5e729dd03b) moved macOS Automation error code -1743 detection into the shared platform helper so Messages and Mail share the same pre-send refusal check. No change to send authority."
+  },
+  {
+    "after": [
+      "\"select ref, at, answer, note, seq, ref in (select ref from ending_checks) as ending from answered_checks\"",
+      "sha256:5be38ce3cf04855e",
+      "sha256:abbe34f68f2bda31"
+    ],
+    "before": ["sha256:49b9ea7912062582"],
+    "key": "const:COLUMNS",
+    "ruling": "PR #7084 (4bdbff45a9): closed deletion completeness leaks in search index rows by selecting made_hash as unitHash in COLUMNS."
+  },
+  {
+    "after": null,
+    "before": ["\"/insufficient/i\""],
+    "key": "const:INSUFFICIENT",
+    "ruling": "PR #7122 (236661c44a, Recheck Google access when an agent explicitly asks about setup): replaced /insufficient/i regex check with typed GoogleAccessRefused (reason === 'google_scope')."
+  },
+  {
+    "after": ["200"],
+    "before": ["50"],
+    "key": "const:MAX_ACTIVE",
+    "ruling": "PR #7067 (2db8dff8ea, One owner per piece of work and lasting project owners): raised active registered agents cap from 50 to 200 to support lasting project owners."
+  },
+  {
+    "after": null,
+    "before": [
+      "[\"ownerRight\",\"ownerMissed\",\"otherRight\",\"nobodyRight\",\"falseOwner\",\"wrongPerson\",\"leftUnnamed\"]"
+    ],
+    "key": "const:OUTCOMES",
+    "ruling": "PR #7149 (7551a47f87, voice-server lint burndown): replaced OUTCOMES array + Object.fromEntries with an explicit Record<Outcome, number> literal; same 7 outcomes counted."
+  },
+  {
+    "after": ["[\"access\",\"ai\",\"computer_screen\",\"voice\"]"],
+    "before": ["[\"state\",\"archive\",\"data\"]"],
+    "key": "const:PARTS",
+    "ruling": "PR #7155 (f7d45a7918, host lint burndown): removed unused PARTS Set in backup/export after typing Part directly; remaining PARTS constant is broken-setup.ts."
   }
 ]

@@ -3,11 +3,9 @@ import { createHash } from "node:crypto";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { Duplex, PassThrough, Readable, Writable } from "node:stream";
 
-import type { RecvStream, SendStream } from "@number0/iroh";
-
 import { SECRETS, writeSecret } from "../../core/secret";
 import { PUBLIC_PORT, WEB_PORT } from "./connector-http";
-import type { MacLinkConnection, PipeStream } from "./mac-link";
+import type { MacLinkConnection, MacLinkStream, PipeStream } from "./mac-link";
 import {
   acmeAnswers,
   answerAcme,
@@ -32,22 +30,28 @@ function streamOf(request: Uint8Array) {
   let at = 0;
   const answer: number[] = [];
   const ends: string[] = [];
-  const recv = {
+  const recv: PipeStream["recv"] = {
     read: (limit: number) => {
       const piece = [...request.subarray(at, at + Math.min(limit, 4096))];
       at += piece.length;
       return Promise.resolve(piece);
     },
     stop: () => Promise.resolve(),
-  } as unknown as RecvStream;
-  const send = {
-    finish: () => Promise.resolve(ends.push("finish")),
-    reset: () => Promise.resolve(ends.push("reset")),
+  };
+  const send: PipeStream["send"] = {
+    finish: () => {
+      ends.push("finish");
+      return Promise.resolve();
+    },
+    reset: () => {
+      ends.push("reset");
+      return Promise.resolve();
+    },
     writeAll: async (bytes: number[]) => {
       await Bun.sleep(1);
       answer.push(...bytes);
     },
-  } as unknown as SendStream;
+  };
   return { answer, ends, recv, send };
 }
 
@@ -70,7 +74,7 @@ test("a stream carries a request whole to the port and its answer whole back, th
     expect(answer.subarray(split + 4).equals(Buffer.from(body))).toBe(true);
     expect(stream.ends).toEqual(["finish"]);
   } finally {
-    server.stop(true);
+    void server.stop(true);
   }
   const refused = streamOf(new Uint8Array());
   await pipe(refused, server.port, undefined, undefined, false);
@@ -99,10 +103,11 @@ function connectionOf({
   const answer: number[] = [];
   const closed: bigint[] = [];
   let left = frames.length > 0 ? 1 : streams;
-  const stream = () => ({
+  const stream = (): MacLinkStream => ({
     recv: {
-      readToEnd: async () => [...Buffer.from(frames.join(""))],
-      stop: async () => undefined,
+      read: () => Promise.resolve([]),
+      readToEnd: () => Promise.resolve([...Buffer.from(frames.join(""))]),
+      stop: () => Promise.resolve(),
     },
     send: {
       finish: () => Promise.resolve(),
@@ -113,33 +118,34 @@ function connectionOf({
       },
     },
   });
+  const connection: MacLinkConnection = {
+    acceptBi: () => {
+      left -= 1;
+      return left < 0
+        ? Promise.reject(new Error("the phone hung up"))
+        : Promise.resolve(stream());
+    },
+    alpn: () => alpn,
+    close: (code: bigint) => {
+      closed.push(code);
+    },
+    closed: () => Promise.resolve("the phone hung up"),
+    remoteId: () => ({ toString: () => id }),
+  };
   return {
     answer,
     closed,
-    connection: {
-      acceptBi: () => {
-        left -= 1;
-        return left < 0
-          ? Promise.reject(new Error("the phone hung up"))
-          : Promise.resolve(stream());
-      },
-      alpn: () => alpn,
-      close: (code: bigint) => {
-        closed.push(code);
-      },
-      closed: () => Promise.resolve("the phone hung up"),
-      remoteId: () => ({ toString: () => id }),
-    } as unknown as MacLinkConnection,
+    connection,
   };
 }
 
 /** The pipe a test watches: every stream handed over, and nothing else. */
 function spy() {
   const piped: unknown[] = [];
-  const pipeTo = ((stream: unknown) => {
+  const pipeTo: typeof pipe = (stream) => {
     piped.push(stream);
     return Promise.resolve();
-  }) as unknown as typeof pipe;
+  };
   return { piped, pipeTo };
 }
 
@@ -251,10 +257,10 @@ test("the relay's visitor streams are piped to the web address's TLS port", asyn
     id: WEB_RELAY_ID,
   });
   const ports: number[] = [];
-  const pipeTo = ((_: unknown, port: number) => {
-    ports.push(port);
+  const pipeTo: typeof pipe = (_, port) => {
+    ports.push(port ?? PUBLIC_PORT);
     return Promise.resolve();
-  }) as unknown as typeof pipe;
+  };
   await handleConnection(web.connection, pipeTo).catch(() => undefined);
   expect(ports).toEqual([PUBLIC_PORT + 3, PUBLIC_PORT + 3]);
 });
@@ -276,7 +282,7 @@ test("the relay's ACME question gets the token's key authorization, or nothing f
           return Promise.resolve();
         },
       },
-    } as unknown as { recv: RecvStream; send: SendStream };
+    };
     return { answer, stream };
   };
   acmeAnswers.set("tok_abcdefghijklmnop", "tok_abcdefghijklmnop.thumb");

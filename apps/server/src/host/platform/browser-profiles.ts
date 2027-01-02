@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { isWindowsRenameBusy } from "../../core/files";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { WINDOWS } from "../../core/platform";
@@ -165,7 +166,26 @@ export class BrowserProfileStore {
     if (!WINDOWS) {
       await chmod(tmp, 0o600);
     }
-    await rename(tmp, this.registryPath());
+    const target = this.registryPath();
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        await rename(tmp, target);
+        return;
+      } catch (error) {
+        if (attempt >= 5 || !isWindowsRenameBusy(error)) {
+          try {
+            await rm(tmp, { force: true });
+          } catch (cleanupError) {
+            log("run.error", {
+              ...errorOf(cleanupError),
+              step: "browser-profiles.cleanup",
+            });
+          }
+          throw error;
+        }
+        await Bun.sleep(20 * (attempt + 1));
+      }
+    }
   }
 
   /** Lists all active or revoking retained profiles (never incomplete `"pending"` sign-ins). */

@@ -21,6 +21,8 @@ import { z } from "zod";
 const NOT_SETTINGS: Record<string, string> = {
   "openrouter.mayKeepCopy":
     "Per-model permission recorded only with a tap on a model.",
+  "host.autoSignIn":
+    "toggled only from his paired phone or Mac app via `/vault/1password/auto-sign-in`, never through `change_setting`",
   "host.pluggedInOnly":
     "Scope of host.neverSleep chosen in the Mac power window, never an independent grant",
   aiDeferred:
@@ -282,8 +284,12 @@ test("settings-complete: every voice server switch and its vocabulary is a defin
 
 /** Phone storage holds local state or a cache of Life's settings, never a second configurable. */
 const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
+  "messaging.forwardClaims":
+    "in-flight forward claim IDs kept across relaunch so the screen can follow them, not a preference",
   "unlock.memory":
     "what this iPhone remembers of its Unlock key per computer (UnlockMemory), never the password",
+  "unlock.pendingPasswordCleanup":
+    "local flag tracking an unfinished Unlock password removal after rotation or unpair, not a preference",
   alertSettings:
     "local applied cache of phone warning settings, followed by PhoneSettings",
   appearance: "local cache of phone.appearance for first paint",

@@ -11,6 +11,7 @@ import { setSettings } from "../../core/settings";
 import type { StoredDraft } from "../../memory/asks/draft";
 import { unsendDraft } from "../../memory/owner-requests/draft-unsend";
 import { chatRefOf } from "../../memory/refs/refs";
+import { SOURCES } from "../../memory/units/sources";
 import { OwnerChange } from "../../records/owner-change";
 import type { SendPath } from "../../sources/shared/chat-contract";
 import {
@@ -45,15 +46,15 @@ let unsendError: Error | undefined;
 let sources: Descriptor[];
 
 const path: SendPath = {
-  block: async () => undefined,
+  block: () => Promise.resolve(undefined),
   holds: (chats) => chats,
   limitMs: () => 1000,
   markRead: (...a) => {
     calls.push(["markRead", ...a]);
     return markReadError ? Promise.reject(markReadError) : Promise.resolve();
   },
-  refusal: async () => undefined,
-  send: async () => ["$sent"],
+  refusal: () => Promise.resolve(undefined),
+  send: () => Promise.resolve(["$sent"]),
   takes: () => ({
     ...NO_MESSAGE_ACTS,
     file: true,
@@ -77,7 +78,7 @@ const path: SendPath = {
     return unsendError ? Promise.reject(unsendError) : Promise.resolve();
   },
   unsendLine: (chat, sentAt, now) =>
-    windowProblemOf(path.takes(chat), "unsend", sentAt, now)
+    windowProblemOf(path.takes(chat), "unsend", sentAt, now) !== undefined
       ? undefined
       : "It is deleted for both of you.",
 };
@@ -108,14 +109,16 @@ beforeEach(() => {
     sender: "me",
     text: "Twenty seconds ago",
   });
+  const whatsapp = SOURCES.find((d) => d.name === "whatsapp");
+  if (!whatsapp) {
+    throw new Error("missing whatsapp descriptor");
+  }
   sources = [
     {
-      kind: "chat",
-      label: "WhatsApp",
+      ...whatsapp,
       messaging: wa.reads,
-      name: "whatsapp",
       send: path,
-    } as unknown as Descriptor,
+    },
   ];
 });
 afterEach(() => {

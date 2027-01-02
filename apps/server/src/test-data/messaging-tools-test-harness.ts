@@ -43,18 +43,36 @@ export let sources: MessagingSource[];
 export let deletions: Deletions;
 export let cards: ReturnType<ChatReadDeps["cards"]>;
 /** One answered card his phone sent into Ben's chat: the page names the message it sent (`sentByCard`). */
-export const SENT_CARDS = [
+export const SENT_CARDS: ReturnType<ChatReadDeps["cards"]> = [
   {
-    draft: { channel: "whatsapp", chat: BEN, text: "Dinner on friday?" },
+    asker: "test",
+    at: "2026-12-09T09:10:00.000Z",
+    context: "",
+    deadline: "2026-12-10T09:10:00.000Z",
+    draft: {
+      channel: "whatsapp",
+      chat: BEN,
+      text: "Dinner on friday?",
+      to: BEN,
+    },
     id: "dec_00000000000c",
+    kind: "asked",
+    links: [],
+    onSilence: null,
+    options: [{ id: "send", label: "Send" }],
+    question: "Send to Ben?",
+    schemaVersion: 3,
     send: {
       at: "2026-12-09T09:11:00.000Z",
       eventId: id("1"),
+      id: "dec_00000000000c",
       kind: "sent",
+      schemaVersion: 3,
     },
     state: "answered",
+    title: "Ben",
   },
-] as unknown as ReturnType<ChatReadDeps["cards"]>;
+];
 
 export const deps: ChatReadDeps = {
   cards: () => cards,
@@ -207,7 +225,15 @@ export function useMessagingToolsSetup() {
               : [],
         },
         name: "whatsapp",
-        send: { takes: () => TAKES } as unknown as SendPath,
+        send: {
+          block: () => Promise.resolve(undefined),
+          holds: () => [],
+          limitMs: () => 1000,
+          people: () => 2,
+          refusal: () => Promise.resolve(undefined),
+          send: () => Promise.resolve([]),
+          takes: () => TAKES,
+        } satisfies SendPath,
       },
     ];
   });
@@ -237,6 +263,9 @@ export const HIS_APP: AuthInfo = {
   token: "t",
 };
 export const AGENT: AuthInfo = { ...HIS_APP, extra: { agent: "agt_madeup" } };
+
+const isUnknownArray = (value: unknown): value is unknown[] =>
+  Array.isArray(value);
 
 /** A connector of the Messaging tools over `deps`, and one call to it as `auth`. */
 export async function callTool(
@@ -278,24 +307,50 @@ export async function callTool(
   );
   const body = await res.text();
   const data = body.split("\n").find((l) => l.startsWith("data:"));
-  const parsed = JSON.parse(data ? data.slice(5) : body);
-  if (!parsed.result) {
+  const text = data !== undefined ? data.slice(5) : body;
+  const parsed: unknown = JSON.parse(text);
+  if (
+    typeof parsed !== "object" ||
+    parsed === null ||
+    !("result" in parsed) ||
+    parsed.result === undefined ||
+    parsed.result === null
+  ) {
     throw new Error(body);
   }
-  return parsed.result;
+  return JSON.parse(JSON.stringify(parsed.result));
 }
 
 export const toolAnswerOf = async (
   name: string,
   args: Record<string, unknown>
 ) => {
-  const r = await callTool(name, args);
-  expect(r.isError, r.content?.[0]?.text).toBe(false);
-  return JSON.parse(r.content[0].text);
+  const r: unknown = await callTool(name, args);
+  const content =
+    typeof r === "object" &&
+    r !== null &&
+    "content" in r &&
+    isUnknownArray(r.content)
+      ? r.content
+      : [];
+  const first = content[0];
+  const text =
+    typeof first === "object" &&
+    first !== null &&
+    "text" in first &&
+    typeof first.text === "string"
+      ? first.text
+      : "";
+  const isError =
+    typeof r === "object" && r !== null && "isError" in r
+      ? r.isError
+      : undefined;
+  expect(isError, text).toBe(false);
+  return JSON.parse(text);
 };
 
 /** An answer with each sealed token as one placeholder (each seal takes a fresh IV). */
-export const steadyTokens = (a: unknown) =>
+export const steadyTokens = (a: unknown): unknown =>
   JSON.parse(JSON.stringify(a).replaceAll(/cf_[\w-]+/g, "cf_token"));
 
 export const ARGS: Record<string, Record<string, unknown>> = {

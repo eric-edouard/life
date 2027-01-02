@@ -153,7 +153,10 @@ export async function readNameContexts(
   const read = await readEach(
     wanted.map((w) => w.key),
     async (key) => {
-      const w = wanted.find((x) => x.key === key) as WantedName;
+      const w = wanted.find((x) => x.key === key);
+      if (!w) {
+        return null;
+      }
       const unit = units.get(w.line.unit);
       const cached = kept.get(w.line.id);
       if (!unit || isFrozen(unit)) {

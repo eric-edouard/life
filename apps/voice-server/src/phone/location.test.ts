@@ -8,9 +8,9 @@ import {
   test,
 } from "bun:test";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import type { Point } from "./location";
 import {
   locate,
@@ -114,14 +114,15 @@ test("the phone's history is stored once, a visit takes its departure, and a rea
       intelligence: null,
     })
   );
-  const post = async (body: object) =>
-    await (
-      await app.request("/location-history", {
-        body: JSON.stringify(body),
-        headers: auth,
-        method: "POST",
-      })
-    ).json();
+  const post = async (body: object): Promise<unknown> => {
+    const res = await app.request("/location-history", {
+      body: JSON.stringify(body),
+      headers: auth,
+      method: "POST",
+    });
+    const parsed: unknown = await res.json();
+    return parsed;
+  };
   const fixes = [0, 5, 10].map((minute) => ({
     accuracyM: 10,
     ...HOME,

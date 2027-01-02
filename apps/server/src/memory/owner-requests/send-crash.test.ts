@@ -36,8 +36,10 @@ const NOW = new Date("2026-11-18T09:00:00.000Z");
 /** Well past every send limit and grace. */
 const LATER = new Date(NOW.getTime() + HOUR);
 
-const readChat = (d: MessageDraft) =>
-  Promise.resolve({ ...d, chat: d.to, to: "Mai Tran" } as StoredDraft);
+const readChat = (d: MessageDraft): Promise<StoredDraft> => {
+  const { files: _files, ...rest } = d;
+  return Promise.resolve({ ...rest, chat: d.to, to: "Mai Tran" });
+};
 
 const submitRequestForOwner = () =>
   submitOwnerRequest(
@@ -65,16 +67,23 @@ const submitRequestForOwner = () =>
 /** The process dies at the first append of a `kind` line. */
 const crashAt = (kind: string) => {
   const real = files.appendJsonl;
-  return spyOn(files, "appendJsonl").mockImplementation(((
-    path: string,
-    schema: never,
-    rows: { kind?: string }[]
-  ) => {
-    if (path === OWNER_REQUESTS && rows.some((r) => r.kind === kind)) {
-      throw new Crash(`crashed writing ${kind}`);
+  return spyOn(files, "appendJsonl").mockImplementation(
+    (path, schema, rows) => {
+      if (
+        path === OWNER_REQUESTS &&
+        rows.some(
+          (r) =>
+            typeof r === "object" &&
+            r !== null &&
+            "kind" in r &&
+            r.kind === kind
+        )
+      ) {
+        throw new Crash(`crashed writing ${kind}`);
+      }
+      return real(path, schema, rows);
     }
-    return real(path, schema, rows as never);
-  }) as never);
+  );
 };
 
 /** His Send, the process dying where `crash` says; `sends` counts what `deliver` handed off. */
@@ -104,7 +113,7 @@ async function sendAndCrash(
   return { card, sends: () => sends };
 }
 
-let sources: ReturnType<typeof spyOn>;
+let sources: { mockRestore: () => void };
 beforeEach(() => {
   setSystemTime(NOW);
   rmSync(OWNER_REQUESTS, { force: true });
@@ -139,7 +148,7 @@ test("send-crash-after-started-may-have-gone: started, crash before its outcome:
   expect(card?.sendStarted).toBeDefined();
   expect(card?.send?.kind).toBe("send-failed");
   expect(
-    refusalOfWords((card?.send as { error: string } | undefined)?.error ?? "")
+    refusalOfWords(card?.send?.kind === "send-failed" ? card.send.error : "")
   ).toBe("may_have_gone");
   expect(card?.state).toBe("answered");
 });
@@ -152,7 +161,7 @@ test("send-crash-after-handed-may-have-gone: handed to the network, crash before
   expect(sends()).toBe(1);
   expect(card?.send?.kind).toBe("send-failed");
   expect(
-    refusalOfWords((card?.send as { error: string } | undefined)?.error ?? "")
+    refusalOfWords(card?.send?.kind === "send-failed" ? card.send.error : "")
   ).toBe("may_have_gone");
 });
 
@@ -165,16 +174,18 @@ test("send-crash-after-outcome-sent: a crash after the outcome line leaves it se
 });
 
 test("send-door-shape: the send entry takes only an answered card with its stored draft, never free text", () => {
-  const card = {} as Omit<SubmittedRequestForOwner, "state"> & {
-    draft: StoredDraft;
-  };
   const send = (_d: AnsweredSend) => undefined;
-  // @ts-expect-error a card with no answer of his is no send
-  send(card);
-  // @ts-expect-error words are no card
-  send({ text: "hi" });
-  send({ ...card, answer: {} as Answered });
-  expect(typeof send).toBe("function");
+  const checkShape = (
+    card: Omit<SubmittedRequestForOwner, "state"> & { draft: StoredDraft },
+    answer: Answered
+  ) => {
+    // @ts-expect-error a card with no answer of his is no send
+    send(card);
+    // @ts-expect-error words are no card
+    send({ text: "hi" });
+    send({ ...card, answer });
+  };
+  expect(typeof checkShape).toBe("function");
 });
 
 test("host takeover during readySend before beforeHandOff stops the send before send-started", async () => {

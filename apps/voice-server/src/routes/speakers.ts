@@ -15,7 +15,7 @@ import {
   VOICE_SCOPES,
 } from "../naming/index";
 import type { Services } from "../services";
-import { Instant, OffsetInstant } from "../shared/index";
+import { Instant } from "../shared/index";
 import { merge, personRow, RECOGNITION, renamePerson } from "../speakers/index";
 import { byteRange, isInHolding, readJobObjectKey } from "../store/index";
 import {
@@ -24,6 +24,7 @@ import {
   json,
   notFound,
   router,
+  spanQuery,
   TimedWords,
 } from "./common";
 
@@ -238,13 +239,7 @@ export function speakerRoutes({
         method: "get",
         path: "/speakers/voices",
         request: {
-          query: z.object({ from: OffsetInstant, to: OffsetInstant }).refine(
-            (q) => {
-              const span = Date.parse(q.to) - Date.parse(q.from);
-              return span >= 0 && span <= DAY;
-            },
-            { message: "from at most 24 hours before to, never after" }
-          ),
+          query: spanQuery(DAY, "from at most 24 hours before to, never after"),
         },
         responses: {
           200: json(
@@ -343,20 +338,25 @@ export function speakerRoutes({
         }
         const objectKey = readJobObjectKey(db, jobId);
         // Audio waiting to go (`keeping/words-only.ts`) is never played: a phone would keep its own copy.
-        const bytes =
+        let bytes: Uint8Array | null;
+        if (
           typeof objectKey === "string" &&
           objectKey.length > 0 &&
           !isInHolding(objectKey)
-            ? await audio.get(objectKey).catch(() => undefined)
-            : null;
-        if (bytes === undefined) {
-          return c.json(
-            {
-              error: "audio_store_unavailable" as const,
-              message: "the audio store is unreachable",
-            },
-            502
-          );
+        ) {
+          try {
+            bytes = await audio.get(objectKey);
+          } catch {
+            return c.json(
+              {
+                error: "audio_store_unavailable" as const,
+                message: "the audio store is unreachable",
+              },
+              502
+            );
+          }
+        } else {
+          bytes = null;
         }
         if (!bytes) {
           return c.json(

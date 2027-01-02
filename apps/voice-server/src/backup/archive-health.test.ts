@@ -16,12 +16,12 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { STRANDED_NAMES_SQL } from "../store/archive";
 import {
   seedConversation,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { STRANDED_NAMES_SQL } from "../store/housekeeping/archive";
 import { ARCHIVE_HEALTH_WORKER_URL } from "../worker-urls";
 import { archiveHealth, healthWatch, overlappingPairs } from "./archive-health";
 
@@ -104,11 +104,14 @@ test("the archive check counts each break, and only a count that rose alerts", (
     })
     .run();
   // Pages two jobs of a source hold (a failed one may share them), and two fragments.
-  const holding = (pages: [number, number][], state = "completed") => {
+  const holding = (
+    pages: [number, number][],
+    state: typeof transcriptionJobs.$inferInsert.state = "completed"
+  ) => {
     const id = seedTranscript(env.db, turns);
     env.db
       .update(transcriptionJobs)
-      .set({ pages, sourceId: "dev1", state: state as "completed" })
+      .set({ pages, sourceId: "dev1", state })
       .where(eq(transcriptionJobs.id, id))
       .run();
   };

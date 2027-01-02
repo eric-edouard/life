@@ -13,9 +13,6 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
 import {
   fakeSpeechService,
   mapJob,
@@ -24,7 +21,10 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio/audio-store";
 import { excerptSampler } from "./excerpts";
 
 const speech = fakeSpeechService();
@@ -43,9 +43,9 @@ beforeAll(() => {
     audio
   );
 });
-afterAll(() => {
+afterAll(async () => {
   env.drop();
-  speech.server.stop(true);
+  await speech.server.stop(true);
 });
 beforeEach(() => {
   env.reset();
@@ -217,17 +217,15 @@ test("the live status says whether identity is set and how it last answered", as
     audio
   );
   expect(await away.job(jobId)).toBeNull();
-  expect(away.identity()).toEqual({
-    configured: true,
-    lastError: expect.any(String),
-    lastOkAt: null,
-  });
+  const awayIdentity = away.identity();
+  expect(awayIdentity.configured).toBe(true);
+  expect(awayIdentity.lastError).toBeString();
+  expect(awayIdentity.lastOkAt).toBeNull();
   expect(await sampler.job(jobId)).toBe(3);
-  expect(sampler.identity()).toEqual({
-    configured: true,
-    lastError: null,
-    lastOkAt: expect.any(String),
-  });
+  const okIdentity = sampler.identity();
+  expect(okIdentity.configured).toBe(true);
+  expect(okIdentity.lastError).toBeNull();
+  expect(okIdentity.lastOkAt).toBeString();
   const off = excerptSampler(env.db, testConfig("http://localhost:1"), audio);
   expect(off.identity().configured).toBe(false);
 });
@@ -292,10 +290,8 @@ test("identity gets no audio a quiet range touches, nor an old job's", async () 
   audio.objects.set(`jobs/${old}.ogg`, oggOpus(60));
   expect([await sampler.job(dictated), await sampler.job(old)]).toEqual([0, 0]);
   expect(speech.ranges).toEqual([]);
-  expect([cutAt(dictated), cutAt(old)]).toEqual([
-    expect.any(Date),
-    expect.any(Date),
-  ]);
+  expect(cutAt(dictated)).toBeInstanceOf(Date);
+  expect(cutAt(old)).toBeInstanceOf(Date);
 });
 
 test("a quiet range that lands while the audio is read keeps it from identity, and the next try marks the job done", async () => {
@@ -319,7 +315,7 @@ test("a quiet range that lands while the audio is read keeps it from identity, a
   expect([speech.ranges, cutAt(jobId)]).toEqual([[], null]);
   expect(await sampler.job(jobId)).toBe(0);
   expect(speech.ranges).toEqual([]);
-  expect(cutAt(jobId)).toEqual(expect.any(Date));
+  expect(cutAt(jobId)).toBeInstanceOf(Date);
 });
 
 test("identity is checked before each request: a quiet range that lands during the first keeps the second from going", async () => {
@@ -658,4 +654,114 @@ test("short 1.28 s wake turn is sampled via hey_life_wake, but an adjacent 1.28 
   expect(await sampler.job(wakeJob, true)).toBe(1);
   expect(speech.ranges).toEqual([[[0.3, 1.58]]]);
   expect(samplesOf(wakeJob).map((s) => s.turnIndex)).toEqual([0]);
+});
+
+test("short wake turn starting inside a 400 ms separator or ending at the last segment boundary still keeps its 1 s floor", async () => {
+  // Segment 0: [at, at + 1000] (prepared 0..1.0 s), 400 ms separator (1.0..1.4 s),
+  // Segment 1: [at + 5000, at + 6400] (prepared 1.4..2.8 s).
+  // Turn 0 starts at 1.2 s (inside separator) and ends at 2.8 s (exact end of last segment): 1.6 s -> wait: use 1.28 s!
+  // Turn 0: [1.2, 2.48] (1.28 s, starts inside 400 ms separator).
+  const sepJob = job([turn("speaker_0", 1.2, 2.48)]);
+  const sepRow = jobRow(sepJob);
+  if (sepRow.sourceId === null) throw new Error("missing sourceId");
+  const at = sepRow.map?.segments[0]?.[0] ?? 0;
+  mapJob(
+    env.db,
+    sepJob,
+    [
+      [at, at + 1000],
+      [at + 5000, at + 6400],
+    ],
+    400
+  );
+  env.db
+    .insert(heyLifeWake)
+    .values({
+      askId: crypto.randomUUID(),
+      sourceId: sepRow.sourceId,
+      wakeStart: new Date(at + 5050),
+    })
+    .run();
+  expect(await sampler.job(sepJob, true)).toBe(1);
+  expect(speech.ranges).toEqual([[[1.2, 2.48]]]);
+
+  // Turn ending at the exact end of the last segment ([0.72, 2.0] in a 2.0 s map, 1.28 s).
+  speech.ranges.length = 0;
+  const endJob = job([turn("speaker_0", 0.72, 2)]);
+  const endRow = jobRow(endJob);
+  if (endRow.sourceId === null) throw new Error("missing sourceId");
+  const endAt = endRow.map?.segments[0]?.[0] ?? 0;
+  mapJob(env.db, endJob, [[endAt, endAt + 2000]], 400);
+  env.db
+    .insert(heyLifeWake)
+    .values({
+      askId: crypto.randomUUID(),
+      sourceId: endRow.sourceId,
+      wakeStart: new Date(endAt + 800),
+    })
+    .run();
+  expect(await sampler.job(endJob, true)).toBe(1);
+  expect(speech.ranges).toEqual([[[0.72, 2]]]);
+});
+
+test("multi-segment non-wake turn ending at Segment 0 boundary or in separator does not steal Segment 1 wake", async () => {
+  // Segment 0: [at, at + 1300] (prepared 0..1.3 s), 400 ms separator (1.3..1.7 s),
+  // Segment 1: [at + 5000, at + 6400] (prepared 1.7..3.1 s).
+  const boundaryJob = job([
+    turn("speaker_0", 0, 1.3),
+    turn("speaker_1", 1.7, 2.98),
+  ]);
+  const boundaryRow = jobRow(boundaryJob);
+  if (boundaryRow.sourceId === null) throw new Error("missing sourceId");
+  const at = boundaryRow.map?.segments[0]?.[0] ?? 0;
+  mapJob(
+    env.db,
+    boundaryJob,
+    [
+      [at, at + 1300],
+      [at + 5000, at + 6400],
+    ],
+    400
+  );
+  env.db
+    .insert(heyLifeWake)
+    .values({
+      askId: crypto.randomUUID(),
+      sourceId: boundaryRow.sourceId,
+      wakeStart: new Date(at + 5000),
+    })
+    .run();
+  expect(await sampler.job(boundaryJob, true)).toBe(1);
+  expect(speech.ranges).toEqual([[[1.7, 2.98]]]);
+  expect(samplesOf(boundaryJob).map((s) => s.turnIndex)).toEqual([1]);
+
+  // Turn 0 ends inside the 400 ms separator (1.5 s) before a clipped-onset wake in the cut-out gap (at + 4900).
+  speech.ranges.length = 0;
+  const sepEndJob = job([
+    turn("speaker_0", 0.2, 1.5),
+    turn("speaker_1", 1.7, 2.98),
+  ]);
+  const sepEndRow = jobRow(sepEndJob);
+  if (sepEndRow.sourceId === null) throw new Error("missing sourceId");
+  const sepAt = sepEndRow.map?.segments[0]?.[0] ?? 0;
+  mapJob(
+    env.db,
+    sepEndJob,
+    [
+      [sepAt, sepAt + 1300],
+      [sepAt + 5000, sepAt + 6400],
+    ],
+    400
+  );
+  env.db
+    .insert(heyLifeWake)
+    .values({
+      askId: crypto.randomUUID(),
+      sourceId: sepEndRow.sourceId,
+      wakeStart: new Date(sepAt + 4900),
+    })
+    .run();
+  expect(await sampler.job(sepEndJob, true)).toBe(1);
+  expect(speech.ranges).toEqual([[[1.7, 2.98]]]);
+  expect(samplesOf(sepEndJob).map((s) => s.turnIndex)).toEqual([1]);
 });

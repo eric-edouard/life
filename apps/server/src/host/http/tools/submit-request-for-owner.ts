@@ -8,11 +8,7 @@ import { clock } from "../../../core/clock";
 import { OWNER_ASKER } from "../../../core/life-names";
 import { notAsked, Refused } from "../../../core/refused";
 import { ownerRequestCursorOf } from "../../../events/events";
-import type {
-  Cursor,
-  MessageDraft,
-  StoredDraft,
-} from "../../../memory/asks/draft";
+import type { Cursor, StoredDraft } from "../../../memory/asks/draft";
 import { readSubmittedRequestVersion } from "../../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../../memory/needs-owner/submit-owner-request";
 import { chatKeyOf } from "../../../memory/owner-requests/draft-contest";
@@ -144,7 +140,7 @@ export function submitRequestAtConnector(
           files ? { ...ask, draft: files } : ask,
           undefined,
           undefined,
-          agent
+          agent !== undefined && agent !== ""
             ? {
                 requestId: reservedId,
                 acknowledgeRecentMail: isAcknowledged,
@@ -177,10 +173,12 @@ export const withdrawOrKeepOf = ({
   why,
   withdraw,
 }: Pick<OwnerRequestCard, "keep" | "why" | "withdraw">) => {
-  if (keep) {
+  if (keep !== undefined && keep !== "") {
     return { keep, why };
   }
-  return withdraw ? { why, withdraw } : undefined;
+  return withdraw !== undefined && withdraw !== ""
+    ? { why, withdraw }
+    : undefined;
 };
 
 /** What a card's fields read as when none is given (the defaults `OwnerRequestSubmission` fills in). */
@@ -199,10 +197,10 @@ async function submitOwnerComposedMessage(
   }
   // One instant: the deadline is an hour from the same `now` `submitOwnerRequest` checks it against.
   const now = clock();
-  const draft = (await withDraftFilesOf(
-    typed.draft,
-    undefined
-  )) as MessageDraft;
+  const draft = await withDraftFilesOf(typed.draft, undefined);
+  if (draft === undefined) {
+    throw notAsked("`typed` needs a draft.");
+  }
   // The chat resolved first, so the card names it as he knows it ("To Mai"), never the phone's chat key; read once.
   const stored = await resolveDraft(draft, now, undefined, undefined, "typed");
   const { id } = await submitOwnerRequest(
@@ -211,7 +209,7 @@ async function submitOwnerComposedMessage(
     now,
     () => Promise.resolve(stored),
     {
-      ...(typed.seenUpTo
+      ...(typed.seenUpTo !== undefined && typed.seenUpTo !== ""
         ? { seenUpTo: seenUpToOf(stored, typed.seenUpTo, typed.sameSecond) }
         : {}),
       typed: true,
@@ -246,8 +244,14 @@ function seenUpToOf(
   const key = chatKeyOf({ draft });
   const inChat = (r: string) => {
     const m = messageOfRef(r);
-    if (!(source && key && m && m.source === draft.channel)) {
-      return;
+    if (
+      source === undefined ||
+      key === undefined ||
+      key === "" ||
+      m === undefined ||
+      m.source !== draft.channel
+    ) {
+      return undefined;
     }
     const found = findMessageIn(source, m.message);
     return found.found &&

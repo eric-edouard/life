@@ -9,7 +9,7 @@ import android.content.Intent
 import android.content.SharedPreferences
 import android.os.Bundle
 import androidx.core.content.edit
-import com.ericedouard.life.MainActivity
+import com.ericedouard.life.connector.MainScreenIntent
 import com.ericedouard.life.Store
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -67,7 +67,7 @@ class ReplyActivity : Activity() {
             val context = AskedFrom(tab = intent.getStringExtra(TAB), title = intent.getStringExtra(TITLE))
             store.reply.value = store.replyStore.record(pairingId, words, context)
         }
-        startActivity(Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        startActivity(MainScreenIntent.open(this).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         finish()
     }
 

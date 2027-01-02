@@ -11,6 +11,20 @@ export interface EmbedderModelSpec {
 
 const MAX_REDIRECT_HOPS = 5;
 const CANCEL_POLL_MS = 250;
+const RM_PART_OPTS = { force: true, maxRetries: 5, retryDelay: 100 } as const;
+
+const destroyWriter = (
+  writer: ReturnType<typeof createWriteStream>
+): Promise<void> =>
+  new Promise((resolve) => {
+    if (writer.closed) {
+      resolve();
+      return;
+    }
+    writer.once("error", () => undefined);
+    writer.once("close", () => resolve());
+    writer.destroy();
+  });
 
 /** Parses and validates `Content-Range: bytes <start>-<end>/<total>` for an HTTP 206 resume response. */
 export function parseValidContentRange(
@@ -241,18 +255,18 @@ async function streamToPart(
     await closeWriter();
     return written;
   } catch (error) {
-    writer.destroy();
+    await destroyWriter(writer);
     if (isEnospc(error)) {
-      await rm(partPath, { force: true });
+      await rm(partPath, RM_PART_OPTS);
       throw new DownloadAbortError("disk_full", "ENOSPC while writing model");
     }
     if (isStreamCancelled()) {
-      await rm(partPath, { force: true });
+      await rm(partPath, RM_PART_OPTS);
       throw new DownloadAbortError("cancelled", "download cancelled");
     }
     if (error instanceof DownloadAbortError) {
       if (error.code === "size_exceeded" || error.code === "cancelled") {
-        await rm(partPath, { force: true });
+        await rm(partPath, RM_PART_OPTS);
       }
       throw error;
     }

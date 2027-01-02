@@ -22,7 +22,9 @@ import com.ericedouard.life.answers.MatterHoldLease
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.cards.cardPage
 import com.ericedouard.life.cards.cardToAnswer
+import com.ericedouard.life.cards.cardToAnswerWithMatter
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.dictation.DictationEnding
@@ -47,7 +49,7 @@ import com.ericedouard.life.onboarding.Setup
 import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pairing.PairingModel
 import com.ericedouard.life.pairing.PairingStatus
-import com.ericedouard.life.pendant.PendantStep
+import com.ericedouard.life.onboarding.PendantStep
 import com.ericedouard.life.people.People
 import com.ericedouard.life.pluginchat.PluginChatModel
 import com.ericedouard.life.push.ForegroundNotificationRouter
@@ -75,7 +77,7 @@ import com.ericedouard.life.share.canTakeShares
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
-import com.ericedouard.life.shell.WaitingLink
+import com.ericedouard.life.pairing.WaitingLink
 import com.ericedouard.life.signin.offerOn
 import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.AnswerFields
@@ -83,8 +85,7 @@ import com.ericedouard.life.thread.DismissedThreadAppearances
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.FieldWords
 import com.ericedouard.life.thread.Jump
-import com.ericedouard.life.thread.NotificationsStep
-import com.ericedouard.life.thread.PluginChatPage
+import com.ericedouard.life.onboarding.NotificationsStep
 import com.ericedouard.life.thread.QuestionReplyTarget
 import com.ericedouard.life.thread.Reply
 import com.ericedouard.life.thread.ThreadEntry
@@ -124,10 +125,7 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     private fun <T> T.resetWith(block: T.() -> Unit): T = apply { registerReset { block() } }
 
-    val store = Store.of(application).also { s ->
-        s.onLiveVoiceRefreshThread = { viewModelScope.launch { thread.refresh() } }
-        s.onBeforeLiveVoiceStart = { dictationHost.stop() }
-    }
+    val store = Store.of(application)
     val pages = TabbedPages(
         surfaceOf = ::pageSurface,
         onTopChanged = { draftEdits.closeAnswer() },
@@ -193,6 +191,38 @@ class App(application: Application) : AndroidViewModel(application) {
     /** Opens the settings ask/search screen without requiring subpackages to depend on `settings.hub`. */
     fun openSettingsAsk(ask: com.ericedouard.life.settings.SettingsAsk) =
         pages.open(com.ericedouard.life.settings.hub.SettingsAskPage(ask))
+
+    /** Opens the Encryption settings page without requiring callers to depend on `settings.hub`. */
+    fun openEncryption() = pages.open(com.ericedouard.life.settings.hub.EncryptionPage)
+
+    /** Opens a card page (resolving direct-launch pages via `cardPage`) without requiring callers to import `cards/`. */
+    fun openCard(ref: String) = pages.open(cardPage(ref))
+
+    /** Opens a plain `CardPage(ref)` directly (used by `screen/` when stepping back from computer screen). */
+    fun openCardExact(ref: String) = pages.open(com.ericedouard.life.cards.CardPage(ref))
+
+    /** If `page` is a `CardPage`, returns its ref; otherwise null. */
+    fun cardPageRef(page: Page?): String? = (page as? com.ericedouard.life.cards.CardPage)?.ref
+
+    /** Resolves a card to answer from the thread or any loaded matter without requiring callers to import `cards/`. */
+    fun cardToAnswerFor(ref: String): RequestForOwner? = cardToAnswerWithMatter(ref)
+
+    /** Opens a matter page without requiring callers to import `matters/`. */
+    fun openMatter(id: String, name: String) = pages.open(com.ericedouard.life.matters.MatterPage(id, name))
+
+    /** Opens a person page without requiring callers to import `people/`. */
+    fun openPerson(ref: String, name: String? = null, chatTarget: com.ericedouard.life.messaging.ChatTarget? = null) =
+        pages.open(com.ericedouard.life.people.PersonPage(ref, name, chatTarget = chatTarget))
+
+    /** The computer's OS, resolved without requiring `settings` to import `update`. */
+    val computerSystem: com.ericedouard.life.settings.ComputerSystem
+        get() = com.ericedouard.life.update.computerSystemOf(hostUpdates.status?.platform)
+
+    /** Opens the side-chat page without requiring callers to import `pluginchat/`. */
+    fun openPluginChat() = pages.open(PluginChatPage)
+
+    /** Whether `ref` resolves to an inline-unfoldable evidence record (`EvidencePage`). */
+    fun isEvidenceRef(ref: String): Boolean = pageOf(ref) is com.ericedouard.life.evidence.EvidencePage
     val thread: ThreadModel = ThreadModel(
         store::api,
         store.answers,
@@ -257,21 +287,7 @@ class App(application: Application) : AndroidViewModel(application) {
         }
         refreshHomeEvent()
     }
-    /** The app's end ends the wait too, so nothing waits for ever. */
-    private val showUnlock: suspend () -> Unit = { viewModelScope.launch { pages.openUntilLeft(UnlockPage) }.join() }
-    /** A push came: he reads it here, when his thread is in front. */
-    private val showInFront: suspend () -> Boolean = {
-        withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
-    }
     private val foregroundRouter = ForegroundNotificationRouter()
-
-    /** Foreground presentation for non-thread pushes (`hostUpdate.available`, `voice.waiting`), suppressing banners on visible destinations. */
-    private val onForegroundPush: suspend (Push) -> Boolean = { push -> handleForegroundPush(foregroundRouter, push) }
-
-    /** Foreground routing for incoming chat messages: suppress on visible chat/list, toast elsewhere unless quiet. */
-    private val onForegroundChat: suspend (Push, ChatNotificationPayload) -> Boolean = { push, payload ->
-        handleForegroundChat(foregroundRouter, push, payload)
-    }
     val pairing = PairingModel(store.pairing, AppMacLink.of(application), viewModelScope, readThread = ::paired)
 
     /** Setup's steps, in the order they are asked: a feature adds its own here. */
@@ -507,7 +523,6 @@ class App(application: Application) : AndroidViewModel(application) {
     ).resetWith { disconnect() }
     val laterVersion = LaterVersion(installedVersion(application), store::api).resetWith { forget() }
     val hostUpdates = store.hostUpdates { laterVersion.offered }.resetWith { forget() }
-        .also { updates -> store.isUpdatingComputerCheck = { updates.isUpdatingComputer } }
     val hostMove get() = store.hostMove
     init { registerReset { store.hostMove.syncPairing() } }
 
@@ -535,39 +550,36 @@ class App(application: Application) : AndroidViewModel(application) {
     }
     val look = LookChanges(store::api, viewModelScope, ::tookLook).resetWith { forget() }
 
-    private val faceBitmap: (com.ericedouard.life.answers.Party) -> android.graphics.Bitmap? = { party ->
-        party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
-    }
-    private val chatPictureBitmap: (String) -> android.graphics.Bitmap? = { id ->
-        chats.pictures[id]?.asAndroidBitmap()
-    }
-
-    /** What stands in front of him, for words he says rather than types here: the thread's rows only with nothing over them, a
-     * page by its ref alone, and nothing from under a sheet or menu, a locked phone or another app. */
-    private val stopInThread: suspend (String) -> Boolean = thread::stopNotified
-    private val screenInFront: () -> AskedFrom? = {
-        screenInFrontOf(
+    /** Single atomic foreground bridge attached to `Store` for the lifetime of this `App`. */
+    private val foregroundHooks = object : ForegroundHooks {
+        override fun faceBitmap(party: com.ericedouard.life.answers.Party) =
+            party.picture?.id?.let { chats.pictures[it]?.asAndroidBitmap() }
+        override fun chatPictureBitmap(id: String) = chats.pictures[id]?.asAndroidBitmap()
+        override fun onLiveVoiceRefreshThread() { viewModelScope.launch { thread.refresh() } }
+        override fun onBeforeLiveVoiceStart() { dictationHost.stop() }
+        override fun showsHiddenInLife(): Boolean = hidden.showsHiddenInLife
+        override fun hiddenEpoch(): Long = hidden.epoch
+        override fun isUpdatingComputer(): Boolean = hostUpdates.isUpdatingComputer
+        override fun readScreenInFront(): AskedFrom? = screenInFrontOf(
             pages.top,
             isInFront = pages.isInFront && hasWindowFocus && !setup.isShowing,
             latestCard = { ref -> thread.page?.let { RequestThreadItem.latestRef(ref, it::card) } ?: ref },
         ) { thread.rowsInView() }
+        override suspend fun stopInThread(askKey: String): Boolean = thread.stopNotified(askKey)
+        override suspend fun showInFront(): Boolean =
+            withContext(Dispatchers.Main) { thread.isInFront && thread.refresh() && pages.isThreadInFront && !setup.isShowing }
+        override suspend fun showUnlock() { viewModelScope.launch { pages.openUntilLeft(UnlockPage) }.join() }
+        override suspend fun onForegroundPush(push: Push): Boolean = handleForegroundPush(foregroundRouter, push)
+        override suspend fun onForegroundChat(push: Push, payload: ChatNotificationPayload): Boolean =
+            handleForegroundChat(foregroundRouter, push, payload)
     }
 
     /** Whether the app's own window has the focus: a sheet, a dialog or a menu is a window of its own and takes it. */
     var hasWindowFocus = false
     init {
         chats.invalidateCode = codes::invalidate
-        store.readScreenInFront = screenInFront
-        store.stopInThread = stopInThread
         thread.onRead = chats::readThread
-        store.showInFront = showInFront
-        store.showUnlock = showUnlock
-        store.onForegroundPush = onForegroundPush
-        store.onForegroundChat = onForegroundChat
-        store.showsHiddenInLife = { hidden.showsHiddenInLife }
-        store.hiddenEpoch = { hidden.epoch }
-        store.faceBitmap = faceBitmap
-        store.chatPictureBitmap = chatPictureBitmap
+        store.foreground.attach(foregroundHooks)
         CrashAndErrorReporter.installUncaughtHandler(
             consent = store.diagnosticConsent,
             build = AndroidDeviceSignals.currentBuild(),
@@ -578,15 +590,7 @@ class App(application: Application) : AndroidViewModel(application) {
     override fun onCleared() {
         codes.disconnect()
         pluginChat.forget()
-        // Another one may have taken its place.
-        if (store.readScreenInFront === screenInFront) store.readScreenInFront = null
-        if (store.stopInThread === stopInThread) store.stopInThread = null
-        if (store.showInFront === showInFront) store.showInFront = null
-        if (store.showUnlock === showUnlock) store.showUnlock = null
-        if (store.onForegroundPush === onForegroundPush) store.onForegroundPush = null
-        if (store.onForegroundChat === onForegroundChat) store.onForegroundChat = null
-        if (store.faceBitmap === faceBitmap) store.faceBitmap = null
-        if (store.chatPictureBitmap === chatPictureBitmap) store.chatPictureBitmap = null
+        store.foreground.detach(foregroundHooks)
     }
 
     /** Paired with Life, perhaps another: every page of the last one closes but the pairing page, which says how pairing goes.

@@ -3,6 +3,9 @@ import { expect, test } from "bun:test";
 import {
   interpretResticBackup,
   isNoResticRepository,
+  listResticSnapshots,
+  matchTaggedSnapshotId,
+  parseResticSnapshots,
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_COMPLETE_TAG,
@@ -75,7 +78,7 @@ test("parseResticSummary reads trailing JSON summary and ignores trailing non-JS
     message_type: "summary",
     snapshot_id: "abc12345",
     total_bytes_processed: 42,
-  } as never);
+  });
   expect(
     parseResticSummary(
       '{"message_type":"summary","snapshot_id":"trail999","total_bytes_processed":9}\nWarning: trailing diagnostic line\n'
@@ -100,4 +103,67 @@ test("restic tag reports the replacement before the summary and keeps an unchang
       "old"
     )
   ).toBe("old");
+});
+
+test("parseResticSnapshots and listResticSnapshots sort newest-first and fail closed on bad JSON or non-zero exit", async () => {
+  const parsed = parseResticSnapshots(
+    JSON.stringify([
+      { id: "older", time: "2026-12-01T10:00:00Z" },
+      { id: "newer", original: "orig-1", time: "2026-12-02T10:00:00Z" },
+    ])
+  );
+  expect(parsed?.map((s) => s.id)).toEqual(["newer", "older"]);
+  expect(parseResticSnapshots("[]")).toEqual([]);
+  expect(parseResticSnapshots("not-json")).toBeUndefined();
+  expect(parseResticSnapshots('[{"id":""}]')).toBeUndefined();
+
+  const seen: string[][] = [];
+  const ok = await listResticSnapshots(
+    "/custom/restic",
+    {},
+    { host: "life", tags: "daily,life,complete" },
+    (cmd) => {
+      seen.push(cmd);
+      return Promise.resolve({
+        code: 0,
+        stdout: JSON.stringify([
+          { id: "snap-1", time: "2026-12-03T00:00:00Z" },
+        ]),
+      });
+    }
+  );
+  expect(seen).toEqual([
+    [
+      "/custom/restic",
+      "snapshots",
+      "--json",
+      "--host",
+      "life",
+      "--tag",
+      "daily,life,complete",
+    ],
+  ]);
+  expect(ok?.[0]?.id).toBe("snap-1");
+  expect(
+    await listResticSnapshots(
+      "restic",
+      {},
+      { host: "life", tags: "daily,life,complete" },
+      () => Promise.resolve({ code: 1, stdout: "[]" })
+    )
+  ).toBeUndefined();
+});
+
+test("matchTaggedSnapshotId finds rewritten snapshot by original ID and ignores invalid JSON", () => {
+  expect(
+    matchTaggedSnapshotId(
+      JSON.stringify([
+        { id: "snap-other", original: "orig-other" },
+        { id: "snap-new", original: "orig-1" },
+      ]),
+      "orig-1"
+    )
+  ).toBe("snap-new");
+  expect(matchTaggedSnapshotId("[]", "orig-1")).toBeUndefined();
+  expect(matchTaggedSnapshotId("not-json", "orig-1")).toBeUndefined();
 });

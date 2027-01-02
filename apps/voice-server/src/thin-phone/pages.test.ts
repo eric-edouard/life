@@ -5,15 +5,16 @@ import { join } from "node:path";
 
 import { sha256Hex } from "@life/server/src/core/hash";
 import { rawPages } from "@voice/db/schema";
+import { z } from "zod";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
 import {
   diskAudioStore,
   memoryAudioStore,
   pagesKey,
-} from "../store/audio-store";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+} from "../store/audio/audio-store";
 
 let env: ReturnType<typeof testDb>;
 beforeAll(() => {
@@ -51,6 +52,11 @@ function batch(first: number, pages: Uint8Array[]) {
   return { bytes, metadata };
 }
 
+const jsonBodySchema = z.looseObject({
+  error: z.string().optional(),
+  page: z.number().optional(),
+});
+
 async function put(
   app: ReturnType<typeof appWith>,
   first: number,
@@ -68,7 +74,7 @@ async function put(
   });
   const text = await res.text();
   return {
-    body: text.startsWith("{") ? JSON.parse(text) : text,
+    body: text.startsWith("{") ? jsonBodySchema.parse(JSON.parse(text)) : text,
     status: res.status,
   };
 }
@@ -120,8 +126,7 @@ test("other bytes at a stored index are refused, and nothing of the batch is kep
   const clash = batch(1, [page(7), page(8)]);
   const res = await put(app, 1, clash);
   expect(res.status).toBe(409);
-  expect(res.body.error).toBe("page_conflict");
-  expect(res.body.page).toBe(1);
+  expect(res.body).toMatchObject({ error: "page_conflict", page: 1 });
   expect(rows().map((r) => r.pageIndex)).toEqual([0, 1]);
   expect(
     app.audio.objects.has(pagesKey(SOURCE, 1, clash.metadata.sha256))
@@ -133,7 +138,7 @@ test("a conflict names the first index that holds other bytes, not the batch's f
   await put(app, 0, batch(0, [page(1), page(2)]));
   const res = await put(app, 0, batch(0, [page(1), page(9)]));
   expect(res.status).toBe(409);
-  expect(res.body.page).toBe(1);
+  expect(res.body).toMatchObject({ page: 1 });
   expect(rows().map((r) => r.pageIndex)).toEqual([0, 1]);
 });
 

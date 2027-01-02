@@ -227,6 +227,50 @@ export function homeserverIdOf(
     : undefined;
 }
 
+/** Reads Synapse's newest/published positions, detects generation changes, and throws on same-gen cursor regression. */
+export function readSynapseGeneration(
+  hs: Database,
+  {
+    after,
+    homeserverId,
+    label,
+  }: { after: number; homeserverId: string | undefined; label: string }
+) {
+  const newest =
+    hs
+      .query<{ n: number | null }, []>(
+        "select max(stream_ordering) as n from events"
+      )
+      .get()?.n ?? 0;
+  // Synapse allocates numbers before commit and publishes positions only through finished writes, so a later
+  // room's event can show first: the cursor never passes the published one.
+  const published =
+    hs
+      .query<{ n: number | null }, []>(
+        "select stream_id as n from stream_positions where stream_name = 'events' and instance_name = 'master'"
+      )
+      .get()?.n ?? newest;
+  const hsId = homeserverIdOf(hs, published);
+  const pastNewest = () => {
+    throw new Error(
+      `${label}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
+    );
+  };
+  if (hsId === undefined) {
+    if (newest > 0 && after > newest) pastNewest();
+    return {
+      homeserverId: undefined,
+      isGenerationChange: false,
+      newest,
+      published,
+    };
+  }
+  const isGenerationChange =
+    homeserverId === undefined ? after > newest : homeserverId !== hsId;
+  if (!isGenerationChange && after > newest) pastNewest();
+  return { homeserverId: hsId, isGenerationChange, newest, published };
+}
+
 /**
  * Copies the bridge's new events from the homeserver into the archive, by its event number (`copied`): a message is its
  * own version, an edit a new version of the original, the redaction of a message a deleted version of it (a redacted
@@ -268,44 +312,23 @@ function copyPass(
   const { bot, bridge, dir, mine, now, prefix, self } = o;
   {
     const after = archive.copiedStream();
-    const newest =
-      hs
-        .query<{ n: number | null }, []>(
-          "select max(stream_ordering) as n from events"
-        )
-        .get()?.n ?? 0;
-    // Synapse allocates numbers before commit and publishes positions only through finished writes, so a later
-    // room's event can show first: the cursor never passes the published one.
-    const published =
-      hs
-        .query<{ n: number | null }, []>(
-          "select stream_id as n from stream_positions where stream_name = 'events' and instance_name = 'master'"
-        )
-        .get()?.n ?? newest;
-    const hsId = homeserverIdOf(hs, published);
     const genPath = archiveCheckpointPath(`${bridge}-gen`, dir);
     const savedGen = (() => {
       const raw = readJson<unknown>(genPath);
       const parsed = raw === undefined ? null : bridgedGenSchema.safeParse(raw);
       return parsed?.success === true ? parsed.data : undefined;
     })();
+    const {
+      homeserverId: hsId,
+      isGenerationChange,
+      published,
+    } = readSynapseGeneration(hs, {
+      after,
+      homeserverId: savedGen?.homeserverId,
+      label: bridge,
+    });
     if (hsId === undefined) {
-      if (newest === 0) {
-        return { chatRows: 0, messages: 0 };
-      }
-      if (after > newest) {
-        throw new Error(
-          `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
-        );
-      }
       return { chatRows: 0, messages: 0 };
-    }
-    const isGenerationChange =
-      savedGen === undefined ? after > newest : savedGen.homeserverId !== hsId;
-    if (!isGenerationChange && after > newest) {
-      throw new Error(
-        `${bridge}: copied past the homeserver's newest event (${after} > ${newest}): was its database made again?`
-      );
     }
     const cutoverTs = isGenerationChange
       ? archive.maxMessageAt()

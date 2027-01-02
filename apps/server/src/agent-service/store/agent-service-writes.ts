@@ -2,6 +2,9 @@ import type { Changes, Database, SQLQueryBindings } from "bun:sqlite";
 import { mkdirSync } from "node:fs";
 import { dirname } from "node:path";
 
+import { z } from "zod";
+
+import { OUTLIVES_LAST_ASSIGNMENT_ROLES } from "../../agent-service-reads/agent-role-policy";
 import type { AgentRow } from "../../agent-service-reads/agent-service-read";
 import {
   AGENT_SERVICE_RUN,
@@ -33,6 +36,7 @@ import { waitScheduleCursorOf } from "../../agent-service-reads/reminder-schedul
 import type { WakeEventName } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
 import type { Embedder } from "../../core/embedder";
+import { parseJsonWith } from "../../core/json";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
@@ -230,11 +234,17 @@ export interface SpokenAndForwardedOwnerAsksCursor {
   line: number;
   waiting: string[];
 }
+const SpokenAndForwardedOwnerAsksCursorSchema = z.object({
+  line: z.number(),
+  waiting: z.array(z.string()),
+});
 export const readSpokenAndForwardedOwnerAsksCursor = (
   db: Database
 ): SpokenAndForwardedOwnerAsksCursor =>
-  JSON.parse(
-    readCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}'
+  parseJsonWith(
+    readCursor(db, SPOKEN_AND_TOLD_ASKS_CURSOR) ?? '{"line":0,"waiting":[]}',
+    SpokenAndForwardedOwnerAsksCursorSchema,
+    SPOKEN_AND_TOLD_ASKS_CURSOR
   );
 export const saveSpokenAndForwardedOwnerAsksCursor = (
   db: Database,
@@ -464,7 +474,7 @@ export const endWhenIdle = (
 ) =>
   runWrite(
     db,
-    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in ('reminders', 'host_update','plugin_chat'))
+    `update agent set status = ?, stopped_at = null, ended_at = ?, outcome = ? where id = ? and (role is null or role not in (${OUTLIVES_LAST_ASSIGNMENT_ROLES.map(() => "?").join(", ")}))
       and (project is null or (
         exists (select 1 from assignment s where s.agent_id = agent.id and s.why_not_started is not null)
         and not exists (select 1 from turn t where t.agent_id = agent.id and t.begun_at is not null)))
@@ -472,7 +482,13 @@ export const endWhenIdle = (
       and not exists (select 1 from move m join agent_change c on c.ask = m.ask where m.agent_id = agent.id
         and m.assignment_id is not null and m.moved_at is not null and c.error is null and m.failed is null
         and not exists (select 1 from turn t where t.move = m.ask and t.begun_at is not null))`,
-    [status, clock().toISOString(), outcome, agent]
+    [
+      status,
+      clock().toISOString(),
+      outcome,
+      agent,
+      ...OUTLIVES_LAST_ASSIGNMENT_ROLES,
+    ]
   );
 
 /**

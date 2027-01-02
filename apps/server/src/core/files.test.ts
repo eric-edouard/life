@@ -274,7 +274,7 @@ test("appendJsonl recovers a torn partial tail, preserves torn bytes in .torn, a
 
   // Validation failure must not mutate the file or create a .torn file.
   expect(() =>
-    appendJsonl(path, Row, [{ n: "bad" as unknown as number, text: "x" }])
+    appendJsonl(path, Row, [{ n: Number.NaN, text: "x" }])
   ).toThrow();
   expect(existsSync(`${path}.torn`)).toBe(false);
 
@@ -533,11 +533,15 @@ test("h2-bounded-cache-evict: BoundedCache evicts LRU entries and keptReader par
     smallReads += 1;
     return readFileSync(p, "utf8");
   }, 2);
-  small(paths[0] as string);
-  small(paths[1] as string);
-  small(paths[2] as string);
+  const [p0, p1, p2] = paths;
+  if (p0 === undefined || p1 === undefined || p2 === undefined) {
+    throw new Error("missing paths");
+  }
+  small(p0);
+  small(p1);
+  small(p2);
   expect(smallReads).toBe(3);
-  small(paths[0] as string);
+  small(p0);
   expect(smallReads).toBe(4);
 });
 
@@ -681,7 +685,11 @@ test("appended folds use consumed-byte weights without inspecting or copying the
     expect(fold.rows).toEqual([1, 2]);
     expect(inspected).toBe(0);
     const retained = weights.mock.calls.filter(
-      ([, value]) => value?.acc === fold
+      ([, value]: readonly unknown[]) =>
+        typeof value === "object" &&
+        value !== null &&
+        "acc" in value &&
+        value.acc === fold
     );
     expect(retained.map((call) => call[2])).toEqual([
       Buffer.byteLength(`${JSON.stringify({ n: 1 })}\n`),

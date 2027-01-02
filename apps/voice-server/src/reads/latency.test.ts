@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 
 import { heartbeats, sources } from "@voice/db/schema";
 
+import { testDb } from "../../test-support/testing";
 import { phoneNudger } from "../push/apns";
-import { storePushToken } from "../store/push-tokens";
-import { setSwitches } from "../store/switches";
-import { testDb } from "../test-support/testing";
+import { storePushToken } from "../store/housekeeping/push-tokens";
+import { setSwitches } from "../store/housekeeping/switches";
 import { askForUploads } from "./latency";
 
 let env: Awaited<ReturnType<typeof testDb>>;
@@ -19,27 +19,62 @@ beforeEach(() => env.reset());
 const T0 = Date.parse("2026-10-12T10:00:00Z");
 const SOURCE = "pendant-1";
 
+const seedHeartbeat = (
+  recording: {
+    lastKnown?: "recording" | "not_recording" | "listening" | "unknown";
+    state: "unknown" | "recording" | "paused";
+  },
+  observedAt: Date
+) => {
+  const id = randomUUID();
+  const observedIso = observedAt.toISOString();
+  return env.db
+    .insert(heartbeats)
+    .values({
+      body: {
+        build: {
+          appBuild: "1",
+          appVersion: "1.0",
+          device: "iPhone17,1",
+          os: "iOS 27",
+        },
+        connection: { since: observedIso, state: "ready" },
+        id,
+        incidents: [],
+        observedAt: observedIso,
+        pendant: {},
+        phone: { lowPowerMode: false },
+        reason: "periodic",
+        recording,
+        sync: "caught_up",
+        wakes: { bytes24h: 0, duplicates24h: 0, last24h: 0, pagesSaved24h: 0 },
+      },
+      id,
+      observedAt,
+      reason: "periodic",
+      receivedAt: new Date(),
+    })
+    .run();
+};
+
 test("the phone is asked for its blocks while the Pendant records and heard-through lags 5 minutes", async () => {
   const asked: unknown[] = [];
-  const nudge = (ready: string, fields?: unknown) => {
-    asked.push({ ready, ...(fields as object) });
+  const nudge = (ready: string, fields?: Record<string, unknown>) => {
+    asked.push({ ready, ...fields });
     return Promise.resolve();
   };
   const now = new Date(T0);
   let beats = 0;
-  const heartbeat = (state: string, lastKnown?: string) => {
+  const heartbeat = (
+    state: "unknown" | "recording" | "paused",
+    lastKnown?: "recording" | "not_recording" | "listening" | "unknown"
+  ) => {
     beats += 1;
-    return env.db
-      .insert(heartbeats)
-      .values({
-        body: { recording: { lastKnown, state } },
-        id: randomUUID(),
-        // Each one later than the last: the latest is read by its time.
-        observedAt: new Date(T0 + beats),
-        reason: "periodic",
-        receivedAt: new Date(),
-      })
-      .run();
+    // Each one later than the last: the latest is read by its time.
+    return seedHeartbeat(
+      lastKnown === undefined ? { state } : { lastKnown, state },
+      new Date(T0 + beats)
+    );
   };
   // Before the handover there is no heard-through: nothing to ask.
   heartbeat("recording");
@@ -79,16 +114,7 @@ test("the owner is asked to open the app once per episode, at his delay", async 
     return Promise.resolve({ body: "", status: 200 });
   });
   storePushToken(env.db, "ab".repeat(80));
-  env.db
-    .insert(heartbeats)
-    .values({
-      body: { recording: { state: "recording" } },
-      id: randomUUID(),
-      observedAt: new Date(),
-      reason: "periodic",
-      receivedAt: new Date(),
-    })
-    .run();
+  seedHeartbeat({ state: "recording" }, new Date(T0));
   // A tick `at` minutes in, with the Pendant heard through `heard` minutes in; returns the alerts so far.
   const tick = async (at: number, heard: number, delay = 15) => {
     setSwitches(env.db, { openAppAfterMinutes: delay });
@@ -119,16 +145,7 @@ test("the owner is asked to open the app once per episode, at his delay", async 
   expect(await tick(305, 296, 2)).toBe(3);
   expect(await tick(310, 296, 2)).toBe(3);
   // Not recording: nothing.
-  env.db
-    .insert(heartbeats)
-    .values({
-      body: { recording: { state: "paused" } },
-      id: randomUUID(),
-      observedAt: new Date(),
-      reason: "periodic",
-      receivedAt: new Date(),
-    })
-    .run();
+  seedHeartbeat({ state: "paused" }, new Date(T0 + 400 * 60_000));
   expect(await tick(400, 25)).toBe(3);
   setSwitches(env.db, { openAppAfterMinutes: 15 });
 });

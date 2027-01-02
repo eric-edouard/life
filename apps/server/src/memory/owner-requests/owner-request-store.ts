@@ -1,6 +1,6 @@
 import type { Database } from "bun:sqlite";
 
-import type { z } from "zod";
+import { z } from "zod";
 
 import { HOUR } from "../../core/clock";
 import { refKeyOf } from "../corrections/deletions";
@@ -28,30 +28,27 @@ export interface SubmittedRequestFold<T> {
   schema: z.ZodType<T>;
 }
 
-/** Raw shape read from `requests-for-owner.jsonl` for structural indexing (full `SubmittedRequestEvent` validation runs in `agent-question-state`). */
-type RawSubmittedRequestEvent = Partial<
-  Record<
-    | "contests"
-    | "context"
-    | "id"
-    | "kind"
-    | "matter"
-    | "merges"
-    | "origin"
-    | "subject",
-    string
-  >
-> & {
-  draft?: { channel?: string; chat?: string };
-};
+const RawRequestEvent = z.object({
+  contests: z.string().optional(),
+  context: z.string().optional(),
+  draft: z
+    .object({ channel: z.string().optional(), chat: z.string().optional() })
+    .optional(),
+  id: z.string().min(1),
+  kind: z.string().min(1),
+  matter: z.string().optional(),
+  merges: z.string().optional(),
+  origin: z.string().optional(),
+  subject: z.string().optional(),
+});
 
 function indexAskedCard(
-  row: RawSubmittedRequestEvent,
+  row: z.infer<typeof RawRequestEvent>,
   seq: number,
   putCard: ReturnType<Database["prepare"]>,
   insRef: ReturnType<Database["prepare"]>
 ) {
-  const id = row.id as string;
+  const { id } = row;
   const d = row.draft;
   const channel =
     d !== undefined && typeof d.chat === "string" && d.chat !== ""
@@ -83,7 +80,7 @@ function applySubmittedRequestRows<T>(
   rows: readonly T[],
   fold: SubmittedRequestFold<T>
 ) {
-  const insLine = db.prepare(
+  const insLine = db.prepare<{ seq: number }, [string, string, string]>(
     "insert into owner_request_lines (id, kind, raw_json) values (?, ?, ?) returning seq"
   );
   const putCard = db.prepare(
@@ -95,18 +92,16 @@ function applySubmittedRequestRows<T>(
   // Each touched card's lines in this batch, whole when it was asked in it (a rebuild re-parses nothing).
   const touched = new Map<string, { isWhole: boolean; rows: T[] }>();
   for (const raw of rows) {
-    const row = raw as unknown as RawSubmittedRequestEvent;
-    if (
-      typeof row.id !== "string" ||
-      row.id === "" ||
-      typeof row.kind !== "string" ||
-      row.kind === ""
-    ) {
+    const parsed = RawRequestEvent.safeParse(raw);
+    if (!parsed.success) {
       continue;
     }
-    const { seq } = insLine.get(row.id, row.kind, JSON.stringify(row)) as {
-      seq: number;
-    };
+    const row = parsed.data;
+    const inserted = insLine.get(row.id, row.kind, JSON.stringify(raw));
+    if (!inserted) {
+      continue;
+    }
+    const { seq } = inserted;
     if (row.kind === "asked") {
       indexAskedCard(row, seq, putCard, insRef);
     }
@@ -138,7 +133,7 @@ function refoldCards<T>(
     const { acts, isSettled } = fold.cardOf(
       batch.isWhole
         ? batch.rows
-        : linesOf.all(id).map((r) => JSON.parse(r.raw_json) as T)
+        : linesOf.all(id).map((r) => fold.schema.parse(JSON.parse(r.raw_json)))
     );
     setSettled.run(isSettled ? 1 : 0, id);
     dropActs.run(id);
@@ -280,16 +275,16 @@ function expandSubmittedRequestClosure<T>(
   };
   for (let pass = 0; pass < 8; pass += 1) {
     const cards = [...byId.values()];
-    const subjects = cards
-      .filter((c) => c.is_settled === 0 && c.subject !== null)
-      .map((c) => c.subject as string);
-    const matters = cards
-      .filter((c) => c.is_settled === 0 && c.matter !== null)
-      .flatMap((c) =>
-        mergedMattersFor
-          ? mergedMattersFor(c.matter as string)
-          : [c.matter as string]
-      );
+    const subjects = cards.flatMap((c) =>
+      c.is_settled === 0 && c.subject !== null ? [c.subject] : []
+    );
+    const matters = cards.flatMap((c) =>
+      c.is_settled === 0 && c.matter !== null
+        ? mergedMattersFor
+          ? mergedMattersFor(c.matter)
+          : [c.matter]
+        : []
+    );
     const contestTargets = cards
       .map((c) => c.contests)
       .filter((id): id is string => id !== null);
@@ -344,7 +339,7 @@ export function readRequestClosureEvents<T>(
         "select raw_json from owner_request_lines where id in (select value from json_each(?)) order by seq"
       )
       .all(JSON.stringify(orderedIds))
-      .map((r) => JSON.parse(r.raw_json) as T);
+      .map((r) => fold.schema.parse(JSON.parse(r.raw_json)));
     return { orderedIds, rows };
   }, indexPath);
 }
@@ -517,7 +512,7 @@ export function readSubmittedRequestEventsSinceSeq<T>(
       epoch,
       lastSeq,
       reset,
-      rows: rows.map((r) => JSON.parse(r.raw_json) as T),
+      rows: rows.map((r) => fold.schema.parse(JSON.parse(r.raw_json))),
     };
   }, indexPath);
 }

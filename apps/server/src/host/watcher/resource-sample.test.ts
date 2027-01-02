@@ -221,7 +221,11 @@ test("the last hour of samples is read back from the end of the log, across midn
     ].join("\n")}\n${sample("2026-11-21T00:15:00.000Z", 6)}`
   );
   const read = readSystemResourceSamples(now, dir);
-  expect(read.hour.map((s) => (s.load as number[])[0])).toEqual([2, 3, 4]);
+  expect(
+    read.hour.map((s): unknown =>
+      Array.isArray(s.load) ? s.load[0] : undefined
+    )
+  ).toEqual([2, 3, 4]);
   expect(read.latest).toEqual({
     load: [4, 0, 0],
     time: "2026-11-21T00:10:00.000Z",

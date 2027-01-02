@@ -56,7 +56,34 @@
    *   | { kind: 'media' }
    *   | { kind: 'unknown' }
    * )} TargetValue
+   * @typedef {{
+   *   points: { customdata?: string }[],
+   * }} PlotlyClickEvent
+   * @typedef {HTMLElement & {
+   *   on: (event: string, listener: (event: PlotlyClickEvent) => void) => void,
+   *   removeAllListeners: (event: string) => void,
+   * }} PlotlyElement
+   * @typedef {{
+   *   restyle: (
+   *     plot: HTMLElement,
+   *     update: Record<string, unknown>,
+   *     indices: number[]
+   *   ) => Promise<unknown>,
+   * }} PlotlyApi
+   * @typedef {{
+   *   colorOf: (index: number) => string,
+   *   draw: (
+   *     plot: HTMLElement,
+   *     traces: unknown[],
+   *     points: MapPoint[],
+   *     revision: string | undefined
+   *   ) => Promise<unknown>,
+   *   unnamed: string,
+   * }} VoiceCloudApi
+   * @typedef {Window & { Plotly: PlotlyApi, voiceCloud: VoiceCloudApi }} VoiceWindow
    */
+
+  const host = /** @type {VoiceWindow} */ (window);
 
   const token = new URLSearchParams(location.hash.slice(1)).get("token");
   // Keep the token only in this page's memory, never in history or browser storage.
@@ -73,6 +100,7 @@
   const playerEl = () => /** @type {HTMLAudioElement} */ (el("player"));
   const modelEl = () => /** @type {HTMLSelectElement} */ (el("model"));
   const nameEl = () => /** @type {HTMLInputElement} */ (el("name"));
+  const plotEl = () => /** @type {PlotlyElement} */ (el("plot"));
 
   /** @param {string} message */
   const status = (message) => {
@@ -111,9 +139,9 @@
     const node = document.createElement("button");
     node.type = "button";
     node.textContent = text;
-    node.addEventListener("click", () =>
-      Promise.resolve(action()).catch(showError)
-    );
+    node.addEventListener("click", () => {
+      void Promise.resolve(action()).catch(showError);
+    });
     return node;
   };
   /**
@@ -460,10 +488,10 @@
       const same = points.filter((p) => p.personId === personId);
       const hasPerson = personId !== null && personId !== "";
       const color = hasPerson
-        ? window.voiceCloud.colorOf(
+        ? host.voiceCloud.colorOf(
             currentData.people.findIndex((p) => p.id === personId)
           )
-        : window.voiceCloud.unnamed;
+        : host.voiceCloud.unnamed;
       return {
         customdata: same.map((p) => p.personId ?? p.id),
         hoverinfo: "text",
@@ -507,7 +535,7 @@
           } else {
             hiddenPeople.add(personId);
           }
-          window.Plotly.restyle(el("plot"), { visible: checkbox.checked }, [
+          host.Plotly.restyle(el("plot"), { visible: checkbox.checked }, [
             i,
           ]).catch(showError);
         };
@@ -519,9 +547,9 @@
         return label;
       })
     );
-    await window.voiceCloud.draw(el("plot"), traces, points, model?.model);
-    el("plot").removeAllListeners("plotly_click");
-    el("plot").on("plotly_click", (event) => {
+    await host.voiceCloud.draw(plotEl(), traces, points, model?.model);
+    plotEl().removeAllListeners("plotly_click");
+    plotEl().on("plotly_click", (event) => {
       const id = event.points[0]?.customdata;
       const card = currentData.cards.find((c) => c.id === id);
       if (card) {
@@ -571,8 +599,7 @@
   async function load() {
     clearTimeout(refresh);
     const response = await request("/speakers/map");
-    /** @type {VoiceMapData} */
-    const next = await response.json();
+    const next = /** @type {VoiceMapData} */ (await response.json());
     if (next.building === true) {
       refresh = setTimeout(() => {
         load().catch(showError);

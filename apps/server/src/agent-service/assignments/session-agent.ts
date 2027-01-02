@@ -3,6 +3,10 @@ import {
   heldMattersOf,
   withSinceOf,
 } from "../../agent-service-reads/agent-label";
+import {
+  rolePolicyOf,
+  supportsIsolatedRole,
+} from "../../agent-service-reads/agent-role-policy";
 import type {
   AgentRow,
   AssignmentRow,
@@ -15,11 +19,7 @@ import {
   selectionOf,
 } from "../../agent-service-reads/agent-service-read";
 import { isRegistrationAssignment } from "../../agent-service-reads/requested-work";
-import {
-  type AgentPower,
-  type AgentRole,
-  ROLE_NAMES,
-} from "../../core/agent-role";
+import { type AgentPower, ROLE_NAMES } from "../../core/agent-role";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { isOwnLife } from "../../core/platform";
@@ -54,10 +54,6 @@ import { recordClaimedModel } from "../store/turn-writes";
 import { rulesOf } from "./agent-packet";
 import { REMINDER_PROMPT } from "./reminder-packet";
 import { readWorkerBrief } from "./role-agents";
-
-/** Whose standing-instructions reading a session gets: the main session's (and post-update summary), else an agent's. Pure. */
-const standingStepOf = (role: AgentRole | null): "agent" | "main" =>
-  role === "main" || role === "host_update" ? "main" : "agent";
 
 // Single session-agent builder for every agent service runtime call (`wakeDue`, `tryRemind`, `main-session`):
 // resolves standing rules (`rulesOf`, including `main`) in one place.
@@ -156,7 +152,7 @@ function powerOfSession(
   { role }: Pick<AgentRow, "role">,
   grant: TurnCredentialGrant | undefined
 ): AgentPower {
-  return role === "main" ? "full" : (grant?.power ?? "full");
+  return rolePolicyOf(role)?.fixedPower ?? grant?.power ?? "full";
 }
 
 /**
@@ -181,6 +177,8 @@ export function sessionAgentFor(
     (Date.parse(a.created_at) < Date.parse(since) ||
       !isRegistrationAssignment(db, a.id, start.assignmentId));
   const profile = isOtherWork ? { ...a, brief: readWorkerBrief() } : a;
+  const policy = rolePolicyOf(a.role);
+  const standing = policy?.standingInstructions ?? "agent";
   const grant = turnGrantOf(db, a, start);
   const isolated = grant?.isolated === true;
   const isAccessCurrent = () =>
@@ -189,7 +187,7 @@ export function sessionAgentFor(
     grant &&
     (!isAccessCurrent() ||
       (isolated &&
-        ((a.role !== null && a.role !== "main") ||
+        (!supportsIsolatedRole(a.role) ||
           selection.model?.startsWith("openrouter/") !== true)))
   )
     throw new PrePromptCancelled(
@@ -265,12 +263,12 @@ export function sessionAgentFor(
     folder: a.folder,
     id: a.id,
     inForce:
-      a.role === "plugin_chat"
+      standing === "none"
         ? undefined
         : readInForce(
-            standingStepOf(a.role),
+            standing,
             undefined,
-            (a.role === null || a.role === "main") &&
+            supportsIsolatedRole(a.role) &&
               powerOfSession(a, grant) === "full" &&
               !isolated &&
               isOwnLife()
@@ -278,9 +276,9 @@ export function sessionAgentFor(
     // The turn's power, read as it was claimed (`readAssignmentPower`); a keep call has no turn grant and arms no tools.
     power: powerOfSession(a, grant),
     rules:
-      a.role === "reminders"
+      policy?.rulesMode === "reminder_prompt"
         ? briefText(REMINDER_PROMPT)
-        : a.role === "plugin_chat" || a.role === "host_update"
+        : policy?.rulesMode === "brief"
           ? a.brief
           : rulesOf(profile, isOwnLife(), isolated, powerOfSession(a, grant)),
     title: sessionTitleOf(

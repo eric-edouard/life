@@ -33,7 +33,7 @@ function isOtherLifesGate(): boolean {
 }
 
 async function recordAndHeal(c: PortalJoinChange): Promise<number> {
-  console.log(JSON.stringify(recordPortalJoinProof(c)));
+  process.stdout.write(`${JSON.stringify(recordPortalJoinProof(c))}\n`);
   if (isAppliedByLife()) {
     process.stdout.write(
       "Recorded. Life gives it to the bridges within seconds while it is open.\n"
@@ -54,7 +54,9 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
     async () => {
       await hold("chat-sync");
       startChatSync();
-      return await new Promise<number>(() => undefined);
+      return await new Promise<number>(() => {
+        // Stays open until the process is stopped.
+      });
     },
     { cmd: { hidden: true, isDefault: true } }
   );
@@ -69,21 +71,25 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
     ) => {
       const isPass = Boolean(opts.pass);
       const why = opts.fail;
-      if (!(room || isPass || why)) {
+      const hasRoom = room !== undefined && room !== "";
+      const hasWhy = why !== undefined && why !== "";
+      if (!(hasRoom || isPass || hasWhy)) {
         sub.outputHelp({ error: true });
         return 2;
       }
       if (isOtherLifesGate()) {
         return 1;
       }
-      if (room) {
+      if (hasRoom) {
         if (!account()) {
-          console.error("No homeserver account: set up the bridges first.");
+          process.stderr.write(
+            "No homeserver account: set up the bridges first.\n"
+          );
           return 1;
         }
         await chatSyncDepsNow().join(room);
-        console.log(
-          JSON.stringify(recordPortalJoinProof({ kind: "proof-room", room }))
+        process.stdout.write(
+          `${JSON.stringify(recordPortalJoinProof({ kind: "proof-room", room }))}\n`
         );
       }
       if (isPass) {
@@ -92,7 +98,7 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
           kind: "pass",
         });
       }
-      return why ? await recordAndHeal({ kind: "fail", why }) : 0;
+      return hasWhy ? await recordAndHeal({ kind: "fail", why }) : 0;
     },
     { options: ["--pass", "--fail <why>"] }
   );
@@ -112,7 +118,7 @@ export function buildChatSyncCommand(slot: ExitSlot): Command {
       return recordAndHeal({
         kind: "double-puppet",
         network: network.data,
-        on: !opts.remove,
+        on: opts.remove !== true,
       });
     },
     { options: ["--remove"] }

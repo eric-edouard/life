@@ -83,7 +83,7 @@ export function renamePerson(
 ) {
   const old = personById(db, id);
   if (!old) {
-    return;
+    return undefined;
   }
   const newName = name ?? old.name;
   return inTransaction(db, (tx) => {

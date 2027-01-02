@@ -2,8 +2,8 @@ package com.ericedouard.life.wake
 
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.sha256Hex as digestSha256Hex
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -54,8 +54,7 @@ object WakeModelConstants {
     fun stripEtagQuotes(etag: String): String =
         etag.trim().removePrefix("W/").trim('"')
 
-    fun sha256Hex(bytes: ByteArray): String =
-        MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+    fun sha256Hex(bytes: ByteArray): String = digestSha256Hex(bytes)
 }
 
 /** Downloads the owner's local wake-word ONNX model from the voice server (`GET /wake-model`). */

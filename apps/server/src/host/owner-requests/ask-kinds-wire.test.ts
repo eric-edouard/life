@@ -41,7 +41,7 @@ void mock.module("../../memory/asks/admin-command", () => ({
   ...adminCommand,
   adminCommandProblemOf: () => false,
 }));
-mock.module("../../memory/asks/sign-in-ready", () => ({
+void mock.module("../../memory/asks/sign-in-ready", () => ({
   canSignInNow: () => true,
 }));
 
@@ -147,12 +147,16 @@ const draft = {
   text: "Can you come Friday?",
   to: "Kit",
 };
-const read = (asked: MessageDraft) =>
-  Promise.resolve({
-    ...asked,
-    chat: "155@s.whatsapp.net",
-    to: "Kit Moreau",
-  } as StoredDraft);
+const toStoredDraft = (
+  asked: MessageDraft,
+  chat: string,
+  to: string
+): StoredDraft => {
+  const { files: _files, ...rest } = asked;
+  return { ...rest, chat, to };
+};
+const read = (asked: MessageDraft): Promise<StoredDraft> =>
+  Promise.resolve(toStoredDraft(asked, "155@s.whatsapp.net", "Kit Moreau"));
 // The wire fixtures' event is on a fixed day (shared with the phone's tests): the clock stays before it, so the card's
 // deadline, two days on, never passes the event's start.
 beforeEach(() => setSystemTime(new Date("2026-11-20T00:00:00Z")));
@@ -176,7 +180,7 @@ const ask = (title: string, more: object, chat = read) =>
   );
 
 test("the card parts beyond its question: quick edits, what changed, and each option's flag", async () => {
-  using paymentEvidence: ReturnType<typeof spyOn> = spyOn(
+  using paymentEvidence = spyOn(
     await import("../../memory/lookups/payment-evidence"),
     "readPaymentEvidenceProblem"
   ).mockReturnValue(undefined);
@@ -269,11 +273,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
         ],
       },
       (asked: MessageDraft) =>
-        Promise.resolve({
-          ...asked,
-          chat: "156@s.whatsapp.net",
-          to: "Ana Lopez",
-        } as StoredDraft)
+        Promise.resolve(toStoredDraft(asked, "156@s.whatsapp.net", "Ana Lopez"))
     )
   ).id;
   await editDraftByHand(handled, {
@@ -281,7 +281,7 @@ test("the card parts beyond its question: quick edits, what changed, and each op
   });
   // His "Change something…": one card being redone, and one its revision took the place of.
   const toChat = (chat: string) => (asked: MessageDraft) =>
-    Promise.resolve({ ...asked, chat, to: "Kit Moreau" } as StoredDraft);
+    Promise.resolve(toStoredDraft(asked, chat, "Kit Moreau"));
   const draftCard = {
     draft,
     options: [
@@ -463,9 +463,9 @@ test("every kind of line the main session streams, and the acts its answer repor
   expect(lines.map((l) => l.kind).toSorted()).toEqual([
     ...MAIN_SESSION_LINE_KINDS,
   ]);
-  const answer = lines.at(-1) as Extract<MainSessionLine, { kind: "answer" }>;
+  const answer = lines.find((l) => l.kind === "answer");
   expect(
-    (answer.answer.kind === "reply" ? answer.answer.acts : [])
+    (answer?.answer.kind === "reply" ? answer.answer.acts : [])
       .map((a) => a.kind)
       .toSorted()
   ).toEqual([...MAIN_SESSION_ACT_KINDS]);

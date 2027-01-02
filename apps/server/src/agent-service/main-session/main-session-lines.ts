@@ -263,8 +263,11 @@ async function readBlockCheck(
   const visual = visualOf(b);
   const contact = contactOf(b);
   let block: AnswerBlock = b;
-  if (isList) {
-    const kept = (b.body as string[]).filter((_, i) => bad[i] !== true);
+  if (b.kind === "items" || b.kind === "pictures") {
+    const rawBody = Array.isArray(b.body)
+      ? b.body.filter((x): x is string => typeof x === "string")
+      : [];
+    const kept = rawBody.filter((_, i) => bad[i] !== true);
     const isPictures = b.kind === "pictures";
     block = {
       ...b,
@@ -437,6 +440,74 @@ export function recordMainTurnSpan(
   });
 }
 
+const FAILED_LOAD_VERBS = ["Checking", "Reviewing", "Reading"];
+const STICKY_COMPLETED_VERBS = [
+  "Reading",
+  "Reviewing",
+  "Checking",
+  "Searching",
+  "Opening",
+  "Looking for",
+];
+
+type WorkingUpdate = Extract<Update, { kind: "working" }>;
+
+/**
+ * Shared state machine for active tool-call progress steps (`main-session-lines.ts`, `plugin-chat-turn.ts`):
+ * tracks concurrent tool calls, falls back to the newest remaining call or `"Couldn’t load"`, and clears when
+ * a non-reading action finishes.
+ */
+export function createToolStepTracker({
+  onClear,
+  onNewTool,
+  onStep,
+  shouldIgnoreFinish,
+}: {
+  onClear: () => void;
+  onNewTool?: () => void;
+  onStep: (step: ReturnType<typeof stepOf>) => void;
+  shouldIgnoreFinish?: () => boolean;
+}) {
+  const active = new Map<string, ReturnType<typeof stepOf>>();
+  return (u: WorkingUpdate): void => {
+    if (u.state === "in_progress" || u.state === "pending") {
+      if (!active.has(u.id)) {
+        onNewTool?.();
+      }
+      const stepArgs =
+        typeof u.args === "object" && u.args !== null && !Array.isArray(u.args)
+          ? Object.fromEntries(Object.entries(u.args))
+          : {};
+      const step = stepOf(u.title, stepArgs);
+      active.set(u.id, step);
+      onStep(step);
+      return;
+    }
+    const finished = active.get(u.id);
+    active.delete(u.id);
+    // Parallel work can finish in either order. Never rewind a reply already streaming.
+    if (!finished || shouldIgnoreFinish?.() === true) {
+      return;
+    }
+    const remaining = [...active.values()].at(-1);
+    if (remaining) {
+      onStep(remaining);
+      return;
+    }
+    if (u.state === "failed" && FAILED_LOAD_VERBS.includes(finished.verb)) {
+      onStep({ kind: "step", verb: "Couldn’t load", what: finished.what });
+      return;
+    }
+    // Reading includes reviewing the result. A failure or a finished action cannot be shown as ongoing.
+    if (
+      u.state !== "completed" ||
+      !STICKY_COMPLETED_VERBS.includes(finished.verb)
+    ) {
+      onClear();
+    }
+  };
+}
+
 export function hearAnswer(
   agentService: AgentService,
   entry: number,
@@ -458,7 +529,6 @@ export function hearAnswer(
   /** The last step said, until words or a block are said after it. */
   let lastStep: string | undefined;
   let isSaid = false;
-  const active = new Map<string, ReturnType<typeof stepOf>>();
   const say = (l: MainSessionLine) => {
     if (l.kind === "step") {
       lastStep = `${l.verb} ${l.what}`;
@@ -475,41 +545,6 @@ export function hearAnswer(
   const show = (step: ReturnType<typeof stepOf>): void => {
     if (`${step.verb} ${step.what}` !== lastStep) {
       say(step);
-    }
-  };
-  const finish = (id: string, state: string): void => {
-    const finished = active.get(id);
-    active.delete(id);
-    // Parallel work can finish in either order. Never rewind a reply already streaming.
-    if (!finished || lastStep === undefined) {
-      return;
-    }
-    const remaining = [...active.values()].at(-1);
-    if (remaining) {
-      show(remaining);
-      return;
-    }
-    if (
-      state === "failed" &&
-      ["Checking", "Reviewing", "Reading"].includes(finished.verb)
-    ) {
-      show({ kind: "step", verb: "Couldn’t load", what: finished.what });
-      return;
-    }
-    // Reading includes reviewing the result. A failure or a finished action cannot be shown as ongoing.
-    if (
-      state !== "completed" ||
-      ![
-        "Reading",
-        "Reviewing",
-        "Checking",
-        "Searching",
-        "Opening",
-        "Looking for",
-      ].includes(finished.verb)
-    ) {
-      lastStep = undefined;
-      say({ kind: "thinking" });
     }
   };
   /** Its words so far, kept when a tool call starts them again. */
@@ -627,6 +662,22 @@ export function hearAnswer(
         }
       }),
   });
+  const handleWorking = createToolStepTracker({
+    onClear: () => {
+      lastStep = undefined;
+      say({ kind: "thinking" });
+    },
+    onNewTool: () => {
+      // A new call bounds the final answer. A completion cannot erase its first words.
+      splitter.end();
+      generation += 1;
+      keepSaid();
+      parts = [];
+      refs = [];
+    },
+    onStep: show,
+    shouldIgnoreFinish: () => lastStep === undefined,
+  });
   return {
     hear(u: Update) {
       if (u.kind === "compacting") {
@@ -638,21 +689,7 @@ export function hearAnswer(
         return;
       }
       if (u.kind === "working") {
-        if (u.state !== "in_progress" && u.state !== "pending") {
-          finish(u.id, u.state);
-          return;
-        }
-        if (!active.has(u.id)) {
-          // A new call bounds the final answer. A completion cannot erase its first words.
-          splitter.end();
-          generation += 1;
-          keepSaid();
-          parts = [];
-          refs = [];
-        }
-        const step = stepOf(u.title, (u.args ?? {}) as Record<string, unknown>);
-        active.set(u.id, step);
-        show(step);
+        handleWorking(u);
       }
     },
     get reaction() {

@@ -80,11 +80,14 @@ test("unit ids are stable and hashes follow the content", () => {
     [msg({ text: "Call the plumber tomorrow" })],
     () => null
   );
-  expect(a?.unit.id).toMatch(UNIT_ID);
-  expect(a?.unit.id).toBe(b?.unit.id as string);
-  expect(a?.unit.hash).toBe(b?.unit.hash as string);
-  expect(edited?.unit.id).toBe(a?.unit.id as string);
-  expect(edited?.unit.hash).not.toBe(a?.unit.hash as string);
+  if (!(a && b && edited)) {
+    throw new Error("expected message units");
+  }
+  expect(a.unit.id).toMatch(UNIT_ID);
+  expect(a.unit.id).toBe(b.unit.id);
+  expect(a.unit.hash).toBe(b.unit.hash);
+  expect(edited.unit.id).toBe(a.unit.id);
+  expect(edited.unit.hash).not.toBe(a.unit.hash);
   expect(unitId("x", "y")).not.toBe(unitId("x", "z"));
 });
 
@@ -180,7 +183,10 @@ test("a unit keeps its senders unresolved whoever they resolve to now (a reader 
   expect(known?.text).toContain("inf_plumber: ");
   expect(mail?.unit.people).toEqual(["unknown:+33600000002"]);
   expect(note?.unit.people).toEqual([]);
-  expect(known?.unit.hash).toBe(unknown?.unit.hash as string);
+  if (!(known && unknown)) {
+    throw new Error("expected message units");
+  }
+  expect(known.unit.hash).toBe(unknown.unit.hash);
 });
 
 test("the same chat content seen twice hashes the same and the second unit is dropped as a duplicate", () => {
@@ -224,11 +230,10 @@ test("a voice given to someone else changes its unit's hash, so its day is read 
   const hashOf = (turns: VoiceConversation["turns"]) =>
     voiceUnitsOf([{ ...conversation, turns }], none)[0]?.unit.hash;
   const before = hashOf(conversation.turns);
-  const [mine, gaston, jean] = conversation.turns as [
-    VoiceConversation["turns"][number],
-    VoiceConversation["turns"][number],
-    VoiceConversation["turns"][number],
-  ];
+  const [mine, gaston, jean] = conversation.turns;
+  if (!(mine && gaston && jean)) {
+    throw new Error("expected 3 turns");
+  }
   expect(hashOf([mine, { ...gaston, personId: "p-1" }, jean])).not.toBe(before);
   expect(hashOf([mine, { ...gaston, name: "Rose" }, jean])).not.toBe(before);
   expect(hashOf([{ ...mine, owner: false }, gaston, jean])).not.toBe(before);
@@ -443,15 +448,21 @@ test("a conversation that moves to another day leaves its old day's file; other 
     });
   try {
     await writeUnits([chat.date], [chat]);
-    await syncVoiceUnits(store, apply(store, on("2026-10-25")) as Date);
+    const firstTouched = apply(store, on("2026-10-25"));
+    if (!firstTouched) {
+      throw new Error("expected touched date");
+    }
+    await syncVoiceUnits(store, firstTouched);
     expect(await sourcesByDay()).toEqual({
       "2026-10-25": ["whatsapp", "voice"],
     });
     // Regrouped onto the next day: a new id, the old one leaves (unit ids are by conversation and day). The page
     // touched the old start, so the sync reads the old day too.
-    expect(
-      await syncVoiceUnits(store, apply(store, on("2026-10-26")) as Date)
-    ).toMatchObject({
+    const nextTouched = apply(store, on("2026-10-26"));
+    if (!nextTouched) {
+      throw new Error("expected touched date");
+    }
+    expect(await syncVoiceUnits(store, nextTouched)).toMatchObject({
       added: 1,
       hasGoneOrBack: true,
       removed: 1,
@@ -526,7 +537,10 @@ test("a stored chapter unit stays as stored while its conversation is live, and 
         turns: [turnFixture(0, at, null, null, "c3")],
       })
     );
-    expect(await syncVoiceUnits(store, touched as Date)).toMatchObject({
+    if (!touched) {
+      throw new Error("expected touched date");
+    }
+    expect(await syncVoiceUnits(store, touched)).toMatchObject({
       added: 1,
       removed: 1,
     });
@@ -564,8 +578,11 @@ test("a sync reads from where the page touched: only those days' files are rewri
       added: 3,
     });
     // An older day changed by hand: a sync that never reads it leaves it.
-    const [old] = await readUnits();
-    await writeUnits(["2026-10-20"], [{ ...(old as Unit), title: "Kept" }]);
+    const [firstUnit] = await readUnits();
+    if (!firstUnit) {
+      throw new Error("expected stored unit");
+    }
+    await writeUnits(["2026-10-20"], [{ ...firstUnit, title: "Kept" }]);
     // c2 goes on: the page touches its stored start, 10:00 on the 25th; c3 ended at 08:10, before it.
     const touched = apply(
       store,
@@ -576,7 +593,10 @@ test("a sync reads from where the page touched: only those days' files are rewri
         turns: [turnFixture(3, "2026-10-25T10:20:00.000Z", null, null, "c2")],
       })
     );
-    const synced = await syncVoiceUnits(store, touched as Date);
+    if (!touched) {
+      throw new Error("expected touched date");
+    }
+    const synced = await syncVoiceUnits(store, touched);
     expect(synced).toMatchObject({
       added: 0,
       changed: 1,
@@ -589,7 +609,7 @@ test("a sync reads from where the page touched: only those days' files are rewri
       ["c3", conversationLabel("2026-10-14T07:00:00.000Z", [])],
       ["c2", conversationLabel("2026-10-15T09:00:00.000Z", [])],
     ]);
-    expect(await syncVoiceUnits(store, touched as Date)).toMatchObject({
+    expect(await syncVoiceUnits(store, touched)).toMatchObject({
       added: 0,
       changed: 0,
       removed: 0,
@@ -601,7 +621,7 @@ test("a sync reads from where the page touched: only those days' files are rewri
       ["2026-10-25"],
       units.map((u) => (u.key === "c2" ? { ...u, drop: "duplicate" } : u))
     );
-    expect(await syncVoiceUnits(store, touched as Date)).toMatchObject({
+    expect(await syncVoiceUnits(store, touched)).toMatchObject({
       changed: 1,
       hasGoneOrBack: true,
     });

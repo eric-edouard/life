@@ -1,5 +1,6 @@
 import { BRIEF } from "../catalog";
 import { hrefOf } from "../site";
+import { Header, Section } from "./parts";
 
 // The brand guide, drawn from tokens.css itself: every variable it declares shows here, so a new token appears
 // without a line of this file changing. The mark is assets/brand's own drawing; the rules in words are docs/brand.md,
@@ -49,21 +50,6 @@ function Drawn({ className, src }: { className: string; src: string }) {
   );
 }
 
-function Section({
-  children,
-  title,
-}: {
-  children: React.ReactNode;
-  title: string;
-}) {
-  return (
-    <section className="flex flex-col gap-4">
-      <h2 className="text-heading text-muted m-0 font-semibold">{title}</h2>
-      {children}
-    </section>
-  );
-}
-
 function Value({ value }: { value: string }) {
   const [, light, dark] = DARK_LIGHT.exec(value) ?? [];
   return (
@@ -107,18 +93,19 @@ function Swatches({ list }: { list: { name: string; value: string }[] }) {
 export function Brand() {
   return (
     <div className="flex max-w-5xl flex-col gap-12">
-      <header className="flex flex-col gap-3">
-        <h1 className="m-0 text-[clamp(2rem,5vw,3.25rem)] leading-none font-bold tracking-tight">
-          Brand
-        </h1>
-        <p className="text-muted m-0 max-w-[60ch]">
-          Drawn live from{" "}
-          <code className="text-row-line font-mono">
-            assets/brand/tokens.css
-          </code>
-          , the one source every design, the app and the emails take their
-          values from. This page and every design here can only use these.
-        </p>
+      <Header
+        about={
+          <>
+            Drawn live from{" "}
+            <code className="text-row-line font-mono">
+              assets/brand/tokens.css
+            </code>
+            , the one source every design, the app and the emails take their
+            values from. This page and every design here can only use these.
+          </>
+        }
+        title="Brand"
+      >
         <div className="flex flex-wrap gap-2">
           {NOTES.map(([label, href]) => (
             <a
@@ -130,8 +117,8 @@ export function Brand() {
             </a>
           ))}
         </div>
-      </header>
-      <Section title="The mark">
+      </Header>
+      <Section gap="gap-4" title="The mark">
         <div className="rounded-panel bg-card flex flex-wrap items-end gap-10 p-8">
           <Drawn className="h-14 w-[6.4rem]" src="/assets/brand/life.svg" />
           <span className="bg-bg grid size-24 place-items-center rounded-[22%]">
@@ -146,13 +133,13 @@ export function Brand() {
           x-height clear around it.
         </p>
       </Section>
-      <Section title="Colours">
+      <Section gap="gap-4" title="Colours">
         <Swatches list={colours} />
       </Section>
-      <Section title="Fills over anything">
+      <Section gap="gap-4" title="Fills over anything">
         <Swatches list={fills} />
       </Section>
-      <Section title="Type">
+      <Section gap="gap-4" title="Type">
         <ul className="m-0 flex list-none flex-col p-0">
           {sizes.map((t) => (
             <li
@@ -176,7 +163,7 @@ export function Brand() {
           {fonts.map((f) => `${f.name}: ${f.value}`).join(" · ")}
         </p>
       </Section>
-      <Section title="Shapes">
+      <Section gap="gap-4" title="Shapes">
         <div className="flex flex-wrap items-end gap-6">
           {[...radii, { name: "pill", value: "9999px" }].map((t) => (
             <span className="flex flex-col gap-2" key={t.name}>

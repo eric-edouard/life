@@ -21,7 +21,66 @@ import {
   stepNow,
 } from "./setup-state.js";
 
-/** @typedef {import("./setup-boot.js").SetupBootCtx} SetupBootCtx */
+/**
+ * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
+ * @typedef {import("./setup-state.js").SetupSettings} SetupSettings
+ * @typedef {{
+ *   S: SetupPageState,
+ *   abortStreamsOutside: (page: string) => void,
+ *   applyComputerProbe: (computer: { code: number, out: string }, drawnMark: string) => boolean,
+ *   clearFarTimer: () => void,
+ *   command: (args: string[], input?: string, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<{ code: number, error?: string, out: string }>,
+ *   computerScreen: {
+ *     load: () => Promise<void>,
+ *     read: () => Promise<void>,
+ *     stop: () => void,
+ *     sync: () => void
+ *   },
+ *   draw: () => void,
+ *   finish: () => void,
+ *   getActions: () => {
+ *     clearCodeTimer: () => void,
+ *     hideCode: (clear?: boolean) => void,
+ *     maybeAutoShowCode: () => void,
+ *     readBackupCheck: () => Promise<void>,
+ *     readFolders: (refresh?: boolean, by?: number) => Promise<void>,
+ *     readFrom: () => Promise<void>,
+ *     readUnsavedKey: () => Promise<void>,
+ *     readVoiceKey: () => Promise<void>,
+ *     readWebStatus: () => Promise<void>,
+ *     showCode: () => Promise<void>,
+ *     stopAddressPoll: () => void
+ *   },
+ *   getDrawnStep: () => string,
+ *   getHandlers: () => {
+ *     openExplicitStep: (id: string) => void,
+ *     readAgentSignIn: () => Promise<void>,
+ *     tick: () => void
+ *   },
+ *   getWelcomeDiscovery: () => Promise<void> | undefined,
+ *   go: (by: number) => void,
+ *   move: {
+ *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
+ *     discoverParked: () => void,
+ *     leaveArrive: () => void,
+ *     showList: () => void,
+ *     syncPoll: () => void
+ *   },
+ *   readAgents: (isPoll?: boolean) => Promise<void>,
+ *   readApp: () => Promise<void>,
+ *   readSettings: () => Promise<SetupSettings | null>,
+ *   readState: (quick?: boolean) => Promise<void>,
+ *   saveCursor: (step: string | null) => Promise<boolean>,
+ *   shownStep: () => string,
+ *   startFarTimer: () => void,
+ *   voice: {
+ *     load: () => Promise<void>,
+ *     offerOr: (otherwise: () => void) => Promise<void>,
+ *     stop: () => void,
+ *     sync: () => void
+ *   }
+ * }} SetupBootCtx
+ */
 
 /** Creates navigation, key-recovery, and agent-account helpers shared with `setup-boot.js`.
  * @param {SetupBootCtx} ctx */
@@ -311,7 +370,7 @@ export function createSetupBootNav(ctx) {
     } else if (S.current === "pair") {
       enterPair(S.app);
     } else if (S.current === "backup") {
-      actions.readFolders(false, by);
+      void actions.readFolders(false, by);
     } else if (S.current === "far") {
       startFarTimer();
     }
@@ -343,7 +402,7 @@ export function createSetupBootNav(ctx) {
     }
     reportStep(dest);
     if (dest === "backup") {
-      actions.readFolders(false, 1);
+      void actions.readFolders(false, 1);
     } else if (dest === "pair") {
       enterPair(S.app);
     }

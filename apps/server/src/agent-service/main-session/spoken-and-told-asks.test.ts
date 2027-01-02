@@ -17,6 +17,7 @@ import {
   agentOf,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
+import { openTakerOf } from "../../agent-service-reads/forwarded-ask-reads";
 import {
   askTimingOf,
   threadPushIdOf,
@@ -51,6 +52,7 @@ import {
   CUT_BY_RESTART,
   SPOKEN_CANCELLED,
   SPOKEN_NO_REQUEST,
+  VOICE_REFUSAL,
   WAKE_ALREADY_ASKED,
 } from "../../wire/main-session-wire";
 import { tickIfOn } from "../agent-service-cycle";
@@ -63,7 +65,6 @@ import {
   readSpokenAndForwardedOwnerAsksCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
-import { openTakerOf } from "../store/forwarded-ask-reads";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries, liveActivityRowsOf } from "../store/thread-writes";
 import {
@@ -85,9 +86,6 @@ import {
   MARKED_WAKE_ENDS,
   NOT_SURE,
   receiveSpokenAndForwardedOwnerAsks,
-  VOICE_NOT_SET_UP,
-  VOICE_UNVERIFIED,
-  VOICE_UNCHECKED,
 } from "./spoken-and-told-ask-intake";
 import { readSpokenEvidence } from "./spoken-evidence";
 import {
@@ -735,7 +733,7 @@ test("his words told to one agent go there; its agent ended, to a worker the age
       .map((e): [string, string, unknown] => [
         e.assignment_id,
         e.event_id,
-        JSON.parse(e.payload).by,
+        z.object({ by: z.unknown() }).parse(JSON.parse(e.payload)).by,
       ]);
   const to = asgOf(d.s.agentService, await d.s.waiting());
   const told = (quote: string) =>
@@ -1578,7 +1576,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
     expect(c.ledger()?.instruction?.quote).toBe("");
     await c.run();
     await settle();
-    expect(c.entry()?.error).toBe(VOICE_UNVERIFIED);
+    expect(c.entry()?.error).toBe(VOICE_REFUSAL.notRecognized);
     const ref = c.ledger()?.instruction?.ref ?? "";
     expect(
       readSpokenEvidence(c.s.agentService.db, "c1", [ref]).get(ref)
@@ -1615,7 +1613,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       c.s.agentService.db
         .query("select error from thread_entry where id = ?")
         .get(refusal)
-    ).toEqual({ error: VOICE_UNVERIFIED });
+    ).toEqual({ error: VOICE_REFUSAL.notRecognized });
     await c.confirm(refusal);
     await c.feed("owner", 60_000, "owner");
     await c.feed("owner", 70_000, "recognized");
@@ -1722,7 +1720,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       await c.feed(null, 40_000);
       await c.run();
       await settle();
-      expect(c.entry()?.error).toBe(VOICE_UNCHECKED);
+      expect(c.entry()?.error).toBe(VOICE_REFUSAL.unchecked);
       expect(c.entry()?.words).toBe("");
       expect(c.s.fake.said).toEqual([]);
     }
@@ -1740,7 +1738,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       await c.feed(null, 40_000);
       await c.run();
       await settle();
-      expect(c.entry()?.error).toBe(VOICE_NOT_SET_UP);
+      expect(c.entry()?.error).toBe(VOICE_REFUSAL.notSetUp);
       expect(c.entry()?.words).toBe("");
       expect(c.entry()?.answer).toBeNull();
       expect(reports.mock.calls.map(([, event]) => event)).toEqual([
@@ -1771,7 +1769,7 @@ describe("Hey Life from the voice feed to the phone relay", () => {
       await d.receive();
       await settle();
       expect(d.entryOf(id)).toMatchObject({
-        error: VOICE_NOT_SET_UP,
+        error: VOICE_REFUSAL.notSetUp,
         words: "",
       });
       // Teaching his voice is his to do, so this one notifies.

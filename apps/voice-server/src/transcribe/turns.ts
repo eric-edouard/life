@@ -6,7 +6,9 @@
 
 import type { Db } from "@voice/db";
 import type { JobMap, ParsedTranscript, TurnWord } from "@voice/db/schema";
+import { z } from "zod";
 
+import { captureMillis, keptAt } from "../shared/index";
 import {
   deleteJobTurns,
   insertJobTurns,
@@ -19,7 +21,7 @@ import {
   updateParsedTranscript,
 } from "../store/index";
 import { PARSER_VERSION, parseTranscript } from "./provider-transcript";
-import { captureMillis, keptAt, ownWords } from "./transcript";
+import { ownWords } from "./transcript";
 
 const INSERT_CHUNK = 200;
 
@@ -99,10 +101,12 @@ export function rebuildTurnsIn(
   logChange(
     tx,
     "chapter",
-    renumbered.flatMap((c) => JSON.parse(c.chapters) as string[])
+    renumbered.flatMap((c) => chapterIdsSchema.parse(JSON.parse(c.chapters)))
   );
   return refs.written;
 }
+
+const chapterIdsSchema = z.array(z.string());
 
 // `rebuildTurns` inside the caller's transaction, which logs: the refs of the turns written and
 // of those gone (a turn moved off the map: the feed says it went).

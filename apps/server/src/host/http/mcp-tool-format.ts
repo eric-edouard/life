@@ -13,7 +13,7 @@ import type { FetchOptions } from "../../memory/lookups/words";
 import { readOwnerName } from "../../models/prompt-parts";
 import type { Caller, CallerCapabilities } from "../connector/tool-call";
 import { answerVersionOf, unchangedOf } from "../open-requests/open-requests";
-import { appKindOfAuth } from "./auth";
+import type { appKindOfAuth } from "./auth";
 
 const WRITES = {
   destructiveHint: true,
@@ -135,7 +135,10 @@ export function answerPageOf<A>(
   limit?: number,
   cursor?: string
 ): A | Record<string, unknown> {
-  const list = (a as Record<string, unknown> | null)?.[field];
+  if (a === null || typeof a !== "object") {
+    return a;
+  }
+  const list: unknown = Reflect.get(a, field);
   if ((limit === undefined && cursor === undefined) || !Array.isArray(list)) {
     return a;
   }
@@ -149,7 +152,7 @@ export function answerPageOf<A>(
 
 /** Well-formed strings at the JSON wire boundary, also used for version digests. */
 const jsonOf = (value: unknown): string =>
-  JSON.stringify(value, (_, v) =>
+  JSON.stringify(value, (_, v: unknown): unknown =>
     typeof v === "string" ? v.toWellFormed() : v
   );
 
@@ -180,7 +183,9 @@ export function withinBudgetOf(
         why: `over ${budget} characters: narrow the read (a smaller limit, a filter)`,
       },
     });
-  const read = (Array.isArray(a) ? { items: a } : a) as Record<string, unknown>;
+  const read: Record<string, unknown> = Array.isArray(a)
+    ? { items: a }
+    : Object.fromEntries(Object.entries(a));
   const [longest] = Object.entries(read)
     .filter((e): e is [string, unknown[]] => Array.isArray(e[1]))
     .map((e) => [e, jsonOf(e[1]).length] as const)
@@ -223,7 +228,7 @@ export function withinBudgetOf(
 
 /** A call's arguments as its `mcp.call` line keeps them: their names, never their values (his words can be in them). */
 export const argNamesOf = (args: unknown) =>
-  args && typeof args === "object" ? Object.keys(args) : [];
+  args !== null && typeof args === "object" ? Object.keys(args) : [];
 
 /** What a write answers in a replayed copy: kept as an intent, never done. */
 export const RECORDED = "Recorded (replay): not done.";
@@ -247,7 +252,7 @@ const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
  * copy no read reaches past its instant by asking. Pure.
  */
 export function boundedByClockOf(args: unknown, now: Date, today: string) {
-  if (!args || typeof args !== "object") {
+  if (args === null || typeof args !== "object") {
     return args;
   }
   return Object.fromEntries(
@@ -272,8 +277,6 @@ export const callerOf = (auth?: AuthInfo, reader = readerOf(auth)) => ({
 });
 export const agentIn = (auth?: AuthInfo) =>
   typeof auth?.extra?.agent === "string" ? auth.extra.agent : undefined;
-/** One authenticated audience for discovery and execution. Only the connector accepts owner device claims. */
-export const appKindOf = appKindOfAuth;
 
 /**
  * Who a call's answer is handed to: the agent its grant claims or the agent tool server authenticated (a registered agent call’s `extra.agent`,
@@ -411,7 +414,7 @@ export const compiledToolOf = <S extends z.ZodObject>({
     }
     return own;
   }, input);
-  return { parse: ownInput.safeParse, schema };
+  return { parse: (value: unknown) => ownInput.safeParse(value), schema };
 };
 
 /**
@@ -426,7 +429,7 @@ export interface LifeServer {
   /** Serves the main session, whose own conversation his Ask Life thread is. */
   isMainSession?: true;
   /** Authenticated connector audience. Omitted on the offline tool catalog. */
-  appKind?: ReturnType<typeof appKindOf>;
+  appKind?: ReturnType<typeof appKindOfAuth>;
   spokenEvidence?: FetchOptions["spokenEvidence"];
   mcp: McpServer;
   mode: "connector" | "registered-agent-tools" | "reads";
@@ -485,13 +488,16 @@ export const descriptionOf = (
 ) =>
   `${isHisOnly ? "{{owner}}'s token only. " : ""}${line}${hasPage ? ` More: \`fetch("ask/${name}")\`.` : ""}`;
 
+const isReadonlyArray = (value: unknown): value is readonly unknown[] =>
+  Array.isArray(value);
+
 /** A versioned read's answer (`ToolDefinition.versioned`): its own version, the digest of what it answers, never of the files it read; only `unchangedOf` it when the caller holds that version. */
 export const versionedOf = (
   read: ToolAnswer,
   ifNot: string | undefined
 ): ToolAnswer => {
   // Words (a person read's "no one") or a list carry no version: they answer whole.
-  if (typeof read === "string" || read === null || Array.isArray(read)) {
+  if (typeof read === "string" || read === null || isReadonlyArray(read)) {
     return read;
   }
   const version = answerVersionOf(jsonOf(read));

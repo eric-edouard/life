@@ -59,8 +59,14 @@ describe("stored schema coverage", () => {
     const files = readdirSync(import.meta.dir).filter(
       (file) => file.endsWith(".ts") && !file.endsWith(".test.ts")
     );
-    const modules = await Promise.all(files.map((file) => import(`./${file}`)));
-    const schemas = modules.flatMap((module) => Object.entries(module));
+    const modules: unknown[] = await Promise.all(
+      files.map((file): Promise<unknown> => import(`./${file}`))
+    );
+    const schemas = modules.flatMap((module) =>
+      typeof module === "object" && module !== null
+        ? Object.entries(module)
+        : []
+    );
     expect(uncoveredOf(schemas)).toStrictEqual([
       "AgentChange", // Agent service store command
       "AgentWait", // Agent service store state

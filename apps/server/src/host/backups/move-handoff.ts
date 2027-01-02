@@ -28,6 +28,7 @@ import { PLUGIN_SECRET_KEY_PATTERN, PluginId } from "../../core/plugin-id";
 import type { exec } from "../../core/proc";
 import {
   interpretResticBackup,
+  listResticSnapshots,
   parseResticSummary,
   parseResticTaggedSnapshotId,
   RESTIC_COMPLETE_TAG,
@@ -46,6 +47,12 @@ import {
   MoveOAuthHandoff,
 } from "../connector/oauth-handoff";
 import { hasPairedPhone, readAppPairingIds } from "../connector/oauth-store";
+import type { WebAddressState } from "../connector/web-address-state";
+import {
+  readWebAddressState,
+  RelayTransferVoucher,
+  writeWebAddressState,
+} from "../connector/web-address-state";
 import { readOnePasswordConnection } from "../site-sign-in/one-password-vault";
 import { makeMoveStaging } from "./move-lease";
 import type { HandoffPart } from "./move-receipt";
@@ -59,21 +66,6 @@ const HANDOFF_HOST = "move-handoff";
 const HANDOFF_TAG = "move-handoff";
 const HANDOFF_FILE = "handoff.json";
 const RELAY_DOMAIN_SUFFIX = ".hostedbyme.app";
-
-export const RelayTransferVoucher = z.object({
-  domain: z.string().optional(),
-  domainSince: z.string().optional(),
-  epoch: z.number().int().min(0),
-  isRandomPick: z.boolean().optional(),
-  issuedAt: z.number().int().min(0),
-  name: AddressLabel,
-  nonce: z.string().min(16).max(64),
-  fromMacId: z.string().regex(/^[0-9a-f]{64}$/),
-  originalAddress: z.string().optional(),
-  pick: z.string().optional(),
-  signature: z.string().min(1).max(128),
-});
-export type RelayTransferVoucher = z.infer<typeof RelayTransferVoucher>;
 
 export const MoveHandoffPayload = z.object({
   liveVoiceKeys: LiveVoiceKeys.optional(),
@@ -106,16 +98,19 @@ export const handoffPartsOf = (payload: MoveHandoffPayload): HandoffPart[] => [
   ...(payload.openRouterKey === undefined ? [] : ["openrouter" as const]),
 ];
 
+const readWebAddressStateOrEmpty = (stateDir: string): WebAddressState => {
+  try {
+    return readWebAddressState(stateDir);
+  } catch {
+    return {};
+  }
+};
+
 /** The web address this computer has, and whether one that moved is still on its way. */
 export function readHeldAddress(stateDir = LIFE_STATE_DIR) {
-  const web = readJsonObject(
-    join(
-      statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
-      "state.json"
-    )
-  );
+  const web = readWebAddressStateOrEmpty(stateDir);
   return {
-    address: typeof web.address === "string" ? web.address : undefined,
+    address: web.address,
     isWaiting: web.pendingTransfer !== undefined,
   };
 }
@@ -194,13 +189,8 @@ function buildRelayTransferVoucher(
   stateDir: string,
   nowMs: number
 ): RelayTransferVoucher | undefined {
-  const webStatePath = join(
-    statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
-    "state.json"
-  );
-  const webState = readJsonObject(webStatePath);
-  const address =
-    typeof webState.address === "string" ? webState.address : undefined;
+  const webState = readWebAddressStateOrEmpty(stateDir);
+  const { address } = webState;
   if (address === undefined || !address.endsWith(RELAY_DOMAIN_SUFFIX)) {
     return undefined;
   }
@@ -208,12 +198,7 @@ function buildRelayTransferVoucher(
   if (!AddressLabel.safeParse(label).success) {
     return undefined;
   }
-  const epoch =
-    typeof webState.transferEpoch === "number" &&
-    Number.isInteger(webState.transferEpoch) &&
-    webState.transferEpoch >= 0
-      ? webState.transferEpoch
-      : 0;
+  const epoch = webState.transferEpoch ?? 0;
   const nonce = randomBytes(16).toString("hex");
   const keyPath = statePathOf(stateDir, SECRETS.macLinkKey, "mac-link.key");
   const signed = signWithMacLinkKey(
@@ -224,22 +209,22 @@ function buildRelayTransferVoucher(
     return undefined;
   }
   return {
-    ...(typeof webState.domain === "string" ? { domain: webState.domain } : {}),
-    ...(typeof webState.domainSince === "string"
+    ...(webState.domain !== undefined ? { domain: webState.domain } : {}),
+    ...(webState.domainSince !== undefined
       ? { domainSince: webState.domainSince }
       : {}),
     epoch,
-    ...(typeof webState.isRandomPick === "boolean"
+    ...(webState.isRandomPick !== undefined
       ? { isRandomPick: webState.isRandomPick }
       : {}),
     issuedAt: nowMs,
     name: label,
     nonce,
     fromMacId: signed.macId,
-    ...(typeof webState.originalAddress === "string"
+    ...(webState.originalAddress !== undefined
       ? { originalAddress: webState.originalAddress }
       : {}),
-    ...(typeof webState.pick === "string" ? { pick: webState.pick } : {}),
+    ...(webState.pick !== undefined ? { pick: webState.pick } : {}),
     signature: signed.signature,
   };
 }
@@ -385,10 +370,6 @@ function findHandoffFile(dir: string): string | undefined {
   return undefined;
 }
 
-const HandoffSnapshotList = z.array(
-  z.object({ id: z.string(), time: z.string() })
-);
-
 /** What the backup's handoff turned out to be: `none`, the old computer never prepared; `unreadable`, it is there and can't be read. */
 export type ReadHandoff =
   | { payload: MoveHandoffPayload; state: "read" }
@@ -408,28 +389,15 @@ export async function unpackMoveHandoffFromRepo({
   resticBin: string;
   runExec: typeof exec;
 }): Promise<ReadHandoff> {
-  const listed = await runExec(
-    [
-      resticBin,
-      "snapshots",
-      "--json",
-      "--host",
-      HANDOFF_HOST,
-      "--tag",
-      `${HANDOFF_TAG},${RESTIC_COMPLETE_TAG}`,
-    ],
-    { env, timeout: HOUR }
+  const snapshots = await listResticSnapshots(
+    resticBin,
+    env,
+    { host: HANDOFF_HOST, tags: `${HANDOFF_TAG},${RESTIC_COMPLETE_TAG}` },
+    runExec
   );
-  if (listed.code !== 0) {
+  if (snapshots === undefined) {
     return UNREADABLE;
   }
-  let snapshots: { id: string; time: string }[];
-  try {
-    snapshots = HandoffSnapshotList.parse(JSON.parse(listed.stdout));
-  } catch {
-    return UNREADABLE;
-  }
-  snapshots.sort((a, b) => Date.parse(b.time) - Date.parse(a.time));
   const latest = snapshots[0];
   if (!latest) {
     return { state: "none" };
@@ -486,21 +454,13 @@ function stageRelayTransfer(
   voucher: RelayTransferVoucher,
   stateDir: string
 ): boolean {
-  const path = join(
-    statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
-    "state.json"
-  );
   const keyPath = statePathOf(stateDir, SECRETS.macLinkKey, "mac-link.key");
   if (signWithMacLinkKey("check", keyPath)?.macId === voucher.fromMacId) {
     return false;
   }
-  writePrivate(
-    path,
-    JSON.stringify(
-      { ...readJsonObject(path), pendingTransfer: voucher },
-      null,
-      2
-    )
+  writeWebAddressState(
+    { ...readWebAddressState(stateDir), pendingTransfer: voucher },
+    stateDir
   );
   return true;
 }
@@ -587,20 +547,16 @@ export async function cancelRelayTransferBestEffort({
   askRelay?: (request: MacRequest) => Promise<RelayAnswer>;
   stateDir?: string;
 } = {}): Promise<number | undefined> {
-  const webStatePath = join(
-    statePathOf(stateDir, SECRET_DIRS.webAddress, "web-address"),
-    "state.json"
-  );
-  const current = readJsonObject(webStatePath);
-  if (typeof current.address !== "string" || current.address.length === 0) {
-    return undefined;
-  }
   try {
+    const current = readWebAddressStateOrEmpty(stateDir);
+    if (current.address === undefined || current.address.length === 0) {
+      return undefined;
+    }
     const answer = await askRelay({ op: "transfer-cancel" });
     if ("epoch" in answer && typeof answer.epoch === "number") {
-      writePrivate(
-        webStatePath,
-        JSON.stringify({ ...current, transferEpoch: answer.epoch }, null, 2)
+      writeWebAddressState(
+        { ...current, transferEpoch: answer.epoch },
+        stateDir
       );
       return answer.epoch;
     }

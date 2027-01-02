@@ -9,9 +9,7 @@ import {
   askFilePathOf,
   isAskFileId,
   liveAskFileOf,
-  storeAskFile,
 } from "../../agent-service-reads/ask-files";
-import type { UploadRefusal } from "../../agent-service-reads/ask-files";
 import { isReviewFileIntact } from "../../memory/asks/needs";
 import { chatOfRef } from "../../memory/communication-styles/communication-style-read";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -23,7 +21,9 @@ import {
 import { SubmittedRequestId } from "../../memory/refs/refs";
 import { enabledSources } from "../../memory/units/sources";
 import { liftIdleLimit, text } from "../connector/connector-http";
+import type { UploadRefusal } from "../connector/upload-stream";
 import { isGoneOf } from "../life-thread/life-thread";
+import { storeAskFile } from "../owner-requests/ask-file-writes";
 import type { Admitted } from "./auth";
 import { chatFilesDepsNow, posterInto } from "./chat-files-routes";
 
@@ -86,12 +86,16 @@ export function askFileRoutes() {
     .post("/files", async (c) => {
       liftIdleLimit(c);
       const length = c.req.header("content-length");
-      const refusal = await readChatRefusal(
-        c.req.header(CHAT_HEADER),
-        c.req.header("content-type"),
-        Number(length)
+      let refusal: string | undefined;
+      try {
+        refusal = await readChatRefusal(
+          c.req.header(CHAT_HEADER),
+          c.req.header("content-type"),
+          Number(length)
+        );
+      } catch {
         // A check that can't be made never stops an upload.
-      ).catch(() => undefined);
+      }
       if (refusal !== undefined) {
         return text(refusal, 422);
       }

@@ -66,17 +66,15 @@ import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.AnswerParts
+import com.ericedouard.life.blocks.LocalEvidenceBlock
 import com.ericedouard.life.connector.OutOfReachReason
-import com.ericedouard.life.evidence.Evidence
-import com.ericedouard.life.matters.MatterPage
-import com.ericedouard.life.people.NetworkIdentityRow
 import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.ComputerStepSheet
+import com.ericedouard.life.settings.LocalGoogleSignIn
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.phone.AUTOMATION_STEP
-import com.ericedouard.life.settings.privacy.GoogleSignIn
+import com.ericedouard.life.settings.AUTOMATION_STEP
 import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
@@ -94,12 +92,18 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
 
+/** Provided by `MainActivity` so `cards/` renders a network identity row without importing `people/`. */
+val LocalNetworkIdentityRow = androidx.compose.runtime.staticCompositionLocalOf<@Composable (App, RequestForOwner.NetworkIdentity) -> Unit> {
+    error("MainActivity provides LocalNetworkIdentityRow")
+}
+
 /** One card, whole, with its answers; follows any replacing card (`replacedBy`), asked about in its own field. */
 class CardPage(
     val ref: String,
     /** True when opened from a cold-start or unloaded ref that may upgrade straight into [ComputerScreenPage] once loaded. */
     val allowDirectComputerLaunch: Boolean = false,
 ) : Page {
+    override val showsRequests: Boolean get() = true
     override fun equals(other: Any?): Boolean = this === other || (other is CardPage && ref == other.ref)
     override fun hashCode(): Int = ref.hashCode()
     override fun toString(): String = "CardPage(ref=$ref)"
@@ -220,6 +224,7 @@ class CardPage(
             if (ask?.card?.draft != null) "Ask Life to change this draft…" else "Ask Life about this…",
             phase == CardLoadPhase.Loading,
             onSubmitted,
+            null,
             {},
         )
     }) { padding ->
@@ -227,7 +232,7 @@ class CardPage(
                 val matterLine: (@Composable () -> Unit)? = ask?.matterRef?.let { matter ->
                     {
                         MatterPartLine(matter.name) {
-                            app.pages.open(MatterPage(matter.id, matter.name.trim().ifEmpty { "Matter" }))
+                            app.openMatter(matter.id, matter.name.trim().ifEmpty { "Matter" })
                         }
                     }
                 }
@@ -323,12 +328,12 @@ class CardPage(
                             app.refresh()
                         }
                     }
-                    CardLoadPhase.NotFound -> Evidence(app, activeRef)
+                    CardLoadPhase.NotFound -> LocalEvidenceBlock.current(app, activeRef)
                     is CardLoadPhase.Ask -> {
                         androidx.compose.runtime.LaunchedEffect(activeRef) { app.store.uiFailures.clear("card_action") }
                         val shown = ask ?: return@ScrollingColumn
-                        shown.card?.let { RechecksCalendar(it, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters, app::refresh) }
-                        shown.card?.networkIdentity?.let { NetworkIdentityRow(app, it) }
+                        shown.card?.let { RechecksCalendar(it, app.pages, app.store.settingsModel, { ref -> app.thread.page?.card(ref) != null }, app.matters::read, app::refresh) }
+                        shown.card?.networkIdentity?.let { LocalNetworkIdentityRow.current(app, it) }
                         RequestCard(
                             shown, app.store.answers,
                             cardNow = { app.cardToAnswerWithMatter(activeRef, fallbackRef = ref) },
@@ -347,7 +352,7 @@ class CardPage(
                             adminRuns = app.store.adminRuns,
                             onOpenComputerScreen = { app.pages.open(ComputerScreenPage(it)) },
                             onOpenBrowserTurn = { app.pages.open(BrowserTurnPage(it)) },
-                            onOpenEncryption = { app.pages.open(com.ericedouard.life.settings.hub.EncryptionPage) },
+                            onOpenEncryption = { app.openEncryption() },
                             onChooseCalendar = { app.openSettings(CALENDAR_SETTING) },
                             onSignInNetwork = { net ->
                                 app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(net, NetworkName.of(net)))))
@@ -361,7 +366,7 @@ class CardPage(
                             onCheckWho = { app.pages.open(CardPage(it)) },
                             // His chat's composer stands on this page, with its own Pair again.
                             heldSendLine = app.heldSendLineOf(shown.card, hidePair = chatBridge.editsInComposer),
-                            googleSignIn = { address, close -> GoogleSignIn(app, address, isForDraft = true, close = close) },
+                            googleSignIn = { address, close -> LocalGoogleSignIn.current(app, address, true, false, close) },
                             allowAutomation = { target, close -> ComputerStepSheet(app, AUTOMATION_STEP, automationTarget = target, close = close) },
                             dictationHost = app.dictationHost,
                             partyPicture = chatBridge.partyPicture,

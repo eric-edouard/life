@@ -220,7 +220,7 @@ public final class LiveVoiceSession {
                         }
                     },
                     onEnded: { [weak self] in
-                        self?.end(sendToServer: true, message: nil, generation: gen)
+                        self?.end(sendToServer: true, byDevice: true, message: nil, generation: gen)
                     }
                 )
             } catch let error as LiveVoiceAudioError where error == .permissionDenied {
@@ -634,16 +634,18 @@ public final class LiveVoiceSession {
 
     // MARK: - Teardown
 
-    private func end(sendToServer: Bool, message: String?, generation gen: Int) {
+    private func end(sendToServer: Bool, byDevice: Bool = false, message: String?, generation gen: Int) {
         guard self.generation == gen, phase != .idle, phase != .ending else { return }
         let problem: Problem? = message.map { .ended($0) }
-        teardown(generation: gen, notifyServer: sendToServer, problem: problem)
+        teardown(generation: gen, notifyServer: sendToServer, byDevice: byDevice, problem: problem)
     }
 
     /// Synchronously closes the bar and silences playback immediately, then serializes `audio.stop()` and
     /// `network.end(...)` on `cleanupTask` so a rapid End -> Start waits for the previous audio stop without
     /// ignoring the tap.
-    private func teardown(generation gen: Int, notifyServer: Bool, problem: Problem?) {
+    private func teardown(
+        generation gen: Int, notifyServer: Bool, byDevice: Bool = false, problem: Problem?
+    ) {
         guard self.generation == gen else { return }
         generation += 1
         playbackEpoch += 1
@@ -702,7 +704,7 @@ public final class LiveVoiceSession {
             await previousCleanup?.value
             await aud?.stop()
             if notifyServer, let conv, let net {
-                await net.end(conversation: conv)
+                await net.end(conversation: conv, byDevice: byDevice)
             }
         }
     }

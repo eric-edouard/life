@@ -70,7 +70,7 @@ export function storyLines(
 export function yearLines(history: History, o: PartInputs) {
   const months = historyOf(history);
   const read = readOf(o);
-  const span = o.span as string;
+  const span = o.span ?? "";
   const held = o.held({ span });
   const mine = months.filter((m) => m.day.startsWith(span));
   const hasBefore = o.before !== undefined && o.before !== "";
@@ -99,7 +99,7 @@ const quoteLine = (q: { at: string; text: string; writer: "owner" | "them" }) =>
 
 /** A month: the words found in it, and which days hold something. */
 export function monthLines(history: History, o: PartInputs) {
-  const span = o.span as string;
+  const span = o.span ?? "";
   const row = history.months.find((m) => m.month === span);
   const quotes = (row?.parts ?? []).flatMap((p) => p.quotes).map(quoteLine);
   const days = [
@@ -144,8 +144,9 @@ export function monthLines(history: History, o: PartInputs) {
 export function historyOf(history: History) {
   return history.months.toReversed().map((m): Dated => ({
     // The month's last day: `monthsOf` ends a month's window there.
-    day: monthsOf({ from: `${m.month}-01`, to: `${m.month}-31` })[0]
-      ?.to as string,
+    day:
+      monthsOf({ from: `${m.month}-01`, to: `${m.month}-31` })[0]?.to ??
+      `${m.month}-28`,
     kind: "month",
     line: `- ${m.month}: ${m.parts.map((p) => p.summary).join(" ")}`,
   }));

@@ -210,25 +210,31 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     JSON.stringify({
       [path]: { "typescript/no-floating-promises": { count } },
     });
-  const SUPPRESSIONS = "scripts/gates/lint-suppressions.json";
+  const SUPPRESSIONS_SHARD = "scripts/gates/lint-suppressions/other.json";
   expect(
-    rises({
-      [SUPPRESSIONS]: {
-        base: suppressions("x/a.ts", 1),
-        head: suppressions("x/a.ts", 2),
+    rises(
+      {
+        [SUPPRESSIONS_SHARD]: {
+          base: suppressions("x/a.ts", 1),
+          head: suppressions("x/a.ts", 2),
+        },
       },
-    })
+      [SUPPRESSIONS_SHARD]
+    )
   ).toEqual([
-    `${SUPPRESSIONS}["x/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)`,
+    'scripts/gates/lint-suppressions["x/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)',
   ]);
   // regression case: baselines-move-keeps-allowance
   expect(
-    rises({
-      [SUPPRESSIONS]: {
-        base: suppressions("x/old.ts", 1),
-        head: suppressions("x/new.ts", 1),
+    rises(
+      {
+        [SUPPRESSIONS_SHARD]: {
+          base: suppressions("x/old.ts", 1),
+          head: suppressions("x/new.ts", 1),
+        },
       },
-    })
+      [SUPPRESSIONS_SHARD]
+    )
   ).toEqual([]);
   const allowances = (listed: Record<string, string>) =>
     JSON.stringify({ listed, off: {} });
@@ -255,48 +261,31 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     `${ALLOWANCES}["listed"] gained "typescript/no-floating-promises"`,
   ]);
   expect(
-    rises({
-      [SUPPRESSIONS]: {
-        base: JSON.stringify({ "x/a.ts": { "unicorn/x": { count: 2 } } }),
-        head: JSON.stringify({
-          "x/a.ts": {
-            "life/no-tools-in-model-calls": { count: 1 },
-            "unicorn/x": { count: 1 },
-          },
-        }),
+    rises(
+      {
+        [SUPPRESSIONS_SHARD]: {
+          base: JSON.stringify({ "x/a.ts": { "unicorn/x": { count: 2 } } }),
+          head: JSON.stringify({
+            "x/a.ts": {
+              "life/no-tools-in-model-calls": { count: 1 },
+              "unicorn/x": { count: 1 },
+            },
+          }),
+        },
       },
-    })
+      [SUPPRESSIONS_SHARD]
+    )
   ).toEqual([
-    `${SUPPRESSIONS}["x/a.ts"] gained "life/no-tools-in-model-calls"`,
+    'scripts/gates/lint-suppressions["x/a.ts"] gained "life/no-tools-in-model-calls"',
   ]);
   const drift = (n: number) =>
     JSON.stringify(
       Array.from({ length: n }, () => ({ ruling: "round-1-unaudited: x" }))
     );
-  expect(
-    rises({
-      "scripts/gates/approved-drift.json": { base: drift(2), head: drift(3) },
-    })
-  ).toEqual([
-    "scripts/gates/approved-drift.json round-1-unaudited lines rose (2 -> 3)",
-  ]);
 
-  // Sharded lint-suppressions: rises fail, cross-shard moves preserve allowance, legacy->sharded works, duplicates fail.
+  // Sharded lint-suppressions: cross-shard moves preserve allowance and duplicate keys fail.
   const shardA = "scripts/gates/lint-suppressions/apps-server-host.json";
   const shardB = "scripts/gates/lint-suppressions/apps-server-memory.json";
-  expect(
-    rises(
-      {
-        [shardA]: {
-          base: suppressions("apps/server/src/host/a.ts", 1),
-          head: suppressions("apps/server/src/host/a.ts", 2),
-        },
-      },
-      [shardA]
-    )
-  ).toEqual([
-    'scripts/gates/lint-suppressions["apps/server/src/host/a.ts"]["typescript/no-floating-promises"]["count"] rose (1 -> 2)',
-  ]);
   expect(
     rises(
       {
@@ -315,19 +304,6 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
   expect(
     rises(
       {
-        [SUPPRESSIONS]: {
-          base: suppressions("apps/server/src/host/a.ts", 1),
-        },
-        [shardA]: {
-          head: suppressions("apps/server/src/host/a.ts", 1),
-        },
-      },
-      [shardA]
-    )
-  ).toEqual([]);
-  expect(
-    rises(
-      {
         [shardA]: { head: suppressions("apps/server/src/host/a.ts", 1) },
         [shardB]: { head: suppressions("apps/server/src/host/a.ts", 1) },
       },
@@ -337,15 +313,14 @@ test("baselines: in-code tables, retiring, line caps, fallow, lint and the unaud
     `scripts/gates/lint-suppressions: duplicate key "apps/server/src/host/a.ts" in ${shardA} and ${shardB}`,
   ]);
 
-  // Sharded approved-drift: unaudited rises fail across shards and legacy->sharded transitions.
+  // Sharded approved-drift: unaudited rises fail across shards.
   const driftShardA = "scripts/gates/approved-drift/const.json";
   const driftShardB = "scripts/gates/approved-drift/tool.json";
   expect(
     rises(
       {
-        "scripts/gates/approved-drift.json": { base: drift(2) },
-        [driftShardA]: { head: drift(2) },
-        [driftShardB]: { head: drift(1) },
+        [driftShardA]: { base: drift(2), head: drift(2) },
+        [driftShardB]: { base: drift(0), head: drift(1) },
       },
       [driftShardA, driftShardB]
     )
@@ -482,7 +457,7 @@ test("baselines: every registered table reads, and every ratchet-named table is 
   ).flatMap((file) =>
     [
       ...readFileSync(join(LIFE_CODE_DIR, file), "utf-8").matchAll(
-        /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*))\b/gm
+        /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*|TARGET_LIMITS))\b/gm
       ),
     ]
       .map((m) => `${file} ${m[1]}`)

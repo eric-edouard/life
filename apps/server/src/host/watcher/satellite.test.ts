@@ -38,10 +38,7 @@ import {
 } from "../../sources/photos/photos-satellite";
 import { toAppleS } from "../../sources/shared/normalize";
 import { settingDefinitionOf } from "../../wire/settings/setting-definitions";
-import {
-  parseSatellitePairLink,
-  runSatelliteCli,
-} from "../commands/satellite-command";
+import { runSatelliteCli } from "../commands/satellite-command";
 import { createIssuer, pair } from "../connector/oauth";
 import {
   exportMoveOAuthHandoff,
@@ -57,6 +54,7 @@ import {
 import {
   cleanComputerName,
   encodeSatellitePairKey,
+  parseSatellitePairKey,
 } from "../connector/satellite-pair-key";
 import { readSatelliteStatus } from "../connector/satellite-status";
 import type { Admitted } from "../http/auth";
@@ -2561,7 +2559,7 @@ if (out !== "ok") throw new Error("expected ok");
   });
 
   test("PR 2B: stdin-only pairing, heartbeat bounds/auth, pause preserves spool across refresh, and safe remote unpair", async () => {
-    // 1. Argv `pair` is retired and `parseSatellitePairLink` strictly validates `LIFE1-<base64url>` keys.
+    // 1. Argv `pair` is retired and `parseSatellitePairKey` strictly validates `LIFE1-<base64url>` keys.
     const r = mkdtempSync(join(tmpdir(), "sat-pr2b-"));
     expect(
       await runSatelliteCli(
@@ -2570,17 +2568,17 @@ if (out !== "ok") throw new Error("expected ok");
       )
     ).toBe(2);
     expect(
-      parseSatellitePairLink(
+      parseSatellitePairKey(
         "https://mini.example.com/satellite-pair#code=a&proof=b"
       )
     ).toHaveProperty("error");
     expect(
-      parseSatellitePairLink(
+      parseSatellitePairKey(
         `LIFE1-${Buffer.from(JSON.stringify({ c: "a", o: "http://mini.example.com", p: "b" })).toString("base64url")}`
       )
     ).toHaveProperty("error");
     expect(
-      parseSatellitePairLink(
+      parseSatellitePairKey(
         `LIFE1-${Buffer.from(JSON.stringify({ c: "a", extra: 1, o: "https://mini.example.com", p: "b" })).toString("base64url")}`
       )
     ).toHaveProperty("error");
@@ -2591,7 +2589,7 @@ if (out !== "ok") throw new Error("expected ok");
       proof: "XYZ",
     });
     expect(validKey.startsWith("LIFE1-")).toBe(true);
-    expect(parseSatellitePairLink(validKey)).toEqual({
+    expect(parseSatellitePairKey(validKey)).toEqual({
       code: "ABC",
       name: "Mac mini",
       origin: "https://mini.example.com",

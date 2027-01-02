@@ -1,5 +1,7 @@
 import { existsSync, readFileSync, statSync } from "node:fs";
 
+import { z } from "zod";
+
 import { envSecret } from "../core/env-secret";
 import { isLocalHelper } from "../core/local-http";
 import { log } from "../core/log";
@@ -7,6 +9,7 @@ import { isOwnLife, USER_PORT_OFFSET, WINDOWS } from "../core/platform";
 import { refuseOutwardInCopy } from "../core/replay";
 import { SECRETS } from "../core/secret";
 import { settings } from "../core/settings";
+import { thrownErrorOf } from "../core/thrown-error";
 
 /** Voice's server, on loopback only (`host/processes/voice.ts` runs it there); Life's origin forwards `/voice` to it. */
 export const VOICE_URL = `http://127.0.0.1:${47_613 + USER_PORT_OFFSET}`;
@@ -14,12 +17,12 @@ export const VOICE_URL = `http://127.0.0.1:${47_613 + USER_PORT_OFFSET}`;
 /** `file`'s text, none when there is none; a file group or others can access is refused (on the Mac: Windows has no mode bits). */
 export function readOwnerOnly(file: string, windows = WINDOWS) {
   if (!existsSync(file)) {
-    return;
+    return undefined;
   }
   // Windows reports 0o666 for every writable file: there is no POSIX mode, the folder's ACL is the access.
   if (!windows) {
-    const mode = statSync(file).mode & 0o777;
-    if (mode & 0o077) {
+    const mode = statSync(file).mode % 0o1000;
+    if (mode % 0o100 !== 0) {
       throw new Error(
         `${file} is readable by others (mode ${mode.toString(8)}); run chmod 600 on it, then restart`
       );
@@ -30,7 +33,9 @@ export function readOwnerOnly(file: string, windows = WINDOWS) {
 
 /** Voice's secrets as stored (`{}` without the file), refused when others can read them. */
 export const readVoiceSecrets = (file = SECRETS.voiceSecrets) =>
-  JSON.parse(readOwnerOnly(file) ?? "{}") as Record<string, unknown>;
+  z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(readOwnerOnly(file) ?? "{}"));
 
 /** One secret of them, trimmed; none when absent or blank. */
 export const secretOf = (secrets: Record<string, unknown>, key: string) => {
@@ -47,21 +52,23 @@ const voiceServerToken = () =>
 /** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
 export function voiceServerMissing() {
   try {
-    return voiceServerUrl() && voiceServerToken()
+    const url = voiceServerUrl();
+    const token = voiceServerToken();
+    return url !== "" && token !== undefined && token !== ""
       ? undefined
       : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
   } catch (error) {
-    return (error as Error).message;
+    return thrownErrorOf(error).message;
   }
 }
 
 /** The voice server's address and token, or why it can't be read. */
 export function readVoiceServerConfig() {
   const why = voiceServerMissing();
-  if (why) {
+  if (why !== undefined) {
     throw new Error(why);
   }
-  return { token: voiceServerToken() ?? "", url: voiceServerUrl() ?? "" };
+  return { token: voiceServerToken() ?? "", url: voiceServerUrl() };
 }
 
 /** Every read Life makes, with the least token scope that opens it in voice's published contract. */
@@ -139,11 +146,13 @@ async function send(
   }
   const res = await fetch(`${url}${path}`, {
     body:
-      body === undefined ||
-      body instanceof Uint8Array ||
-      body instanceof FormData
-        ? (body as BodyInit | undefined)
-        : JSON.stringify(body),
+      body === undefined
+        ? undefined
+        : body instanceof Uint8Array
+          ? new Uint8Array(body)
+          : body instanceof FormData
+            ? body
+            : JSON.stringify(body),
     headers: reqHeaders,
     ...(isLocalHelper(new URL(url)) && { proxy: false as const }),
     redirect: "manual",
@@ -189,7 +198,8 @@ export async function writeVoiceServer({
     throw new Error(`voice server ${route}: not in VOICE_SERVER_WRITES`);
   }
   refuseOutwardInCopy("a write to the voice server");
-  const fields = body && typeof body === "object" ? Object.keys(body) : [];
+  const fields =
+    typeof body === "object" && body !== null ? Object.keys(body) : [];
   log("voice.write", { fields, method, path, phase: "before" });
   const after = await send(method, path, { body, timeoutS });
   log("voice.write", { fields, method, path, phase: "after" });

@@ -62,10 +62,11 @@ export async function collectHistorical(
       units: 0,
     };
   }
-  const window = historicalWindow(
-    requested.from ?? daysBefore(wall(earliest as string, "UTC").day, 1),
-    requested.to
-  );
+  const fromDay =
+    typeof requested.from === "string" && requested.from !== ""
+      ? requested.from
+      : daysBefore(wall(earliest ?? "", "UTC").day, 1);
+  const window = historicalWindow(fromDay, requested.to);
   const zones = await prepareZones(window);
   if (
     (typeof requested.from !== "string" || requested.from === "") &&

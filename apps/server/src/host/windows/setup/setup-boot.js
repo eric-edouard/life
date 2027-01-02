@@ -15,65 +15,7 @@ import {
   STEPS,
 } from "./setup-state.js";
 
-/**
- * @typedef {import("./setup-state.js").SetupPageState} SetupPageState
- * @typedef {import("./setup-state.js").SetupSettings} SetupSettings
- * @typedef {{
- *   S: SetupPageState,
- *   abortStreamsOutside: (page: string) => void,
- *   applyComputerProbe: () => void,
- *   clearFarTimer: () => void,
- *   command: (args: string[], input?: string, onLine?: (line: string) => void, signal?: AbortSignal) => Promise<{ code: number, error?: string, out: string }>,
- *   computerScreen: {
- *     load: () => Promise<void>,
- *     read: () => Promise<void>,
- *     stop: () => void,
- *     sync: () => void
- *   },
- *   draw: () => void,
- *   finish: () => void,
- *   getActions: () => {
- *     clearCodeTimer: () => void,
- *     hideCode: (clear?: boolean) => void,
- *     maybeAutoShowCode: () => void,
- *     readBackupCheck: () => Promise<void>,
- *     readFolders: (refresh?: boolean, by?: number) => void,
- *     readFrom: () => Promise<void>,
- *     readVoiceKey: () => Promise<void>,
- *     readWebStatus: () => Promise<void>,
- *     showCode: () => Promise<void>,
- *     stopAddressPoll: () => void
- *   },
- *   getDrawnStep: () => string,
- *   getHandlers: () => {
- *     openExplicitStep: (id: string) => void,
- *     readAgentSignIn: () => Promise<void>,
- *     tick: () => void
- *   },
- *   getWelcomeDiscovery: () => Promise<void> | undefined,
- *   go: (by: number) => void,
- *   move: {
- *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
- *     discoverParked: () => void,
- *     leaveArrive: () => void,
- *     showList: () => void,
- *     syncPoll: () => void
- *   },
- *   readAgents: (isPoll?: boolean) => Promise<void>,
- *   readApp: () => Promise<void>,
- *   readSettings: () => Promise<SetupSettings | null>,
- *   readState: (quick?: boolean) => Promise<void>,
- *   saveCursor: (step: string | null) => Promise<boolean>,
- *   shownStep: () => string,
- *   startFarTimer: () => void,
- *   voice: {
- *     load: () => Promise<void>,
- *     offerOr: (otherwise: () => void) => Promise<void>,
- *     stop: () => void,
- *     sync: () => void
- *   }
- * }} SetupBootCtx
- */
+/** @typedef {import("./setup-boot-nav.js").SetupBootCtx} SetupBootCtx */
 
 /** Creates the startup, polling, lifecycle, and URL-address helpers for the setup page.
  * @param {SetupBootCtx} ctx */
@@ -153,7 +95,9 @@ export function createSetupBoot(ctx) {
   function initSpeechChoice() {
     if (
       S.computer === null ||
+      S.computer === undefined ||
       S.computer === false ||
+      S.computer.speech === null ||
       S.computer.speech === undefined ||
       typeof S.computer.speech !== "object" ||
       S.speechChoice !== ""
@@ -388,7 +332,7 @@ export function createSetupBoot(ctx) {
         !isBackupSet(S) &&
         !isKeyUnread(S)
       ) {
-        actions.readFolders(true);
+        void actions.readFolders(true);
       }
       if (shownStep() === "address" && isWebAddressSettling(S)) {
         void actions

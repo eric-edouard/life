@@ -65,26 +65,38 @@ export interface LedgerTodoItem {
   wrote?: string;
 }
 
+const isUnknownArray = (v: unknown): v is unknown[] => Array.isArray(v);
+
 /** One line's mark on a linked to-do item: a try or a partial leaves its fields unsettled (`tried`: the next pass imports what Reminders shows); anything else settles them. */
 function apply(it: LedgerTodoItem, a: LedgerEntry) {
   const after = pickFrom(KEPT, a.after);
   const tried = !stands(a);
   const unsure = tried || Boolean(a.error?.startsWith("partial"));
   it.wrote = a.via === "todo_list" ? it.wrote : a.at;
-  for (const [f, v] of Object.entries(after)) {
+  for (const f of KEPT) {
+    if (!(f in after)) {
+      continue;
+    }
+    const v = after[f];
     if (unsure) {
       it.tried.add(f);
     } else {
       // Reminders adds steps, never replaces them: the fold keeps every step written.
-      it.fields[f as keyof Fields] =
-        f === "subtasks" && Array.isArray(v)
-          ? [...((it.fields.subtasks as unknown[] | undefined) ?? []), ...v]
+      it.fields[f] =
+        f === "subtasks" && isUnknownArray(v)
+          ? [
+              ...(isUnknownArray(it.fields.subtasks) ? it.fields.subtasks : []),
+              ...v,
+            ]
           : v;
       it.tried.delete(f);
     }
   }
   if (!tried) {
-    it.deepLinkId = (a.after.deepLinkId as string | undefined) ?? it.deepLinkId;
+    it.deepLinkId =
+      typeof a.after.deepLinkId === "string"
+        ? a.after.deepLinkId
+        : it.deepLinkId;
     it.removedAt =
       after.deleted !== undefined && after.deleted !== null
         ? a.at

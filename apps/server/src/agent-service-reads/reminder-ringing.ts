@@ -4,15 +4,10 @@ import { join } from "node:path";
 import { z } from "zod";
 
 import { clock, DAY, MIN } from "../core/clock";
-import { readJson, writeJson } from "../core/files";
+import { readJson } from "../core/files";
 import type { NotificationSound } from "../core/notification-sound";
 import { LIFE_STATE_DIR } from "../core/paths";
-import { notDone } from "../core/refused";
-import { deletionsNow } from "../memory/corrections/corrections";
-import { isReminderRef } from "../memory/refs/refs";
-import type { PhoneRinging } from "../wire/main-session-wire";
 import { HeldRing } from "../wire/main-session-wire";
-import { readAgentServiceStore } from "./agent-service-read";
 import type { Reminder } from "./reminder-reads";
 import {
   isPutOff,
@@ -37,10 +32,6 @@ import {
 const MOST_RINGS = 60;
 /** A phone silent longer isn't counted when Life says whether the computer is needed. */
 const HEARD_WITHIN = 7 * DAY;
-/** How long a ring that has sounded is still counted as held, for a computer that was off then. */
-const KEPT_FOR = 7 * DAY;
-/** Rings whose holders are kept for their push's retries. */
-const RUNG_KEPT = 100;
 
 export interface PhoneRing {
   /** Rung as an alarm, through silent mode and Focus. */
@@ -78,23 +69,27 @@ const Phone = z.object({
 type Phone = z.infer<typeof Phone>;
 
 // Two files, one writer each: what each phone says (the gateway) and who held each ring Life rang (the tick).
-const phonesFile = () => join(LIFE_STATE_DIR, "reminder-phones.json");
-const rungFile = () => join(LIFE_STATE_DIR, "reminder-rung.json");
-const phonesNow = (): Record<string, Phone> =>
-  z.record(z.string(), Phone).safeParse(readJson(phonesFile())).data ?? {};
-const rungNow = (): Record<string, string[]> =>
-  z.record(z.string(), z.array(z.string())).safeParse(readJson(rungFile()))
-    .data ?? {};
+export const reminderPhonesPath = () =>
+  join(LIFE_STATE_DIR, "reminder-phones.json");
+export const reminderRungPath = () =>
+  join(LIFE_STATE_DIR, "reminder-rung.json");
+export const readReminderPhones = (): Record<string, Phone> =>
+  z.record(z.string(), Phone).safeParse(readJson(reminderPhonesPath())).data ??
+  {};
+export const readReminderRung = (): Record<string, string[]> =>
+  z
+    .record(z.string(), z.array(z.string()))
+    .safeParse(readJson(reminderRungPath())).data ?? {};
 
 /** Whether a phone rings his reminders by itself. */
 export const isPhoneRinging = (now = clock()) =>
-  Object.values(phonesNow()).some(
+  Object.values(readReminderPhones()).some(
     (p) => p.isAllowed && now.getTime() - Date.parse(p.seenAt) < HEARD_WITHIN
   );
 
 /** Whether he refused Life's alarms on every iPhone heard from lately that was asked. */
 export const isAlarmRefused = (now = clock()) => {
-  const asked = Object.values(phonesNow()).filter(
+  const asked = Object.values(readReminderPhones()).filter(
     (p) =>
       p.isAlarmRefused !== undefined &&
       now.getTime() - Date.parse(p.seenAt) < HEARD_WITHIN
@@ -142,7 +137,7 @@ export const alarmStandingOf = (r: Reminder) => {
   const held =
     next === undefined
       ? []
-      : Object.values(phonesNow()).flatMap((p) =>
+      : Object.values(readReminderPhones()).flatMap((p) =>
           p.held.filter(
             (h) =>
               (p.isAllowed || h.alarm === true) &&
@@ -167,78 +162,16 @@ export const phonesHolding = (
   isScheduled: boolean
 ): { token?: string }[] =>
   // An alarm sounds with notifications off.
-  Object.values(phonesNow()).filter((p) =>
+  Object.values(readReminderPhones()).filter((p) =>
     p.held.some(
       (h) =>
         (p.isAllowed || h.alarm === true) && isSameRing(h, r, at, isScheduled)
     )
   );
 
-/** Keeps who held the ring Life put on the thread as `entry`, so its push, retried or after a restart, skips them. */
-export function recordRung(entry: number, holders: { token?: string }[]) {
-  const kept = Object.entries(rungNow()).filter(([e]) => e !== String(entry));
-  const tokens = holders.flatMap((p) => p.token ?? []);
-  const mine: [string, string[]][] =
-    tokens.length === 0 ? [] : [[String(entry), tokens]];
-  writeJson(
-    rungFile(),
-    Object.fromEntries([...kept, ...mine].slice(-RUNG_KEPT))
-  );
-}
-
 /** The push tokens of the phones that rang `entry`'s ring themselves. */
 export const tokensRungFor = (entry: number): string[] =>
-  rungNow()[String(entry)] ?? [];
-
-/** A phone asked: keeps what it says it holds and whether it may show it. */
-export function recordRinging(
-  client: string,
-  { held, isAlarmRefused, isAllowed, pushToken }: PhoneRinging,
-  now = clock()
-) {
-  // The same iPhone paired again: its old pairing holds nothing any more.
-  const phones = Object.fromEntries(
-    Object.entries(phonesNow()).filter(
-      ([other, p]) =>
-        other === client || pushToken === undefined || p.token !== pushToken
-    )
-  );
-  const old = phones[client]?.held ?? [];
-  // A repeat said again holds from when it was first said, not from its next time.
-  const said = held?.map((h) => {
-    const before =
-      h.repeat === true
-        ? old.find(
-            (o) =>
-              o.repeat === true && o.id === h.id && o.revision === h.revision
-          )
-        : undefined;
-    return before === undefined ? h : { ...h, at: before.at };
-  });
-  // A ring that has sounded waits no more on the phone, yet its push is still not owed.
-  const sounded = old.filter((h) => {
-    const since = now.getTime() - Date.parse(h.at);
-    return h.repeat !== true && since >= 0 && since < KEPT_FOR;
-  });
-  const refused = isAlarmRefused ?? phones[client]?.isAlarmRefused;
-  phones[client] = {
-    held: said === undefined ? old : [...said, ...sounded],
-    ...(refused === undefined ? {} : { isAlarmRefused: refused }),
-    isAllowed,
-    seenAt: now.toISOString(),
-    ...(pushToken === undefined ? {} : { token: pushToken }),
-  };
-  writeJson(phonesFile(), phones);
-}
-
-/** His revoke of an app: a lost phone holds no ring, and no longer counts as ringing. Returns its last push token if known. */
-export function forgetRingingPhone(client: string): string | undefined {
-  const { [client]: gone, ...phones } = phonesNow();
-  if (gone) {
-    writeJson(phonesFile(), phones);
-  }
-  return gone?.token;
-}
+  readReminderRung()[String(entry)] ?? [];
 
 const isoOf = (z: Zoned) => z.toInstant().toString();
 
@@ -374,21 +307,3 @@ export const phoneRingsOf = (db: Database, now = clock()): PhoneRing[] => {
     .slice(0, MOST_RINGS)
     .toSorted(bySoonest);
 };
-
-/** What `ask_life` answers a phone's `ringing`: what it then sets, in place of all it had. */
-export function ringingAnswerOf(client: string, ringing: PhoneRinging) {
-  recordRinging(client, ringing);
-  // What he deleted: its words leave the phone, delivered notifications too.
-  const gone = [...deletionsNow().refs].filter(isReminderRef);
-
-  const read = readAgentServiceStore((db) => phoneRingsOf(db), []);
-  // Never an empty plan for a store that can't be read: the phone would clear what it holds.
-  if (read.state !== "ok") {
-    throw notDone("Life can't read your reminders right now.");
-  }
-  // With notifications off, alarms still ring.
-  return {
-    gone,
-    plan: ringing.isAllowed ? read.value : read.value.filter((r) => r.alarm),
-  };
-}

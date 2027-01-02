@@ -25,6 +25,7 @@ import type { FileStamp } from "./file-stamp";
 import { isSameFile, isSameNode, seenOf } from "./file-stamp";
 import { digest } from "./hash";
 import { withSyncLock } from "./lock";
+import { errorCodeOf } from "./thrown-error";
 
 /** One JSONL row, with the caller's strict schema; errors are never silently discarded. */
 export const parseJsonlLine = <T>(text: string, schema: z.ZodType<T>): T =>
@@ -358,7 +359,7 @@ export function readFolderSince<T>(
       .filter((n) => n.endsWith(".jsonl"))
       .sort();
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === "ENOENT") {
+    if (errorCodeOf(error) === "ENOENT") {
       return { changed: [], removed: [...cursors.keys()].sort() };
     }
     throw error;

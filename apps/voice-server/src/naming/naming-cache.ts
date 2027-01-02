@@ -31,6 +31,12 @@ export interface QueueCache {
   map: () => VoiceMap | null;
 }
 
+const isUnrefable = (value: unknown): value is { unref: () => void } =>
+  typeof value === "object" &&
+  value !== null &&
+  "unref" in value &&
+  typeof value.unref === "function";
+
 function workerSlot<T>(
   db: Db,
   kind: "items" | "likeness" | "projection",
@@ -95,14 +101,16 @@ function workerSlot<T>(
     ) {
       clearIdle();
       if (worker) {
-        worker.postMessage(null);
+        worker.postMessage(null, []);
       } else {
         const file = archiveFile(db);
-        if (!file) {
+        if ((file ?? "") === "") {
           throw new Error(`${label} requires a file-backed archive`);
         }
         const w = new Worker(workerUrl);
-        (w as unknown as { unref: () => void }).unref();
+        if (isUnrefable(w)) {
+          w.unref();
+        }
         w.onmessage = ({ data }: MessageEvent<{ seen: number; value: T }>) => {
           if (worker !== w) {
             return;
@@ -124,7 +132,7 @@ function workerSlot<T>(
           }
         });
         worker = w;
-        worker.postMessage({ file, kind });
+        worker.postMessage({ file, kind }, []);
       }
       pending = { ...Promise.withResolvers<void>(), revision };
     } else {
@@ -135,7 +143,10 @@ function workerSlot<T>(
   const readFresh = async () => {
     const requested = latestSeqOf(db, VOICE_CHANGE_KINDS);
     // Catch up through this request, without chasing writes that arrive while it waits.
-    while (seen === null || seen < requested) {
+    for (;;) {
+      if (seen !== null && seen >= requested) {
+        break;
+      }
       const previous = value;
       trigger();
       await pending?.promise;

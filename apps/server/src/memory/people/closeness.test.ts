@@ -94,7 +94,10 @@ test("closeness counts 1:1 chats and mail only, by the day each side wrote; a gr
     resolve
   );
   expect([...days.keys()].sort()).toEqual(["person:ann", "person:bob"]);
-  const t = closenessTally(days.get("person:ann") ?? new Map(), "2026-10-02");
+  const t = closenessTally(
+    days.get("person:ann") ?? new Map<string, ClosenessDay>(),
+    "2026-10-02"
+  );
   expect(t).toMatchObject({
     first: "2026-10-01",
     last: "2026-10-02",
@@ -103,7 +106,10 @@ test("closeness counts 1:1 chats and mail only, by the day each side wrote; a gr
     voice: 0,
   });
   expect(
-    closenessTally(days.get("person:bob") ?? new Map(), "2026-10-02").recent
+    closenessTally(
+      days.get("person:bob") ?? new Map<string, ClosenessDay>(),
+      "2026-10-02"
+    ).recent
   ).toBeGreaterThan(0.3);
   // A day both ways weighs 1, one way 0.3, the more of chat and mail (day 2: one way in chat, both ways in mail).
   expect(t.recent).toBe(2);
@@ -127,10 +133,18 @@ test("closeness counts 1:1 chats and mail only, by the day each side wrote; a gr
   expect(disputed.get("person:ann")).toBeUndefined();
 });
 
+type ClosenessDay =
+  Parameters<typeof closenessTally>[0] extends Map<string, infer V> ? V : never;
+
 const row = (person: string, over: Partial<Closeness> = {}): Closeness => ({
   at: "2026-10-20T00:00:00.000Z",
   counts: "0/0",
-  madeBy: {} as never,
+  madeBy: {
+    engine: "claude",
+    model: "m",
+    prompt: "memory-closeness.v1",
+    run: "r",
+  },
   person,
   personal: "acquaintance",
   schemaVersion: 1,
@@ -151,20 +165,22 @@ test("a level keeps a page when close or once close, never a service's or an org
     // Folded into Ann: only Ann's own judgment counts.
     ["person:ann2", row("person:ann2", { at: "2026-10-21T00:00:00.000Z" })],
   ]);
-  const corrections = [
-    {
+  const corrections: Correction[] = [
+    Correction.parse({
       at: "2026-10-20T00:00:00.000Z",
       kind: "closeness",
       person: "person:joe",
       personal: "acquaintance",
-    } as never,
-    {
+      schemaVersion: 1,
+    }),
+    Correction.parse({
       at: "2026-10-20T00:00:00.000Z",
       from: "person:ann2",
       kind: "same-person",
+      schemaVersion: 1,
       to: "person:ann",
-    } as never,
-  ] as Correction[];
+    }),
+  ];
   const { canon } = foldsOf([], [], corrections, []);
   const levels = levelsNow(rows, {
     canon,
@@ -276,14 +292,24 @@ test("judged again only when the rounded counts moved or the prompt changed; eve
       "person:ann",
       row("person:ann", {
         counts: bucket(t(3)),
-        madeBy: { prompt: "memory-closeness.v1" } as never,
+        madeBy: {
+          engine: "claude",
+          model: "m",
+          prompt: "memory-closeness.v1",
+          run: "r",
+        },
       }),
     ],
     [
       "person:bob",
       row("person:bob", {
         counts: bucket(t(3)),
-        madeBy: { prompt: "closeness.v0" } as never,
+        madeBy: {
+          engine: "claude",
+          model: "m",
+          prompt: "closeness.v0",
+          run: "r",
+        },
       }),
     ],
   ]);
@@ -354,7 +380,7 @@ test("a written page stays until its person is judged: no closeness ledger delet
         canon: (r) => r,
         corrections: [],
         isOrganization: () => false,
-        truth: { people: [] } as never,
+        truth: { people: [] },
       })
     ).toContain("person:inf_new");
   } finally {
@@ -466,7 +492,9 @@ test("completed 1:1 calls of every source are voice days, never messages or extr
     new Date(at),
     days
   );
-  expect(closenessTally(of ?? new Map(), "2026-10-01")).toMatchObject({
+  expect(
+    closenessTally(of ?? new Map<string, ClosenessDay>(), "2026-10-01")
+  ).toMatchObject({
     recent: 2,
     twoWay: 0,
     voice: 1,
@@ -491,7 +519,7 @@ test("the read with people leaves out bulk mail and Life's own mail, for every s
     mail("a-newsletter", { bulk: true }),
     mail("lifes-report", {
       chatName: `${LIFE_MAIL.subject}10 Nov`,
-      sender: LIFE_MAIL.from as string,
+      sender: LIFE_MAIL.from ?? "",
     }),
   ];
   const tables = spyOn(sources, "tables").mockReturnValue({
@@ -614,8 +642,11 @@ test("closeness-due-same-as-raw-events: each night's tallies and due set through
       }
     }
     for (const ref of waiting) {
-      raw.set(ref, raw.get(ref) ?? new Map());
-      cursor.days.set(ref, cursor.days.get(ref) ?? new Map());
+      raw.set(ref, raw.get(ref) ?? new Map<string, ClosenessDay>());
+      cursor.days.set(
+        ref,
+        cursor.days.get(ref) ?? new Map<string, ClosenessDay>()
+      );
     }
     const due = dueFor(talliesOf(cursor.days), judged, waiting);
     expect(due.map((d) => d.ref).sort()).toEqual(
@@ -631,7 +662,10 @@ test("closeness-due-same-as-raw-events: each night's tallies and due set through
     for (const d of n % 20 === 0 ? due.slice(0, 1) : due) {
       judged.set(
         d.ref,
-        row(d.ref, { counts: bucket(d.t), madeBy: { prompt } as never })
+        row(d.ref, {
+          counts: bucket(d.t),
+          madeBy: { engine: "claude", model: "m", prompt, run: "r" },
+        })
       );
     }
   }

@@ -2,10 +2,10 @@ import { afterAll, expect, test } from "bun:test";
 
 import { sources, timelineSpans } from "@voice/db/schema";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { recorded } from "../store/timeline-spans";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import { recorded } from "../store/conversations/timeline-spans";
 
 const env = testDb();
 afterAll(() => {
@@ -73,4 +73,12 @@ test("recorded: a Pendant's stretches over a range, pauses under a minute joined
     stretches: [second],
   });
   expect((await get(0, 32 * DAY)).status).toBe(400);
+  expect((await get(2000, 700)).status).toBe(400);
+  expect(
+    (
+      await app.request(`/spending?from=${iso(2000)}&to=${iso(700)}`, {
+        headers: { Authorization: `Bearer ${OWNER_TOKEN}` },
+      })
+    ).status
+  ).toBe(400);
 });

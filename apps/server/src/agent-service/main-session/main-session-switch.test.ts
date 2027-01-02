@@ -99,7 +99,7 @@ test("main-session-switch-sticks: his switch of the main session waits for his n
   expect(first?.message).toContain("Where was I?");
   other.hear(first?.ref ?? "", { kind: "words", text: "With the dentist." });
   other.exit(first?.ref ?? "", true);
-  expect(await answer).toEqual(reply("With the dentist."));
+  expect((await answer) as unknown).toEqual(reply("With the dentist."));
   await advanceReassignmentsAndRuntimeSwitches(t.agentService);
   expect(m && movePhaseOf(t.agentService.db, m).phase).toBe("done");
 });
@@ -212,7 +212,7 @@ test("reopened-session-missed-exchanges: returning to a parked provider session 
   const otherRef = other.said[0]?.ref ?? "";
   other.hear(otherRef, { kind: "words", text: "Switched to beta." });
   other.exit(otherRef, true);
-  expect(await onOther).toEqual(reply("Switched to beta."));
+  expect((await onOther) as unknown).toEqual(reply("Switched to beta."));
 
   // Switch back other -> pi within 24h: pi's parked session is reopened and told the missed exchange.
   advance(5 * MIN);

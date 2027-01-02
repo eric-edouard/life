@@ -8,28 +8,28 @@ import {
 
 import { excerptSampler } from "../../apps/voice-server/src/naming/excerpts";
 import { searchFor } from "../../apps/voice-server/src/search/search";
-import { readSplitAssignments } from "../../apps/voice-server/src/store/assignments";
-import { memoryAudioStore } from "../../apps/voice-server/src/store/audio-store";
-import { recordedOn } from "../../apps/voice-server/src/store/events";
+import { memoryAudioStore } from "../../apps/voice-server/src/store/audio/audio-store";
+import { meaningCandidates } from "../../apps/voice-server/src/store/conversations/passages";
+import { recordedOn } from "../../apps/voice-server/src/store/housekeeping/events";
+import {
+  dueConversations,
+  liveConversationBatch,
+} from "../../apps/voice-server/src/store/housekeeping/runs";
+import { setSwitches } from "../../apps/voice-server/src/store/housekeeping/switches";
 import { readConversationFacts } from "../../apps/voice-server/src/store/index";
-import { claimDueJobs } from "../../apps/voice-server/src/store/job-claim";
-import { jobPipeline } from "../../apps/voice-server/src/store/job-status";
+import { claimDueJobs } from "../../apps/voice-server/src/store/jobs/job-claim";
+import { jobPipeline } from "../../apps/voice-server/src/store/jobs/job-status";
 import {
   completedJobTimes,
   earliestBusyCapture,
   readPendingJobExcerpts,
   submittedJobs,
-} from "../../apps/voice-server/src/store/jobs";
-import { liveNamingConversations } from "../../apps/voice-server/src/store/naming-rows";
-import { meaningCandidates } from "../../apps/voice-server/src/store/passages";
-import {
-  dueConversations,
-  liveConversationBatch,
-} from "../../apps/voice-server/src/store/runs";
-import { holdingConversations } from "../../apps/voice-server/src/store/samples";
-import { setSwitches } from "../../apps/voice-server/src/store/switches";
-import { testConfig } from "../../apps/voice-server/src/test-support/testing";
+} from "../../apps/voice-server/src/store/jobs/jobs";
+import { readSplitAssignments } from "../../apps/voice-server/src/store/people/assignments";
+import { liveNamingConversations } from "../../apps/voice-server/src/store/people/naming-rows";
+import { holdingConversations } from "../../apps/voice-server/src/store/people/samples";
 import { jobWorker } from "../../apps/voice-server/src/transcribe/jobs";
+import { testConfig } from "../../apps/voice-server/test-support/testing";
 import { connect, migrateDb } from "../../packages/voice-db/src";
 import {
   conversations,

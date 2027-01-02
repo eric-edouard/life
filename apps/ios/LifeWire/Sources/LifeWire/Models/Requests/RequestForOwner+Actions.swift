@@ -257,6 +257,9 @@ extension RequestForOwner {
     /// The site of the handed-over page the card opens full screen (`browser` with `mode == .page`).
     public var browserPageSite: String? { needs?.lazy.compactMap(\.browserPageSite).first }
 
+    /// The handed-over page's address, when his own browser can open it (`browser` with `checkoutUrl`).
+    public var browserCheckoutURL: URL? { needs?.lazy.compactMap(\.browserCheckoutURL).first }
+
     /// Whether `request` picks an option marked `verifiesOwner` (requiring Face ID or passcode before sending).
     public func verifiesOwner(for request: AnswerRequest) -> Bool {
         request.options.contains { id in

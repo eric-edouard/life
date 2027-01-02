@@ -55,6 +55,7 @@ import {
   remindersOfActs,
   startsLiveVoiceOfStored,
   stoppedOutcomeOf,
+  voiceRefusalOf,
 } from "../../wire/main-session-wire";
 import { clippedLineOf, driverOfAssignment } from "../agents/agent-work";
 import { isOwnersApp } from "../connector/tool-call";
@@ -458,11 +459,6 @@ function enrichHanded(
   return out;
 }
 
-// Old thread rows can name another device even when setup could not be checked.
-// Retire those directions for ledger-confirmed refusals. Only the ledger supplies the flag.
-const OLD_VOICE_DIRECTIONS =
-  "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.";
-
 export function wireThreadEntryOf(
   e: ThreadRow,
   looks: ReadonlyMap<string, { status?: string }>,
@@ -474,9 +470,7 @@ export function wireThreadEntryOf(
 ) {
   const { isHisPhone } = caller;
   const presented = presentThreadFailure(
-    e.isVoiceUnverified && e.error === OLD_VOICE_DIRECTIONS
-      ? "Life couldn’t check your voice. Say “Hey Life” to try again."
-      : e.error,
+    e.isVoiceUnverified ? voiceRefusalOf(e.error) : e.error,
     usageCtx
   );
   const wakeStart = isHisPhone === true ? e.rootWakeStart : e.wakeStart;
@@ -524,7 +518,10 @@ export function wireThreadEntryOf(
       : {}),
     progress: e.progress ?? undefined,
     replyEntry: isOwnersApp(caller) ? (e.replyEntry ?? undefined) : undefined,
-    reactions: JSON.parse(e.reactions) as unknown[],
+    reactions: ((): unknown[] => {
+      const parsed: unknown = JSON.parse(e.reactions);
+      return Array.isArray(parsed) ? parsed : [];
+    })(),
     refs: storedRefsOf(e).filter((r) => !isReminderRef(r)),
     ...(e.reminder ? { reminder: e.reminder } : {}),
     ...(e.reminders.length > 0 ? { reminders: e.reminders } : {}),

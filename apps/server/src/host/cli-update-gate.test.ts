@@ -71,12 +71,16 @@ test("before the write boundary, only what leads an update there runs", async ()
   for (const args of [["watch"], ["validate"], ["agent-service", "start"]]) {
     expect([args, await isLetThrough(args)]).toEqual([args, false]);
   }
-  const said = spyOn(console, "error").mockImplementation(() => undefined);
+  const chunks: string[] = [];
+  const said = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    chunks.push(String(chunk));
+    return true;
+  });
   try {
     // launchd starts the voice server by itself; importing recordings opens the same database.
     expect(await runCli(["voice", "run", "server"])).toBe(2);
     expect(await runCli(["voice", "import", "/tmp/none"])).toBe(2);
-    expect(said.mock.calls.flat().join(" ")).toContain("an update is starting");
+    expect(chunks.join(" ")).toContain("an update is starting");
   } finally {
     said.mockRestore();
   }

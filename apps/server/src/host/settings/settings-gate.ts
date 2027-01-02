@@ -470,7 +470,7 @@ async function changePartsOf(
     if (
       def.store === "ledger" &&
       Boolean(value ?? def.default) &&
-      off("todoList")
+      off("todoList") !== undefined
     ) {
       throw new Error(`Not done: ${off("todoList")}`);
     }

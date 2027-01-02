@@ -21,6 +21,8 @@ import {
   withdrawnOf,
 } from "../../memory/owner-requests/submitted-request-events";
 import { withNetworkIdentity } from "../../memory/people/network-identity";
+import type { People } from "../../memory/people/people-types";
+import { readPeople } from "../../memory/people/read-people";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { answerWithResult } from "../owner-requests/answer-result";
 import { readLifeConversation } from "./life-thread";
@@ -28,7 +30,7 @@ import { readLifeConversation } from "./life-thread";
 // The thread as the phone's end-to-end tests read it (`apps/ios/E2E`): one made-up draft card in each state.
 // Made-up people and chats throughout.
 
-const spies: ReturnType<typeof spyOn>[] = [];
+const spies: { mockRestore: () => void }[] = [];
 const OPTIONS = [
   { id: "send", label: "Send it", outgoing: true as const },
   { id: "wait", label: "Wait" },
@@ -76,24 +78,53 @@ const KIT = {
   ref: "person:inf_kit",
 };
 /** Who the cards' chats resolve to, as the open requests' `withNetworkIdentities` reads them. */
-const PEOPLE = {
-  isGuess: () => false,
-  nameOf: () => "Sam",
-  partyOf: () => KIT,
-  resolve: () => KIT.ref,
-} as never;
+let peopleFixture: People;
 
 /** The ids of the cards the open requests hold open now. */
 let open: string[] = [];
 
 /** `read_life_conversation` with the cards of `open` as the open requests hold them (`submittedRequestOf`: the card's own part). */
 const thread = async (o: { isHisPhone?: boolean } = {}) => {
-  const page = (await readLifeConversation(o)) as { items: unknown[] };
+  const page = await readLifeConversation(o);
+  if (!("items" in page)) {
+    throw new Error("expected full thread page");
+  }
   return { ...page, version: "fixed" };
 };
 
 beforeEach(async () => {
   open = [];
+  const basePeople = await readPeople();
+  peopleFixture = {
+    ...basePeople,
+    isGuess: () => false,
+    nameOf: () => "Sam",
+    partyOf: () => KIT,
+    resolve: () => KIT.ref,
+  };
+  class WireOpenRequest {
+    get goal(): null {
+      return null;
+    }
+    get lifeLinks(): OpenRequestForOwner["lifeLinks"] {
+      return [];
+    }
+    get matter(): null {
+      return null;
+    }
+    get ridesOn(): OpenRequestForOwner["ridesOn"] {
+      return { matterIds: [], matters: 0, observations: 0, pages: 0 };
+    }
+    get said(): null {
+      return null;
+    }
+    get since(): null {
+      return null;
+    }
+    get subject(): null {
+      return null;
+    }
+  }
   const readMockOpenRequests = async (): Promise<OpenRequestForOwner[]> => {
     const { agentQuestionsNow } =
       await import("../../memory/owner-requests/submitted-requests");
@@ -101,7 +132,7 @@ beforeEach(async () => {
       .filter((d) => open.includes(d.id))
       .map((d) =>
         withNetworkIdentity(
-          {
+          Object.assign(new WireOpenRequest(), {
             about: [],
             agent: null,
             asker: d.asker,
@@ -111,9 +142,9 @@ beforeEach(async () => {
             context: d.context || null,
             deadline: d.deadline,
             draft: d.draft ?? null,
-            group: "agent question",
+            group: "agent question" as const,
             isPlan: false,
-            kind: "agent question",
+            kind: "agent question" as const,
             likelyPeople: [],
             links: [],
             onMatters: [],
@@ -125,9 +156,9 @@ beforeEach(async () => {
             question: d.question,
             ref: d.id,
             title: d.title,
-          } as never,
+          }),
           new Map(),
-          PEOPLE
+          peopleFixture
         )
       );
   };
@@ -145,7 +176,7 @@ beforeEach(async () => {
     spyOn(
       await import("../../memory/people/read-people"),
       "readPeople"
-    ).mockResolvedValue(PEOPLE),
+    ).mockResolvedValue(peopleFixture),
     spyOn(
       await import("../../memory/needs-owner/owner-request-model"),
       "readRequestMatters"
@@ -174,20 +205,35 @@ afterEach(() => {
   rmSync(OWNER_REQUESTS, { force: true });
 });
 
+const cardVersionOf = (
+  page: Awaited<ReturnType<typeof thread>>,
+  ref: string
+): string | undefined => {
+  for (const item of page.items) {
+    if (
+      item.kind === "ask" &&
+      "ref" in item.requestForOwner &&
+      item.requestForOwner.ref === ref &&
+      "cardVersion" in item.requestForOwner &&
+      typeof item.requestForOwner.cardVersion === "string"
+    ) {
+      return item.requestForOwner.cardVersion;
+    }
+  }
+  return undefined;
+};
+
 test("an open draft card, a sent iMessage draft with no Undo and a card that went outdated, as read_life_conversation gives them", async () => {
   open = [await card("whatsapp", "Ask Kit")];
   expectWire("read_life_conversation_draft", await thread(), true);
   rmSync(OWNER_REQUESTS, { force: true });
   const sent = await card("imessage", "Ask Kit");
   open = [sent];
-  const openPage = (await thread()) as {
-    items: { requestForOwner?: { cardVersion: string; ref: string } }[];
-  };
+  const openPage = await thread();
   await answerWithResult(
     sent,
     {
-      cardVersion: openPage.items.find((i) => i.requestForOwner?.ref === sent)
-        ?.requestForOwner?.cardVersion,
+      cardVersion: cardVersionOf(openPage, sent),
       options: ["send"],
     },
     {
@@ -219,9 +265,7 @@ test("card-push-level: his phone alone reads how loud an open card may notify it
   open = [id];
   const levelNow = async () =>
     (await thread({ isHisPhone: true })).items.map((i) =>
-      typeof i === "object" && i !== null && "pushLevel" in i
-        ? i.pushLevel
-        : undefined
+      "pushLevel" in i ? i.pushLevel : undefined
     );
   expect(await levelNow()).toEqual(["active"]);
   expectWire(
@@ -259,14 +303,11 @@ test("an open card his Later holds is later, with the day it comes back", async 
 test("closed-card-keeps-outcome: a closed card carries what his answer added, never what a voided answer made", async () => {
   const id = await card("whatsapp", "Ask Kit");
   open = [id];
-  const openPage = (await thread()) as {
-    items: { requestForOwner?: { cardVersion: string; ref: string } }[];
-  };
+  const openPage = await thread();
   await answerWithResult(
     id,
     {
-      cardVersion: openPage.items.find((i) => i.requestForOwner?.ref === id)
-        ?.requestForOwner?.cardVersion,
+      cardVersion: cardVersionOf(openPage, id),
       options: ["wait"],
     },
     {

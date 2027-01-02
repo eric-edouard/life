@@ -1,3 +1,5 @@
+import { z } from "zod";
+
 import type { SourceName } from "../../core/source-name";
 import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
@@ -61,7 +63,10 @@ export const readPersonUnits = (
         o.before ?? null,
         o.count
       )
-      .map((r) => ({ ...r, people: JSON.parse(r.people) as string[] }))
+      .map((r) => ({
+        ...r,
+        people: z.array(z.string()).parse(JSON.parse(r.people)),
+      }))
   ) ?? [];
 
 /** Whether a unit is with one of `refs` alone (besides him), as the index can tell: a group's day only its key tells. */
@@ -70,7 +75,8 @@ const isWithOnly = (
   refs: ReadonlySet<string>
 ) => {
   const others = u.people.filter((p) => p !== OWNER);
-  return others.length === 1 && refs.has(others[0] as string);
+  const [only] = others;
+  return others.length === 1 && only !== undefined && refs.has(only);
 };
 
 /**
@@ -124,7 +130,10 @@ export const onlyHisWithOf = (o: ChatHeld, resolve: Resolve) => {
 
 /** What `isWithThemAlone` reads of one chat's events: its chat, its name (none for a call-only day) and who else wrote. */
 export const chatHeldOf = (list: readonly SourceEvent[]) => {
-  const [first] = list as [SourceEvent];
+  const [first] = list;
+  if (!first) {
+    throw new Error("chatHeldOf requires a non-empty event list");
+  }
   return {
     chat: first.chat,
     chatName: list.every((e) => e.phoneCall) ? null : first.chatName,

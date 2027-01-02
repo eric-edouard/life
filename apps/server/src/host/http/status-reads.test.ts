@@ -54,7 +54,7 @@ const reads = createStatusReads(keyRefusal(), {
 const req = (path: string, init: RequestInit & { host?: string } = {}) => {
   const { host, headers, ...rest } = init;
   const merged = new Headers(headers);
-  if (host && !merged.has("host")) {
+  if (host !== undefined && host !== "" && !merged.has("host")) {
     merged.set("host", host);
   }
   return reads.request(
@@ -255,12 +255,8 @@ test("POST /sign-in/use takes only the local key on loopback, a card id and one 
     );
   const ref = "dec_0123456789ab";
   const ok = await post({ open: "https://portal.example.com/bills", ref });
-  expect([ok.status, await ok.json()]).toStrictEqual([
-    200,
-    expect.objectContaining({
-      page: expect.objectContaining({ text: "Bills" }),
-    }),
-  ]);
+  expect(ok.status).toBe(200);
+  expect(await ok.json()).toMatchObject({ page: { text: "Bills" } });
   const statuses = [
     (await post({ ref }, {})).status,
     (

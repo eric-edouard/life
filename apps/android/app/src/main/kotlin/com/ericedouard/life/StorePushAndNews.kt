@@ -14,7 +14,7 @@ import com.ericedouard.life.messaging.changeChatMarks
 import com.ericedouard.life.messaging.readChatNotification
 import com.ericedouard.life.messaging.sendReadReceipt
 import com.ericedouard.life.pendant.SyncService
-import com.ericedouard.life.pendant.attempt
+import com.ericedouard.life.connector.attempt
 import com.ericedouard.life.push.AndroidLiveNotificationSink
 import com.ericedouard.life.push.LiveNotificationSnapshot
 import com.ericedouard.life.push.NewsWorker
@@ -44,11 +44,11 @@ import java.net.SocketTimeoutException
 
 /** Push handling, news notifications, notification action handlers, local ring posting, and watch commands for `Store`. */
 internal fun Store.createPushWake(): PushWake = PushWake(
-    standIns, cardNotices, { pushToken.isOfPairing() }, { showInFront?.invoke() == true },
+    standIns, cardNotices, { pushToken.isOfPairing() }, { foreground.current?.showInFront() == true },
     { api()?.let { tellNews(it).isSuccess } == true }, { NewsWorker.start(context) }, scope,
     readPush = { push -> api()?.let { tellPushedEntry(it, push) } == true },
     readAppointment = { push -> api()?.let { tellPushedAppointment(it, push) } == true },
-    onForegroundPush = { push -> onForegroundPush?.invoke(push) == true },
+    onForegroundPush = { push -> foreground.current?.onForegroundPush(push) == true },
     onHostMoving = { hostMove.markMoving() },
     readChatNotification = { push -> api()?.let { tellPushedChat(it, push) } == true },
     postChatStandIn = { push ->
@@ -130,7 +130,7 @@ internal suspend fun Store.doTellPushedChat(api: LifeAPI, push: Push): Boolean {
     }
     sounds.fetch(listOf(payload.sound))
     if (pairing.load()?.pairingId != api.pairingId) return false
-    if (onForegroundChat?.invoke(push, payload) == true) return true
+    if (foreground.current?.onForegroundChat(push, payload) == true) return true
     chatNotices.post(payload, level = push.level ?: PushLevel.ACTIVE)
     return true
 }
@@ -172,7 +172,7 @@ internal fun Store.createThreadActions(): ThreadActions = ThreadActions(
     isLocked = { context.getSystemService(KeyguardManager::class.java).isDeviceLocked },
     stopRun = { askKey ->
         val api = api() ?: return@ThreadActions false
-        stopInThread?.invoke(askKey) ?: api.stopNotified(askRecords, askKey, Instant.now())
+        foreground.current?.stopInThread(askKey) ?: api.stopNotified(askRecords, askKey, Instant.now())
     },
     removeAppointment = { appointmentId ->
         val api = api() ?: return@ThreadActions false
@@ -213,10 +213,10 @@ internal fun Store.createWatchCommands(): WatchCommandHandler = WatchCommandHand
     clock = cardNotices::clock,
     onCardSettled = {
         val activeId = pairing.load()?.pairingId ?: return@WatchCommandHandler
-        if (showsHiddenInLife()) return@WatchCommandHandler
+        if (foreground.current?.showsHiddenInLife() == true) return@WatchCommandHandler
         scope.launch(Dispatchers.IO) {
             val page = attempt { (api() ?: throw LifeError.NotPaired).readLifeConversation() }.getOrNull() ?: return@launch
-            val hidden = showsHiddenInLife()
+            val hidden = foreground.current?.showsHiddenInLife() == true
             if (hidden) return@launch
             val now = System.currentTimeMillis()
             WatchSnapshotBuilder.cardsOf(page, now, hidden)?.let { (readAt, count, items) ->

@@ -44,7 +44,7 @@ struct ComputerScreenPage: View {
     }
 
     init(
-        api: any LifeAPI,
+        api: any ComputerScreenLifeAPI,
         presentation: ComputerScreenPresentation?,
         answerRequest:
             @escaping @MainActor (AnswerRequest, @escaping @MainActor (ActionState<ActionProof>) -> Void) async ->

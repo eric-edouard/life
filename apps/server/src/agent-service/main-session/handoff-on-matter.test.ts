@@ -7,6 +7,7 @@ import {
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { askFilePathOf } from "../../agent-service-reads/ask-files";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { undeliveredWork } from "../../agent-service-reads/handed-work-reads";
 import { questionAskKeyOf } from "../../agent-service-reads/open-questions";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
@@ -36,7 +37,6 @@ import {
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
 import { stopAgent } from "../store/agent-session-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {
   ANA,
@@ -397,10 +397,10 @@ test("a handoff on an existing matter lands on its assignment, beside his other 
     )
     .all(worker);
   // Its own standing work stays unbound.
-  expect(open).toEqual([
-    { id: expect.any(String), matter_id: null },
+  expect(open as unknown).toEqual([
+    { id: expect.any(String) as unknown, matter_id: null },
     { id: tapWork, matter_id: TAP },
-    { id: expect.any(String), matter_id: BIKE },
+    { id: expect.any(String) as unknown, matter_id: BIKE },
   ]);
   const bikeWork = open[2]?.id ?? "";
 
@@ -638,7 +638,9 @@ test("with no assignment on the matter, the handoff opens one on it, and a secon
       "select id, opened_by from assignment where agent_id = ? and matter_id = ?"
     )
     .all(worker, TAP);
-  expect(onTap).toEqual([{ id: expect.any(String), opened_by: "owner" }]);
+  expect(onTap as unknown).toEqual([
+    { id: expect.any(String) as unknown, opened_by: "owner" },
+  ]);
   expect(first).toContain(`"assignment":"${onTap[0]?.id}"`);
   expect(again).toContain(`"assignment":"${onTap[0]?.id}"`);
   // His unrelated open work stays unbound.
@@ -1445,4 +1447,55 @@ test("forward_owner_ask_to_agent `interrupt` cuts the named assignment's running
   expect(turnOf(t.agentService.db, running?.id ?? 0)?.outcome).toBe("cut");
   await tick(t);
   expect(t.fake.said.at(-1)?.message).toContain(again);
+});
+
+test("notActiveOf and assignmentRecordOf return differentiated actionable errors", async () => {
+  const { t, worker } = opened();
+  const { db } = t.agentService;
+  await asked(t, "Check the order", async (mainId) => {
+    expect(mainId).toStartWith("agt_");
+    // Missing agent -> points to read_registered_agents and change_registered_agent start.
+    expect(
+      await handOn(t, { agent: "agt_deadbeef0000", said: "Check the order" })(
+        mainId
+      )
+    ).toContain("read_registered_agents");
+    // Built-in role -> explains built-in role.
+    expect(
+      await handOn(t, { agent: mainId, said: "Check the order" })(mainId)
+    ).toContain("built-in role (main)");
+    // Stopped worker -> suggests resume or start.
+    seeding(db).run("update agent set status = 'stopped' where id = ?", [
+      worker,
+    ]);
+    const stoppedErr = await handOn(t, {
+      agent: worker,
+      said: "Check the order",
+    })(mainId);
+    expect(stoppedErr).toContain("stopped");
+    expect(stoppedErr).toContain("resume");
+    // Ended worker -> suggests starting a new worker.
+    seeding(db).run("update agent set status = 'ended' where id = ?", [worker]);
+    const endedErr = await handOn(t, {
+      agent: worker,
+      said: "Check the order",
+    })(mainId);
+    expect(endedErr).toContain("ended");
+    expect(endedErr).toContain("change_registered_agent");
+    // Unknown assignment -> includes asg_ hint.
+    expect(assignmentRecordOf(t.agentService, "matter_bad")).toMatchObject({
+      error: expect.stringContaining("asg_…") as unknown,
+    });
+    // Built-in role assignment -> differentiates built-in role with asg_ hint.
+    const mainAsg =
+      db
+        .query<{ id: string }, [string]>(
+          "select id from assignment where agent_id = ? limit 1"
+        )
+        .get(mainId)?.id ?? "";
+    expect(assignmentRecordOf(t.agentService, mainAsg)).toMatchObject({
+      error: expect.stringContaining("built-in role main") as unknown,
+    });
+    return "";
+  });
 });

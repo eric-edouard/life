@@ -52,15 +52,20 @@ test("someone only heard has no parts: their read is their evidence as data, pag
 test("what Life holds, by year with the sources, or by month inside one year", async () => {
   const dir = await mkdtemp(join(tmpdir(), "life-held-"));
   const path = join(dir, "i.sqlite");
-  const unit = (date: string, n: number) =>
-    ({
-      date,
-      id: `unit_00000000000${n}`,
-      people: ["person:ana"],
-      source: "voice",
-      stats: { chars: 0, fromMe: 0, items: 1 },
-      title: "t",
-    }) as unknown as Unit;
+  const unit = (date: string, n: number): Unit => ({
+    date,
+    end: `${date}T10:00:00.000Z`,
+    hash: `000000000000000${n}`,
+    id: `unit_00000000000${n}`,
+    key: `voice:${n}`,
+    people: ["person:ana"],
+    refs: [],
+    schemaVersion: 1,
+    source: "voice",
+    start: `${date}T09:00:00.000Z`,
+    stats: { chars: 0, fromMe: 0, items: 1 },
+    title: "t",
+  });
   const units = [
     unit("2025-01-10", 1),
     unit("2025-03-10", 2),

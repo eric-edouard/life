@@ -12,6 +12,7 @@ import { NO_DELETIONS } from "../corrections/deletions";
 import * as icons from "../ledger/icon-picks";
 import * as payments from "../lookups/payment-evidence";
 import * as folds from "../matters/matter-folds";
+import type { MatterView } from "../matters/matters";
 import { nextStepNow } from "../matters/matters";
 import { recordDelivered } from "../owner-requests/record-delivered";
 import { projectOf } from "../pages/situation-parts";
@@ -51,7 +52,12 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     goals: [],
     levels: new Map(),
   });
-  const step = (kind: string, text: string, day: string, ref: string) => ({
+  const step = (
+    kind: MatterView["steps"][number]["kind"],
+    text: string,
+    day: string,
+    ref: string
+  ) => ({
     at: `${day}T10:00:00.000Z`,
     day,
     kind,
@@ -59,12 +65,18 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     ref,
     text,
   });
-  const view = (over: object) => ({
+  const view = (over: Partial<MatterView>): MatterView => ({
     areas: [],
-    lifecycle: "open" as const,
+    hasOwnOpenStep: false,
+    id: "matter_000000000000",
+    important: false,
+    lifecycle: "open",
+    name: "Matter",
     openSteps: [],
     owedTo: [],
     projects: [],
+    status: "moving",
+    steps: [],
     waitingOn: [],
     with: [],
     ...over,
@@ -87,7 +99,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     newestOpenStep: steps[1],
     nextStep: {
       at: "2026-10-13T09:00:00.000Z",
-      by: "owner",
+      by: "life",
       kind: "wait_event",
       text: "The shop's quote",
       waitsOn: "the shop",
@@ -111,28 +123,44 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     steps: [],
     waitingOn: ["person:shop"],
   });
+  const basePeople = await who.readPeople();
   const people = spyOn(who, "readPeople").mockResolvedValue({
+    ...basePeople,
     isGuess: () => false,
     isKnownToHim: () => true,
     nameOf: (r: string) => r.replace("person:", ""),
     partyOf: (r: string) => party(r),
     truth: {
       areas: [],
+      chats: [],
       me: { goals: "1. Open the shop by May (`shop-fit-out`).", text: "" },
+      organizations: [],
+      people: [],
       projects: [
-        { id: "shop-fit-out", name: "Shop fit-out", status: "active" },
+        {
+          area: "work",
+          chats: [],
+          deadlines: [],
+          id: "shop-fit-out",
+          name: "Shop fit-out",
+          notes: "",
+          people: [],
+          repos: [],
+          schemaVersion: 1,
+          status: "active",
+        },
       ],
     },
-  } as never);
+  });
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     other,
     errand,
     {
       ...view({ id: "matter_cccccccccccc", name: "Old", steps: [] }),
-      lifecycle: "closed" as const,
+      lifecycle: "closed",
       status: "done",
     },
-  ] as never);
+  ]);
   try {
     const all = (await openMatters({})).matters;
     // Ranked, not newest first: a promise owed comes before a wait, though the wait is older; a done one is not running.
@@ -149,7 +177,7 @@ test("read_matters lists the open matters, of one project when asked; read_matte
       name: "Mend Gran's watch",
       newestOpenStep: { day: "2026-10-12", text: "Call the shop" },
       nextStep: {
-        by: "owner",
+        by: "life",
         kind: "wait_event",
         text: "The shop's quote",
         waitsOn: "the shop",
@@ -236,20 +264,28 @@ test("read_matters lists the open matters, of one project when asked; read_matte
     ]);
     holds.mockRestore();
     // Icons, on a project's read too: Life's stored pick shows for each matter.
-    book.mockResolvedValue([
-      errand,
-      { ...other, projects: ["shop-fit-out"] },
-    ] as never);
+    book.mockResolvedValue([errand, { ...other, projects: ["shop-fit-out"] }]);
+    const iconPickOf = (
+      inputs: string,
+      icon: "gift" | "home"
+    ): ReturnType<typeof icons.readIconPicks> extends ReadonlyMap<
+      string,
+      infer V
+    >
+      ? V
+      : never => ({
+      at: "2026-10-13T02:00:00.000Z",
+      icon,
+      inputs,
+      madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+      schemaVersion: 1,
+    });
+    const errandInputs = icons.iconInputsOf(icons.matterItemOf(errand));
+    const otherInputs = icons.iconInputsOf(icons.matterItemOf(other));
     const picks = spyOn(icons, "readIconPicks").mockReturnValue(
       new Map([
-        [
-          icons.iconInputsOf(icons.matterItemOf(errand as never)),
-          { icon: "gift" } as never,
-        ],
-        [
-          icons.iconInputsOf(icons.matterItemOf(other as never)),
-          { icon: "home" } as never,
-        ],
+        [errandInputs, iconPickOf(errandInputs, "gift")],
+        [otherInputs, iconPickOf(otherInputs, "home")],
       ])
     );
     const giftIcon = { by: "life", key: "gift" } as const;
@@ -375,14 +411,32 @@ test("a matter needs him when its next step is his answer or only his to do, unl
 const matterOf = (
   id: string,
   over: Partial<AutomaticAssignmentCandidate> = {}
-) =>
-  ({
-    id,
-    nextStep: { kind: "do", text: "Do it" },
-    projects: [],
-    steps: [{ at: "2026-11-18T09:00:00.000Z", ref: `obs_${id}` }],
-    ...over,
-  }) as unknown as AutomaticAssignmentCandidate;
+): AutomaticAssignmentCandidate => ({
+  id,
+  nextStep: {
+    at: "2026-11-18T09:00:00.000Z",
+    by: "life",
+    kind: "do",
+    text: "Do it",
+  },
+  projects: [],
+  steps: [
+    {
+      at: "2026-11-18T09:00:00.000Z",
+      ref: `obs_${id}`,
+    },
+  ],
+  ...over,
+});
+const HELD_STUB: NonNullable<ReturnType<AutomaticAssignmentFacts["isHeld"]>> = {
+  agent: "agt_000000000001",
+  closedAt: null,
+  matterId: "m1",
+  openedBy: "agent_service",
+  outcome: null,
+  status: "active",
+  whyNotStarted: null,
+};
 const open: AutomaticAssignmentFacts = {
   agentFor: () => "agt_000000000001",
   requestsForOwner: [],
@@ -400,9 +454,9 @@ test("a matter that passes every gate has none", () => {
 
 test("a matter he holds is not assigned automatically until his hand-back, after an agent's hold and before its wait", () => {
   expect(gate({ isOwnerHolding: () => true })).toBe("owner_holds");
-  expect(
-    gate({ isHeld: () => ({}) as never, isOwnerHolding: () => true })
-  ).toBe("held");
+  expect(gate({ isHeld: () => HELD_STUB, isOwnerHolding: () => true })).toBe(
+    "held"
+  );
   expect(gate({ isOwnerHolding: () => true, isWaiting: () => true })).toBe(
     "owner_holds"
   );
@@ -417,11 +471,18 @@ test("a matter whose your move card is hidden is not assigned automatically", ()
 test("each gate names itself, in order: not_do, project_parked, dismissed, held, not_his, no_agent", () => {
   const all = {
     dismissed: new Set(["m1"]),
-    isHeld: () => ({}) as never,
+    isHeld: () => HELD_STUB,
     isHis: () => false,
     isParked: () => true,
   };
-  const wait = matterOf("m1", { nextStep: { kind: "wait_event" } as never });
+  const wait = matterOf("m1", {
+    nextStep: {
+      at: "2026-11-18T09:00:00.000Z",
+      by: "life",
+      kind: "wait_event",
+      text: "Wait",
+    },
+  });
   expect(gate(all, wait)).toBe("not_do");
   expect(gate(all)).toBe("project_parked");
   expect(gate({ ...all, isParked: () => false })).toBe("dismissed");
@@ -442,14 +503,31 @@ test("each gate names itself, in order: not_do, project_parked, dismissed, held,
   ).toBe("not_do");
 });
 
+const stubProject = (
+  id: string,
+  status: "active" | "done" | "dropped" | "parked" | "waiting",
+  name = id
+) => ({
+  area: "work",
+  chats: [],
+  deadlines: [],
+  id,
+  name,
+  notes: "",
+  people: [],
+  repos: [],
+  schemaVersion: 1 as const,
+  status,
+});
+
 test("a matter is parked when it has projects and none is underway; one with no project, or one underway, is not", () => {
   const truth = {
     projects: [
-      { id: "shop", status: "parked" },
-      { id: "farm", status: "done" },
-      { id: "bakery", status: "waiting" },
+      stubProject("shop", "parked"),
+      stubProject("farm", "done"),
+      stubProject("bakery", "waiting"),
     ],
-  } as never;
+  };
   const isParked = isParkedMatterOf(truth);
   expect(isParked({ projects: ["shop"] })).toBe(true);
   expect(isParked({ projects: ["shop", "farm"] })).toBe(true);
@@ -472,10 +550,12 @@ test("a matter he marked important comes first, with no open step too; its parke
     goals: [],
     levels: new Map(),
   });
-  const view = (id: string, projects: string[], day: string) => ({
+  const view = (id: string, projects: string[], day: string): MatterView => ({
     areas: [],
+    hasOwnOpenStep: false,
     id,
-    lifecycle: "open" as const,
+    important: false,
+    lifecycle: "open",
     name: id,
     newestOpenStep: {
       at: `${day}T10:00:00.000Z`,
@@ -493,19 +573,24 @@ test("a matter he marked important comes first, with no open step too; its parke
     waitingOn: [],
     with: [],
   });
+  const basePeople = await who.readPeople();
   const people = spyOn(who, "readPeople").mockResolvedValue({
+    ...basePeople,
     nameOf: (r: string) => r,
     partyOf: party,
     truth: {
       areas: [],
+      chats: [],
       me: { text: "" },
+      organizations: [],
+      people: [],
       projects: [
-        { id: "shop", name: "Shop", status: "parked" },
-        { id: "farm", name: "Farm", status: "active" },
+        stubProject("shop", "parked", "Shop"),
+        stubProject("farm", "active", "Farm"),
       ],
     },
-  } as never);
-  const marked = (v: ReturnType<typeof view>) => ({ ...v, important: true });
+  });
+  const marked = (v: MatterView): MatterView => ({ ...v, important: true });
   const book = spyOn(matters, "readMatterBook").mockResolvedValue([
     view("newest-parked", ["shop"], "2026-10-12"),
     view("plain", [], "2026-10-11"),
@@ -515,7 +600,7 @@ test("a matter he marked important comes first, with no open step too; its parke
       ...marked(view("marked-quiet", [], "2026-10-08")),
       newestOpenStep: undefined,
     },
-  ] as never);
+  ]);
   try {
     const all = (await openMatters({})).matters;
     expect(all.map((m) => m.id)).toStrictEqual([
@@ -706,9 +791,9 @@ test("replaced-plan-told-as-done: a plan a newer one replaced is not the last th
 });
 
 test("a scope holds the matters of an area, of a project, or of an area in no project: the one rule of the list and the chips' counts", () => {
-  const truth = {
-    projects: [{ id: "shop" }, { id: "old" }],
-  } as unknown as Parameters<typeof isInScope>[0];
+  const truth: Parameters<typeof isInScope>[0] = {
+    projects: [stubProject("shop", "active"), stubProject("old", "active")],
+  };
   const home = { areas: ["home"], projects: [] as string[] };
   const homeShop = { areas: ["home"], projects: ["shop"] };
   const work = { areas: ["work"], projects: [] as string[] };

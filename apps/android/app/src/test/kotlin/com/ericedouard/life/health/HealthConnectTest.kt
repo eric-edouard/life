@@ -4,7 +4,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.onboarding.PermissionRefusals
+import com.ericedouard.life.maclink.PermissionRefusals
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
 import java.io.File

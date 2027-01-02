@@ -36,11 +36,6 @@ import { pushFailedScheduledCard } from "./owner-request-push";
 // arrived, with no model running. Fires once per card within its 2 h window; past the window appends one durable
 // `send-failed` line and never retries. Any failure reopens the card and pushes once; success is silent.
 
-export {
-  MISSED_SCHEDULED_SEND,
-  SCHEDULED_SEND_WINDOW_MS,
-} from "../../memory/owner-requests/owner-request-delivery";
-
 /** When each failure's push may be tried again: what is owed is on the card (`firedSchedule`), so a restart loses none. */
 const nextPushAt = new Map<string, number>();
 

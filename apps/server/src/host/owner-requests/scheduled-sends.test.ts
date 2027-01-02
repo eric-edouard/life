@@ -29,6 +29,7 @@ import {
   draftVisibilityOf,
   isShownTo,
 } from "../../memory/owner-requests/draft-visibility";
+import { MISSED_SCHEDULED_SEND } from "../../memory/owner-requests/owner-request-delivery";
 import {
   cardVersionOf,
   OwnerAnswerInput,
@@ -67,7 +68,6 @@ import { DRAFT_FILES_DIR, sweepDraftFiles } from "./draft-files";
 import { SEEN } from "./owner-request-push";
 import {
   fireDueScheduledSends,
-  MISSED_SCHEDULED_SEND,
   pushFailedScheduledSend,
   sendScheduledCard,
 } from "./scheduled-sends";

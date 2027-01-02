@@ -321,7 +321,7 @@ describe("hot job health", (): void => {
         read: () => undefined,
         write: (next) => {
           observed.status = { ...next };
-          if (next.startedAt) {
+          if (next.startedAt !== undefined && next.startedAt !== "") {
             pending.overrun.resolve();
           }
         },

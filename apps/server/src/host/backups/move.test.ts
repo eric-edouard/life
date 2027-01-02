@@ -2856,8 +2856,7 @@ describe("B1: quiesce-before-snapshot, crash-safe gates, layer-clean voice resto
       await import("../../agent-service-reads/agent-service-schema");
     const { STORE_VERSION } =
       await import("../../agent-service-reads/agent-service-shape");
-    const { rehomeRestoredAgentServiceNotes } =
-      await import("../../agent-service-reads/store-copies");
+    const { rehomeRestoredAgentServiceNotes } = await import("./store-copies");
 
     const dir = makeTemp("life-c2-rehome-blockers-");
     const dbPath = join(dir, "agent-service.sqlite");

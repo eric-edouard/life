@@ -8,9 +8,9 @@ import path from "node:path";
 
 import { realTime } from "@life/server/src/core/clock";
 
-import { LIVE_VOICE_PROMPT } from "../../apps/server/src/host/http/live-voice-context";
 import type { LiveVoiceReport } from "../../apps/server/src/host/http/live-voice/contract";
 import { GeminiLiveSession } from "../../apps/server/src/host/http/live-voice/gemini";
+import { LIVE_VOICE_PROMPT } from "../../apps/server/src/host/http/live-voice/live-voice-context";
 import { OpenAILiveSession } from "../../apps/server/src/host/http/live-voice/openai";
 import { parseScriptArgs } from "../shared/script-cli";
 import { AUDIO, spoken } from "./live-voice-hang-up";

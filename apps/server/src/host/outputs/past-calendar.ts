@@ -40,7 +40,14 @@ const rowsOf = (rows: z.infer<typeof Row>[]) =>
     hash,
     id,
     of: episode,
-    published: from && to && from < to ? { from, to } : undefined,
+    published:
+      from !== undefined &&
+      from !== "" &&
+      to !== undefined &&
+      to !== "" &&
+      from < to
+        ? { from, to }
+        : undefined,
   }));
 
 /** A Past event: never busy (it is the past). */
@@ -129,11 +136,13 @@ function appleCalendar(calendar: string, tool: string) {
         `--to=${d.to}`,
         ...(d.allDay ? ["--all-day"] : []),
         `--description=${description}`,
-        ...(location ? [`--location=${redact(location)}`] : []),
+        ...(location !== null && location !== ""
+          ? [`--location=${redact(location)}`]
+          : []),
         `--episode=${d.of}`,
         `--hash=${d.hash}`,
       ]);
-      return (JSON.parse(out) as { id: string }).id;
+      return z.object({ id: z.string() }).parse(JSON.parse(out)).id;
     },
   };
 }
@@ -158,9 +167,16 @@ export async function syncPast(since: Date | undefined, now = clock()) {
   }
   refuseOutwardInCopy("a write to his calendar");
   // On: an account, else the app's permissions helper.
-  const cal = past.account
-    ? pastCalendar(past.calendar, past.account)
-    : appleCalendar(past.calendar, permissionsHelperPath() as string);
+  let cal: ReturnType<typeof pastCalendar> | ReturnType<typeof appleCalendar>;
+  if (past.account !== undefined && past.account !== "") {
+    cal = pastCalendar(past.calendar, past.account);
+  } else {
+    const helper = permissionsHelperPath();
+    if (helper === undefined) {
+      throw new Error("permissions helper is unavailable");
+    }
+    cal = appleCalendar(past.calendar, helper);
+  }
   const project = await readPastEvents(
     now,
     since ?? new Date("2000-01-01T00:00:00Z")
@@ -198,14 +214,15 @@ export async function syncPast(since: Date | undefined, now = clock()) {
     ...create,
     ...update.map((u) => u.d),
   ])) {
-    const old = was.get(d);
-    const event = old
-      ? await cal.rewrite(old, d, description, location)
+    const prior = was.get(d);
+    const hasPrior = prior !== undefined && prior !== "";
+    const event = hasPrior
+      ? await cal.rewrite(prior, d, description, location)
       : await cal.write(d, description, location);
     log("calendar.write", {
       episode: d.of,
       event,
-      op: old ? "update" : "create",
+      op: hasPrior ? "update" : "create",
     });
   }
   return {

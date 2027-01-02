@@ -6,10 +6,10 @@ import { join } from "node:path";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
 
 const env = testDb();
 const dir = mkdtempSync(join(tmpdir(), "life-wake-model-test-"));

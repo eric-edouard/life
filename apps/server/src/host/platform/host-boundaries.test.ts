@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { LIFE_CODE_DIR } from "../../core/paths";
 import {
   calledOf,
@@ -19,14 +21,17 @@ const WINDOWS_CODE =
   /\/host\/(?:windows\/|platform\/(?:[a-z-]+-windows|children|job-object|phone-link)\.ts$)/u;
 const files = readGateCode([HOST]);
 const known = new Set(files.map((f): string => f.file));
-const CONFIG = JSON.parse(
-  readFileSync(join(LIFE_CODE_DIR, ".fallowrc.json"), "utf8")
-) as {
-  boundaries: {
-    zones: { name: string; patterns: string[] }[];
-    rules: { from: string; allow: string[] }[];
-  };
-};
+const FallowConfig = z.object({
+  boundaries: z.object({
+    rules: z.array(z.object({ allow: z.array(z.string()), from: z.string() })),
+    zones: z.array(
+      z.object({ name: z.string(), patterns: z.array(z.string()) })
+    ),
+  }),
+});
+const CONFIG = FallowConfig.parse(
+  JSON.parse(readFileSync(join(LIFE_CODE_DIR, ".fallowrc.json"), "utf8"))
+);
 const zoneProblems = (
   families: string[],
   zones = CONFIG.boundaries.zones
@@ -43,7 +48,7 @@ const importProblems = (file: string, source: string): string[] =>
     .filter((node) => node.type === "ImportDeclaration")
     .flatMap((node) => {
       const to = importedFileOf(file, codeNameOf(node.source), known);
-      if (!to) {
+      if (to === undefined || to === "") {
         return [];
       }
       if (

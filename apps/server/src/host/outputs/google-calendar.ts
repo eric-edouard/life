@@ -45,9 +45,11 @@ const flagsOf = (
   `--to=${f.to}`,
   ...(f.allDay ? ["--all-day"] : []),
   `--description=${f.description}`,
-  ...(f.location || isUpdate
-    ? [`--location=${f.location ? redact(f.location) : ""}`]
-    : []),
+  ...(f.location !== null && f.location !== ""
+    ? [`--location=${redact(f.location)}`]
+    : isUpdate
+      ? ["--location="]
+      : []),
   `--transparency=${f.busy ? "busy" : "free"}`,
   ...(f.reminders?.length === 0
     ? ["--no-reminders"]
@@ -105,13 +107,24 @@ export function googleCalendar(calendar: string, account: string) {
         ...flagsOf(f, props, false),
         "--send-updates=none",
       ]);
-      const { event } = JSON.parse(out) as { event?: { id?: string } };
-      if (typeof event?.id !== "string" || !event.id.trim())
+      const parsed: unknown = JSON.parse(out);
+      const event =
+        typeof parsed === "object" && parsed !== null && "event" in parsed
+          ? parsed.event
+          : undefined;
+      const id =
+        typeof event === "object" &&
+        event !== null &&
+        "id" in event &&
+        typeof event.id === "string"
+          ? event.id
+          : undefined;
+      if (id === undefined || !id.trim())
         throw new Error(
           "Google did not confirm the event. Check your calendar before adding it again."
         );
       readResult?.(event);
-      return event.id;
+      return id;
     },
     /** Life's events from `from` to `to` (RFC3339): every one with private properties, or only those matching `filter` (`key=value`). */
     async list(from: string, to: string, filter?: string) {
@@ -130,9 +143,10 @@ export function googleCalendar(calendar: string, account: string) {
                 allDay: e.start?.date !== undefined,
                 id: e.id,
                 props,
-                published: e.start?.dateTime
-                  ? publishedMeetingOf(e)
-                  : undefined,
+                published:
+                  e.start?.dateTime !== undefined && e.start.dateTime !== ""
+                    ? publishedMeetingOf(e)
+                    : undefined,
               },
             ]
           : [];

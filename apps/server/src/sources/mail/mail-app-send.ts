@@ -1,7 +1,3 @@
-import { constants } from "node:fs";
-import { copyFile, mkdir, mkdtemp, rm } from "node:fs/promises";
-import { basename, dirname, join } from "node:path";
-
 import { MIN } from "../../core/clock";
 import { latestGoogleAccounts, readGoogleAccounts } from "../../core/gog";
 import { errorOf } from "../../core/log-line";
@@ -10,10 +6,13 @@ import { mayHaveGone, notSent } from "../../core/refused";
 import type { StoreShape } from "../../core/sqlite";
 import { openNativeStore } from "../../core/sqlite";
 import type { ChatTakes, Outgoing, SendPath } from "../shared/chat-contract";
-import { NO_MESSAGE_ACTS, takesProblemOf } from "../shared/chat-takes";
-import { APP_FILES_FOLDER, fileWaitMs } from "../shared/file-wait";
+import { NO_MESSAGE_ACTS } from "../shared/chat-takes";
 import {
-  isMailAddress,
+  APP_FILES_FOLDER,
+  fileWaitMs,
+  withStagedFiles,
+} from "../shared/file-wait";
+import {
   messageIdOfMail,
   normalizedRecipientsOf,
   normalizeMessageId,
@@ -28,6 +27,11 @@ import {
   mailRoot,
   parseMailboxUrl,
 } from "./mail-lookup";
+import {
+  attachmentBytesOf,
+  mailAddressesIn,
+  validateMailDraft,
+} from "./mail-send-shared";
 
 // Life's mail send from an account that is not Google's: Mail.app does it, told by osascript (the only place Life
 // names that app, `scripts/gates/imports.test.ts`), with the account, password and server Mail already has. One macOS
@@ -81,12 +85,6 @@ interface Options {
   staging?: string;
 }
 
-const addressesIn = (list = "") =>
-  list
-    .split(",")
-    .map((a) => a.trim())
-    .filter(Boolean);
-const sizeOf = (d: Outgoing) => (d.files ?? []).reduce((n, f) => n + f.size, 0);
 const handOverMs = (d: Outgoing) => (d.files ? 2 * HAND_OVER_MS : HAND_OVER_MS);
 /** Only an explicit preparation result proves Mail never received the send command. */
 function checkHandedOver(r: Run) {
@@ -112,18 +110,8 @@ function checkHandedOver(r: Run) {
   }
 }
 
-/** The files copied into `folder`, each in a folder of its own: two files of one name never overwrite each other. */
-async function stage(files: NonNullable<Outgoing["files"]>, folder: string) {
-  const paths: string[] = [];
-  for (const [i, file] of files.entries()) {
-    const path = join(folder, String(i), basename(file.name));
-    await mkdir(dirname(path), { recursive: true });
-    await copyFile(file.path, path, constants.COPYFILE_FICLONE);
-    paths.push(path);
-  }
-  return paths;
-}
-const confirmMsOf = (d: Outgoing, ms: number) => fileWaitMs(ms, sizeOf(d));
+const confirmMsOf = (d: Outgoing, ms: number) =>
+  fileWaitMs(ms, attachmentBytesOf(d));
 
 export function mailAppSend({
   addresses = readMailAddressesOrNone,
@@ -185,7 +173,9 @@ export function mailAppSend({
   /** The mail as an account's mailbox shows it, unknown to Mail before `after`, to exactly these people: never the Outbox or a draft. */
   const sentCopy = (d: Outgoing, after: number) => {
     const wanted = new Set(
-      [...addressesIn(d.to), ...addressesIn(d.cc)].map((a) => a.toLowerCase())
+      [...mailAddressesIn(d.to), ...mailAddressesIn(d.cc)].map((a) =>
+        a.toLowerCase()
+      )
     );
     return read((db) =>
       db
@@ -230,81 +220,67 @@ export function mailAppSend({
       await Bun.sleep(pollMs);
     }
   };
-  const problemOf = (d: Outgoing): string | undefined => {
-    const { from = "", onMessage, subject = "", to = "" } = d;
-    const cannot = takesProblemOf(d, TAKES);
-    if (cannot !== undefined) {
-      return cannot;
-    }
-    if (from === "" || to === "" || subject === "") {
-      return "a mail needs `from`, `to` and `subject`";
-    }
-    if (sizeOf(d) > MAIL_APP_FILES_MAX) {
-      return `a mail's files are at most ${MAIL_APP_FILES_MAX / 1e6} MB together`;
-    }
-    if (!addresses().includes(from.toLowerCase())) {
-      return `${from} isn't one of his mail addresses`;
-    }
-    if (![...addressesIn(to), ...addressesIn(d.cc)].every(isMailAddress)) {
-      return "`to` and `cc` are addresses separated by commas";
-    }
-    return onMessage === undefined || repliedTo(onMessage)
-      ? undefined
-      : `Mail has no message ${onMessage} to reply to`;
-  };
   return {
     block: () => Promise.resolve(undefined),
     holds: () => [],
     limitMs: (d) => handOverMs(d) + confirmMsOf(d, confirmMs),
-    refusal: (d) => Promise.resolve(problemOf(d)),
+    refusal: async (d) =>
+      (await validateMailDraft(d, {
+        addresses,
+        maxBytes: MAIL_APP_FILES_MAX,
+        takes: TAKES,
+      })) ??
+      (d.onMessage === undefined || repliedTo(d.onMessage)
+        ? undefined
+        : `Mail has no message ${d.onMessage} to reply to`),
     send: async (d, _txn, onHanded, onBody) => {
       const { from = "", onMessage, subject = "", text = "" } = d;
       const on = onMessage === undefined ? undefined : repliedTo(onMessage);
       if (onMessage !== undefined && !on) {
         throw notSent(`Mail has no message ${onMessage} to reply to`);
       }
-      let folder: string | undefined;
-      /** What comes before Mail is told: whatever fails here, nothing went. */
-      const prepare = async () => {
-        await mkdir(staging, { recursive: true });
-        folder = await mkdtemp(join(staging, "mail-"));
-        return {
-          after: lastMail(),
-          paths: await stage(d.files ?? [], folder),
-        };
+      const failBeforeSend = (error: unknown): never => {
+        throw notSent(errorOf(error).error, { cause: error });
       };
+      let after: number;
       try {
-        const { after, paths } = await prepare().catch((error: unknown) => {
-          throw notSent(errorOf(error).error, { cause: error });
-        });
-        onBody?.(text);
-        checkHandedOver(
-          await run(
-            [
-              "osascript",
-              "-e",
-              MAIL_APP_SEND_SCRIPT,
-              from,
-              subject,
-              text,
-              addressesIn(d.to).join("\n"),
-              addressesIn(d.cc).join("\n"),
-              on?.account ?? "",
-              on?.mailbox ?? "",
-              String(on?.row ?? ""),
-              on?.header ?? "",
-              ...paths,
-            ],
-            handOverMs(d)
-          )
-        );
-        onHanded?.();
-        return [await confirmed(d, after)];
-      } finally {
-        if (folder !== undefined) {
-          await rm(folder, { force: true, recursive: true });
-        }
+        after = lastMail();
+      } catch (error) {
+        failBeforeSend(error);
       }
+      return await withStagedFiles(
+        d.files ?? [],
+        {
+          onStageError: failBeforeSend,
+          prefix: "mail-",
+          root: staging,
+        },
+        async (paths) => {
+          onBody?.(text);
+          checkHandedOver(
+            await run(
+              [
+                "osascript",
+                "-e",
+                MAIL_APP_SEND_SCRIPT,
+                from,
+                subject,
+                text,
+                mailAddressesIn(d.to).join("\n"),
+                mailAddressesIn(d.cc).join("\n"),
+                on?.account ?? "",
+                on?.mailbox ?? "",
+                String(on?.row ?? ""),
+                on?.header ?? "",
+                ...paths,
+              ],
+              handOverMs(d)
+            )
+          );
+          onHanded?.();
+          return [await confirmed(d, after)];
+        }
+      );
     },
     takes: () => TAKES,
   };

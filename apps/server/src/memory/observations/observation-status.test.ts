@@ -29,11 +29,42 @@ import { knownOn } from "../pages/page-format";
 import { latestBy, readAppendedList } from "../store/appended-reads";
 import { OBSERVATIONS } from "../store/memory-paths";
 
-const obs = (id: string, unit: string, unitHash: string, run = "r1") =>
-  ({ id, madeBy: { run, unitHash }, unit }) as Observation;
+const obs = (
+  id: string,
+  unit: string,
+  unitHash: string,
+  run = "r1"
+): Observation => ({
+  area: null,
+  at: "2026-10-15T10:00:00.000Z",
+  confidence: 0.9,
+  date: "2026-10-15",
+  id,
+  importance: 2,
+  madeBy: { engine: "claude", model: "m", prompt: "p", run, unitHash },
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "voice", ref: "r" },
+  speaker: "person:me",
+  subjects: [],
+  text: "t",
+  type: "news",
+  tz: "UTC",
+  unit,
+  validFrom: null,
+  validTo: null,
+  when: null,
+});
 
-const read = (unit: string, unitHash: string, run = "r1") =>
-  ({ run, unit, unitHash }) as Extracted;
+const read = (unit: string, unitHash: string, run = "r1"): Extracted => ({
+  at: "2026-10-15T10:00:00.000Z",
+  observations: 1,
+  prompt: "p",
+  run,
+  schemaVersion: 1,
+  unit,
+  unitHash,
+});
 
 test("a continued reading leaves the readings before it standing; a whole re-read after them replaces all, and a line from before `lines` still reads as read whole", () => {
   const ids = (ledger: Extracted[]) => {
@@ -50,8 +81,10 @@ test("a continued reading leaves the readings before it standing; a whole re-rea
       .filter((x) => isCurrent(c, x))
       .map((x) => x.id);
   };
-  const cont = (hash: string, run: string) =>
-    ({ ...read("unit_1", hash, run), continues: true }) as Extracted;
+  const cont = (hash: string, run: string): Extracted => ({
+    ...read("unit_1", hash, run),
+    continues: true,
+  });
   // Three readings, each continuing the one before: all stand.
   expect(
     ids([read("unit_1", "h1", "r1"), cont("h2", "r2"), cont("h3", "r3")])
@@ -82,8 +115,10 @@ test("a continued reading leaves the readings before it standing; a whole re-rea
 });
 
 test("a fact of a continued reading is new since its own night, and the first reading's facts are not", () => {
-  const cite = (id: string, run: string, ref: string) =>
-    ({ id, madeBy: { run }, source: { ref } }) as Observation;
+  const cite = (id: string, run: string, ref: string): Observation => ({
+    ...obs(id, "unit_1", "h1", run),
+    source: { channel: "voice", ref },
+  });
   const all = [
     cite("f1", "2026-10-15T20-00-00.000Z", "m2"),
     cite("f2", "2026-10-16T05-00-00.000Z", "m6"),
@@ -122,8 +157,10 @@ test("a unit re-extracted under another hash or prompt keeps only its latest fac
 });
 
 test("new since the last good night means a line first cited since: a re-read is not new, a grown chat-day's new message is", () => {
-  const cites = (id: string, ref: string, run: string) =>
-    ({ ...obs(id, "unit_chat", "h", run), source: { ref } }) as Observation;
+  const cites = (id: string, ref: string, run: string): Observation => ({
+    ...obs(id, "unit_chat", "h", run),
+    source: { channel: "whatsapp", ref },
+  });
   const LAST = "2026-10-17T02-00-10.000Z";
   const NOON = "2026-10-17T13-00-10.000Z";
   const TONIGHT = "2026-10-18T02-00-10.000Z";
@@ -147,19 +184,29 @@ test("new since the last good night means a line first cited since: a re-read is
 // retired and hidden on a page, a unit never extracted, a unit gone, a claim he rated outdated (retired by itself).
 const JEROME = "person:jerome";
 
-const line = (id: string, unit: string, unitHash = "h1", run = "r1") =>
-  ({
-    ...obs(id, unit, unitHash, run),
-    source: { channel: "voice", ref: "x" },
-    subjects: [],
-    validTo: null,
-  }) as unknown as Observation;
+const line = (
+  id: string,
+  unit: string,
+  unitHash = "h1",
+  run = "r1"
+): Observation => ({
+  ...obs(id, unit, unitHash, run),
+  source: { channel: "voice", ref: "x" },
+  subjects: [],
+  validTo: null,
+});
 
 const fixture = {
   corrections: [
-    { at: "t", kind: "wrong", observations: ["B"] },
-    { at: "t", kind: "not-important", observations: ["C", "R"], page: JEROME },
-  ] as Correction[],
+    { at: "t", kind: "wrong", observations: ["B"], schemaVersion: 1 },
+    {
+      at: "t",
+      kind: "not-important",
+      observations: ["C", "R"],
+      page: JEROME,
+      schemaVersion: 1,
+    },
+  ] satisfies Correction[],
   extracted: [
     read("unit_1", "h1"),
     read("unit_2", "h1"),
@@ -178,35 +225,51 @@ const fixture = {
     line("O", "unit_1"),
   ],
   live: new Set(["unit_1", "unit_2", "unit_9"]),
-  retired: new Map<string, Supersession>(
-    (
-      [
-        ["E", "F"],
-        ["R", "F"],
-      ] as const
-    ).map(([id, by]) => [
-      id,
-      {
-        at: "t",
-        by,
-        page: JEROME,
-        validTo: "2026-10-01",
-        why: "w",
-      } as Supersession,
-    ])
-  ).set(
-    "O",
-    outdatedBy(
+  retired: (() => {
+    const map = new Map<string, Supersession>(
+      (
+        [
+          ["E", "F"],
+          ["R", "F"],
+        ] as const
+      ).map(([id, by]) => [
+        id,
+        {
+          at: "t",
+          by,
+          madeBy: { engine: "claude", model: "m", prompt: "p", run: "r1" },
+          observation: id,
+          page: JEROME,
+          schemaVersion: 1,
+          validTo: "2026-10-01",
+          why: "w",
+        },
+      ])
+    );
+    const [oOutdated] = outdatedBy(
       answeredFactCheckCorrections(
         latestBy(
           [
-            { answer: "outdated", at: "2026-10-19T08:00:00Z", ref: "O" },
-          ] as FactCheckAnswer[],
+            {
+              answer: "outdated" as const,
+              at: "2026-10-19T08:00:00Z",
+              ref: "O",
+              schemaVersion: 1 as const,
+            },
+          ],
           (r) => r.ref
         )
       )
-    )[0] as Supersession
-  ),
+    );
+    if (oOutdated) {
+      map.set("O", {
+        ...oOutdated,
+        madeBy: { engine: "claude", model: "m", prompt: "p", run: "r1" },
+        why: oOutdated.why ?? "outdated",
+      });
+    }
+    return map;
+  })(),
 };
 
 test("the index, the pages and the status reads agree on where each observation stands", async () => {
@@ -229,12 +292,13 @@ test("the index, the pages and the status reads agree on where each observation 
     ["O", "cited"],
   ]);
   // A line he deleted from the page this run hides its observation there before the ledger has it.
-  const deleted = {
+  const deleted: Correction = {
     at: "t",
     kind: "not-important",
     observations: ["A"],
     page: JEROME,
-  } as Correction;
+    schemaVersion: 1,
+  };
   expect(onPage(JEROME, [deleted]).map(([id]) => id)).toEqual([
     "D",
     "E",
@@ -306,12 +370,12 @@ async function view(f: typeof fixture) {
 }
 
 test("deleted beats hidden, gone, replaced and retired: a fact read from words he deleted is gone, never history", () => {
-  const x = {
+  const x: Observation = {
     ...obs("obs_000000000001", "unit_1", "h1"),
     source: { channel: "whatsapp", ref: "m1" },
     subjects: [],
     validTo: null,
-  } as unknown as Observation;
+  };
   const at = (
     over: Partial<ObservationStatusInputs>
   ): ObservationStatusInputs => ({
@@ -341,8 +405,13 @@ test("deleted beats hidden, gone, replaced and retired: a fact read from words h
       x,
       at({
         corrections: [
-          { at: "t", kind: "wrong", observations: [x.id] },
-        ] as Correction[],
+          {
+            at: "t",
+            kind: "wrong",
+            observations: [x.id],
+            schemaVersion: 1,
+          },
+        ],
         deleted: deletions({ refs: new Set(["m1"]) }),
         live: new Set(),
       })
@@ -373,10 +442,28 @@ test("hidden beats gone beats replaced beats retired beats active", () => {
     standing: new Map(),
     ...over,
   });
-  const wrong = (page?: string) =>
-    ({ at: "t", kind: "wrong", observations: [x.id], page }) as Correction;
+  const wrong = (page?: string): Correction => ({
+    at: "t",
+    kind: "wrong",
+    observations: [x.id],
+    ...(page !== undefined ? { page } : {}),
+    schemaVersion: 1,
+  });
+  const supersession = (
+    observation: string,
+    by: string,
+    atTime = "t"
+  ): Supersession => ({
+    at: atTime,
+    by,
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r1" },
+    observation,
+    schemaVersion: 1,
+    validTo: "2026-10-15",
+    why: "replaced",
+  });
   const retired = new Map([
-    [x.id, { at: "t", by: "obs_000000000002" } as Supersession],
+    [x.id, supersession(x.id, "obs_000000000002", "t")],
   ]);
   const standing = new Map([["unit_1", [read("unit_1", "other", "r2")]]]);
   expect(observationStatusOf(x, at({}))).toEqual({
@@ -399,27 +486,34 @@ test("hidden beats gone beats replaced beats retired beats active", () => {
 });
 
 test("a retirement stands only while its replacement is current; the first one recorded wins", () => {
-  const s = (observation: string, by: string) =>
-    ({ by, observation }) as Supersession;
+  const s = (observation: string, by: string): Supersession => ({
+    at: "t",
+    by,
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r1" },
+    observation,
+    schemaVersion: 1,
+    validTo: "2026-10-15",
+    why: "replaced",
+  });
   const list = [s("A", "gone"), s("A", "B"), s("A", "C"), s("D", "gone")];
   const retired = retiredBy(list, new Set(["B", "C"]));
   expect([...retired].map(([id, x]) => [id, x.by])).toEqual([["A", "B"]]);
 });
 
 test("audit-7-close-kept-promise: a promise he says he kept is retired by itself with his words, as history, not wrong or hidden", () => {
-  const kept = {
+  const kept: Correction = {
     at: "2026-10-27T14:50:00Z",
     kind: "outdated",
     note: "it's already done",
     observations: ["obs_a"],
     schemaVersion: 1,
-  } as Correction;
-  const s = {
+  };
+  const s: ObservationStatusInputs = {
     corrections: [kept],
     live: new Set(["unit_1"]),
     retired: retiredBy(outdatedBy([kept]), new Set(["obs_a"])),
     standing: new Map(),
-  } as ObservationStatusInputs;
+  };
   expect(observationStatusOf(obs("obs_a", "unit_1", "h1"), s)).toEqual({
     at: "2026-10-27T14:50:00Z",
     by: "obs_a",
@@ -432,32 +526,33 @@ test("audit-7-close-kept-promise: a promise he says he kept is retired by itself
 });
 
 test("a claim he rated outdated is retired by itself, as history, not wrong; an undo lifts it, extraction's retirement wins", () => {
-  const rate = (claim: string, answer: FactCheckAnswer["answer"]) =>
-    ({
-      answer,
-      at: "2026-10-19T08:00:00Z",
-      ref: claim,
-      schemaVersion: 1,
-    }) as FactCheckAnswer;
+  const rate = (
+    claim: string,
+    answer: FactCheckAnswer["answer"]
+  ): FactCheckAnswer => ({
+    answer,
+    at: "2026-10-19T08:00:00Z",
+    ref: claim,
+    schemaVersion: 1,
+  });
   const x = obs("obs_a", "unit_1", "h1");
   const statusInputs = (
     ratings: FactCheckAnswer[],
     first: Supersession[] = []
-  ) =>
-    ({
-      corrections: [],
-      live: new Set(["unit_1"]),
-      retired: retiredBy(
-        [
-          ...first,
-          ...outdatedBy(
-            answeredFactCheckCorrections(latestBy(ratings, (r) => r.ref))
-          ),
-        ],
-        new Set(["obs_a", "obs_b"])
-      ),
-      standing: new Map(),
-    }) as ObservationStatusInputs;
+  ): ObservationStatusInputs => ({
+    corrections: [],
+    live: new Set(["unit_1"]),
+    retired: retiredBy(
+      [
+        ...first,
+        ...outdatedBy(
+          answeredFactCheckCorrections(latestBy(ratings, (r) => r.ref))
+        ),
+      ],
+      new Set(["obs_a", "obs_b"])
+    ),
+    standing: new Map(),
+  });
   const outdated = statusInputs([rate("obs_a", "outdated")]);
   expect(observationStatusOf(x, outdated)).toEqual({
     at: "2026-10-19T08:00:00Z",
@@ -479,7 +574,15 @@ test("a claim he rated outdated is retired by itself, as history, not wrong; an 
       statusInputs([rate("obs_a", "outdated"), rate("obs_a", null)])
     ).state
   ).toBe("active");
-  const closed = { by: "obs_b", observation: "obs_a" } as Supersession;
+  const closed: Supersession = {
+    at: "2026-10-19T08:00:00Z",
+    by: "obs_b",
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r1" },
+    observation: "obs_a",
+    schemaVersion: 1,
+    validTo: "2026-10-19",
+    why: "replaced",
+  };
   expect(
     observationStatusOf(x, statusInputs([rate("obs_a", "outdated")], [closed]))
   ).toMatchObject({ by: "obs_b", state: "retired" });

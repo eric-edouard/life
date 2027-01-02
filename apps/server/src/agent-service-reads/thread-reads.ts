@@ -563,20 +563,14 @@ export function threadEntryProgressOf(
       "select value from cursor where name = ?"
     )
     .get(`thread_progress:${entry}`)?.value;
-  if (!raw) {
+  if (raw === undefined || raw === "") {
     return null;
   }
   try {
-    const parsed = JSON.parse(raw) as {
-      at?: unknown;
-      verb?: unknown;
-      what?: unknown;
-    };
-    return typeof parsed.verb === "string" &&
-      typeof parsed.what === "string" &&
-      typeof parsed.at === "string"
-      ? { at: parsed.at, verb: parsed.verb, what: parsed.what }
-      : null;
+    const parsed = z
+      .object({ at: z.string(), verb: z.string(), what: z.string() })
+      .safeParse(JSON.parse(raw));
+    return parsed.success ? parsed.data : null;
   } catch {
     return null;
   }

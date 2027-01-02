@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import * as files from "../../core/jsonl";
 import { readSettings, setSettings } from "../../core/settings";
+import type { AskOnceOptions } from "../../models/contract/model-call";
+import type { LocalPhotoCall } from "../../models/providers/local-photo";
 import { madeBy, unit, verdict } from "../../test-data/record-fixtures";
 import { recordCorrection } from "../corrections/record-corrections";
 import { EPISODES_PROMPT, episodes } from "../episodes/episodes";
@@ -84,7 +86,7 @@ test("empty-reread-keeps-day: a reread whose reply judges none of its new units 
 /** A day of one new unit, its stored episode `id` made by `prompt`; `run` with the model's reply mocked by `reply`. */
 async function oneDay(
   prompt: string,
-  reply: () => Promise<unknown>,
+  reply: (...args: unknown[]) => Promise<unknown>,
   run: (o: {
     evidence: Evidence;
     path: string;
@@ -118,7 +120,12 @@ async function oneDay(
     within: null,
   })}\n`;
   const llm = await import("../../models/llm");
-  const ask = spyOn(llm, "askOnce").mockImplementation(reply as never);
+  function answer(o: LocalPhotoCall): Promise<string>;
+  function answer(o: AskOnceOptions, retried?: boolean): Promise<unknown>;
+  function answer(...args: unknown[]): Promise<unknown> {
+    return reply(...args);
+  }
+  const ask = spyOn(llm, "askOnce").mockImplementation(answer);
   try {
     setSettings({ sources: [] });
     await Bun.write(path, previous);

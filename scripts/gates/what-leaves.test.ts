@@ -1,5 +1,5 @@
 import { describe, expect, it, test } from "bun:test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { basename, join } from "node:path";
 
 import {
@@ -66,7 +66,7 @@ const SCANNED = [
 ];
 // JSON and plists that are data, not configuration: test fixtures, designs, generated baselines and their drift ledger.
 const DATA_FOLDERS =
-  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|(?:behaviour-baseline|approved-drift)\.json$|^scripts\/gates\/approved-drift\/[^/]+\.json$/;
+  /(?:^|\/)(?:fixtures|test-data|Fixtures|matter-fixtures)\/|^docs\/|behaviour-baseline\.json$|^scripts\/gates\/approved-drift\/[^/]+\.json$/;
 const TRAILING_DOT = /\.$/;
 const LOOPBACK = new Set(["localhost", "127.0.0.1"]);
 // The names meant never to resolve, which no run reaches.
@@ -156,18 +156,27 @@ const isReserved = (host: string) =>
   host === "example.com" ||
   host.endsWith(".example.com");
 
-const security = readFileSync(
+const securityDocs = [
   join(LIFE_CODE_DIR, "docs/SECURITY.md"),
-  "utf8"
-).split("\n");
-const start = security.findIndex((line) =>
-  line.startsWith("## What leaves the Mac")
-);
-const section = security
-  .slice(
-    start,
-    security.findIndex((line, i) => i > start && line.startsWith("## "))
-  )
+  ...readdirSync(join(LIFE_CODE_DIR, "docs/security"))
+    .filter((file) => file.endsWith(".md"))
+    .sort()
+    .map((file) => join(LIFE_CODE_DIR, "docs/security", file)),
+];
+const section = securityDocs
+  .flatMap((file) => {
+    const lines = readFileSync(file, "utf8").split("\n");
+    const start = lines.findIndex((line) =>
+      line.startsWith("## What leaves the Mac")
+    );
+    if (start === -1) {
+      return [];
+    }
+    const end = lines.findIndex(
+      (line, i) => i > start && line.startsWith("## ")
+    );
+    return [lines.slice(start, end === -1 ? lines.length : end).join("\n")];
+  })
   .join("\n");
 
 const ROOTS = [

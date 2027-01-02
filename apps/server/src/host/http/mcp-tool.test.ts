@@ -86,6 +86,19 @@ test("versioned-read-if-not: a versioned read answers its version, only {version
     says: "A made-up read.",
     versioned: true,
   });
+  const VersionedEnvelope = z.object({
+    result: z.object({
+      content: z.tuple([z.object({ text: z.string() })]),
+    }),
+  });
+  const VersionedBody = z
+    .object({
+      list: z.array(z.string()).optional(),
+      own: z.number().nullable().optional(),
+      unchanged: z.boolean().optional(),
+      version: z.string(),
+    })
+    .loose();
   const call = async (args: Record<string, unknown>) => {
     const response = await createMcpHandler(() => server.mcp).fetch(
       new Request("https://life.example.test/mcp", {
@@ -117,8 +130,10 @@ test("versioned-read-if-not: a versioned read answers its version, only {version
       })
     );
     const text = await response.text();
-    const body = JSON.parse(text.slice(text.indexOf("{")));
-    return JSON.parse(body.result.content[0].text);
+    const body = VersionedEnvelope.parse(
+      JSON.parse(text.slice(text.indexOf("{")))
+    );
+    return VersionedBody.parse(JSON.parse(body.result.content[0].text));
   };
   const first = await call({ limit: 3 });
   expect(first).toStrictEqual({
@@ -264,7 +279,14 @@ const callFixture = async (
       : {}
   );
   const text = await response.text();
-  const { result } = JSON.parse(text.slice(text.indexOf("{")));
+  const { result } = z
+    .object({
+      result: z.object({
+        content: z.tuple([z.object({ text: z.string() })]),
+        isError: z.boolean(),
+      }),
+    })
+    .parse(JSON.parse(text.slice(text.indexOf("{"))));
   return { result, ...seen };
 };
 const agentCalls = [
@@ -283,7 +305,11 @@ describe("connector-budgets-and-no-cast", () => {
     );
     expect(validations).toBe(1);
     expect(own).toStrictEqual({ word: "HELLO" });
-    expect(JSON.parse(result.content[0].text).items).toStrictEqual(LIST.items);
+    expect(
+      z
+        .object({ items: z.array(z.unknown()) })
+        .parse(JSON.parse(result.content[0].text)).items
+    ).toStrictEqual(LIST.items);
   });
   it("budgets agent reads and writes on both agent server modes", async () => {
     const responses = await Promise.all(
@@ -343,6 +369,10 @@ interface FixturePage {
   items: { id: number }[];
   next?: string;
 }
+const FixturePageBody = z.object({
+  items: z.array(z.object({ id: z.number() }).loose()),
+  next: z.string().optional(),
+});
 const collectPages = async (
   isPagedInRun: true | undefined,
   cursor?: string
@@ -353,8 +383,11 @@ const collectPages = async (
     pagesInRun: isPagedInRun,
     input: { cursor, limit: 8 },
   });
+  const parsed = FixturePageBody.parse(
+    JSON.parse(insideDataTagOf(result.content[0].text))
+  );
   const page: FixturePage = {
-    ...JSON.parse(insideDataTagOf(result.content[0].text)),
+    ...parsed,
     from: Number(cursor ?? 0),
     chars: result.content[0].text.length,
   };
@@ -386,9 +419,9 @@ describe("connector-budget-cursor-no-skip", () => {
         budget: PAGE_BUDGET,
         pagesInRun: isPagedInRun,
       });
-      expect(JSON.parse(result.content[0].text).items).toStrictEqual(
-        pageData.items
-      );
+      expect(
+        FixturePageBody.parse(JSON.parse(result.content[0].text)).items
+      ).toStrictEqual(pageData.items);
     }
   );
 });
@@ -398,6 +431,11 @@ const malformed = {
   nested: ["\uD835", "😀"],
 };
 const wellFormed = { text: "before � after �", nested: ["�", "😀"] };
+const SurrogateBody = z.object({
+  nested: z.array(z.string()),
+  text: z.string(),
+  version: z.string(),
+});
 describe("mcp-json-well-formed-surrogates", () => {
   it.each([false, true])(
     "sanitizes responses and versions (agent: %s)",
@@ -410,12 +448,14 @@ describe("mcp-json-well-formed-surrogates", () => {
         }),
       ]);
       const text = insideDataTagOf(bad.result.content[0].text);
-      const parsed = JSON.parse(text);
+      const parsed = SurrogateBody.parse(JSON.parse(text));
       expect(text).not.toMatch(LONE_SURROGATE_ESCAPE);
       expect(parsed.text).toBe(wellFormed.text);
       expect(parsed.nested).toStrictEqual(wellFormed.nested);
       expect(
-        JSON.parse(insideDataTagOf(clean.result.content[0].text)).version
+        SurrogateBody.parse(
+          JSON.parse(insideDataTagOf(clean.result.content[0].text))
+        ).version
       ).toBe(parsed.version);
     }
   );

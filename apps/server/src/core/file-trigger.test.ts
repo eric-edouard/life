@@ -10,6 +10,7 @@ import {
   spyOn,
   test,
 } from "bun:test";
+import { EventEmitter } from "node:events";
 import * as fs from "node:fs";
 import {
   appendFileSync,
@@ -143,7 +144,10 @@ async function watchLive(watches: ReturnType<typeof realWatches>, dir: string) {
   const index = watches.mock.calls.findIndex(
     (call: readonly unknown[]) => call[0] === dir
   );
-  const watcher = watches.mock.results[index]?.value as fs.FSWatcher;
+  const watcher = watches.mock.results[index]?.value;
+  if (!(watcher instanceof EventEmitter)) {
+    throw new Error(`missing watcher for ${dir}`);
+  }
   const probe = `probe-${crypto.randomUUID()}.txt`;
   const state = { heard: false };
   const onChange = (_: string, file: unknown) => {

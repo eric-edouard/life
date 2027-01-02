@@ -216,7 +216,7 @@ test("waiting-turn-stream-end-loops: a lost stream ends a turn whose task still 
   const r = await rt.talk(agent(), null, "Delegate it.", () => undefined);
   f.run("life-main-id_1", "id_2", "running");
   taskOf(f, "running");
-  f.play("life-main-id_1", { kind: "ended", why: "socket closed" } as never);
+  f.play("life-main-id_1", { kind: "ended", why: "socket closed" });
   const end = await Promise.race([
     r.ended,
     Bun.sleep(1000).then(() => "hung" as const),

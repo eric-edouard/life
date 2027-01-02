@@ -31,6 +31,7 @@ import {
 } from "../integrations/integrations";
 import { readListedRequests } from "../open-requests/open-requests";
 import { EMAIL_STEP, reportKey } from "../outputs/report";
+import { hostPlatform } from "../platform/host-platform";
 import { readFullDiskAccess } from "../platform/mac-access";
 import { agentServiceCard } from "./agent-service-status";
 import { jobCards } from "./job-cards";
@@ -64,6 +65,7 @@ const since = (list: LogLine[], ms: number, now: number) =>
 /** Every read the status snapshot is made of, each cached for as long as it may lag; the integrations' reads are shared. */
 async function reads(now: Date) {
   const t = now.getTime();
+  const actions = readLedger();
   const [integration, payments, rest] = await Promise.all([
     readIntegrationReads(now),
     readPayments(now),
@@ -78,11 +80,10 @@ async function reads(now: Date) {
           ? safe(() => readContacts().size)
           : undefined
       ),
-      readLedger(),
       cached("actionChecks", MIN, checks),
     ]),
   ]);
-  const [status, log, mac, left, truth, contacts, actions, actionChecks] = rest;
+  const [status, log, mac, left, truth, contacts, actionChecks] = rest;
   const of = (kind: string, days: number) =>
     since(
       log.filter((e) => e.kind === kind),
@@ -133,7 +134,9 @@ const polledHeadline = (r: Reads): string => {
   if (!r.polling) {
     return r.health?.lastError ?? "no poll for 15 minutes";
   }
-  return r.health?.lastOkAt ? "polling" : "never polled";
+  return r.health?.lastOkAt !== undefined && r.health.lastOkAt !== ""
+    ? "polling"
+    : "never polled";
 };
 
 function voiceServerCard(r: Reads): Card {
@@ -189,7 +192,7 @@ function paymentsCards(r: Reads): Card[] {
   return [
     {
       group: "sources",
-      headline: h.why ? clip(h.why, 200) : h.word,
+      headline: h.why !== undefined && h.why !== "" ? clip(h.why, 200) : h.word,
       id: "payments",
       name: "Payments",
       tone: h.tone,
@@ -233,8 +236,8 @@ function sourceCards(r: Reads): Card[] {
 }
 
 function captureCards(r: Reads): Card[] {
-  const archiveUp = serviceOf(r, "archive")?.running;
-  const watching = serviceOf(r, "watch")?.running;
+  const archiveUp = serviceOf(r, "archive")?.running === true;
+  const watching = serviceOf(r, "watch")?.running === true;
   return [
     {
       ...firstOf(
@@ -266,11 +269,14 @@ function captureCards(r: Reads): Card[] {
 
 /** truth/: red when the code refuses his files. */
 const truthCard = (r: Reads): Card => ({
-  ...(r.truth.error
+  ...(r.truth.error !== null && r.truth.error !== ""
     ? { tone: "bad", word: "refused" }
     : { tone: "ok", word: "valid" }),
   group: "memory",
-  headline: r.truth.error ? "the code refuses it" : "accepted",
+  headline:
+    r.truth.error !== null && r.truth.error !== ""
+      ? "the code refuses it"
+      : "accepted",
   id: "truth",
   name: "Truth · your files",
 });
@@ -309,7 +315,7 @@ function outputCards(r: Reads): Card[] {
         [mailFailed > 0, { tone: "warn", word: `${mailFailed} failed` }],
         [
           settings().nightlyReportAccount === undefined,
-          { tone: "idle", word: "kept on the Mac" },
+          { tone: "idle", word: `kept on the ${hostPlatform.computerWord}` },
         ],
         [true, { tone: "ok", word: "sending" }]
       ),

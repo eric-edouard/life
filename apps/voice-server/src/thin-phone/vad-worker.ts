@@ -7,7 +7,7 @@ import { existsSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-import { tendHeap } from "@life/server/src/core/log";
+import { tendHeap } from "@life/server/src/core/tend-heap";
 import { env, InferenceSession, Tensor } from "onnxruntime-web";
 import * as opus from "opus-decoder";
 
@@ -164,7 +164,10 @@ async function score(s: Stream, samples: Float32Array) {
       state: s.state,
     });
     s.probabilities.push(Number(out.output?.data[0] ?? 0));
-    s.state = out.stateN as Tensor;
+    if (!out.stateN) {
+      throw new Error("Silero returned no stateN");
+    }
+    s.state = out.stateN;
     s.context = frame.slice(FRAME - CONTEXT);
   }
   s.pending = all.slice(frames * FRAME);
@@ -204,7 +207,10 @@ async function label(req: LabelRequest) {
     }
     dropStream(req.stream);
     return {
-      power: Float64Array.from(s.squares, (sum, i) => sum / (s.counts[i] || 1)),
+      power: Float64Array.from(s.squares, (sum, i) => {
+        const count = s.counts[i] ?? 0;
+        return sum / (count > 0 ? count : 1);
+      }),
       probabilities: Float32Array.from(s.probabilities),
     };
   } catch (error) {

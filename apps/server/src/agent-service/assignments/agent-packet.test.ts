@@ -202,16 +202,20 @@ it("readable-packet-keeps-decisions: a closing matter, a step's ending and who i
   const at = "2026-11-18T08:00:00.000Z";
   const view = {
     ...matterView("closing", ["obs_c1", "obs_c2"]),
-    status: "closing",
+    status: "closing" as const,
     waitingOn: ["person:test-ana"],
   };
-  Object.assign(view.steps[0] as object, {
-    ending: { at, by: "link", quote: "fixed" },
-    with: "person:test-ana",
-  });
-  Object.assign(view.steps[1] as object, {
-    ending: { at, by: "record", why: "he said it is done" },
-  });
+  if (view.steps[0] !== undefined) {
+    Object.assign(view.steps[0], {
+      ending: { at, by: "link", quote: "fixed" },
+      with: "person:test-ana",
+    });
+  }
+  if (view.steps[1] !== undefined) {
+    Object.assign(view.steps[1], {
+      ending: { at, by: "record", why: "he said it is done" },
+    });
+  }
   const text = await withMatters([view], () =>
     readAgentTurnContext(
       agentService,
@@ -312,7 +316,11 @@ test("solocal-parity-2026-12-09: readAgentTurnContext includes assignment.said w
     [
       {
         ...matterView("mine", ["obs_mine"]),
-        goal: { by: "owner", text: "Keep the test portal account active" },
+        goal: {
+          at: "2026-11-18T08:00:00.000Z",
+          by: "life",
+          text: "Keep the test portal account active",
+        },
       },
     ],
     () => wakeDue(d)
@@ -325,14 +333,27 @@ test("solocal-parity-2026-12-09: readAgentTurnContext includes assignment.said w
 });
 
 test("agent-packet-pulls-styles: the packet keeps events as facts; styles are read through read_chat_history", async () => {
-  const messaging = {
+  const messaging: MessagingReads = {
+    changed: () => ({ chats: [], messages: [], to: {} }),
     chatList: () => [],
+    end: () => ({}),
+    fileOf: () => undefined,
     page: () => [],
     readChatKeyOf: () => (chat: string) => chat,
-  } as unknown as MessagingReads;
+    readThrough: () => new Map(),
+    versions: () => [],
+  };
+  const stubSource: Descriptor = {
+    kind: "chat",
+    label: "WhatsApp",
+    messaging,
+    name: "whatsapp",
+    onMap: false,
+    silentAfter: 0,
+  };
   const sources = spyOn(sourcesModule, "enabledSources").mockReturnValue([
-    { kind: "chat", messaging, name: "whatsapp" } as unknown as Descriptor,
-  ] as never);
+    stubSource,
+  ]);
   try {
     const payload = (source: string, chat: string) =>
       JSON.stringify({
@@ -370,12 +391,21 @@ test("agent-packet-pulls-styles: the packet keeps events as facts; styles are re
 const markOf = (key: string): string => `MARK-${key}-0c7e`;
 
 /** Matter `id` holding steps `refs` under project test-marked, each step's text its marker. */
-const markedViewOf = (id: string, refs: string[], goal?: string): unknown => {
+const markedViewOf = (id: string, refs: string[], goal?: string) => {
   const v = { ...matterView(id, refs), projects: ["test-marked"] };
   for (const step of v.steps) {
     step.text = markOf(step.ref);
   }
-  return goal === undefined ? v : { ...v, goal: { by: "life", text: goal } };
+  return goal === undefined
+    ? v
+    : {
+        ...v,
+        goal: {
+          at: "2026-11-18T08:00:00.000Z",
+          by: "life" as const,
+          text: goal,
+        },
+      };
 };
 
 const MARKED_MATTER = "matter_000000000001";

@@ -1,6 +1,6 @@
 package com.ericedouard.life.pairing
 
-import com.ericedouard.life.voiceHttp
+import com.ericedouard.life.connector.voiceHttp
 import com.ericedouard.life.dictation.DictationAPI
 import com.ericedouard.life.dictation.DictationRecoveryStore
 import com.ericedouard.life.location.LocationRecorder
@@ -107,7 +107,7 @@ class PairingStoreTest {
         store.save(credentials())
         assertEquals(home, restarted().pairing)
         assertEquals(credentials(), restarted().load())
-        assertEquals(PairingStatus("home.example", "home.example"), restarted().status.value)
+        assertEquals(PairingStatus("home.example", "home.example", pairingId = "one"), restarted().status.value)
         assertFalse(prefs.all.toString(), "token" in prefs.all.values.toString() || "access-1" in prefs.all.values.toString())
     }
 
@@ -246,7 +246,7 @@ class PairingStoreTest {
             queues.last().writeText(Json.encodeToString(listOf(cancel)))
             var interrupted = true
             fun start() = PairingStore(prefs, seal, paired = { error("paired") }, moved = { error("moved") }, rekey = { from, to ->
-                com.ericedouard.life.rekeyVoiceQueues(if (interrupted) queues.take(1) else queues,
+                com.ericedouard.life.connector.rekeyVoiceQueues(if (interrupted) queues.take(1) else queues,
                     com.ericedouard.life.voicePairingKey(from), com.ericedouard.life.voicePairingKey(to))
                 if (interrupted) throw java.io.IOException()
             }, left = { error("left") })
@@ -314,6 +314,21 @@ class PairingStoreTest {
         assertTrue(PairingStatus(life = "home.example").isPairedWithLife)
     }
 
+    /** Every encrypted link reads the same: only the id tells a screen that the pairing is another. A token renewed is not. */
+    @Test fun anotherPairingIsAnotherStatusOverTheSameWords() {
+        fun encrypted(id: String, mac: String) = credentials(id).let {
+            it.copy(endpoint = it.endpoint.copy(origin = "http://127.0.0.1:1", macLink = MacLinkAddress(mac.repeat(52), "https://relay.example")))
+        }
+        store.save(encrypted("one", "a"))
+        val first = store.status.value
+        store.swap("one", encrypted("one", "a").copy(tokens = LifeTokens("access-2", "refresh-2", 2)))
+        store.look()
+        assertEquals(first, store.status.value)
+        store.save(encrypted("two", "b"))
+        assertEquals(first.life, store.status.value.life)
+        assertEquals("two", store.status.value.pairingId)
+    }
+
     /** Stored and unreadable is not "Not paired", and he is paired again as soon as it reads. */
     @Test fun aPairingThatCannotBeReadSaysSoUntilItCan() {
         store.pairing = home
@@ -327,7 +342,7 @@ class PairingStoreTest {
         assertEquals(Half.entries.toSet(), started.status.value.unread)
         late.isBusy = false
         started.look()
-        assertEquals(PairingStatus("home.example", "home.example"), started.status.value)
+        assertEquals(PairingStatus("home.example", "home.example", pairingId = "one"), started.status.value)
         late.isBusy = true
         started.look()
         assertEquals("once read it stays read", emptySet<Half>(), started.status.value.unread)
@@ -504,5 +519,31 @@ class PairingStoreTest {
         val unread = restarted(FlipSeal(isBusy = true))
         assertTrue("where an unread one leads is not known", unread.isElsewhere(PairLink(null, home)))
         assertFalse("the half not paired replaces nothing", unread.isElsewhere(PairLink(LifePairing("https://home.example", "ABC234"), null)))
+    }
+
+    @Test fun ofPairingMatchesFeatureStorePrefixes() {
+        val expected = listOf(
+            AnswerStore.PREFIX,
+            ToldStore.NAME,
+            com.ericedouard.life.cards.CardsTold.NAME,
+            com.ericedouard.life.connection.ReachStore.NAME,
+            com.ericedouard.life.connection.HostMoveState.NAME,
+            SettingsStore.REMINDERS,
+            com.ericedouard.life.update.HostUpdates.NAME,
+            com.ericedouard.life.push.NotificationWordingStore.KEY,
+            com.ericedouard.life.push.NotificationSounds.KEY,
+            com.ericedouard.life.thread.ReplyStore.KEY,
+            com.ericedouard.life.onboarding.SetupWalkCursor.KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.PLAN_KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.PAST_KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.ALARMS_KEY,
+            com.ericedouard.life.thread.ReminderRingerStore.WARNED_INEXACT_KEY,
+            com.ericedouard.life.unlock.UnlockStore.PREFIX,
+            com.ericedouard.life.health.HealthCursorStore.PREFIX,
+            com.ericedouard.life.connection.WebAddressProver.PREFIX,
+            com.ericedouard.life.livevoice.LiveVoicePresenceStore.PREFIX,
+            com.ericedouard.life.signin.VaultKeyRetention.PREFIX,
+        )
+        assertEquals(expected, PairingStore.OF_PAIRING)
     }
 }

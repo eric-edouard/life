@@ -188,8 +188,35 @@ const launch = z
         },
       },
       close: nothing,
+      listen: () => () => undefined,
       pendingDialog: () => undefined,
-      send: () => Promise.resolve({ sessionId: "s" }),
+      send: (method: string) => {
+        if (method === "Target.attachToTarget") {
+          return Promise.resolve({ sessionId: "s" });
+        }
+        if (method === "Page.getNavigationHistory") {
+          return Promise.resolve({
+            currentIndex: 0,
+            entries: [{ id: 1, url: `https://${pageViewHost}/checkout` }],
+          });
+        }
+        if (method === "Page.getFrameTree") {
+          return Promise.resolve({ frameTree: { frame: { id: "main" } } });
+        }
+        if (method === "Page.createIsolatedWorld") {
+          return Promise.resolve({ executionContextId: 1 });
+        }
+        if (method === "Runtime.evaluate") {
+          return Promise.resolve({ result: { value: null } });
+        }
+        if (method === "Target.getTargets") {
+          return Promise.resolve({ targetInfos: [] });
+        }
+        if (method === "Page.captureScreenshot") {
+          return Promise.resolve({ data: "cGFnZQ==" });
+        }
+        return Promise.resolve({ sessionId: "s" });
+      },
       takeDialogs: () => [],
       takeOverDialogs: () => undefined,
     })
@@ -636,6 +663,131 @@ test("POST /browser-turn and POST /browser-turn/card enforce auth, Mac link, str
       403
     );
   }
+});
+
+test("GET /browser-turn/stream enforces phoneOrMac auth, strict query validation, stale cardVersion refusal, revocation, and agent lockout", async () => {
+  let paired = true;
+  const streamApp = (
+    extra: Record<string, unknown>,
+    expiresAt?: number
+  ): Hono<Admitted> => {
+    const app = new Hono<Admitted>();
+    app.use("*", (c, next) => {
+      c.set("auth", {
+        clientId: "test-client",
+        ...(expiresAt === undefined ? {} : { expiresAt }),
+        extra,
+        scopes: ["life:read"],
+        token: "test-token",
+      });
+      return next();
+    });
+    return app.route("/", browserTurnRoutes({ isPaired: () => paired }));
+  };
+  const phone = streamApp({ phone: true });
+  const macApp = streamApp({ macApp: true });
+  const expiredPhone = streamApp(
+    { phone: true },
+    Math.floor(Date.now() / 1000) - 10
+  );
+  const agent = streamApp({ agent: "planner" });
+  const satellite = streamApp({ satellite: true });
+
+  const get = (app: Hono<Admitted>, qs: string, signal?: AbortSignal) =>
+    app.request(`/browser-turn/stream${qs}`, { method: "GET", signal });
+
+  // Strict auth: agents and satellites refused (403).
+  expect((await get(agent, "?ref=dec_1&cardVersion=v1")).status).toBe(403);
+  expect((await get(satellite, "?ref=dec_1&cardVersion=v1")).status).toBe(403);
+
+  // Strict query validation: missing fields, out-of-range dimensions, non-numeric dims, extra keys -> 400.
+  for (const badQs of [
+    "",
+    "?ref=dec_1",
+    "?cardVersion=v1",
+    "?ref=dec_1&cardVersion=v1&width=279",
+    "?ref=dec_1&cardVersion=v1&width=801",
+    "?ref=dec_1&cardVersion=v1&height=319",
+    "?ref=dec_1&cardVersion=v1&height=1601",
+    "?ref=dec_1&cardVersion=v1&width=abc",
+    "?ref=dec_1&cardVersion=v1&extra=1",
+  ]) {
+    expect((await get(phone, badQs)).status).toBe(400);
+  }
+
+  // Open a real mode: page browser turn and test stale cardVersion (409) vs live stream (200) + agent lockout intact.
+  const id = await started();
+  await wordsOf({ id, kind: "hand" });
+  const ref = await asked(id, { mode: "page", site: "example.com" });
+  const { cardVersion } = await readOpenRequestForOwner(ref);
+
+  expect(
+    (await get(phone, `?ref=${ref}&cardVersion=stale_version`)).status
+  ).toBe(409);
+
+  // CAPTCHA cards are not page streams -> 409.
+  const captchaId = await started();
+  await wordsOf({ id: captchaId, kind: "captcha" });
+  const captchaRef = await asked(captchaId, { mode: "captcha" });
+  const captchaVer = (await readOpenRequestForOwner(captchaRef)).cardVersion;
+  expect(
+    (await get(phone, `?ref=${captchaRef}&cardVersion=${captchaVer}`)).status
+  ).toBe(409);
+
+  // Expired token or revoked client is refused immediately (409).
+  expect(
+    (
+      await get(
+        expiredPhone,
+        `?ref=${ref}&cardVersion=${encodeURIComponent(cardVersion)}`
+      )
+    ).status
+  ).toBe(409);
+  paired = false;
+  expect(
+    (
+      await get(
+        phone,
+        `?ref=${ref}&cardVersion=${encodeURIComponent(cardVersion)}`
+      )
+    ).status
+  ).toBe(409);
+  paired = true;
+
+  // Valid stream on Mac app & phone returns 200 application/octet-stream with STATE frame and preserves agent lockout.
+  const ac = new AbortController();
+  const res = await get(
+    macApp,
+    `?ref=${ref}&cardVersion=${encodeURIComponent(cardVersion)}&width=400&height=760`,
+    ac.signal
+  );
+  expect(res.status).toBe(200);
+  expect(res.headers.get("content-type")).toBe("application/octet-stream");
+  expect(res.headers.get("cache-control")).toBe("no-store");
+
+  const reader = res.body?.getReader();
+  const firstChunk = await reader?.read();
+  expect(firstChunk?.done).toBe(false);
+  const firstBuf = Buffer.from(firstChunk?.value ?? new Uint8Array());
+  expect(firstBuf.readUInt32BE(0)).toBe(firstBuf.length - 4);
+  expect(firstBuf[4]).toBe(1); // STATE frame
+  expect(JSON.parse(firstBuf.subarray(5).toString("utf8"))).toMatchObject({
+    canFillCard: false,
+    host: "shop.example",
+    width: 400,
+  });
+
+  // Agent remains completely locked out while stream is open.
+  for (const use of [
+    { id, kind: "look" },
+    { id, kind: "screenshot" },
+    { id, kind: "goto", url: "https://example.com/" },
+  ] as const) {
+    await expect(wordsOf(use)).rejects.toThrow("owner has this browser");
+  }
+
+  ac.abort();
+  await reader?.cancel();
 });
 
 test("registered sign-in CAPTCHA queues a tap behind an in-flight poll instead of dropping it", async () => {

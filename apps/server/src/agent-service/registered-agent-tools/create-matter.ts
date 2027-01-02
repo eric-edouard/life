@@ -6,6 +6,10 @@ import {
   agentOf,
   openAssignmentOfMatter,
 } from "../../agent-service-reads/agent-service-read";
+import {
+  forwardedAskReceiptOf,
+  readForwardedOwnerAsk,
+} from "../../agent-service-reads/forwarded-ask-reads";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { shownEntryOf } from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
@@ -31,10 +35,6 @@ import { setTurnCredentialSubject } from "../runtimes/session-tool-credentials";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
 import { setAssignmentAndTurnMatter } from "../store/agent-session-writes";
-import {
-  forwardedAskReceiptOf,
-  readForwardedOwnerAsk,
-} from "../store/forwarded-ask-reads";
 import { agentToolCapabilitiesOf } from "./registered-agent-tool";
 
 // `create_matter` on the agent tool server (#2443): replaces `promote` and one-off projects with strictly less power.

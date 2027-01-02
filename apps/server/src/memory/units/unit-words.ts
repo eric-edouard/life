@@ -140,7 +140,7 @@ export function turnsOnUnitDay(turns: VoiceTurn[], unit?: Unit) {
 export async function spokenLines(
   units: Unit[],
   resolve: Resolve,
-  truth: Truth,
+  truth: Pick<Truth, "people">,
   open = readStore
 ) {
   const voice = units.filter((u) => kindOf(u.source) === "voice");
@@ -176,7 +176,7 @@ export async function spokenLines(
 export async function voiceText(
   units: Built[],
   resolve: Resolve,
-  truth: Truth,
+  truth: Pick<Truth, "people">,
   open = readStore
 ) {
   const spoken = await spokenLines(

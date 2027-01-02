@@ -3,7 +3,7 @@ import { dirname, join } from "node:path";
 
 import type { LifeCommand } from "../../core/life-processes";
 import { SYNAPSE_WINDOWS_VERSION } from "../../core/pinned";
-import { SETUP_PAGE_FILE } from "../../core/platform";
+import { LOGS, SETUP_PAGE_FILE } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { powershellCommandOf } from "../../core/windows-powershell";
 import { windowsCloudFolders } from "./backup-windows";
@@ -19,7 +19,6 @@ import {
 } from "./computer-windows";
 import type { HostPlatform } from "./host-platform-contract";
 import { windowsJob } from "./job-object";
-import { MAC_JOBS } from "./launchd-mac";
 import { hasPhoneLink } from "./phone-link";
 import { WINDOWS_POWER } from "./power-windows";
 import { readWindowsResources } from "./resource-windows";
@@ -87,6 +86,7 @@ export const WINDOWS_HOST: HostPlatform = {
     }),
     stdin: "pipe",
   },
+  hasPosixFilesystem: false,
   hearsDictation: true,
   keepsVoice: "supervisor",
   localSpeechNeedsLanguages: true,
@@ -106,15 +106,30 @@ export const WINDOWS_HOST: HostPlatform = {
   },
   keepAppsOpen: () => Promise.resolve(),
   launchd: {
-    ...MAC_JOBS,
+    appContentsDir: "",
     bootoutJobSync: () => undefined,
+    isKeptAs: () => Promise.resolve(false),
     isLoaded: () => Promise.resolve(false),
-    // The bridges are the one job kept this way here: the supervisor keeps everything else of Life's itself.
-    keepRunning: (_job, _dir, _args, signal) => restartBridgeRunner({ signal }),
     // Its supervisor keeps its own children, and starts the bridges again itself.
     isUnloaded: () => Promise.resolve(false),
+    // The bridges are the one job kept this way here: the supervisor keeps everything else of Life's itself.
+    keepRunning: (_job, _dir, _args, signal) => restartBridgeRunner({ signal }),
+    launchAgentsDir: () => "",
+    launchdDomain: () => "",
+    logOf: (job) =>
+      join(
+        LOGS,
+        job.startsWith("voice-")
+          ? `life-voice-run-${job.slice("voice-".length)}.log`
+          : job === "bridges"
+            ? "life-bridge-run.log"
+            : `life-${job}.log`
+      ),
+    mayChangeJobs: () => false,
+    plistOf: () => ({ path: "", text: "" }),
     readJobState: () => Promise.resolve(undefined),
     refuseJobChange: () => undefined,
+    reloadJob: () => Promise.resolve(),
     stopRunning: () => Promise.resolve(),
   },
   localVoiceLaunch: (make) => make(),

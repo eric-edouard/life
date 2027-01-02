@@ -26,7 +26,7 @@ nonisolated enum ChatNotificationPicture {
     /// The chat's picture and where it came from: this device's copy, else Life's (never kept here: `PictureCache` alone
     /// keeps them, with its rule for hidden people), else its initial.
     static func find(
-        for payload: ChatMessageNotificationPayload, from api: any LifeAPI, target: PairingTarget,
+        for payload: ChatMessageNotificationPayload, from api: any PeoplePicturesLifeAPI, target: PairingTarget,
         fallbackColor: Color
     ) async -> (picture: Data, origin: String) {
         func drawn() -> Data { DrawnFace.png(name: payload.name, isGroup: payload.isGroup, background: fallbackColor) }

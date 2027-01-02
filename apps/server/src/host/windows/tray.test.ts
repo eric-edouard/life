@@ -50,7 +50,9 @@ const integration = (o: {
   state: IntegrationState;
   why?: string;
 }): Integration => ({
-  ...(o.backfill ? { backfill: o.backfill } : {}),
+  ...(o.backfill !== undefined && o.backfill !== ""
+    ? { backfill: o.backfill }
+    : {}),
   group: "sources",
   icon: "google",
   id: `source:${o.name.toLowerCase()}`,
@@ -59,7 +61,7 @@ const integration = (o: {
   requirements: [],
   state: o.state,
   value: { answer: "made up", ask: "made up" },
-  ...(o.why ? { why: o.why } : {}),
+  ...(o.why !== undefined && o.why !== "" ? { why: o.why } : {}),
 });
 
 test("one row per integration that is on, what needs him first, then the list's own order", () => {

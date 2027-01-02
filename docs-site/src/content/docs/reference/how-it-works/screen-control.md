@@ -16,7 +16,7 @@ code:
   - apps/mac/Sources/LifeScreen/ScreenView.swift
   - apps/mac/Sources/ScreenRules/PictureFlow.swift
   - apps/server/src/core/settings.ts
-  - apps/server/src/host/connector/computer-screen.ts
+  - apps/server/src/host/remote-control/computer-screen.ts
   - apps/server/src/host/connector/mac-link.ts
   - apps/server/src/host/health/owner-changes.ts
   - apps/server/src/host/http/computer-screen-routes.ts

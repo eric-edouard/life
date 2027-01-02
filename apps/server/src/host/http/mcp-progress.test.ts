@@ -24,6 +24,41 @@ const META = {
   "io.modelcontextprotocol/protocolVersion": "2026-07-28",
 };
 
+const SseFrame = z
+  .object({
+    method: z.string().optional(),
+    params: z
+      .object({
+        message: z.string().optional(),
+        progress: z.number().optional(),
+      })
+      .loose()
+      .optional(),
+    result: z
+      .object({
+        content: z.array(z.object({ text: z.string() })).min(1),
+      })
+      .loose()
+      .optional(),
+  })
+  .loose();
+const ProgressMessage = z
+  .object({
+    plan: z.array(z.string()).optional(),
+    step: z.string().optional(),
+  })
+  .loose();
+const AnswerBody = z.object({ done: z.unknown() }).loose();
+const McpCallLine = z
+  .object({
+    kind: z.string().optional(),
+    steps: z
+      .array(z.object({ count: z.number().optional(), step: z.string() }))
+      .optional(),
+    tool: z.string().optional(),
+  })
+  .loose();
+
 test("answer_request_for_owner streams its plan and steps on a progress token, and a repeat of the tap (its answer key) writes nothing", async () => {
   rmSync(OWNER_REQUESTS, { force: true });
   const { id } = await submitOwnerRequest("planner", {
@@ -39,19 +74,42 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
   const listed = spyOn(
     await import("../../memory/needs-owner/owner-request-model"),
     "readRequestsForOwner"
-  ).mockImplementation(async () =>
-    agentQuestionsNow()
-      .filter((d) => d.state === "open")
-      .map(
-        (d) =>
-          ({
-            about: [],
-            cardVersion: storedCardVersionNow(d.id),
-            deadline: d.deadline,
-            group: "agent question",
-            ref: d.id,
-          }) as never
-      )
+  ).mockImplementation(() =>
+    Promise.resolve(
+      agentQuestionsNow()
+        .filter((d) => d.state === "open")
+        .map((d) => ({
+          about: [],
+          asker: d.asker,
+          at: d.at,
+          cardVersion: storedCardVersionNow(d.id),
+          clips: [],
+          confirm: [],
+          context: d.context,
+          deadline: d.deadline,
+          draft: null,
+          goal: null,
+          group: "agent question" as const,
+          isWaitingOnOwner: true,
+          kind: "agent question" as const,
+          lifeLinks: [],
+          likelyPeople: [],
+          links: d.links,
+          matter: null,
+          notSent: null,
+          onMatters: [],
+          onSilence: d.onSilence,
+          options: d.options.map((o) => ({ ...o, takes: o.takes ?? null })),
+          pushId: "0".repeat(16),
+          question: d.question,
+          ref: d.id,
+          ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+          said: null,
+          since: null,
+          subject: null,
+          title: d.title,
+        }))
+    )
   );
   const handler = createMcpHandler(() => buildServer().mcp);
   const call = async (meta: object) => {
@@ -82,13 +140,13 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
       })
     );
     const body = await res.text();
-    const events = body.startsWith("{")
+    const rawEvents: unknown[] = body.startsWith("{")
       ? [JSON.parse(body)]
       : body
           .split("\n")
           .filter((l) => l.startsWith("data:"))
-          .map((l) => JSON.parse(l.slice(5)));
-    return events;
+          .map((l): unknown => JSON.parse(l.slice(5)));
+    return rawEvents.map((e) => SseFrame.parse(e));
   };
   try {
     const events = await call({
@@ -98,11 +156,15 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
     const progress = events.filter(
       (e) => e.method === "notifications/progress"
     );
-    expect(progress.map((e) => e.params.progress)).toEqual([1, 2]);
-    const messages = progress.map((e) => JSON.parse(e.params.message));
-    expect(messages[0].plan).toEqual(["recorded"]);
+    expect(progress.map((e) => e.params?.progress)).toEqual([1, 2]);
+    const messages = progress.map((e) =>
+      ProgressMessage.parse(JSON.parse(e.params?.message ?? "{}"))
+    );
+    expect(messages[0]?.plan).toEqual(["recorded"]);
     expect(messages.slice(1).map((m) => m.step)).toEqual(["recorded"]);
-    const result = JSON.parse(events.at(-1).result.content[0].text);
+    const result = AnswerBody.parse(
+      JSON.parse(events.at(-1)?.result?.content[0]?.text ?? "{}")
+    );
     expect(result).toMatchObject({
       changed: { state: "answered" },
       kind: "agent question",
@@ -111,9 +173,10 @@ test("answer_request_for_owner streams its plan and steps on a progress token, a
     // The same tap again, with no token: one JSON body, the same answer line, nothing new written.
     const repeat = await call({ "life/answerKey": "tap-1" });
     expect(repeat).toHaveLength(1);
-    expect(JSON.parse(repeat[0].result.content[0].text).done).toEqual(
-      result.done
-    );
+    expect(
+      AnswerBody.parse(JSON.parse(repeat[0]?.result?.content[0]?.text ?? "{}"))
+        .done
+    ).toEqual(result.done);
     expect(agentQuestionsNow()[0]?.answer?.answerKey).toBe("tap-1");
   } finally {
     listed.mockRestore();
@@ -163,11 +226,9 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
     })
   );
   const line = linesOf(join(LOG_DIR, logFileOf(clock().toISOString())))
-    .map((l) => JSON.parse(l))
+    .map((l) => McpCallLine.parse(JSON.parse(l)))
     .findLast((l) => l.kind === "mcp.call" && l.tool === "repeat");
-  expect(
-    line.steps.map((x: { count?: number; step: string }) => [x.step, x.count])
-  ).toEqual([
+  expect((line?.steps ?? []).map((x) => [x.step, x.count])).toEqual([
     ["recorded", undefined],
     ["words", 3],
     ["confirmed", undefined],
@@ -176,7 +237,11 @@ test("the mcp.call line keeps a run of one step (a streamed answer's words) as o
 
 test("progress-step-closed: a step outside ProgressStep does not compile", () => {
   const steps: unknown[] = [];
-  const call: Pick<ToolCall, "report"> = { report: (p) => steps.push(p) };
+  const call: Pick<ToolCall, "report"> = {
+    report: (p) => {
+      steps.push(p);
+    },
+  };
   // @ts-expect-error "plann" is no step: bun check fails here when the union stops being closed.
   call.report({ step: "plann" });
   expect(steps).toHaveLength(1);

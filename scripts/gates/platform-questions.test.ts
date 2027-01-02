@@ -27,7 +27,6 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/core/git.ts",
   "apps/server/src/core/helper-environment.ts",
   "apps/server/src/core/imessage-automation.ts",
-  "apps/server/src/core/log.ts",
   "apps/server/src/core/outputs.ts",
   "apps/server/src/core/proc.ts",
   "apps/server/src/core/process-start.ts",
@@ -57,7 +56,7 @@ const ASKS_THE_PLATFORM: string[] = [
   "apps/server/src/voice-server/voice-server-call.ts",
 ];
 
-const ANSWERS = new Set(["WINDOWS", "isMac", "isWindowsHost"]);
+const ANSWERS = new Set(["WINDOWS", "isMac"]);
 const OS = /^(?:node:)?os$/u;
 /** `core/platform.ts`, held whole (`import * as p`). */
 const PLATFORM = /\/platform(?:\.ts)?$/u;

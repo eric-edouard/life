@@ -4,13 +4,13 @@ import type {
   AssignmentRow,
   EventRow,
 } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { consumedAsksOf } from "../../agent-service-reads/handed-work-reads";
 import { currentSubjectOf } from "../../agent-service-reads/requested-work";
 import { asDataOf } from "../../core/data-tag";
 import { Refused } from "../../core/refused";
 import { ASK_TOLD } from "../../events/events";
 import type { AgentService } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 
 const AskEventPayload = z.object({ ask: z.string().optional() }).loose();
 

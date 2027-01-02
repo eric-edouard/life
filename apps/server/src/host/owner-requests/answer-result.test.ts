@@ -10,6 +10,8 @@ import {
 import { mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { SCHEMA } from "../../agent-service-reads/agent-service-schema";
 import { clock, DAY } from "../../core/clock";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
@@ -17,14 +19,17 @@ import { isMac } from "../../core/platform";
 import { notSent, mayHaveGone } from "../../core/refused";
 import { setSettings } from "../../core/settings";
 import { readCorrections } from "../../memory/corrections/corrections";
+import type { MatterStepNow } from "../../memory/matters/matter-steps";
+import type { MatterView } from "../../memory/matters/matters";
 import type { OpenRequestForOwner } from "../../memory/needs-owner/owner-request-model";
 import { submitOwnerRequest } from "../../memory/needs-owner/submit-owner-request";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/submitted-request-summary";
 import { readSubmittedRequestVersion } from "../../memory/needs-owner/submitted-request-version-reads";
-import type { RequestForOwner } from "../../memory/owner-requests/requests-for-owner";
 import { LIFE_OWNER_REQUESTS } from "../../memory/owner-requests/requests-for-owner";
-import type { SubmittedRequestForOwner } from "../../memory/owner-requests/submitted-request-events";
-import { OWNER_REQUESTS } from "../../memory/owner-requests/submitted-request-events";
+import {
+  OWNER_REQUESTS,
+  OWNER_REQUESTS_VERSION,
+} from "../../memory/owner-requests/submitted-request-events";
 import {
   notSentOf,
   readAll,
@@ -33,8 +38,8 @@ import { agentQuestionsNow } from "../../memory/owner-requests/submitted-request
 import { voiceConfirmationRefOf } from "../../memory/people/voice-guesses";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
 import { expectWire } from "../../test-data/connector/wire-fixture";
+import { matterNowFixture } from "../../test-data/test-matters";
 import type { NamingQueueItem } from "../../voice-server/voice-server-speakers";
-import type { ProgressStep } from "../connector/tool-call";
 import { answerWithResult } from "./answer-result";
 
 // Made-up people, chats and ids throughout.
@@ -61,7 +66,7 @@ const card = (asker = "planner", agent?: string, assignment?: string) =>
   submitOwnerRequest(
     asker,
     {
-      ...(agent ? { agent } : {}),
+      ...(agent !== undefined && agent !== "" ? { agent } : {}),
       context: "A made-up reason to ask.",
       deadline: new Date(Date.now() + 2 * DAY).toISOString(),
       draft: { ...draft, styleDigest: "none" },
@@ -72,7 +77,9 @@ const card = (asker = "planner", agent?: string, assignment?: string) =>
     },
     undefined,
     readChat,
-    assignment ? { claim: (...args) => args[4]({ assignment }) } : undefined
+    assignment !== undefined && assignment !== ""
+      ? { claim: (...args) => args[4]({ assignment }) }
+      : undefined
   );
 
 /** Card `ref`'s version as his app reads it (a made-up one for a guess, which has no stored card). */
@@ -86,17 +93,43 @@ const versionKnown = (ref: string) => {
   const stored = readAll().get(ref);
   return stored ? agentQuestionVersionOf(stored) : VERSION;
 };
-const asOpenRequest = (c: Partial<RequestForOwner>) =>
-  ({
-    about: [],
-    cardVersion: "0000000000000000",
-    matter: null,
-    pushId: "",
-    ...c,
-  }) as OpenRequestForOwner;
+const asOpenRequest = (
+  c: Partial<OpenRequestForOwner>
+): OpenRequestForOwner => ({
+  about: [],
+  asker: "life",
+  at: null,
+  cardVersion: "0000000000000000",
+  clips: [],
+  confirm: [],
+  context: null,
+  deadline: null,
+  draft: null,
+  goal: null,
+  group: "agent question",
+  isWaitingOnOwner: true,
+  kind: "agent question",
+  lifeLinks: [],
+  likelyPeople: [],
+  links: [],
+  matter: null,
+  notSent: null,
+  onMatters: [],
+  onSilence: null,
+  options: [],
+  pushId: "",
+  question: "",
+  ref: "",
+  ridesOn: { matterIds: [], matters: 0, observations: 0, pages: 0 },
+  said: null,
+  since: null,
+  subject: null,
+  title: "",
+  ...c,
+});
 /** The open requests as it is: the open requests, plus made-up guesses. */
 let guesses: OpenRequestForOwner[] = [];
-let listed: ReturnType<typeof spyOn>;
+let listed: { mockRestore: () => void };
 const spySend = async () =>
   spyOn(await import("../../memory/owner-requests/draft-send"), "sendDraft");
 let sends: Awaited<ReturnType<typeof spySend>>;
@@ -151,31 +184,78 @@ const call = (
     },
     {
       reader: { clientId: "test", kind: "app" as const },
-      ...(answerKey ? { answerKey } : {}),
-      report: (s) => steps.push(s),
+      ...(answerKey !== undefined && answerKey !== "" ? { answerKey } : {}),
+      report: (s) => {
+        steps.push(s);
+      },
     }
   );
   return { result, steps };
 };
 
-/** `readPeople`, `readMatterBook` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
-const withBook = async (matters: unknown[]) => {
-  const people = spyOn(
-    await import("../../memory/people/read-people"),
-    "readPeople"
-  );
+const stepNowOf = (
+  step: Partial<MatterStepNow> & { ref: string }
+): MatterStepNow => ({
+  at: "2026-11-01T09:00:00.000Z",
+  day: "2026-11-01",
+  kind: "to_do",
+  quote: "it",
+  text: "it",
+  ...step,
+});
+
+const matterViewOf = (m: {
+  goal?: { at: string; by: "life"; text: string };
+  id: string;
+  lifecycle?: MatterView["lifecycle"];
+  steps: (Partial<MatterStepNow> & { ref: string })[];
+}): MatterView => {
+  const steps = m.steps.map(stepNowOf);
+  return {
+    areas: [],
+    ...(m.goal ? { goal: m.goal } : {}),
+    hasOwnOpenStep: false,
+    id: m.id,
+    important: false,
+    lifecycle: m.lifecycle ?? "open",
+    name: m.id,
+    openSteps: steps,
+    owedTo: [],
+    projects: [],
+    status: "moving",
+    steps,
+    waitingOn: [],
+    with: [],
+  };
+};
+
+/** `readMatterBook` and `readMatterBookAndRecords` mocked, the book as `matters`; gives their restore. */
+const withBook = async (matters: Parameters<typeof matterViewOf>[0][]) => {
+  const views = matters.map(matterViewOf);
   const mattersMod = await import("../../memory/matters/matters");
   const book = spyOn(mattersMod, "readMatterBookAndRecords");
   const list = spyOn(mattersMod, "readMatterBook");
-  people.mockResolvedValue({} as never);
-  book.mockResolvedValue({ book: matters, ownerSteps: [] } as never);
+  book.mockResolvedValue({
+    book: views,
+    ownerSteps: [],
+    records: {
+      episodeOf: new Map(),
+      episodes: [],
+      isMailer: () => false,
+      ledger: [],
+      observations: [],
+      refOf: (r: string) => r,
+      retired: new Map(),
+      stamp: undefined,
+      todoItems: [],
+    },
+  });
   list.mockImplementation((p, t) =>
     mattersMod.readMatterBookAndRecords(p, t).then((r) => r.book)
   );
   return () => {
     list.mockRestore();
     book.mockRestore();
-    people.mockRestore();
   };
 };
 
@@ -363,14 +443,21 @@ it.each(["messages", "mail"])(
 
 it("a late not-sent, after the card's deadline, cannot be retried", async () => {
   const { id } = await card();
-  const d = agentQuestionsNow().find(
-    (x) => x.id === id
-  ) as SubmittedRequestForOwner;
+  const d = agentQuestionsNow().find((x) => x.id === id);
+  if (!d) {
+    throw new Error("missing card");
+  }
   expect(
-    notSentOf({ ...d, deadline: "2020-01-01T00:00:00.000Z" }, {
-      at: "2026-01-01T00:00:00.000Z",
-      error: "not sent: x",
-    } as never)?.canRetry
+    notSentOf(
+      { ...d, deadline: "2020-01-01T00:00:00.000Z" },
+      {
+        at: "2026-01-01T00:00:00.000Z",
+        error: "not sent: x",
+        id,
+        kind: "send-failed",
+        schemaVersion: OWNER_REQUESTS_VERSION,
+      }
+    )?.canRetry
   ).toBe(false);
 });
 
@@ -481,7 +568,11 @@ it("each kind says what changed: an ending, a person (two parallel calls write o
   const record = spyOn(
     await import("../../memory/matters/matter-controls"),
     "recordMatterControl"
-  ).mockReturnValue({ now: {} } as never);
+  ).mockReturnValue({
+    eventId: "mev_000000000001",
+    isWritten: true,
+    now: matterNowFixture({ id: "matter_000000000001" }),
+  });
   const item: NamingQueueItem = {
     clips: [],
     conversations: 2,
@@ -606,11 +697,11 @@ it("a your move: Hand over asks the agent service with his words, reports its st
       plan: ["agent_service_accepted", "session_open", "turn_begun"],
     });
     for (const { stage, ...detail } of started.stages) {
-      c?.report({ step: stage as ProgressStep, ...detail });
+      c?.report({ step: stage, ...detail });
     }
     // The agent service anchors its agent on the matter: the card leaves.
     guesses = [];
-    return Promise.resolve(started as never);
+    return Promise.resolve(started);
   });
   try {
     const { result, steps: reported } = call(handOver.ref, ["start"], "tap-s", {
@@ -649,17 +740,60 @@ it("a your move: Hand over asks the agent service with his words, reports its st
   }
 });
 
+const StartStage = z.enum([
+  "agent_service_accepted",
+  "session_open",
+  "turn_begun",
+]);
+const StartedResult = z.object({
+  action: z.literal("start"),
+  agent: z.string().nullable(),
+  ask: z.string(),
+  assignment: z.string().nullable(),
+  failed: z
+    .object({
+      reason: z.string(),
+      stage: StartStage,
+    })
+    .nullable(),
+  model: z.string().nullable(),
+  nothingRunning: z.boolean(),
+  runtime: z.string().nullable(),
+  stages: z.array(
+    z.discriminatedUnion("stage", [
+      z.object({
+        agent: z.string(),
+        at: z.string(),
+        stage: z.literal("agent_service_accepted"),
+      }),
+      z.object({
+        at: z.string(),
+        link: z.string(),
+        session: z.string(),
+        stage: z.literal("session_open"),
+      }),
+      z.object({
+        at: z.string(),
+        stage: z.literal("turn_begun"),
+      }),
+    ])
+  ),
+  state: z.enum(["started", "not_started"]),
+});
+
 /** The agent service's answer to a start, as the phone's fixture has it: one that began, else `not_started`. */
 function readStarted(name = "started") {
-  return JSON.parse(
-    readFileSync(
-      join(
-        import.meta.dir,
-        `../../../../../fixtures/wire/life/change_registered_agent_${name}.json`
-      ),
-      "utf8"
+  return StartedResult.parse(
+    JSON.parse(
+      readFileSync(
+        join(
+          import.meta.dir,
+          `../../../../../fixtures/wire/life/change_registered_agent_${name}.json`
+        ),
+        "utf8"
+      )
     )
-  ) as { stages: { stage: string }[] };
+  );
 }
 
 it("registered-agent-goal-kept: a Hand over the agent service did not start: the result says where it stopped, the card stays, and his next tap starts again", async () => {
@@ -675,7 +809,7 @@ it("registered-agent-goal-kept: a Hand over the agent service did not start: the
     {
       goal: {
         at: "2026-11-17T02:00:00Z",
-        by: "owner",
+        by: "life",
         text: "The photo is framed",
       },
       id: "matter_000000000008",
@@ -686,8 +820,8 @@ it("registered-agent-goal-kept: a Hand over the agent service did not start: the
     await import("../agents/change-registered-agent"),
     "changeRegisteredAgent"
   )
-    .mockResolvedValueOnce(readStarted("not_started") as never)
-    .mockResolvedValueOnce(readStarted() as never);
+    .mockResolvedValueOnce(readStarted("not_started"))
+    .mockResolvedValueOnce(readStarted());
   try {
     const first = call(handOver.ref, ["start"], "tap-1");
     const refused = await first.result;
@@ -773,7 +907,7 @@ it("a voice card's tap: refused with no write once its group grew, accepted when
 // A your move card is titled by its step (his word, 4 Dec 2026, replacing mark-done-closes-matter of 30 Nov): his Mark as
 // done or Drop is about that step; the matter's next step of his is asked next.
 it("your move: Mark step done ends its step alone; Drop ends another's the same way, recorded as dropped; each fresh Not yet press is its own answer, the same press retried writes once", async () => {
-  const step = (ref: string, text: string) => ({
+  const step = (ref: string, text: string): MatterStepNow => ({
     at: "2026-11-01T09:00:00.000Z",
     day: "2026-11-01",
     kind: "to_do",

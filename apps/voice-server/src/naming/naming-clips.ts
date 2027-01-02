@@ -1,6 +1,7 @@
 import type { Db } from "@voice/db";
 import type { JobMap, Suggestion } from "@voice/db/schema";
 
+import { keptAt } from "../shared/index";
 import {
   cleanRunOf,
   RECOGNITION,
@@ -13,7 +14,6 @@ import {
 } from "../store/index";
 import type { LoadedTurn, TurnBefore } from "../transcribe/index";
 import {
-  keptAt,
   loadTurns,
   readConversationBefores,
   textOf,
@@ -126,7 +126,7 @@ export function readClip(db: Db) {
       return audioStore.get(jobId) ?? null;
     }
     const row = jobAudioMap(db, jobId);
-    const map = row?.key ? row.map : null;
+    const map = (row?.key ?? "") !== "" ? (row?.map ?? null) : null;
     audioStore.set(jobId, map);
     return map;
   };
@@ -153,9 +153,8 @@ export function cardClips(
   reader = readSpeakerProfiles(db),
   clip = readClip(db)
 ) {
-  const { rank } = reader;
   return (card: Pick<Suggestion, "kind" | "personId" | "voices">): Clip[] => {
-    const ranked = rank(
+    const ranked = reader.rank(
       card.voices,
       card.kind === "known_person" ? card.personId : null
     );

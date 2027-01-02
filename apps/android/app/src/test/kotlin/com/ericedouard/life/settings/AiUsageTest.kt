@@ -10,10 +10,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import com.ericedouard.life.settings.ai.AccountShare
 import com.ericedouard.life.settings.ai.AiMonth
+import com.ericedouard.life.settings.ai.agentAiWords
 import com.ericedouard.life.settings.ai.ModelSpending
+import com.ericedouard.life.settings.ai.ModelsInUse
 import com.ericedouard.life.settings.ai.Money
 import com.ericedouard.life.settings.ai.isPaidByUse
+import com.ericedouard.life.settings.ai.priceOf
 import com.ericedouard.life.settings.ai.shares
 import com.ericedouard.life.settings.ai.spendingWords
 
@@ -59,6 +63,20 @@ class AccountShareTest {
         assertNull(AccountShare.offer(fine, open, choices))
         assertEquals("the one nothing runs on is last", listOf("memory", "a", "b"), AccountShare.all(open, null, choices).map { it.id })
         assertEquals("Not in use", AccountShare.all(open, null, choices).last().jobWords)
+    }
+
+    /** The iPhone's cases: what stands for his AIs while they are off comes from `setup` alone, never from the word "Off". */
+    @Test fun anAiThatIsOffSaysOnlyWhyTheComputerDeclared() {
+        for ((setup, words) in listOf("needed" to "Not set up yet", "paused" to "Automatic work is off", "later" to "Off", null to null)) {
+            val overview = AiOverview(
+                AiOverview.Memory("OpenRouter"), AiOverview.User("Off", setup = setup), AiOverview.User("Off"), backup = "ChatGPT · Small",
+            )
+            assertEquals("$setup", words, overview.offWords)
+            val view = SettingsView(sections = emptyList(), settings = emptyList(), macSteps = emptyList(), aiOverview = overview)
+            assertEquals("$setup", words ?: "Off", view.agentAiWords { null })
+            assertEquals("$setup", if (setup == null) "ChatGPT · Small takes over" else "Nobody takes over now", overview.backupWords)
+            assertEquals("Nobody takes over", overview.copy(backup = null).backupWords)
+        }
     }
 
     @Test fun aCreditIsWhatIsLeftOfItAndOfTheMonth() {
