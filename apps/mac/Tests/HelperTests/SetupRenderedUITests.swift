@@ -416,11 +416,20 @@ internal struct SetupRenderedUITests {
                 defaults: defaults,
                 sleep: { try await Task.sleep(for: $0) }
             )
+            var gateway = RenderedAddressGateway { true }
+            if case .ready(let address) = phase {
+                gateway.status = #"{"address":"\#(address)","expires":"2099-03-01T00:00:00Z"}"#
+            }
             let setup: Setup = .init(
-                supervisor: supervisor, host: host, gateway: { RenderedAddressGateway { true } }, pageID: "address")
+                supervisor: supervisor, host: host, gateway: { gateway }, pageID: "address")
             defer { setup.pause() }
             await setup.refresh()
-            setup.address.phase = phase
+            // Opening the page reads the gateway again. Only a certified address can stay ready.
+            if case .ready = phase {
+                await setup.address.read()
+            } else {
+                setup.address.phase = phase
+            }
 
             let hosting: NSHostingView<SetupView> = .init(rootView: SetupView(setup: setup))
             let window: NSWindow = .init(
@@ -431,6 +440,7 @@ internal struct SetupRenderedUITests {
             window.orderBack(nil)
             await RenderedSetupHarness.pump(hosting)
 
+            #expect(setup.address.phase == phase)
             let doneButton: AnyObject = try #require(
                 RenderedSetupHarness.findButton(named: "Done", in: hosting))
             #expect(RenderedSetupHarness.findButton(named: "Continue", in: hosting) == nil)
@@ -1431,13 +1441,12 @@ internal struct SetupRenderedUITests {
 }
 
 private struct RenderedAddressGateway: WebAddressGateway {
+    var status = #"{"address":null,"expires":null,"name":"k3f9q2m7xa.hostedbyme.app"}"#
     let isReachable: @Sendable () -> Bool
 
     func webAddress() async -> WebAddressStatus? {
         guard isReachable() else { return nil }
-        return try? JSONDecoder().decode(
-            WebAddressStatus.self,
-            from: Data(#"{"address":null,"expires":null,"name":"k3f9q2m7xa.hostedbyme.app"}"#.utf8))
+        return try? JSONDecoder().decode(WebAddressStatus.self, from: Data(status.utf8))
     }
 
     func checkWebAddress(_ name: String) async -> WebAddressCheck? { nil }
