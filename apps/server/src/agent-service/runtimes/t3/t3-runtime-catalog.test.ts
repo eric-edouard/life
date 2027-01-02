@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { existsSync, rmSync } from "node:fs";
+import { existsSync, readFileSync, rmSync } from "node:fs";
 
 import { z } from "zod";
 
@@ -363,6 +363,41 @@ test("a full turn is told the computer is its to use and a closed app is its to 
   expect(
     instructionsOf({ power: "reads" }, ["agent_service"], "macOS", true)
   ).not.toContain("The computer you run on");
+});
+
+test("instructionsOf exposes independent web routes and Vault distinctions on full turns only", () => {
+  const full = instructionsOf({ power: "full" }, [], "macOS", true);
+  expect(full).toContain("isolated browser");
+  expect(full).toContain("connected signed-in browser extensions");
+  expect(full).toContain("worker's Vault sign-in card");
+  expect(full).toContain("one failed route says nothing about the others");
+  // Read-only turns never see the skill index or browser/Vault routes.
+  const reads = instructionsOf(
+    { power: "reads" },
+    ["agent_service"],
+    "macOS",
+    true
+  );
+  expect(reads).not.toContain("web-automation");
+  expect(reads).not.toContain("SKILL.md");
+  expect(reads).not.toContain("Vault sign-in");
+  // The linked guide distinguishes browser error vs genuine refusal, quiet alternate, and the three credential layers.
+  const webSkillPath = /`([^`]+web-automation[/\\]SKILL\.md)`/u.exec(full)?.[1];
+  expect(webSkillPath).toBeDefined();
+  const guide = readFileSync(webSkillPath ?? "", "utf8");
+  expect(guide).toContain("failed isolated `life browser` connection");
+  expect(guide).toContain("is not a refusal");
+  expect(guide).toContain("genuine refusal");
+  expect(guide).toContain(
+    "None connected: don't ask the owner to install or connect one, go to step 2."
+  );
+  expect(guide).toContain("Shared password manager");
+  expect(guide).toContain("Life's own Your Vault");
+  expect(guide).toContain("Bring logins");
+  expect(guide).toContain("Bring it from your password app");
+  expect(guide).toContain("never readable or inspectable by agents");
+  expect(guide).toContain("never the password");
+  expect(guide).toContain("works while the computer is locked");
 });
 
 test("instructionsOf puts the rules first, then what holds on every request, then a full turn's delegated tasks' facts; nothing blank", () => {
