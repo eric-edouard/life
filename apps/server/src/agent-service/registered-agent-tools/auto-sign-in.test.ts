@@ -83,6 +83,7 @@ const fakeSessionOf = (
     origin: "https://accounts.example.com",
     send: (): Promise<unknown> => Promise.resolve({}),
     session: "fake-session",
+    watchRedirect: () => () => undefined,
   },
 });
 
