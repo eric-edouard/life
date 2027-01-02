@@ -382,7 +382,7 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
       ) {
         throw notDone("this CAPTCHA is closed: start the sign-in again.");
       }
-      const { approval, outcome, view, why } =
+      const { applied, approval, outcome, view, why } =
         await held.session.handleCaptcha(action);
       requireCurrentSession(ref, current);
       if (isDisconnectedSince(held.connectionGeneration)) {
@@ -390,13 +390,22 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
         throw notDone(DISCONNECTED);
       }
       if (outcome === "captchaNeeded") {
-        return { outcome: "waiting", ...(view ? { view } : {}), why };
+        return {
+          ...(applied === undefined ? {} : { applied }),
+          outcome: "waiting",
+          ...(view ? { view } : {}),
+          why,
+        };
       }
       if (outcome === "signedIn") {
         const signedIn: HeldSession = { ...current, state: "signedIn" };
         sessions.set(ref, signedIn);
         await finishSignIn(ref, signedIn);
-        return { outcome: "signedIn", why };
+        return {
+          ...(applied === undefined ? {} : { applied }),
+          outcome: "signedIn",
+          why,
+        };
       }
       if (outcome === "codeNeeded" || outcome === "approvalNeeded") {
         const otpBinding =
@@ -412,6 +421,7 @@ const trackWaitingSignIn = (ref: string, held: HeldSession): void => {
           trackWaitingSignIn(ref, next);
         }
         return {
+          ...(applied === undefined ? {} : { applied }),
           outcome,
           why,
           ...(approval ? { approval } : {}),

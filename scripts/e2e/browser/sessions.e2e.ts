@@ -220,8 +220,12 @@ try {
     canFillCard: true,
     viewport: { height: 760, width: 400 },
   });
-  assert.ok(typeof initialView === "object" && initialView.picture.length > 0);
-  assert.equal(initialView.canFillCard, true);
+  assert.ok(
+    typeof initialView === "object" &&
+      initialView.view !== undefined &&
+      initialView.view.picture.length > 0
+  );
+  assert.equal(initialView.view.canFillCard, true);
   assert.equal(
     await inTab(filled, 'document.querySelector("input").value'),
     "kept"
@@ -318,7 +322,7 @@ try {
   const popupView = await lookAtOwnerBrowser(shop, undefined, {
     canFillCard: true,
   });
-  assert.ok(typeof popupView === "object" && popupView.isPopup === true);
+  assert.ok(typeof popupView === "object" && popupView.view?.isPopup === true);
   const popupId = (await pagesNow()).find((t) => t !== filled);
   assert.ok(popupId !== undefined);
   await inTab(
@@ -330,15 +334,19 @@ try {
     canFillCard: true,
   });
   assert.ok(
-    typeof withDialog === "object" && withDialog.dialog?.message === "Pay?"
+    typeof withDialog === "object" &&
+      withDialog.view !== undefined &&
+      withDialog.view.dialog?.message === "Pay?"
   );
   const afterDialog = await lookAtOwnerBrowser(
     shop,
-    { accept: true, generation: withDialog.generation, kind: "dialog" },
+    { accept: true, generation: withDialog.view.generation, kind: "dialog" },
     { canFillCard: true }
   );
   assert.ok(
-    typeof afterDialog === "object" && afterDialog.dialog === undefined
+    typeof afterDialog === "object" &&
+      afterDialog.applied === "sent" &&
+      afterDialog.view?.dialog === undefined
   );
   assert.equal(await inTab(popupId, "document.title"), "said true");
   assert.deepEqual(launched.takeDialogs(), []);

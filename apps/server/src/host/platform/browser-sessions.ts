@@ -15,6 +15,7 @@ import { createPageTurnState, lookAtPageView } from "./browser-page-view";
 import type { BrowserUse, BrowserUseAnswer } from "./browser-use";
 import type {
   BrowserTurnAction,
+  BrowserTurnLook,
   BrowserView,
   BrowserViewPage,
   BrowserViewport,
@@ -492,7 +493,7 @@ const holdForCaptcha = async (
   let view: BrowserView | undefined;
   try {
     await shapeForCaptcha(hold);
-    view = await lookAtCaptchaView(hold, undefined, () => !open.has(id));
+    view = (await lookAtCaptchaView(hold, undefined, () => !open.has(id))).view;
   } catch (error) {
     await releaseOwnerBrowser(id);
     throw error;
@@ -540,7 +541,7 @@ export const lookAtOwnerBrowser = async (
   id: string,
   action: BrowserTurnAction | undefined,
   options?: { canFillCard?: boolean; viewport?: BrowserViewport | undefined }
-): Promise<BrowserView | "busy" | "gone" | "solved" | "timedOut"> => {
+): Promise<BrowserTurnLook | "busy" | "gone" | "solved" | "timedOut"> => {
   const session = open.get(id);
   const hold = session?.ownerHold;
   if (session === undefined || hold === undefined) {
@@ -565,13 +566,13 @@ export const lookAtOwnerBrowser = async (
   };
   try {
     if (hold.mode === "captcha") {
-      const view = await withinLimit(
+      const looked = await withinLimit(
         lookAtCaptchaView(hold, action, isOver),
         closeHeld
       );
-      return view ?? "solved";
+      return looked.view === undefined ? "solved" : looked;
     }
-    const view = await withinLimit(
+    const looked = await withinLimit(
       lookAtPageView(
         session.browser,
         hold.pageState,
@@ -581,11 +582,11 @@ export const lookAtOwnerBrowser = async (
       ),
       closeHeld
     );
-    if (view === undefined) {
+    if (looked === undefined) {
       await closeHeld();
       return "gone";
     }
-    return view;
+    return looked;
   } catch (error) {
     if (!isOver()) {
       log("run.error", {
