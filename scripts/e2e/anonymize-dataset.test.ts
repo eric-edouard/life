@@ -124,7 +124,7 @@ areas:
   writeFileSync(
     join(dir, "settings.json"),
     JSON.stringify({
-      agentService: { off: true },
+      agentService: { agentsRepo: "/Users/madeupuser/agents", enabled: true },
       appointmentsCalendar: "Work",
       backup: { target: "icloud" },
       connector: { tunnel: "relay.example" },
@@ -181,7 +181,14 @@ describe("anonymize-dataset", () => {
       expect(scrubbedSettings.todoList).toBeUndefined();
       expect(scrubbedSettings.appointmentsCalendar).toBeUndefined();
       expect(scrubbedSettings.pastCalendar).toBeUndefined();
-      expect(scrubbedSettings.agentService).toEqual({ off: true });
+      const agentService = scrubbedSettings.agentService;
+      expect(
+        typeof agentService === "object" &&
+          agentService !== null &&
+          "agentsRepo" in agentService
+          ? agentService.agentsRepo
+          : undefined
+      ).toBeUndefined();
       expect(scrubbedSettings.engine).toBe("claude");
 
       // Verify SQLite text column was scrubbed.
