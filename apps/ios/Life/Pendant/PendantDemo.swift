@@ -190,7 +190,7 @@
             return CaptureFacts(
                 status: status, context: CaptureContext(hasKnownPendant: true, connectionSince: seen),
                 recordingSince: now.addingTimeInterval(-11_520), batteryLife: BatteryLife(recording: 6),
-                pairedKind: state == .omi || state == .omiAway ? .omi : nil, catchUp: catchUp)
+                pairedKind: state == .omi || state == .omiAway ? .omi : .limitless, catchUp: catchUp)
         }
 
         private var journey: SoundJourney {

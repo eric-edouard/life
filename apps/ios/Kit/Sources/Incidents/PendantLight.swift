@@ -260,7 +260,7 @@ extension PendantLight {
         case .looking: "Its light should be steady blue: ready to pair."
         case .choosing: "Only one showing steady blue is ready to pair."
         case .found: "Steady blue means it’s waiting to pair. It turns white once it records."
-        case .notConnected: "White on it: it keeps recording, and syncs once back in reach."
+        case .notConnected: "White on it means it records."
         case .notAnswering: "Breathing red on it: restart it. Very fast red: it failed to start."
         case .busyElsewhere: "White on it means it keeps recording meanwhile."
         case .storageFull: "10 red blinks, repeating: storage full. It records again once synced."
