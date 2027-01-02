@@ -159,6 +159,7 @@ extension LifeStore {
         let client = userInfo[OwnerRequestNotification.pairingKey] as? String
         let pushId = userInfo["pushId"] as? String ?? ""
         guard let paired = pairedLife, !PairingStamp(life: origin, client: client).isMismatched(paired) else {
+            await sayRefused(actionID, typed: userText, pushId: pushId)
             return
         }
         let payload = ChatMessageNotification.payload(in: userInfo)
@@ -243,21 +244,42 @@ extension LifeStore {
                     body: "No notifications or reply drafts until then.", passive: true,
                     category: IncidentNotifier.mutedChatResultCategoryID, userInfo: userInfo)
             } catch {
-                // Mute write failed; keep existing banner.
+                await postChatActionResult(
+                    pushId: pushId, chatRef: chatRef, title: "Couldn’t mute", subtitle: chatName,
+                    body: "Open Life to try again.", passive: false, category: "", userInfo: userInfo)
             }
 
         case ChatMessageNotification.unmuteActionID:
             let change = ChatMarksChange(.chats([.init(chatRef)]), mutedUntil: .clear)
             do {
                 _ = try await api.changeLocalChatState(change)
+                center.removeDeliveredNotifications(
+                    withIdentifiers: [ChatMessageNotification.resultIdentifier(for: pushId)])
             } catch {
-                // Best-effort unmute.
+                await postChatActionResult(
+                    pushId: pushId, chatRef: chatRef, title: "Couldn’t unmute", subtitle: chatName,
+                    body: "Open Life to try again.", passive: false, category: "", userInfo: userInfo)
             }
-            center.removeDeliveredNotifications(withIdentifiers: [ChatMessageNotification.resultIdentifier(for: pushId)]
-            )
 
         default:
             break
+        }
+    }
+
+    /// Names no chat and carries no pairing, so a tap opens Life alone: that chat's address may be another's here.
+    private func sayRefused(_ actionID: String, typed: String?, pushId: String) async {
+        guard
+            let words = ChatMessageNotification.refused(actionID, typed: typed, isPaired: pairedLife != nil)
+        else { return }
+        let content = UNMutableNotificationContent()
+        (content.title, content.body) = words
+        content.sound = .default
+        do {
+            try await UNUserNotificationCenter.current().add(
+                UNNotificationRequest(
+                    identifier: ChatMessageNotification.resultIdentifier(for: pushId), content: content, trigger: nil))
+        } catch {
+            // Best-effort, as every result.
         }
     }
 

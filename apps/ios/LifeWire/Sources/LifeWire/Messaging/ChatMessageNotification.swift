@@ -102,6 +102,23 @@ public enum ChatMessageNotification {
         UNNotificationAction(identifier: unmuteActionID, title: "Unmute", options: [.authenticationRequired])
     }
 
+    /// What to say of a button tapped on a notification that is not this pairing's: nothing was sent or changed. Nil where
+    /// nothing he asked for is lost. `isPaired`: with some computer, this notification's or not.
+    public static func refused(_ actionID: String, typed: String?, isPaired: Bool) -> (title: String, body: String)? {
+        let why =
+            isPaired
+            ? "Life was paired again since this message came. Open its chat in Life to try again."
+            : "Life couldn’t find its pairing with your computer. Open Life to check it."
+        switch actionID {
+        case replyActionID:
+            let words = (typed ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+            return words.isEmpty ? nil : ("Not sent", "\(why)\nYou wrote: “\(words)”")
+        case muteActionID: return ("Couldn’t mute", why)
+        case unmuteActionID: return ("Couldn’t unmute", why)
+        default: return nil
+        }
+    }
+
     public static func payload(in userInfo: [AnyHashable: Any]) -> ChatMessageNotificationPayload? {
         guard let raw = userInfo[userInfoKey] as? String else { return nil }
         do {
