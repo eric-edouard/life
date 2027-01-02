@@ -35,6 +35,6 @@ struct DayLoginsPage: View {
                 DayQuiet(title: "Not now") { leave(.later) }
             }
         }
-        .task(id: onboarding.pairedTarget) { await onboarding.readComputerCopies() }
+        .task(id: onboarding.pairedLife) { await onboarding.readComputerCopies() }
     }
 }

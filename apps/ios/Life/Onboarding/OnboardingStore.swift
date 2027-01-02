@@ -57,18 +57,18 @@ final class OnboardingStore {
         }
     }
 
-    var pairedTarget: PairingTarget? { life.pairedTarget }
+    var pairedLife: PairedLife? { life.pairedLife }
 
     /// Check for sealed records without opening them or asking for Face ID.
-    private var targetWithCopies: PairingTarget?
-    var hasComputerCopies: Bool { targetWithCopies != nil && targetWithCopies == pairedTarget }
+    private var pairingWithCopies: PairedLife?
+    var hasComputerCopies: Bool { pairingWithCopies != nil && pairingWithCopies == pairedLife }
 
     func readComputerCopies() async {
-        targetWithCopies = nil
-        guard let target = pairedTarget else { return }
-        let items = try? await life.api.readVaultItems(for: target)
-        guard !Task.isCancelled, pairedTarget == target, items?.records.isEmpty == false else { return }
-        targetWithCopies = target
+        pairingWithCopies = nil
+        guard let pairing = pairedLife else { return }
+        let items = try? await life.api.readVaultItems(for: pairing.target)
+        guard !Task.isCancelled, pairedLife == pairing, items?.records.isEmpty == false else { return }
+        pairingWithCopies = pairing
     }
 
     func change(_ change: (inout Onboarding) -> Void) {
