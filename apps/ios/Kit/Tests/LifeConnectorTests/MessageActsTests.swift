@@ -412,25 +412,37 @@ private func whatsappIntegration(_ more: String = #""requirements":[],"canReconn
     ]
     for state in unsettled {
         store.startOver()
+        await store.page(.chat(ben)).open()
         store.answer = { _, _ in state }
         let asked = life.typedAsks.withLock { $0 }.count
-        _ = await store.forward(mine, into: ben, seen: [])
+        let end = await store.forward(mine, into: ben, seen: [])
+        #expect(end != .outOfReach && life.typedAsks.withLock { $0 }.count == asked + 1, "\(state)")
         let relaunched = await messaging(life, forwardClaims: claims)
         #expect(store.isUnsureForward(mine, into: ben) && relaunched.isUnsureForward(mine, into: ben), "\(state)")
-        _ = await relaunched.forward(mine, into: ben, seen: [])
-        #expect(life.typedAsks.withLock { $0 }.count == asked + 1)
+        let replay = await relaunched.forward(mine, into: ben, seen: [])
+        guard case .notAsked = replay else {
+            Issue.record("Expected blocked replay for \(state), got \(replay)")
+            continue
+        }
+        #expect(life.typedAsks.withLock { $0 }.count == asked + 1, "\(state)")
     }
     #expect(!"\(claims.persistentDomain(forName: suite) ?? [:])".contains(ben.key))
     store.startOver()
     #expect(!store.isUnsureForward(mine, into: ben))
     #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
 
+    await store.page(.chat(ben)).open()
     store.answer = { _, _ in .failed(ActionFailure(reason: "Not sent", retry: .allowed), steps: []) }
-    _ = await store.forward(mine, into: ben, seen: [])
+    let notSent = await store.forward(mine, into: ben, seen: [])
+    #expect(notSent.whyNotSent == "Not sent")
     #expect(!store.isUnsureForward(mine, into: ben))
+    #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
+
     life.typedAnswer = { _ in throw MCPError.refused("That message changed since you previewed it.") }
-    _ = await store.forward(mine, into: ben, seen: [])
+    let notAsked = await store.forward(mine, into: ben, seen: [])
+    #expect(notAsked == .notAsked("That message changed since you previewed it."))
     #expect(!store.isUnsureForward(mine, into: ben))
+    #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
 }
 
 /// The first try was cut off before Life said it handed anything over, and its repeat was refused, the card being closed:
