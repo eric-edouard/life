@@ -1,0 +1,30 @@
+import LifeOnboarding
+import LifeUI
+import LifeWire
+import SwiftUI
+
+/// Setup on a phone that doesn't keep the computer's password, where he uses Unlock: it never leaves the phone it was
+/// typed on, so a new one asks for it here rather than at the first locked computer.
+struct DayUnlockPage: View {
+    let isLit: Bool
+    let leave: (DayLeave) -> Void
+    @Environment(LifeStore.self) private var life
+
+    var body: some View {
+        DayPage(
+            title: isLit ? "This iPhone has the key" : "Unlock your computer\nfrom this iPhone",
+            lead: isLit
+                ? "When your computer is locked, tap Unlock."
+                : "Type its password once.\nIt stays on this iPhone."
+        ) {
+            UnlockKeyPicture(teeth: isLit ? UnlockKeyPicture.longest : 0, isKept: isLit)
+        } foot: {
+            if isLit {
+                DayButton(title: "Next") { leave(.next) }
+            } else {
+                DayButton(title: "Set up Unlock") { Task { _ = await life.askForUnlockPassword() } }
+                DayQuiet(title: "Not now") { leave(.later) }
+            }
+        }
+    }
+}

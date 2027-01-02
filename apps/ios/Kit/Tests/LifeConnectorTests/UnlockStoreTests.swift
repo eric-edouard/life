@@ -293,3 +293,32 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(store.phase == .idle)
     #expect(store.trouble == .noField)
 }
+
+/// A tap that can't unlock says why as a sentence, never a settings row's "Not set up".
+@MainActor @Test func aTapThatCannotUnlockSaysWhatToDo() async {
+    let (store, _) = phone(Keychain())
+    for state in [UnlockState.off, .noPassword(again: nil), .noPassword(again: .wrong), .unknown, .atComputerOnly] {
+        let outcome = await store.run(api: FakeLife(), isOutOfReach: false, state: state)
+        #expect(outcome == .failed(state.whyNot) && state.whyNot.hasSuffix("."))
+        #expect(state.whyNot != state.summary)
+    }
+    // Out of reach comes first: nothing can be set up without the computer.
+    #expect(
+        await store.run(api: FakeLife(), isOutOfReach: true, state: .noPassword(again: nil))
+            == .failed(UnlockTrouble.outOfReach.title))
+}
+
+/// What a card suggests is known on the phone, before any read of the computer.
+@MainActor @Test func thePhoneKnowsByItselfWhetherItKeepsThePassword() async {
+    let items = Keychain()
+    let (store, passwords) = phone(items)
+    #expect(!store.hasPassword)
+    _ = await store.save("made-up") { nil }
+    #expect(store.hasPassword)
+    // "Run once" shares it, and can have forgotten it.
+    passwords.forget(link)
+    #expect(!store.hasPassword)
+    _ = await store.save("made-up") { nil }
+    store.paired("anothercomputer00000000000000000")
+    #expect(!store.hasPassword)
+}

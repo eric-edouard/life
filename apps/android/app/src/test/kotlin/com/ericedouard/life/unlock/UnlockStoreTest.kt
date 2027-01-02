@@ -340,6 +340,33 @@ class UnlockStoreTest {
         }
     }
 
+    /** The owner's case: a phone that doesn't keep the password says so before the tap, and never answers with a settings label. */
+    @Test fun aPhoneWithoutThePasswordAsksForItAndEveryRefusalSaysWhatToDo() = runBlocking {
+        val (store, passwords, scope) = harness()
+        try {
+            val on = settingsView(isOn = true)
+            assertTrue(store.needsSetUp && store.state(on).needsPassword && store.state(settingsView(isOn = false)).needsPassword)
+            assertEquals(UnlockStore.Save.Kept, store.save("made-up") { null })
+            assertFalse(store.needsSetUp || store.state(on).needsPassword)
+            // Gone from the keystore behind its back, as on a phone it was never typed on.
+            passwords.forget(link)
+            assertTrue(store.needsSetUp && store.state(on).needsPassword)
+
+            fun why(state: UnlockState) = runBlocking {
+                (store.run(FakeUnlockTransport(), isOutOfReach = false, state = state) as HostUnlock.Outcome.Failed).why
+            }
+            assertEquals("This phone doesn’t have your computer’s password yet. Tap Unlock to type it.", why(store.state(on)))
+            assertEquals("Your computer didn’t answer. Try again.", why(UnlockState.Unknown))
+            assertEquals("A Windows computer can’t be unlocked from a phone.", why(UnlockState.AtComputerOnly))
+        } finally {
+            scope.cancel()
+        }
+        // Without biometrics it can't be set up here: nothing is promised.
+        val (bare, _, bareScope) = harness(biometryAvailable = { false })
+        assertFalse(bare.needsSetUp)
+        bareScope.cancel()
+    }
+
     @Test fun pairingChangeAndConcurrentForgetClearUnlockAndIgnoreOldReads() = runBlocking {
         val (store, passwords, scope) = harness()
         try {

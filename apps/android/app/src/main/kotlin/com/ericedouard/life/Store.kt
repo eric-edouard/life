@@ -1149,6 +1149,8 @@ class Store(private val context: Context) {
 
     /** The app's, while it runs (`PushWake.showInFront`). */
     @Volatile var showInFront: (suspend () -> Boolean)? = null
+    /** The app's, while it runs: opens Unlock's page and waits until he has left it, however he does. */
+    @Volatile var showUnlock: (suspend () -> Unit)? = null
     /** The app's foreground push router, while it runs (`PushWake.onForegroundPush`). */
     @Volatile var onForegroundPush: (suspend (Push) -> Boolean)? = null
     /** The app's foreground chat notification router, while it runs. */
@@ -1333,7 +1335,13 @@ class Store(private val context: Context) {
             pairing = { pairing.load()?.pairingId },
             scope = scope,
             check = ownerPrompt,
-            unlock = HostUnlock { unlockHost() },
+            unlock = object : HostUnlock {
+                override suspend fun unlock() = unlockHost().also {
+                    // Something only the computer can allow first: its page shows it, over the card.
+                    if (unlockStore.gate != null) scope.launch { showUnlock?.invoke() }
+                }
+                override val needsSetUp get() = unlockStore.needsSetUp
+            },
             submitTyped = { card, pairingId -> LifeAPI(client, pairingId).submitTypedMessage(card) },
         )
     }
@@ -1412,9 +1420,15 @@ class Store(private val context: Context) {
         )
     }
 
-    /** One try at unlocking his computer (from Settings > Computer or a card's `unlocksHost` option). */
+    /** One try at unlocking his computer (from Settings > Computer or a card's `unlocksHost` option). A phone without the
+     * computer's password asks for it first, and goes on once it is kept. */
     suspend fun unlockHost(): HostUnlock.Outcome {
         if (settingsModel.view == null) settingsModel.refresh()
+        if (!answers.isOutOfReach.value && unlockStore.state(settingsModel.view).needsPassword) {
+            unlockStore.clearGate()
+            showUnlock?.invoke()
+            if (!unlockStore.hasPassword) return HostUnlock.Outcome.Cancelled
+        }
         return unlockStore.run(
             api = api()?.asUnlockTransport(),
             isOutOfReach = answers.isOutOfReach.value,

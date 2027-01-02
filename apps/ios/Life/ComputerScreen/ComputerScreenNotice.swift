@@ -60,14 +60,15 @@ struct ComputerScreenNotice: View {
     }
 
     private var canUnlock: Bool {
-        phase == .ended(.locked) && settingsActions.unlockState(for: settings.value).isReady
+        let state = settingsActions.unlockState(for: settings.value)
+        return phase == .ended(.locked) && (state.isReady || state.needsPassword)
     }
 
     private var unlockLine: String? {
         canUnlock ? settingsActions.unlockPhase.caption : nil
     }
 
-    /// Fallback copy when Mac Unlock is not set up on this phone.
+    /// Where this phone can't unlock it, nor be set up to.
     private var lockedLine: String? {
         phase == .ended(.locked) && !canUnlock ? "Unlock it at the computer to see its screen." : nil
     }

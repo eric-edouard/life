@@ -121,7 +121,8 @@ struct OnboardingFlowView: View {
 
     /// Pages with their own "Not now" button hide the duplicate top-right Later chip, and an active update has none.
     private func canLeave(_ page: SetupPage, _ walk: SetupWalk) -> Bool {
-        (![.health, .notifications, .place, .recordingPrivacy, .logins].contains(page) || onboarding.wasNotAsked(page))
+        (![.health, .notifications, .place, .recordingPrivacy, .logins, .unlock].contains(page)
+            || onboarding.wasNotAsked(page))
             && walk.standing(page) != .lit && !isUpdatingPendant
     }
 
@@ -139,6 +140,12 @@ struct OnboardingFlowView: View {
                         advance(from: visited.last)
                     }
                 }
+                // So does Unlock, once the computer says he uses it.
+                .onChange(of: walk.standing(.unlock)) { was, now in
+                    if was == .absent, now == .open, !isFromDay, !onboarding.later.contains(.unlock) {
+                        advance(from: visited.last)
+                    }
+                }
         }
     }
 
@@ -153,6 +160,7 @@ struct OnboardingFlowView: View {
         case .voice: VoicePage(walk: walk, isLit: isLit, leave: leave)
         case .recordingPrivacy: DayRecordingPrivacy(leave: leave)
         case .logins: DayLoginsPage(isLit: isLit, hasImports: life.vaultAdditions > 0, leave: leave)
+        case .unlock: DayUnlockPage(isLit: isLit, leave: leave)
         case .awake, .backup, .past, .answers, .google, .chats, .plate: EmptyView()
         }
     }

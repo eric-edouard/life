@@ -5,10 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import com.ericedouard.life.App
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.matters.MatterPage
 import java.util.UUID
+import kotlinx.coroutines.flow.first
 
 /** The app's tabs: his thread with Life, his chats and Search. */
 enum class Tab { Life, Messaging, Search }
@@ -115,6 +117,12 @@ class TabbedPages(
         selected = tab
         if (stack(tab).last().page != page) stacks.getValue(tab) += Shown(UUID.randomUUID().toString(), tab, page)
         trackTransition()
+    }
+
+    /** Opens it and waits until he left it: Back, another tab or a link, whichever comes first. */
+    suspend fun openUntilLeft(page: Page) {
+        open(page)
+        snapshotFlow { top.page }.first { it != page }
     }
 
     /** A link: its tab's pages close, then it opens there; the other tabs keep theirs. */

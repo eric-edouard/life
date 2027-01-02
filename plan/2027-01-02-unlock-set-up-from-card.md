@@ -1,4 +1,4 @@
-# A phone that doesn't hold the computer's password sets it up where Unlock is tapped [DRAFTING]
+# A phone that doesn't hold the computer's password sets it up where Unlock is tapped [IMPLEMENTING]
 
 Created: 2027-01-02
 Updated: 2027-01-02
@@ -26,31 +26,34 @@ biometric check, so a first unlock asks twice. No new send, tool or server chang
 
 ## Decisions
 
-1. **The one door asks.** In `unlockHostOutcome` (iOS) and `Store.unlockHost` (Android), when the computer is in reach and
-   the state is `.off` or `.noPassword`, wait for `UnlockStore.askForPassword()` and go on only if it returns true, else
-   `.cancelled`, which already sends nothing. Every caller gets it: cards, the computer's page, its alert, the screen's notice.
-   - iOS: `askForPassword` publishes `isAsking` and holds one continuation. `RootView` opens the existing `.computerUnlock`
-     and calls `UnlockStore.asked()` from the door's `closed:`, which every close path runs. The sheet closes itself once
-     the password is kept while asking, instead of showing its own "Unlock" button.
-   - Android: the same with a `CompletableDeferred`; `App` opens `UnlockPage`, `onPageRemoved` calls `asked()`.
-   - `asked()` returns whether a password is kept now. Another pairing ends the wait as false. A second tap while one
-     waits is `.cancelled`, never a second wait.
-2. **The card says it first.** Under the Unlock pill, one muted line from the first frame, since the phone knows locally:
-   "Not set up on this iPhone yet. Type your computer’s password once." A failure takes its place. Once the password is
-   kept the line fades and keeps its room.
+1. **The one door asks.** In `unlockHostOutcome` (iOS, phone only) and `Store.unlockHost` (Android), when the computer is in
+   reach and the state is `.off` or `.noPassword`, show the existing sheet or page, wait until it is left, and go on only
+   if a password is kept then, else `.cancelled`, which already sends nothing. Cards and the screen's notice get it; the
+   computer's page and its alert open the sheet themselves already.
+   - iOS: `RootView` gives `LifeStore` the closure that opens `.computerUnlock`; the door's `closed:` runs exactly once
+     however it goes. The sheet closes itself once the password is kept while something waits.
+   - Android: `App` gives `Store` the closure, as `showInFront`, taken back in `onCleared`. It waits while `UnlockPage` is
+     on top, so a tab switch, Back, a link, another pairing or the app's end all end it. Nothing is stored, so nothing
+     can stay locked.
+2. **The card suggests it first.** Under the Unlock pill, one muted line from the first frame, from what the phone alone
+   knows (no password kept, biometrics there), never from a settings read: "Set up Unlock on this iPhone first. You type
+   your computer’s password once." A failure shows under the pills. Once the password is kept it fades and keeps its room.
+   On the Mac app the pill gives way to "Unlock it from Life on your phone.", as Run once does.
 3. **Failures are sentences with a way on.** Out of reach is checked before the state. `.unknown`, `.noBiometry`, `.off`
    from the computer and `.allowTyping` get plain sentences; a try under way is `.cancelled`.
-   The root, no longer only the computer's page, opens the sheet for `gate` (allow typing).
+   The iPhone's root, no longer only the computer's page, opens the sheet for `gate` (allow typing); on Android a card does.
 4. **The screen's notice** offers Unlock in the settable states too.
 5. **A moved iPhone runs setup again.** A transfer carries the finished `Onboarding` record, never Keychain items, so setup
    stayed silent. The record gets `phone`, the stamp `PendantStamp` already keeps in the Keychain. At a pairing
    (`Onboarding.begin`) a record stamped by another phone, or by none, reopens the flow: `hasCompletedFlow`, `page`,
    `laterPages` and skipped accesses go; the interview, "no pendant" and recording privacy answers stay. At launch a phone
-   paired now stamps an unstamped record, so an existing phone never sees setup again. An unreadable Keychain changes nothing.
+   paired now stamps an unstamped record, so an existing phone never sees setup again; the stamp is made when the Keychain has none, pendant or not, and `begin` writes it on the
+   record it reopens. An unreadable Keychain changes nothing.
    Android keeps nothing across phones, so its setup already runs.
 6. **Setup gets an Unlock page**, both phones, after saved logins: open only when the computer's switch is on and this phone
    keeps no password; absent with the switch off, unknown, without biometrics, or on the Mac app. Its button opens the same
-   sheet, "Not now" leaves it for later, and "Set up your phone" in Settings counts it.
+   sheet, "Not now" leaves it for later, and "Set up your phone" in Settings counts it. On Android `UnlockPage` shows over
+   setup, and `SetupRow` counts it beside its steps. Settings read late, on the last page, bring it back.
 7. No new design pick is asked: the sheet, pill, muted line and setup page are all existing parts. The report names them.
 
 Not built: one biometric check for save and unlock together (it would change the protection); moving the password between
@@ -79,11 +82,18 @@ phones (refused by design); a notice listing everything left behind (setup asks 
   `OnboardingTests` (the table above), `SetupWalkTests`. Android: `UnlockStoreTest`, `SetupWalkTest`.
 - The flow on an iPhone simulator with a made-up computer: card, line, tap, sheet, save, unlock, answered; and closed.
   Android pictures of the card and the setup page.
+- Android: the wait ends on a tab switch and on Back; the page shows over setup.
+- The card opened cold (no settings read yet) already has its line, and nothing moves as it fades.
 - After release: the version on the owner's iPhone is checked before he is asked for anything.
+
+## Review
+
+Independent review of b58b90ca93 asked for a reshape: a wait that could hang on Android, `UnlockPage` hidden behind setup,
+the Mac app, the line's first frame, late settings on setup's last page, a stamp without a pendant. All are folded in above.
 
 ## Milestones
 
-- [ ] Plan review · U01
+- [x] Plan review · U01
 - [ ] Unlock asks and goes on, iPhone and Android · U02
 - [ ] Setup after a move, iPhone and Android · U03
 - [ ] Proof, review, landed · U04

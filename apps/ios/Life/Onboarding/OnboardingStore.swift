@@ -38,6 +38,12 @@ final class OnboardingStore {
         if record.isBegun, record.computer == nil, let computer = life.pairedComputer {
             change { $0.computer = computer }
         }
+        // Only on the phone it is paired with: its keys never move, so a moved record waits for `begin`.
+        if PhoneServices.needsPhoneSetup, record.isBegun, record.phone == nil, life.pairedComputer != nil,
+            let phone = CaptureStore.phoneStamp()
+        {
+            change { $0.phone = phone }
+        }
         pendantState.save()
         capture.onPendantPaired = { [weak self] in
             guard let self else { return }
@@ -151,7 +157,7 @@ final class OnboardingStore {
             if E2E.isOn { return }
         #endif
         (isPutOff, isAgain) = (false, false)
-        change { $0.begin(on: life.pairedComputer) }
+        change { $0.begin(on: life.pairedComputer, phone: CaptureStore.phoneStamp()) }
     }
 
     /// His answer to `step`: Later, or what he allowed.
