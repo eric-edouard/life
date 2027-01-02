@@ -169,6 +169,13 @@ struct AskActionsSection: View {
                     .accessibilityIdentifier(AID.askFailure(ask.ref))
             }
 
+            if let signedIn = ask.autoSignInLine {
+                Text(signedIn)
+                    .font(.line)
+                    .foregroundStyle(Palette.muted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
             if isConfirmingUndo || (action.isRunning && ask.undoLine != nil) {
                 SentLine(
                     phase: action.isRunning ? .undoing : .confirming(ask.undoLine ?? ""),

@@ -3,8 +3,10 @@ package com.ericedouard.life.signin
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.RequestThreadItem
 import com.ericedouard.life.answers.decoded
 import com.ericedouard.life.answers.passed
+import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.cards.signInHere
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.jsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -235,10 +238,32 @@ class SiteSignInsTest {
             assertEquals("Not connected", api.readOnePassword().line)
             assertEquals("Connected, For Life, op 2.30.0", api.connectOnePassword("made-up-token").line)
             assertFalse(api.disconnectOnePassword().connected)
+            // A computer that says nothing of it reads as off.
+            assertFalse(api.setOnePasswordAutoSignIn(true).autoSignIn)
         }
         assertEquals(
-            listOf("/vault/1password" to "", "/vault/1password/connect" to """{"token":"made-up-token"}""", "/vault/1password/disconnect" to "{}"), sent,
+            listOf("/vault/1password" to "", "/vault/1password/connect" to """{"token":"made-up-token"}""", "/vault/1password/disconnect" to "{}", "/vault/1password/auto-sign-in" to """{"enabled":true}"""), sent,
         )
+    }
+
+    @Test fun signInWithoutAskingIsReadFromTheStatus() {
+        val status = wireJson.decodeFromString<OnePassword>("""{"connected":true,"opFound":true,"opSupported":true,"autoSignIn":true}""")
+        assertTrue(status.autoSignIn)
+    }
+
+    @Test fun aSignInLifeMadeByItselfSaysSo() {
+        fun closed(via: String, title: String) = RequestThreadItem.of(
+            wireJson.parseToJsonElement(
+                """{"ref":"dec_1","isOpen":false,"state":"settled","requestForOwner":{"ref":"dec_1","cardVersion":"v1",
+                "group":"agent question","title":"$title","question":"Sign in?","asker":"agent",
+                "needs":[{"kind":"signin","line":"Sign in","url":"https://example.com/login"}],
+                "options":[{"id":"signin","label":"Sign in","signsIn":true}],"clips":[],"likelyPeople":[],"links":[],
+                "answer":{"options":["signin"],"via":"$via"}}}""",
+            ).jsonObject,
+        )!!
+        assertEquals("Signed in to example.com for November invoice", closed("auto", "November invoice").autoSignInLine)
+        assertEquals("Signed in to example.com", closed("auto", "").autoSignInLine)
+        assertNull(closed("connector", "November invoice").autoSignInLine)
     }
 
     @Test fun aTypedLoginIsOfferedOnceItSignedInThenUsedByHisTap() = with { _, signIns, says ->

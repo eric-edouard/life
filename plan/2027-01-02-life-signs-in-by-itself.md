@@ -75,5 +75,5 @@ This plan is the first piece: **reading** a site with a login from the connected
 
 - [x] Review · L01 independent plan review passes (d29e6b2fdc, third round)
 - [x] Server · L02 after #7070 lands: the switch, the trigger check, the automatic answer, `docs/SECURITY.md` and `acts-and-sends.md`
-- [ ] Apps · L03 the switch and the card's "Signed in" state on iPhone, Mac and Android, and the help page
+- [x] Apps · L03 the switch and the card's "Signed in" state on iPhone, Mac and Android, and the help page
 - [ ] Live · L04 a locked-computer read on the installed version, then independent verification

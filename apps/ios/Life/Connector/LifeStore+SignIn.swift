@@ -107,6 +107,12 @@ extension LifeStore {
         return try await api.connectOnePassword(VaultOnePassword.Connect(token: token))
     }
 
+    /// "Sign in without asking".
+    func setOnePasswordAutoSignIn(_ enabled: Bool) async throws -> VaultOnePassword.Status {
+        if let why = whyOutOfReach { throw MCPError.failed(why) }
+        return try await api.setOnePasswordAutoSignIn(VaultOnePassword.AutoSignIn(enabled: enabled))
+    }
+
     /// Disconnects 1Password (`POST /vault/1password/disconnect`).
     func disconnectOnePassword() async throws -> VaultOnePassword.Status {
         if let why = whyOutOfReach { throw MCPError.failed(why) }

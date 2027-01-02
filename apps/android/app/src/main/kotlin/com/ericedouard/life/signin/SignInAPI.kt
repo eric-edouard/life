@@ -178,6 +178,8 @@ suspend fun LifeAPI.revokeRetainedSession(id: String): RevokeSessionOutcome =
 @Serializable
 data class OnePassword(
     val connected: Boolean, val opFound: Boolean, val opSupported: Boolean, val opVersion: String? = null, val vaultName: String? = null,
+    /** "Sign in without asking"; false from a computer that doesn't say. */
+    val autoSignIn: Boolean = false,
 ) {
     val line: String
         get() = if (connected && (!opFound || !opSupported)) "Needs attention" else if (connected) listOfNotNull("Connected", vaultName, opVersion?.let { "op $it" }).joinToString(", ") else "Not connected"
@@ -190,6 +192,9 @@ suspend fun LifeAPI.connectOnePassword(token: String): OnePassword =
     readable(phoneOnly("/vault/1password/connect", buildJsonObject { put("token", token) }, OP_SECONDS, isSecret = true))
 
 suspend fun LifeAPI.disconnectOnePassword(): OnePassword = readable(phoneOnly("/vault/1password/disconnect", JsonObject(emptyMap()), OP_SECONDS))
+
+suspend fun LifeAPI.setOnePasswordAutoSignIn(enabled: Boolean): OnePassword =
+    readable(phoneOnly("/vault/1password/auto-sign-in", buildJsonObject { put("enabled", enabled) }, OP_SECONDS))
 
 /** His computer opens a clean browser and waits on the site. */
 private const val SITE_SECONDS = 120L
