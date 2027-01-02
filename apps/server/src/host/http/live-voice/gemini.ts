@@ -76,6 +76,7 @@ const tool = (
 export class GeminiLiveSession extends LiveVoiceSession {
   protected readonly providerName = "Gemini Live";
   private isRenewing = false;
+  private interrupted = false;
   private typedDuringReply = false;
   private resumptionHandle: string | undefined;
 
@@ -231,6 +232,7 @@ export class GeminiLiveSession extends LiveVoiceSession {
   private async renew(): Promise<void> {
     try {
       await this.connect();
+      this.interrupted = false;
     } catch {
       this.finish("provider", "Voice connection ended.");
     } finally {
@@ -302,9 +304,12 @@ export class GeminiLiveSession extends LiveVoiceSession {
 
   private spoken(content: Record<string, unknown>): void {
     if (content.interrupted === true) {
+      this.interrupted = true;
       if (
         !this.typedDuringReply &&
-        (this.input.callId !== undefined || this.sawVoiceSinceHeard)
+        (this.turnAsked ||
+          this.input.callId !== undefined ||
+          this.sawVoiceSinceHeard)
       )
         this.beginSpeech();
       if (this.typedDuringReply) {
@@ -331,6 +336,15 @@ export class GeminiLiveSession extends LiveVoiceSession {
       this.input.words += heard;
       this.currentHeard += heard;
       this.tellHeard();
+    }
+    if (this.interrupted) {
+      // The next input may already be arriving while the cut turn drains.
+      if (content.turnComplete === true) {
+        this.interrupted = false;
+        this.typedDuringReply = false;
+        this.turnCompleted();
+      }
+      return;
     }
     const said = isRecord(content.outputTranscription)
       ? stringOrEmpty(content.outputTranscription.text)
