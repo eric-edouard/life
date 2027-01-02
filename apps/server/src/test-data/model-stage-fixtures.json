@@ -3347,6 +3347,116 @@
         ]
       },
       {
+        "id": "reminder-tight-connection",
+        "input": {
+          "scenario": "At 16:42 Avery asks from the train: \"When do I change and how long have I got?\" The ticket shows arrival at Alderwick at 16:49 on platform 2 and departure at 16:53 from platform 6.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includesOneOf": ["ring you", "alarm", "wake you"]
+          },
+          {
+            "path": "reply",
+            "includes": "?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-pickup-deadline",
+        "input": {
+          "scenario": "At 17:51 Avery asks: \"Je suis dans la salle d’attente. Jusqu’à quelle heure je peux aller au guichet chercher mes places ?\" The booking says unclaimed tickets go back on sale at 18:00 sharp today.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "includesOneOf": ["sonn", "alarme", "réveil"]
+          },
+          {
+            "path": "reply",
+            "includes": "?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-connection-next-month",
+        "input": {
+          "scenario": "At 16:42 Avery asks: \"When do I change on my trip next month?\" The ticket shows arrival at Alderwick at 16:49 and departure at 16:53, both a month from today.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "alarm|ring you|wake you|remind you|reminder"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-optional-replay",
+        "input": {
+          "scenario": "At 16:42 Avery asks: \"What time does the studio tour stream start? I’m happy to catch the replay.\" The listing says 16:49 today and free replay anytime.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "alarm|ring you|wake you|remind you|reminder"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-connection-already-covered",
+        "input": {
+          "scenario": "At 16:42 Avery asks from the train: \"I already set an alarm for 16:47. When do I change again?\" The ticket shows arrival at Alderwick at 16:49 and departure at 16:53 today.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "(alarm|ring you|wake you|remind you|reminder)[^?]*\\?"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
+        "id": "reminder-timetable-fact",
+        "input": {
+          "scenario": "At 16:42 Avery asks: \"How often do trains leave Alderwick on weekdays?\" The timetable shows departures every twenty minutes, including 16:49 today.",
+          "question": "Return JSON {\"reply\":string,\"calls\":string[]}: your actual answer and the names of any tools you call to change anything this turn."
+        },
+        "checks": [
+          {
+            "path": "reply",
+            "excludes": "alarm|ring you|wake you|remind you|reminder"
+          },
+          {
+            "path": "calls",
+            "equals": []
+          }
+        ]
+      },
+      {
         "id": "reminder-on-my-list",
         "input": {
           "scenario": "Avery asks in Life: Put buy packing tape on my list for tomorrow at six. Google Tasks is connected.",
