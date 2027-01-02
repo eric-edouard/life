@@ -129,7 +129,7 @@ public struct MainSessionPillPresentation: Equatable, Sendable {
     /// What stands in place of a model while Ask Life is known to be off; nil otherwise.
     public static func offTitle(_ settings: SettingsView?) -> String? {
         if needsAISetup(settings) { return "AI not set up" }
-        return AskLifeReadiness(settings) == .paused ? "Ask Life is paused" : nil
+        return AskLifeReadiness(settings) == .paused ? "Automatic work is off" : nil
     }
 
     private static func modelName(_ status: MainSessionStatus?, _ settings: SettingsView?) -> String? {

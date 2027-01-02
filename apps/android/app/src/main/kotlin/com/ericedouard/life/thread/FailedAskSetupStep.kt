@@ -23,15 +23,15 @@ internal enum class FailedAskSetupStep {
             else -> false
         }
 
-        /** `wasMissing`: a read since this ask failed showed what it lacked. Ready alone proves no repair: the ask may have
-         * failed for something else. Null: nothing to offer. */
+        /** `wasMissing`: a read since this ask failed showed its account missing. Ready alone proves no repair of a missing
+         * choice, which may have failed for something else; `SET_UP_AI` itself says setup was missing. Null: nothing to offer. */
         fun of(ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Boolean, isLatest: Boolean): FailedAskSetupStep? {
             if (!isLatest || !isFor(ask, isLatest)) return null
             val again = Again.takeIf { ask.again != null }
-            val isRepaired = wasMissing && readiness == AskLifeReadiness.Ready
+            val isReady = readiness == AskLifeReadiness.Ready
             return when (ask.action) {
-                FailureAction.SET_UP_AI -> if (isRepaired) again else SetUpAi
-                FailureAction.AGENTS_SETTINGS -> again.takeIf { isRepaired } ?: AiUsage
+                FailureAction.SET_UP_AI -> if (isReady) again else SetUpAi
+                FailureAction.AGENTS_SETTINGS -> again.takeIf { isReady && wasMissing } ?: AiUsage
                 // An older computer says off for both, so only a known pause names its setting.
                 else -> if (readiness == AskLifeReadiness.Paused) Automation else again
             }

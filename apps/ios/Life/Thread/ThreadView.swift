@@ -1475,7 +1475,7 @@ private struct EntryView: View {
                                 .foregroundStyle(Palette.fg)
                         } else {
                             let canRetry =
-                                isLatestAsk && !entry.words.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                isLatestAsk && entry.hasWhatToAsk
                                 && entry.canAskAgain && entry.failureAction == nil && entry.code != .agentServiceOff
                             AnswerFailureWell(
                                 message: entry.failure,

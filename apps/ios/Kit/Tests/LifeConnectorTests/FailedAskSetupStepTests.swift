@@ -1,5 +1,5 @@
+@testable import LifeThreadState
 import Foundation
-import LifeThreadState
 import LifeWire
 import Testing
 import Wire
@@ -55,12 +55,39 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
         .init(ask, readiness: now, wasMissing: was, isLatest: latest)
     }
     // Setup closed or cancelled, or the computer out of reach since: the same button, and nothing asked again.
-    for now in every where now != .ready { #expect(step(ask, now) == .setUpAI) }
-    #expect(step(ask, .ready) == .askAgain)
-    #expect(step(ask, .ready, was: false) == .setUpAI)
+    for was in [true, false] {
+        for now in every where now != .ready { #expect(step(ask, now, was: was) == .setUpAI) }
+        // Set up while the app was closed: the first read that says ready is enough, the refusal said it was missing.
+        #expect(step(ask, .ready, was: was) == .askAgain)
+    }
     #expect(step(ask, .ready, latest: false) == nil)
     #expect(step(try failedAsk("set_up_ai", more: #","spoken":{"opening":"Hey Life"}"#), .ready) == .edit)
     #expect(step(try failedAsk("set_up_ai", more: #","pressId":"press-1""#, words: ""), .ready) == nil)
+}
+
+/// A photo sent with no words is asked again whole; what the pendant heard needs its words.
+@Test func anAskOfFilesAloneCanBeAskedAgain() {
+    let photo = ThreadFile(id: "file_1", name: "photo.jpg", type: "image/jpeg")
+    func ask(_ action: MainSessionFailureAction, files: [ThreadFile]?) -> ThreadEntry {
+        var ask = ThreadEntry(id: UUID(), at: Date(), words: "", files: files, key: "", phase: .failed)
+        ask.failureAction = action
+        return ask
+    }
+    for action in [MainSessionFailureAction.setUpAI, .openAgentsSettings] {
+        func step(_ ask: ThreadEntry) -> FailedAskSetupStep? {
+            .init(ask, readiness: .ready, wasMissing: true, isLatest: true)
+        }
+        #expect(step(ask(action, files: [photo])) == .askAgain)
+        #expect(step(ask(action, files: nil)) != .askAgain)
+        var heard = ask(action, files: [photo])
+        heard.pressId = "press-1"
+        #expect(![.askAgain, .edit].contains(step(heard)))
+    }
+    func signIn(_ files: [ThreadFile]?) -> FailedAskAccountStep {
+        .init(ask(.signInOnComputer, files: files), status: .done, wasMissing: true, isLatest: true)
+    }
+    #expect(signIn([photo]) == .askAgain)
+    #expect(signIn(nil) == .atComputer)
 }
 
 @MainActor @Test func onlyAKnownPauseOpensAutomation() throws {
@@ -120,7 +147,7 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
     // Memory AI was never set up either: still a pause.
     let paused = try settings(#""effective":"Off","setup":"paused""#, memory: "Not set up")
     #expect(!MainSessionPillPresentation.needsAISetup(paused))
-    #expect(pill(paused) == "Ask Life is paused")
+    #expect(pill(paused) == "Automatic work is off")
     #expect(pill(paused, outOfReach: true) == "Offline")
     let needed = try settings(#""effective":"Off","setup":"needed""#)
     #expect(pill(needed) == "AI not set up")

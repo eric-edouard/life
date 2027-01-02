@@ -63,7 +63,7 @@ struct SetupBeforeFirstAsk: View {
             line("Set up AI to ask Life questions.")
             AISetupOnComputer(alignment: .center)
         case .paused:
-            line("Ask Life is paused.")
+            line("Automatic work is off, so Life can’t answer.")
             AskLifeSettingsPill(area: .automation)
         case .needsAccount:
             line("Choose an AI account for Ask Life.")

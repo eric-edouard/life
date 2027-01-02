@@ -51,7 +51,7 @@ internal fun SetupForFailedAsk(settings: SettingsModel, entry: ThreadEntry, open
 internal fun SetupBeforeFirstAsk(settings: SettingsView?, open: (FailedAskSetupStep) -> Unit) {
     val (why, step) = when (AskLifeReadiness.of(settings)) {
         AskLifeReadiness.NeedsSetup -> "Set up AI to ask Life questions." to FailedAskSetupStep.SetUpAi
-        AskLifeReadiness.Paused -> "Ask Life is paused." to FailedAskSetupStep.Automation
+        AskLifeReadiness.Paused -> "Automatic work is off, so Life can’t answer." to FailedAskSetupStep.Automation
         AskLifeReadiness.NeedsAccount -> "Choose an AI account for Ask Life." to FailedAskSetupStep.AiUsage
         AskLifeReadiness.Ready -> "Ask Life anything" to null
         AskLifeReadiness.Unknown ->

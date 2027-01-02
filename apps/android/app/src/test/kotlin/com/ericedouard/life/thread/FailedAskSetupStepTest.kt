@@ -49,9 +49,11 @@ class FailedAskSetupStepTest {
     @Test fun aMissingSetupOpensSetupUntilTheComputerProvesItDone() {
         val ask = failedAsk(FailureAction.SET_UP_AI)
         // Setup closed or cancelled, or the computer out of reach since: the same button, and nothing asked again.
-        for (now in AskLifeReadiness.entries - AskLifeReadiness.Ready) assertEquals(FailedAskSetupStep.SetUpAi, step(ask, now))
-        assertEquals(FailedAskSetupStep.Again, step(ask, AskLifeReadiness.Ready))
-        assertEquals(FailedAskSetupStep.SetUpAi, step(ask, AskLifeReadiness.Ready, wasMissing = false))
+        for (wasMissing in listOf(true, false)) {
+            for (now in AskLifeReadiness.entries - AskLifeReadiness.Ready) assertEquals(FailedAskSetupStep.SetUpAi, step(ask, now, wasMissing))
+            // Set up while the app was closed: the first read that says ready is enough, the refusal said it was missing.
+            assertEquals(FailedAskSetupStep.Again, step(ask, AskLifeReadiness.Ready, wasMissing))
+        }
         assertNull(step(ask, AskLifeReadiness.Ready, isLatest = false))
         assertNull(step(failedAsk(FailureAction.SET_UP_AI, more = ""","pressId":"press-1"""", words = ""), AskLifeReadiness.Ready))
     }
@@ -82,7 +84,7 @@ class FailedAskSetupStepTest {
         // Memory AI was never set up either: still a pause.
         val paused = settings(AiOverview.User("Off", setup = "paused"), memory = "Not set up")
         assertFalse(MainSessionPillPresentation.needsAISetup(paused))
-        assertEquals("Ask Life is paused", MainSessionPillPresentation.of(status = null, settings = paused).modelTitle)
+        assertEquals("Automatic work is off", MainSessionPillPresentation.of(status = null, settings = paused).modelTitle)
         assertEquals("Offline", MainSessionPillPresentation.of(status = null, settings = paused, isOutOfReach = true).modelTitle)
         val needed = settings(AiOverview.User("Off", setup = "needed"))
         assertEquals("AI not set up", MainSessionPillPresentation.of(status = null, settings = needed).modelTitle)
