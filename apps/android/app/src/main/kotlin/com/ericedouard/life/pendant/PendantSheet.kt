@@ -227,31 +227,26 @@ fun ReportedPendantSheet(
     val stateText = ReportedPendant.stateLine(facts, now, is24Hour = is24Hour)
     PendantHead(stateText, isOn = facts.isRecording == true, isSquare = false)
     FactsAndAction(
+        // "Still linked to…" takes two.
+        lines = if (hasNoPendant) 4 else 3,
         facts = {
             Fact(
                 if (hasNoPendant) reported.stillLinkedLine(ReportedPendant.Viewer.Android)
                 else reported.linkedLine(ReportedPendant.Viewer.Android),
             )
             outOfReachReason?.let { Fact(it.shortLine) }
+            val battery = facts.battery?.let { pct ->
+                when {
+                    !facts.isBatteryCurrent -> "$pct% ${ReportedPendant.whenPhrase(facts.batteryAtMillis, now, is24Hour = is24Hour)}"
+                    facts.isCharging -> "$pct%, charging"
+                    facts.isLow -> "$pct%. Charge it soon."
+                    else -> "$pct%"
+                }
+            } ?: "unknown"
+            Fact("Battery $battery", if (facts.isLow) brand.flag else brand.muted)
         },
         action = ReportedPendant.pairHereTitle(ReportedPendant.Viewer.Android)?.let { title -> { Wide(title, primary = false, pairHere) } },
     )
-    Panel {
-        val batteryText = facts.battery?.let { pct ->
-            when {
-                !facts.isBatteryCurrent -> "$pct% ${ReportedPendant.whenPhrase(facts.batteryAtMillis, now, is24Hour = is24Hour)}"
-                facts.isCharging -> "$pct%, charging"
-                else -> "$pct%"
-            }
-        } ?: "Unknown"
-        val batteryColor = when {
-            facts.isCharging -> brand.ok
-            facts.isLow -> brand.flag
-            else -> brand.muted
-        }
-        Line("Battery", batteryColor, batteryText)
-        if (facts.isLow) BasicText("Charge it soon.", style = heading(brand.flag))
-    }
     settings()
     noPendant?.let { Wide("I don’t use one", primary = false, it) }
     JustHeard(latest)

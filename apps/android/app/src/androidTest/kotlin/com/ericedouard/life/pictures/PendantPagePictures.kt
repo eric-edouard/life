@@ -47,6 +47,7 @@ import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScreenLink
 import com.ericedouard.life.shell.ScrollingColumn
+import java.time.Instant
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
@@ -208,6 +209,22 @@ class PendantPagePictures : Pictures() {
         store.pendant.kind = PendantKind.Limitless
         pendant("pendant-limitless-out-of-range", "A Limitless Pendant out of reach for ten minutes: what its light means.", "White on it") {
             fine(it).copy(link = PendantLink.Away, apartSince = it - 10 * MINUTE, omi = omi(it).copy(firmware = "1.1.5", model = "Limitless Pendant"))
+        }
+    }
+
+    @Test fun onAnotherPhone() = onAnotherPhone("pendant-elsewhere", "His iPhone holds the pendant: how it stands there, and the button that moves it here.", battery = 71)
+
+    @Test fun onAnotherPhoneAndLow() =
+        onAnotherPhone("pendant-elsewhere-low", "The same with little battery left: said in the same line, and nothing under it moves.", battery = 12)
+
+    private fun onAnotherPhone(name: String, shows: String, battery: Int) {
+        store.pendant.setSync(false, owed = null)
+        store.pendant.recorder = null
+        val now = Instant.now()
+        val status = """{"pendant":{"batteryPercent":$battery,"charging":"not_charging","connection":"ready","isAskingPhone":false,"knownAt":"$now",""" +
+            """"linkedPlatform":"ios","recording":"recording","recordingKnownAt":"$now"}}"""
+        picture(name, "Pendant", shows, Light, Dark, LargeText, life = { MadeUpLife(voice = mapOf("/status/live" to status)) }, link = ScreenLink.PENDANT_LINK) {
+            see("Linked to your iPhone")
         }
     }
 
