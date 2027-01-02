@@ -779,6 +779,7 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
             patch: {
               autoUpdateProviders: true,
               backgroundCompactionEnabled: false,
+              hostMaxRuntimeMode: null,
               keepAwakeWhileAgentsWork: true,
               promptSuggestionsEnabled: false,
             },
@@ -824,6 +825,7 @@ test("prompt suggestions: live setting toggle propagates to T3 server.updateSett
           patch: {
             autoUpdateProviders: false,
             backgroundCompactionEnabled: true,
+            hostMaxRuntimeMode: null,
             keepAwakeWhileAgentsWork: true,
             promptSuggestionsEnabled: true,
           },
@@ -872,6 +874,7 @@ test("idle-settings-sync: disabling autoUpdateProviders while T3 is idle pushes 
           patch: {
             autoUpdateProviders: false,
             backgroundCompactionEnabled: true,
+            hostMaxRuntimeMode: null,
             keepAwakeWhileAgentsWork: true,
             promptSuggestionsEnabled: true,
           },
