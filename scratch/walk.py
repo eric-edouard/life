@@ -27,6 +27,7 @@ def see(name,full=False):
             d=tree(a)
             if "not running" not in d and d.strip(): print("== "+a); print(brief(d))
     sys.stdout.flush(); return t
+def link_of(out): return next((l.strip() for l in out.splitlines() if l.startswith('life://pair?')),'')
 def has(w,app=L): return ax("has",app,w)[0]==0
 def wait(w,secs=30,app=L):
     end=time.time()+secs
@@ -147,14 +148,12 @@ for i in range(60):
             old=pid(); say("quit on the key page and open again"); sh("osascript","-e",'tell application id "app.life.mac" to quit'); time.sleep(5); say("quit took",pid()!=old,pid())
             sh("killall","Life"); time.sleep(1); sh("open","/Applications/Life.app"); wait("Keep this key somewhere safe",40); t2=see("key-after-reopen"); m2=KEY.search(t2); say("the same key after reopening",bool(m2) and m2.group(0)==SHOWN); continue
     if "Now your phone" in t:
-        say("PAGE pair"); dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); dialogs(); time.sleep(2); p=OUT+"/qr.png"; rc=1
+        say("PAGE pair"); dialogs(); sh("killall","System Settings"); sh("open","-b",L); time.sleep(6); p=OUT+"/qr.png"
         for n in range(6):
-            sh("screencapture","-x",p); q=sp.run([AX,"qr",p],capture_output=True,text=True); rc,link=q.returncode,q.stdout
-            if rc==0: break
-            dialogs(); time.sleep(4)
-        say("QR readable on screen",rc==0,link[:12],"try",n+1)
-        if rc==0:
-            r=sp.run(["bun","scratch/pair.ts",link.strip(),hashlib.sha256(SHOWN.encode()).hexdigest() if SHOWN else ""],capture_output=True,text=True,timeout=120); say("phone pairs",r.returncode,r.stdout[-1800:],r.stderr[-800:])
+            dialogs(); time.sleep(3); sh("screencapture","-x",p); link=link_of(sp.run([AX,"qr",p],capture_output=True,text=True).stdout); say("QR readable on screen",bool(link),"try",n+1)
+            if not link: continue
+            r=sp.run(["bun","scratch/pair.ts",link,hashlib.sha256(SHOWN.encode()).hexdigest() if SHOWN else ""],capture_output=True,text=True,timeout=120); say("phone pairs",r.returncode); print(KEY.sub("<a key>",r.stdout[-2500:]+r.stderr[-1500:]),flush=True)
+            if "paired over" in r.stdout: break
         time.sleep(5); see("after-pair",True)
         if "Unlock this Mac from your phone?" in tree(): continue
         if r0:=next((b for b in ["Continue","Done","Not now","Skip for now","Pair later"] if press(b)),None): time.sleep(3); continue
