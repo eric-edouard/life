@@ -117,4 +117,29 @@ class CardWordsTest {
             assertNull(refused, address("page", refused))
         }
     }
+
+    /** In-app checkout applies only to a `page` need with `inAppCheckout: true` and no `checkoutUrl` (Tier 1 beats Tier 2). */
+    @Test fun inAppCheckoutAppliesOnlyToAPageWithoutACheckoutUrl() {
+        fun browserCard(mode: String, extra: String) = decoded<RequestForOwner>(
+            """{"ref":"dec_3","cardVersion":"v1","group":"agent question","title":"Pay €42 at shop.example","question":"Finish checkout?","asker":"worker","clips":[],"likelyPeople":[],"links":[],
+            "options":[{"id":"paid","label":"I paid"}],
+            "needs":[{"kind":"browser","mode":"$mode","line":"Page on shop.example","browser":"web_0123456789abcdef","site":"shop.example"$extra}]}""",
+        )
+        val tier2 = browserCard("page", ""","inAppCheckout":true""")
+        assertEquals(true, tier2.needs.single().inAppCheckout)
+        assertTrue(tier2.hasInAppCheckout)
+
+        val tier1WithFlag = browserCard("page", ""","checkoutUrl":"https://shop.example/cart/1","inAppCheckout":true""")
+        assertFalse("Tier 1 checkoutUrl wins over Tier 2 inAppCheckout", tier1WithFlag.hasInAppCheckout)
+
+        val captchaWithFlag = browserCard("captcha", ""","inAppCheckout":true""")
+        assertFalse("CAPTCHA never opens in-app checkout", captchaWithFlag.hasInAppCheckout)
+
+        val tier3False = browserCard("page", ""","inAppCheckout":false""")
+        assertFalse(tier3False.hasInAppCheckout)
+
+        val tier3Absent = browserCard("page", "")
+        assertNull(tier3Absent.needs.single().inAppCheckout)
+        assertFalse(tier3Absent.hasInAppCheckout)
+    }
 }

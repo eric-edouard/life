@@ -57,6 +57,7 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.browserCheckoutUrl
 import com.ericedouard.life.answers.browserPageDone
+import com.ericedouard.life.answers.hasInAppCheckout
 import com.ericedouard.life.browserturn.BrowserTurnAnswer
 import com.ericedouard.life.browserturn.BrowserTurnCardWrite
 import com.ericedouard.life.browserturn.BrowserTurnFlow
@@ -86,9 +87,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /** The page handed over on a card (`kind: "browser", mode: "page"`): a checkout, his bank's check. */
-data class BrowserTurnLaunch(val card: RequestForOwner, val site: String) {
+data class BrowserTurnLaunch(
+    val card: RequestForOwner,
+    val site: String,
+    val startInApp: Boolean = false,
+) {
     /** The page's own address, when his own browser can open it. */
     val checkoutUrl: String? get() = card.browserCheckoutUrl
+
+    /** Whether this page can open in Life's clean in-app checkout (`inAppCheckout: true` without `checkoutUrl`). */
+    val inAppCheckout: Boolean get() = card.hasInAppCheckout
 
     /** His answer over the page, given as every answer over his computer's screen is. */
     internal val answer: ComputerScreenLaunch
