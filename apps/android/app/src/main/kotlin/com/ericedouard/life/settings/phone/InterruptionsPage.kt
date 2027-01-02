@@ -38,7 +38,9 @@ import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.settings.AreaRows
+import com.ericedouard.life.settings.BlockedChannelRows
 import com.ericedouard.life.settings.ChoiceSelector
+import com.ericedouard.life.settings.INTERRUPTING_CHANNELS
 import com.ericedouard.life.settings.OwnWordsList
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.Said
@@ -80,6 +82,8 @@ internal fun InterruptionsArea(app: App) {
     SettingsFrame(app, SettingsArea.Interruptions.title, "When can Life interrupt you?", SettingsAsk.of(SettingsArea.Interruptions)) { view ->
         if (!isAllowed) {
             SettingsRow(app, SettingsPath.Phone(PhonePage.Permissions), "Notifications", "Off on this phone, so Life can’t notify you", isFlagged = true)
+        } else {
+            BlockedChannelRows(INTERRUPTING_CHANNELS, view, app.store.sounds, app.store.reminderRingerStore)
         }
         val setting = view.setting(SettingsMap.INTERRUPTION_LEVEL)
         val shown = setting?.let(app.store.settingsModel::shown)

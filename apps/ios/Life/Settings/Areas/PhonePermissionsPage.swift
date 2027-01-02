@@ -89,7 +89,6 @@ private struct PhonePermissionsView: View {
     @Environment(SyncStore.self) private var sync
     @Environment(LifeThread.self) private var thread
     @Environment(OnboardingStore.self) private var onboarding
-    @Environment(\.openURL) private var openURL
     @Environment(\.scenePhase) private var scenePhase
     /// The app's own, so setup hears of his Allow here.
     private var permissions: PermissionsStore { onboarding.permissions }
@@ -105,9 +104,10 @@ private struct PhonePermissionsView: View {
                 asks: { $0 == .focus ? focus : PermissionsStore.kind($0).flatMap { permissions.asks[$0] } ?? .known },
                 ask: ask
             ) {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                openAppSettings(at: $0.map(MacSettingsPane.init) ?? .privacy)
             }
-            SkipSetupStep(place: .page(.phone(.permissions)))
+            // The steps left are the phone's: on the Mac its own permissions stand here.
+            if PhoneServices.needsPhoneSetup { SkipSetupStep(place: .page(.phone(.permissions))) }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -134,7 +134,7 @@ private struct PhonePermissionsView: View {
             let status = await INFocusStatusCenter.default.requestAuthorization()
             focus =
                 status == .notDetermined
-                ? .refused("iOS didn’t ask. Try again, or allow it in iOS Settings.") : .known
+                ? .refused(DestinationCopy.systemDidNotAsk) : .known
         }
     }
 }
@@ -144,11 +144,13 @@ private struct PhonePermissionsLook: View {
     let all: PhonePermissions
     var asks: (PhonePermission) -> RowState = { _ in .known }
     let ask: (PhonePermission) -> Void
-    let openSettings: () -> Void
+    /// For one permission, or nil for them all.
+    let openSettings: (PhonePermission?) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
-            Text(all.lead).font(.titleLight).foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
+            Text(all.lead(device: DestinationCopy.permissionsHolder)).font(.titleLight)
+                .foregroundStyle(Palette.muted).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: Metrics.Spacing.xs) {
                 ForEach(all.lines) {
                     PhonePermissionRow(line: $0, state: asks($0.permission), ask: ask, openSettings: openSettings)
@@ -156,8 +158,9 @@ private struct PhonePermissionsLook: View {
             }
             // A missing row carries its own way out.
             if !all.needsSettings {
-                Button("Open phone settings", action: openSettings).buttonStyle(.pill(.quiet))
+                Button(DestinationCopy.openSettings) { openSettings(nil) }.buttonStyle(.pill(.quiet))
             }
+            if let aside = PhoneServices.permissionsAside { SettingsAside(text: aside) }
         }
         .motion(Motion.standard, value: all)
     }
@@ -167,7 +170,7 @@ private struct PhonePermissionRow: View {
     let line: PhonePermissions.Line
     let state: RowState
     let ask: (PhonePermission) -> Void
-    let openSettings: () -> Void
+    let openSettings: (PhonePermission?) -> Void
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -190,9 +193,9 @@ private struct PhonePermissionRow: View {
                         .disabled(state == .saving)
                         .accessibilityLabel("Allow \(line.permission.name)")
                 } else if line.isMissing {
-                    Button("Settings", action: openSettings)
+                    Button("Settings") { openSettings(line.permission) }
                         .buttonStyle(.pill(.quiet, size: .compact)).fixedSize()
-                        .accessibilityLabel("Allow \(line.permission.name) in phone settings")
+                        .accessibilityLabel("Allow \(line.permission.name) in \(DestinationCopy.settings)")
                 } else if line.status == .allowed {
                     Glyph(.tick).foregroundStyle(Palette.ok)
                 }
@@ -236,7 +239,7 @@ extension PhonePermission {
         ScrollView {
             PhonePermissionsLook(
                 all: PhonePermissions(lines), asks: { _ in asks }, ask: { _ in /* made up */ },
-                openSettings: { /* made up */  }
+                openSettings: { _ in /* made up */ }
             )
             .padding(Metrics.gutter)
         }
@@ -254,7 +257,7 @@ extension PhonePermission {
     #Preview("Permissions: iOS didn’t ask") {
         permissionsSample(
             [.init(.microphone, .notAsked)],
-            asks: .refused("iOS didn’t ask. Try again, or allow it in iOS Settings."))
+            asks: .refused(DestinationCopy.systemDidNotAsk))
     }
     #Preview("Permissions: all allowed") { permissionsSample(everyPermission) }
     #Preview("Permissions: not read yet") { permissionsSample([]) }

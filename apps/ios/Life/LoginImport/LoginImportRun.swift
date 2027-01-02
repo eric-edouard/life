@@ -102,25 +102,23 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
     func save(into logins: SavedLogins, _ cards: SavedCards) async -> Bool {
         guard case .review(let parsed) = stage, !isSaving else { return false }
         (isSaving, isPasscodeMissing, problem) = (true, false, nil)
-        let savedLogins = await logins.importBatch(
-            parsed.candidates.filter { selected.contains($0.id) },
+        let outcome = await parsed.save(
+            logins: selected, cards: selectedCards, into: logins, cards,
             reason: "Save imported logins on this \(DestinationCopy.device)")
-        let picked = parsed.cards.indices.filter { selectedCards.contains($0) }.map { parsed.cards[$0] }
-        // Adding a card asks no Face ID of its own: his Cancel on the logins' stops the cards too.
-        let savedCards =
-            savedLogins.failed == 0
-            ? await cards.add(picked) : ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: picked.count)
+        // Only what is still to save stays picked: his next tap never repeats the rest.
+        (selected, selectedCards) = (outcome.unsavedLogins, outcome.unsavedCards)
+        let (savedLogins, savedCards) = (outcome.logins, outcome.cards)
         isSaving = false
         let written = (logins: savedLogins.saved + savedLogins.updated, cards: savedCards.saved)
         let isAnySaved = written.logins + written.cards > 0
+        let kept = loginsAndCards(written.logins, written.cards)
         switch savedLogins.refusal ?? savedCards.refusal {
         case .cancelled:
-            let kept = loginsAndCards(written.logins, written.cards)
             problem = isAnySaved ? "\(kept) saved. You cancelled the rest." : nil
         case .noPasscode:
             (isPasscodeMissing, problem) = (true, DestinationCopy.setPasscode)
-        case nil where !isAnySaved && savedLogins.failed + savedCards.failed > 0:
-            problem = "Nothing was saved. Try again."
+        case nil where !outcome.isComplete:
+            problem = isAnySaved ? "\(kept) saved. Try again for the rest." : "Nothing was saved. Try again."
         case nil:
             stage = .done(logins: savedLogins, cards: savedCards)
         }
@@ -132,12 +130,12 @@ func loginsAndCards(_ logins: Int, _ cards: Int) -> String {
     }
 }
 
-/// What an import did, in words.
+/// What an import did, in words, once all he picked is in the Vault.
 func loginImportSummary(_ logins: ImportBatchResult, _ cards: ImportBatchResult, isFile: Bool, device: String) -> (
     title: String, detail: String
 ) {
     let written = logins.saved + logins.updated + cards.saved
-    let (skipped, failed) = (logins.skipped + cards.skipped, logins.failed + cards.failed)
+    let skipped = logins.skipped + cards.skipped
     let title =
         if written > 0 {
             "\(loginsAndCards(logins.saved + logins.updated, cards.saved)) saved on this \(device)"
@@ -157,7 +155,6 @@ func loginImportSummary(_ logins: ImportBatchResult, _ cards: ImportBatchResult,
     if skipped > 0, written > 0 {
         parts.append(skipped == 1 ? "1 was already here." : "\(skipped) were already here.")
     }
-    if failed > 0 { parts.append("\(failed) couldn’t be saved.") }
     if isFile { parts.append("Delete the file now: anyone who opens it can read your passwords.") }
     return (title, parts.joined(separator: " "))
 }

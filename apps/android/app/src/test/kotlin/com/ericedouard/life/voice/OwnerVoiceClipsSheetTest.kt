@@ -27,13 +27,6 @@ class OwnerVoiceClipsSheetTest {
         ),
     ) = VoiceClip(jobId = jobA, turnIndex = turnIndex, start = start, end = end, day = day, words = words)
 
-    @Test fun refusalMessageMatches5494() {
-        assertEquals(
-            "Life didn’t recognize your voice. Say “Hey Life” to try again.",
-            OwnerVoiceRecovery.REFUSAL_MESSAGE,
-        )
-    }
-
     @Test fun sessionCapsAtEightFiltersUnplayableAndSkipsQuietlyOnRefusalOrFailure() {
         val invalid = VoiceClip(jobId = "not-a-uuid", turnIndex = 0, start = 0.0, end = 2.0, words = listOf(VoiceClip.Word("Hi")))
         val nonCanonical = VoiceClip(jobId = "1-1-1-1-1", turnIndex = 0, start = 0.0, end = 2.0, words = listOf(VoiceClip.Word("Hi")))

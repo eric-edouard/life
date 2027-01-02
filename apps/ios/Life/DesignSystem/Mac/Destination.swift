@@ -5,6 +5,14 @@ nonisolated enum DestinationCopy {
     static let device = "Mac"
     static let phone = device
     static let setPasscode = "Set a password for your Mac user in System Settings, then try again."
+    static let permissionsHolder = "this Mac"
+    static let openSettings = "Open System Settings"
+    static let settings = "System Settings"
+    static let microphoneOff =
+        "The microphone is off for Life in System Settings, Privacy & Security, Microphone."
+    static let allowMicrophone: String? = "Allow it in System Settings, Privacy & Security, Microphone"
+    static let photosOff = "To save it, allow Photos in System Settings, Privacy & Security"
+    static let systemDidNotAsk = "macOS didn’t ask. Try again, or allow it in System Settings."
     static let updateInstruction: String? =
         "Choose Check for Updates… or Update available… from Life’s menu bar icon."
 }

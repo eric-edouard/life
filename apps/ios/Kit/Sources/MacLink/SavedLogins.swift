@@ -256,7 +256,10 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
     /// unless the imported password is known to be newer (`ImportCandidate.isNewer`).
     /// Shares one `LAContext` across updates in the batch so Face ID prompts at most once, and stops immediately
     /// on user cancel / auth failure without prompting for remaining items.
-    public func importBatch(_ candidates: [ImportCandidate], reason: String) async -> ImportBatchResult {
+    /// `settled` hears each login that is now held here, written or already there.
+    public func importBatch(
+        _ candidates: [ImportCandidate], reason: String, settled: (ImportCandidate) -> Void = { _ in }
+    ) async -> ImportBatchResult {
         guard hasPasscode() else {
             return ImportBatchResult(
                 saved: 0, updated: 0, skipped: 0, failed: candidates.count, refusal: .noPasscode)
@@ -278,6 +281,7 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
                 existing.map({ candidate.isNewer(than: $0.changedAt) }) ?? true
             else {
                 skipped += 1
+                settled(candidate)
                 continue
             }
             let status = await Self.writeStatus(
@@ -285,6 +289,7 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
                 changedAt: candidate.changedAt, replacing: existing?.ref, reason: reason, context: batchContext)
             if status == errSecSuccess {
                 if existing == nil { saved += 1 } else { updated += 1 }
+                settled(candidate)
             } else if Self.isAuthStop(status) {
                 failed += candidates.count - index
                 if status == errSecUserCanceled { refusal = .cancelled }

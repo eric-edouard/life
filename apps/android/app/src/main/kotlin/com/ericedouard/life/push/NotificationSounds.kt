@@ -70,14 +70,13 @@ class NotificationSounds(
     /** The channel that plays `sound` in place of `ordinary`, which exists: `ordinary` itself when none is chosen, its file is
      * not here, or he turned `ordinary` off or down to silence. */
     fun channel(ordinary: String, sound: String?): String {
-        val file = sound?.let(::fileOf)?.takeIf { it.exists() } ?: return ordinary
+        val id = ownChannel(ordinary, sound) ?: return ordinary
+        val file = sound?.let(::fileOf) ?: return ordinary
         val base = manager.getNotificationChannel(ordinary) ?: return ordinary
-        if (base.importance < NotificationManager.IMPORTANCE_DEFAULT) return ordinary
         return runCatching {
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
             // What plays a notification's sound is the system's own screen: a leave that ends with a restart, so given each time.
             context.grantUriPermission(SYSTEM_UI, uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            val id = "$ordinary$MARK$sound"
             val name = chosen()?.names?.get(sound)
             // Made again, Android takes only the name and a lower importance, and neither over his own change.
             manager.createNotificationChannel(
@@ -94,6 +93,13 @@ class NotificationSounds(
             used(id)
             id
         }.getOrDefault(ordinary)
+    }
+
+    /** The id `channel` plays `sound` on beside `ordinary`, made yet or not; null when `ordinary` itself plays. */
+    fun ownChannel(ordinary: String, sound: String?): String? {
+        if (sound?.let(::fileOf)?.exists() != true) return null
+        val base = manager.getNotificationChannel(ordinary) ?: return null
+        return if (base.importance < NotificationManager.IMPORTANCE_DEFAULT) null else "$ordinary$MARK$sound"
     }
 
     /** Only past `MOST_CHANNELS` does the one unused for longest go: with it goes what he changed on it. */

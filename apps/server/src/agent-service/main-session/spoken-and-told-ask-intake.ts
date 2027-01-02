@@ -19,7 +19,7 @@ import { LEDGER } from "../../memory/store/memory-paths";
 import { localTime } from "../../memory/time/zone-store";
 import type { LedgerEntry, MarkedWakeEnd } from "../../records/ledger-entry";
 import { isSpokenOrForwardedOwnerAsk } from "../../records/ledger-entry";
-import { hasHeardOwner } from "../../voice-server/voice-server-speakers";
+import { readOwnerVoiceState } from "../../voice-server/teach-owner-voice";
 import { hasRequestClosedBetween } from "../../voice-server/voice-server-speech";
 import { parseTurnRef } from "../../voice-server/voice-turns";
 import { PressTurns } from "../../wire/main-session-wire";
@@ -300,7 +300,7 @@ const TOO_OLD = "That request was too old. Say it again if you still want it.";
 /** What he sees on words heard with low confidence (his misheard wake): no turn runs on them. */
 export const NOT_SURE = "Life wasn't sure that was for it. Say it again.";
 
-/** What he sees when a "Hey Life" was not known to be his. The iPhone's own line is the same (`OwnerVoiceRecovery.refusalMessage`). */
+/** The profile was ready, but this wake was not recognized as his. */
 export const VOICE_UNVERIFIED =
   "Life didn’t recognize your voice. Say “Hey Life” to try again.";
 
@@ -317,16 +317,20 @@ export const MARKED_WAKE_ENDS: Record<MarkedWakeEnd, string> = {
  * words or a voice that is not known as his. Mostly talk or a TV, so it stands in his thread and its Live Activity ends,
  * with no notification (the owner, 25 Dec 2026). Lost words, and a voice Life was never taught, still notify.
  */
-const isFalseWake = (a: LedgerEntry, why: string) =>
-  why !== VOICE_NOT_SET_UP &&
+const isFalseWake = (a: LedgerEntry, needsProfile: boolean) =>
+  !needsProfile &&
   a.after.markedWakeEnd !== undefined &&
   a.after.markedWakeEnd !== "wordsFailed";
 
-/** What he sees instead of either voice line while Life has never recognized his voice (a fresh install whose voice setup was skipped or not ready): repeating can't help, setting up his voice can. */
+/** Only a current profile check can say whether setup would help. */
 export const VOICE_NOT_SET_UP =
-  "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.";
+  "Life didn’t know your voice yet, so it did nothing.";
+export const VOICE_UNCHECKED =
+  "Life couldn’t check your voice. Say “Hey Life” to try again.";
+const CHECK_VOICE = Symbol("unverified voice");
 const wakeFailures = new Map([
   [VOICE_UNVERIFIED, "wake_voice_unverified"],
+  [VOICE_UNCHECKED, "wake_voice_unverified"],
   [VOICE_NOT_SET_UP, "wake_voice_not_set_up"],
   [MARKED_WAKE_ENDS.noRequest, "wake_no_request"],
   [MARKED_WAKE_ENDS.wordsFailed, "wake_transcript_failed"],
@@ -337,12 +341,13 @@ const MARKED_WAKE_LINES = new Map<unknown, string>(
 );
 
 /** Why spoken ask `a` should end without starting a turn, or undefined when ready for the main session. */
-const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
+const spokenRejectionOf = (
+  a: LedgerEntry
+): string | typeof CHECK_VOICE | undefined => {
+  if (a.after.trigger === "press") return undefined;
   const ended = MARKED_WAKE_LINES.get(a.after.markedWakeEnd);
   if (ended !== undefined) {
-    return ended === MARKED_WAKE_ENDS.voiceUnknown && !hasHeardOwner()
-      ? VOICE_NOT_SET_UP
-      : ended;
+    return a.after.markedWakeEnd === "voiceUnknown" ? CHECK_VOICE : ended;
   }
   const said = Date.parse(a.instruction?.at ?? a.at);
   const since = ownerWorkSince();
@@ -351,7 +356,7 @@ const spokenRejectionOf = (a: LedgerEntry): string | undefined => {
     return TOO_OLD;
   }
   if (a.why === "speaker not identified" && a.after.confidence === "low") {
-    return hasHeardOwner() ? VOICE_UNVERIFIED : VOICE_NOT_SET_UP;
+    return CHECK_VOICE;
   }
   return a.after.confidence === "low" ? NOT_SURE : undefined;
 };
@@ -414,18 +419,22 @@ function dispatchSpokenAsk(
  * the same pushId/collapse-id so APNs replaces the receipt with the answer or failure on iPhone and Watch. Zero owner
  * text leaves through APNs; the phone's notification service fetches the private preview locally.
  */
-function askSpoken(agentService: AgentService, a: LedgerEntry) {
+function askSpoken(
+  agentService: AgentService,
+  a: LedgerEntry,
+  why: string | undefined,
+  needsProfile = false
+) {
   const { db } = agentService;
   if (isAsking(agentService, a.id) || isScreeningBatch(db, a.id)) {
     return;
   }
   const before = askEntryOf(db, a.id);
-  const why = a.after.trigger === "press" ? undefined : spokenRejectionOf(a);
   if (why !== undefined) {
     const asked = { key: a.id, words: a.instruction?.quote };
     const id = before?.id ?? openEntry(db, asked);
     trackLiveActivity(db, asked, id);
-    const isQuiet = isFalseWake(a, why);
+    const isQuiet = isFalseWake(a, needsProfile);
     // A refusal goes straight to its outcome, with no receipt due; a quiet one owes no push at all.
     log("spoken.direct", { askId: a.id, entryId: id, isQuiet });
     endEntryWith(db, id, why, true, isQuiet);
@@ -517,25 +526,45 @@ export async function receiveSpokenAndForwardedOwnerAsks(
     ...cursor.waiting.flatMap((id) => readLedgerAskById(id) ?? []),
     ...rows.flatMap((a) => (a && isSpokenOrForwardedOwnerAsk(a) ? [a] : [])),
   ];
+  const pending = (a: LedgerEntry) => {
+    const dropped =
+      toldToOf(a) === undefined && askEntryOf(db, a.id) === null
+        ? droppedOf(db, a)
+        : undefined;
+    if (dropped) {
+      // Told once, as the tick drops it: spoken health owes it no entry.
+      log("spoken.dropped", { askId: a.id, ...dropped });
+      return false;
+    }
+    return !isSettled(db, a);
+  };
   // A paused service may see both the initial low-confidence wake and its confirmation together.
   const all = [...new Map(candidates.map((a) => [a.id, a])).values()].filter(
-    (a) => {
-      const dropped =
-        toldToOf(a) === undefined && askEntryOf(db, a.id) === null
-          ? droppedOf(db, a)
-          : undefined;
-      if (dropped) {
-        // Told once, as the tick drops it: spoken health owes it no entry. Dropped is settled.
-        log("spoken.dropped", { askId: a.id, ...dropped });
-        return false;
-      }
-      return !isSettled(db, a);
-    }
+    pending
   );
+  // Keep the order of the wakes. Only a voice refusal needs the check, at most once per batch.
+  let checked: Awaited<ReturnType<typeof readOwnerVoiceState>> | undefined;
   for (const a of all) {
-    if (!toldToOf(a)) {
-      askSpoken(agentService, a);
+    if (toldToOf(a)) continue;
+    let why = spokenRejectionOf(a);
+    if (checked === undefined && why === CHECK_VOICE) {
+      checked = await readOwnerVoiceState(1);
+      why = spokenRejectionOf(a);
     }
+    // A cancellation or a newer tap during the read owns that wake.
+    if (checked && !pending(a)) continue;
+    if (why !== CHECK_VOICE) {
+      askSpoken(agentService, a, why);
+      continue;
+    }
+    const state = checked?.state;
+    const reason =
+      state === "needed"
+        ? VOICE_NOT_SET_UP
+        : state === "ready"
+          ? VOICE_UNVERIFIED
+          : VOICE_UNCHECKED;
+    askSpoken(agentService, a, reason, state === "needed");
   }
   let resolvedMerges: ((id: string) => string) | undefined;
   const matterNow = (id: string) => (resolvedMerges ??= readMergedInto())(id);

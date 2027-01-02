@@ -50,7 +50,8 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// Only an authenticated comparison can tell if matching labels are the same card.
-    public func add(_ cards: [PaymentCard]) async -> ImportBatchResult {
+    /// `settled` hears the place in `cards` of each one now held here, written or already there.
+    public func add(_ cards: [PaymentCard], settled: (Int) -> Void = { _ in }) async -> ImportBatchResult {
         func failure(_ refusal: VaultRefusal? = nil) -> ImportBatchResult {
             ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: cards.count, refusal: refusal)
         }
@@ -70,14 +71,16 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
         }
         guard available() == held else { return failure() }
         var (saved, skipped, failed) = (0, 0, 0)
-        for card in cards {
+        for (place, card) in cards.enumerated() {
             guard seen[card.face, default: []].insert(card.number).inserted else {
                 skipped += 1
+                settled(place)
                 continue
             }
             positions[card.face, default: 0] += 1
             if let item = Self.newItem(card, position: positions[card.face] ?? 1), items.add(item) == errSecSuccess {
                 saved += 1
+                settled(place)
             } else {
                 failed += 1
             }

@@ -207,3 +207,55 @@ private func transfer(_ items: [(urls: [String], credentials: [ASImportableCrede
             == ImportBatchResult(saved: 0, updated: 0, skipped: 0, failed: 2))
     #expect(cancelling.added.isEmpty)
 }
+
+@MainActor @Test func aPartialSaveKeepsOnlyWhatFailedAndNeverRepeatsTheRest() async throws {
+    let heldLogins = FakeSavedLoginItems()
+    heldLogins.rows = [
+        FakeSavedLoginItems.row("old.example.test", account: "sam", ref: "ref-old")
+            .merging([kSecAttrComment as String: "100.0"]) { $1 }
+    ]
+    let heldCards = FakeSavedLoginItems()
+    heldCards.rows = [
+        [kSecAttrAccount as String: "Visa|4242|2031-04", kSecValuePersistentRef as String: Data("a".utf8)]
+    ]
+    let logins = SavedLogins(items: heldLogins, hasPasscode: { true })
+    let cards = SavedCards(items: heldCards, hasPasscode: { true })
+    let old = ImportCandidate(
+        origin: try #require(SavedLogins.Origin(URL(string: "https://old.example.test/"))), account: "sam",
+        password: "p1", changedAt: Date(timeIntervalSince1970: 200))
+    let new = ImportCandidate(
+        origin: try #require(SavedLogins.Origin(URL(string: "https://new.example.test/"))), account: "sam",
+        password: "p2")
+    let expiry = try #require(PaymentCard.Expiry(year: 2031, month: 4))
+    func card(_ number: String) throws -> PaymentCard {
+        try #require(PaymentCard(number: number, holder: "Sam", expiry: expiry, code: nil, now: Date()))
+    }
+    // The first card was left out: the second keeps its own place.
+    let arrived = ImportParseResult(
+        candidates: [old, new], cards: [try card("5555555555554444"), try card("4242424242424242")], rejected: 0,
+        duplicates: 0, truncated: false)
+    func save(_ picked: Set<String>, _ pickedCards: Set<Int>) async -> ImportSaveOutcome {
+        await arrived.save(logins: picked, cards: pickedCards, into: logins, cards, reason: "Save")
+    }
+
+    // One login fails with no named cause: the other is saved, no card is tried.
+    heldLogins.updateStatus = errSecIO
+    let first = await save([old.id, new.id], [1])
+    #expect(first.logins.saved == 1 && first.logins.refusal == nil && !first.isComplete)
+    #expect(first.unsavedLogins == [old.id] && first.unsavedCards == [1])
+    #expect(heldCards.reads.isEmpty)
+
+    // The logins are in and the card check fails with no named cause: not done, and the card stays picked.
+    heldLogins.updateStatus = errSecSuccess
+    heldCards.readFailure = errSecInteractionNotAllowed
+    let second = await save(first.unsavedLogins, first.unsavedCards)
+    #expect(second.logins.updated == 1 && second.cards.refusal == nil && !second.isComplete)
+    #expect(second.unsavedLogins.isEmpty && second.unsavedCards == [1])
+    #expect(heldCards.added.isEmpty)
+
+    // The card held under the same label is another one.
+    heldCards.password = #"{"number":"4000000000024242","holder":"Sam"}"#
+    let third = await save(second.unsavedLogins, second.unsavedCards)
+    #expect(third.isComplete && third.cards.saved == 1)
+    #expect(heldLogins.added.count == 1 && heldLogins.updated.count == 2 && heldCards.added.count == 1)
+}

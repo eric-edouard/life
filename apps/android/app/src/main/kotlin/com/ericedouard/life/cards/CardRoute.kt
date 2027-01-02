@@ -70,7 +70,10 @@ import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
 import com.ericedouard.life.messaging.NotifiedDraft
+import com.ericedouard.life.messaging.SendRecovery
+import com.ericedouard.life.messaging.heldSendOf
 import com.ericedouard.life.messaging.isRemovedByHisOwn
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.messaging.target
@@ -361,6 +364,10 @@ class CardPage(
                             isFaded = isDraftFaded,
                             replacing = replacing,
                             own = app.ownInPlaceOf(activeRef),
+                            held = app.heldSendOf(shown.card)
+                                // His chat's composer stands on this page, with its own Pair again.
+                                ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },
+                            onRecover = app::openRecovery,
                             dictationHost = app.dictationHost,
                             partyPicture = { party ->
                                 val id = party.picture?.id

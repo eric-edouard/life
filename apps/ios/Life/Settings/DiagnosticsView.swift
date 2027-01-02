@@ -151,7 +151,7 @@ struct DiagnosticsView: View {
     }
 
     private var latestFailedAsk: ThreadEntry? {
-        guard let last = thread?.entries.last, last.phase == .failed else { return nil }
+        guard let last = thread?.entries.last, last.phase == .failed, last.isVoiceUnverified != true else { return nil }
         guard last.spoken?.turn == nil,
             ![.questionClosed, .wakeAlreadyAsked, .wakeDismissed].contains(last.code),
             last.mayBeDiagnosed(AskLifeReadiness(settings?.value))

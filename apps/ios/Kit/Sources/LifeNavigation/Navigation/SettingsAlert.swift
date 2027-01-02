@@ -139,7 +139,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         }
     }
 
-    static let fullDiskAccess = "permission:full_disk_access"
+    public static let fullDiskAccess = "permission:full_disk_access"
 
     /// Used up is read from its own account; the rest from what it still lacks, once it has worked before.
     private static func aiStop(_ on: [Integration], _ view: SettingsView?, _ now: Date) -> AIStop? {

@@ -40,6 +40,8 @@ Life asks for some permissions during setup, and for others when you first use a
 | Alarms and reminders | Ring on time. Without it, reminders can come late |
 | Full-screen alerts | Show a ringing reminder over the lock screen. Without it, you get a notification |
 
+If you refused Health Connect, Life opens its settings instead of asking again. If you turned off one kind of notification in Android, **Settings**, **Interruptions** names it and opens that switch.
+
 ## Privacy and security
 
 - Reads: What you allow above, and your memory from the computer.

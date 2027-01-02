@@ -31,6 +31,20 @@ public enum ChatAnswerEnd: Sendable, Equatable {
         case .answered: "It wasn’t confirmed"
         }
     }
+
+    /// It surely went, or surely did not: nothing was asked, no try reached Life, or Life ended it so. In part, handed
+    /// over then refused, or with no word of its end, it is neither.
+    var isForwardSettled: Bool {
+        guard case .answered(_, let state) = self else { return true }
+        if case .failed(let failure, _) = state, failure.hasNeverLeft { return true }
+        switch DraftDelivery(state) {
+        case .sent: return true
+        case .notSent:
+            guard case .failed(let failure, let steps) = state else { return false }
+            return failure.kind != "refused" || !steps.contains { $0.kind == .handed && $0.passedAt != nil }
+        case .mayHaveGone, .handed, .partlySent: return false
+        }
+    }
 }
 
 /// Hold later sends at 60% until the last bubble of the current send is confirmed; restore held sends on any stop.
