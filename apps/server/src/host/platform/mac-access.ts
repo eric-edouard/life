@@ -81,7 +81,7 @@ const HelperStatuses = z
 
 const helper = (): string => {
   const path = permissionsHelperPath();
-  if (!path) {
+  if (path === undefined || path === "") {
     throw new Error("no permissions helper: Life.app is not running Life");
   }
   return path;
@@ -147,16 +147,23 @@ export async function showAccessStepOnMac(
     status === "missing" &&
     Object.hasOwn(HelperStatuses.shape, check)
   ) {
-    exec([helper(), "access", "ask", `--of=${check}`], {
+    void exec([helper(), "access", "ask", `--of=${check}`], {
       timeout: PROMPT_WAIT,
-    }).then(
-      (r) =>
-        r.code === 0 ||
+    })
+      .then((r) => {
+        if (r.code !== 0) {
+          log("run.error", {
+            ...errorOf(new Error(r.stderr.trim() || `exit ${r.code}`)),
+            step: "access.ask",
+          });
+        }
+      })
+      .catch((error: unknown) => {
         log("run.error", {
-          ...errorOf(new Error(r.stderr.trim() || `exit ${r.code}`)),
+          ...errorOf(error),
           step: "access.ask",
-        })
-    );
+        });
+      });
     return;
   }
   await openAccessPaneOnMac(check);

@@ -96,3 +96,5 @@ export function whatsappSetup(draw) {
   }
   return { view, wire };
 }
+
+export default null;

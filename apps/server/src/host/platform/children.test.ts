@@ -52,11 +52,15 @@ test("setup's helper commands go in the job; one the job refused is stopped befo
     return containOrEnd(
       pid,
       () => "refused",
-      (p) => process.kill(p)
+      (p) => {
+        process.kill(p);
+      }
     );
   }, helperCommand);
   const lines: string[] = [];
-  const result = await run([], undefined, (line) => lines.push(line));
+  const result = await run([], undefined, (line) => {
+    lines.push(line);
+  });
   expect(asked.length).toBe(1);
   expect(result).toEqual({ code: 1, error: REFUSED_HELPER });
   expect(lines).toEqual([]);
@@ -72,7 +76,9 @@ test("a helper command in the job runs to its end, its lines handed on as they c
     () => [process.execPath, "-e", 'console.log("linked")']
   );
   const lines: string[] = [];
-  const result = await run([], undefined, (line) => lines.push(line));
+  const result = await run([], undefined, (line) => {
+    lines.push(line);
+  });
   expect(asked.length).toBe(1);
   expect(result).toEqual({ code: 0 });
   expect(lines).toEqual(["linked"]);

@@ -11,6 +11,11 @@ declare module "*.ps1" {
 
 // Setup's page and what it shows (`setup-server.ts`): the page's own files, and the brand's tokens, mark and font. The
 // patterns name those alone: any other `.js` or `.css` import stays a module the code must type for itself.
+declare module "*/setup/index.html" {
+  const path: string;
+  export default path;
+}
+
 declare module "*/setup.css" {
   const path: string;
   export default path;

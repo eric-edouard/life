@@ -241,8 +241,8 @@ async function readClicks(
 /** The supervisor itself: `life.exe` with no command, until he quits it from the tray. Windows only. */
 export async function superviseCommand(): Promise<number> {
   if (!WINDOWS) {
-    console.error(
-      "supervise is the Windows supervisor's: Life.app is the Mac's"
+    process.stderr.write(
+      "supervise is the Windows supervisor's: Life.app is the Mac's\n"
     );
     return 2;
   }
@@ -726,5 +726,7 @@ export async function superviseCommand(): Promise<number> {
   }
   await clicking;
   // Until he quits: the tray's click or a signal ends it (`quit`).
-  return await new Promise<number>(() => undefined);
+  return await new Promise<number>(() => {
+    // Waits until `quit` exits the process.
+  });
 }

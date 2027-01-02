@@ -9,7 +9,7 @@ import { removeRunKey } from "./launch-at-login";
 
 /** The hook this start is, if it is one: `--veloapp-<hook>`. */
 const velopackHookOf = (args: string[]) =>
-  args[0]?.startsWith("--veloapp-") ? args[0] : undefined;
+  args[0]?.startsWith("--veloapp-") === true ? args[0] : undefined;
 
 /**
  * Runs the hook and says whether this start was one: uninstalling takes Life out of the Run key, so nothing starts it

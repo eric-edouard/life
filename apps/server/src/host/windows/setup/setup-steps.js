@@ -75,12 +75,18 @@ const sourceIconUrlOf = (sourceId) => {
   return "";
 };
 
+/**
+ * @param {unknown} S
+ * @param {() => unknown[]} sources
+ */
 const sourcesStepAnswerOf = (S, sources) => {
   const { picked, settings } =
     /** @type {{ picked: Record<string, boolean | undefined>, settings?: { sources?: string[] } }} */ (
       /** @type {unknown} */ (S)
     );
-  const list = /** @type {{ id: string, state: string }[]} */ (sources());
+  const list = /** @type {{ id: string, state: string }[]} */ (
+    /** @type {unknown} */ (sources())
+  );
   const label = sourcesAnswerOf(list, picked);
   return label === "Skip for now" &&
     settings?.sources?.includes("whatsapp") === true
@@ -88,7 +94,10 @@ const sourcesStepAnswerOf = (S, sources) => {
     : label;
 };
 
-/** The one cream answer at the foot for `id`, or null while the step has nothing to answer. */
+/** The one cream answer at the foot for `id`, or null while the step has nothing to answer.
+ * @param {string} id
+ * @param {Parameters<typeof nonSourcesStepAnswerOf>[1] & { sources: () => unknown[] }} ctx
+ * @returns {string | null} */
 export function stepAnswerOf(id, ctx) {
   if (id === "sources") {
     return sourcesStepAnswerOf(ctx.S, ctx.sources);
@@ -312,7 +321,9 @@ export function createStepsUI(ctx) {
           ? "Checking your backup folder."
           : isUnreachable
             ? "Backup is configured, but Life can’t verify it right now."
-            : backupInt?.state === "working" && backupInt.holds
+            : backupInt?.state === "working" &&
+                typeof backupInt.holds === "string" &&
+                backupInt.holds !== ""
               ? `Encrypted backup is verified (${backupInt.holds}). Copies run while this PC is awake.`
               : "Encrypted backup is verified and ready. Copies run while this PC is awake.";
         return `${mark()}<h2 class="q">Life already keeps a copy</h2><p class="lead">${esc(statusLead)}</p>${isUnreachable ? whyLine(`Life can’t open it right now. Check that ${settings.backup?.repository ?? "its folder"} is still there.`) : ""}`;
@@ -350,11 +361,12 @@ export function createStepsUI(ctx) {
     },
     computer() {
       const pc = S.computer;
-      const pcBody = pc
-        ? `<div class="say">${pc.speech ? "This PC can transcribe recordings offline." : pc.capable ? "This PC can transcribe recordings locally." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter. Audio isn’t normally stored after processing."}</div>`
-        : pc === false
-          ? `<div class="say">Life couldn’t read this PC’s specs. You can still go on.</div><div class="chips chips-start"><button type="button" class="chip sm" data-retry-computer${S.checkingComputer === true ? " disabled" : ""}>${S.checkingComputer === true ? "Checking…" : "Check again"}</button></div>`
-          : "";
+      const pcBody =
+        pc !== null && pc !== undefined && pc !== false
+          ? `<div class="say">${pc.speech !== false && pc.speech !== null && pc.speech !== undefined ? "This PC can transcribe recordings offline." : pc.capable === true ? "This PC can transcribe recordings locally." : "This build doesn’t include local transcription. If you turn on cloud transcription, whole recordings go to Microsoft Azure via OpenRouter. Audio isn’t normally stored after processing."}</div>`
+          : pc === false
+            ? `<div class="say">Life couldn’t read this PC’s specs. You can still go on.</div><div class="chips chips-start"><button type="button" class="chip sm" data-retry-computer${S.checkingComputer === true ? " disabled" : ""}>${S.checkingComputer === true ? "Checking…" : "Check again"}</button></div>`
+            : "";
       const reporting =
         /** @type {{ reportSaving: boolean, reportFailed: boolean, reportWanted: boolean | null }} */ (
           /** @type {unknown} */ (S)
@@ -500,7 +512,15 @@ export function createStepsUI(ctx) {
         : S.flows.voice
           ? `${flowLines(S, "voice")}<div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`
           : `<div class="chips"><button type="button" class="chip" data-voice-openrouter>Connect OpenRouter</button><button type="button" class="chip" data-skip>Skip for now</button></div>`;
-      if (S.computer?.speech) {
+      const speech =
+        S.computer !== null &&
+        S.computer !== undefined &&
+        S.computer !== false &&
+        typeof S.computer.speech === "object" &&
+        S.computer.speech !== null
+          ? S.computer.speech
+          : undefined;
+      if (speech !== undefined) {
         const selected = S.speechChoice || "ultra";
         const isLocal = selected !== "mai";
         const scope = speechScopeOf({ ...S, speechChoice: selected });
@@ -528,7 +548,7 @@ export function createStepsUI(ctx) {
               .join("")}</div></details>`
           : "";
         const notice =
-          selected === S.computer.speech.recheck
+          selected === speech.recheck
             ? '<div class="tile"><div class="why">Transcription is paused. Life needs to check your saved model again. If files are missing, Life will download them.</div></div>'
             : "";
         const { computer, langs } =
@@ -543,9 +563,9 @@ export function createStepsUI(ctx) {
           uncovered.length > 0
             ? `${listOf(uncovered)} and other languages aren’t`
             : "Other languages aren’t";
-        const local = `<div class="say">Life transcribes ${esc(listOf(covered))} on this PC. ${esc(others)} supported here yet: what’s said in them may come out wrong or missing. No audio leaves this PC.</div>${modelPicker}<div class="priv">${selected === S.computer.speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
+        const local = `<div class="say">Life transcribes ${esc(listOf(covered))} on this PC. ${esc(others)} supported here yet: what’s said in them may come out wrong or missing. No audio leaves this PC.</div>${modelPicker}<div class="priv">${selected === speech.model ? "Installed on this PC." : "Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup."}</div><div class="chips"><button type="button" class="chip" data-skip>Skip for now</button></div>`;
         const cloud = `<div class="say">Life sends whole recordings to Microsoft Azure via OpenRouter.</div><div class="priv">Audio isn’t normally stored after processing. Charged by use. Vocabulary hints may include names.</div>${key}`;
-        const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === S.computer.speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
+        const mixed = `${mixedSpeechHtml(S)}${modelPicker}${selected === speech.model ? "" : '<div class="priv">Keep 12 GB free for setup. Life installs speech in the background. You can continue or close setup.</div>'}${key}`;
         return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><div class="vals">${pills}</div>${notice}<p class="lead">Turns calls, voice notes and recordings into text.</p><div class="vals">${topOptions}</div><div class="tile">${{ hybrid: mixed, local, mai: cloud }[scope]}</div>${whyLine(S.saveWhy)}`;
       }
       return `${mark()}<h2 class="q">Which languages are spoken around you?</h2><p class="lead">Turns calls, voice notes and recordings into text.</p><div class="vals">${pills}</div><div class="tile"><div class="say">This build offers cloud transcription only. If you choose it, Life sends whole recordings.</div>${key}<div class="priv">Sent to Microsoft Azure via OpenRouter, charged by use. Audio isn’t normally stored after processing. Vocabulary hints may include names.</div></div>${whyLine(S.saveWhy)}`;
@@ -647,3 +667,5 @@ export function createStepsUI(ctx) {
     identity: () => identityStepHtml(S),
   };
 }
+
+export default null;

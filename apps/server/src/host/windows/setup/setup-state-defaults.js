@@ -40,6 +40,10 @@ export const AI_PICKS = SETUP_CATALOG.aiPicks;
 const storage = /** @type {Storage | undefined} */ (
   /** @type {unknown} */ (globalThis.sessionStorage)
 );
+const doc =
+  /** @type {{ body?: { dataset?: { started?: string } } } | undefined} */ (
+    /** @type {unknown} */ (globalThis.document)
+  );
 
 /** The page's state: what the steps draw and what the answers wrote. A page's own data, so no shape is declared.
  * @type {any} */
@@ -84,7 +88,7 @@ export const S = {
   done: Boolean(storage?.getItem("done")),
   // `start` entered the page's step: until then nothing ends the setup by itself. Read from the page, not a literal,
   // so the linter does not fold it to a constant.
-  started: Boolean(globalThis.document?.body?.dataset.started),
+  started: Boolean(doc?.body?.dataset?.started),
   endsAfterKey: false,
   drawn: "",
   email: "",
