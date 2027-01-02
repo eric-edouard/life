@@ -200,7 +200,7 @@ struct CheckoutWebViewPage: View {
                     .stands(as: "checkout.close")
                 }
             }
-            if stacksSafari, !controller.hasPopup {
+            if stacksSafari {
                 openInSafariButton
             }
         }
@@ -249,7 +249,7 @@ struct CheckoutWebViewPage: View {
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)
-        .disabled(controller.currentURL == nil && ready == nil)
+        .disabled(controller.hasPopup || (controller.currentURL == nil && ready == nil))
         .opacity(controller.hasPopup ? 0 : 1)
         .accessibilityHidden(controller.hasPopup)
         .accessibilityIdentifier(AID.checkoutOpenInSafari)
@@ -460,7 +460,7 @@ struct CheckoutWebViewPage: View {
     private(set) var hasCommitted = false
 
     @ObservationIgnored private weak var container: UIView?
-    @ObservationIgnored private var delegate: Delegate?
+    @ObservationIgnored private var bridge: Delegate?
     @ObservationIgnored private var webView: WKWebView?
     @ObservationIgnored private var popupWebView: WKWebView?
     @ObservationIgnored private var urlWatch: NSKeyValueObservation?
@@ -469,6 +469,7 @@ struct CheckoutWebViewPage: View {
     @ObservationIgnored private var popupBackWatch: NSKeyValueObservation?
     @ObservationIgnored private var seedTask: Task<Void, Never>?
     @ObservationIgnored private var onInitialLoadFailed: (() -> Void)?
+    @ObservationIgnored private var initialLoadPolicyBlocked = false
     @ObservationIgnored private var isTornDown = false
 
     var activeHost: String? {
@@ -488,11 +489,12 @@ struct CheckoutWebViewPage: View {
     ) {
         guard webView == nil else { return }
         isTornDown = false
+        initialLoadPolicyBlocked = false
         self.container = container
         self.onInitialLoadFailed = onInitialLoadFailed
 
-        let webDelegate = Delegate(owner: self)
-        delegate = webDelegate
+        let webBridge = Delegate(owner: self)
+        bridge = webBridge
 
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = .nonPersistent()
@@ -500,8 +502,8 @@ struct CheckoutWebViewPage: View {
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = true
 
         let primary = WKWebView(frame: .zero, configuration: configuration)
-        primary.navigationDelegate = webDelegate
-        primary.uiDelegate = webDelegate
+        primary.navigationDelegate = webBridge
+        primary.uiDelegate = webBridge
         primary.allowsBackForwardNavigationGestures = true
         primary.scrollView.keyboardDismissMode = .interactive
         pin(primary, inside: container)
@@ -566,7 +568,7 @@ struct CheckoutWebViewPage: View {
             primary.removeFromSuperview()
             webView = nil
         }
-        delegate = nil
+        bridge = nil
         container = nil
         onInitialLoadFailed = nil
     }
@@ -575,13 +577,19 @@ struct CheckoutWebViewPage: View {
 
     private func decidePolicy(for webView: WKWebView, navigationAction: WKNavigationAction) -> WKNavigationActionPolicy
     {
-        guard let url = navigationAction.request.url else { return .cancel }
+        guard let url = navigationAction.request.url else {
+            if webView === self.webView, !hasCommitted { initialLoadPolicyBlocked = true }
+            return .cancel
+        }
         let isMainFrame = navigationAction.targetFrame?.isMainFrame != false
         if isMainFrame {
             if webView === popupWebView, url.absoluteString == "about:blank" {
                 return .allow
             }
-            guard BrowserTurn.CheckoutPolicy.publicHTTPSURL(url) != nil else { return .cancel }
+            guard BrowserTurn.CheckoutPolicy.publicHTTPSURL(url) != nil else {
+                if webView === self.webView, !hasCommitted { initialLoadPolicyBlocked = true }
+                return .cancel
+            }
             return .allow
         }
         let raw = url.absoluteString
@@ -594,6 +602,7 @@ struct CheckoutWebViewPage: View {
     private func didNavigate(in webView: WKWebView) {
         if webView === self.webView {
             hasCommitted = true
+            initialLoadPolicyBlocked = false
             syncPrimaryState()
         } else if webView === popupWebView {
             syncPopupState()
@@ -602,6 +611,10 @@ struct CheckoutWebViewPage: View {
 
     private func didFailInitialLoad(in webView: WKWebView, error: any Error) {
         guard webView === self.webView, !hasCommitted, !isTornDown else { return }
+        if initialLoadPolicyBlocked {
+            onInitialLoadFailed?()
+            return
+        }
         let code = (error as NSError).code
         guard code != NSURLErrorCancelled, code != Self.webKitFrameLoadInterrupted else { return }
         onInitialLoadFailed?()
@@ -646,11 +659,11 @@ struct CheckoutWebViewPage: View {
     // MARK: Private helpers
 
     private func openPopup(configuration: WKWebViewConfiguration) -> WKWebView? {
-        guard !isTornDown, let container, let delegate else { return nil }
+        guard !isTornDown, let container, let bridge else { return nil }
         closePopup()
         let child = WKWebView(frame: .zero, configuration: configuration)
-        child.navigationDelegate = delegate
-        child.uiDelegate = delegate
+        child.navigationDelegate = bridge
+        child.uiDelegate = bridge
         child.scrollView.keyboardDismissMode = .interactive
         pin(child, inside: container)
         popupWebView = child

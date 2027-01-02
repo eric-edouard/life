@@ -87,6 +87,7 @@ import com.ericedouard.life.ui.isLargeText
 import com.ericedouard.life.ui.openInCustomTab
 import com.ericedouard.life.ui.small
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayInputStream
@@ -146,20 +147,30 @@ internal fun CheckoutWebViewScreen(
     // Acquire isolated profile + fetch guest checkout cookies over Mac link before creating the WebView.
     LaunchedEffect(session) {
         if (!gate.isSupported) {
-            onFallback()
+            if (!holder.isDisposed) onFallback()
             return@LaunchedEffect
         }
-        val acquired = runCatching { gate.acquire(session) }.getOrDefault(false)
+        val acquired = try {
+            gate.acquire(session)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            false
+        }
         if (!acquired) {
-            onFallback()
+            if (!holder.isDisposed) onFallback()
             return@LaunchedEffect
         }
-        val fetched = runCatching {
+        val fetched = try {
             host.life().handoffBrowserTurn(launch.card.ref, launch.card.cardVersion)
-        }.getOrNull()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            null
+        }
         val startHost = fetched?.url?.let(SiteSignInPolicy::publicHttpsHost)
         if (fetched == null || startHost == null) {
-            onFallback()
+            if (!holder.isDisposed) onFallback()
             return@LaunchedEffect
         }
         currentUrl = fetched.url
