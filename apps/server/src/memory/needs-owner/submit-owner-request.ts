@@ -72,7 +72,6 @@ import {
   readOpenSubmittedRequest,
 } from "../owner-requests/submitted-requests";
 import { dayNow } from "../time/zone-store";
-import { agentQuestionVersionOf } from "./submitted-request-summary";
 import type {
   AgentChecks,
   CardsSeen,
@@ -94,6 +93,7 @@ import {
   warnIfRecentOwnerMail,
   withAdminUses,
 } from "./submit-owner-request-parts";
+import { agentQuestionVersionOf } from "./submitted-request-summary";
 
 export {
   type AgentChecks,

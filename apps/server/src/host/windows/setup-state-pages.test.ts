@@ -261,7 +261,9 @@ describe("windows-setup-closing", () => {
     expect(pairedLater).toContain("Connected — a few things still need you");
     expect(pairedLater).toContain("Choose an AI account");
     expect(pairedLater).toContain('data-open-step="ai">Choose AI');
-    expect(pairedLater).toContain("Choose an AI account so Life can build your memory");
+    expect(pairedLater).toContain(
+      "Choose an AI account so Life can build your memory"
+    );
     expect(pairedLater).not.toContain('data-open-step="agents"');
     S.settings = {};
 
@@ -326,7 +328,10 @@ describe("windows-setup-closing", () => {
           "Choose an AI account",
           'data-open-step="ai">Choose AI',
         ],
-        pairedNot: ['data-open-step="agents"', "data-accounts>Open AI accounts"],
+        pairedNot: [
+          'data-open-step="agents"',
+          "data-accounts>Open AI accounts",
+        ],
         settings: { aiDeferred: true, sources: ["gmail"] },
         unpairedHas: [NO_MISSING, 'data-open-step="ai">Set up'],
       },
@@ -368,8 +373,14 @@ describe("windows-setup-closing", () => {
             why: "Sign in to Claude to start memory.",
           },
         ],
-        pairedHas: ["Finish Memory AI setup", 'data-open-step="ai">Open AI setup'],
-        unpairedHas: ["Sign in to Claude to start memory.", 'data-open-step="ai">Set up'],
+        pairedHas: [
+          "Finish Memory AI setup",
+          'data-open-step="ai">Open AI setup',
+        ],
+        unpairedHas: [
+          "Sign in to Claude to start memory.",
+          'data-open-step="ai">Set up',
+        ],
         unpairedNot: ["data-accounts>Manage"],
       },
       {
@@ -410,7 +421,11 @@ describe("windows-setup-closing", () => {
           "82% used, paused until tomorrow at 02:15",
           "data-accounts>Manage",
         ],
-        unpairedNot: ["data-accounts>Set up", 'data-open-step="ai"', NO_MISSING],
+        unpairedNot: [
+          "data-accounts>Set up",
+          'data-open-step="ai"',
+          NO_MISSING,
+        ],
       },
       {
         ints: [
@@ -428,7 +443,11 @@ describe("windows-setup-closing", () => {
           "Can't reach api.anthropic.com: no internet, or it is down.",
           "data-accounts>Check",
         ],
-        unpairedNot: ["data-accounts>Set up", 'data-open-step="ai"', NO_MISSING],
+        unpairedNot: [
+          "data-accounts>Set up",
+          'data-open-step="ai"',
+          NO_MISSING,
+        ],
       },
       {
         ints: [
@@ -447,7 +466,11 @@ describe("windows-setup-closing", () => {
           "Life couldn’t check your Claude sign-in. Life will try again.",
           "data-accounts>Check",
         ],
-        unpairedNot: ["data-accounts>Set up", 'data-open-step="ai"', NO_MISSING],
+        unpairedNot: [
+          "data-accounts>Set up",
+          'data-open-step="ai"',
+          NO_MISSING,
+        ],
       },
       {
         app: overview({
@@ -864,8 +887,12 @@ test("expired web address certificates never claim online or ready, never spin, 
   const fixedNow = Date.parse("2027-01-02T12:00:00Z");
   const address = "https://garden.hostedbyme.app";
   expect(webAddressStateOf(null, fixedNow)).toBe("absent");
-  expect(webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)).toBe("absent");
-  expect(webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)).toBe("pending");
+  expect(
+    webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)
+  ).toBe("absent");
+  expect(
+    webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)
+  ).toBe("pending");
   const statusOf = (expires: string | null) =>
     webAddressStateOf({ address, expires }, fixedNow);
   expect(statusOf(null)).toBe("pending");
