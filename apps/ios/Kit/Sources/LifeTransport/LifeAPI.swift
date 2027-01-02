@@ -422,8 +422,11 @@ public struct MCPLifeAPI: LifeAPI {
     }
 
     public func reconnectMessagingNetwork(_ request: BridgeSignInRequest) async throws -> BridgeSignInReply {
+        let arguments = NetworkReconnectArguments(
+            network: request.network, flow: request.flow, loginId: request.loginId, stepId: request.stepId,
+            type: request.type, answers: request.answers?.isEmpty == false ? request.answers : nil)
         let text = try await client.call(
-            "reconnect_messaging_network", request, timeout: 40, requiresMacLink: true, onProgress: { _ in })
+            "reconnect_messaging_network", arguments, timeout: 40, requiresMacLink: true, onProgress: { _ in })
         return try BridgeSignInReply.parsed(text)
     }
 
@@ -663,6 +666,16 @@ public struct MCPLifeAPI: LifeAPI {
                 timeout: card.draft.files?.isEmpty == false ? MCPClient.askWithFilesTimeoutSeconds : nil),
             as: OwnerMessageSubmission.self)
     }
+}
+
+/// The connector accepts only these six fields. External browser sign-in belongs to the local Mac host.
+private struct NetworkReconnectArguments: Encodable {
+    let network: String
+    let flow: String?
+    let loginId: String?
+    let stepId: String?
+    let type: String?
+    let answers: [String: String]?
 }
 
 /// `read_chat_list`'s arguments, each absent while unset.
