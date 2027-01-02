@@ -311,22 +311,39 @@ test("a case's arrivals come from the episodes at the window's last commit, ever
   const git = (...args: string[]) =>
     Bun.$`git -C ${repo} -c user.name=t -c user.email=t@example.com ${args}`.quiet();
   await git("init", "-q");
-  const day = (d: string, id: string, unit: string) => {
+  const id = "ep_000000000001";
+  const day = (d: string, unit: string) => {
+    const episode = {
+      copies: [],
+      day: d,
+      end: null,
+      id,
+      importance: 1,
+      madeBy: { engine: "codex", model: "test", prompt: "test", run: "r1" },
+      people: [],
+      place: null,
+      schemaVersion: 1,
+      start: null,
+      title: "Morning walk",
+      units: [unit],
+      what: "Walked by the river.",
+      within: null,
+    };
     mkdirSync(join(repo, "memory", "episodes"), { recursive: true });
     writeFileSync(
       join(repo, "memory", "episodes", `${d}.jsonl`),
-      `${JSON.stringify({ copies: [], id, units: [unit] })}\n`
+      `${JSON.stringify(episode)}\n`
     );
   };
-  day("2026-01-01", "ep_morning", "unit_a");
+  day("2026-01-01", "unit_00000000000a");
   await git("add", "-A");
   await git("commit", "-qm", "Memory: 2026-01-01");
-  day("2026-01-02", "ep_morning", "unit_b");
+  day("2026-01-02", "unit_00000000000b");
   await git("add", "-A");
   await git("commit", "-qm", "Memory: 2026-01-02");
   const last = (await git("rev-parse", "HEAD").text()).trim();
   const units = await readEpisodeUnitsAt(last, repo);
-  expect(units.get("ep_morning")).toEqual(["unit_a", "unit_b"]);
+  expect(units.get(id)).toEqual(["unit_00000000000a", "unit_00000000000b"]);
 });
 
 test("a close earns nothing before the row's evidence shows a step done, then counts", () => {
