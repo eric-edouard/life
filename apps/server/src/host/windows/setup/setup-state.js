@@ -141,7 +141,7 @@ export const S = {
   screenAt: 0,
   screenSaveFailed: false,
   screenUnread: "",
-  screenUses: ["find", "calls", "phone"],
+  screenUses: ["find", "phone"],
   rowWhy: {},
   saveWhy: "",
   settings: {},
