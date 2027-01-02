@@ -1,7 +1,6 @@
 import LifeActions
 import LifeNavigation
 import LifeUI
-import LifeWire
 import MacLink
 import SwiftUI
 
@@ -9,15 +8,16 @@ import SwiftUI
 /// holds the phone first, and needs no computer.
 struct BackupKeyRows: View {
     var refresh = 0
-    @State private var reveal = BackupKeyReveal(kept: PhoneServices.canKeepBackupKey ? BackupKeys().list() : [])
-    @Environment(\.scenePhase) private var scenePhase
+    @State private var kept: [BackupKeys.Kept] = []
+    @State private var reveal = BackupKeyReveal(canKeep: PhoneServices.canKeepBackupKey)
     @Environment(LifeReachability.self) private var reachability: LifeReachability?
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         if PhoneServices.canKeepBackupKey {
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                ForEach(reveal.kept) { backup in
-                    if let shown = reveal.shown, shown.id == backup.id {
+                ForEach(kept) { backup in
+                    if scenePhase == .active, let shown = reveal.shown, shown.id == backup.id {
                         HStack(spacing: Metrics.Spacing.s) {
                             Text(shown.key).font(.line).fontDesign(.monospaced).foregroundStyle(Palette.fg)
                                 .fixedSize(horizontal: false, vertical: true)
@@ -33,40 +33,40 @@ struct BackupKeyRows: View {
                     }
                 }
             }
-            .onAppear {
-                reveal.sync(
-                    pairing: reachability?.pairedLife, isActive: scenePhase == .active,
-                    canKeep: PhoneServices.canKeepBackupKey
-                ) { BackupKeys().list() }
+            .task(id: refresh) {
+                kept = BackupKeys().list()
+                if let shown = reveal.shown, !kept.contains(where: { $0.id == shown.id }) { reveal.reset() }
             }
-            .onChange(of: refresh) { _, _ in
-                reveal.reload(canKeep: PhoneServices.canKeepBackupKey) { BackupKeys().list() }
+            .onChange(of: scenePhase, initial: true) { _, phase in
+                if phase == .active {
+                    reveal.resume(pairing: reachability?.pairedLife, read: BackupKeys().read)
+                } else {
+                    reveal.pause(background: phase != .inactive)
+                }
             }
-            // Away from the app, or under the app switcher: asked again, never left showing.
-            .onChange(of: scenePhase) { _, phase in reveal.setActive(phase == .active) }
-            // Another pairing (or none): never leave a key revealed or accept a check started for the last one.
-            .onChange(of: reachability?.pairedLife) { _, pairing in reveal.setPairing(pairing) }
+            .onChange(of: reachability?.pairedLife) { _, _ in reveal.reset() }
             .onDisappear { reveal.reset() }
         }
     }
 
     private func detail(_ backup: BackupKeys.Kept) -> String {
-        if let refused = reveal.refused, refused.id == backup.id { return refused.why }
+        if let failure = reveal.failure, failure.id == backup.id {
+            switch failure.reason {
+            case .refused: return "Needs \(PhoneBiometry.current.name) or this \(DestinationCopy.device)’s passcode"
+            case .unreadable: return "This \(DestinationCopy.device) couldn’t read this key. Try again."
+            }
+        }
         return [backup.place, backup.keptAt?.formatted(date: .abbreviated, time: .omitted)].compactMap(\.self)
             .joined(separator: ", ")
     }
 
     private func show(_ backup: BackupKeys.Kept) {
-        reveal.show(
-            backup,
-            pairing: reachability?.pairedLife,
-            isActive: scenePhase == .active,
-            canKeep: PhoneServices.canKeepBackupKey,
-            biometryName: PhoneBiometry.current.name,
-            deviceName: DestinationCopy.device,
-            authenticate: { await LifeStore.authenticateDeviceOwner(reason: $0) },
-            readKey: { BackupKeys().read($0) },
-            animate: { Motion.animate(Motion.standard, $0) }
-        )
+        guard let token = reveal.begin(backup.id, pairing: reachability?.pairedLife) else { return }
+        Task {
+            let passed = await LifeStore.authenticateDeviceOwner(reason: "Show your backup key")
+            Motion.animate(Motion.standard) {
+                reveal.finish(token, passed: passed, pairing: reachability?.pairedLife, read: BackupKeys().read)
+            }
+        }
     }
 }
