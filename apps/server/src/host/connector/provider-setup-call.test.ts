@@ -16,7 +16,7 @@ test("provider-setup-reply: a refusal did nothing; a 504, a dropped answer and a
       if (mode === "refused")
         return new Response("None left.", { status: 422 });
       if (mode === "unsure") return new Response("May have.", { status: 504 });
-      return new Response("not json");
+      return new Response("refused, not JSON");
     },
     hostname: "127.0.0.1",
     port: 0,
@@ -37,7 +37,7 @@ test("provider-setup-reply: a refusal did nothing; a 504, a dropped answer and a
     });
     expect(await callProviderSetup("odd", url)).toEqual({
       kind: "lost",
-      why: "Life could not reach your agents.",
+      why: "Life didn’t get an answer. Check your AI accounts before trying again.",
     });
     expect(asked).toBe(4);
   } finally {
@@ -48,8 +48,10 @@ test("provider-setup-reply: a refusal did nothing; a 504, a dropped answer and a
 test("provider-setup-reply: a dropped socket is lost without retry or technical details", async () => {
   let dropped = 0;
   const drop = createServer((socket) => {
-    dropped += 1;
-    socket.destroy();
+    socket.once("data", () => {
+      dropped += 1;
+      socket.destroy();
+    });
   });
   await new Promise<void>((resolve) => drop.listen(0, "127.0.0.1", resolve));
   const address = drop.address();
@@ -60,7 +62,7 @@ test("provider-setup-reply: a dropped socket is lost without retry or technical 
   try {
     expect(await callProviderSetup("done", url)).toEqual({
       kind: "lost",
-      why: "Life could not reach your agents.",
+      why: "Life didn’t get an answer. Check your AI accounts before trying again.",
     });
     expect(dropped).toBe(1);
   } finally {
@@ -68,7 +70,7 @@ test("provider-setup-reply: a dropped socket is lost without retry or technical 
   }
 });
 
-test("provider-setup-reply: a refused port says agents are off only when settings have them off", async () => {
+test("provider-setup-reply: a refused connection distinguishes first setup, a pause and an outage", async () => {
   // Fresh port that never served a request avoids pooled keep-alive ECONNRESET after stop.
   const unused = Bun.serve({
     fetch: () => new Response(),
@@ -81,12 +83,18 @@ test("provider-setup-reply: a refused port says agents are off only when setting
   setSettings({ agentService: null });
   expect(await callProviderSetup("done", closedUrl)).toEqual({
     kind: "refused",
-    why: "Agents are off, so there are no accounts to set up.",
+    why: "Choose an AI account in Set up Life on your computer.",
+  });
+
+  setSettings({ agentService: { off: true } });
+  expect(await callProviderSetup("done", closedUrl)).toEqual({
+    kind: "refused",
+    why: "Automatic work is off. You can turn it on in Settings › Automation.",
   });
 
   setSettings({ agentService: {} });
   expect(await callProviderSetup("done", closedUrl)).toEqual({
     kind: "refused",
-    why: "Life could not reach your agents.",
+    why: "Life couldn’t reach your agents.",
   });
 });
