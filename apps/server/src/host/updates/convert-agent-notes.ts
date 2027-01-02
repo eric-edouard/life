@@ -72,6 +72,9 @@ async function isStandalone(dir: string) {
   );
 }
 
+// T3's turn checkpoints are not notes: the bundle keeps them, the pages and their count leave them out.
+const NOTE_COMMITS = ["--exclude=refs/t3/*", "--all"];
+
 type Page = { automatic: number; lines: string[]; missing: Set<string> };
 
 async function readPages(dir: string) {
@@ -79,7 +82,7 @@ async function readPages(dir: string) {
   const history = await git(
     dir,
     "log",
-    "--all",
+    ...NOTE_COMMITS,
     "--root",
     "--diff-merges=first-parent",
     "--no-renames",
@@ -113,13 +116,14 @@ async function readPages(dir: string) {
       missing: new Set(),
     };
     pages.set(folder, page);
-    if (/^agent service: .+ turn on .+$/u.test(subject)) page.automatic++;
-    else page.lines.push(`- ${date}  ${subject} (${id})`);
+    if (/^(?:agent service|desk): .+ turn on .+$/u.test(subject))
+      page.automatic++;
+    else page.lines.push(`- ${date}  ${subject} (${id.slice(0, 12)})`);
     for (const name of paths) {
       if (!existsSync(join(dir, name))) page.missing.add(JSON.stringify(name));
     }
   }
-  const ids = (await git(dir, "rev-list", "--all")).trim().split("\n");
+  const ids = (await git(dir, "rev-list", ...NOTE_COMMITS)).trim().split("\n");
   if (ids.length !== seen.size || ids.some((id) => !seen.has(id)))
     throw new Error("Incomplete notes history");
   return pages;

@@ -89,7 +89,12 @@ test("notes history covers all branches once, counts turns, retains staged and w
   writeFileSync(join(dir, "root.md"), "root");
   const shared = save(dir, "Two folders");
   git(dir, "branch", "other");
-  git(dir, "reset", "--hard", "HEAD~1");
+  writeFileSync(join(dir, "garden", "note.md"), "older turn");
+  save(dir, "desk: worker's turn on assignment");
+  git(dir, "branch", "turn");
+  git(dir, "commit", "--allow-empty", "-qm", "t3 checkpoint");
+  git(dir, "update-ref", "refs/t3/orchestration-v2/checkpoints/one", "HEAD");
+  git(dir, "reset", "--hard", "HEAD~3");
   const note = join(dir, "garden", "note.md");
   writeFileSync(note, "staged");
   git(dir, "add", "-A");
@@ -100,14 +105,15 @@ test("notes history covers all branches once, counts turns, retains staged and w
   expect(read(note)).toBe("unsaved");
   expect(existsSync(join(dir, ".git"))).toBe(false);
   const text = read(page(dir));
-  expect(text).toContain(`Plan the garden (${id})`);
+  expect(text).toContain(`Plan the garden (${id.slice(0, 12)})`);
   expect(text).toContain("garden/old.md");
-  expect(text).toContain("Automatic turns: 1");
-  expect(text).not.toContain("agent service:");
+  expect(text).toContain("Automatic turns: 2");
+  expect(text).not.toContain("worker's turn on");
   const root = read(join(dir, "log", "history-before-2027-01.md"));
   expect(root).toContain("Empty checkpoint");
-  expect(root).toContain(shared);
-  expect(text).not.toContain(shared);
+  expect(root).toContain(shared.slice(0, 12));
+  expect(root).not.toContain("t3 checkpoint");
+  expect(text).not.toContain(shared.slice(0, 12));
   const backup = join(
     backups(o.stateDir),
     readdirSync(backups(o.stateDir)).find(
@@ -198,9 +204,9 @@ for (const stop of [
     await convertAgentNotes({ ...o, now: () => Date.UTC(2027, 1, 1) });
     const log = join(o.notes, "garden", "log");
     expect(readdirSync(log)).toHaveLength(1);
-    expect(read(join(log, readdirSync(log)[0] ?? "")).split(id)).toHaveLength(
-      2
-    );
+    expect(
+      read(join(log, readdirSync(log)[0] ?? "")).split(id.slice(0, 12))
+    ).toHaveLength(2);
     expect(readdirSync(join(o.notes, "orchard", "log"))).toEqual(
       readdirSync(log)
     );

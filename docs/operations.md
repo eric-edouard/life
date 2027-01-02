@@ -465,7 +465,7 @@ everything…):
 Back up the external agent notes folder (`agentService.agentsRepo`) separately. At the first installed start after
 upgrade or an older restore, Life checks it under the agent service lock. For a local repository with commits,
 Life verifies and unpacks a bundle, writes dated entries to each folder’s `log/history-before-YYYY-MM.md` and
-checks the pages before moving `.git`. Changes spanning folders go in the root log once. Automatic turns count
+checks the pages before moving `.git`. T3’s own turn checkpoints stay in the bundle only. Changes spanning folders go in the root log once. Automatic turns count
 toward the total. The original index and history (`notes.git`) and `notes.bundle` stay in
 `state/migrations-backup/agent-notes-*/`, outside exports. Clone the bundle into a separate folder to read past drafts.
 Repositories with remotes stay in place. Life moves empty local project metadata into the same backup area.
