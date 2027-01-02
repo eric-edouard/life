@@ -4,7 +4,6 @@ import { dirname } from "node:path";
 
 import { z } from "zod";
 
-import { forgetRingingPhone } from "../../agent-service-reads/reminder-ringing";
 import { clock, DAY, MIN } from "../../core/clock";
 import { digest } from "../../core/hash";
 import { withSyncLock } from "../../core/lock";
@@ -14,6 +13,7 @@ import type { OwnerChangeFrom } from "../../records/owner-change";
 import { recordOwnerChange } from "../health/owner-changes";
 import { forgetActivityBinding } from "./activity-binding";
 import { createActivityProof, forgetActivityProof } from "./activity-direct";
+import { forgetRingingPhone } from "./reminder-ringing-writes";
 
 export const isUsableRefresh = (
   r: { expires: number; uses?: number },

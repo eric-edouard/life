@@ -6,7 +6,6 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-import { writeUpload } from "../../agent-service-reads/ask-files";
 import { clock, DAY, MIN, SECOND } from "../../core/clock";
 import { redact } from "../../core/redact";
 import { notDone, refusalDetailOf } from "../../core/refused";
@@ -14,6 +13,7 @@ import { LOCAL_PORT } from "./connector-http";
 import { localKey } from "./local-key";
 import type { StoredSatelliteStatus } from "./satellite-status";
 import { readSatelliteStatus, satelliteLiveStateOf } from "./satellite-status";
+import { writeUpload } from "./upload-stream";
 
 // Read-only commands his agents run on his second Mac, while Files is on there (`satellite-files.ts` runs them). The queue
 // is the gateway's, in memory: the second Mac asks for work (`handCommands`), so nothing listens on it, and a restart

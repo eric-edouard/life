@@ -18,11 +18,11 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { allowlistEnv, exec } from "../../core/proc";
 import { isScreenOnPhone } from "../../core/settings";
+import { isPairedClient } from "../connector/oauth-store";
 import { recordOwnerChange } from "../health/owner-changes";
 import { hostPlatform } from "../platform/host-platform";
 import type { ComputerClipboardRead } from "../platform/screen-clipboard";
 import { CLIPBOARD_MAX_BYTES } from "../platform/screen-clipboard";
-import { isPairedClient } from "./oauth-store";
 
 /** Why a view ended, as the phone reads it in the stream's last frame. */
 const VIEW_ENDS = [

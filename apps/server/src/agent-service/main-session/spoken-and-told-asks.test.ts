@@ -17,6 +17,7 @@ import {
   agentOf,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
+import { openTakerOf } from "../../agent-service-reads/forwarded-ask-reads";
 import {
   askTimingOf,
   threadPushIdOf,
@@ -64,7 +65,6 @@ import {
   readSpokenAndForwardedOwnerAsksCursor,
   saveSpokenAndForwardedOwnerAsksCursor,
 } from "../store/agent-service-writes";
-import { openTakerOf } from "../store/forwarded-ask-reads";
 import { readUnsentThreadPushes } from "../store/thread-push-queue";
 import { blankThreadEntries, liveActivityRowsOf } from "../store/thread-writes";
 import {

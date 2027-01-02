@@ -6,7 +6,7 @@ code:
   - apps/mac/Sources/UnlockRules/*.swift
   - apps/mac/Sources/LifeAppCore/SetupUnlock.swift
   - apps/server/src/host/platform/unlock-mac.ts
-  - apps/server/src/host/connector/unlock-session.ts
+  - apps/server/src/host/remote-control/unlock-session.ts
   - apps/ios/Life/Settings/Areas/Unlock*.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/unlock/*.kt
 ---

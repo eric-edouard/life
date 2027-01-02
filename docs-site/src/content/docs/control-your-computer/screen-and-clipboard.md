@@ -4,7 +4,7 @@ description: View your computer screen, send input and share clipboard text from
 code:
   - apps/ios/Life/ComputerScreen/*.swift
   - apps/android/app/src/main/kotlin/com/ericedouard/life/screen/*.kt
-  - apps/server/src/host/connector/computer-screen.ts
+  - apps/server/src/host/remote-control/computer-screen.ts
   - apps/server/src/host/http/computer-screen-routes.ts
   - apps/server/src/host/platform/screen-clipboard.ts
   - apps/server/src/host/platform/card-field.ts

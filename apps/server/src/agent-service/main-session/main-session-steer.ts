@@ -1,3 +1,4 @@
+import { isAssistantEntry } from "../../agent-service-reads/forwarded-ask-reads";
 import { isQuestionAskKey } from "../../agent-service-reads/open-questions";
 import { isEntryOpen } from "../../agent-service-reads/thread-reads";
 import { deletionsNow } from "../../memory/corrections/corrections";
@@ -15,7 +16,6 @@ import {
 import type { Runtime } from "../contracts/contract";
 import type { AgentService } from "../store/agent-service-writes";
 import { runAgentServiceTransaction } from "../store/agent-service-writes";
-import { isAssistantEntry } from "../store/forwarded-ask-reads";
 import {
   linkThreadEntryTurn,
   unlinkThreadEntryTurn,

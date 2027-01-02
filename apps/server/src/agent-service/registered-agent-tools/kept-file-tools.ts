@@ -4,12 +4,10 @@ import { basename, isAbsolute } from "node:path";
 import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
-import {
-  readImageType,
-  storeAskFile,
-} from "../../agent-service-reads/ask-files";
+import { readImageType } from "../../agent-service-reads/ask-files";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
+import { storeAskFile } from "../../host/owner-requests/ask-file-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { recordKeptFileOwner } from "../store/agent-service-writes";
 import { registeredAgentTool } from "./registered-agent-tool";

@@ -11,6 +11,7 @@ import {
   openTurn,
   ownAssignmentOf,
 } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { MOVE_REASONS } from "../../agent-service-reads/move-read";
 import { readPromptSuggestion } from "../../agent-service-reads/prompt-suggestion-read";
 import { threadEntriesAskedIn } from "../../agent-service-reads/thread-reads";
@@ -54,7 +55,6 @@ import { SessionLive } from "../contracts/contract";
 import { applyAgentChanges } from "../moves/agent-changes";
 import { NO_AGENT_CHOICE } from "../runtimes/runtime-for";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import type { TestAgentService } from "../test-support/test-agent-service";
 import {

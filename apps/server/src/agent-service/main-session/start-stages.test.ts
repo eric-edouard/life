@@ -7,6 +7,7 @@ import {
   openAssignmentOfMatter,
   openTurn,
 } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { AGENT_SERVICE_STORE } from "../../core/paths";
 import { untilAnswers } from "../../core/proc";
 import { setSettings } from "../../core/settings";
@@ -20,7 +21,6 @@ import { settleAgentTurn } from "../agent-turns/settle-agent-turn";
 import { register } from "../assignments/assignment-writes";
 import type { AgentService } from "../store/agent-service-writes";
 import { openAgentServiceStore } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { fakeRuntime } from "../test-support/fake-runtime";
 import { seeding } from "../test-support/test-agent-service";
 import { ticking } from "../test-support/test-ticker";

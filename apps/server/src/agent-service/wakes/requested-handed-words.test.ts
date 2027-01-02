@@ -4,6 +4,7 @@ import {
   openAssignments,
   selectQueuedEvents,
 } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { MIN } from "../../core/clock";
 import { readSettings, setSettings } from "../../core/settings";
 import { tellAssignment } from "../assignments/assignment-writes";
@@ -17,7 +18,6 @@ import { readAssignmentOriginConversation } from "../main-session/main-session-h
 import { receiveSpokenAndForwardedOwnerAsks } from "../main-session/spoken-and-told-ask-intake";
 import { openEntry } from "../main-session/thread-entries";
 import { closeOpenAssignment } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { MATTER } from "../test-support/held-matter";
 import type { Fixture } from "../test-support/requested-controls-fixture";
 import {

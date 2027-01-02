@@ -8,12 +8,12 @@ import {
   isAskFileId,
   isKeptFileOwnedBy,
   readReviewFileType,
-  storeAskFile,
 } from "../../agent-service-reads/ask-files";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
 import { sha256Of } from "../../core/hash";
 import { isOwnLife } from "../../core/platform";
 import { notDone } from "../../core/refused";
+import { storeAskFile } from "../../host/owner-requests/ask-file-writes";
 import type {
   ReviewFileInput,
   StoredReviewFile,

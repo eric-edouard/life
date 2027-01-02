@@ -9,6 +9,7 @@ import {
   siblingOn,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
+import { lastToldAtOf } from "../../agent-service-reads/forwarded-ask-reads";
 import { requestAssignmentsOf } from "../../agent-service-reads/owner-request-assignment-reads";
 import { isRequestedAssignment } from "../../agent-service-reads/requested-work";
 import { clock } from "../../core/clock";
@@ -52,7 +53,6 @@ import {
 import { readPeople } from "../../memory/people/read-people";
 import type { AgentService } from "../store/agent-service-writes";
 import { markTurnHeard } from "../store/agent-service-writes";
-import { lastToldAtOf } from "../store/forwarded-ask-reads";
 import { owedNow } from "../store/handed-results";
 import { answeredAskProblemOf, isStandingAskCard } from "./answered-ask";
 import { readOwnerRequestHome } from "./owner-request-home";

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import type { AssignmentRow } from "../../agent-service-reads/agent-service-read";
 import { agentOf } from "../../agent-service-reads/agent-service-read";
+import { readForwardedOwnerAsk } from "../../agent-service-reads/forwarded-ask-reads";
 import { eventChannelsOf } from "../../agent-service-reads/owner-day";
 import {
   assignmentForTurn,
@@ -47,7 +48,6 @@ import {
   inQuietLineOrder,
   writeQuietLine,
 } from "../store/agent-service-writes";
-import { readForwardedOwnerAsk } from "../store/forwarded-ask-reads";
 import { deliverHandedWork, openCardsAtEndOf } from "../store/handed-results";
 import { createMatter, dropOwnMatter } from "./create-matter";
 import type { RegisteredAgentTool } from "./registered-agent-tool";

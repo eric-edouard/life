@@ -59,12 +59,12 @@
     },
     "sha256": "9e96b9668e507aacd954365c78ee0cadd3ecf7aa788a603b2ddb594888ac654a"
   },
-  "apps/server/src/agent-service-reads/store-copies.ts": {
+  "apps/server/src/host/backups/store-copies.ts": {
     "contracts": {
       "desk-family": "staged-conversion",
       "n2-store-decision": "staged-conversion"
     },
-    "sha256": "052bce70cbcd915023cdf82bf3aee897d26c36ee44e4f04e23f818189608d4c9"
+    "sha256": "9b6ce8be751544b62f399e04a2bb87527bd0775a7a2c3bac86e9f119119924d3"
   },
   "apps/server/src/agent-service/owner-requests/card-work-budget.test.ts": {
     "contracts": {

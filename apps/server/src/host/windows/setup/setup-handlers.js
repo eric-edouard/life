@@ -1,6 +1,5 @@
 // DOM wiring, click/answer dispatch, and agent-account tap handlers for the Windows setup page (`setup.js`).
 
-import { AGENTS } from "./setup-agents.js";
 import { createAgentTapHandlers } from "./setup-handlers-agents.js";
 import { createWireAndAnswerHandlers } from "./setup-handlers-wire.js";
 import { reportStep, runCommand, stopQueuedReports } from "./setup-run.js";
@@ -12,74 +11,7 @@ import {
   stepNow,
 } from "./setup-state.js";
 
-/**
- * @typedef {import("./setup-state.js").SetupPageState} SetupHandlersState
- * @typedef {{
- *   S: SetupHandlersState,
- *   abortStreamsOutside: (page: string) => void,
- *   actions: {
- *     cancelAiConfirm: () => void,
- *     changeAiAccount: () => void,
- *     checkPhone: () => Promise<void>,
- *     confirmAi: (choice: string) => void,
- *     disableSource: (id: string) => Promise<void>,
- *     savedKey: () => Promise<void>,
- *     saveOpenRouterKey: () => Promise<void>,
- *     connectAll: (signal?: AbortSignal) => Promise<void>,
- *     connectAnotherGoogle: (signal?: AbortSignal) => Promise<void>,
- *     answerAddress: () => Promise<void>,
- *     deferAi: () => Promise<void>,
- *     pickAi: (choice: string) => void,
- *     readBackupCheck: () => Promise<void>,
- *     readFolders: () => Promise<void>,
- *     readFrom: () => Promise<void>,
- *     readVoiceKey: () => Promise<void>,
- *     readWebStatus: () => Promise<void>,
- *     retryComputer: () => Promise<void>,
- *     runFlow: (id: string) => Promise<void>,
- *     saveOrigin: () => Promise<void>,
- *     showCode: () => Promise<void>,
- *     activityScanTap: (action:string) => Promise<void>,
- *     startBackup: () => Promise<void>,
- *     startVoiceFlow: () => void,
- *     stopBackup: () => void,
- *     typeWebName: (raw: string) => void,
- *     webTap: (action: string, name?: string) => void,
- *     writeSetting: (key: string, value: unknown) => Promise<boolean>
- *   },
- *   answer: () => string | null,
- *   bumpAgentTaps: () => void,
- *   busy: (label: string, run: (signal?: AbortSignal) => Promise<void>, cancellable?: boolean) => Promise<void>,
- *   closePage: () => void,
- *   codex: { isCodexTap: (el: HTMLElement) => boolean },
- *   computerScreen: { answered: () => Promise<void> },
- *   command: (args: string[], input?: string) => Promise<{ code: number, error?: string, out: string }>,
- *   draw: () => void,
- *   finish: () => void,
- *   go: (by: number) => void,
- *   saveCursor?: (step: string | null) => Promise<boolean>,
- *   skipApps?: () => void,
- *   retryFar?: () => void,
- *   move?: {
- *     continueAfterRestore: () => Promise<void>,
- *     discover: (extraFolder?: string, opts?: { silent?: boolean }) => Promise<void>,
- *     leaveArrive: () => void,
- *     prepare: () => Promise<void>,
- *     restore: (takeover?: boolean) => Promise<void>,
- *     resume: () => Promise<void>,
- *     showList: () => void,
- *     stop: () => void,
- *     syncPoll: () => void
- *   },
- *   providersAsk: (ask: Record<string, unknown>, isRead?: boolean) => Promise<unknown>,
- *   readApp: () => Promise<void>,
- *   readAgents: (isPoll?: boolean) => Promise<void>,
- *   readState: (quick?: boolean) => Promise<void>,
- *   setSignIn: (flow: typeof AGENTS.signIn) => void,
- *   waitForDiscovery: () => Promise<void> | undefined,
- *   startVoice: () => Promise<void>,
- * }} SetupHandlersCtx
- */
+/** @typedef {import("./setup-handlers-wire.js").SetupHandlersCtx} SetupHandlersCtx */
 
 /** @param {unknown} rawCtx */
 export function createSetupHandlers(rawCtx) {
