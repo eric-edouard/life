@@ -65,14 +65,15 @@ class UnlockPictures : Pictures() {
             store.setup.record = SetupRecord(isBegun = true, isOpen = true)
             life()
         },
-        cursor = SetupWalkCursor(page = SetupPage.Unlock.id),
+        // All else left for later, so it comes whether the computer's settings are read before setup shows or after.
+        cursor = SetupWalkCursor(page = SetupPage.Unlock.id, laterPages = (SetupPage.phonePages - SetupPage.Unlock).map { it.id }),
     ) {
-        see("Set up Unlock")
+        scrollTo("Set up Unlock")
         // Its page shows over setup, and Back comes back to it.
         tap("Set up Unlock")
         see("Unlock from phone")
         tapIcon("Back")
-        see("Not now")
+        scrollTo("Not now")
     }
 
     private fun life(): MadeUpLife {
