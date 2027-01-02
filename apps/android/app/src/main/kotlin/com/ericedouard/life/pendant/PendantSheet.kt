@@ -148,16 +148,15 @@ fun PendantSheet(
                 PendantLight.hint(problem, store.kind)?.let { Fact(it) }
             } else if (catchUp != null) {
                 CatchUpLine(catchUp, now, status.recordMillis)
-            } else if (reading.line is PendantReading.Line.SyncedAt) {
-                Fact("To this phone at ${moment(context, reading.line.at).keptTogether()}")
             }
+            if (reading.line is PendantReading.Line.SyncedAt) Fact("To this phone at ${moment(context, reading.line.at).keptTogether()}")
             status.omi.battery?.let {
                 val words = batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) }
                 Fact("Battery $words", if (batteryTone(status.omi, brand) == brand.flag) brand.flag else brand.muted)
             }
         },
-        // Its update, right below, is the one thing to do.
-        action = if (isTooOld) null else ({
+        // With nothing else wrong, the update right below is the one thing to do.
+        action = if (isTooOld && isSyncOn && problem == null) null else ({
             val fixNow = problem?.fix
             when {
                 fixNow != null -> Pill(fixNow.label, primary = true, Modifier.fillMaxWidth()) { fix(fixNow) }
