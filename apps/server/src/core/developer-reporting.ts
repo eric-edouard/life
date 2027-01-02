@@ -518,25 +518,25 @@ const sendToDeveloper = (payload: {
   ) {
     return;
   }
-  const request: Promise<void> = fetch("https://eu.i.posthog.com/i/v0/e/", {
-    method: "POST",
-    redirect: "error",
-    credentials: "omit",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ ...payload, ...projectKey }),
-    signal: AbortSignal.timeout(DEADLINE),
-  })
-    .then(async (response: Response): Promise<void> => {
+  const request: Promise<void> = (async (): Promise<void> => {
+    try {
+      const response = await fetch("https://eu.i.posthog.com/i/v0/e/", {
+        method: "POST",
+        redirect: "error",
+        credentials: "omit",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ...payload, ...projectKey }),
+        signal: AbortSignal.timeout(DEADLINE),
+      });
       await response.body?.cancel();
-    })
-    .catch((): void => {
+    } catch {
       /* Offline reports expire here. */
-    })
-    .finally((): void => {
+    } finally {
       pending = pending.filter(
         (item: Promise<void>): boolean => item !== request
       );
-    });
+    }
+  })();
   pending.push(request);
 };
 

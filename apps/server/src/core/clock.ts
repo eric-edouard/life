@@ -13,14 +13,19 @@ const instantOf = (set: string, from: string) => {
  * A second Life's frozen instant (`LIFE_NOW`, an ISO instant): a frozen copy reads the same "now" on every
  * run, so the same ask reads the same lines. Never with his own data (`platform.ts` refuses it there).
  */
-const FROZEN = process.env.LIFE_NOW
-  ? instantOf(process.env.LIFE_NOW, "LIFE_NOW")
-  : null;
+const FROZEN =
+  typeof process.env.LIFE_NOW === "string" && process.env.LIFE_NOW !== ""
+    ? instantOf(process.env.LIFE_NOW, "LIFE_NOW")
+    : null;
 /**
  * A replayed copy's clock (`LIFE_REPLAY_CLOCK`, a file holding an ISO instant): the replay's driver moves it through the
  * arrivals (`scripts/evals/replay.ts`), and every process of the copy reads it at each `clock()`. Never with his own data.
  */
-if (FROZEN !== null && process.env.LIFE_REPLAY_CLOCK) {
+if (
+  FROZEN !== null &&
+  typeof process.env.LIFE_REPLAY_CLOCK === "string" &&
+  process.env.LIFE_REPLAY_CLOCK !== ""
+) {
   throw new Error("LIFE_NOW and LIFE_REPLAY_CLOCK: one clock at a time");
 }
 const replayed = (file: string) =>
@@ -29,7 +34,7 @@ const replayed = (file: string) =>
 // Life's one clock: every read of "now" goes through `clock()`, so a test can stop it.
 export const clock = () => {
   const replay = process.env.LIFE_REPLAY_CLOCK;
-  if (replay) {
+  if (typeof replay === "string" && replay !== "") {
     return new Date(replayed(replay));
   }
   return FROZEN === null ? new Date() : new Date(FROZEN);

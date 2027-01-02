@@ -100,7 +100,11 @@ export const readPersona = (ref: string) => {
 export function backingOf(quotes: FoundQuote[], today: string) {
   const days = [...new Set(quotes.map((q) => localDate(q.at)))].sort();
   const newest = days.at(-1);
-  if (newest && newest < daysBefore(today, OLD_AFTER_DAYS)) {
+  if (
+    newest !== undefined &&
+    newest !== "" &&
+    newest < daysBefore(today, OLD_AFTER_DAYS)
+  ) {
     return "old" as const;
   }
   return days.length >= SOLID_DAYS ? ("solid" as const) : ("thin" as const);
@@ -255,7 +259,7 @@ export async function personas(
   deps?: PeriodDeps
 ) {
   if (!hasAddOn("personas")) {
-    if (o.refuseWhenOff) {
+    if (o.refuseWhenOff === true) {
       throw new Error("the `personas` add-on is off");
     }
     return { failed: 0, personas: 0, removed: 0, unchanged: 0, written: 0 };

@@ -29,7 +29,7 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
   try {
     reply = JSON.parse(text);
   } catch {
-    return;
+    return undefined;
   }
   const parsed = z
     .object({
@@ -40,7 +40,7 @@ export function claudeQuotaOf(text: string, now = clock()): Quota | undefined {
     })
     .safeParse(reply);
   if (!parsed.success) {
-    return;
+    return undefined;
   }
   let fullest: Quota | undefined;
   for (const match of parsed.data.result.matchAll(QUOTA_LINE)) {
@@ -167,7 +167,9 @@ async function askClaude(call: ModelCall) {
     "claude",
     () => [
       ...[claudeProgram(), "-p", "--model", llm.model, "--verbose"],
-      ...(llm.effort ? ["--effort", llm.effort] : []),
+      ...(typeof llm.effort === "string" && llm.effort !== ""
+        ? ["--effort", llm.effort]
+        : []),
       ...["--input-format", "stream-json", "--output-format", "stream-json"],
       ...["--tools", "", "--strict-mcp-config", "--setting-sources", ""],
       ...["--no-session-persistence", "--system-prompt", system],

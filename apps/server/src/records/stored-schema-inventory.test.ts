@@ -60,7 +60,7 @@ function storedRootsOf(files: Map<string, string>) {
   const codeOf = (file: string) => {
     const text = files.get(file);
     if (text === undefined) {
-      return;
+      return undefined;
     }
     let code = parsed.get(file);
     if (!code) {
@@ -117,7 +117,11 @@ function storedRootsOf(files: Map<string, string>) {
       }
       const text = code.text.slice(Number(initial.start), Number(initial.end));
       const projection = RECORD_PROJECTION.exec(text);
-      if (projection?.[1] && !text.includes(".extend(")) {
+      if (
+        projection?.[1] !== undefined &&
+        projection[1] !== "" &&
+        !text.includes(".extend(")
+      ) {
         return schemaOf(file, projection[1], seen);
       }
     }
@@ -148,11 +152,11 @@ function storedRootsOf(files: Map<string, string>) {
         continue;
       }
       const schema = nameOf((call.arguments as SyntaxNode[])[at]);
-      if (!schema) {
+      if (schema === undefined || schema === "") {
         continue;
       }
       const root = schemaOf(file, schema);
-      if (root) {
+      if (root !== undefined && root !== "") {
         found.add(root);
       }
     }

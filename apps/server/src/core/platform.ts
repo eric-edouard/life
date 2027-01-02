@@ -71,8 +71,10 @@ export const canDeleteOpenFiles = !WINDOWS;
 export const sqliteAttachPath = (path: string): string =>
   isMac ? `file:${path}?mode=ro` : path;
 /** Life.app's permissions helper (`life-eventkit`, set by the app): what Life checks, asks and writes in EventKit on the Mac through; none outside the app. */
-export const permissionsHelperPath = () =>
-  process.env.LIFE_EVENTKIT || undefined;
+export const permissionsHelperPath = () => {
+  const helper = process.env.LIFE_EVENTKIT;
+  return typeof helper === "string" && helper !== "" ? helper : undefined;
+};
 
 /** A relative path with `/` between its parts, as git, an export and a test name it on every system. */
 export const slashed = (p: string) => p.split(sep).join("/");
@@ -165,7 +167,7 @@ export const isOwnLife = (data = OWNER_DATA_DIR) =>
  */
 export const MACHINE_DIR = (() => {
   const set = process.env.LIFE_MACHINE_DIR;
-  if (set && isOwnLife()) {
+  if (typeof set === "string" && set !== "" && isOwnLife()) {
     throw new Error(
       "LIFE_MACHINE_DIR is for a second Life, never his own data"
     );
@@ -231,7 +233,8 @@ export function isMoveSuppressedOnDisk(machineDir = MACHINE_DIR): boolean {
 
 // A frozen or replayed clock (`clock.ts`, which imports only node's own, so pi's extension can load it) is a second Life's alone.
 for (const clockSet of ["LIFE_NOW", "LIFE_REPLAY_CLOCK"]) {
-  if (process.env[clockSet] && isOwnLife()) {
+  const value = process.env[clockSet];
+  if (typeof value === "string" && value !== "" && isOwnLife()) {
     throw new Error(`${clockSet} is for a second Life, never his own data`);
   }
 }
@@ -283,8 +286,10 @@ export const bundledBridge = (network: string) => {
  * The embedded T3 server built into the app (`LIFE_EMBEDDED_T3_DIR`: `Contents/Resources/t3`, by `scripts/packaging/app.ts`),
  * or a checkout's build (`bun scripts/packaging/embedded-t3-build.ts --out <folder>`); none otherwise, never a personal T3.
  */
-export const embeddedT3Dir = () =>
-  process.env.LIFE_EMBEDDED_T3_DIR || undefined;
+export const embeddedT3Dir = () => {
+  const dir = process.env.LIFE_EMBEDDED_T3_DIR;
+  return typeof dir === "string" && dir !== "" ? dir : undefined;
+};
 
 /** ffmpeg's options before `-i`: a received file that names an address (a playlist) never makes it open one. */
 export const LOCAL_FILES_ONLY = ["-protocol_whitelist", "file"];

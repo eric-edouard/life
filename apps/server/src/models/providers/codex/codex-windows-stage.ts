@@ -82,11 +82,11 @@ const requirePrivateStage = async (...paths: string[]): Promise<void> => {
     exec
   );
   if (
-    result.timedOut ||
+    result.timedOut === true ||
     result.code !== 0 ||
     result.stdout.trim() !== "private"
   ) {
-    const detail = result.timedOut ? "timeout" : String(result.code);
+    const detail = result.timedOut === true ? "timeout" : String(result.code);
     throw new Error(`Windows staging access check failed (${detail})`);
   }
 };

@@ -109,7 +109,7 @@ const requireIdle = async (root: string): Promise<void> => {
         exec
       )
     : await exec(["/bin/ps", "-axww", "-o", "comm="]);
-  if (result.timedOut) {
+  if (result.timedOut === true) {
     throw stageError("idle", "timeout", "Codex idle check timed out.");
   }
   if (
@@ -244,12 +244,19 @@ const repairMissingHost = async (
   options: InstallOptions
 ): Promise<string> => {
   const selected = readState(root)?.active;
-  if (!selected || selected.hostSha256) {
+  if (
+    !selected ||
+    (typeof selected.hostSha256 === "string" && selected.hostSha256 !== "")
+  ) {
     return selected?.version ?? "";
   }
   return await locked(root, async () => {
     const state = readState(root);
-    if (!state || state.active.hostSha256) {
+    if (
+      !state ||
+      (typeof state.active.hostSha256 === "string" &&
+        state.active.hostSha256 !== "")
+    ) {
       return state?.active.version ?? "";
     }
     const current = await (options.resolve ?? resolveManagedCodex)(root);

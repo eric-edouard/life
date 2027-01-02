@@ -296,12 +296,24 @@ export const Correction = z
   .refine((c) => c.kind !== "deleted" || c.refs.length + c.cuts.length > 0, {
     message: "a deletion names refs, cuts or both",
   })
-  .refine((c) => c.kind !== "matter-direction" || !!(c.goal || c.nextStep), {
-    message: "a matter-direction gives a goal, a next step or both",
-  })
-  .refine((c) => c.kind !== "closeness" || !!(c.personal || c.work), {
-    message: "a closeness correction names a personal or a work level",
-  });
+  .refine(
+    (c) =>
+      c.kind !== "matter-direction" ||
+      (c.goal !== undefined && c.goal !== "") ||
+      (c.nextStep !== undefined && c.nextStep !== ""),
+    {
+      message: "a matter-direction gives a goal, a next step or both",
+    }
+  )
+  .refine(
+    (c) =>
+      c.kind !== "closeness" ||
+      c.personal !== undefined ||
+      c.work !== undefined,
+    {
+      message: "a closeness correction names a personal or a work level",
+    }
+  );
 
 /** Historical matter corrections still parse, but no new writer can append them. */
 const READ_ONLY_CORRECTION_KINDS = new Set([

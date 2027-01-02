@@ -184,7 +184,10 @@ export function quotaOf(reply = ""): Quota | undefined {
       .sort((a, b) => b.usedPercent - a.usedPercent);
     return (
       w && {
-        resetsAt: w.resetsAt ? new Date(w.resetsAt * 1000).toISOString() : null,
+        resetsAt:
+          typeof w.resetsAt === "number" && w.resetsAt !== 0
+            ? new Date(w.resetsAt * 1000).toISOString()
+            : null,
         used: w.usedPercent,
       }
     );

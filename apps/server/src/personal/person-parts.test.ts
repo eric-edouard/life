@@ -156,14 +156,13 @@ async function reachable(
 test("every part fits its size, ends with next reads that parse and open, and the whole is reached from `now` alone", async () => {
   const seen = await reachable();
   const parts = new Set([...seen.keys()].map((id) => id.split("/")[1]));
-  expect([...parts].sort()).toEqual([
-    "evidence",
-    "month",
-    "page",
-    "persona",
-    "story",
-    "year",
-  ]);
+  expect(
+    [...parts].sort((a, b) => {
+      const sa = String(a);
+      const sb = String(b);
+      return sa < sb ? -1 : sa > sb ? 1 : 0;
+    })
+  ).toEqual(["evidence", "month", "page", "persona", "story", "year"]);
   // A month and a year each have their part; no span is left unreachable.
   for (const m of months) {
     expect(seen.has(`person:ana/month/${m}`)).toBe(true);
