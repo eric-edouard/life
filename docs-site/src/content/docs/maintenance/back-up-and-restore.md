@@ -18,7 +18,7 @@ Life runs a nightly encrypted backup of your memory, message archive, voice data
 
 1. Open **Settings**, **Computer**, **Backup** on your phone, then finish on your computer. You can also do it during setup.
 2. Pick a cloud folder with no Life backup: iCloud Drive, Google Drive or OneDrive on Mac; OneDrive or Google Drive on Windows.
-3. Save the recovery key somewhere other than your computer. On iPhone, it can also sync to iCloud Keychain when iCloud Keychain is on.
+3. Pair your phone, and it keeps the recovery key for you. An iPhone keeps it in iCloud Keychain when that is on. An Android phone keeps it on that phone alone, so also save it somewhere else.
 
 Without the recovery key, a backup cannot be opened.
 
@@ -50,7 +50,7 @@ Install Life and choose your backup folder. If the field is empty, enter your re
 ## Privacy and security
 
 - Reads: Memory, archive, voice store, settings and project work folders.
-- Stored: Encrypted backup files in your cloud folder, and the recovery key on your computer (plus iCloud Keychain if started from an iPhone with iCloud Keychain on).
+- Stored: Encrypted backup files in your cloud folder, and the recovery key on your computer and each phone you pair (plus iCloud Keychain on an iPhone with iCloud Keychain on).
 - Leaves your computer: Encrypted backup blocks go to your cloud storage provider, which cannot read them without the recovery key.
 - Who approves: You start backup from your paired phone over the private link, or from the computer's command line.
 - Turn it off: Turn off backup or delete the backup folder in your cloud storage.

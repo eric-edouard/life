@@ -73,6 +73,7 @@ import com.ericedouard.life.search.SearchField
 import com.ericedouard.life.search.SearchList
 import com.ericedouard.life.settings.SettingsQuestion
 import com.ericedouard.life.settings.phone.FollowAppearance
+import com.ericedouard.life.settings.privacy.keepRecoveryKey
 import com.ericedouard.life.thread.AskedFrom
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PhoneNotes
@@ -336,6 +337,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 launch { app.laterVersion.read() }
                 if (life != null) {
                     launch { app.hostUpdates.follow() }
+                    launch { app.keepRecoveryKey() }
                     if (app.people.directory == null) launch { app.people.loadDirectory() }
                 }
                 // A draft his own message replaced keeps its place while he looks, then settles out of sight, past the

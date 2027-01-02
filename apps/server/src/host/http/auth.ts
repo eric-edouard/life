@@ -261,6 +261,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/backup",
     "/backup/start",
     "/backup/key-saved",
+    "/recovery-key",
     "/google-accounts",
     "/google-accounts/remove",
   ],

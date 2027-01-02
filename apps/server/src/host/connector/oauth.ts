@@ -184,7 +184,11 @@ function spendPairing(
         name: client.name,
         redirects: client.redirects,
         ...(phone
-          ? { phone: true, ...(ids.length ? { phoneIds: ids } : {}) }
+          ? {
+              awaitsRecoveryKey: true,
+              phone: true,
+              ...(ids.length ? { phoneIds: ids } : {}),
+            }
           : {}),
         ...(macApp ? { macApp: true, macAppIds: ids } : {}),
         ...(satellite ? { satellite: true } : {}),

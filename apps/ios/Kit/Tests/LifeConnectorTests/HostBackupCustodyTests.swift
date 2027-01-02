@@ -37,6 +37,23 @@ struct HostBackupCustodyTests {
     }
 
     @MainActor
+    @Test(arguments: [(true, false, 1), (false, false, 0), (true, true, 0)])
+    func keepsTheRecoveryKeyByItself(readsBack: Bool, pairsAgain: Bool, confirmations: Int) async {
+        let life = FakeLife()
+        let confirmed = Mutex<[String]>([])
+        let isPairedAgain = Mutex(false)
+        life.recoveryKey = {
+            isPairedAgain.withLock { $0 = pairsAgain }
+            return Self.secretKey
+        }
+        life.hostBackupKeySaved = { id in confirmed.withLock { $0.append(id) } }
+        await HostBackupCustody.keepRecoveryKey(
+            place: "Your computer", currentGeneration: { isPairedAgain.withLock { $0 } ? 2 : 1 }, api: life,
+            keepKey: { _, _ in readsBack })
+        #expect(confirmed.withLock { $0 } == Array(repeating: Self.expectedKeyId, count: confirmations))
+    }
+
+    @MainActor
     @Test func catalystRefusesCustodyWithoutCallingHostOrKeychain() async {
         let life = FakeLife()
         let calledStart = Mutex(false)

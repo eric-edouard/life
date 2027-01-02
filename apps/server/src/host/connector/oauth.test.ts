@@ -385,7 +385,13 @@ const stateNow = () =>
     refresh: Record<string, { client: string }>;
     clients: Record<
       string,
-      { name?: string; phone?: true; phoneIds?: string[]; redirects?: string[] }
+      {
+        awaitsRecoveryKey?: true;
+        name?: string;
+        phone?: true;
+        phoneIds?: string[];
+        redirects?: string[];
+      }
     >;
     pairing?: { prover?: string; tries: number };
     phoneIds?: string[];
@@ -513,6 +519,8 @@ test("signing in leaves the phone's ids bound, kept on the stored app that spent
   await signInBoth(client_id);
   expect(stateNow().clients[DOC]).toBeUndefined();
   expect(stateNow().clients[client_id]).toEqual({
+    // Only a phone's own pairing is told the recovery key.
+    awaitsRecoveryKey: true,
     name: "Phone",
     phone: true,
     phoneIds: ids,

@@ -761,6 +761,19 @@ private func activityClient(
     #expect(calls.withLock { $0 } == 0)
 }
 
+/// A pairing with no encrypted Mac link never asks for the recovery key, and makes no request.
+@Test func recoveryKeyIsNeverAskedForWithoutMacLink() async throws {
+    let calls = Mutex(0)
+    let mcp = client(host: newHost()) { _ in
+        calls.withLock { $0 += 1 }
+        return .json(#"{"key":"made-up-recovery-key"}"#)
+    }
+    await #expect(throws: MCPError.failed(MCPClient.macLinkRequiredReason)) {
+        _ = try await MCPLifeAPI(client: mcp).askForRecoveryKey()
+    }
+    #expect(calls.withLock { $0 } == 0)
+}
+
 @Test(arguments: ["read_life_conversation", "search_phone", "fetch"])
 func allowlistedReadsRetryOnceOnDroppedConnectionWithoutRecordingFailure(tool: String) async throws {
     let attempts = Mutex(0)

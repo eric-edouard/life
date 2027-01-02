@@ -449,6 +449,7 @@ final class LifeStore {
         Task { await refreshSettings() }
         Task { await refreshLiveVoice() }
         Task { await refreshNextEvent() }
+        Task { await keepRecoveryKey() }
         // So Search knows them even when his computer is out of reach by the time he looks.
         if peopleStore.value == nil { Task { await refreshPeople() } }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.

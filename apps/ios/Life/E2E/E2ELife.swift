@@ -161,6 +161,7 @@ import SwiftUI
             }
         }
 
+        /// `-e2eMacLink YES`: over an encrypted link, which the fake Life answers in place of.
         private static func seedPairing(_ tokens: LifeToken) {
             guard let origin = defaults.string(forKey: "e2ePaired"), tokens.load() == nil else { return }
             let host: URL = FakeLife.origin(of: origin)
@@ -168,7 +169,10 @@ import SwiftUI
                 LifeCredentials(
                     endpoint: LifeEndpoint(
                         origin: host, clientID: "e2e-client", tokenEndpoint: host.appending(path: "token"),
-                        resource: host.appending(path: "mcp").absoluteString),
+                        resource: host.appending(path: "mcp").absoluteString,
+                        macLink: defaults.bool(forKey: "e2eMacLink")
+                            ? MacLinkAddress(
+                                mac: String(repeating: "a", count: 64), relay: "https://relay.e2e.test") : nil),
                     tokens: LifeTokens(access: "e2e-access", refresh: "e2e-refresh", expiresAt: .distantFuture)))
         }
 
@@ -579,8 +583,10 @@ import SwiftUI
                 guard BackupKeys.isValidID(keyId) else {
                     return Reply(status: 409, chunks: [Data("Invalid backup key ID".utf8)])
                 }
-                log(["backup": "key_saved"])
+                log(["backup": "key_saved", "keyId": keyId])
                 return Self.json(["isKeyUnsaved": false])
+            case "/recovery-key":
+                return Self.json(["key": "made-up-backup-key"])
             case "/computer-sign-in":
                 return Self.contents(of: held.fixtures.appending(path: "wire/life/computer-sign-in.json")).map {
                     Reply(chunks: [$0])

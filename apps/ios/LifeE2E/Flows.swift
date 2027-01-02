@@ -17,6 +17,19 @@ import XCTest
     }
 }
 
+/// RK1: opened on a computer with a recovery key, the phone keeps it and says so, with nobody asked anything.
+@MainActor final class RK1RecoveryKeyKeptTests: FlowTest {
+    func testKeepsTheRecoveryKeyByItself() {
+        launch("S2", extraArguments: ["-e2eMacLink", "YES"])
+        poll("the key said to be kept, by its id") {
+            self.calls().contains {
+                $0["backup"] as? String == "key_saved" && $0["keyId"] as? String == "fbec8cba55c17f87"
+            }
+        }
+        appears(field, "the thread")
+    }
+}
+
 /// S2: a wrong code pairs nothing, and the Life paired before still answers.
 @MainActor final class S2BadPairingKeepsTheOldTests: FlowTest {
     func testBadPairingKeepsTheOld() {

@@ -145,7 +145,7 @@ The limits are stated in public. The chosen AI provider reads the text it receiv
 
    The computer encrypts the backup before it writes to the folder. The cloud company holds bytes it cannot read.
 
-   Life creates the backup key on the computer and asks the owner to save it. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
+   Life creates the backup key on the computer. Each phone the owner pairs keeps a copy by itself, and setup shows the key until someone says it is saved. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
 
 14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. Off by default, with a switch for each. Existing installations keep their settings.
 

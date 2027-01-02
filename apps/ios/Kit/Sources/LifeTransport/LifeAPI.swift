@@ -555,6 +555,8 @@ public struct MCPLifeAPI: LifeAPI {
 
     public func saidBackupKeyKept(keyId: String) async throws { try await client.saidBackupKeyKept(keyId: keyId) }
 
+    public func askForRecoveryKey() async throws -> String? { try await client.askForRecoveryKey() }
+
     public func readComputerSignIn() async throws -> ComputerSignInOffer { try await client.readComputerSignIn() }
 
     public func startComputerSignIn(_ body: [String: String]) async throws -> ComputerSignInStart {

@@ -383,6 +383,8 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func readHostBackup() async throws -> HostBackup { try await hostBackupRead() }
     func startHostBackup(_ folder: String) async throws -> String { try await hostBackupStart(folder) }
     func saidBackupKeyKept(keyId: String) async throws { try await hostBackupKeySaved(keyId) }
+    var recoveryKey: @Sendable () async throws -> String? = { nil }
+    func askForRecoveryKey() async throws -> String? { try await recoveryKey() }
     func readComputerSignIn() -> ComputerSignInOffer { ComputerSignInOffer(accounts: []) }
     func startComputerSignIn(_: [String: String]) -> ComputerSignInStart { ComputerSignInStart(atComputer: true) }
     func finishComputerSignIn(flow _: String, callback _: String) { /* nothing to answer */  }

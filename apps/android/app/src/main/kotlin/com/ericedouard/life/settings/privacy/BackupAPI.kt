@@ -43,3 +43,13 @@ suspend fun LifeAPI.saidBackupKeyKept(keyId: String) {
     val status = failingAsLifeError { LifeAPI.json.decodeFromString<HostBackup>(reply.text) }
     if (status.isKeyUnsaved) throw LifeError.Failed("Your computer still needs confirmation.", 409)
 }
+
+@Serializable
+private data class RecoveryKeyResponse(val key: String? = null)
+
+/** The computer's recovery key until this phone says it has it, null after or when there is none. Encrypted Mac link only. */
+suspend fun LifeAPI.askForRecoveryKey(): String? {
+    val reply = exchange("/recovery-key", body = "{}", isSecret = true)
+    if (reply.code !in 200..299) throw LifeError.Failed(reply.text.ifBlank { "Life answered ${reply.code}." }, reply.code)
+    return failingAsLifeError { LifeAPI.json.decodeFromString<RecoveryKeyResponse>(reply.text).key }
+}
