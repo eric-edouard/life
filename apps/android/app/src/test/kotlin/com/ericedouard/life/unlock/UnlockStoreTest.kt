@@ -340,6 +340,24 @@ class UnlockStoreTest {
         }
     }
 
+    @Test fun vaultDeleteKeepsThePasswordOnWriteFailureAndAllowsRetry() = runBlocking {
+        val prefs = FakePreferences()
+        val (store, passwords, scope) = harness(prefs)
+        try {
+            assertEquals(UnlockStore.Save.Kept, store.save("first") { null })
+            assertFalse(store.forget(otherLink))
+            prefs.isFull = true
+            assertFalse(store.forget(link))
+            assertTrue(store.memory.hasPassword && passwords.isKept(link))
+            prefs.isFull = false
+            assertTrue(store.forget(link))
+            assertFalse(store.memory.hasPassword || passwords.isKept(link))
+            assertTrue(store.forget(link))
+        } finally {
+            scope.cancel()
+        }
+    }
+
     @Test fun pairingChangeAndConcurrentForgetClearUnlockAndIgnoreOldReads() = runBlocking {
         val (store, passwords, scope) = harness()
         try {
@@ -351,7 +369,7 @@ class UnlockStoreTest {
 
             // Turning off mid-change wins over the older save.
             val cancelled = store.save("second") {
-                store.forget()
+                assertTrue(store.forget(link))
                 null
             }
             assertEquals(UnlockStore.Save.Cancelled, cancelled)

@@ -19,7 +19,9 @@ struct VaultPage: View {
     @State private var status: VaultOnePassword.Status?
     @State private var isReading = true
     /// The paired computer's password is kept here: its one row, to delete it.
-    @State private var isPasswordKept = false
+    @State private var passwordLink: String?
+    @State private var passwordDeleteFailed = false
+    private var isPasswordKept: Bool { passwordLink != nil }
     @State private var retainedSessions: [SiteSignIn.RetainedSession] = []
     @State private var sessionsReadError: String?
     @State private var revokeStatusLine: String?
@@ -43,6 +45,7 @@ struct VaultPage: View {
             }
             SettingsGroupTitle(title: "Logins")
             if isPasswordKept { passwordRow }
+            if passwordDeleteFailed { SettingsNoteLine(text: "Couldn’t delete the computer password. Try again.") }
             // "None yet" would deny the password shown right above it.
             if total == nil {
                 SettingsNoteLine(text: "Couldn’t read saved logins.")
@@ -96,7 +99,14 @@ struct VaultPage: View {
         // Read again once its sheet is gone: he may have connected it there.
         .task(id: door.isSettingsUncovered) { if door.isSettingsUncovered { await read() } }
         .onAppear {
-            isPasswordKept = life.isMacPasswordKept
+            if passwordLink != life.pairedComputer {
+                passwordLink = nil
+                passwordDeleteFailed = false
+            }
+            if let link = life.pairedComputer, let kept = life.macPassword.presence(for: link) {
+                passwordLink = kept ? link : nil
+                if !kept { passwordDeleteFailed = false }
+            }
             refreshVault()
         }
         .onChange(of: life.vaultAdditions) {
@@ -222,6 +232,7 @@ struct VaultPage: View {
     }
 
     private func confirmDeletePassword() {
+        guard let link = passwordLink else { return }
         door.open(
             .confirm(
                 .init(
@@ -229,8 +240,8 @@ struct VaultPage: View {
                     message: "You type it again the next time you run something.",
                     action: "Delete", isDestructive: true
                 ) {
-                    if let link = life.pairedComputer { life.macPassword.forget(link) }
-                    isPasswordKept = life.isMacPasswordKept
+                    passwordDeleteFailed = life.pairedComputer != link || !life.unlock.forget(for: link)
+                    if !passwordDeleteFailed { passwordLink = nil }
                 }), zoom: .system)
     }
 

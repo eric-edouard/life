@@ -147,6 +147,10 @@ public final class UnlockStore {
         change(&memory)
         // Only what Unlock itself forgets: a password "Run once" alone keeps stays.
         if had && !memory.hasPassword { passwords.forget(link) }
+        persistMemory(for: link)
+    }
+
+    private func persistMemory(for link: String) {
         var all = kept
         // A record that can't be written leaves none, never an outdated one.
         do { all[link] = try JSONEncoder().encode(memory) } catch { all[link] = nil }
@@ -190,13 +194,15 @@ public final class UnlockStore {
         return .kept
     }
 
-    /// His "Turn off": the one password this iPhone keeps for this computer goes, whoever kept it.
-    public func forget() {
+    /// A Vault confirmation belongs to the computer shown when it opened.
+    @discardableResult public func forget(for expected: String? = nil) -> Bool {
+        guard let link, expected == nil || link == expected, passwords.forget(link) else { return false }
         revision += 1
         awaitingServerOn = false
-        keep { $0.forgot(nil) }
-        if let link { passwords.forget(link) }
+        memory.forgot(nil)
+        persistMemory(for: link)
         trouble = nil
+        return true
     }
 
     /// What only the key finds before any try.
