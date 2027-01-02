@@ -148,7 +148,8 @@ struct ChatListScreen: View {
             if list.hasNoSource {
                 ChatListEmpty(
                     title: "Connect your chats",
-                    message: "Open Settings → Phone → Text and messaging → Messaging networks to see your networks.")
+                    message: "Read and answer them here",
+                    action: ("Choose an app", { door.openSettings(.messagingNetworks, zoom: .from($0)) }))
             } else if list.rows.isEmpty, list.isShapeRead {
                 ChatListEmpty(title: empty.title, message: empty.message).transition(Motion.replaces)
             } else if list.rows.isEmpty, life.isOutOfReach {
@@ -318,6 +319,7 @@ struct ChatNetworkNotice: View {
 
     @Environment(LifeStore.self) private var life
     @Environment(ReadStore<IntegrationList>.self) private var integrations
+    @Environment(ReadStore<SettingsView>.self) private var settings
     @Environment(OutsideThreadDoor.self) private var door
     @State private var zoomScope = UUID()
 
@@ -327,9 +329,10 @@ struct ChatNetworkNotice: View {
             !life.isOutOfReach && (reach?.state == .signedOut || reach?.state == .connecting || reach?.state == .down)
             ? "\(source):\(reach?.state.rawValue ?? "")"
             : nil
+        let step = reach?.computerStep(for: source, integrations: integrations.value, settings: settings.value)
         HStack(spacing: Metrics.Spacing.s) {
-            let integration = integrations.value?.integration("network:\(source)")
-            let needsAccess = candidate != nil && integration?.needsFullDiskAccess == true
+            let integration = integrations.value?.integration(ofNetwork: source)
+            let needsAccess = candidate != nil && integration?.isStoppedByAccess == true
             let detail =
                 life.isOutOfReach
                 ? message
@@ -337,8 +340,8 @@ struct ChatNetworkNotice: View {
             NoticeBlock(
                 title: needsAccess ? "\(NetworkName.name(source)) needs access" : title,
                 message: detail, mark: .alert)
-            if let candidate, let reach, !needsAccess {
-                let card = life.signInCard(for: candidate)
+            if let candidate, let reach {
+                let card = needsAccess ? nil : life.signInCard(for: candidate)
                 if let ref = card?.signInPINRef(for: candidate) {
                     let pinSource = zoomID(zoomScope, "pin-\(candidate)")
                     Button(PhoneCopy.showSignInPIN) { door.openAsk(.ref(ref), zoom: .from(pinSource)) }
@@ -356,11 +359,33 @@ struct ChatNetworkNotice: View {
                         .pageZoomSource(reconnectSource)
                         .accessibilityLabel("Reconnect \(NetworkName.name(candidate))")
                         .accessibilityIdentifier(AID.chatReconnect(candidate))
+                } else if let step {
+                    let stepSource = zoomID(zoomScope, "step-\(candidate)")
+                    let isRepair = step.status == .broken || settings.value?.isStopped(step.id) == true
+                    Button(needsAccess ? "Allow access" : "Set up") {
+                        door.open(.setupStep(.init(id: step.id, isRepair: isRepair)), zoom: .from(stepSource))
+                    }
+                    .buttonStyle(.pill(.filled, size: .compact))
+                    .fixedSize()
+                    .pageZoomSource(stepSource)
+                    .accessibilityLabel(
+                        needsAccess
+                            ? "Allow access for \(NetworkName.name(candidate))"
+                            : "Set up \(NetworkName.name(candidate))"
+                    )
+                    .accessibilityIdentifier(AID.chatComputerStep(candidate))
                 }
             }
         }
         .task(id: refreshID) {
-            if refreshID != nil { await life.refreshIntegrations() }
+            guard refreshID != nil else { return }
+            async let access: Void = life.refreshIntegrations()
+            if reach?.state == .signedOut { await life.refreshSettings() }
+            await access
+        }
+        // Done at the computer, seen by the step's own page or on coming back: what it stopped is read again.
+        .onChange(of: step?.id) { before, now in
+            if before != nil, now == nil, !life.isOutOfReach { Task { await life.refreshNetworks() } }
         }
     }
 }

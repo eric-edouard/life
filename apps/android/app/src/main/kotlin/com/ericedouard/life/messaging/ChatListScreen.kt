@@ -64,10 +64,12 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.signInPINRef
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.hisClock
+import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.hiddenInLifeAction
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.shell.READING_WIDTH
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.DesignBasic
@@ -282,15 +284,35 @@ internal fun Notice(title: String, detail: String) = Panel {
     }
 }
 
-/** Shared by the chat list and chat info: offers Reconnect or Show sign-in PIN when eligible (A205). */
+/** Shared by the chat list and chat info: offers Reconnect, Show sign-in PIN or the computer's own step when eligible (A205). */
 @Composable
 internal fun NetworkNoticeRow(app: App, network: ListedNetwork, isReachable: Boolean) {
-    val integrations = app.store.settingsModel.integrations
-    val (title, detail) = (if (isReachable) network.noticeFor(integrations) else network.notice) ?: return
+    val settings = app.store.settingsModel
+    val integrations = settings.integrations
     val pinRef = if (isReachable && network.state == "signed_out") {
         app.thread.page?.card("fix:signed-out/${network.source}")?.takeIf { it.isAnswerable }?.card?.signInPINRef(network.source)
     } else null
-    val action = if (isReachable) network.reconnectAction(integrations, pinRef) else null
+    val action = if (isReachable) network.reconnectAction(integrations, pinRef, settings.view) else null
+    val step = (action as? NetworkAction.ComputerStep)?.step
+    // Over the list it outlives the notice: his sheet still says it is done once the network is back.
+    var opened by remember(network.source) { mutableStateOf<MacStep?>(null) }
+    opened?.let {
+        ComputerStepSheet(app, it.id, isRepair = it.status == MacStep.Status.Broken || settings.view?.isStopped(it.id) == true) { opened = null }
+    }
+    LaunchedEffect(network.source, network.state, isReachable) {
+        if (isReachable && network.state == "signed_out") settings.refresh()
+    }
+    var hadStep by remember(network.source) { mutableStateOf(false) }
+    // Done at the computer, seen by the step's sheet or on coming back: what it stopped is read again.
+    LaunchedEffect(network.source, step?.id, isReachable) {
+        if (step != null) hadStep = true
+        else if (hadStep && isReachable) {
+            hadStep = false
+            settings.refreshIntegrations()
+            app.chats.list.refresh()
+        }
+    }
+    val (title, detail) = (if (isReachable) network.noticeFor(integrations) else network.notice) ?: return
     Panel {
         Row(
             Modifier.fillMaxWidth(),
@@ -306,7 +328,8 @@ internal fun NetworkNoticeRow(app: App, network: ListedNetwork, isReachable: Boo
                 is NetworkAction.Reconnect -> Pill("Reconnect", primary = true) {
                     app.openSettings(SettingsOpening(listOf(SettingsPath.ReconnectNetwork(action.source, action.label))))
                 }
-                is NetworkAction.NeedsAccess, null -> {}
+                is NetworkAction.ComputerStep -> Pill(if (action.isAccess) "Allow access" else "Set up", primary = true) { opened = action.step }
+                null -> {}
             }
         }
     }

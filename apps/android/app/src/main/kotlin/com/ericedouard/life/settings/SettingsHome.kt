@@ -138,6 +138,7 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     val howFarBack: HowFarBack? = null,
     /** Optional visual metadata for built-in or plugin sources. */
     val appearance: IntegrationAppearance? = null,
+    val storeAbsent: Boolean? = null,
 ) {
     @Serializable data class HowFarBack(val choices: List<Choice> = emptyList(), val picked: String? = null) {
         @Serializable data class Choice(
@@ -181,6 +182,8 @@ fun pluginSymbolDrawable(raw: String?): Int? = when (raw?.trim()) {
     /** It was signed in and is no longer. */
     val hasStopped: Boolean get() = needsSignIn == true && !isOff && !isNotSetUp
     val needsFullDiskAccess: Boolean get() = requirements.any { it.kind == "permission" && it.check == "full_disk_access" && it.done == false }
+    /** Full Disk Access is what stops it. A library that isn't there can't be read with any permission. */
+    val isStoppedByAccess: Boolean get() = needsFullDiskAccess && storeAbsent != true
     /** The messaging network it is; null for anything else. */
     val network: String? get() = id.removePrefix("network:").takeIf { it != id }
 
