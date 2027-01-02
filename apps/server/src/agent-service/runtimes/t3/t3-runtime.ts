@@ -432,7 +432,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
   /** Offered dynamic tool state last seen by a warm thread (`tools.listChanged` is false, so changes require unload). */
   const lastToolStates = new Map<string, string>();
   const currentToolState = (): string =>
-    `${JSON.stringify(readJsonIfThere(join(LIFE_STATE_DIR, "plugins", "state.json")) ?? null)}|${payments() ? "1" : "0"}`;
+    `${JSON.stringify(readJsonIfThere(join(LIFE_STATE_DIR, "plugins", "state.json")) ?? null)}|${payments() ? "1" : "0"}|${settings().agentAccess ?? "full"}`;
   const titles = new Map<string, string>();
 
   /**
@@ -1043,6 +1043,7 @@ export function t3RuntimesOf(deps: T3RuntimeDeps = REAL_T3_RUNTIME_DEPS): {
       }
       suggestionAborts.get(threadId)?.();
       const r = await up();
+      await syncLiveSettings(r);
       await unloading.get(threadId);
       const effectiveAgent: Agent = input.modelSelection
         ? { ...agent, selection: input.modelSelection }

@@ -90,7 +90,6 @@ import {
   withdrawnOf,
 } from "../owner-requests/submitted-request-events";
 import {
-  askerStateOf,
   STEP_DELETED,
   isSendingOf,
   isPendingOrHeld,
@@ -815,7 +814,7 @@ export function markRuntimeApprovalContinued(
   now = clock()
 ): Promise<{
   alreadyContinued: boolean;
-  card: SubmittedRequestForOwner;
+  card: Omit<SubmittedRequestForOwner, "state">;
   runtimeApproval: RuntimeApproval;
 }> {
   return inOwnerRequestsTurn(() => {
@@ -823,8 +822,10 @@ export function markRuntimeApprovalContinued(
     if (!card || card.runtimeApproval === undefined) {
       throw notDone("This card is not a runtime approval request.");
     }
-    const effective = askerStateOf(card, now);
-    if (effective !== "lapsed" && effective !== "withdrawn") {
+    const isWithdrawn = card.withdrawn !== undefined;
+    const isPastDeadline =
+      card.answer === undefined && Date.parse(card.deadline) <= now.getTime();
+    if (!isWithdrawn && !isPastDeadline) {
       throw notDone("This approval request is not expired.");
     }
     if (card.continuedAt !== undefined) {

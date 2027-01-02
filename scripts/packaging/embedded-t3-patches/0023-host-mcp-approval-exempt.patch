@@ -109,14 +109,13 @@ index d276c277c..181bd6d4e 100644
        // Read at each open beside the hooks: unreadable settings fail the open.
        const hostSettings = Option.isNone(serverSettings)
          ? Effect.succeed({
-@@ -3043,7 +3055,17 @@ export const layerWithOptions = (
+@@ -3043,7 +3055,16 @@ export const layerWithOptions = (
                  providerInstanceId: runtime.instanceId,
                }),
              ).pipe(
 -              Effect.andThen(runtime.ensureThread(input)),
 +              Effect.andThen(
 +                hostMaxRuntimeMode.pipe(
-+                  Effect.orElseSucceed(() => null),
 +                  Effect.flatMap((hostMax) =>
 +                    runtime.ensureThread({
 +                      ...input,
@@ -128,13 +127,13 @@ index d276c277c..181bd6d4e 100644
                Effect.tap((providerThread) =>
                  markProviderThreadLoaded({
                    providerSessionId,
-@@ -3139,8 +3161,14 @@ export const layerWithOptions = (
+@@ -3139,8 +3160,14 @@ export const layerWithOptions = (
            startTurn: (input) =>
              busyTurn(input, () =>
                prepareTextCache(input.message.attachments).pipe(
 -                Effect.andThen(agentFeedbackMode),
 -                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
-+                Effect.andThen(Effect.all([agentFeedbackMode, hostMaxRuntimeMode.pipe(Effect.orElseSucceed(() => null))])),
++                Effect.andThen(Effect.all([agentFeedbackMode, hostMaxRuntimeMode])),
 +                Effect.flatMap(([agentFeedback, hostMax]) =>
 +                  runtime.startTurn({
 +                    ...input,
@@ -145,11 +144,11 @@ index d276c277c..181bd6d4e 100644
                  turnMetrics("send", input.modelSelection.model),
                ),
              ),
-@@ -3922,6 +3950,7 @@ export const layerWithOptions = (
+@@ -3922,6 +3949,7 @@ export const layerWithOptions = (
                    if (!isolated.failed()) isolatedRuns.delete(input.threadId);
                  }));
                }
-+              const openHostMax = yield* hostMaxRuntimeMode.pipe(Effect.orElseSucceed(() => null));
++              const openHostMax = yield* hostMaxRuntimeMode;
                const runtime = yield* installationGate
                  .execute(
                    input.modelSelection.instanceId,

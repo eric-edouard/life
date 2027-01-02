@@ -28,10 +28,7 @@ import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { MACHINE_DIR } from "../../core/platform";
 import { isObject, settings } from "../../core/settings";
-import {
-  askerStateOf,
-  readAll,
-} from "../../memory/owner-requests/submitted-request-state";
+import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { forgetBridgeChecks } from "../bridges/bridge-check";
 import {
   issueActivityConfirmation,
@@ -905,7 +902,7 @@ export function serveSetup(
     })
     .get("/settings", () => Response.json(settings()))
     .get("/approvals", () => {
-      const now = clock();
+      const now = clock().getTime();
       const approvals = [...readAll().values()]
         .filter((d) => d.runtimeApproval !== undefined)
         .map((d) => ({
@@ -916,7 +913,14 @@ export function serveSetup(
           options: d.options.map((o) => ({ id: o.id, label: o.label })),
           question: d.question,
           runtimeApproval: d.runtimeApproval,
-          state: askerStateOf(d, now),
+          state:
+            d.withdrawn !== undefined
+              ? "withdrawn"
+              : d.answer !== undefined
+                ? "answered"
+                : Date.parse(d.deadline) <= now
+                  ? "lapsed"
+                  : "open",
         }));
       return Response.json({ approvals });
     })
@@ -932,11 +936,19 @@ export function serveSetup(
       if (!option || !["allow", "allow_task", "deny"].includes(option)) {
         return text("invalid approval option", 400);
       }
+      const id = c.req.param("id");
+      if (readAll().get(id)?.runtimeApproval === undefined) {
+        return text("approval request not found", 404);
+      }
       try {
         const result = await answerWithResult(
-          c.req.param("id"),
+          id,
           { options: [option] },
-          { isMacApp: true }
+          {
+            isMacApp: true,
+            reader: { kind: "owner" },
+            report: () => undefined,
+          }
         );
         return Response.json({ done: true, result });
       } catch (error) {
@@ -951,24 +963,29 @@ export function serveSetup(
         return text("not our page", 403);
       }
       const id = c.req.param("id");
-      const res = await fetch(
-        `http://127.0.0.1:${AGENT_TOOL_PORT}${RUNTIME_APPROVAL_CONTINUE_PATH}`,
-        {
-          body: JSON.stringify({ id }),
+      try {
+        const res = await fetch(
+          `http://127.0.0.1:${AGENT_TOOL_PORT}${RUNTIME_APPROVAL_CONTINUE_PATH}`,
+          {
+            body: JSON.stringify({ id }),
+            headers: {
+              authorization: `Bearer ${localKey()}`,
+              "content-type": "application/json",
+            },
+            method: "POST",
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        return new Response(await res.text(), {
           headers: {
-            authorization: `Bearer ${localKey()}`,
-            "content-type": "application/json",
+            "content-type":
+              res.headers.get("content-type") ?? "application/json",
           },
-          method: "POST",
-          signal: AbortSignal.timeout(5000),
-        }
-      );
-      return new Response(await res.text(), {
-        headers: {
-          "content-type": res.headers.get("content-type") ?? "application/json",
-        },
-        status: res.status,
-      });
+          status: res.status,
+        });
+      } catch {
+        return text("Agent service is unavailable right now.", 503);
+      }
     })
     .get("/setup-cursor", () =>
       Response.json({ step: readSetupCursor(cursorDir) })

@@ -341,7 +341,7 @@ export const T3Projection = z.object({
   providerThreads: z.array(z.unknown()).default([]),
   providerTurns: z.array(z.unknown()).default([]),
   runs: z.array(z.unknown()).default([]),
-  runtimeRequests: z.array(z.unknown()).default([]),
+  runtimeRequests: z.array(z.unknown()).optional(),
   /** The tasks this thread delegated (`OrchestrationV2Subagent`): each names its child thread and the run that made it. */
   subagents: z.array(z.unknown()).optional(),
   /**

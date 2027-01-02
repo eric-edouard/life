@@ -639,12 +639,15 @@ export async function changeSettingOf(
   /** True only when a verified paired phone or Mac app sent a direct UI tap via `change_setting`. */
   isPairedOwnerTap = false
 ): Promise<ChangedSetting[]> {
-  const agentAccessChange = changes.find((c) => c.key === "agentAccess");
-  if (agentAccessChange) {
+  const agentAccessChanges = changes.filter((c) => c.key === "agentAccess");
+  if (agentAccessChanges.length > 0) {
+    const onlyOne =
+      agentAccessChanges.length === 1 ? agentAccessChanges[0] : undefined;
     const isSetupChoice =
       from === "setup" &&
       !isFromConnectedAssistant &&
-      (agentAccessChange.value === "full" || agentAccessChange.value === "ask");
+      onlyOne !== undefined &&
+      (onlyOne.value === "full" || onlyOne.value === "ask");
     if (!isSetupChoice) {
       if (!isPairedOwnerTap || from !== "tap") {
         throw notDone(

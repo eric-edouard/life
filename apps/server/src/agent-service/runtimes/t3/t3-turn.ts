@@ -92,7 +92,7 @@ export interface RunningT3 {
   syncedSettings: {
     autoUpdateProviders: boolean;
     backgroundCompaction: boolean;
-    hostMaxRuntimeMode: "approval-required" | null;
+    hostMaxRuntimeMode?: "approval-required" | null;
     keepAwake: boolean;
     promptSuggestions: boolean;
   };

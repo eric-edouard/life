@@ -27,19 +27,23 @@ export async function continueRuntimeApprovalViaLoopback(
 
 /** Connector route for continuing an expired or restart-cut runtime approval card. */
 export function runtimeApprovalRoutes() {
-  const app = new Hono<{ Variables: { admitted: Admitted } }>();
+  const app = new Hono<Admitted>();
   app.post("/requests/:id/continue", async (c) => {
-    if (!isOwnersApp(c.get("admitted"))) {
+    if (!isOwnersApp(c)) {
       return text("Only your phone or Mac app can continue this task.", 403);
     }
     const id = c.req.param("id");
-    const res = await continueRuntimeApprovalViaLoopback(id);
-    return new Response(await res.text(), {
-      headers: {
-        "content-type": res.headers.get("content-type") ?? "application/json",
-      },
-      status: res.status,
-    });
+    try {
+      const res = await continueRuntimeApprovalViaLoopback(id);
+      return new Response(await res.text(), {
+        headers: {
+          "content-type": res.headers.get("content-type") ?? "application/json",
+        },
+        status: res.status,
+      });
+    } catch {
+      return text("Agent service is unavailable right now.", 503);
+    }
   });
   return app;
 }

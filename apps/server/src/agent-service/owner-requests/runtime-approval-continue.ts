@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 import { assignmentOf } from "../../agent-service-reads/agent-service-read";
+import { RUNTIME_APPROVAL_CONTINUED } from "../../agent-service-reads/wake-policy";
 import { clock } from "../../core/clock";
+import { Refused } from "../../core/refused";
 import { text } from "../../host/connector/connector-http";
 import { markRuntimeApprovalContinued } from "../../memory/needs-owner/submit-owner-request";
 import { mainSessionFetch } from "../main-session/main-session-requests";
@@ -32,8 +34,16 @@ export async function runtimeApprovalContinueFetch(
   if (!parsed.success) {
     return text("invalid request id", 400);
   }
-  const { alreadyContinued, runtimeApproval } =
-    await markRuntimeApprovalContinued(parsed.data.id);
+  let marked: Awaited<ReturnType<typeof markRuntimeApprovalContinued>>;
+  try {
+    marked = await markRuntimeApprovalContinued(parsed.data.id);
+  } catch (error) {
+    if (error instanceof Refused) {
+      return text(error.message, 400);
+    }
+    throw error;
+  }
+  const { alreadyContinued, runtimeApproval } = marked;
   if (alreadyContinued) {
     return Response.json({ alreadyContinued: true, done: true });
   }
@@ -43,7 +53,7 @@ export async function runtimeApprovalContinueFetch(
       runtimeApproval.assignmentId
     );
     if (existing && !existing.closed_at) {
-      queue(agentService.db, "runtime_approval.continued", [
+      queue(agentService.db, RUNTIME_APPROVAL_CONTINUED, [
         {
           assignment: runtimeApproval.assignmentId,
           eventId: `runtime-approval-continue:${parsed.data.id}`,
@@ -57,15 +67,28 @@ export async function runtimeApprovalContinueFetch(
     }
     return Response.json({ done: true, resumed: "worker" });
   }
-  // Ask Life turn: forward a fresh resume ask to the main session in the background.
+  // Ask Life turn: forward a valid MainSessionAsk with fresh headers (never copying old content-length).
+  const auth = req.headers.get("authorization");
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (auth !== null) {
+    headers.authorization = auth;
+  }
   const resumeReq = new Request(req.url, {
     body: JSON.stringify({
-      answerKey: `continue:${parsed.data.id}`,
-      text: "Continue where you left off.",
+      key: `continue:${parsed.data.id}`,
+      words: "Continue where you left off.",
     }),
-    headers: req.headers,
+    headers,
     method: "POST",
   });
-  void mainSessionFetch(agentService, resumeReq).catch(() => undefined);
+  const res = await mainSessionFetch(agentService, resumeReq);
+  if (!res.ok) {
+    return text(
+      `Could not resume Ask Life (${res.status}): ${await res.text().catch(() => "")}`.trim(),
+      502
+    );
+  }
   return Response.json({ done: true, resumed: "ask_life" });
 }

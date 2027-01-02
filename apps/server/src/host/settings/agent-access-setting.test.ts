@@ -367,7 +367,18 @@ describe("D06a owner-only enforcement and bulk/retention rejection", () => {
       ).rejects.toThrow(/phone or Mac/i);
     }
 
-    // Setup may choose full or ask (even bundled with initial settings), never isolated or reset.
+    // Setup may choose full or ask (even bundled with initial settings), never isolated, reset, or duplicate agentAccess entries.
+    await expect(
+      changeSettingOf(
+        [
+          { key: "agentAccess", value: "ask" },
+          { key: "agentAccess", value: "isolated" },
+        ],
+        "test",
+        "setup",
+        { by: "tap" }
+      )
+    ).rejects.toThrow(/phone or Mac/i);
     await expect(
       changeSettingOf(
         [{ key: "agentAccess", value: "isolated" }],

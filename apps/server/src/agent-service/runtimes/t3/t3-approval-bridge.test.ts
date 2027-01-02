@@ -72,7 +72,7 @@ describe("createT3ApprovalBridge", () => {
       deps: {
         pollMs: 10,
         readCard: () => card,
-        submitCard: (async (_asker, req) => {
+        submitCard: (async (_asker: string, req: Record<string, unknown>) => {
           submitted.push(req);
           return { id: "dec_allow_1" };
         }) as never,
@@ -219,7 +219,7 @@ describe("createT3ApprovalBridge", () => {
         now: () => new Date(nowMs),
         pollMs: 10,
         readCard: () => undefined,
-        submitCard: (async (_asker, req) => {
+        submitCard: (async (_asker: string, req: Record<string, unknown>) => {
           if ("withdraw" in req) {
             withdrawals.push(req);
             return { id: String(req.withdraw) };
@@ -231,6 +231,7 @@ describe("createT3ApprovalBridge", () => {
       source: "worker",
     });
 
+    bridge.hear("worker-1", makeTurnItem("req-exp"));
     bridge.hear("worker-1", makeRuntimeRequest("req-exp"));
     await new Promise((r) => setTimeout(r, 25));
     nowMs += 100;
@@ -240,6 +241,7 @@ describe("createT3ApprovalBridge", () => {
     ]);
 
     // Second request stays open until close() cancels & withdraws it.
+    bridge.hear("worker-1", makeTurnItem("req-close"));
     bridge.hear("worker-1", makeRuntimeRequest("req-close"));
     await new Promise((r) => setTimeout(r, 25));
     await bridge.close();
@@ -278,6 +280,109 @@ describe("createT3ApprovalBridge", () => {
     await new Promise((r) => setTimeout(r, 20));
     expect(submittedCount).toBe(0);
     expect([...bridge.usedSessionApproval()]).toEqual(["native-1"]);
+    await bridge.close();
+  });
+
+  test("waits briefly for out-of-order approval_request detail before posting card", async () => {
+    const submitted: Record<string, unknown>[] = [];
+    const bridge = createT3ApprovalBridge({
+      client: { respondRuntimeRequest: async () => undefined },
+      deps: {
+        pollMs: 10,
+        readCard: () => undefined,
+        submitCard: (async (_asker: string, req: Record<string, unknown>) => {
+          if (!("withdraw" in req)) submitted.push(req);
+          return { id: "dec_ooo_1" };
+        }) as never,
+      },
+      source: "ask_life",
+    });
+
+    // runtime-request.updated arrives BEFORE turn-item.updated.
+    bridge.hear("life-main-1", makeRuntimeRequest("req-ooo"));
+    setTimeout(() => {
+      bridge.hear(
+        "life-main-1",
+        makeTurnItem("req-ooo", { prompt: "git push origin main" })
+      );
+    }, 20);
+
+    await waitFor(() => submitted.length === 1);
+    expect(submitted[0]?.question).toBe("Allow command?");
+    expect(String(submitted[0]?.context)).toContain("git push origin main");
+    await bridge.close();
+  });
+
+  test("withdraws card created while close() was already running", async () => {
+    const withdrawals: string[] = [];
+    let releaseSubmit!: () => void;
+    const submitStarted = new Promise<void>((r) => {
+      releaseSubmit = r;
+    });
+    let allowResolve!: () => void;
+    const submitGate = new Promise<void>((r) => {
+      allowResolve = r;
+    });
+
+    const bridge = createT3ApprovalBridge({
+      client: { respondRuntimeRequest: async () => undefined },
+      deps: {
+        pollMs: 10,
+        readCard: () => undefined,
+        submitCard: (async (_asker: string, req: Record<string, unknown>) => {
+          if ("withdraw" in req) {
+            withdrawals.push(String(req.withdraw));
+            return { id: String(req.withdraw) };
+          }
+          releaseSubmit();
+          await submitGate;
+          return { id: "dec_race_1" };
+        }) as never,
+      },
+      source: "worker",
+    });
+
+    bridge.hear("worker-1", makeTurnItem("req-race"));
+    bridge.hear("worker-1", makeRuntimeRequest("req-race"));
+    await submitStarted;
+
+    const closing = bridge.close();
+    allowResolve();
+    await closing;
+
+    expect(withdrawals).toEqual(["dec_race_1"]);
+  });
+
+  test("ignores historical resolved acceptForSession requests replayed in snapshot", async () => {
+    const bridge = createT3ApprovalBridge({
+      client: { respondRuntimeRequest: async () => undefined },
+      deps: {
+        submitCard: (async () => ({ id: "dec_unused" })) as never,
+      },
+      source: "ask_life",
+    });
+
+    bridge.hear("life-main-1", {
+      kind: "snapshot",
+      projection: {
+        messages: [],
+        providerThreads: [],
+        providerTurns: [],
+        runs: [],
+        runtimeRequests: [
+          {
+            decision: "acceptForSession",
+            id: "req-old",
+            kind: "approval",
+            status: "resolved",
+          },
+        ],
+        turnItems: [],
+      },
+      sequence: 1,
+    });
+
+    expect(bridge.usedSessionApproval().size).toBe(0);
     await bridge.close();
   });
 });

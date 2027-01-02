@@ -8,6 +8,8 @@ import type {
   SubmittedRequestForOwner,
 } from "../../../memory/owner-requests/submitted-request-events";
 import { readAll } from "../../../memory/owner-requests/submitted-request-state";
+
+type StoredApprovalCard = Omit<SubmittedRequestForOwner, "state">;
 import type { T3Client } from "./t3-client";
 import type {
   T3RuntimeRequest,
@@ -28,6 +30,7 @@ import {
 
 export const APPROVAL_TIMEOUT_MS = 15 * MIN;
 const DEFAULT_POLL_MS = 500;
+const DETAIL_WAIT_MS = 150;
 
 interface ApprovalDetail {
   appName?: string;
@@ -39,7 +42,7 @@ interface ApprovalDetail {
 export interface T3ApprovalBridgeDeps {
   now?: () => Date;
   pollMs?: number;
-  readCard?: (id: string) => SubmittedRequestForOwner | undefined;
+  readCard?: (id: string) => StoredApprovalCard | undefined;
   submitCard?: typeof submitOwnerRequest;
   timeoutMs?: number;
 }
@@ -97,7 +100,7 @@ const contextOf = (detail: ApprovalDetail): string => {
 };
 
 const decisionFromAnswer = (
-  card: SubmittedRequestForOwner
+  card: StoredApprovalCard
 ): T3RuntimeRequestDecision | undefined => {
   const picked = card.answer?.options?.[0];
   if (picked === "allow") return "accept";
@@ -116,6 +119,7 @@ export function createT3ApprovalBridge(
   const submitCard = opts.deps?.submitCard ?? submitOwnerRequest;
 
   const detailsByRequestId = new Map<string, ApprovalDetail>();
+  const detailWaiters = new Map<string, () => void>();
   const sessionApprovedThreads = new Set<string>();
   const activeWaits = new Map<
     string,
@@ -160,6 +164,27 @@ export function createT3ApprovalBridge(
       ...(item.reason ? { reason: item.reason } : {}),
       ...(item.requestKind ? { requestKind: item.requestKind } : {}),
     });
+    const wake = detailWaiters.get(item.requestId);
+    if (wake) {
+      detailWaiters.delete(item.requestId);
+      wake();
+    }
+  };
+
+  const waitForDetail = (requestId: string, signal: AbortSignal) => {
+    if (detailsByRequestId.has(requestId) || signal.aborted) {
+      return Promise.resolve();
+    }
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        detailWaiters.delete(requestId);
+        resolve();
+      };
+      const timer = setTimeout(done, DETAIL_WAIT_MS);
+      detailWaiters.set(requestId, done);
+      signal.addEventListener("abort", done, { once: true });
+    });
   };
 
   const startApprovalWait = (threadId: string, req: T3RuntimeRequest) => {
@@ -197,6 +222,10 @@ export function createT3ApprovalBridge(
 
     entry.done = (async () => {
       try {
+        await waitForDetail(req.id, abort.signal);
+        if (entry.settled || abort.signal.aborted) {
+          return;
+        }
         const detail = detailsByRequestId.get(req.id) ?? {};
         const createdAt = now();
         const deadlineMs = createdAt.getTime() + timeoutMs;
@@ -209,20 +238,21 @@ export function createT3ApprovalBridge(
           threadId,
           ...(opts.turnId !== undefined ? { turnId: opts.turnId } : {}),
         };
+        const title = titleForKind(detail.requestKind);
         const submitted = await submitCard(
           LIFE_ASKER,
           {
             context: contextOf(detail),
             deadline: new Date(deadlineMs).toISOString(),
-            impact: "high",
-            onSilence: "decline",
+            onSilence: "deny",
             options: [
               { id: "allow", label: "Allow" },
               { id: "allow_task", label: "For this task" },
               { id: "deny", label: "Not now" },
             ],
             push: "now",
-            question: titleForKind(detail.requestKind),
+            question: title,
+            title,
           },
           createdAt,
           undefined,
@@ -232,6 +262,14 @@ export function createT3ApprovalBridge(
           }
         );
         entry.cardId = submitted.id;
+        if (entry.settled || abort.signal.aborted) {
+          await submitCard(
+            LIFE_ASKER,
+            { why: "Task stopped.", withdraw: submitted.id },
+            now()
+          ).catch(() => undefined);
+          return;
+        }
 
         while (!entry.settled && !abort.signal.aborted) {
           const card = readCard(submitted.id);
@@ -245,7 +283,7 @@ export function createT3ApprovalBridge(
               await respondSafe(threadId, req.id, decision);
               return;
             }
-            if (card.state === "withdrawn") {
+            if (card.withdrawn !== undefined) {
               entry.settled = true;
               await respondSafe(threadId, req.id, "cancel");
               return;
@@ -327,7 +365,10 @@ export function createT3ApprovalBridge(
           RuntimeRequestRow,
           item.projection.runtimeRequests ?? []
         )) {
-          startApprovalWait(threadId, row);
+          // Ignore historical already-resolved requests replayed in an initial thread snapshot.
+          if (row.status === "pending") {
+            startApprovalWait(threadId, row);
+          }
         }
         return;
       }

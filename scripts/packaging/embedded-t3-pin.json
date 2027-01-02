@@ -146,7 +146,7 @@
     {
       "file": "0023-host-mcp-approval-exempt.patch",
       "purpose": "Exempt hostArmedMcpServers from approval prompts on Claude and Pi using structured toolName/serverName (never prompt text), and enforce hostMaxRuntimeMode: 'approval-required' by clamping launch/execution runtimeMode and rejecting non-host thread.runtime-mode.set upgrades. Remove when upstream T3 supports host-exempt MCP servers and host runtime-mode ceilings.",
-      "sha256": "e8868b903d6843a68e5c12b952d92882b87f41f5f3c2de19b90026e0691b97ff"
+      "sha256": "c75c72cedb1447cea29bf96b2e80c3b2fc79bf0daac8e13f00ad81e685bb9462"
     }
   ],
   "production": {
