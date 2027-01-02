@@ -54,9 +54,12 @@ const started = () => {
   }
 };
 const statusOf = () =>
-  readJson<{ isOff?: boolean; lastError?: string; missingSetup?: string }>(
-    join(LIFE_STATE_DIR, "jobs", "screen-words.json")
-  );
+  readJson<{
+    isOff?: boolean;
+    lastOkAt?: string;
+    lastError?: string;
+    missingSetup?: string;
+  }>(join(LIFE_STATE_DIR, "jobs", "screen-words.json"));
 const LEAVES = `process.stdin.on("end", () => process.exit(0)).resume();`;
 
 afterEach(() => {
@@ -175,6 +178,7 @@ test.each([
           "Life can't remember what is on the screen: "
         );
         expect(statusOf()?.missingSetup).toBe(missing);
+        expect(statusOf()?.lastOkAt).toBeUndefined();
         await Bun.sleep(1500);
         expect(started()).toHaveLength(1);
       }
@@ -195,6 +199,7 @@ test("screen-words-missing-setup: once the helper can watch, its status names no
       await until(() => statusOf()?.missingSetup === "screen_recording");
       await until(() => statusOf()?.missingSetup === undefined);
       expect(statusOf()?.isOff).toBe(false);
+      expect(statusOf()?.lastOkAt).toBeDefined();
     }
   );
 }, 15_000);
