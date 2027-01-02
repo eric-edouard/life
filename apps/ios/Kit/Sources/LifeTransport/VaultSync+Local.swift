@@ -4,6 +4,71 @@ import LocalAuthentication
 import MacLink
 
 extension VaultSync {
+    struct Entry: Equatable {
+        let local: Local?
+        let remote: VaultItem?
+        let revision: String?
+        let state: Row.State
+
+        var kind: Row.Kind {
+            switch local?.item ?? remote {
+            case .card: .card
+            default: .login
+            }
+        }
+
+        var itemIdentity: VaultItem.Identity? {
+            (local?.item ?? remote)?.identity
+        }
+
+        var cardGroupKey: String? {
+            guard case .card(let card) = local?.item ?? remote else { return nil }
+            return "\(card.face.brand)|\(card.face.lastFour)"
+        }
+
+        func display(cardOrdinal: Int?) -> (name: String, detail: String) {
+            switch local?.item ?? remote {
+            case .login(let login):
+                return (login.origin.text, login.account)
+            case .card(let card):
+                let base = "\(card.face.brand) ending \(card.face.lastFour)"
+                let name = cardOrdinal.map { "\(base), card \($0)" } ?? base
+                return (name, "Expires \(card.expiry.typed)")
+            default:
+                return ("", "")
+            }
+        }
+
+        static func reconcile(_ local: [Local], _ remote: [(id: String, item: VaultItem)]) throws -> [Entry] {
+            var held: [VaultItem.Identity: Local] = [:]
+            for value in local {
+                guard held.updateValue(value, forKey: value.item.identity) == nil else { throw VaultSyncError.local }
+            }
+            let groups = Dictionary(grouping: remote, by: { $0.item.identity })
+            var result = local.filter { local in
+                if case .card(let card) = local.item, card.expiry.isPast(Date()) { return false }
+                return groups[local.item.identity] == nil
+            }.map {
+                Entry(local: $0, remote: nil, revision: nil, state: .local)
+            }
+            for (id, item) in remote {
+                let match = held[item.identity]
+                let state: Row.State
+                if case .card(let card) = item, card.expiry.isPast(Date()) {
+                    state = .expired
+                } else if groups[item.identity]?.count != 1 {
+                    state = match?.item == item ? .duplicateMatch : .duplicate
+                } else if let match {
+                    state = match.item == item ? .synced : .conflict
+                } else {
+                    state = .computer
+                }
+                result.append(Entry(local: match, remote: item, revision: id, state: state))
+            }
+            return result
+        }
+    }
+
     static func filterSupported(
         _ records: [(record: CodeSaves.Record, item: VaultItem)], includeCards: Bool
     ) -> [(id: String, item: VaultItem)] {

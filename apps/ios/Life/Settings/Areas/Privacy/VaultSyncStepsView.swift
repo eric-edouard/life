@@ -5,6 +5,48 @@ import LifeWire
 import MacLink
 import SwiftUI
 
+/// The Sync sheet presented over onboarding's `DayLoginsPage`.
+struct VaultSyncSheet: View {
+    let close: () -> Void
+    @Environment(OutsideThreadDoor.self) private var door
+    @State private var isPendingUnconfirmed = false
+    @State private var forceClose = 0
+
+    var body: some View {
+        VaultSyncFlow(
+            isMac: !PhoneServices.keepsPaymentCards,
+            isSheet: true,
+            isPendingUnconfirmed: $isPendingUnconfirmed,
+            forceCloseTrigger: forceClose
+        )
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .sheetScroll { SheetHeader(title: "Sync", close: attemptClose) }
+        .fittedSheet()
+    }
+
+    private func attemptClose() {
+        guard isPendingUnconfirmed else {
+            close()
+            return
+        }
+        Haptics.play(.warning)
+        door.open(
+            .confirm(
+                .init(
+                    title: "Leave without checking?",
+                    message: "Both keys disappear from this screen. Keep the two you saved.",
+                    action: "Leave",
+                    isDestructive: true
+                ) {
+                    forceClose += 1
+                    close()
+                }
+            ),
+            zoom: .system
+        )
+    }
+}
+
 /// Step heading used inside guided Vault Sync steps.
 struct VaultSyncStepHeader: View {
     let title: String
@@ -62,9 +104,9 @@ struct VaultSyncCloudKeyToggle: View {
             detail:
                 "Your other Apple devices can then open the copies without typing it. Apple can’t read it. Turning this off removes it from all of them.",
             isOn: isOn,
-            isDisabled: isDisabled,
             set: onToggle
         )
+        .disabled(isDisabled)
         .accessibilityIdentifier("vault.sync.cloudKey")
     }
 }
