@@ -109,10 +109,7 @@ fun SetupScreen(app: App) {
     val undo: () -> Unit by rememberUpdatedState(activePhoneStep?.onLeave(app) ?: {})
 
     suspend fun reread() {
-        val granted = runCatching {
-            HealthConnectReader.grantedPermissions(app.getApplication<Application>())
-        }.getOrDefault(emptySet())
-        app.store.setHealthGranted(granted)
+        app.store.refreshHealth()
         hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
         setup.refresh()
         scope.launch { settingsModel.refresh() }
