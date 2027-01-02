@@ -51,15 +51,17 @@ struct SendRecoverySheet: View {
     @ViewBuilder private var page: some View {
         switch recovery {
         case .pair: SettingsPageView(page: .phone(.pair))
-        case .showPIN(let ref): PINCard(presentation: .ref(ref))
+        case .showPIN(let ref): PINCard(ref: ref)
         case .reconnect: EmptyView()  // Its sign-in is a sheet already.
         }
     }
 
     private struct PINCard: View {
         /// Kept: another would read the card again.
-        @State var presentation: AskPresentation
+        @State private var presentation: AskPresentation
         @Environment(ThreadRequests.self) private var cards
+
+        init(ref: String) { _presentation = State(initialValue: .ref(ref)) }
 
         var body: some View {
             CardFullScreenView(presentation: presentation)

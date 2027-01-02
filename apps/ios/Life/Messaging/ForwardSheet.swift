@@ -105,7 +105,7 @@ private struct ForwardStep: View {
                 MessagingOutOfReach()
                 ForwardPreview(
                     chatName: name, network: into.source, lastLine: lastLine, unread: unread,
-                    readAgain: { Task { await readNewest() } },
+                    readAgain: readAgain,
                     words: message.text.isEmpty ? nil : message.text,
                     files: message.files.map { $0.name ?? ChatPage.word(of: $0.kind) }, look: .of(into.source),
                     refusal: isUnsure && !isSending
@@ -121,7 +121,7 @@ private struct ForwardStep: View {
         .task(id: reachability.isOutOfReach) { if newest == nil { await readNewest() } }
         .task(id: blocker) { if blocker == .signedOut { await refreshIntegrations() } }
         // Signed in again: what was written meanwhile shows before he taps Send.
-        .onChange(of: canSend) { _, now in if now { Task { await readNewest() } } }
+        .onChange(of: canSend) { _, now in if now { readAgain() } }
     }
 
     private var canSend: Bool { messaging.canSend(in: .chat(into), through: into.source) }
@@ -158,6 +158,10 @@ private struct ForwardStep: View {
 
     private func readNewest() async {
         _ = await messaging.newestSecond(in: into)
+    }
+
+    private func readAgain() {
+        Task { await readNewest() }
     }
 
     private func send() {
