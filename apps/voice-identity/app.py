@@ -235,6 +235,8 @@ def main():
         return models_mod.download()
     if sys.argv[1:] == ["download-parakeet"]:
         return models_mod.download(("parakeet",))
+    for flag in ("HF_HUB_OFFLINE", "TRANSFORMERS_OFFLINE", "HF_DATASETS_OFFLINE"):
+        os.environ[flag] = "1"
     if sys.argv[1:] == ["verify"]:
         return check_mod.verify()
     if sys.argv[1:] == ["check"]:

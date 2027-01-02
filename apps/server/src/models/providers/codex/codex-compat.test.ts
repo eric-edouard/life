@@ -21,6 +21,8 @@ import type {
 } from "./codex-verify";
 import {
   classifyCodexError,
+  codexMemoryArgsOf,
+  codexVoiceArgsOf,
   probeCodexBinary,
   verifyCodexBinary,
 } from "./codex-verify";
@@ -442,6 +444,31 @@ const runTransientTimeoutEvictionScenario = async (): Promise<{
 };
 
 describe("local-codex-compatibility: classification and scoped cache", (): void => {
+  it("disables Codex analytics and startup update checks in memory and voice args", (): void => {
+    const memoryArgs = codexMemoryArgsOf({
+      binary: "/staged/codex",
+      catalog: "/tmp/catalog.json",
+      cwd: "/tmp/work",
+      images: [],
+      model: "gpt-6.3-astra",
+      reply: "/tmp/reply.txt",
+      system: "SYS",
+    });
+    const voiceArgs = codexVoiceArgsOf({
+      binary: "/staged/codex",
+      catalog: "/tmp/catalog.json",
+      cwd: "/tmp/work",
+      model: "gpt-6.3-astra",
+      reply: "/tmp/reply.txt",
+      schema: "/tmp/schema.json",
+      system: "SYS",
+    });
+    for (const args of [memoryArgs, voiceArgs]) {
+      expect(args).toContain("analytics.enabled=false");
+      expect(args).toContain("check_for_update_on_startup=false");
+    }
+  });
+
   it("classifies model catalog rejection before stderr truncation with source-specific recovery", async (): Promise<void> => {
     await withTempDir("life-codex-cat-", async (dir: string): Promise<void> => {
       const [bundledErr, localErr] = await Promise.all([

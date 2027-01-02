@@ -15,9 +15,9 @@ import {
   tickingWhile,
 } from "../platform/speech-install";
 
-// The speech service's install on the Mac, inside its own launchd job: every start runs it, both steps no-ops once
-// done, offline too. launchd starts a job that stopped again, which is what retries a failure; a new choice or his Try again
-// (`retryFailedSpeech`) restarts it.
+// The speech service's install on the Mac, inside its own launchd job: skipped once the required models are on disk,
+// so restarts stay offline. launchd starts a job that stopped again, which is what retries a failure; a new choice or
+// his Try again (`retryFailedSpeech`) restarts it.
 
 const GB = 1024 ** 3;
 /** What `app.py download` fetches, in bytes, from the pinned revisions: the speaker model alone, or also the language,
@@ -64,9 +64,11 @@ export async function installSpeechOnMac(
   } = {}
 ) {
   const { env, home } = of;
+  if (hasInstalledSpeechModels(home, of.isFull, of.python)) {
+    return;
+  }
   const model = join(home, "model");
   const step = async (args: string[], line: () => string, problem: string) => {
-    // Only a step that takes a while is told: every start runs both, for nothing once they are done.
     const done = await tickingWhile(
       run(args, { env, timeout: HOUR }),
       () => recordInstalling(home, line()),
@@ -80,8 +82,7 @@ export async function installSpeechOnMac(
   try {
     mkdirSync(home, { recursive: true });
     const free = of.isFull ? FREE_GB.full : FREE_GB.recognition;
-    const isFirst = !hasInstalledSpeechModels(home, of.isFull, of.python);
-    isShortOfSpace = isFirst && freeBytes() < free * GB;
+    isShortOfSpace = freeBytes() < free * GB;
     if (isShortOfSpace) {
       throw new Error(
         `Free ${free} GB on this Mac. Life then tries again by itself.`

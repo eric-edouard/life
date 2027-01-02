@@ -350,6 +350,54 @@ test("speech-models-consent: fresh Mac requires consent, existing installed Mac 
     expect(isSpeechModelAllowed(base, "full")).toBe(true);
     expect(typeof VOICE_LAUNCHES.identity(base)).toBe("object");
     expect(serverEnvOf(base).IDENTITY_URL).toBeDefined();
+
+    // Already installed on disk: installSpeechOnMac skips network uv sync / app.py download.
+    let ranCommands = 0;
+    await installSpeechOnMac(
+      {
+        env: {},
+        home,
+        isFull: true,
+        project: "/r/identity",
+        python: join(home, "venv", "bin", "python3"),
+        uv: "/h/uv",
+      },
+      {
+        run: () => {
+          ranCommands += 1;
+          return Promise.resolve({ code: 0 });
+        },
+      }
+    );
+    expect(ranCommands).toBe(0);
+
+    // Runtime voiceRun("identity") starts strictly offline with isolated Hugging Face env.
+    let childEnv: Record<string, string> | undefined;
+    const runChild = spyOn(hostPlatform, "runChild").mockImplementation(
+      (_binary, _args, env) => {
+        childEnv = env;
+        return Promise.resolve(0);
+      }
+    );
+    try {
+      const result = await voiceRun("identity", at, () =>
+        Promise.resolve(base)
+      );
+      expect(result).toEqual({ code: 0, state: "exited" });
+      expect(childEnv).toMatchObject({
+        DO_NOT_TRACK: "1",
+        HF_DATASETS_OFFLINE: "1",
+        HF_HOME: join(home, "hf"),
+        HF_HUB_DISABLE_IMPLICIT_TOKEN: "1",
+        HF_HUB_DISABLE_TELEMETRY: "1",
+        HF_HUB_OFFLINE: "1",
+        PYTHONNOUSERSITE: "1",
+        TRANSFORMERS_OFFLINE: "1",
+        UV_NO_CONFIG: "1",
+      });
+    } finally {
+      runChild.mockRestore();
+    }
   } finally {
     rmSync(support, { force: true, recursive: true });
   }

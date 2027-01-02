@@ -12,7 +12,7 @@ only the folders above it.
 | `shared/`       | Small rules everyone needs: spans of time, sound file headers, voice vectors.        |
 | `store/`        | Every read and write of the database and the sound files.                            |
 | `phone/`        | Where the owner was, from the phone.                                                 |
-| `push/`         | Wakes the phone when there is news, and mails the owner when something is wrong.     |
+| `push/`         | Wakes the phone when there is news.                                                  |
 | `mac/`          | Asks the owner's Claude or ChatGPT, a few at a time.                                 |
 | `cut/`          | Cuts the sound into pieces worth transcribing.                                       |
 | `speakers/`     | Decides who spoke each turn.                                                         |
