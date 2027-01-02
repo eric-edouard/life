@@ -12,7 +12,14 @@ public struct Info: Decodable, Sendable {
         public let languages: [String]?
     }
 
+    public struct Encryption: Decodable, Sendable {
+        public let state: String
+        /// Why this Mac can never encrypt, in the words to show.
+        public let cannotEncrypt: String?
+    }
+
     public let started: Bool
+    public let storageEncryption: Encryption?
     /// His backup's key was made and he hasn't said he saved it: setup shows it until he does. Never the key itself.
     public let backupKeyUnsaved: Bool?
     /// That key waits for the phone setup pairs next, which keeps it by itself: shown only if he pairs later.

@@ -13,10 +13,19 @@ import { join } from "node:path";
 import conversion from "../../../../../fixtures/storage-conversion.json";
 import { canMountUnattended } from "../platform/mac-storage";
 import {
+  cannotEncryptOf,
   originalMatches,
   storageFailureOf,
   conversionProgressOf,
 } from "./storage-encryption";
+
+test("only a computer that can never encrypt says so, each with what it needs", () => {
+  expect(cannotEncryptOf("unsupported_os", false)).toContain("macOS 26");
+  expect(cannotEncryptOf("unsupported_os", true)).toContain("Windows Pro");
+  expect(cannotEncryptOf("unsupported_filesystem", true)).toContain("NTFS");
+  for (const reason of [undefined, "no_backup", "failed", "space"])
+    expect(cannotEncryptOf(reason, true)).toBeUndefined();
+});
 
 test("the server offers only the recorded original on this later boot and mounted device, outside updates", () => {
   const home = mkdtempSync(join(tmpdir(), "storage-original-"));

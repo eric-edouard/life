@@ -50,6 +50,8 @@ data class StorageEncryption(
     val originalBytes: Long? = null,
     val swappedAt: Long? = null,
     val canEncrypt: Boolean = false,
+    /** Why this computer can never encrypt, in the words to show. */
+    val cannotEncrypt: String? = null,
 ) {
     val color: Color? @Composable get() = when (state) {
         "on" -> Brand.current.ok
@@ -177,7 +179,7 @@ data class StorageEncryption(
                             "key_not_saved" -> "Save your recovery key first."
                             "no_backup", "no_voice_backup", "key", "key_unreadable" -> "Turn on backup first."
                             "approval" -> "Not approved on your computer"
-                            "unsupported_os", "unsupported_filesystem" -> "Encryption isn’t available on this computer."
+                            "unsupported_os", "unsupported_filesystem" -> status.cannotEncrypt ?: "Encryption isn’t available on this computer."
                             "pending_restart" -> "Restart your computer first."
                             else -> "Life couldn’t copy its files."
                         }, isEmphasized = true)

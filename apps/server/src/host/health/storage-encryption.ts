@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { realTime } from "../../core/clock";
 import { readJson } from "../../core/files";
 import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
-import { MACHINE_DIR } from "../../core/platform";
+import { MACHINE_DIR, WINDOWS } from "../../core/platform";
 import {
   readStorageEncryptionStatus,
   storageEncryptionEligibilityOf,
@@ -104,11 +104,34 @@ export function storageFailureOf(
   return { reason: failure.why, failed: true };
 }
 
+/** Why this computer can never encrypt Life's files, in the words every app and setup shows. Undefined when it can. */
+export const cannotEncryptOf = (
+  reason: string | undefined,
+  isWindows: boolean
+) =>
+  reason === "unsupported_filesystem"
+    ? "Windows can’t encrypt Life’s files on this drive. It needs an NTFS drive."
+    : reason === "unsupported_os"
+      ? isWindows
+        ? "Windows can’t encrypt Life’s files on this computer. It needs Windows Pro, with file encryption allowed."
+        : "Your Mac needs macOS 26 or later to encrypt Life’s files."
+      : undefined;
+
+const withWhy = <T extends { state: string }>(
+  status: T & { reason?: string },
+  isWindows = WINDOWS
+) => {
+  const cannotEncrypt = cannotEncryptOf(status.reason, isWindows);
+  return cannotEncrypt === undefined ? status : { ...status, cannotEncrypt };
+};
+
 export function readEncryption() {
   if (!canUseMacStorage())
-    return readStorageEncryptionStatus(readStorageEncryptionEligibility());
+    return withWhy(
+      readStorageEncryptionStatus(readStorageEncryptionEligibility())
+    );
   if (!canMountUnattended())
-    return { reason: "unsupported_os", state: "off" as const };
+    return withWhy({ reason: "unsupported_os", state: "off" as const });
   const mac = true;
   const failure = controlRecord<Failure>("conversion-failed");
   const journal =

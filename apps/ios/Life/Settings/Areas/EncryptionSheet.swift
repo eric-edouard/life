@@ -35,7 +35,7 @@ extension SettingsView.StorageEncryption {
         case "key_not_saved": "Save your recovery key first."
         case "no_backup", "no_voice_backup", "key", "key_unreadable": "Turn on backup first."
         case "approval": "Not approved on your computer"
-        case "unsupported_os", "unsupported_filesystem": "Encryption isn’t available on this computer."
+        case "unsupported_os", "unsupported_filesystem": cannotEncrypt ?? "Encryption isn’t available on this computer."
         case "pending_restart": "Restart your computer first."
         case nil: nil
         default: "Life couldn’t copy its files."
