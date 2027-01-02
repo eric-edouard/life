@@ -224,6 +224,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
         OwnerCodesPage(app.codes, padding) { app.openFromWords(it) }
     }
     SettingsPath.Vault -> VaultPage(app)
+    SettingsPath.VaultSync -> com.ericedouard.life.signin.VaultSyncPage(app)
     SettingsPath.Phone(PhonePage.Connection) -> ConnectionContent(app)
     SettingsPath.Phone(PhonePage.Diagnostics) -> DiagnosticsContent(app)
     SettingsPath.Phone(PhonePage.Permissions) -> PermissionsContent(app)
