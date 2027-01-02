@@ -26,6 +26,8 @@ export interface TrayFailure {
 /** One row of the tray's menu: the integration or handed-off step's name, its dot, and what it says under it. */
 export interface TrayRow {
   dot: TrayDot;
+  /** Present when Google needs him and Life's window has no row for it: clicking it opens setup's sources page. */
+  connectsGoogle?: true;
   /** Present when this row is a failure of Life's own: what "Try again" and "Dismiss" under it name. */
   failure?: Omit<TrayFailure, "reason">;
   /** Present when this row is a step handed off from the phone; clicking it opens that step only on click. */
@@ -102,6 +104,13 @@ const needsMessagingSignIn = (i: Integration) =>
   i.needsSignIn === true &&
   i.storeAbsent !== true;
 
+/** Whether setup's sources page is where Google is fixed: Life's window shows it only on its Gmail. A check that couldn't be read proves nothing of him. */
+const needsGoogleSetup = (i: Integration, on: readonly Integration[]) =>
+  i.id === "google" &&
+  i.state === "waiting_on_user" &&
+  !isFixedInWindow(i, on) &&
+  !i.requirements.some((r) => !r.done && r.isUnread === true);
+
 /** Under the name: what keeps it from working, else what it is reading; nothing while it simply works. */
 const lineOf = (i: Integration) =>
   i.why ?? (i.state === "connecting" ? i.backfill : undefined);
@@ -173,7 +182,9 @@ export function trayRowsOf(
         ? { signIn: true }
         : needsHim(i) && isFixedInWindow(i, on)
           ? { opensLife: true }
-          : {}),
+          : needsGoogleSetup(i, on)
+            ? { connectsGoogle: true }
+            : {}),
       text: isVoiceService(i) ? "Voice service stopped" : i.name,
     });
   }
@@ -250,6 +261,7 @@ export const trayMessageOf = (menu: TrayMenu, diagnostics: Diagnostics) =>
 /** The steps a tray click can ask the supervisor for: the menu's own clicks. */
 export type TrayClick =
   | "agent-accounts"
+  | "connect-google"
   | "messaging-sign-in"
   | "move-life"
   | "open-life"
@@ -259,7 +271,7 @@ export type TrayClick =
   | "teach-your-voice";
 
 const CLICK =
-  /^\{"click":"(agent-accounts|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
+  /^\{"click":"(agent-accounts|connect-google|messaging-sign-in|move-life|open-life|pair-an-app|quit|set-up-life|teach-your-voice)"\}$/;
 
 /** The step a line from the tray asks for, or none when it is not a click of its own. */
 export function clickOf(line: string): TrayClick | undefined {

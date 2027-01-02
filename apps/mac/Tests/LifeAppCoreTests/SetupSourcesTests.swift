@@ -401,6 +401,43 @@ private struct DynamicAddressGateway: WebAddressGateway {
     }
 }
 
+@MainActor @Test("menu-setup-page: Google and the AI open their setup page only for a step a check proved missing")
+func menuSetupPage() throws {
+    func page(_ id: String, _ state: String, _ requirements: [[String: Any]]) throws -> String? {
+        try fixtureIntegration("source:notes", ["id": id, "state": state, "requirements": requirements]).menuSetupPage
+    }
+    let google: [String: Any] = ["kind": "sign_in", "with": "google"]
+    func met(_ requirement: [String: Any], _ done: Bool, _ more: [String: Any] = [:]) -> [String: Any] {
+        requirement.merging(["done": done]) { $1 }.merging(more) { $1 }
+    }
+    #expect(try page("google", "waiting_on_user", [met(google, false)]) == "sources")
+    // One account still works, another is short of a grant: the sign-in itself is done.
+    #expect(try page("google", "waiting_on_user", [met(google, true)]) == "sources")
+    #expect(try page("google", "waiting_on_user", [met(google, false, ["isUnread": true])]) == nil)
+    for state in ["connecting", "working", "off", "future"] {
+        #expect(try page("google", state, [met(google, false)]) == nil)
+    }
+
+    let claude: [String: Any] = ["kind": "sign_in", "with": "claude"]
+    let key: [String: Any] = ["kind": "key", "name": "OPENROUTER_API_KEY", "opens": "https://openrouter.ai/keys"]
+    let credits: [String: Any] = ["kind": "credits", "with": "openrouter"]
+    #expect(try page("ai", "waiting_on_user", [met(claude, false)]) == "ai")
+    #expect(try page("ai", "waiting_on_user", [met(key, false), met(credits, false)]) == "ai")
+    // No account chosen names no requirement of its own.
+    #expect(try page("ai", "waiting_on_user", []) == "ai")
+    // No balance is a step of his. A balance that couldn't be read is not, and an optional key never hides that.
+    #expect(try page("ai", "waiting_on_user", [met(key, true), met(credits, false)]) == "ai")
+    let unread = met(credits, false, ["isUnread": true])
+    #expect(try page("ai", "waiting_on_user", [met(key, true), unread]) == nil)
+    #expect(try page("ai", "waiting_on_user", [met(key, false, ["optional": true]), unread]) == nil)
+    // A refused key is his to replace. Offline is not, even while the portraits' own AI lacks a key.
+    #expect(try page("ai", "broken", [met(key, false), met(credits, false)]) == "ai")
+    #expect(try page("ai", "broken", [met(claude, true)]) == nil)
+    #expect(try page("ai", "broken", [met(claude, true), met(key, false)]) == nil)
+    #expect(try page("ai", "working", [met(claude, true), met(key, false)]) == nil)
+    #expect(try page("source:notes", "waiting_on_user", [met(google, false)]) == nil)
+}
+
 @MainActor @Test("Menu rows explain progress and open permissions only for a blocked requirement")
 func menuIntegrationStatus() throws {
     let pendant = try fixtureIntegration("pendant", ["state": "connecting"])

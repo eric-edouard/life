@@ -508,6 +508,7 @@ export function trayStepOf(
   }
   const page = {
     "agent-accounts": "agents",
+    "connect-google": "sources",
     "messaging-sign-in": "messaging",
     "move-life": "move",
     "pair-an-app": "pair",
