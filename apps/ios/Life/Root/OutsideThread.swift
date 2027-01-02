@@ -77,6 +77,8 @@ enum OutsideThread {
     case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
     /// Where his passwords are now, and the way in from one of those apps.
     case loginSources, loginSource(LoginSource)
+    /// Vault sync over setup, which covers the pages Settings would push.
+    case vaultSync
     /// A payment card typed into the Vault.
     case addCard
     /// The logins and cards another app sent, or a file's logins: looked over, then saved.
@@ -758,6 +760,7 @@ struct ModalLevel: ViewModifier {
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
+        case .vaultSync: VaultSyncSheet { door.closeModal(from: level) }
         case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
         case .loginImport(let run):
             LoginImportSheet(

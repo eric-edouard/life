@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -20,6 +21,7 @@ import com.ericedouard.life.signin.rememberLoginImport
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.CancellationException
 
 /**
  * Optional onboarding step right after Recording privacy (Proposal A, owner ruling of 30 Dec 2026):
@@ -30,6 +32,9 @@ internal fun DayLoginsPage(
     savedLogins: SavedLogins,
     isLit: Boolean,
     onImported: () -> Unit,
+    /** Whether his computer keeps Vault copies. */
+    hasComputerCopies: suspend () -> Boolean,
+    sync: () -> Unit,
     leave: (DayLeave) -> Unit,
 ) {
     val brand = Brand.current
@@ -40,6 +45,16 @@ internal fun DayLoginsPage(
         onImported()
     }
     val hasLogins = isLit || done != null
+    var canSync by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        canSync = try {
+            hasComputerCopies()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     DayPage(
         heading = done?.first ?: if (isLit) "Your logins are ready" else "Bring your logins",
@@ -54,7 +69,11 @@ internal fun DayLoginsPage(
             if (hasLogins) {
                 Pill("Next", primary = true, Modifier.fillMaxWidth()) { leave(DayLeave.Next) }
             } else {
-                Pill("Choose the app", primary = true, Modifier.fillMaxWidth(), onClick = start)
+                if (canSync) {
+                    Pill("Sync from your computer", primary = true, Modifier.fillMaxWidth(), onClick = sync)
+                    Spacer(Modifier.height(8.dp))
+                }
+                Pill("Choose the app", primary = !canSync, Modifier.fillMaxWidth(), onClick = start)
                 Spacer(Modifier.height(8.dp))
                 Pill("Not now", primary = false, Modifier.fillMaxWidth()) { leave(DayLeave.Later) }
             }

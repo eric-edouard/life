@@ -59,6 +59,8 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it on each new device. Where available, you can have the device remember it and unlock it with device authentication. This key is separate from the one for **Codes and passwords**.
 
+On a new phone, if your computer already keeps copies, the logins step of setup offers **Sync from your computer**.
+
 Sync runs only when you start it. Choose individual logins or cards, or use **Sync new items** to copy items found on just one side in both directions. This can bring back an item you deleted on only one device. If two versions differ, check which one you want to keep. Your computer stores encrypted copies. Agents can’t browse them. Your computer password stays on your phone.
 
 You can use saved items offline. Sync needs your computer to be reachable. Deleting the computer copy leaves copies on other devices and in earlier backups. To change your recovery key, open sync with the current key and save the new one before confirming. Earlier backups still need the old key.
