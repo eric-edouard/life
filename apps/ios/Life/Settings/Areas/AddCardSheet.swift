@@ -19,7 +19,7 @@ struct AddCardSheet: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-            Text("It stays on this \(DestinationCopy.device). You approve each use.")
+            Text("Saved here unless you choose to sync. You approve each use.")
                 .font(.onboardingLead).foregroundStyle(Palette.muted)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.bottom, Metrics.Spacing.s)

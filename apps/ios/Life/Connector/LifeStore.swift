@@ -1069,11 +1069,10 @@ final class LifeStore {
     /// The owner forgot this computer: clear the pairing and everything kept for it.
     func forgetPairing() {
         tokens.clear()
-        macPassword.sweep(keeping: nil)
+        unlock.paired(nil)
         messaging.codes.pair(nil, messaging: messaging, api: api, forget: true)
         guard pairedOrigin != nil else { return }
         reachability.setPairing(origin: nil, clientID: nil)
-        unlock.paired(nil)
         startOver()
         cards.setPairingScope(origin: nil, clientID: nil)
         hostMove.syncPairing(origin: nil, clientID: nil)
