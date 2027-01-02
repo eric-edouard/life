@@ -93,7 +93,7 @@ import com.ericedouard.life.settings.phone.VoiceReportAPI
 import com.ericedouard.life.settings.privacy.BackupKeys
 import com.ericedouard.life.settings.privacy.PairedApps
 import com.ericedouard.life.share.SharedInbox
-import com.ericedouard.life.signin.KeystoreRememberedVaultKey
+import com.ericedouard.life.signin.KeystoreAesGcmKey
 import com.ericedouard.life.signin.VaultKeyRetention
 import com.ericedouard.life.spokenask.HeyLifeAskTransport
 import com.ericedouard.life.spokenask.HeyLifeThreadUpdate
@@ -469,7 +469,7 @@ class Store(internal val context: Context) {
     val watchCommands by lazy { createWatchCommands() }
     val savedLogins by lazy { createSavedLogins() }
     internal val vaultKeyRetention by lazy {
-        VaultKeyRetention(prefs, KeystoreRememberedVaultKey()) { reason, cipher -> ownerPrompt.check(reason, cipher) }
+        VaultKeyRetention(prefs, KeystoreAesGcmKey.rememberedVaultKey()) { reason, cipher -> ownerPrompt.check(reason, cipher) }
     }
     val signIns by lazy { createSignIns() }
     val macPassword by lazy { createMacPassword() }

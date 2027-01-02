@@ -3,16 +3,13 @@ package com.ericedouard.life.voice
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.WireInstant
-import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import java.io.IOException
+import com.ericedouard.life.connector.VOICE_UNREADABLE
+import com.ericedouard.life.connector.decodeVoiceJson
+import com.ericedouard.life.connector.voiceCall
+import com.ericedouard.life.connector.voiceText
 import java.util.UUID
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -193,65 +190,27 @@ class RecordingsAPI(private val pairing: Pairing, http: OkHttpClient) {
 
     /** One turn's clip (`GET /turns/clip?jobId=&turnIndex=`). */
     suspend fun turnClip(jobId: String, turnIndex: Int): TurnClip {
-        val job = RecordingRef.normalizeUuid(jobId) ?: throw LifeError.Failed(UNREADABLE)
+        val job = RecordingRef.normalizeUuid(jobId) ?: throw LifeError.Failed(VOICE_UNREADABLE)
         val url = baseUrl().addPathSegment("turns").addPathSegment("clip")
             .addQueryParameter("jobId", job)
             .addQueryParameter("turnIndex", turnIndex.toString())
             .build()
-        return decode(getText(url))
+        return decodeVoiceJson(http.voiceText(Request.Builder().url(url).build()))
     }
 
     /** One recorded conversation (`GET /conversations/{id}`). */
     suspend fun recordedConversation(id: String): RecordedConversation {
-        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(UNREADABLE)
+        val normalized = RecordingRef.normalizeUuid(id) ?: throw LifeError.Failed(VOICE_UNREADABLE)
         val url = baseUrl().addPathSegment("conversations").addPathSegment(normalized).build()
-        return decode(getText(url))
+        return decodeVoiceJson(http.voiceText(Request.Builder().url(url).build()))
     }
 
     /** Ogg Opus audio for a voice-server job (`GET /transcripts/{jobId}/audio`). */
-    suspend fun jobAudio(jobId: String): ByteArray = withContext(Dispatchers.IO) {
-        val job = RecordingRef.normalizeUuid(jobId) ?: throw LifeError.Failed(UNREADABLE)
+    suspend fun jobAudio(jobId: String): ByteArray {
+        val job = RecordingRef.normalizeUuid(jobId) ?: throw LifeError.Failed(VOICE_UNREADABLE)
         val url = baseUrl().addPathSegment("transcripts").addPathSegment(job).addPathSegment("audio").build()
-        val request = Request.Builder().url(url).build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use { response ->
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
-                    response.body.bytes()
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
+        return http.voiceCall(Request.Builder().url(url).build()) { it.body.bytes() }
     }
 
     private fun baseUrl(): HttpUrl.Builder = pairing.server.toHttpUrl().newBuilder()
-
-    private suspend inline fun <reified T> decode(text: String): T = try {
-        LifeAPI.json.decodeFromString<T>(text)
-    } catch (_: IllegalArgumentException) {
-        throw LifeError.Failed(UNREADABLE)
-    }
-
-    private suspend fun getText(url: HttpUrl): String = withContext(Dispatchers.IO) {
-        val request = Request.Builder().url(url).build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use { response ->
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) throw LifeError.Failed("Your computer answered ${response.code}.")
-                    response.body.string()
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
-    }
-
-    private companion object {
-        const val UNREADABLE = "This phone can’t read your computer’s answer."
-    }
 }

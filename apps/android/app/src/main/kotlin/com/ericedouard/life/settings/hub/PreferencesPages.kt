@@ -248,7 +248,7 @@ internal fun SecurityArea(app: App) {
             val cards = app.store.savedLogins.cards().size
             vaultDetail = if (logins + mac + cards == 0) "Logins and cards. None yet" else "${loginsAndCards(logins + mac, cards)} on this phone"
         }
-        val place = com.ericedouard.life.pendant.pendantPlace(app)
+        val place = com.ericedouard.life.pendant.pendantPlace(app).presence
         if (pendantState(app) == PendantState.Paired) {
             view.listed(place).firstOrNull { it.key == SettingsMap.HEY_LIFE_CHECK }?.let { setting ->
                 SettingEditorOf(app, view, setting, isNamed = true)

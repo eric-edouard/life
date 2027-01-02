@@ -28,7 +28,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** A key of plain Java, in place of the Keystore's. */
-internal class MadeUpKey : LoginKey {
+internal class MadeUpKey : DeviceAuthAesKey {
     var key: SecretKey? = null
     var isBroken = false
 
@@ -43,6 +43,10 @@ internal class MadeUpKey : LoginKey {
 
     override fun make() {
         key = SecretKeySpec(ByteArray(32).also(SecureRandom()::nextBytes), "AES")
+    }
+
+    override fun delete() {
+        key = null
     }
 }
 

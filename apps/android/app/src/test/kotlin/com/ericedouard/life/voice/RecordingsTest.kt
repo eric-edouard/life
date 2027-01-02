@@ -300,8 +300,8 @@ class RecordingsTest {
             try {
                 api.recordedConversation(otherJob)
                 fail("expected 404 LifeError.Failed")
-            } catch (_: LifeError.Failed) {
-                // expected
+            } catch (e: LifeError.Failed) {
+                assertEquals(404, e.status)
             }
 
             val badApi = RecordingsAPI(Pairing(base, "wrong"), signedVoice("wrong"))

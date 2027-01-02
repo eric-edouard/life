@@ -3,14 +3,9 @@ package com.ericedouard.life.pendant
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import java.io.IOException
+import com.ericedouard.life.connector.voiceCall
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -207,7 +202,7 @@ class LatestTurnsAPI(private val pairing: Pairing, http: OkHttpClient) {
         .readTimeout(15, TimeUnit.SECONDS)
         .build()
 
-    suspend fun latest(): LatestTurns = withContext(Dispatchers.IO) {
+    suspend fun latest(): LatestTurns {
         val url = pairing.server.toHttpUrl().newBuilder()
             .addPathSegment("turns")
             .addPathSegment("latest")
@@ -217,23 +212,12 @@ class LatestTurnsAPI(private val pairing: Pairing, http: OkHttpClient) {
             .header("cache-control", "no-store")
             .get()
             .build()
-        try {
-            runInterruptible {
-                client.newCall(request).execute().use { response ->
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) {
-                        throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
-                    }
-                    try {
-                        LatestTurns.decode(response.body.string())
-                    } catch (_: IllegalArgumentException) {
-                        throw LifeError.Failed("This phone can’t read what was heard.")
-                    }
-                }
+        return client.voiceCall(request) { response ->
+            try {
+                LatestTurns.decode(response.body.string())
+            } catch (_: IllegalArgumentException) {
+                throw LifeError.Failed("This phone can’t read what was heard.")
             }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
         }
     }
 }

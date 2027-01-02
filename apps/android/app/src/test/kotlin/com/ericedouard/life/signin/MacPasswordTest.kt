@@ -16,8 +16,8 @@ import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.SecretKeySpec
 
-/** Plain-JVM AES-GCM stand-in for `KeystoreMacPasswordKey`. */
-internal class FakeMacPasswordKey : MacPasswordKey {
+/** Plain-JVM AES-GCM stand-in for `KeystoreAesGcmKey.macPassword()`. */
+internal class FakeMacPasswordKey : DeviceAuthAesKey {
     var key: SecretKey? = null
     var isTransientError = false
     var deletedCount = 0

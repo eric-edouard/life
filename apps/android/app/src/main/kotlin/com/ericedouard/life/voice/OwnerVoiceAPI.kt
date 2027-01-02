@@ -3,14 +3,11 @@ package com.ericedouard.life.voice
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
-import java.io.IOException
+import com.ericedouard.life.connector.VOICE_UNREADABLE
+import com.ericedouard.life.connector.decodeVoiceJson
+import com.ericedouard.life.connector.voiceText
 import java.util.Base64
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
@@ -155,7 +152,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
     /** Saves an Ogg Opus voice sample (8 to 20 s, at most 1 MiB) via `POST /owner-voice`. */
     suspend fun teach(ogg: ByteArray): OwnerVoiceStatus {
         requireValidSample(ogg)
-        return decode(send(url(), ogg.toRequestBody(OGG_MEDIA_TYPE)))
+        return decodeVoiceJson(send(url(), ogg.toRequestBody(OGG_MEDIA_TYPE)))
     }
 
     /** Reads local "Hey Life" wake-word seed progress via `GET /owner-voice/wake-seeds`. */
@@ -165,7 +162,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
     suspend fun saveWakeSeed(ogg: ByteArray): WakeSeeds {
         requireValidSample(ogg)
         val headers = mapOf(WAKE_SEED_CONSENT_HEADER to WAKE_SEED_CONSENT_VALUE)
-        return decode(send(url("wake-seeds"), ogg.toRequestBody(OGG_MEDIA_TYPE), headers))
+        return decodeVoiceJson(send(url("wake-seeds"), ogg.toRequestBody(OGG_MEDIA_TYPE), headers))
     }
 
     /** The clips worth asking him about, among `turns` and the ones his computer wasn't sure of. One without words is
@@ -186,7 +183,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         return try {
             OwnerVoiceExactCandidates.decode(text)
         } catch (_: IllegalArgumentException) {
-            throw LifeError.Failed(UNREADABLE)
+            throw LifeError.Failed(VOICE_UNREADABLE)
         }
     }
 
@@ -198,7 +195,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         return try {
             Base64.getDecoder().decode(wav)
         } catch (_: IllegalArgumentException) {
-            throw LifeError.Failed(UNREADABLE)
+            throw LifeError.Failed(VOICE_UNREADABLE)
         }
     }
 
@@ -217,13 +214,7 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         pairing.server.toHttpUrl().newBuilder().addPathSegment("owner-voice").apply { route?.let(::addPathSegment) }.build()
 
     private suspend inline fun <reified T> ask(url: HttpUrl, body: JsonObject? = null): T =
-        decode(sendJson(url, body))
-
-    private inline fun <reified T> decode(text: String): T = try {
-        LifeAPI.json.decodeFromString<T>(text)
-    } catch (_: IllegalArgumentException) {
-        throw LifeError.Failed(UNREADABLE)
-    }
+        decodeVoiceJson(sendJson(url, body))
 
     private suspend fun sendJson(url: HttpUrl, body: JsonObject?): String =
         send(url, body?.toString()?.toRequestBody(JSON_MEDIA_TYPE))
@@ -232,25 +223,13 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         url: HttpUrl,
         body: RequestBody? = null,
         headers: Map<String, String> = emptyMap(),
-    ): String = withContext(Dispatchers.IO) {
+    ): String {
         val request = Request.Builder().url(url)
             .apply {
                 headers.forEach { (name, value) -> header(name, value) }
                 body?.let { post(it) }
             }.build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use {
-                    if (it.code == 401) throw LifeError.UnknownPhone
-                    if (!it.isSuccessful) throw LifeError.Failed("Your computer answered ${it.code}.", status = it.code)
-                    it.body.string()
-                }
-            }
-        } catch (e: IOException) {
-            // He left the page: no failure to report.
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
+        return http.voiceText(request)
     }
 
     private fun requireValidSample(ogg: ByteArray) {
@@ -263,7 +242,6 @@ class OwnerVoiceAPI(private val pairing: Pairing, http: OkHttpClient) {
         const val WAKE_SEED_CONSENT_HEADER = "X-Wake-Seed-Consent"
         const val WAKE_SEED_CONSENT_VALUE = "local-retain"
         private const val MAX_TURNS = 500
-        private const val UNREADABLE = "This phone can’t read your computer’s answer."
         private const val EMPTY_SAMPLE = "Nothing was recorded."
         private const val TOO_LARGE = "That recording is too large to send."
         private val JSON_MEDIA_TYPE = "application/json".toMediaType()

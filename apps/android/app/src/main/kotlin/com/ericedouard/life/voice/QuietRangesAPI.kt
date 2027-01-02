@@ -1,15 +1,9 @@
 package com.ericedouard.life.voice
 
 import com.ericedouard.life.maclink.Pairing
-import com.ericedouard.life.connector.LifeError
-import java.io.IOException
+import com.ericedouard.life.connector.voiceCall
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -31,8 +25,8 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
     private val http = http.newBuilder().callTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).build()
 
     /** Sends one quiet range piece; returns true when accepted (2xx), throws `LifeError` on auth/network/server failure. */
-    suspend fun put(id: String, span: QuietSpan, source: String = "playback"): Boolean = withContext(Dispatchers.IO) {
-        if (span.endMs <= span.startMs) return@withContext false
+    suspend fun put(id: String, span: QuietSpan, source: String = "playback"): Boolean {
+        if (span.endMs <= span.startMs) return false
         val url = pairing.server.toHttpUrl().newBuilder().addPathSegment("quiet-ranges").build()
         val payload = Json.encodeToString(
             QuietRangeBody(
@@ -46,18 +40,7 @@ class QuietRangesAPI(private val pairing: Pairing, http: OkHttpClient) {
             .url(url)
             .post(payload.toRequestBody("application/json".toMediaType()))
             .build()
-        try {
-            runInterruptible {
-                http.newCall(request).execute().use { response ->
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) throw LifeError.Failed("Your computer answered ${response.code}.")
-                    true
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
+        return http.voiceCall(request) { true }
     }
 
     @Serializable

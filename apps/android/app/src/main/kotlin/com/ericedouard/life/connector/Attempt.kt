@@ -11,6 +11,19 @@ import kotlinx.coroutines.ensureActive
 internal suspend inline fun <T> attempt(block: () -> T): Result<T> =
     runCatching(block).onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }
 
+/** Whether a pendant is held here, on another paired phone, or nowhere — keeps `settings/` and `search/` decoupled from `pendant/`. */
+enum class PendantPlace {
+    Here,
+    Elsewhere,
+    None;
+
+    companion object {
+        /** "I don't use one" only hides pendant controls when no pendant is held here or elsewhere. */
+        fun isEffectiveNoPendant(hasNoPendant: Boolean, place: PendantPlace): Boolean =
+            hasNoPendant && place == None
+    }
+}
+
 /** Pendant warning thresholds from phone settings so `pendant/` and `settings/` stay decoupled. */
 interface PendantThresholds {
     val pendantBatteryWarning: Int?

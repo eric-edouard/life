@@ -2,6 +2,7 @@ package com.ericedouard.life.search
 
 import com.ericedouard.life.answers.Party
 import com.ericedouard.life.blocks.AnswerPart
+import com.ericedouard.life.connector.PendantPlace
 import com.ericedouard.life.settings.SettingsFind
 import com.ericedouard.life.settings.SettingsView
 import com.ericedouard.life.thread.ThreadEntry
@@ -60,7 +61,7 @@ object GlobalSearch {
         view: SettingsView?,
         entries: List<ThreadEntry>,
         turns: MutableMap<String, HeldTurn>,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+        place: PendantPlace,
     ): List<Find> = withContext(Dispatchers.Default) {
         local(words, people, view, entries, place) { entry ->
             ensureActive()
@@ -76,7 +77,7 @@ object GlobalSearch {
         people: Collection<Party>,
         view: SettingsView?,
         entries: List<ThreadEntry>,
-        place: com.ericedouard.life.pendant.ReportedPendant.Place,
+        place: PendantPlace,
         read: (ThreadEntry) -> HeldTurn = ::HeldTurn,
     ): List<Find> {
         val tokens = tokens(words)

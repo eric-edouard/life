@@ -4,21 +4,19 @@ import android.content.SharedPreferences
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.OutOfReachReason
-import java.io.IOException
+import com.ericedouard.life.connector.PendantPlace
+import com.ericedouard.life.connector.voiceCall
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -64,6 +62,13 @@ data class ReportedPendant(
         data object Here : Place
         data class Elsewhere(val reported: ReportedPendant) : Place
         data object None : Place
+
+        val presence: PendantPlace
+            get() = when (this) {
+                Here -> PendantPlace.Here
+                is Elsewhere -> PendantPlace.Elsewhere
+                None -> PendantPlace.None
+            }
     }
 
     data class Facts(
@@ -165,7 +170,7 @@ data class ReportedPendant(
          * when no pendant is held here or elsewhere.
          */
         fun isEffectiveNoPendant(hasNoPendant: Boolean, place: Place): Boolean =
-            hasNoPendant && place is Place.None
+            PendantPlace.isEffectiveNoPendant(hasNoPendant, place.presence)
 
         fun pairHereTitle(viewer: Viewer = Viewer.Android): String? = when (viewer) {
             Viewer.Iphone, Viewer.Android -> "Move it here"
@@ -256,7 +261,7 @@ class ReportedPendantAPI(private val pairing: Pairing, http: OkHttpClient) : Rep
         .readTimeout(8, TimeUnit.SECONDS)
         .build()
 
-    override suspend fun read(): ReportedPendant? = withContext(Dispatchers.IO) {
+    override suspend fun read(): ReportedPendant? {
         val url = pairing.server.toHttpUrl().newBuilder()
             .addPathSegment("status")
             .addPathSegment("live")
@@ -266,20 +271,7 @@ class ReportedPendantAPI(private val pairing: Pairing, http: OkHttpClient) : Rep
             .header("cache-control", "no-store")
             .get()
             .build()
-        try {
-            runInterruptible {
-                client.newCall(request).execute().use { response ->
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) {
-                        throw LifeError.Failed("Your computer answered ${response.code}.", status = response.code)
-                    }
-                    ReportedPendant.decodeEnvelope(response.body.string())
-                }
-            }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
-        }
+        return client.voiceCall(request) { ReportedPendant.decodeEnvelope(it.body.string()) }
     }
 }
 

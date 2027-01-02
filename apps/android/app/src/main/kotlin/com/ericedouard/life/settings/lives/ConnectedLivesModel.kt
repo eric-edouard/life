@@ -7,6 +7,7 @@ import androidx.compose.runtime.setValue
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.failingAsLifeError
+import com.ericedouard.life.settings.PairingReadFence
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
@@ -24,10 +25,13 @@ class ConnectedLivesModel(private val api: () -> LifeAPI?, private val scope: Co
     private val picked = mutableStateMapOf<String, LifeTrust>()
     private val refusals = mutableStateMapOf<String, String>()
     private val busy = mutableStateMapOf<String, Boolean>()
-    private var pairingId: String? = null
-    private var asked = 0
-    private val landed = mutableMapOf<String, Int>()
-    private var answered = 0
+    private val fence = PairingReadFence(api) {
+        problem = null
+        reads.clear()
+        picked.clear()
+        refusals.clear()
+        busy.clear()
+    }
 
     val lives: ConnectedLives? get() = reads[ALL]
 
@@ -38,61 +42,42 @@ class ConnectedLivesModel(private val api: () -> LifeAPI?, private val scope: Co
     /** Why his last change of a Life was not kept, until he changes it again. */
     fun refusal(life: ConnectedLife): String? = refusals[life.endpointId]
 
-    private fun current(): LifeAPI? {
-        val api = api()
-        if (api?.pairingId != pairingId) forget(api?.pairingId)
-        return api
-    }
-
-    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
-
     /** Paired with another Life, or none. */
-    fun forget(next: String? = null) {
-        pairingId = next
-        problem = null
-        reads.clear()
-        picked.clear()
-        refusals.clear()
-        busy.clear()
-        landed.clear()
-    }
+    fun forget(next: String? = null) = fence.reset(next)
 
     /** `peer`: one Life with its whole history, else all of them. */
     suspend fun refresh(peer: String = ALL) {
-        val api = current() ?: return
-        val mine = ++asked
-        val after = answered
-        val read = try {
-            api.readConnectedLives(peer.ifEmpty { null })
-        } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
-            return
-        }
-        // Asked before a newer one landed, or before Life answered a change: older than what is shown.
-        if (!holds(api) || after != answered || mine < (landed[peer] ?: 0)) return
-        landed[peer] = mine
-        reads[peer] = read
-        problem = null
+        val api = fence.current() ?: return
+        fence.read(
+            api,
+            key = peer,
+            fetch = { api.readConnectedLives(peer.ifEmpty { null }) },
+            onError = { e, _ -> problem = e.reason },
+            onAccept = { read, _ ->
+                reads[peer] = read
+                problem = null
+            },
+        )
     }
 
     /** Sends one change (`LifeChange`), then reads what Life holds. Null when done, else why not. */
     suspend fun change(change: JsonObject): String? = scope.async {
-        val api = current() ?: return@async LifeError.NotPaired.reason
+        val api = fence.current() ?: return@async LifeError.NotPaired.reason
         val why = try {
             api.manageConnectedLife(change)
             null
         } catch (e: LifeError) {
             e.reason
         }
-        if (!holds(api)) return@async null
-        answered++
+        if (!fence.holds(api)) return@async null
+        fence.markAnswered()
         refresh()
         why
     }.await()
 
     /** A new invite for someone else's Life; the one before stops working. Throws `LifeError`. */
     suspend fun invite(name: String, person: String?): LifeInvite {
-        val api = current() ?: throw LifeError.NotPaired
+        val api = fence.current() ?: throw LifeError.NotPaired
         val text = api.manageConnectedLife(LifeChange.invite(name, person))
         return failingAsLifeError { LifeAPI.json.decodeFromString(text) }
     }

@@ -33,6 +33,7 @@ import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.EventListener
 import okhttp3.Headers
+import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
@@ -111,11 +112,9 @@ class MCPClient(
         isChange: Boolean = false, isSecret: Boolean = false, onProgress: ((String) -> Unit)? = null,
     ): String = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
-            if (isSecret && pairing.macLink == null && !(trustsLoopback && pairing.origin.toHttpUrl().host == "127.0.0.1")) {
-                throw LifeError.Failed(NOT_ENCRYPTED, hasGone = false)
-            }
-            var bearer = bearer(pairingId, rejected = null)
+            val pairing = endpointOf(pairingId)
+            val url = "${pairing.origin}/mcp".toHttpUrl()
+            if (isSecret) requireEncrypted(pairing, url, NOT_ENCRYPTED)
             // Whether Life may have the call: once its first byte is written, no answer is no proof that a tap of his did not run.
             var hasGone = false
             val client = http(pairing.macLink).newBuilder()
@@ -126,48 +125,30 @@ class MCPClient(
                 })
                 .build()
             val canRetryDrop = onProgress == null && !isChange && !isTap && (tool == null || tool in IDEMPOTENT_READ_TOOLS)
-            var retriedDrop = false
-            var refreshedBearer = false
-            var attempts = 0
-            while (attempts++ < 3) {
-                hasGone = false
-                val request = Request.Builder().url("${pairing.origin}/mcp")
-                    .post(body.toRequestBody("application/json".toMediaType()))
-                    .header("authorization", "Bearer $bearer")
-                    .header("accept", "application/json, text/event-stream")
-                    .header("mcp-protocol-version", PROTOCOL_VERSION)
-                    .header("mcp-method", if (tool == null) "events/poll" else "tools/call")
-                    .apply { if (tool != null) header("mcp-name", tool) else tag(HeldAnswer::class.java, HeldAnswer) }
-                    .build()
-                val exchange = {
-                    val response = try {
-                        client.newCall(request).execute()
-                    } catch (e: IOException) {
-                        if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
-                        // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
-                        val known = LifeError.of(e)
-                        throw if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap) else known
-                    }
-                    response.use { read(it, progressToken, isTap, onProgress) }
-                }
+            runAuthenticated(
+                pairingId = pairingId,
+                client = client,
                 // A read ends with the screen that asked; a tap of his or a change goes on, so it is never cut half sent.
-                val result = try {
-                    if (isChange) exchange() else runInterruptible { exchange() }
-                } catch (_: RetryDrop) {
-                    currentCoroutineContext().ensureActive()
-                    retriedDrop = true
-                    continue
-                } catch (e: LifeError) {
-                    // Stopped here, not by Life: he opened a page or left. That is no failure to report.
-                    if (!isChange) currentCoroutineContext().ensureActive()
-                    throw e
-                }
-                if (result != null) return@failingAsLifeError result
-                if (refreshedBearer) throw LifeError.UnknownPhone
-                refreshedBearer = true
-                bearer = bearer(pairingId, rejected = bearer)
-            }
-            throw LifeError.UnknownPhone
+                cancelMode = if (isChange) CancelMode.None else CancelMode.Interruptible,
+                canRetryDrop = { canRetryDrop },
+                beforeAttempt = { hasGone = false },
+                buildRequest = { bearer ->
+                    Request.Builder().url(url)
+                        .post(body.toRequestBody("application/json".toMediaType()))
+                        .header("authorization", "Bearer $bearer")
+                        .header("accept", "application/json, text/event-stream")
+                        .header("mcp-protocol-version", PROTOCOL_VERSION)
+                        .header("mcp-method", if (tool == null) "events/poll" else "tools/call")
+                        .apply { if (tool != null) header("mcp-name", tool) else tag(HeldAnswer::class.java, HeldAnswer) }
+                        .build()
+                },
+                mapExecuteError = { e ->
+                    // A phone the computer refused ran nothing, though its first bytes may have left before the refusal came.
+                    val known = LifeError.of(e)
+                    if (hasGone && isChange && known != LifeError.UnknownPhone) cut(e, isTap) else known
+                },
+                handleResponse = { read(it, progressToken, isTap, onProgress)?.let(::Answered) },
+            )
         }
     }
 
@@ -253,76 +234,34 @@ class MCPClient(
         read: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val pairing = endpointOf(pairingId)
             val url = "${pairing.origin}$path".toHttpUrl()
-            if (refusal != null && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
-                throw LifeError.Failed(refusal, hasGone = false)
-            }
+            requireEncrypted(pairing, url, refusal)
             val client = http(pairing.macLink).newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS)
                 .readTimeout(idleSeconds, TimeUnit.SECONDS)
                 .build()
-            var bearer = bearer(pairingId, rejected = null)
-            var retriedDrop = false
-            var refreshedBearer = false
-            var attempts = 0
-            while (attempts++ < 3) {
-                val request = Request.Builder().url(url)
-                    .header("authorization", "Bearer $bearer")
-                    .tag(HeldAnswer::class.java, HeldAnswer)
-                    .build()
-                val call = client.newCall(request)
-                val answer = try {
-                    coroutineScope {
-                        val ending = launch(start = CoroutineStart.UNDISPATCHED) {
-                            try {
-                                awaitCancellation()
-                            } finally {
-                                call.cancel()
-                            }
-                        }
-                        try {
-                            val response = try {
-                                call.execute()
-                            } catch (e: IOException) {
-                                currentCoroutineContext().ensureActive()
-                                if (retryOnDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
-                                throw LifeError.of(e)
-                            }
-                            response.use { response ->
-                                if (response.code == 401) null else Answered(read(response))
-                            }
-                        } catch (e: IOException) {
-                            currentCoroutineContext().ensureActive()
-                            throw LifeError.of(e)
-                        } catch (e: LifeError) {
-                            currentCoroutineContext().ensureActive()
-                            throw e
-                        } finally {
-                            ending.cancel()
-                        }
-                    }
-                } catch (_: RetryDrop) {
-                    currentCoroutineContext().ensureActive()
-                    retriedDrop = true
-                    continue
-                }
-                if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.UnknownPhone
-                refreshedBearer = true
-                bearer = bearer(pairingId, rejected = bearer)
-            }
-            throw LifeError.UnknownPhone
+            runAuthenticated(
+                pairingId = pairingId,
+                client = client,
+                cancelMode = CancelMode.CancelCall,
+                canRetryDrop = { retryOnDrop },
+                buildRequest = { bearer ->
+                    Request.Builder().url(url)
+                        .header("authorization", "Bearer $bearer")
+                        .tag(HeldAnswer::class.java, HeldAnswer)
+                        .build()
+                },
+                handleResponse = { response -> if (response.code == 401) null else Answered(read(response)) },
+            )
         }
     }
 
     /** Builds a bearer-authenticated request; when `refusal != null`, requires the Mac link (or debug loopback). */
     private suspend fun plain(pairingId: String, path: String, body: String?, refusal: String?): Pair<OkHttpClient, Request> {
-        val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+        val pairing = endpointOf(pairingId)
         val url = "${pairing.origin}$path".toHttpUrl()
-        if (refusal != null && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
-            throw LifeError.Failed(refusal, hasGone = false)
-        }
+        requireEncrypted(pairing, url, refusal)
         val request = Request.Builder().url(url).header("authorization", "Bearer ${bearer(pairingId, rejected = null)}")
             .apply { body?.let { post(it.toRequestBody("application/json".toMediaType())) } }.build()
         return http(pairing.macLink) to request
@@ -341,7 +280,7 @@ class MCPClient(
         read: (Response) -> T,
     ): T = withContext(Dispatchers.IO) {
         failingAsLifeError {
-            val pairing = store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+            val pairing = endpointOf(pairingId)
             var hasGone = false
             val client = http(pairing.macLink).newBuilder()
                 .callTimeout(0, TimeUnit.SECONDS).readTimeout(FILE_IDLE_SECONDS, TimeUnit.SECONDS).writeTimeout(FILE_IDLE_SECONDS, TimeUnit.SECONDS)
@@ -349,77 +288,101 @@ class MCPClient(
                     override fun requestHeadersStart(call: Call) { hasGone = true }
                 })
                 .build()
-            var bearer = bearer(pairingId, rejected = null)
-            var retriedDrop = false
-            var refreshedBearer = false
-            var attempts = 0
-            while (attempts++ < 3) {
-                hasGone = false
-                val request = Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
-                val canRetryDrop = request.method == "GET"
-                val answer = try {
-                    if (cancelCallOnCancel) {
-                        val call = client.newCall(request)
-                        coroutineScope {
-                            val ending = launch(start = CoroutineStart.UNDISPATCHED) {
-                                try {
-                                    awaitCancellation()
-                                } finally {
-                                    call.cancel()
-                                }
-                            }
-                            try {
-                                val response = try {
-                                    call.execute()
-                                } catch (e: IOException) {
-                                    currentCoroutineContext().ensureActive()
-                                    if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
-                                    throw e
-                                }
-                                response.use {
-                                    when {
-                                        it.code == 401 -> null
-                                        it.code !in 200..299 -> throw refusal(it)
-                                        else -> Answered(read(it))
-                                    }
-                                }
-                            } finally {
-                                ending.cancel()
-                            }
-                        }
-                    } else {
-                        runInterruptible {
-                            val response = try {
-                                client.newCall(request).execute()
-                            } catch (e: IOException) {
-                                if (canRetryDrop && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
-                                throw e
-                            }
-                            response.use {
-                                when {
-                                    it.code == 401 -> null
-                                    it.code !in 200..299 -> throw refusal(it)
-                                    else -> Answered(read(it))
-                                }
-                            }
-                        }
-                    }
-                } catch (_: RetryDrop) {
-                    currentCoroutineContext().ensureActive()
-                    retriedDrop = true
-                    continue
-                } catch (e: IOException) {
-                    currentCoroutineContext().ensureActive()
-                    val known = LifeError.of(e)
-                    throw if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
-                }
-                if (answer != null) return@failingAsLifeError answer.value
-                if (refreshedBearer) throw LifeError.UnknownPhone
-                refreshedBearer = true
-                bearer = bearer(pairingId, rejected = bearer)
+            val mapError: (IOException) -> LifeError = { e ->
+                val known = LifeError.of(e)
+                if (hasGone && known == LifeError.Unreachable) LifeError.StreamDropped else known
             }
-            throw LifeError.UnknownPhone
+            runAuthenticated(
+                pairingId = pairingId,
+                client = client,
+                cancelMode = if (cancelCallOnCancel) CancelMode.CancelCall else CancelMode.Interruptible,
+                canRetryDrop = { it.method == "GET" },
+                beforeAttempt = { hasGone = false },
+                buildRequest = { bearer ->
+                    Request.Builder().url("${pairing.origin}$path").ask().header("authorization", "Bearer $bearer").build()
+                },
+                mapExecuteError = mapError,
+                mapReadError = mapError,
+                handleResponse = { response ->
+                    when {
+                        response.code == 401 -> null
+                        response.code !in 200..299 -> throw refusal(response)
+                        else -> Answered(read(response))
+                    }
+                },
+            )
         }
+    }
+
+    private enum class CancelMode { None, Interruptible, CancelCall }
+
+    private fun endpointOf(pairingId: String): LifeEndpoint =
+        store.load()?.takeIf { it.pairingId == pairingId }?.endpoint ?: throw LifeError.NotPaired
+
+    private fun requireEncrypted(pairing: LifeEndpoint, url: HttpUrl, refusal: String?) {
+        if (refusal != null && pairing.macLink == null && !(trustsLoopback && url.host == "127.0.0.1")) {
+            throw LifeError.Failed(refusal, hasGone = false)
+        }
+    }
+
+    /**
+     * Shared authenticated HTTP loop: retries once after a pre-header drop (when [canRetryDrop] allows) and once after
+     * a `401` (`handleResponse` returns `null`) with a refreshed bearer token.
+     */
+    private suspend fun <T> runAuthenticated(
+        pairingId: String,
+        client: OkHttpClient,
+        cancelMode: CancelMode,
+        canRetryDrop: (Request) -> Boolean,
+        beforeAttempt: () -> Unit = {},
+        buildRequest: (bearer: String) -> Request,
+        mapExecuteError: (IOException) -> LifeError = LifeError::of,
+        mapReadError: (IOException) -> LifeError = LifeError::of,
+        handleResponse: (Response) -> Answered<T>?,
+    ): T {
+        var bearer = bearer(pairingId, rejected = null)
+        var retriedDrop = false
+        var refreshedBearer = false
+        var attempts = 0
+        while (attempts++ < 3) {
+            beforeAttempt()
+            val request = buildRequest(bearer)
+            val retryable = canRetryDrop(request)
+            val call = client.newCall(request)
+            val runAttempt: () -> Answered<T>? = {
+                val response = try {
+                    call.execute()
+                } catch (e: IOException) {
+                    if (retryable && !retriedDrop && isRetryableDrop(e)) throw RetryDrop()
+                    throw mapExecuteError(e)
+                }
+                try {
+                    response.use(handleResponse)
+                } catch (e: IOException) {
+                    throw mapReadError(e)
+                }
+            }
+            val answer = try {
+                when (cancelMode) {
+                    CancelMode.None -> runAttempt()
+                    CancelMode.Interruptible -> runInterruptible { runAttempt() }
+                    CancelMode.CancelCall -> call.endingWithCaller(runAttempt)
+                }
+            } catch (_: RetryDrop) {
+                currentCoroutineContext().ensureActive()
+                retriedDrop = true
+                continue
+            } catch (e: LifeError) {
+                // Stopped here, not by Life: he opened a page or left. That is no failure to report.
+                if (cancelMode != CancelMode.None) currentCoroutineContext().ensureActive()
+                throw e
+            }
+            if (answer != null) return answer.value
+            if (refreshedBearer) throw LifeError.UnknownPhone
+            refreshedBearer = true
+            bearer = bearer(pairingId, rejected = bearer)
+        }
+        throw LifeError.UnknownPhone
     }
 
     /** Runs `exchange` over this call, cut as the caller is cancelled: a blocked socket read hears no interrupt. */
@@ -434,6 +397,9 @@ class MCPClient(
         try {
             exchange()
         } catch (e: IOException) {
+            currentCoroutineContext().ensureActive()
+            throw e
+        } catch (e: LifeError) {
             currentCoroutineContext().ensureActive()
             throw e
         } finally {

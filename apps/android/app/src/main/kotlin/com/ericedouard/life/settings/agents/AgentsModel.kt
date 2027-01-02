@@ -11,6 +11,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.ericedouard.life.settings.PairingReadFence
 import com.ericedouard.life.settings.SettingsModel
 
 /**
@@ -54,28 +55,20 @@ class AgentsModel(
     private val refusals = mutableStateMapOf<String, String>()
     /** Those whose last change may still land: Life is read before anything more is sent. */
     private val unsure = mutableSetOf<Subject>()
-    private var pairingId: String? = null
-    private var asked = 0
-    private var landed = 0
-    private var answered = 0
-
-    private fun current(): LifeAPI? {
-        val api = api()
-        if (api?.pairingId != pairingId) {
-            pairingId = api?.pairingId
-            view = null
-            work = null
-            workPairingId = null
-            workProblem = null
-            problem = null
-            pending.clear()
-            refusals.clear()
-            unsure.clear()
-        }
-        return api
+    private val fence = PairingReadFence(api) {
+        view = null
+        work = null
+        workPairingId = null
+        workProblem = null
+        problem = null
+        pending.clear()
+        refusals.clear()
+        unsure.clear()
     }
 
-    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
+    private fun current(): LifeAPI? = fence.current()
+
+    private fun holds(api: LifeAPI) = fence.holds(api)
 
     /** Why his last change of an agent was not kept, until he changes it again. */
     fun refusal(agent: String): String? = refusals[agent]
@@ -107,21 +100,17 @@ class AgentsModel(
     /** What Life holds now, or null when it can't be told. */
     suspend fun refresh(): RegisteredAgents? {
         val api = current() ?: return null
-        val mine = ++asked
-        val after = answered
-        val read = try {
-            api.readRegisteredAgents(view)
-        } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
-            return null
-        }
-        if (!holds(api) || after != answered) return null
-        if (mine < landed) return view
-        landed = mine
-        view = read
-        problem = null
-        settle(read)
-        return read
+        return fence.read(
+            api,
+            fetch = { api.readRegisteredAgents(view) },
+            onError = { e, _ -> problem = e.reason },
+            onAccept = { read, _ ->
+                view = read
+                problem = null
+                settle(read)
+            },
+            onStale = { _, outpaced -> if (outpaced) view else null },
+        )
     }
 
     suspend fun refreshWork() {
@@ -208,7 +197,7 @@ class AgentsModel(
         } catch (e: LifeError) {
             if (!holds(api)) return
             if (!e.isLost) {
-                answered++
+                fence.markAnswered()
                 fail(subject, e.reason)
                 refresh()
                 return
@@ -216,7 +205,7 @@ class AgentsModel(
             null
         }
         if (!holds(api)) return
-        answered++
+        fence.markAnswered()
         // A move is done only when the agent has moved.
         val isMove = change is AgentChange.Runtime
         pending[subject]?.let {
