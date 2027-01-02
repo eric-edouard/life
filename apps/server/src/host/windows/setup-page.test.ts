@@ -2303,7 +2303,9 @@ test.skipIf(!browser)(
                 ? {
                     address: "https://k7p2m9x4qa.hostedbyme.app",
                     canChange: true,
-                    expires: "2027-03-01T00:00:00Z",
+                    expires: new Date(
+                      Date.now() + 30 * 86_400_000
+                    ).toISOString(),
                   }
                 : {
                     address: "https://k7p2m9x4qa.hostedbyme.app",
@@ -2524,7 +2526,7 @@ test.skipIf(!browser)(
             body: `${JSON.stringify({
               address: "https://k7p2m9x4qa.hostedbyme.app",
               canChange: true,
-              expires: "2027-03-01T00:00:00Z",
+              expires: new Date(Date.now() + 30 * 86_400_000).toISOString(),
             })}\nexit: 0`,
           });
           return;

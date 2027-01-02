@@ -1,6 +1,6 @@
 // Startup, resume routing, polling loop, and URL hash handling for the Windows setup page (`setup.js`).
 
-import { isWebAddressSettling } from "./setup-address.js";
+import { isWebAddressSettling, webAddressStateOf } from "./setup-address.js";
 import { createSetupBootNav } from "./setup-boot-nav.js";
 import { fetchSetupCursor, READ_TIMEOUT_MS, reportStep } from "./setup-run.js";
 import {
@@ -343,12 +343,7 @@ export function createSetupBoot(ctx) {
       if (
         shownStep() === "done" &&
         S.app?.phonePaired === true &&
-        !(
-          typeof S.web?.address === "string" &&
-          S.web.address !== "" &&
-          typeof S.web.expires === "string" &&
-          S.web.expires !== ""
-        )
+        webAddressStateOf(S.web) !== "ready"
       ) {
         void actions
           .readWebStatus()

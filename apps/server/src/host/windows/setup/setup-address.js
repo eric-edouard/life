@@ -2,6 +2,7 @@
 // Life keeps for this PC is the default; "Pick my own" makes it a field, each name he stops on checked by the relay, then
 // the answer takes it, each stage ticking as it passes.
 
+import pageNow from "../page-clock.js";
 import { esc, whyLine } from "./setup-agents.js";
 
 /** @typedef {{ address?: string | null, canChange?: boolean, customPick?: string | null, expires?: string | null, name?: string | null, pendingName?: string | null, refused?: string | null, renewFailed?: string | null }} WebStatus
@@ -30,9 +31,27 @@ const labelOf = (/** @type {string | null | undefined} */ address) =>
 const isSet = (/** @type {string | null | undefined} */ value) =>
   (value ?? "") !== "";
 const hasAddress = (/** @type {WebState} */ S) => isSet(S.web?.address);
-/** The address once it has its certificate, so it answers from outside. */
+/** Whether a web address is absent, still provisioning, live, or has an expired certificate.
+ * @param {WebStatus | null | undefined} web
+ * @param {number} [now]
+ * @returns {"absent" | "expired" | "pending" | "ready"} */
+export function webAddressStateOf(web, now = pageNow()) {
+  const address = isSet(web?.address) ? (web?.address ?? null) : null;
+  const pendingName = isSet(web?.pendingName)
+    ? (web?.pendingName ?? null)
+    : null;
+  if (address === null) {
+    return pendingName !== null ? "pending" : "absent";
+  }
+  if (!isSet(web?.expires)) {
+    return "pending";
+  }
+  const expiresAt = Date.parse(web?.expires ?? "");
+  return Number.isFinite(expiresAt) && expiresAt > now ? "ready" : "expired";
+}
+/** The address once it has a live certificate, so it answers from outside. */
 const readyAddress = (/** @type {WebState} */ S) =>
-  isSet(S.web?.expires) ? S.web?.address : null;
+  webAddressStateOf(S.web) === "ready" ? (S.web?.address ?? null) : null;
 const isPending = (/** @type {WebState} */ S) => isSet(S.web?.pendingName);
 /** The name kept for this PC: its random one, or his pick that waits on the phone. */
 const shownName = (/** @type {WebState} */ S) =>
@@ -42,6 +61,7 @@ const isPicking = (/** @type {WebState} */ S) =>
   S.web !== null &&
   S.webPhase === "picking" &&
   !isPending(S) &&
+  webAddressStateOf(S.web) !== "expired" &&
   (!hasAddress(S) || S.web.canChange === true);
 
 /** The address is on its way, or its first read failed (Life restarts for a few seconds after a source is added): its
@@ -254,10 +274,16 @@ const afterHtml = (/** @type {WebState} */ S) => {
   if (S.webPhase === "making") {
     return `${top("Making it yours", "Under a minute. This page can stay open.")}<div class="tile">${addressLine(nameHtml(S.webName === "" ? shownName(S) : S.webName))}</div>${stagesHtml(S)}`;
   }
+  const status = webAddressStateOf(S.web);
   if (isPending(S)) {
     const address = S.web?.address ?? "";
+    const hasActive = address !== "" && status !== "expired";
     // The address that works now stays at hand: only it can be copied.
-    return `${top("Finishing your new address", `Setting up ${S.web?.pendingName}${SUFFIX} in the background.${address === "" ? "" : " Your existing address stays active."}`)}${address === "" ? "" : `<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${good("Current address.")}${copyChip(address)}</div></div>`}`;
+    return `${top("Finishing your new address", `Setting up ${S.web?.pendingName}${SUFFIX} in the background.${hasActive ? " Your existing address stays active." : ""}`)}${hasActive ? `<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${good("Current address.")}${copyChip(address)}</div></div>` : ""}`;
+  }
+  if (status === "expired") {
+    const address = S.web?.address ?? "";
+    return `${top("Web address stopped", "This address’s certificate expired, so apps can’t reach this PC from outside. Life renews it automatically when it can.")}<div class="tile">${addressLine(nameHtml(labelOf(address)))}<div class="web-status">${bad("Certificate expired.")}<button type="button" class="chip" data-retry-web>Check again</button></div>${whyLine(S.web?.renewFailed)}</div>`;
   }
   const ready = readyAddress(S);
   if (S.webPhase === "later" && hasAddress(S) && S.web?.canChange === true) {
