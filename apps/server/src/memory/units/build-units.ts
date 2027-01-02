@@ -101,7 +101,10 @@ function chatDay(list: SourceEvent[], resolve: Resolve): Built {
     .filter((e) => e.marked === true || toSelf)
     .map((e) => e.id);
   const quotes = sorted.flatMap((e) =>
-    (e.reaction?.onId ?? "") !== "" && reactionQuoteOf(e.reaction.onText)
+    e.reaction !== undefined &&
+    typeof e.reaction.onId === "string" &&
+    e.reaction.onId !== "" &&
+    reactionQuoteOf(e.reaction.onText)
       ? [e.reaction.onId]
       : []
   );

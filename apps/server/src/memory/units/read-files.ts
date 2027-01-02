@@ -63,7 +63,9 @@ const describedOn = (
 /** A file as a line of its message: `[photo IMG_2910.HEIC, described by Life: … | text: …]`, `[video …, not on this Mac]`. */
 function fileLine(f: SourceFile, e: FileEntry | undefined): string {
   const kind = fileKindOf(f.mime);
-  const read = `${(e?.description ?? "") !== "" ? `, described by Life: ${e.description}` : ""}${(e?.text ?? "") !== "" ? ` | text: ${e.text}` : ""}`;
+  const desc = e?.description;
+  const text = e?.text;
+  const read = `${typeof desc === "string" && desc !== "" ? `, described by Life: ${desc}` : ""}${typeof text === "string" && text !== "" ? ` | text: ${text}` : ""}`;
   return `[${kind}${typeof f.name === "string" && f.name !== "" ? ` ${f.name}` : ""}${read || (isOnHand(f) ? "" : ", not on this Mac")}]`;
 }
 

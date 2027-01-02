@@ -373,9 +373,12 @@ export function namingOf(
             new Set(part.keys.map((k) => recordingJobOf(k)))
           )
         : [];
+      const itemName = item?.name;
       return {
         ...(evidence.length > 0 ? { evidence } : {}),
-        ...((item?.name ?? "") !== "" ? { heard: item.name } : {}),
+        ...(typeof itemName === "string" && itemName !== ""
+          ? { heard: itemName }
+          : {}),
         likeness: likenessOf([...recorded.keys()]),
         voice: token,
       };
@@ -389,7 +392,7 @@ export function namingOf(
         unnamed[n] === true && hidden?.has(key) !== true
           ? ownAnswerOf(rows.get(key))
           : undefined;
-      return own !== undefined && own.kind !== "person"
+      return own !== undefined && own !== null && own.kind !== "person"
         ? [groups.lineTokens[n] ?? ""]
         : [];
     })

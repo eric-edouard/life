@@ -288,8 +288,11 @@ export function statusOf(
       day < today &&
       daysFrom(day, today) <= STUCK_DAYS
     );
+  const newestWhen = newestOpen?.when;
   if (
-    ((newestOpen?.when ?? "") !== "" && newestOpen.when < today) ||
+    (typeof newestWhen === "string" &&
+      newestWhen !== "" &&
+      newestWhen < today) ||
     isRecentlyPassed(v.deadline) ||
     v.openSteps.some((s) => isRecentlyPassed(s.when))
   ) {

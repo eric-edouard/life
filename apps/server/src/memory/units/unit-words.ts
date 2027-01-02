@@ -300,7 +300,7 @@ export function voiceLines(
   );
   return turns.flatMap((t, i) => {
     const turn = jobs.get(t.jobId)?.[t.turnIndex];
-    if ((turn?.text.trim() ?? "") === "") {
+    if (turn === undefined || turn.text.trim() === "") {
       return [];
     }
     const unnamed = t.owner

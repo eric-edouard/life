@@ -44,7 +44,9 @@ const spanFrom = (at: string, seconds: number) => ({
 export function callWindowsOf({ at, phoneCall }: SourceEvent) {
   let primary: ReturnType<typeof spanFrom> | undefined;
   if (
-    (phoneCall?.until ?? "") !== "" &&
+    phoneCall !== undefined &&
+    typeof phoneCall.until === "string" &&
+    phoneCall.until !== "" &&
     Date.parse(phoneCall.until) > Date.parse(at)
   ) {
     primary = {

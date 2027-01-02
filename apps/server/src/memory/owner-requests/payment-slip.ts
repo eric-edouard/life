@@ -27,7 +27,14 @@ export function readPaymentSlip(
     : readSubmittedRequestById(card);
   const amount = d && amountOf(d.needs);
   const paidAt = d && isPaidRequestOf(d) && settledAtOf(d);
-  if (!(amount !== undefined && typeof paidAt === "string" && paidAt !== "")) {
+  if (
+    !(
+      d !== undefined &&
+      amount !== undefined &&
+      typeof paidAt === "string" &&
+      paidAt !== ""
+    )
+  ) {
     return { refused: `${card} is not a paid payment card` };
   }
   const photos = enabledSources().find((s) => s.photos)?.photos;

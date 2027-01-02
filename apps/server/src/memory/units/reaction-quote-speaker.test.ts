@@ -85,7 +85,7 @@ test("reaction-quote-speaker: target words keep their real speaker and message r
           };
     const expected =
       onSender === undefined
-        ? { observations: [], reason: "quote-speaker-unknown" }
+        ? { observations: [], reason: "quote-speaker-unknown" as const }
         : {
             hasQuote: true,
             rejects: [],

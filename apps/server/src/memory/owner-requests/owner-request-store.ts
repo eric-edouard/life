@@ -53,7 +53,10 @@ function indexAskedCard(
 ) {
   const id = row.id as string;
   const d = row.draft;
-  const channel = (d?.chat ?? "") !== "" ? (d.channel ?? null) : null;
+  const channel =
+    d !== undefined && typeof d.chat === "string" && d.chat !== ""
+      ? (d.channel ?? null)
+      : null;
   putCard.run(
     id,
     seq,

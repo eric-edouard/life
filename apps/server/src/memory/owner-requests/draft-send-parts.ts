@@ -201,7 +201,7 @@ function stopOf(thrown: unknown, ids: string[], of: number, sent: number) {
  * bubbles stops the rest: the error is `laterPartFailed`'s, with `stopped` and the check's `wrote`. Returns every id
  * sent, in order.
  */
-export async function deliverBubbles(
+export async function sendBubbles(
   draft: StoredDraft,
   txn: string,
   {

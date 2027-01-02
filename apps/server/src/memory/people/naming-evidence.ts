@@ -494,8 +494,15 @@ export function checkedVoices(
   const lineWho = new Map<number, string>();
   for (const l of input.lines) {
     const m = LINE_HEAD.exec(l);
-    if ((m?.[1] ?? "") !== "" && (m[2] ?? "") !== "") {
-      lineWho.set(Number(m[1]), m[2]);
+    const num = m?.[1];
+    const who = m?.[2];
+    if (
+      typeof num === "string" &&
+      num !== "" &&
+      typeof who === "string" &&
+      who !== ""
+    ) {
+      lineWho.set(Number(num), who);
     }
   }
   const offered = new Set(input.people.map((p) => p.ref));

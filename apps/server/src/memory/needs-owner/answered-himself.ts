@@ -43,7 +43,7 @@ export function hisAnswerMailOf(
   mails: readonly Pick<HisMail, "at" | "subject">[],
   since: Date
 ) {
-  if ((d?.subject ?? "") === "") {
+  if (d === undefined || typeof d.subject !== "string" || d.subject === "") {
     return undefined;
   }
   const asked = since.getTime();
@@ -85,7 +85,10 @@ export async function withdrawDraftsAnsweredInChat(
     (d) => d.state === "open" || d.state === "held"
   );
   const inChats = candidates.flatMap((d) =>
-    (d.draft?.chat ?? "") !== "" && d.draft.replacesMessage === undefined
+    d.draft !== undefined &&
+    typeof d.draft.chat === "string" &&
+    d.draft.chat !== "" &&
+    d.draft.replacesMessage === undefined
       ? [{ d, draft: d.draft }]
       : []
   );

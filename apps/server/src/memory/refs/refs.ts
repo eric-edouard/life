@@ -304,7 +304,10 @@ export const shownCardOf = <
   card: C & { options: readonly O[] }
 ) => ({
   ...card,
-  ...((card.draft?.to ?? "") !== ""
+  ...(card.draft !== null &&
+  card.draft !== undefined &&
+  typeof card.draft.to === "string" &&
+  card.draft.to !== ""
     ? {
         draft: {
           ...card.draft,

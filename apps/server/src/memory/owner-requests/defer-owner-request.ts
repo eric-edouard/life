@@ -99,8 +99,15 @@ export const laterKeyOf = (ref: string, matterNow = readMergedInto()) => {
 /** The key his "Not yet" holds on: exact step (`move:<matter>/<step>`, following matter merges) or ending matter (`matter_<id>`). */
 export const stepNotYetKeyOf = (ref: string, matterNow = readMergedInto()) => {
   const parts = MOVE_PARTS.exec(ref);
-  if ((parts?.[1] ?? "") !== "" && (parts[2] ?? "") !== "") {
-    return `${MOVE}${matterNow(parts[1])}/${parts[2]}`;
+  const matter = parts?.[1];
+  const step = parts?.[2];
+  if (
+    typeof matter === "string" &&
+    matter !== "" &&
+    typeof step === "string" &&
+    step !== ""
+  ) {
+    return `${MOVE}${matterNow(matter)}/${step}`;
   }
   return ref.startsWith("matter_") ? matterNow(ref) : ref;
 };

@@ -83,9 +83,10 @@ export async function gather(
 ) {
   const at = clock();
   const ranges = windowRanges(window, readZones());
+  const firstFrom = ranges[0]?.from;
   const since =
-    (ranges[0]?.from ?? "") !== ""
-      ? new Date(ranges[0].from)
+    typeof firstFrom === "string" && firstFrom !== ""
+      ? new Date(firstFrom)
       : dayStart(window.from);
   const { failed, read } = await readSourceEvents(ranges, options.log);
   // The voice units come from the watcher's store, cut first as the registry lists it (a chapter unit as stored); every

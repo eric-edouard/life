@@ -437,35 +437,37 @@ export function readLatest(
   before: string | undefined,
   people: People
 ) {
-  const items: (LatestExchange | LatestHeard)[] = [];
-  let day = before;
-  let more = true;
-  while (more && items.length <= LATEST) {
-    const { listed, units } = readPersonUnitFiles([ref], {
-      before: day,
-      count: LATEST_ROUND,
-      kinds: ["chat", "mail", "voice"],
-    });
-    more = listed.length > 0;
-    day = listed.at(-1)?.date;
-    const round = units.map(({ direct, unit }) =>
-      readLatestPersonExchanges(unit, direct, ref, people)
+  return Promise.try(() => {
+    const items: (LatestExchange | LatestHeard)[] = [];
+    let day = before;
+    let more = true;
+    while (more && items.length <= LATEST) {
+      const { listed, units } = readPersonUnitFiles([ref], {
+        before: day,
+        count: LATEST_ROUND,
+        kinds: ["chat", "mail", "voice"],
+      });
+      more = listed.length > 0;
+      day = listed.at(-1)?.date;
+      const round = units.map(({ direct, unit }) =>
+        readLatestPersonExchanges(unit, direct, ref, people)
+      );
+      items.push(...round.flat());
+    }
+    const { next, taken } = newestDays(
+      items.toSorted((a, b) => b.at.localeCompare(a.at)),
+      (x) => localDate(x.at),
+      LATEST
     );
-    items.push(...round.flat());
-  }
-  const { next, taken } = newestDays(
-    items.toSorted((a, b) => b.at.localeCompare(a.at)),
-    (x) => localDate(x.at),
-    LATEST
-  );
-  const oldest = taken.at(-1);
-  const nextBefore =
-    next ?? (more && oldest ? localDate(oldest.at) : undefined);
-  return Promise.resolve({
-    latest: taken,
-    ...(typeof nextBefore === "string" && nextBefore !== ""
-      ? { nextBefore }
-      : {}),
+    const oldest = taken.at(-1);
+    const nextBefore =
+      next ?? (more && oldest ? localDate(oldest.at) : undefined);
+    return {
+      latest: taken,
+      ...(typeof nextBefore === "string" && nextBefore !== ""
+        ? { nextBefore }
+        : {}),
+    };
   });
 }
 

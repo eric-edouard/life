@@ -56,7 +56,11 @@ const deletionsStampOf = () =>
   Bun.hash(JSON.stringify(deletionsNow(), setsAsLists)).toString(16);
 const setsAsLists = (_key: string, v: unknown) => {
   if (v instanceof Set) {
-    return [...v].toSorted((a, b) => String(a).localeCompare(String(b)));
+    return [...v].toSorted((a, b) => {
+      const sa = String(a);
+      const sb = String(b);
+      return sa < sb ? -1 : sa > sb ? 1 : 0;
+    });
   }
   return v instanceof Map ? [...v] : v;
 };

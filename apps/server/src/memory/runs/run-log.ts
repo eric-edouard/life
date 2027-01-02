@@ -206,7 +206,10 @@ export function spendLines(
   night: { id: string; quota: Quota | undefined }
 ) {
   const used = recent
-    .filter((r) => (r.startedAt ?? "") >= since && r.use !== undefined)
+    .filter(
+      (r) =>
+        (r.startedAt ?? "") >= since && r.use !== undefined && r.use !== null
+    )
     .toSorted((a, b) => (a.startedAt ?? "").localeCompare(b.startedAt ?? ""));
   const name = (r: Run) => r.step.replace("memory.", "");
   const passes = used.filter((r) => r.step === "memory.day");

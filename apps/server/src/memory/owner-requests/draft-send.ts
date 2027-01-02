@@ -27,8 +27,8 @@ import {
   never,
   readPathRefusal,
   readRaw,
+  sendBubbles,
   STEP,
-  deliverBubbles,
 } from "./draft-send-parts";
 import { readEditOriginal } from "./edit-original";
 import { cloneToSend, newSendFolder, removeSendFolder } from "./send-files";
@@ -331,7 +331,7 @@ export async function sendDraft(
     );
     await steps.beforeHandOff?.();
     handedOff = true;
-    const ids = await deliverBubbles(draft, txn, {
+    const ids = await sendBubbles(draft, txn, {
       bubblesByOwner: steps.bubblesByOwner,
       check: (sentSoFar) => checkNextBubble(draft, s, steps, sentSoFar),
       // The catch-up is the check's alone.

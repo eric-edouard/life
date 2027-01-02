@@ -49,7 +49,10 @@ const spans = () => {
     obs_aaaaaaaaaaaa: "2026-03-01",
     obs_bbbbbbbbbbbb: "2026-09-12",
   };
-  return withSpans(text, (id) => ((day[id] ?? "") !== "" ? [day[id]] : []));
+  return withSpans(text, (id) => {
+    const d = day[id];
+    return typeof d === "string" && d !== "" ? [d] : [];
+  });
 };
 
 // deleted-means-gone (audit 2026-12-19 #2): a page line resting on an observation he deleted leaves at read, before

@@ -35,8 +35,12 @@ export const headOf = (
 export const moreOf = (id: string, span: Within | null) =>
   [
     id,
-    ...((span?.at ?? "") !== "" ? [`--at ${span.at}`] : []),
-    ...((span?.until ?? "") !== "" ? [`--until ${span.until}`] : []),
+    ...(span !== null && typeof span.at === "string" && span.at !== ""
+      ? [`--at ${span.at}`]
+      : []),
+    ...(span !== null && typeof span.until === "string" && span.until !== ""
+      ? [`--until ${span.until}`]
+      : []),
   ].join(" ");
 
 /** The later and the earlier of instants as `iso` writes them, the absent ones left out. */
@@ -86,8 +90,10 @@ export function pageTranscript(
     if (timing?.text === "") return "";
     if (
       !isCut(ref, deletions) &&
-      (timing?.at ?? "") !== "" &&
-      timing.words.length
+      timing !== null &&
+      timing !== undefined &&
+      timing.at !== "" &&
+      timing.words.length > 0
     )
       return timing.text;
     const visible = deletedWordsOf(ref, turn.text, deletions);
@@ -147,7 +153,7 @@ export const NOT_TIMED = "(turn omitted because capture timing is unavailable)";
 
 /** A clip's words that lie wholly inside `span`, as its text spells them; "" with no timings. */
 export function wordsWithin(timed: Timed | null, span: Within) {
-  if ((timed?.at ?? "") === "") {
+  if (timed === null || timed.at === null || timed.at === "") {
     return "";
   }
   const start = Date.parse(timed.at);

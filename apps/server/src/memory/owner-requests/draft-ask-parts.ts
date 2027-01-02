@@ -457,7 +457,8 @@ export function chatTakesLinesOf(chat?: string, sources = enabledSources()) {
     try {
       return typeof chat === "string" &&
         chat !== "" &&
-        (s.send?.holds([chat]).length ?? 0) > 0
+        s.send !== undefined &&
+        s.send.holds([chat]).length > 0
         ? [`${s.label}: ${takesWordsOf(s.send.takes(chat))}`]
         : [];
     } catch {

@@ -26,7 +26,6 @@ import type {
   Delivered,
   DoneSeen,
   DraftEdited,
-  Ended,
   FoldedOption,
   SubmittedRequestDetails,
   SubmittedRequestForOwner,

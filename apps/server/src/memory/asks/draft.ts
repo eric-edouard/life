@@ -154,7 +154,7 @@ export type StoredDraft = z.infer<typeof StoredDraft>;
 export const shownRecipientOf = (d: Pick<StoredDraft, "chat" | "to">) => {
   const shown =
     d.chat !== undefined && d.chat !== "" ? shownChatNameOf(d.to) : undefined;
-  return shown !== undefined && shown !== "" ? shown : d.to;
+  return typeof shown === "string" && shown !== "" ? shown : d.to;
 };
 
 const RECENT_FILE_LABELS: Record<string, string> = {
@@ -196,7 +196,9 @@ export const shownRecentFileNameOf = (
 /** Whether a stored draft is one Life can send: it resolved a source and a chat (or, for mail, a sender), and its send path wasn't blocked. */
 export const isSendable = (d?: StoredDraft): d is StoredDraft =>
   Boolean(
-    (d?.channel ?? "") !== "" &&
+    d &&
+    typeof d.channel === "string" &&
+    d.channel !== "" &&
     (d.chat ?? d.from ?? "") !== "" &&
     (typeof d.sendBlocked !== "string" || d.sendBlocked === "")
   );

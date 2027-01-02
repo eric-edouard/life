@@ -166,7 +166,7 @@ export const readFileBytes = (file: SourceFile): Promise<Buffer | undefined> =>
     .catch((error: unknown) => {
       log("file.read", {
         error: error instanceof Error ? error.message : String(error),
-        kind: file.kind,
+        mime: file.mime,
       });
       return undefined;
     });

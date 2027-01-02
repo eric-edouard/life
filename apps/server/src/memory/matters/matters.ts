@@ -609,7 +609,9 @@ function projectMatter(
     ...(m.askAgainAt === undefined ? {} : { askAgainAt: m.askAgainAt }),
     ...(asleepUntil === undefined ? {} : { asleepUntil }),
     ...(open ? {} : { closedAt: m.closed?.at ?? m.lastEventAt }),
-    ...(isClosingMatter(m) && (m.closingRefs?.length ?? 0) > 0
+    ...(isClosingMatter(m) &&
+    m.closingRefs !== undefined &&
+    m.closingRefs.length > 0
       ? { endingRecords: m.closingRefs.map((r) => r.ref) }
       : {}),
     goal: { at: contentAt, by: "life", text: m.goal },

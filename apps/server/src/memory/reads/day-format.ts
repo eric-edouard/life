@@ -242,7 +242,9 @@ const parseDayCursor = (
   const groups = DAY_CURSOR.exec(cursor)?.groups;
   if (
     !(
-      (groups?.date ?? "") !== "" &&
+      groups !== undefined &&
+      typeof groups.date === "string" &&
+      groups.date !== "" &&
       typeof groups.version === "string" &&
       groups.version !== ""
     )

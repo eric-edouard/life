@@ -457,10 +457,13 @@ export function checkedAppointments(
   // night-never-creates (his answer 4): a reading is one Life holds or found from messages, moved or kept; one that is
   // neither, or cancelled in later messages, goes.
   const kept = entries.flatMap(({ facts, ...a }, i): Appointment[] => {
+    const existingId = ids[i];
     const id =
-      (ids[i] ?? "") !== "" && ctx.hasEvent?.(ids[i]) !== false
-        ? ids[i]
-        : (arrivalOf(a, ids[i], missing[i]) ?? ids[i]);
+      typeof existingId === "string" &&
+      existingId !== "" &&
+      ctx.hasEvent?.(existingId) !== false
+        ? existingId
+        : (arrivalOf(a, existingId, missing[i]) ?? existingId);
     return id !== undefined && id !== "" && ctx.cancelled?.has(id) !== true
       ? [{ ...a, id, observations: facts, timeGuessed: false }]
       : [];

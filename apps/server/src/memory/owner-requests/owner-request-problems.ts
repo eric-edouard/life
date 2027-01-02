@@ -90,7 +90,11 @@ export function outgoingProblemOf(
   draft: StoredDraft | undefined
 ) {
   const outgoing = options.filter((o) => o.outgoing).length;
-  if ((draft?.sendBlocked ?? "") === "") {
+  if (
+    draft === undefined ||
+    typeof draft.sendBlocked !== "string" ||
+    draft.sendBlocked === ""
+  ) {
     return (
       draft !== undefined &&
       outgoing !== 1 &&
@@ -168,10 +172,7 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
     .filter((o) => RESERVED_LIFE_OPTION_IDS.has(o.id))
     .map((o) => `\`${o.id}\``);
   const lifeIcons = options
-    .filter(
-      (o) =>
-        typeof o.icon === "string" && o.icon !== "" && isLifeActIcon(o.icon)
-    )
+    .filter((o) => o.icon !== undefined && isLifeActIcon(o.icon))
     .map((o) => `\`${o.icon}\` on \`${o.id}\``);
   const iconOnAct = options
     .filter(
@@ -194,9 +195,8 @@ function optionRulesProblemsOf(part: OptionsPart): string[] {
       `omit \`icon\` (${lifeIcons.join(", ")}): the icons send, add_to_calendar, done and agent are Life's: it draws them on the options it acts on (fetch("ask/options"))`,
     options.some(
       (o) =>
-        o.ends === true &&
-        typeof o.icon === "string" &&
-        o.icon !== "" &&
+        o.ends !== undefined &&
+        o.icon !== undefined &&
         !DROP_ICONS.includes(o.icon)
     ) &&
       'an `ends` option closes the step or matter: no icon (Life draws done), or `drop` or `no` (fetch("ask/options"))',

@@ -150,8 +150,9 @@ export function readLine(key: Key, line: string): PageLine {
 
 export function parsePage(text: string): Parsed | null {
   const front = FRONT.exec(text);
+  const front1 = front?.[1];
   const meta = PageMeta.safeParse(
-    (front?.[1] ?? "") !== "" ? parse(front[1]) : null
+    typeof front1 === "string" && front1 !== "" ? parse(front1) : null
   );
   if (!(front && meta.success)) {
     return null;
@@ -510,7 +511,7 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
       }
       const l = { ...r.data, cites: [...new Set(r.data.cites)] };
       const reason = whyNot(l, c, used, said, l.section ?? "earlier");
-      if (typeof reason === "string" && reason !== "") {
+      if (typeof reason === "string") {
         rejects.push({ reason, text: l.text });
         return [];
       }
@@ -544,7 +545,7 @@ export function checkReply(reply: unknown, c: ReplyLimits) {
       cites.length === 0 || !cites.every(known)
         ? "bad-cite"
         : whyNotWords(r.data.text, was.line.text, said);
-    if (typeof reason === "string" && reason !== "") {
+    if (typeof reason === "string") {
       rejects.push({ reason, text: r.data.text });
     } else {
       rewrite.set(r.data.line, { cites, text: r.data.text });

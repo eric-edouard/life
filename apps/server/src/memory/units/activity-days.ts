@@ -156,7 +156,9 @@ function photoLine(group: SourceEvent[]) {
   // Photos names a zone "GMT+0700", never as Life does: it shows only when its offset is not the one Life dated the day in.
   const zones = new Set(
     group.flatMap((e) =>
-      (e.photo?.zone ?? "") !== "" &&
+      e.photo !== undefined &&
+      typeof e.photo.zone === "string" &&
+      e.photo.zone !== "" &&
       e.photo.offset !== undefined &&
       e.photo.offset * 1000 !== offsetAt(e.at)
         ? [e.photo.zone]

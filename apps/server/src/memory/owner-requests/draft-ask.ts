@@ -405,7 +405,7 @@ export function readHisMailTo(
   most = 3
 ): HisMail[] {
   const addresses =
-    (d?.subject ?? "") !== ""
+    d !== undefined && typeof d.subject === "string" && d.subject !== ""
       ? d.to
           .split(",")
           .map((a) => a.trim())

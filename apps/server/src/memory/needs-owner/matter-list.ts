@@ -638,7 +638,10 @@ export async function oneMatter<A, S = undefined>(
       people.nameOf
     ),
     situation:
-      (stored?.body ?? "") !== "" && !stored.bodySuppressed
+      stored !== null &&
+      stored !== undefined &&
+      stored.body !== "" &&
+      !stored.bodySuppressed
         ? [
             {
               cites: sourcesOfMatter(stored).map((s) => s.ref),

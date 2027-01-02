@@ -544,9 +544,10 @@ export async function withVoiceGuesses<I extends NamingQueueItem>(
           : [],
       // Each item's own ids only, so the open requests key (`checksKeyOf`) changes with them.
       names: Object.fromEntries(
-        idsOf(i).flatMap((id) =>
-          (names[id] ?? "") !== "" ? [[id, names[id]]] : []
-        )
+        idsOf(i).flatMap((id) => {
+          const name = names[id];
+          return typeof name === "string" && name !== "" ? [[id, name]] : [];
+        })
       ),
       whys: itemWhysOf(i.voices, byVoice),
     };

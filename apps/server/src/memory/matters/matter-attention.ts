@@ -82,11 +82,13 @@ export function changedSinceShownOf(
   if (change !== "deadline_advanced") {
     return true;
   }
+  const notifiedDeadline = notified?.deadline;
   return (
     typeof deadline === "string" &&
     deadline !== "" &&
-    (notified?.deadline ?? "") !== "" &&
-    Date.parse(deadline) < Date.parse(notified.deadline)
+    typeof notifiedDeadline === "string" &&
+    notifiedDeadline !== "" &&
+    Date.parse(deadline) < Date.parse(notifiedDeadline)
   );
 }
 

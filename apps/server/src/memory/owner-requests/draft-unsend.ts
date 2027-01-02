@@ -78,7 +78,8 @@ export async function unsendDraft(
     !(
       typeof chat === "string" &&
       chat !== "" &&
-      (path?.unsendLine(chat, sentAt, clock()) ?? "") !== ""
+      path !== undefined &&
+      (path.unsendLine(chat, sentAt, clock()) ?? "") !== ""
     )
   ) {
     throw notDeleted("this chat allows no delete now");

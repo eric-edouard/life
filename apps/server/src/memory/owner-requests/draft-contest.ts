@@ -67,7 +67,9 @@ export const ownerRequestsHearingOf = (
   let first: SubmittedRequestForOwner | undefined = d;
   const seen = new Set<string>();
   while (
-    (first?.revises ?? "") !== "" &&
+    first !== undefined &&
+    typeof first.revises === "string" &&
+    first.revises !== "" &&
     (typeof first.merges !== "string" || first.merges === "") &&
     !seen.has(first.id)
   ) {
@@ -76,7 +78,9 @@ export const ownerRequestsHearingOf = (
     first = list.find((x) => x.id === id);
   }
   const merged =
-    (first?.merges ?? "") !== ""
+    first !== undefined &&
+    typeof first.merges === "string" &&
+    first.merges !== ""
       ? list.find((x) => x.id === first.merges)
       : undefined;
   return merged ? [d, merged] : [d];

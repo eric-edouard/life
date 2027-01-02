@@ -66,9 +66,10 @@ export interface PublishedMeeting {
 
 const publishedMetaOf = (e: CalendarEvent | undefined) => {
   const props = e?.extendedProperties?.private;
+  const lifeZone = props?.lifeZone;
   const zone =
-    (props?.lifeZone ?? "") !== "" && isTimeZone(props.lifeZone)
-      ? props.lifeZone
+    typeof lifeZone === "string" && lifeZone !== "" && isTimeZone(lifeZone)
+      ? lifeZone
       : undefined;
   return {
     start: props?.lifeStart,
@@ -90,12 +91,16 @@ export function publishedMeetingOf(
     timing,
     ...(typeof zone === "string" && zone !== "" ? { zone } : {}),
   };
+  const startDate = e.start?.date;
+  const endDate = e.end?.date;
   if (
-    (e.start?.date ?? "") !== "" &&
-    (e.end?.date ?? "") !== "" &&
-    e.start.date < e.end.date
+    typeof startDate === "string" &&
+    startDate !== "" &&
+    typeof endDate === "string" &&
+    endDate !== "" &&
+    startDate < endDate
   ) {
-    return { ...meta, allDay: true, from: e.start.date, to: e.end.date };
+    return { ...meta, allDay: true, from: startDate, to: endDate };
   }
   const from = Date.parse(e.start?.dateTime ?? "");
   const to = Date.parse(e.end?.dateTime ?? "");

@@ -236,11 +236,15 @@ function refreshedOf(
           "select min(run_start) first,max(run_end) last from passages where source = ? and run_end >= ? and run_start < ?"
         )
         .get(source, from, to);
+      const oldFirst = old?.first;
+      const oldLast = old?.last;
       const start =
-        (old?.first ?? "") !== "" && old.first < from ? old.first : from;
+        typeof oldFirst === "string" && oldFirst !== "" && oldFirst < from
+          ? oldFirst
+          : from;
       const end =
-        (old?.last ?? "") !== "" && old.last >= to
-          ? iso(Date.parse(old.last) + 1)
+        typeof oldLast === "string" && oldLast !== "" && oldLast >= to
+          ? iso(Date.parse(oldLast) + 1)
           : to;
       intervals.set(source, { from: start, to: end });
     }
