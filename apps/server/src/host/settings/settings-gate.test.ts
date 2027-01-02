@@ -937,10 +937,14 @@ test("list and calendar access are checked independently on both hosts, only on 
       state: "reminders_missing",
       openStep: "permission:reminders",
     });
+    const missing = await caption("todoList", false);
+    expect(missing).toContain("Access not allowed yet.");
+    expect(missing).not.toContain("Access unverified");
     permission.mockResolvedValue("restricted");
     expect(await access("todoList")).toEqual({ state: "reminders_restricted" });
     permission.mockResolvedValue("done");
     expect(await access("todoList")).toEqual({ state: "readable" });
+    expect(await caption("todoList", false)).not.toContain("Access unverified");
     expect(await row("todoList", false)).toHaveProperty(
       "reminderZone",
       Intl.DateTimeFormat().resolvedOptions().timeZone
@@ -1022,6 +1026,11 @@ test("destination checks stay with the selected Google account and usable result
   try {
     const section = await readSettingsView({ section: "todosAndCalendar" });
     expect(JSON.stringify(section)).not.toContain("destinationAccess");
+    // No check ran, and the settings window has only this caption to say so.
+    for (const key of ["todoList", "appointmentsCalendar"])
+      expect(section.settings.find((s) => s.key === key)?.caption).toContain(
+        "Access unverified."
+      );
     expect(google).not.toHaveBeenCalled();
     for (const key of ["todoList", "appointmentsCalendar"]) {
       for (const reason of ["google_sign_in", "google_scope"] as const) {
