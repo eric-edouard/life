@@ -16,7 +16,15 @@ import XCTest
         shoot("the page")
 
         save.tap()
-        appears(app.buttons["Saved to Photos"].firstMatch, "the tick, in place")
+        // iOS asks once per install, to add only; the tick stays two seconds, so neither is waited for alone.
+        let allow: XCUIElement = XCUIApplication(bundleIdentifier: "com.apple.springboard").buttons["Allow"].firstMatch
+        let saved: XCUIElement = app.buttons["Saved to Photos"].firstMatch
+        poll("the tick, or iOS's question") { saved.exists || allow.exists }
+        if !saved.exists {
+            shoot("iOS asks")
+            allow.tap()
+        }
+        appears(saved, "the tick, in place")
         XCTAssertEqual(share.frame, place, "Share stays where it was")
         shoot("saved")
 

@@ -185,41 +185,49 @@ private struct SavePictureButton: View {
     /// Nil while it loads.
     let url: URL?
     @Environment(Toasts.self) private var toasts: Toasts?
+    @Environment(\.phoneLayout) private var phoneLayout
     @State private var isSaving = false
     @State private var isSaved = false
 
     var body: some View {
-        Button {
-            guard let url else { return }
-            isSaving = true
-            Task {
-                await save(url)
-                isSaving = false
-            }
-        } label: {
+        Button(action: tapped) {
             Glyph(isSaved ? .tick : .download, size: 22)
         }
         .disabled(url == nil || isSaving)
         .accessibilityLabel(isSaved ? "Saved to Photos" : "Save to Photos")
         .motion(Motion.react, value: isSaved)
         .haptic(.success, trigger: isSaved) { _, isSaved in isSaved }
-        .task(id: isSaved) {
-            guard isSaved else { return }
-            do {
-                try await Task.sleep(for: .seconds(2))
-                isSaved = false
-            } catch {
-                // The page closed.
-            }
+        .task(id: isSaved) { await clearSaved() }
+    }
+
+    private func tapped() {
+        guard let url else { return }
+        isSaving = true
+        Task {
+            await save(url)
+            isSaving = false
+        }
+    }
+
+    private func clearSaved() async {
+        guard isSaved else { return }
+        do {
+            try await Task.sleep(for: .seconds(2))
+            isSaved = false
+        } catch {
+            // The page closed.
         }
     }
 
     private func save(_ url: URL) async {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
+            // A Mac app has no settings page of its own to open.
+            let isMac = phoneLayout == .desktop
             post(
                 Toast(
-                    mark: .alert, title: "Life can’t add to Photos", action: .init(label: "Allow") { openAppSettings() }
-                ))
+                    mark: .alert, title: "Life can’t add to Photos",
+                    detail: isMac ? "Allow it in System Settings" : nil,
+                    action: isMac ? nil : .init(label: "Allow") { openAppSettings() }))
             return
         }
         do {

@@ -84,7 +84,7 @@ import kotlinx.coroutines.withContext
 data class FilePage(val file: ThreadFile, val isPluginChat: Boolean = false) : Page {
     @Composable override fun Content(app: App) {
         var onPhone by remember { mutableStateOf<File?>(null) }
-        val actions: @Composable RowScope.() -> Unit = { PictureActions(app, file.id, file.name, onPhone) }
+        val actions: @Composable RowScope.() -> Unit = { PictureActions(app.toasts, file.id, file.name, onPhone) }
         PageFrame(app, file.name, actions = actions.takeIf { file.isImage }) { padding -> Body(app, padding) { onPhone = it } }
     }
 
@@ -150,7 +150,7 @@ data class ChatFilePage(
         }
         val onPhone = remember { mutableStateMapOf<String, File>() }
         fun actionsOf(item: ChatFileItem): (@Composable RowScope.() -> Unit)? =
-            if (item.mime.startsWith("image/")) { { PictureActions(app, item.token, item.name, onPhone[item.token]) } } else null
+            if (item.mime.startsWith("image/")) { { PictureActions(app.toasts, item.token, item.name, onPhone[item.token]) } } else null
         fun keep(item: ChatFileItem): (File?) -> Unit = { if (it == null) onPhone.remove(item.token) else onPhone[item.token] = it }
         if (effectiveItems.size <= 1) {
             val single = effectiveItems.first()

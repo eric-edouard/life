@@ -23,9 +23,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.core.content.FileProvider
-import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.toasts.Toast
+import com.ericedouard.life.toasts.Toasts
 import java.io.File
 import java.io.IOException
 import java.util.UUID
@@ -37,7 +37,7 @@ import kotlinx.coroutines.withContext
 /** Save and Share for the picture in front (`FilePage.swift`), in the page's header: both stand from the start, off until
  * its `file` is on the phone, and Save ticks in place, so nothing moves. `id`: the picture, so a swipe starts afresh. */
 @Composable
-internal fun PictureActions(app: App, id: String, name: String, file: File?) = key(id) {
+internal fun PictureActions(toasts: Toasts, id: String, name: String, file: File?) = key(id) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val scope = rememberCoroutineScope()
@@ -56,7 +56,7 @@ internal fun PictureActions(app: App, id: String, name: String, file: File?) = k
                 isSaved = saveToGallery(context, file, name)
                 isSaving = false
                 if (isSaved) haptics.performHapticFeedback(HapticFeedbackType.Confirm)
-                else app.toasts.post(Toast("Couldn’t save the picture", tone = Toast.Tone.Problem))
+                else toasts.post(Toast("Couldn’t save the picture", tone = Toast.Tone.Problem))
             }
         },
         enabled = file != null && !isSaving,
@@ -69,7 +69,7 @@ internal fun PictureActions(app: App, id: String, name: String, file: File?) = k
     IconButton(
         onClick = {
             if (file != null) scope.launch {
-                if (!sharePicture(context, file, name)) app.toasts.post(Toast("Couldn’t share the picture", tone = Toast.Tone.Problem))
+                if (!sharePicture(context, file, name)) toasts.post(Toast("Couldn’t share the picture", tone = Toast.Tone.Problem))
             }
         },
         enabled = file != null,

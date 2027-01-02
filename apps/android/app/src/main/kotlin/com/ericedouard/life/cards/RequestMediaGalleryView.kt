@@ -311,7 +311,7 @@ data class RequestMediaPagerPage(
         val currentItem = items[pagerState.currentPage]
         val title = AttachmentPager(items.size, pagerState.currentPage).positionLabel ?: currentItem.name
         val onPhone = remember { mutableStateMapOf<String, File>() }
-        val actions: @Composable RowScope.() -> Unit = { PictureActions(app, currentItem.id, currentItem.name, onPhone[currentItem.id]) }
+        val actions: @Composable RowScope.() -> Unit = { PictureActions(app.toasts, currentItem.id, currentItem.name, onPhone[currentItem.id]) }
         PageFrame(app, title, actions = actions.takeIf { currentItem.isPhoto && currentItem.isAvailable }) { padding ->
             HorizontalPager(
                 state = pagerState,
