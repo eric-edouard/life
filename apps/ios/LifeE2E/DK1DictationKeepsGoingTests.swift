@@ -48,7 +48,7 @@ import XCTest
     internal func testStoppedFromAChatItsWordsWaitInLifesChat() {
         dictating("DK1")
         tap(AID.messagingTab)
-        tap(AID.chatRow)
+        tapAtRest(element(AID.chatRow))
         let composer = app.textFields.matching(identifier: AID.chatComposer).firstMatch
         appears(composer, "the chat's composer")
         poll("the bar stands over the composer") { self.bar.exists && self.bar.frame.maxY <= composer.frame.minY }
@@ -60,12 +60,12 @@ import XCTest
         vanishes(text("In Life’s chat"), "the bar")
     }
 
-    /// Regression: the chat he had left open was not heard, and the bar stood on its composer.
+    /// On the Mac the bar once stood on this composer. There the chat stands beside the list, which no flow here shows.
     internal func testTheBarStandsOverAChatLeftOpen() {
         app.launchEnvironment["E2E_COMPOSER_WORDS"] = Self.words
         launch("DK1")
         tap(AID.messagingTab)
-        tap(AID.chatRow)
+        tapAtRest(element(AID.chatRow))
         let composer = app.textFields.matching(identifier: AID.chatComposer).firstMatch
         appears(composer, "the chat's composer")
         for _ in 1...2 {
@@ -105,7 +105,7 @@ import XCTest
 
     /// Out of the app the recording goes on, and the Dynamic Island runs its time.
     internal func testItGoesOnWithTheAppAway() {
-        dictating("U1")
+        dictating("DK1")
         XCUIDevice.shared.press(.home)
         XCTAssertTrue(app.wait(for: .runningBackground, timeout: 10), "in the background")
         let home = XCUIApplication(bundleIdentifier: "com.apple.springboard")
