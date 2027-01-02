@@ -230,15 +230,20 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
     /// One login's password, after Face ID or the passcode; nil if he cancels.
     public func password(for login: SavedLogin, reason: String, context: LAContext? = nil) async -> String? {
-        await Self.read(items, ref: login.ref, reason: reason, context: context)
+        if let context { return Self.read(items, ref: login.ref, reason: reason, context: context) }
+        return await Self.promptAndRead(items, ref: login.ref, reason: reason)
     }
 
     /// Off the main thread: the read waits on Face ID.
-    @concurrent nonisolated private static func read(
+    @concurrent nonisolated private static func promptAndRead(
+        _ items: any SavedLoginItems, ref: Data, reason: String
+    ) async -> String? {
+        read(items, ref: ref, reason: reason, context: nil)
+    }
+
+    nonisolated private static func read(
         _ items: any SavedLoginItems, ref: Data, reason: String, context: LAContext?
-    ) async
-        -> String?
-    {
+    ) -> String? {
         let query = itemQuery(ref, reason: reason, context: context).merging([kSecReturnData as String: true]) { $1 }
         let (status, result) = items.copyMatching(query)
         guard status == errSecSuccess, let data = result as? Data else { return nil }

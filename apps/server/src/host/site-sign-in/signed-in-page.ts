@@ -68,7 +68,24 @@ const readShownScript = (includeElements: boolean): string => `(() => {
   const isElsewhere = (href) => { try { const u = new URL(href); return u.protocol === "https:" && u.origin !== own && u.port === "" && u.username === "" && u.password === ""; } catch { return false; } };
   const isSeen = (n) => {
     const r = n.getBoundingClientRect();
-    return n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) && r.width >= 1 && r.height >= 1 && r.right + scrollX > 0 && r.bottom + scrollY > 0 && r.left + scrollX < document.documentElement.scrollWidth;
+    if (!n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) || r.width < 1 || r.height < 1 || r.right + scrollX <= 0 || r.bottom + scrollY <= 0 || r.left + scrollX >= document.documentElement.scrollWidth) return false;
+    // A collapsed menu can leave its children with full layout boxes.
+    let { left, top, right, bottom } = r;
+    for (let parent = n.parentElement; parent && parent !== document.documentElement; parent = parent.parentElement) {
+      const style = getComputedStyle(parent);
+      if (style.overflowX === "visible" && style.overflowY === "visible") continue;
+      const bounds = parent.getBoundingClientRect();
+      if (style.overflowX !== "visible") {
+        left = Math.max(left, bounds.left + parent.clientLeft);
+        right = Math.min(right, bounds.left + parent.clientLeft + parent.clientWidth);
+      }
+      if (style.overflowY !== "visible") {
+        top = Math.max(top, bounds.top + parent.clientTop);
+        bottom = Math.min(bottom, bounds.top + parent.clientTop + parent.clientHeight);
+      }
+      if (right <= left || bottom <= top) return false;
+    }
+    return true;
   };
   const links = [];
   const elsewhere = [];

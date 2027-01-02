@@ -86,7 +86,13 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
 
     /// One card whole, after Face ID or the passcode; nil if he cancels or it has expired since.
     public func card(_ saved: SavedCard, reason: String, now: Date, context: LAContext? = nil) async -> PaymentCard? {
-        guard let data = await Self.read(items, ref: saved.ref, reason: reason, context: context) else { return nil }
+        let bytes: Data?
+        if let context {
+            bytes = Self.read(items, ref: saved.ref, reason: reason, context: context)
+        } else {
+            bytes = await Self.promptAndRead(items, ref: saved.ref, reason: reason)
+        }
+        guard let data = bytes else { return nil }
         do {
             let secret = try JSONDecoder().decode(Secret.self, from: data)
             return PaymentCard(
@@ -95,11 +101,15 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     }
 
     /// Off the main thread: the read waits on Face ID.
-    @concurrent nonisolated private static func read(
+    @concurrent nonisolated private static func promptAndRead(
+        _ items: any SavedLoginItems, ref: Data, reason: String
+    ) async -> Data? {
+        read(items, ref: ref, reason: reason, context: nil)
+    }
+
+    nonisolated private static func read(
         _ items: any SavedLoginItems, ref: Data, reason: String, context: LAContext?
-    ) async
-        -> Data?
-    {
+    ) -> Data? {
         let auth = context ?? LAContext()
         if context == nil { auth.localizedReason = reason }
         let (status, result) = items.copyMatching([

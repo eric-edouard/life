@@ -144,7 +144,7 @@ const postsOf = (
       delayed(SLOW_MS, (): Response => page(PASSWORD_STEP)),
     "/locked": (): Response =>
       page(
-        `<p>Locked out ${ACCOUNT}</p><a href="/logout"></a><span style="opacity:0"><button>Sign out</button></span><a aria-disabled="true" href="/logout">Sign out</a>`
+        `<p>Locked out ${ACCOUNT}</p><div style="height:0;overflow:hidden"><a href="/logout">Sign out</a></div><a href="/logout"></a><span style="opacity:0"><button>Sign out</button></span><a aria-disabled="true" href="/logout">Sign out</a>`
       ),
     "/login": (form: URLSearchParams): Response => {
       if (!isRight(form)) {
