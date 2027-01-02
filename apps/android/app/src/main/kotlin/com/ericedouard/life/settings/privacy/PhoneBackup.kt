@@ -14,7 +14,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.Store
 import com.ericedouard.life.settings.ChoiceRow
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.ui.Pill
@@ -110,12 +109,12 @@ internal fun PhoneBackup(app: App, canStart: Boolean) {
 
 /** Keeps the computer's recovery key on this phone by itself, so nobody has to save one. Silent: whatever fails is asked
  * again the next time the app comes forward, as the computer tells it until this phone confirms. */
-internal suspend fun Store.keepRecoveryKey() {
-    val api = api() ?: return
+internal suspend fun App.keepRecoveryKey() {
+    val api = store.api() ?: return
     keepRecoveryKey(
-        sameComputer = { pairing.load()?.pairingId == api.pairingId },
+        sameComputer = { store.pairing.load()?.pairingId == api.pairingId },
         ask = { api.askForRecoveryKey() },
-        keep = { secret -> withContext(Dispatchers.IO) { backupKeys.keep(secret, place = "Your computer") } },
+        keep = { secret -> withContext(Dispatchers.IO) { store.backupKeys.keep(secret, place = "Your computer") } },
         confirm = { api.saidBackupKeyKept(it) },
     )
 }

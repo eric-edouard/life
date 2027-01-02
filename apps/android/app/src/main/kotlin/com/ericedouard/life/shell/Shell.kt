@@ -337,7 +337,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                 launch { app.laterVersion.read() }
                 if (life != null) {
                     launch { app.hostUpdates.follow() }
-                    launch { app.store.keepRecoveryKey() }
+                    launch { app.keepRecoveryKey() }
                     if (app.people.directory == null) launch { app.people.loadDirectory() }
                 }
                 // A draft his own message replaced keeps its place while he looks, then settles out of sight, past the

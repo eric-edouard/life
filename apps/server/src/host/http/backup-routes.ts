@@ -17,10 +17,7 @@ import {
   mayAskForRecoveryKey,
   recordRecoveryKeyKept,
 } from "../connector/oauth-store";
-import {
-  isBackupKeyUnsaved,
-  isRecoveryKeyUnconfirmed,
-} from "../platform/backup-target";
+import { isBackupKeyUnsaved } from "../platform/backup-target";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import {
@@ -112,27 +109,21 @@ export const backupRoutes = (
       const body = SavedBody.safeParse(await signInJsonOf(c));
       if (!body.success) return text("Missing backup key ID", BAD_REQUEST);
       const key = keyOrNone();
-      const { clientId } = c.get("auth");
-      const { keyId } = body.data;
-      // Waiting for anyone, or for this phone.
-      if (
-        key === undefined ||
-        !(isRecoveryKeyUnconfirmed() || mayAskForRecoveryKey(clientId, keyIdOf(key)))
-      ) {
+      if (key === undefined) {
         return text("No readable backup key is waiting.", 409);
       }
-      if (keyIdOf(key) !== keyId) {
+      if (keyIdOf(key) !== body.data.keyId) {
         return text("This backup key is no longer waiting.", 409);
       }
-      recordRecoveryKeyKept(clientId, keyId);
+      // Said again is the same yes: the phone's own confirmation and his tap may both arrive.
+      recordRecoveryKeyKept(c.get("auth").clientId);
       saidKeySaved();
       return Response.json({ isKeyUnsaved: false }, { headers: HEADERS });
     })
     .post("/recovery-key", phoneOnly, (c) => {
       const key = keyOrNone();
       const isTold =
-        key !== undefined &&
-        mayAskForRecoveryKey(c.get("auth").clientId, keyIdOf(key));
+        key !== undefined && mayAskForRecoveryKey(c.get("auth").clientId);
       return Response.json({ key: isTold ? key : null }, { headers: HEADERS });
     });
 };

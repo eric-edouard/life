@@ -734,7 +734,9 @@ public struct MCPClient: Sendable {
         of pairing: LifeEndpoint, words: (Answer) -> String,
         exchange: (URLRequest, Bool) async throws -> (Answer, HTTPURLResponse)
     ) async throws -> Answer {
-        if path == "storage/encryption", pairing.macLink == nil { throw MCPError.failed(Self.macLinkRequiredReason) }
+        if ["recovery-key", "storage/encryption"].contains(path), pairing.macLink == nil {
+            throw MCPError.failed(Self.macLinkRequiredReason)
+        }
         let canRetryDrop = method == "GET"
         var bearer = try await session.bearer(of: pairing)
         var retriedDrop = false
