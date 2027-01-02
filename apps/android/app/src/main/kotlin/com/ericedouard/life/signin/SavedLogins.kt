@@ -199,6 +199,42 @@ class SavedLogins(
         }
     }
 
+    /** Fallible metadata read of saved logins in site/account order: surfaces corrupt JSON or Keystore probe errors as
+     * `Result.failure` instead of collapsing to empty. Never prompts biometrics. */
+    suspend fun readAvailableLogins(): Result<List<SavedLogin>> = withContext(Dispatchers.IO) {
+        try {
+            val kept = kept()
+            if (kept.isNotEmpty() && isKeyGoneStrict()) {
+                lose()
+                Result.success(emptyList())
+            } else {
+                Result.success(kept.sortedWith(compareBy({ it.site }, { it.account })))
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /** Fallible metadata read of saved cards in saved order: surfaces corrupt JSON or Keystore probe errors as
+     * `Result.failure` instead of collapsing to empty. Never prompts biometrics. */
+    suspend fun readAvailableCards(): Result<List<SavedCard>> = withContext(Dispatchers.IO) {
+        try {
+            val kept = keptCards()
+            if (kept.isNotEmpty() && isKeyGoneStrict()) {
+                lose()
+                Result.success(emptyList())
+            } else {
+                Result.success(kept)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     /** One card whole, after his check; null if he cancels, it can't be read, or it has expired since. `refused` hears why, when
      * known. */
     suspend fun card(card: SavedCard, reason: String, now: Instant = Instant.now(), refused: (VaultRefusal) -> Unit = {}): PaymentCard? = try {
@@ -542,6 +578,9 @@ class SavedLogins(
 
     /** Android ends the key with the screen lock. A Keystore that does not answer now says nothing. */
     private fun isKeyGone() = !hasScreenLock() || runCatching { key.cipher(null) == null }.getOrDefault(false)
+
+    /** Strict variant for fallible metadata reads: throws on Keystore error so callers surface Read.Failed instead of empty. */
+    private fun isKeyGoneStrict(): Boolean = !hasScreenLock() || key.cipher(null) == null
 
     private fun kept(): List<SavedLogin> = prefs.getString(LOGINS, null)?.let { Json.decodeFromString<List<SavedLogin>>(it) }.orEmpty()
 

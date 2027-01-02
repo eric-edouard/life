@@ -199,4 +199,27 @@ class LoginImportTest {
         assertEquals(1, asked.size)
         assertEquals(2, logins.list().size)
     }
+
+    @Test fun manualLoginValidatorAcceptsBareHostAndRefusesInsecureOrOversized() {
+        val bare = LoginImport.login("accounts.shop.example", " sam@example.test ", "secret")
+        assertEquals("accounts.shop.example", bare?.site)
+        assertEquals("sam@example.test", bare?.account)
+        assertEquals("secret", bare?.password)
+
+        val ported = LoginImport.login("https://portal.example.test:8443/sign-in", "sam", "pw")
+        assertEquals("portal.example.test:8443", ported?.site)
+
+        // Reject http://, embedded user/password, blank fields, and > MAX_FIELD_CHARS.
+        assertEquals(null, LoginImport.login("http://shop.example", "sam", "pw"))
+        assertEquals(null, LoginImport.login("https://user:pass@shop.example", "sam", "pw"))
+        assertEquals(null, LoginImport.login("user:pass@shop.example", "sam", "pw"))
+        assertEquals(null, LoginImport.login("https://user@shop.example", "sam", "pw"))
+        assertEquals(null, LoginImport.login("not a host", "sam", "pw"))
+        assertEquals(null, LoginImport.login("shop.example", "   ", "pw"))
+        assertEquals(null, LoginImport.login("shop.example", "sam", ""))
+        val tooLong = "a".repeat(LoginImport.MAX_FIELD_CHARS + 1)
+        assertEquals(null, LoginImport.login("https://$tooLong.example", "sam", "pw"))
+        assertEquals(null, LoginImport.login("shop.example", tooLong, "pw"))
+        assertEquals(null, LoginImport.login("shop.example", "sam", tooLong))
+    }
 }

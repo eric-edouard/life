@@ -101,12 +101,18 @@ internal fun saveProblem(refusal: VaultRefusal?): String? = when (refusal) {
 
 /** Save, or the way to a screen lock while this phone is known to have none. */
 @Composable
-internal fun SaveButton(words: String, isEnabled: Boolean, needsScreenLock: Boolean, save: () -> Unit) {
+internal fun SaveButton(
+    words: String,
+    isEnabled: Boolean,
+    needsScreenLock: Boolean,
+    save: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val context = LocalContext.current
     if (needsScreenLock) {
-        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }) { Text("Open security settings") }
+        TextButton(onClick = { context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS)) }, modifier = modifier) { Text("Open security settings") }
     } else {
-        TextButton(enabled = isEnabled, onClick = save) { Text(words) }
+        TextButton(enabled = isEnabled, onClick = save, modifier = modifier) { Text(words) }
     }
 }
 

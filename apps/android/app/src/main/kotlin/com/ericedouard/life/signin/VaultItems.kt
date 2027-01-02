@@ -105,7 +105,9 @@ internal class VaultItemsKey private constructor(private val master: ByteArray, 
     /** Authenticates and validates every record including deletion markers; returns live records in snapshot order. */
     fun openRecords(saves: CodeSaves?): List<OpenedRecord> {
         if (saves == null) return emptyList()
-        if (saves.vault != vault) throw VaultProblem("That key doesn’t match this computer’s Vault. Check your recovery key.")
+        if (saves.vault != vault) {
+            throw VaultProblem("That key doesn’t match. Check every character and try again. If it came from Codes and passwords, it opens those, not these.")
+        }
         val ids = saves.deleted + saves.records.map { it.id }
         require(ids.all { idPattern.matches(it) } && ids.toSet().size == ids.size)
         val removed = saves.deleted.toSet()
@@ -136,6 +138,8 @@ internal class VaultItemsKey private constructor(private val master: ByteArray, 
         private val random = SecureRandom()
         private val idPattern = Regex("[0-9a-f]{32}")
         private val v2Pattern = Regex("^LV2\\.([A-Za-z0-9_-]{8}\\.){5}[A-Za-z0-9_-]{8}$")
+        private val v2SeparatedPattern = Regex("^LV2\\.\\s*([A-Za-z0-9_-]{8})(?:(?:\\s+|\\s*\\.\\s*)([A-Za-z0-9_-]{8})){5}$")
+        private val v2GroupPattern = Regex("[A-Za-z0-9_-]{8}")
         private val V2_SALT = "life-items-v2".toByteArray()
         private val V2_INFO_ID = "id".toByteArray()
         private val V2_INFO_ENCRYPTION = "encryption".toByteArray()
@@ -171,29 +175,42 @@ internal class VaultItemsKey private constructor(private val master: ByteArray, 
             return VaultItemsKey(bytes.copyOf(), isV2 = true)
         }
 
-        fun parse(words: String): VaultItemsKey {
+        /** Trims surrounding whitespace; for `LV2.` keys, also normalizes whitespace/line-break-separated six 8-char
+         * groups into canonical dot-separated `LV2.XXXXXXXX.XXXXXXXX.XXXXXXXX.XXXXXXXX.XXXXXXXX.XXXXXXXX`.
+         * Dot-separated input is unchanged; v1 keys trim surrounding whitespace only. */
+        fun normalize(words: String): String {
             val trimmed = words.trim()
+            if (!trimmed.startsWith("LV2.")) return trimmed
+            if (v2Pattern.matches(trimmed)) return trimmed
+            if (!v2SeparatedPattern.matches(trimmed)) return trimmed
+            val groups = v2GroupPattern.findAll(trimmed.removePrefix("LV2.")).map { it.value }.toList()
+            return if (groups.size == 6) "LV2." + groups.joinToString(".") else trimmed
+        }
+
+        fun parse(words: String): VaultItemsKey {
+            val trimmed = normalize(words)
             if (trimmed.startsWith("LV2.")) {
-                if (!v2Pattern.matches(trimmed)) throw VaultProblem("Check your LV2 recovery key.")
+                if (!v2Pattern.matches(trimmed)) throw VaultProblem("That key doesn’t match. Check every character and try again.")
                 val joined = trimmed.removePrefix("LV2.").replace(".", "")
                 val decoded = runCatching { Base64.getUrlDecoder().decode(joined) }.getOrNull()
                 if (decoded == null || decoded.size != 36 || base64Url(decoded) != joined) {
-                    throw VaultProblem("Check your LV2 recovery key.")
+                    throw VaultProblem("That key doesn’t match. Check every character and try again.")
                 }
                 val key = decoded.copyOf(32)
                 val check = decoded.copyOfRange(32, 36)
-                if (!checksum(key).contentEquals(check)) throw VaultProblem("Check your LV2 recovery key for typos.")
+                if (!checksum(key).contentEquals(check)) throw VaultProblem("That key doesn’t match. Check every character and try again.")
                 return VaultItemsKey(key, isV2 = true)
             }
             val bytes = if (trimmed.length == 43) runCatching { Base64.getUrlDecoder().decode(trimmed) }.getOrNull() else null
             if (bytes == null || bytes.size != 32 || base64Url(bytes) != trimmed) {
-                throw VaultProblem("Check your recovery key.")
+                throw VaultProblem("That key doesn’t match. Check every character and try again.")
             }
             return VaultItemsKey(bytes, isV2 = false)
         }
     }
 }
 
+internal const val VAULT_FULL_MESSAGE = "Your computer’s Vault is full. Delete a computer copy before adding more."
 internal const val VAULT_ITEMS_MAX_SNAPSHOT_BYTES = 8 * 1024 * 1024L
 internal const val VAULT_ITEMS_MAX_REPLACE_BYTES = 2 * VAULT_ITEMS_MAX_SNAPSHOT_BYTES + 4096L
 private const val READ_PATH = "/vault/items"
@@ -209,7 +226,7 @@ internal fun encodeVaultReplace(expected: CodeSaves?, replacement: CodeSaves): B
     require(replacement.deleted.isEmpty()) { "Replacement snapshot must not include deleted ids." }
     val bytes = replaceJson.encodeToString(VaultReplace(expected, replacement)).toByteArray()
     if (bytes.size > VAULT_ITEMS_MAX_REPLACE_BYTES) {
-        throw VaultProblem("Your computer’s Vault is full. Delete a computer copy before adding more.")
+        throw VaultProblem(VAULT_FULL_MESSAGE)
     }
     return bytes
 }

@@ -22,6 +22,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -188,7 +189,7 @@ private fun Home(app: App) {
                     SettingsArea.Automation -> automationHomeLine(view?.automation?.title, app.store.agents.work)
                     SettingsArea.AiUsage -> view?.let { AccountShare.line(app.shares(it)) ?: it.homeLine(area, model::shown) }
                     SettingsArea.Privacy -> view?.let { it.privacySummary(app.store.agents.view, isPushed, model::shown) ?: it.homeLine(area, model::shown) }
-                    SettingsArea.Security -> view?.let { "Logins and connected apps" }
+                    SettingsArea.Security -> view?.let { "Voice, lock, apps" }
                     else -> view?.homeLine(area, model::shown)
                 }
                 val isMarked = marked == area && (area != SettingsArea.Pendant || state == PendantState.Paired)
@@ -204,6 +205,15 @@ private fun Home(app: App) {
                         { Box(Modifier.size(8.dp).background(Brand.current.flag, CircleShape)) }
                     } else null,
                 )
+                if (area == SettingsArea.Security) {
+                    PlainRow(
+                        "Your Vault",
+                        "Logins and cards",
+                        Modifier.testTag("settings.vault").clickable(role = Role.Button) {
+                            app.openSettings(SettingsOpening(listOf(SettingsPath.Vault)))
+                        },
+                    )
+                }
                 if (area == SettingsArea.Computer && showsAddPendantRow(state, isElsewhere = isElsewhere, hasBle = hasBle)) {
                     PlainRow(
                         "Pair a pendant",

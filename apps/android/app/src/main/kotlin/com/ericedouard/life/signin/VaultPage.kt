@@ -1,371 +1,599 @@
 package com.ericedouard.life.signin
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.text.input.TextFieldState
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SecureTextField
-import androidx.compose.material3.Text
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalAutofillManager
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.answers.OwnerCheck.Outcome
-import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.connector.LifeError
-import com.ericedouard.life.settings.AreYouSure
+import com.ericedouard.life.R
 import com.ericedouard.life.settings.AskForChange
+import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.PlainRow
-import com.ericedouard.life.settings.RowButton
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsArea
 import com.ericedouard.life.settings.SettingsAsk
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.SettingsHeading
+import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.SettingsRow
-import com.ericedouard.life.settings.SwitchRow
+import com.ericedouard.life.settings.VaultSection
 import com.ericedouard.life.settings.WhileInFront
-import com.ericedouard.life.settings.fieldColors
+import com.ericedouard.life.settings.hisClock
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.ui.Brand
-import com.ericedouard.life.ui.LocalOpenLink
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
+import com.ericedouard.life.ui.Motion
 import com.ericedouard.life.ui.Pill
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import com.ericedouard.life.ui.body
+import com.ericedouard.life.ui.isLargeText
+import com.ericedouard.life.ui.isReducedMotion
+import com.ericedouard.life.ui.small
+import java.time.Instant
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
-/** What Life may use for him, on his yes each time: the payment cards kept on this phone, its logins, listed after his check
- * and never with a password, and the one 1Password vault he granted. */
+/** Dispatches each pushed Vault subpage (`VaultPart` on Apple), owning `App`/`PageFrame` wiring so leaf pages stay decoupled. */
 @Composable
-internal fun VaultPage(app: App) = PageFrame(app, "Your Vault", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
-    SettingsColumn(padding) {
-        Said("On this phone, behind your screen lock. You approve each use.", isLarge = true)
-        SettingsRow(app, SettingsPath.VaultSync, "Sync with your computer", "Choose which logins and cards to copy")
-        SavedOnPhonePart(app)
-        RetainedSessionsPart(app)
-        OnePasswordPart(app)
-    }
-}
-
-/** The paired computer's password kept behind strong biometrics for Run once (and Unlock): one row to delete it. */
-@Composable
-private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
-    var keptLink by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf<String?>(null) }
-    var deleteFailed by remember { mutableStateOf(false) }
-
-    fun refreshKept() {
-        val next = app.store.pairedMacLink()?.takeIf { app.store.macPassword.isKept(it) }
-        if (next != keptLink) {
-            deleteFailed = false
-            confirmDelete = null
-        }
-        keptLink = next
-        onKeptChanged(next != null)
-    }
-
-    WhileInFront { refreshKept() }
-    val link = keptLink ?: return
-    PlainRow(
-        "Computer password",
-        "Kept on this phone for Unlock and Run once",
-        trailing = { RowButton("Delete", "Delete the computer password") { confirmDelete = link } },
-    )
-    if (deleteFailed) Said("Couldn’t delete the computer password. Try again.", isProblem = true)
-    confirmDelete?.let { expected ->
-        AreYouSure(
-            "Delete the computer password?",
-            "You type it again the next time you unlock or run something.",
-            "Delete",
-            isDestructive = true,
-        ) { isYes ->
-            confirmDelete = null
-            if (isYes) {
-                deleteFailed = app.store.pairedMacLink() != expected || !app.store.unlockStore.forget(expected)
-                if (!deleteFailed) refreshKept()
-            }
+internal fun VaultPartContent(
+    app: App,
+    part: VaultSection,
+    isAtComputerOnly: Boolean,
+    openUnlock: () -> Unit,
+    forgetComputerPassword: (expectedLink: String) -> Boolean,
+) = when (part) {
+    VaultSection.Logins -> {
+        val pairingStatus by app.store.pairing.status.collectAsStateWithLifecycle()
+        val pairingId = remember(pairingStatus) { app.store.pairing.load()?.pairingId }
+        PageFrame(app, "Logins", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+            VaultLoginsBody(
+                saved = app.store.savedLogins,
+                summary = app.store.vaultSummary,
+                checkOwner = { reason -> app.store.ownerPrompt.check(reason) },
+                pairingId = pairingId,
+                padding = padding,
+            )
         }
     }
-}
-
-@Composable
-private fun SavedOnPhonePart(app: App) {
-    val saved = app.store.savedLogins
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    var count by remember { mutableStateOf<Int?>(null) }
-    var cards by remember { mutableStateOf<List<SavedCard>>(emptyList()) }
-    var hasComputerPassword by remember { mutableStateOf(false) }
-    /** Null until his check let him see them. */
-    var shown by remember { mutableStateOf<List<SavedLogin>?>(null) }
-    var toDelete by remember { mutableStateOf<SavedLogin?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var importStatus by remember { mutableStateOf<String?>(null) }
-
-    suspend fun read() {
-        cards = saved.cards()
-        val logins = saved.list()
-        count = logins.size
-        if (shown != null) shown = logins
-    }
-
-    val startImport = rememberLoginImport(saved, onProblem = { importStatus = it }) { outcome, isFile ->
-        val (title, detail) = loginImportSummary(outcome, isFile)
-        importStatus = "$title. $detail".trim()
-        scope.launch { read() }
-    }
-
-    WhileInFront { read() }
-    CardsPart(saved, cards, bringFromApp = startImport, reread = ::read)
-    SettingsHeading("Logins")
-    ComputerPasswordPart(app) { hasComputerPassword = it }
-    PlainRow(
-        "Saved on this phone",
-        when (val number = count) {
-            null -> null
-            0 -> when {
-                saved.wereLost -> SavedLogins.LOST
-                hasComputerPassword -> null
-                else -> "None yet. When Life asks you to sign in somewhere, tap Save login there. It needs a screen lock on this phone."
-            }
-            1 -> "1 login"
-            else -> "$number logins"
-        },
-    )
-    problem?.let { Said(it, isProblem = true) }
-    if (shown != null) OutOfRecents()
-    shown?.forEach { login ->
-        PlainRow(login.site, login.account, trailing = { RowButton("Delete", "${login.account} on ${login.site}") { toDelete = login } })
-    }
-    if (shown == null && (count ?: 0) > 0) {
-        Pill("Show logins", primary = true, Modifier.inset.padding(vertical = 4.dp)) {
-            scope.launch {
-                when (val outcome = app.store.ownerPrompt.check("See your saved logins")) {
-                    is Outcome.NotPassed -> problem = outcome.why
-                    is Outcome.Passed -> {
-                        problem = null
-                        shown = saved.list()
-                    }
-                }
-            }
-        }
-    }
-    toDelete?.let { login ->
-        AreYouSure("Delete this login?", "${login.account} on ${login.site}", "Delete", isDestructive = true) { isYes ->
-            toDelete = null
-            if (isYes) scope.launch {
-                problem = if (saved.delete(login)) null else "The login wasn’t deleted. Try again."
-                read()
-            }
-        }
-    }
-    SettingsRow("Bring logins", "From your password app", open = startImport)
-    importStatus?.let { Said(it) }
-}
-
-/** Explicitly opted-in retained browser sessions kept on his computer (`GET /sign-in/sessions`, `POST /sign-in/sessions/revoke`). */
-@Composable
-private fun RetainedSessionsPart(app: App) {
-    val scope = rememberCoroutineScope()
-    var sessions by remember { mutableStateOf<List<RetainedSession>>(emptyList()) }
-    var toRevoke by remember { mutableStateOf<RetainedSession?>(null) }
-    var readError by remember { mutableStateOf<String?>(null) }
-    var revokeStatus by remember { mutableStateOf<String?>(null) }
-    var isRevokeProblem by remember { mutableStateOf(false) }
-
-    suspend fun read() {
-        val api = app.store.api() ?: return
-        try {
-            sessions = api.readRetainedSessions()
-            readError = null
-        } catch (_: LifeError) {
-            currentCoroutineContext().ensureActive()
-            readError = "Life couldn’t check which sites are signed in."
-        }
-    }
-
-    WhileInFront { read() }
-    if (sessions.isEmpty() && readError == null && revokeStatus == null) return
-    SettingsHeading("Signed in on your computer")
-    sessions.forEach { session ->
-        val detail = if (session.state == "revoking") "${session.account} · Signing out…" else session.account
-        PlainRow(
-            session.siteLabel,
-            detail,
-            trailing = { RowButton("Sign out", "${session.account} on ${session.siteLabel}") { toRevoke = session } },
+    VaultSection.Cards -> PageFrame(app, "Payment cards", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+        VaultCardsBody(
+            saved = app.store.savedLogins,
+            summary = app.store.vaultSummary,
+            padding = padding,
         )
     }
-    readError?.let { Said(it, isProblem = true) }
-    revokeStatus?.let { Said(it, isProblem = isRevokeProblem) }
-    toRevoke?.let { session ->
-        AreYouSure(
-            "Sign out on your computer?",
-            "${session.account} on ${session.siteLabel}",
-            "Sign out",
-            isDestructive = true,
-        ) { isYes ->
-            toRevoke = null
-            if (isYes) scope.launch {
-                val api = app.store.api() ?: return@launch
-                val outcome = try {
-                    api.revokeRetainedSession(session.id)
-                } catch (_: LifeError) {
-                    currentCoroutineContext().ensureActive()
-                    isRevokeProblem = true
-                    revokeStatus = "Life couldn’t sign out of ${session.siteLabel}. Try again."
-                    return@launch
-                }
-                isRevokeProblem = false
-                revokeStatus = if (outcome == RevokeSessionOutcome.Pending) {
-                    "Signing out of ${session.siteLabel} will finish once the browser closes."
-                } else {
-                    null
-                }
-                read()
-            }
+    VaultSection.ComputerPassword -> PageFrame(app, "Computer password", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+        VaultComputerPasswordBody(
+            summary = app.store.vaultSummary,
+            pairedLink = app.store.pairedMacLink(),
+            isAtComputerOnly = isAtComputerOnly,
+            refreshSettings = { app.store.settingsModel.refresh() },
+            openConnection = { app.openSettings(SettingsOpening(listOf(SettingsPath.Phone(PhonePage.Connection)))) },
+            openUnlock = openUnlock,
+            forgetPassword = forgetComputerPassword,
+            padding = padding,
+        )
+    }
+    VaultSection.Sites -> PageFrame(app, "Signed-in sites", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+        VaultSignedInSitesBody(
+            summary = app.store.vaultSummary,
+            api = app.store::api,
+            padding = padding,
+        )
+    }
+    VaultSection.OnePassword -> {
+        val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
+        PageFrame(app, "1Password", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+            VaultOnePasswordBody(
+                summary = app.store.vaultSummary,
+                api = app.store::api,
+                isOutOfReach = isOutOfReach,
+                openSites = { app.openSettings(SettingsOpening(listOf(SettingsPath.VaultPart(VaultSection.Sites)))) },
+                padding = padding,
+            )
         }
     }
+    VaultSection.Sync -> VaultSyncPage(app)
 }
 
-/** 1Password on his computer: a service account's token for one vault, pasted here, or disconnected. The token is in the
- * field alone, gone as it is sent and with the page: `rememberTextFieldState` would put it in the saved state. */
-@OptIn(ExperimentalMaterial3Api::class)
+/** Your Vault hub (§5.1): calm place-based index fed entirely by [VaultSummary]. */
 @Composable
-private fun OnePasswordPart(app: App) {
-    val openLink = LocalOpenLink.current
-    val scope = rememberCoroutineScope()
-    val autofill = LocalAutofillManager.current
-    val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
-    var status by remember { mutableStateOf<OnePassword?>(null) }
-    var problem by remember { mutableStateOf<String?>(null) }
-    var isBusy by remember { mutableStateOf(false) }
-    var isConnecting by remember { mutableStateOf(false) }
-    var token by remember { mutableStateOf(TextFieldState()) }
-    // His newest tap on the switch, until his computer answers: apart from `isBusy`, so nothing on screen goes meanwhile.
-    var pendingAutoSignIn by remember { mutableStateOf<Boolean?>(null) }
+internal fun VaultPage(app: App) {
+    val summary = app.store.vaultSummary
+    val state by summary.state.collectAsStateWithLifecycle()
+    val clock = hisClock()
 
-    suspend fun ask(step: suspend LifeAPI.() -> OnePassword) {
-        if (isBusy) return
-        isBusy = true
-        try {
-            status = (app.store.api() ?: throw LifeError.NotPaired).step()
-            problem = null
-            if (status?.connected == true) isConnecting = false
-        } catch (e: LifeError) {
-            currentCoroutineContext().ensureActive()
-            problem = e.reason
-            // It may have connected or disconnected: only his computer knows.
-            if (e == LifeError.Unreachable) status = null
-        } finally {
-            isBusy = false
-        }
-    }
-    fun setAutoSignIn(on: Boolean) {
-        if (pendingAutoSignIn != null) return
-        pendingAutoSignIn = on
-        scope.launch {
-            try {
-                status = (app.store.api() ?: throw LifeError.NotPaired).setOnePasswordAutoSignIn(on)
-                problem = null
-            } catch (e: LifeError) {
-                currentCoroutineContext().ensureActive()
-                problem = e.reason
-            } finally {
-                pendingAutoSignIn = null
-            }
-        }
-    }
-    fun connect() {
-        if (token.text.isBlank() || isBusy || isOutOfReach) return
-        autofill?.cancel()
-        scope.launch {
-            ask {
-                // Out of the field only now: had a check of 1Password begun meanwhile, it would still be there.
-                val pasted = token.text.trim().toString()
-                token = TextFieldState()
-                connectOnePassword(pasted)
-            }
+    WhileInFront {
+        coroutineScope {
+            launch { summary.refreshLocal() }
+            launch { summary.refreshComputer() }
         }
     }
 
-    @Composable
-    fun button(words: String, isPrimary: Boolean = false, onClick: () -> Unit) =
-        Pill(words, isPrimary, Modifier.inset.padding(vertical = 4.dp), onClick = onClick)
+    val openPart = { part: VaultSection ->
+        app.openSettings(SettingsOpening(listOf(SettingsPath.VaultPart(part))))
+    }
 
-    WhileInFront { ask { readOnePassword() } }
-    val shown = status
-    PlainRow("1Password", shown?.line ?: "Unknown")
-    problem?.let { Said(it, isProblem = true) }
-    when {
-        isBusy -> Said(if (shown == null) "Checking 1Password on your computer…" else "One moment…")
-        isOutOfReach -> Said("This needs your computer.")
-        shown == null -> button("Try again") { scope.launch { ask { readOnePassword() } } }
-        shown.connected -> {
-            if (!shown.opFound || !shown.opSupported) {
-                val action = if (shown.opFound) "Update" else "Install"
-                Said("$action 1Password’s command line tool on your computer.", isProblem = true)
+    val loginsDetail = vaultLoginsHubLine(state)
+    val cardsDetail = vaultCardsHubLine(state)
+    val passwordDetail = vaultPasswordHubLine(state)
+    val computerState = vaultComputerHubLines(state, clock::time)
+    val syncDetail = vaultSyncHubLine(state.compared, clock::time)
+
+    PageFrame(app, "Your Vault", field = { AskForChange(app, SettingsAsk.of(SettingsArea.Security)) }) { padding ->
+        SettingsColumn(padding) {
+            Said("What Life can use to sign in and pay.", isLarge = true)
+            if (!isLargeText) {
+                VaultDevicePicture(progress = 0f, isSame = false)
             }
-            Said(
-                "Life reads only the vault you granted to this service account. Disconnecting deletes the token from your computer " +
-                    "and stops sign-ins in progress. Sites you chose to stay signed in to remain signed in.",
-            )
-            SwitchRow("Sign in without asking", AUTO_SIGN_IN_DETAIL, pendingAutoSignIn ?: shown.autoSignIn) { setAutoSignIn(it) }
-            button("Disconnect") { scope.launch { ask { disconnectOnePassword() } } }
-        }
-        !shown.opFound || !shown.opSupported -> {
-            Said(
-                if (shown.opFound) "Update 1Password’s command-line tool (op) on your computer to 2.18 or later. You can still type a login on a card."
-                else "Install 1Password’s command-line tool (op 2.18 or later) on your computer. You can still type a login on a card.",
-            )
-            button("Open 1Password’s guide") { openLink(TOOL_GUIDE) }
-            button("Check again") { scope.launch { ask { readOnePassword() } } }
-        }
-        !isConnecting -> {
-            Said("Life asks before it uses a login.")
-            button("Connect", isPrimary = true) { isConnecting = true }
-        }
-        else -> {
-            OutOfRecents()
-            OutOfPasswordManager(listOf(token))
-            STEPS.forEachIndexed { index, words -> Said("${index + 1}. $words") }
-            button("Open 1Password’s guide") { openLink(ACCOUNT_GUIDE) }
-            SecureTextField(
-                token, Modifier.fillMaxWidth().inset.padding(vertical = 4.dp), label = { Text("Service account token") },
-                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Password, imeAction = ImeAction.Go),
-                onKeyboardAction = { connect() }, shape = RoundedCornerShape(Brand.panel), colors = fieldColors(),
-            )
-            if (token.text.isNotBlank()) button("Connect", isPrimary = true) { connect() }
+
+            SettingsHeading("On this phone")
+            VaultHubRow(
+                title = "Logins",
+                detail = loginsDetail.text,
+                isFlagged = loginsDetail.isFlagged,
+                leading = { VaultIconTile(R.drawable.ic_key) },
+                tag = "vault.part.logins",
+            ) { openPart(VaultSection.Logins) }
+            VaultHubRow(
+                title = "Payment cards",
+                detail = cardsDetail.text,
+                isFlagged = cardsDetail.isFlagged,
+                leading = { VaultIconTile(R.drawable.ic_card) },
+                tag = "vault.part.cards",
+            ) { openPart(VaultSection.Cards) }
+            VaultHubRow(
+                title = "Computer password",
+                detail = passwordDetail.text,
+                isFlagged = passwordDetail.isFlagged,
+                leading = { VaultIconTile(R.drawable.ic_computer) },
+                tag = "vault.part.computerPassword",
+            ) { openPart(VaultSection.ComputerPassword) }
+
+            SettingsHeading("On your computer")
+            VaultHubRow(
+                title = "Signed-in sites",
+                detail = computerState.sites.text,
+                isFlagged = computerState.sites.isFlagged,
+                isMuted = computerState.isMuted,
+                leading = { VaultIconTile(R.drawable.ic_globe) },
+                tag = "vault.part.sites",
+            ) { openPart(VaultSection.Sites) }
+            VaultHubRow(
+                title = "1Password",
+                detail = computerState.onePassword.text,
+                isFlagged = computerState.onePassword.isFlagged,
+                isMuted = computerState.isMuted,
+                leading = { VaultOnePasswordTile() },
+                tag = "vault.part.onePassword",
+            ) { openPart(VaultSection.OnePassword) }
+            computerState.lastKnownLine?.let { Said(it) }
+
+            SettingsHeading("Copies")
+            VaultHubRow(
+                title = "Sync",
+                detail = syncDetail.text,
+                isFlagged = syncDetail.isFlagged,
+                leading = { VaultIconTile(R.drawable.ic_sync) },
+                tag = "vault.part.sync",
+            ) { openPart(VaultSection.Sync) }
+
+            SettingsHeading("From your messages")
+            VaultHubRow(
+                title = "Codes and passwords",
+                detail = "Kept apart, with its own key",
+                isFlagged = false,
+                leading = { VaultIconTile(R.drawable.ic_chat) },
+                tag = "vault.part.codes",
+            ) { app.openSettings(SettingsOpening(listOf(SettingsPath.Codes))) }
         }
     }
 }
 
-private const val AUTO_SIGN_IN_DETAIL =
-    "For a task you started, Life reads a site with the one saved login that matches, in a one-time session. " +
-        "Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page could make it ask for another " +
-        "login in this vault, so keep sensitive ones out. Turning this off stops its sign-ins in progress."
+internal data class VaultRowLine(val text: String, val isFlagged: Boolean = false)
 
-private const val TOOL_GUIDE = "https://developer.1password.com/docs/cli/get-started/"
-private const val ACCOUNT_GUIDE = "https://developer.1password.com/docs/service-accounts/get-started/"
-
-/** The guide, in order. A service account never sees the built-in Personal or Private vault, which most people miss. */
-private val STEPS = listOf(
-    "Put the logins you want Life to use in a vault other than Personal or Private. 1Password never lets a service account see those.",
-    "On 1password.com, open Developer, then Service Accounts, and create one with read access to that vault only.",
-    "Copy the token it shows once, and paste it below.",
+internal data class VaultComputerHubLines(
+    val sites: VaultRowLine,
+    val onePassword: VaultRowLine,
+    val isMuted: Boolean,
+    val lastKnownLine: String?,
 )
+
+internal fun vaultLoginsHubLine(state: VaultSummary.State): VaultRowLine = when {
+    !state.hasScreenLock -> VaultRowLine("Needs a screen lock on this phone", isFlagged = true)
+    state.loginsWereLost -> VaultRowLine("Gone with the screen lock. Add them again", isFlagged = true)
+    state.logins is VaultSummary.Read.Unread -> VaultRowLine("")
+    state.logins is VaultSummary.Read.Failed && state.logins.last == null ->
+        VaultRowLine("Couldn’t read them. Tap to try again", isFlagged = true)
+    else -> {
+        val count = state.logins.lastValue ?: 0
+        VaultRowLine(if (count == 0) "None yet. Bring or add them" else "$count saved")
+    }
+}
+
+internal fun vaultCardsHubLine(state: VaultSummary.State): VaultRowLine = when {
+    !state.hasScreenLock -> VaultRowLine("Needs a screen lock on this phone", isFlagged = true)
+    state.cards is VaultSummary.Read.Unread -> VaultRowLine("")
+    state.cards is VaultSummary.Read.Failed && state.cards.last == null ->
+        VaultRowLine("Couldn’t read them. Tap to try again", isFlagged = true)
+    else -> {
+        val cards = state.cards.lastValue ?: VaultSummary.Cards(0, 0)
+        val text = when {
+            cards.count == 0 -> "None yet"
+            cards.expired > 0 -> "${cards.count} saved, ${cards.expired} expired"
+            else -> "${cards.count} saved"
+        }
+        VaultRowLine(text, isFlagged = false)
+    }
+}
+
+internal fun vaultPasswordHubLine(state: VaultSummary.State): VaultRowLine = when (val pw = state.isComputerPasswordSaved) {
+    VaultSummary.Read.Unread -> VaultRowLine("")
+    is VaultSummary.Read.Failed -> if (pw.last == null) {
+        VaultRowLine("Couldn’t check. Tap to try again", isFlagged = true)
+    } else {
+        VaultRowLine(if (pw.last) "Saved, for Unlock and Run once" else "Not saved")
+    }
+    is VaultSummary.Read.Known -> VaultRowLine(if (pw.value) "Saved, for Unlock and Run once" else "Not saved")
+}
+
+internal fun vaultComputerHubLines(
+    state: VaultSummary.State,
+    formatTime: (Instant) -> String,
+): VaultComputerHubLines {
+    val sessions = state.retainedSessions
+    val onePassword = state.onePassword
+    val bothFailed = sessions is VaultSummary.Read.Failed && onePassword is VaultSummary.Read.Failed
+    val anyKnownBefore = sessions.lastValue != null || onePassword.lastValue != null
+    val lastAt = listOfNotNull(sessions.lastAt, onePassword.lastAt).maxOrNull()
+
+    fun sessionsText(list: List<RetainedSession>): VaultRowLine = when (list.size) {
+        0 -> VaultRowLine("None")
+        1 -> VaultRowLine("1 site")
+        else -> VaultRowLine("${list.size} sites")
+    }
+
+    fun onePasswordText(op: OnePassword): VaultRowLine = when {
+        !op.connected -> VaultRowLine("Not connected")
+        !op.opFound || !op.opSupported -> VaultRowLine("Connected, but needs attention", isFlagged = true)
+        !op.vaultName.isNullOrBlank() -> VaultRowLine("Connected to ${op.vaultName}")
+        else -> VaultRowLine("Connected")
+    }
+
+    if (bothFailed) {
+        val sitesLine = sessions.lastValue?.let(::sessionsText) ?: VaultRowLine("Your computer isn’t answering")
+        val opLine = onePassword.lastValue?.let { op ->
+            onePasswordText(op).copy(isFlagged = false)
+        } ?: VaultRowLine("Your computer isn’t answering")
+        val notice = if (anyKnownBefore && lastAt != null) {
+            "Your computer isn’t answering. This is from ${formatTime(lastAt)}."
+        } else null
+        return VaultComputerHubLines(sitesLine, opLine, isMuted = anyKnownBefore, lastKnownLine = notice)
+    }
+
+    val sitesLine = when (sessions) {
+        VaultSummary.Read.Unread -> VaultRowLine("")
+        is VaultSummary.Read.Known -> sessionsText(sessions.value)
+        is VaultSummary.Read.Failed -> sessions.last?.let(::sessionsText)
+            ?: VaultRowLine("Couldn’t check. Tap to try again", isFlagged = true)
+    }
+    val opLine = when (onePassword) {
+        VaultSummary.Read.Unread -> VaultRowLine("")
+        is VaultSummary.Read.Known -> onePasswordText(onePassword.value)
+        is VaultSummary.Read.Failed -> onePassword.last?.let(::onePasswordText)
+            ?: VaultRowLine("Couldn’t check. Tap to try again", isFlagged = true)
+    }
+    return VaultComputerHubLines(sitesLine, opLine, isMuted = false, lastKnownLine = null)
+}
+
+internal fun vaultSyncHubLine(
+    compared: VaultSummary.Compared?,
+    formatTime: (Instant) -> String,
+): VaultRowLine {
+    if (compared == null) return VaultRowLine("Copy to your other devices")
+    if (compared.toDecide > 0) {
+        val words = if (compared.toDecide == 1) "1 needs your decision" else "${compared.toDecide} need your decision"
+        return VaultRowLine(words, isFlagged = true)
+    }
+    val at = formatTime(compared.at)
+    return if (compared.toCopy > 0) {
+        VaultRowLine("${compared.toCopy} to copy, checked at $at")
+    } else {
+        VaultRowLine("All the same, checked at $at")
+    }
+}
+
+/** 32 dp rounded-9 dp icon tile matching `Metrics.Settings.rowTile`. */
+@Composable
+internal fun VaultIconTile(iconRes: Int, tint: Color = Brand.current.ink) {
+    Box(
+        Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Brand.current.tint),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(iconRes), contentDescription = null, modifier = Modifier.size(18.dp), tint = tint)
+    }
+}
+
+/** 32 dp rounded-9 dp site initial tile (no favicon fetches). */
+@Composable
+internal fun VaultLetterTile(site: String) {
+    val brand = Brand.current
+    val initial = site.firstOrNull()?.uppercaseChar()?.toString() ?: "?"
+    Box(
+        Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(brand.tint).clearAndSetSemantics {},
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            initial,
+            style = body(brand.ink).copy(fontWeight = FontWeight.SemiBold, fontSize = 15.sp, lineHeight = 18.sp),
+        )
+    }
+}
+
+/** 32 dp 1Password brand tile. */
+@Composable
+internal fun VaultOnePasswordTile() {
+    val tint = Color(if (isSystemInDarkTheme()) 0xFF5B91FF else 0xFF145FE4)
+    Box(
+        Modifier.size(32.dp).clip(RoundedCornerShape(9.dp)).background(Brand.current.tint),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(painterResource(R.drawable.ic_1password), contentDescription = null, modifier = Modifier.size(20.dp), tint = tint)
+    }
+}
+
+/** Hub row with reserved detail height and smooth fade-in on arrival (zero layout shift). */
+@Composable
+internal fun VaultHubRow(
+    title: String,
+    detail: String,
+    isFlagged: Boolean = false,
+    isMuted: Boolean = false,
+    leading: @Composable () -> Unit,
+    tag: String? = null,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    val detailAlpha by animateFloatAsState(
+        targetValue = if (detail.isEmpty()) 0f else 1f,
+        animationSpec = Motion.finiteSpec(Motion.Standard, isReducedMotion),
+        label = "vaultRowDetailAlpha",
+    )
+    val baseColor = when {
+        isFlagged -> brand.flag
+        else -> brand.muted
+    }
+    PlainRow(
+        title = title,
+        detail = detail.ifEmpty { " " },
+        modifier = Modifier
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
+            .alpha(if (isMuted) 0.72f else 1f)
+            .clickable(role = Role.Button, onClick = onClick),
+        isFlagged = isFlagged,
+        leading = leading,
+        detailColor = baseColor.copy(alpha = detailAlpha),
+        trailing = {
+            Icon(
+                painterResource(R.drawable.ic_chevron_right),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+                tint = brand.muted.copy(alpha = 0.55f),
+            )
+        },
+    )
+}
+
+/** Side-by-side equal-width pills that stack full-width at large text (§4 Large text). */
+@Composable
+internal fun VaultActionPair(
+    firstLabel: String,
+    firstPrimary: Boolean,
+    firstEnabled: Boolean = true,
+    firstTag: String? = null,
+    onFirst: () -> Unit,
+    secondLabel: String,
+    secondPrimary: Boolean,
+    secondEnabled: Boolean = true,
+    secondTag: String? = null,
+    onSecond: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    if (isLargeText) {
+        Column(modifier.fillMaxWidth().inset.padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(
+                firstLabel,
+                primary = firstPrimary,
+                modifier = Modifier.fillMaxWidth().then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
+                enabled = firstEnabled,
+                onClick = onFirst,
+            )
+            Pill(
+                secondLabel,
+                primary = secondPrimary,
+                modifier = Modifier.fillMaxWidth().then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
+                enabled = secondEnabled,
+                onClick = onSecond,
+            )
+        }
+    } else {
+        Row(modifier.fillMaxWidth().inset.padding(vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Pill(
+                firstLabel,
+                primary = firstPrimary,
+                modifier = Modifier.weight(1f).then(if (firstTag != null) Modifier.testTag(firstTag) else Modifier),
+                enabled = firstEnabled,
+                onClick = onFirst,
+            )
+            Pill(
+                secondLabel,
+                primary = secondPrimary,
+                modifier = Modifier.weight(1f).then(if (secondTag != null) Modifier.testTag(secondTag) else Modifier),
+                enabled = secondEnabled,
+                onClick = onSecond,
+            )
+        }
+    }
+}
+
+/** Reserved two-line status slot under primary buttons so errors never shift buttons (§4 Errors). */
+@Composable
+internal fun VaultStatusLine(
+    text: String?,
+    isProblem: Boolean = false,
+    isOk: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    val alpha by animateFloatAsState(
+        targetValue = if (text.isNullOrEmpty()) 0f else 1f,
+        animationSpec = Motion.finiteSpec(Motion.Standard, isReducedMotion),
+        label = "vaultStatusAlpha",
+    )
+    val color = when {
+        isProblem -> brand.flag
+        isOk -> brand.ok
+        else -> brand.muted
+    }
+    Box(
+        modifier
+            .fillMaxWidth()
+            .inset
+            .heightIn(min = 44.dp)
+            .padding(top = 6.dp, bottom = 4.dp)
+            .semantics { liveRegion = LiveRegionMode.Polite },
+        contentAlignment = Alignment.TopStart,
+    ) {
+        BasicText(
+            text = text.orEmpty(),
+            modifier = Modifier.alpha(alpha),
+            style = small(color),
+        )
+    }
+}
+
+/** Calm phone-to-computer graphic shared by Your Vault hub (still) and Sync (animated line, §5.1 & §5.7). */
+@Composable
+internal fun VaultDevicePicture(
+    progress: Float,
+    isSame: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val brand = Brand.current
+    val isDark = isSystemInDarkTheme()
+    val animatedProgress by animateFloatAsState(
+        targetValue = progress.coerceIn(0f, 1f),
+        animationSpec = Motion.finiteSpec(Motion.Standard, isReducedMotion),
+        label = "vaultDeviceLineProgress",
+    )
+    val frame = brand.muted.copy(alpha = 0.55f)
+    val bodyFill = Color(if (isDark) 0xFF17191D else 0xFFDCDEE1)
+    val plateFill = brand.tint
+    val lineColor = if (isSame) brand.ok else brand.ink
+
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .padding(vertical = 8.dp)
+            .height(112.dp)
+            .clearAndSetSemantics {},
+    ) {
+        val scale = minOf(size.height / 112f, size.width / 300f)
+        val dx = (size.width - 300f * scale) / 2f
+        val dy = (size.height - 112f * scale) / 2f
+        withTransform({
+            translate(dx, dy)
+            scale(scale, scale, Offset.Zero)
+        }) {
+            // Left phone body + 3 plates
+            drawRoundRect(bodyFill, Offset(22f, 2f), Size(68f, 108f), CornerRadius(15f))
+            drawRoundRect(frame, Offset(22f, 2f), Size(68f, 108f), CornerRadius(15f), style = Stroke(width = 4f))
+            for (py in listOf(24f, 52f, 80f)) {
+                drawRoundRect(plateFill, Offset(32f, py), Size(48f, 20f), CornerRadius(6f))
+                drawRoundRect(brand.ink.copy(alpha = 0.65f), Offset(40f, py + 8f), Size(26f, 4f), CornerRadius(2f))
+            }
+
+            // Connector track & animated fill
+            drawLine(frame, Offset(116f, 56f), Offset(164f, 56f), strokeWidth = 5f, cap = StrokeCap.Round)
+            if (animatedProgress > 0.01f) {
+                val endX = 116f + (164f - 116f) * animatedProgress
+                drawLine(lineColor, Offset(116f, 56f), Offset(endX, 56f), strokeWidth = 5f, cap = StrokeCap.Round)
+            }
+
+            // Right computer body + 2 plates + base
+            drawRoundRect(bodyFill, Offset(184f, 22f), Size(106f, 68f), CornerRadius(8f))
+            drawRoundRect(frame, Offset(184f, 22f), Size(106f, 68f), CornerRadius(8f), style = Stroke(width = 4f))
+            drawRoundRect(plateFill, Offset(198f, 32f), Size(78f, 22f), CornerRadius(7f))
+            drawRoundRect(brand.ink.copy(alpha = 0.65f), Offset(208f, 41f), Size(48f, 4f), CornerRadius(2f))
+            drawRoundRect(plateFill, Offset(198f, 60f), Size(62f, 22f), CornerRadius(7f))
+            drawRoundRect(brand.ink.copy(alpha = 0.65f), Offset(208f, 69f), Size(36f, 4f), CornerRadius(2f))
+            drawRoundRect(frame, Offset(174f, 94f), Size(126f, 7f), CornerRadius(3.5f))
+        }
+    }
+}
+
+/** Trailing quiet pill button sized for minimum 48 dp touch target (never stretches across the whole row). */
+@Composable
+internal fun VaultRowPill(
+    label: String,
+    contentDescription: String,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    isBusy: Boolean = false,
+    onClick: () -> Unit,
+) {
+    val brand = Brand.current
+    Box(
+        modifier
+            .heightIn(min = MIN_TOUCH_TARGET_DP.dp)
+            .clip(RoundedCornerShape(50))
+            .background(brand.tint)
+            .alpha(if (enabled || isBusy) 1f else 0.45f)
+            .clickable(enabled = enabled && !isBusy, role = Role.Button, onClickLabel = contentDescription, onClick = onClick)
+            .padding(horizontal = 15.dp, vertical = 10.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        BasicText(
+            if (isBusy) "$label…" else label,
+            style = small(brand.ink).copy(fontWeight = FontWeight.SemiBold),
+        )
+    }
+}

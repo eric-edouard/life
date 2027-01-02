@@ -108,6 +108,7 @@ class SignInPictures : Pictures() {
         }) {
             scrollTo("Your Vault")
             tap("Your Vault")
+            tap("Logins")
             see("Your saved logins and cards are gone")
         }
     }
@@ -121,7 +122,8 @@ class SignInPictures : Pictures() {
             tap("Security")
             scrollTo("Your Vault")
             tap("Your Vault")
-            tap("Show logins")
+            tap("Logins")
+            tap("Show with screen lock")
             enterPin()
             see("ines@example.com")
         }
@@ -134,6 +136,7 @@ class SignInPictures : Pictures() {
             tap("Security")
             scrollTo("Your Vault")
             tap("Your Vault")
+            tap("Payment cards")
             tap("Add a card")
             writeAll("4242424242424242", "Ines Made-Up", "08/39", "123")
             tap("Save card")
@@ -148,7 +151,8 @@ class SignInPictures : Pictures() {
     }) {
         scrollTo("Your Vault")
         tap("Your Vault")
-        see("Disconnecting deletes")
+        tap("1Password")
+        see("1Password is connected")
     }
 
     @Test fun connectedWithoutTool() = at("vault-missing-tool", "Settings, Your Vault", "The token remains removable when the tool is missing.", "security", life = {
@@ -156,7 +160,8 @@ class SignInPictures : Pictures() {
     }) {
         scrollTo("Your Vault")
         tap("Your Vault")
-        scrollTo("Install 1Password")
+        tap("1Password")
+        see("1Password needs attention")
         scrollTo("Disconnect")
         check(countOf("Disconnect") == 1)
     }
@@ -166,10 +171,9 @@ class SignInPictures : Pictures() {
     }) {
         scrollTo("Your Vault")
         tap("Your Vault")
-        scrollTo("Connect")
-        scrollDown()
-        tap("Connect")
-        see("Put the logins")
+        tap("1Password")
+        tap("I have the token")
+        see("Paste the token")
     }
 
     @Test fun onePasswordWithoutItsTool() = at("saved-logins-no-tool", "Settings, Your Vault", "1Password’s tool is missing on the computer: what to install.", "security", life = {
@@ -177,7 +181,8 @@ class SignInPictures : Pictures() {
     }) {
         scrollTo("Your Vault")
         tap("Your Vault")
-        see("Install 1Password")
+        tap("1Password")
+        see("One thing is missing")
     }
 
     private fun vault(status: String) = MadeUpLife(plain = mapOf("/vault/1password" to status))

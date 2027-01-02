@@ -5,6 +5,7 @@ import com.ericedouard.life.answers.OwnerCheck.Outcome
 import com.ericedouard.life.answers.passed
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
+import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.CodeSaves
@@ -237,10 +238,72 @@ class VaultSyncTest {
         val canRetry = failedSync.resolvePending(beforeDelete)
         assertTrue(canRetry is VaultSync.PendingResolution.CanRetry)
 
-        // Diverged remote requires reload and clears pending.
+        // Diverged remote returns NeedsReload and preserves BOTH keys in pending until user explicitly compares again or leaves.
         host = remote(VaultItem.Login("other.test", "a", "b"))
-        refuses { failedSync.resolvePending(beforeDelete) }
-        assertNull(failedSync.pending)
+        val diverged = failedSync.resolvePending(beforeDelete)
+        assertTrue(diverged is VaultSync.PendingResolution.NeedsReload)
+        assertNotNull(failedSync.pending)
+        assertEquals(key.vault, failedSync.pending!!.previousKey.vault)
+        assertEquals(key.vault, failedSync.pending!!.nextKey.vault)
+
+        val retryDiverged = failedSync.retryPending(beforeDelete)
+        assertTrue(retryDiverged is VaultSync.PendingResolution.NeedsReload)
+        assertNotNull(failedSync.pending)
+    }
+
+    @Test fun canonicalKeyNormalizationAcceptsWhitespaceAndLineBreaksAndRefusesTampering() {
+        val canonical = VaultItemsKey.generate()
+        val parsed = VaultItemsKey.parse(canonical)
+        val groups = canonical.removePrefix("LV2.").split('.')
+        assertEquals(6, groups.size)
+
+        // Space-separated, 2x3 line-break plate format, mixed dots + newlines, and surrounding whitespace all normalize.
+        val variants = listOf(
+            "  $canonical \n",
+            "LV2. ${groups.joinToString(" ")}",
+            "LV2.\n${groups[0]} ${groups[1]}\n${groups[2]} ${groups[3]}\n${groups[4]} ${groups[5]}",
+            "LV2.${groups[0]}.${groups[1]}\n${groups[2]}.${groups[3]}\n${groups[4]}.${groups[5]}",
+        )
+        for (variant in variants) {
+            assertEquals(canonical, VaultItemsKey.normalize(variant))
+            assertEquals(parsed.vault, VaultItemsKey.parse(variant).vault)
+        }
+
+        // V1 key trims surrounding whitespace only.
+        val v1 = "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8"
+        assertEquals(v1, VaultItemsKey.normalize("  $v1\n"))
+        assertEquals(VaultItemsKey.parse(v1).vault, VaultItemsKey.parse("  $v1\n").vault)
+
+        // Tampered character, missing separators, double dot, trailing dot all fail closed.
+        val badChar = canonical.dropLast(1) + if (canonical.last() == 'A') "B" else "A"
+        for (bad in listOf(
+            badChar,
+            "LV2.${groups.joinToString("")}",
+            "LV2..${groups.joinToString(".")}",
+            "$canonical.",
+            "LV2.${groups.take(5).joinToString(" ")}",
+        )) {
+            assertTrue("Expected failure for $bad", runCatching { VaultItemsKey.parse(bad) }.isFailure)
+        }
+    }
+
+    @Test fun http413AndFullCapClearPendingSoReviewStaysUsable() = runBlocking {
+        saveLocal()
+        val shown = sync.compare()
+
+        val full413Sync = VaultSync(saved, key, true, { true }, { host }) { _, _ ->
+            throw LifeError.Failed("Payload Too Large", status = 413)
+        }
+        val err413 = runCatching { full413Sync.apply(shown, Action.SyncNew) }.exceptionOrNull()
+        assertTrue(err413 is LifeError.Failed && err413.status == 413)
+        assertNull("HTTP 413 must clear pending", full413Sync.pending)
+
+        val fullCapSync = VaultSync(saved, key, true, { true }, { host }) { _, _ ->
+            throw VaultProblem(VAULT_FULL_MESSAGE)
+        }
+        val errCap = runCatching { fullCapSync.apply(shown, Action.SyncNew) }.exceptionOrNull()
+        assertTrue(errCap is VaultProblem && errCap.words == VAULT_FULL_MESSAGE)
+        assertNull("Pre-send full cap must clear pending", fullCapSync.pending)
     }
 
     @Test fun rotationReSealsAllLiveRecordsAndResetLeavesPhoneIntact() = runBlocking {

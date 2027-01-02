@@ -368,7 +368,7 @@ fun SetupScreen(app: App) {
                                                 hasComputerCopies = {
                                                     app.store.api()?.readVaultItems()?.records?.isNotEmpty() == true
                                                 },
-                                                sync = { app.pages.open(SettingsPathPage(SettingsPath.VaultSync)) },
+                                                sync = { app.pages.open(SettingsPathPage(SettingsPath.VaultPart(com.ericedouard.life.settings.VaultSection.Sync))) },
                                                 leave = onLeave,
                                             )
                                             SetupPage.Unlock -> DayUnlockPage(

@@ -33,6 +33,7 @@ import com.ericedouard.life.signin.PhoneBiometry
 import com.ericedouard.life.signin.SavedLogins
 import com.ericedouard.life.signin.SignInWorker
 import com.ericedouard.life.signin.SiteSignIns
+import com.ericedouard.life.signin.VaultSummary
 import com.ericedouard.life.thread.PhoneRinging
 import com.ericedouard.life.thread.PhoneRings
 import com.ericedouard.life.thread.ReminderAnswer
@@ -221,3 +222,10 @@ internal fun Store.createCardTaps(): CardTaps = CardTaps(
 internal fun Store.createSignIns(): SiteSignIns = SiteSignIns(
     { LifeAPI(client, it) }, { pairing.load()?.pairingId }, scope, savedLogins,
 ) { SignInWorker.start(context) }.also { registerReset { it.forget() } }
+
+internal fun Store.createVaultSummary(): VaultSummary = VaultSummary.of(
+    savedLogins = savedLogins,
+    macPassword = macPassword,
+    pairedMacLink = ::pairedMacLink,
+    api = ::api,
+).also { summary -> registerReset { summary.clearForPairingChange() } }
