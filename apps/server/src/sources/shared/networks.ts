@@ -413,7 +413,7 @@ export const NETWORKS = [
       stepId: "fi.mau.whatsapp.login.code",
       takenAtOf: whatsappCodeTakenAt,
     },
-    ref: "v0.2611.0",
+    ref: "v0.2612.0",
     repo: "mautrix/whatsapp",
   },
 ] as const satisfies readonly (Record<string, unknown> & NetworkFacts)[];
