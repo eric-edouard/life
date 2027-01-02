@@ -377,6 +377,7 @@ as documented in [SCHEMA.md](SCHEMA.md).
 | ledger | `memory/ledger.jsonl`: every line where something crossed Life's boundary: the owner's asks and auto-add permission, Life's changes to his to-do list. Append-only. | |
 | ledger entry | One line of the ledger (`LedgerEntry`, id `entry_…`). Its `via` says through what it came: a session, the connector, the watcher, the to-do list. | |
 | to-do list | Where Life acts: the owner's Apple Reminders or Google Tasks, one per install (the `todoList` setting, `TodoListBackend`, `todo-list/`). | |
+| destination access | What a fresh read of one selected to-do list or appointments calendar proves about access (`destinationAccess` on a targeted `read_settings`). | Only a verified refusal identifies a sign-in or permission to repair. A successful read cannot prove that a later write will work. |
 | to-do item | One entry in the to-do list (`TodoItem`). | |
 | change-todo-item | The one command (`bun life change-todo-item`, `changeTodoItem`) that decides and makes a change to a to-do item, and logs it in the ledger. | |
 
