@@ -21,6 +21,7 @@ import {
   requestAssignmentsOf,
 } from "./owner-request-assignment-reads";
 import { StoredWaitSchedule, waitScheduleCursorOf } from "./reminder-schedule";
+import { MATTER_WOKE_EVENT } from "./wake-policy";
 
 export { builtInOf } from "./agent-choices";
 export {
@@ -513,13 +514,35 @@ export const readWaitSchedule = (
       );
 };
 
-/** Whether turn `id` was handed any event (`turn_input`): its wake was not its own time alone. */
+/**
+ * Whether turn `id` was handed any non-deadline event (`turn_input`): a canonical Matter's own scheduled deadline
+ * arrives as a `matter.woke` event with `why: "until"`, which is the scheduled wake itself; any other event (or a
+ * missing/unreadable event row, failing closed) means its wake was not its own time alone.
+ */
 export const hasEventInput = (db: Database, id: number) =>
   db
     .query(
-      "select 1 from turn_input where turn_id = ? and source = 'event' limit 1"
+      `select 1
+         from turn_input i
+         join turn t on t.id = i.turn_id
+         left join event e
+           on e.assignment_id = t.assignment_id
+          and ${eventRefOf("e")} = i.ref
+        where i.turn_id = ?1
+          and i.source = 'event'
+          and case
+            when e.name = ?2 and json_valid(e.payload)
+            then coalesce(
+              json_type(e.payload) = 'object'
+              and json_type(e.payload, '$.why') = 'text'
+              and json_extract(e.payload, '$.why') = 'until',
+              0
+            )
+            else 0
+          end = 0
+        limit 1`
     )
-    .get(id) !== null;
+    .get(id, MATTER_WOKE_EVENT) !== null;
 
 /** How many turns event row alias `e` was handed (`turn_input`), as SQL; `triesOnly` leaves out the turns cut (`cut`), which never failed on it. */
 export const handedCountOf = (e: string, triesOnly = false) =>

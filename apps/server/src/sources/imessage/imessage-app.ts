@@ -46,14 +46,29 @@ import { automationTakesOf } from "./imessage-takes";
 /** How long a text is waited for; a file gets three times as much, as the Matrix send's 60 s does, then its size's own time (`fileWaitMs`). */
 export const CONFIRM_MS = 20_000;
 const POLL_MS = 500;
-// Ask Messages for no content before handing over a send. Only this first event can report a
-// permission denial as proof nothing went. A denial after the send command remains uncertain.
-const BEFORE_SEND = `on run {g, t}
+// Ask Messages for no content before handing over a send. Only these pre-send checks can report a
+// permission denial, missing chat, or signed-out iMessage account as proof nothing went. A failure
+// after the send command runs remains uncertain (`mayHaveGone`).
+const beforeSendOf = (isNewHandle: boolean) => `on run {g, t}
   try
     tell application "Messages" to count accounts
   on error why number n
     if n is -1743 then return "automation_refused"
     return "preparation_failed"
+  end try
+  try
+    ${
+      isNewHandle
+        ? 'tell application "Messages" to 1st account whose service type = iMessage'
+        : 'tell application "Messages" to get id of chat id g'
+    }
+  on error why number n
+    if n is -1743 then return "automation_refused"
+    ${
+      isNewHandle
+        ? 'return "imessage_unavailable"'
+        : 'if n is -1728 then return "chat_not_found"\n    return "preparation_failed"'
+    }
   end try`;
 /** What osascript is given to hand one message over: it is killed (`may have gone`) after it. */
 const HAND_OVER_MS = 10_000;
@@ -145,18 +160,18 @@ export function messagesApp({
     end: number,
     onShown?: (guid: string) => void
   ): Promise<string> => {
-    const at = isNewChatHandle(guid) ? guidOf(guid) : guid;
+    const isHandle = isNewChatHandle(guid);
     const rows = read((db) =>
       db
-        .query<Sent, [string | null, bigint]>(
+        .query<Sent, [string, bigint]>(
           `select m.guid, m.text, m.attributedBody, m.error, m.is_sent as sent,
                     (select json_group_array(a.transfer_name) from message_attachment_join j
                        join attachment a on a.ROWID = j.attachment_id where j.message_id = m.ROWID) as files
                from message m join chat_message_join cmj on cmj.message_id = m.ROWID
                join chat c on c.ROWID = cmj.chat_id
-              where c.guid = ? and m.is_from_me = 1 and m.date >= ? order by m.date`
+              where ${isHandle ? "c.chat_identifier = ? and coalesce(c.service_name, '') != 'SMS'" : "c.guid = ?"} and m.is_from_me = 1 and m.date >= ? order by m.date`
         )
-        .all(at ?? null, from)
+        .all(guid, from)
     );
     const row = rows.find((r) =>
       "name" in what
@@ -193,17 +208,19 @@ export function messagesApp({
     guid: string,
     what: { name: string; path: string; size: number } | { text: string },
     onHanded?: () => void,
-    onShown?: (guid: string) => void
-  ) => {
+    onShown?: (guid: string) => void,
+    fallbackHandle?: string
+  ): Promise<string> => {
     const from = toAppleNs(clock());
     const file = "path" in what;
-    const to = isNewChatHandle(guid)
+    const isNewHandle = isNewChatHandle(guid);
+    const to = isNewHandle
       ? "participant g of (1st account whose service type = iMessage)"
       : "chat id g";
     const r = await run([
       "osascript",
       "-e",
-      BEFORE_SEND,
+      beforeSendOf(isNewHandle),
       "-e",
       file
         ? `tell application "Messages" to send (POSIX file t) to ${to}`
@@ -225,6 +242,21 @@ export function messagesApp({
         reason: "messages_automation",
       });
     }
+    if (result === "chat_not_found") {
+      // A chat.db row such as `any;-;+...` can exist while Messages' scripting dictionary rejects `chat id g` (-1728);
+      // for a 1:1 non-SMS-only handle, fall back to addressing that participant on the iMessage account directly.
+      if (fallbackHandle !== undefined) {
+        return await tell(fallbackHandle, what, onHanded, onShown);
+      }
+      throw notSent(
+        "Messages couldn't find this chat on your Mac. Open the conversation in Messages and try again."
+      );
+    }
+    if (result === "imessage_unavailable") {
+      throw notSent(
+        "iMessage isn't signed in in Messages on your Mac. Sign in to Messages and try again."
+      );
+    }
     onHanded?.();
     return await confirmed(
       guid,
@@ -240,14 +272,16 @@ export function messagesApp({
     guid: string,
     file: NonNullable<Outgoing["files"]>[number],
     onHanded: () => void,
-    onShown: (guid: string) => void
+    onShown: (guid: string) => void,
+    fallbackHandle?: string
   ) =>
     withStagedFiles([file], { prefix: "send-", root: staging }, ([path = ""]) =>
       tell(
         guid,
         { name: basename(path), path, size: file.size },
         onHanded,
-        onShown
+        onShown,
+        fallbackHandle
       )
     );
   /** Each file of `d`, then its text, by osascript, into its chat, or the one its first part made: each waited for before the next, so a same-named file's row is never taken for the next (`from`). */
@@ -265,10 +299,17 @@ export function messagesApp({
       const shown = (id: string) =>
         onShown([messageIdOf(id)], i === parts.length - 1);
       try {
-        const guid = guidOf(d.chat) ?? d.chat;
+        const existingGuid = guidOf(d.chat);
+        const guid = existingGuid ?? d.chat;
+        const fallback =
+          existingGuid !== undefined &&
+          isNewChatHandle(d.chat) &&
+          !isSmsOnly(d.chat)
+            ? d.chat
+            : undefined;
         const id = await ("file" in part
-          ? tellFile(guid, part.file, onHanded, shown)
-          : tell(guid, { text: part.text }, onHanded, shown));
+          ? tellFile(guid, part.file, onHanded, shown, fallback)
+          : tell(guid, { text: part.text }, onHanded, shown, fallback));
         ids.push(messageIdOf(id));
       } catch (e) {
         throw ids.length === 0
