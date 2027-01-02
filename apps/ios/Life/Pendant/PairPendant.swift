@@ -128,7 +128,7 @@ struct PairPendant: View {
     private func actions(_ stage: PendantPairStage) -> PairPendantLook.Actions {
         .init(
             act: { act(stage) }, refuse: { look(skippingTried: true) }, choose: choose, lookAgain: { look() },
-            openGuide: { door?.open(.pendantLightGuide, zoom: .system) },
+            openGuide: { door?.open(.pendant(.lightGuide), zoom: .system) },
             free: PendantFreeing.mayHelp(failure, kind: capture.guidanceKind)
                 ? {
                     capture.leavePairing()
@@ -201,6 +201,9 @@ struct PairPendantLook: View {
                         .accessibilityIdentifier("pendant.notThisOne")
                 }
                 if let free = actions.free {
+                    Text(PendantFreeing.stuckHelp).font(.line).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("pendant.stuckHelp")
                     Button(PendantFreeing.offer, action: free).buttonStyle(.pill(.quiet))
                         .accessibilityIdentifier("pendant.free.open")
                 }

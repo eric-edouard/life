@@ -1,6 +1,5 @@
 import Foundation
 import Wire
-import UserNotifications
 
 /// A card's notification, written on the phone from the card Life sent (`read_pending_owner_requests`): Life's own words, clipped (a
 /// draft never: what he sends is what he read), never words of the phone's. The push carried none (`host/owner-request-push.ts`): only the card's `pushId`.
@@ -76,9 +75,11 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     }
 
     /// Whether two notifications are one card with the same words: a changed card is another to answer.
-    public static func isSame(_ one: UNNotificationRequest, as other: UNNotificationRequest) -> Bool {
-        one.identifier == other.identifier
-            && shownVersion(in: one.content.userInfo) == shownVersion(in: other.content.userInfo)
+    public static func isSame(
+        identifier: String, userInfo: [AnyHashable: Any],
+        as otherIdentifier: String, otherUserInfo: [AnyHashable: Any]
+    ) -> Bool {
+        identifier == otherIdentifier && shownVersion(in: userInfo) == shownVersion(in: otherUserInfo)
     }
 
     /// His answer from a notification bound to what it showed: an acting answer (one naming a `cardVersion`) names the
@@ -126,6 +127,11 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     }
 
     private static func written(_ requestForOwner: RequestForOwner, card: String) -> Self {
+        if requestForOwner.isPurchase {
+            return Self(
+                title: "Purchase", subtitle: "", body: "Answer on your iPhone.",
+                thread: "life-requests-for-owner", card: "", category: "")
+        }
         let category =
             !requestForOwner.takesLater
             ? whoCategory
@@ -245,7 +251,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             // With no calendar yet, the app opens the setting.
             && !requestForOwner.needsCalendar(option)
             // An admin command is approved in the app, with Face ID and the password.
-            && option.runsAdmin != true
+            && option.runsAdmin != true && option.pays != true && !requestForOwner.isPurchase
             // A Face ID check runs in the app via LocalAuthentication: never a notification one-tap.
             && option.verifiesOwner != true
             // His computer's screen, its unlock and its encryption open in the app.
@@ -261,7 +267,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// requires inspecting attached proof files, while its draft is being redone, or once someone's message stopped a send (`blockedBy`,
     /// shown in the app alone), nor a message with a time ahead: its button here can't say when it goes.
     private static func isSend(_ option: RequestForOwner.Option, of requestForOwner: RequestForOwner) -> Bool {
-        option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
+        !requestForOwner.isPurchase && option.outgoing == true && option.takes == nil && requestForOwner.draft != nil
             && requestForOwner.draft?.replacesMessage == nil
             && !requestForOwner.isRecipientGuessed
             && !requestForOwner.isRedoing && requestForOwner.blockedBy == nil
@@ -273,32 +279,16 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         requestForOwner.options.first { isSend($0, of: requestForOwner) }
     }
 
-    /// The send category's Send (the Watch shows it), for the phone or Watch unlocked; the expanded view builds its own
-    /// from `buttons`.
-    public static var sendAction: UNNotificationAction {
-        UNNotificationAction(
-            identifier: send, title: "Send", options: [.authenticationRequired],
-            icon: UNNotificationActionIcon(systemImageName: "paperplane"))
-    }
+    /// Pure descriptor of an expanded notification button, converted to `UNNotificationAction` by `LifeNotifications`.
+    public struct ActionSpec: Sendable, Equatable {
+        public enum Kind: Sendable, Equatable {
+            case fix, reply, later
+            case option(isDestructive: Bool, systemImageName: String?)
+        }
 
-    /// Fix it: opens the app on the fix.
-    public static var fixAction: UNNotificationAction {
-        UNNotificationAction(identifier: fix, title: "Fix it", options: [.foreground])
-    }
-
-    /// Later: the one word a button carries.
-    public static var laterAction: UNNotificationAction {
-        UNNotificationAction(
-            identifier: later, title: "Later", options: [],
-            icon: UNNotificationActionIcon(systemImageName: "clock"))
-    }
-
-    /// Reply…: his own words, typed or dictated. A category's button, so the Watch shows it.
-    public static var replyAction: UNTextInputNotificationAction {
-        UNTextInputNotificationAction(
-            identifier: reply, title: "Reply…", options: [.authenticationRequired],
-            icon: UNNotificationActionIcon(systemImageName: "text.bubble"),
-            textInputButtonTitle: "Tell", textInputPlaceholder: "Your words")
+        public let id: String
+        public let title: String
+        public let kind: Kind
     }
 
     /// Use the same main option as the open card. If it needs input, never promote a different action to its place.
@@ -312,22 +302,23 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     /// Up to 4 smart actions for the expanded notification: the recommended/main option first, then other eligible
     /// one-tap options (in card order), then Reply… (when the card takes his own words, drafts included), then Later
     /// (`takesLater`) while there is room. What got no button is named (`onlyInLife`).
-    public static func actions(_ requestForOwner: RequestForOwner) -> [UNNotificationAction] {
-        if requestForOwner.isBrokenSetup { return [fixAction] }
+    public static func actionSpecs(_ requestForOwner: RequestForOwner) -> [ActionSpec] {
+        if requestForOwner.isPurchase { return [] }
+        if requestForOwner.isBrokenSetup { return [ActionSpec(id: fix, title: "Fix it", kind: .fix)] }
         let maxActions = 4
-        let later = requestForOwner.takesLater ? [laterAction] : []
-        let trailing: [UNNotificationAction] = (requestForOwner.takesOwnWords ? [replyAction] : []) + later
+        let laterSpec = requestForOwner.takesLater ? [ActionSpec(id: later, title: "Later", kind: .later)] : []
+        let replySpec = requestForOwner.takesOwnWords ? [ActionSpec(id: reply, title: "Reply…", kind: .reply)] : []
+        let trailing = replySpec + laterSpec
 
         let eligible = eligibleActions(requestForOwner)
         let main = mainButton(requestForOwner, among: eligible)
         let ordered = (main.map { [$0] } ?? []) + eligible.filter { item in main.map { $0.id != item.id } ?? true }
 
         let picked = ordered.prefix(maxActions).map { id, opt in
-            var opts: UNNotificationActionOptions = [.authenticationRequired]
-            if opt.icon == .drop { opts.insert(.destructive) }
             let symbol = id == send ? "paperplane" : opt.icon?.symbol
-            let icon = symbol.map { UNNotificationActionIcon(systemImageName: $0) }
-            return UNNotificationAction(identifier: id, title: opt.label, options: opts, icon: icon)
+            return ActionSpec(
+                id: id, title: opt.label,
+                kind: .option(isDestructive: opt.icon == .drop, systemImageName: symbol))
         }
         return Array((picked + trailing).prefix(maxActions))
     }
@@ -337,7 +328,7 @@ public struct OwnerRequestNotification: Sendable, Equatable {
     public static func onlyInLife(_ requestForOwner: RequestForOwner) -> String? {
         if requestForOwner.isBrokenSetup { return nil }
         if requestForOwner.isMultiSelect { return "Pick several in Life" }
-        let buttons = Set(actions(requestForOwner).map(\.identifier))
+        let buttons = Set(actionSpecs(requestForOwner).map(\.id))
         var names = requestForOwner.optionsInOrder.filter {
             // A put-off is Later, button or named; a card with none keeps its own name.
             (!$0.isPutOff || !requestForOwner.takesLater) && !buttons.contains("\(optionPrefix)\($0.id)")
@@ -351,20 +342,10 @@ public struct OwnerRequestNotification: Sendable, Equatable {
         return names.isEmpty ? nil : "In Life: " + names.joined(separator: ", ")
     }
 
-    /// The expanded notification's actions, from what its `userInfo` kept: a draft-ready one's (no Send when what it
-    /// kept doesn't read), else the kept card's; nil when it kept neither (its card couldn't be read in time), so its
-    /// category's own Reply… and Later stay.
-    public static func expandedActions(userInfo: [AnyHashable: Any]) -> [UNNotificationAction]? {
-        if DraftReadyNotification.isDraftReady(userInfo) {
-            return DraftReadyNotification.actions(
-                DraftReadyNotification.kept(in: userInfo) ?? .init(digest: "", isSendable: false))
-        }
-        return card(in: userInfo).map(actions)
-    }
-
     /// The answer a tapped action gives: one of `buttons`, or his words through `reply`; nil when the card can't be
     /// answered that way from its notification.
     public static func answer(_ action: String, typed: String?, to requestForOwner: RequestForOwner) -> AnswerRequest? {
+        guard !requestForOwner.isPurchase else { return nil }
         if action == reply {
             guard requestForOwner.takesOwnWords, let typed,
                 !typed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty

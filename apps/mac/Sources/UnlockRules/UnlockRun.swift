@@ -206,9 +206,11 @@ public final class UnlockRun<Lock: LockScreen>: Sendable {
     /// second: macOS empties it once more just after showing it.
     private func reveal() -> Lock.Field? {
         for attempt in 0..<20 {
+            guard lock.screen() == .locked else { return nil }
             lock.declareActivity()
             if let first = lock.field() {
                 lock.pause(0.5)
+                guard lock.screen() == .locked else { return nil }
                 if let now = lock.field(), lock.isSame(first, now) {
                     let count = lock.secureFields()
                     state.withLock {
@@ -219,7 +221,10 @@ public final class UnlockRun<Lock: LockScreen>: Sendable {
                     return now
                 }
             }
-            if attempt == 5 || attempt == 12 { lock.pressShift() }
+            if attempt == 5 || attempt == 12 {
+                guard lock.screen() == .locked else { return nil }
+                lock.pressShift()
+            }
             lock.pause(0.25)
         }
         return nil

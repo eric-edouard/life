@@ -136,7 +136,7 @@ internal fun PendantSettingsRows(app: App, view: SettingsView) {
         return
     }
     val model = app.store.settingsModel
-    val listed = view.listed(place)
+    val listed = view.listed(place.presence)
     WhileInFront { app.voice.readStatus() }
     RemindAgain(app, "When it’s full", SettingsAlert.PendantFull.id)
     RowsCard {
@@ -280,7 +280,7 @@ internal fun VoicesAndWordsRows(app: App, view: SettingsView) {
             null -> "Can’t check your voice right now"
         },
     )
-    view.listed(pendantPlace(app)).firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
+    view.listed(pendantPlace(app).presence).firstOrNull { it.key == SettingsMap.TRANSCRIBER }?.let { SpeechRow(app, it) }
 }
 
 @Composable
@@ -322,7 +322,7 @@ enum class SpeechPlace {
 @Composable
 internal fun SpeechToTextRows(app: App, view: SettingsView) {
     val state = pendantState(app)
-    val visible = view.listed(pendantPlace(app))
+    val visible = view.listed(pendantPlace(app).presence)
     val isPaired = state == PendantState.Paired
     view.setting(SettingsMap.TRANSCRIBER)?.takeIf { it in visible }?.let { SpeechChoice(app, view, it) }
     SettingsMap.speechToText
@@ -560,7 +560,7 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
             app.pages.open(RecordVoicePage(VoiceSampleMode.WakeSeed, activeVoicePairingId))
         }
     }
-    val visible = view.listed(pendantPlace(app))
+    val visible = view.listed(pendantPlace(app).presence)
     if (isPaired) {
         view.setting(SettingsMap.HEY_LIFE)?.takeIf { it in visible }?.let { SettingLine(app, view, it) }
     }

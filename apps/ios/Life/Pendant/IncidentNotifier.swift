@@ -1,6 +1,7 @@
 import Wire
 import CaptureTypes
 import LifeNavigation
+import LifeNotifications
 import LifeThreadState
 import LifeTransport
 import LifeUI

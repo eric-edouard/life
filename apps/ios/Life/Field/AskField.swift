@@ -417,17 +417,18 @@ struct AskField: View {
                     hasCurrentScreen: canCaptureScreen && settings.value?.isComposerScreenCaptureOn == true,
                     onCamera: {
                         door.open(
-                            .camera { image in
-                                Task {
-                                    do {
-                                        add(
-                                            [try await AskAttachment.photo(image)], pairing: startPairing,
-                                            owner: startOwner, target: target)
-                                    } catch {
-                                        say(error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t add that photo")
+                            .mediaPicker(
+                                .camera { image in
+                                    Task {
+                                        do {
+                                            add(
+                                                [try await AskAttachment.photo(image)], pairing: startPairing,
+                                                owner: startOwner, target: target)
+                                        } catch {
+                                            say(error.isOutOfSpace ? PhoneCopy.phoneIsFull : "Couldn’t add that photo")
+                                        }
                                     }
-                                }
-                            }, zoom: .system)
+                                }), zoom: .system)
                     },
                     onCurrentScreen: {
                         // The menu closes first, so the picture is the screen he was on, not the menu.
@@ -440,24 +441,26 @@ struct AskField: View {
                     },
                     onPhotos: {
                         door.open(
-                            .photos { photos in
-                                add(photos, pairing: startPairing, owner: startOwner, target: target)
-                            }, zoom: .system)
+                            .mediaPicker(
+                                .photos { photos in
+                                    add(photos, pairing: startPairing, owner: startOwner, target: target)
+                                }), zoom: .system)
                     },
                     onFiles: {
                         door.open(
-                            .filesPicker(types: [.item]) { result in
-                                Task {
-                                    let urls: [URL]
-                                    do { urls = try result.get() } catch {
-                                        if error.isOutOfSpace { say(PhoneCopy.phoneIsFull) }
-                                        return
+                            .mediaPicker(
+                                .files(types: [.item]) { result in
+                                    Task {
+                                        let urls: [URL]
+                                        do { urls = try result.get() } catch {
+                                            if error.isOutOfSpace { say(PhoneCopy.phoneIsFull) }
+                                            return
+                                        }
+                                        let read = await AskAttachment.files(at: urls)
+                                        add(read.attachments, pairing: startPairing, owner: startOwner, target: target)
+                                        say(read, of: urls.count, orElse: "Couldn’t read all of those files")
                                     }
-                                    let read = await AskAttachment.files(at: urls)
-                                    add(read.attachments, pairing: startPairing, owner: startOwner, target: target)
-                                    say(read, of: urls.count, orElse: "Couldn’t read all of those files")
-                                }
-                            }, zoom: .system)
+                                }), zoom: .system)
                     }
                 )
             }

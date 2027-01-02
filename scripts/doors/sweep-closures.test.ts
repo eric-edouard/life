@@ -1,6 +1,8 @@
 import { describe, expect, it } from "bun:test";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { testWorkspace } from "../shared/test-workspace";
 import { closureWarnings } from "./sweep-closures";
 
@@ -33,8 +35,11 @@ describe("scheduler trace", (): void => {
   it("keeps overlapping waits and runs without exposing job details", async () => {
     using state = testWorkspace();
     const trace = async (): Promise<unknown> => {
-      const report =
-        await Bun.$`LIFE_TOOLS_STATE=${state.path} bash tools/sweep.sh --trace`.json();
+      const report = z
+        .object({ traceEvents: z.unknown() })
+        .parse(
+          await Bun.$`LIFE_TOOLS_STATE=${state.path} bash tools/sweep.sh --trace`.json()
+        );
       return report.traceEvents;
     };
     expect(await trace()).toStrictEqual([]);

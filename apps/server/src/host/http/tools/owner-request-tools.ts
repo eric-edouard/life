@@ -165,6 +165,8 @@ export const SUBMIT_REQUEST_FOR_OWNER = sharedWrite({
       options.some(
         (o) =>
           o.outgoing === true ||
+          o.pays === true ||
+          o.purchaseReport !== undefined ||
           o.runsAdmin === true ||
           o.signsIn === true ||
           o.adds === true
@@ -259,7 +261,7 @@ export const ASK_OWNER_TO_UNLOCK_HOST = sharedWrite({
     "Ask the owner to unlock {{owner}}'s computer with Touch ID or Face ID (`why` or `ref`); waits ~50 s.",
     [
       "Ask the owner to unlock {{owner}}'s computer when work needs it unlocked (the screen is locked): an ask of {{owner}}, never an act; only {{owner}}'s biometric confirmation on {{owner}}'s iPhone unlocks it, through {{owner}}'s own Unlock from iPhone.",
-      "Pass `why` (short reason shown on the card). Life sends one fixed card (10-minute deadline, pushed now) to {{owner}}'s paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` ({{owner}} unlocked it and the computer reads unlocked now), `still_locked` ({{owner}} confirmed with biometrics but the computer still reads locked), `declined` (Not now), `answered_without_face_id` ({{owner}}'s words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, Unlock from iPhone off or not installed, or the computer isn't locked now: nothing to do).",
+      "Pass `why` (short reason shown on the card). If the computer already reads unlocked, no card is asked and it returns `status: \"unlocked\"` at once. Otherwise Life sends one fixed card (10-minute deadline, pushed now) to {{owner}}'s paired iPhone and waits ~50 s per call. Returns `status`: `unlocked` (the computer reads unlocked now, whether via the card or unlocked another way — any open unlock card is withdrawn), `still_locked` ({{owner}} confirmed with biometrics but the computer still reads locked), `declined` (Not now), `answered_without_face_id` ({{owner}}'s words alone, `note`: nothing unlocked), `withdrawn`, `expired`, `pending` with `ref` (call again with `ref` to keep waiting), or `unavailable` with `why` (no paired iPhone, not macOS, or Unlock from iPhone off).",
     ].join(" "),
   ],
   turnRules: REQUESTS_FACE_ID,

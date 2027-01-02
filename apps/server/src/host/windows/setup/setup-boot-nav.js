@@ -47,7 +47,7 @@ import {
  *     readFrom: () => Promise<void>,
  *     readUnsavedKey: () => Promise<void>,
  *     readVoiceKey: () => Promise<void>,
- *     readWebStatus: () => Promise<void>,
+ *     readWebStatus: (background?: boolean) => Promise<void>,
  *     showCode: () => Promise<void>,
  *     stopAddressPoll: () => void
  *   },

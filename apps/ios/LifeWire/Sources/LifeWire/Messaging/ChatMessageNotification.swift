@@ -1,5 +1,4 @@
 import Foundation
-import UserNotifications
 import Wire
 
 /// Compact rich notification payload returned by `read_chat_notification` (`apps/server/src/host/messaging/chat-notification-read.ts`).
@@ -81,26 +80,6 @@ public enum ChatMessageNotification {
     public static let resultPrefix = "chat-result/"
 
     public static func resultIdentifier(for pushId: String) -> String { "\(resultPrefix)\(pushId)" }
-
-    /// Every interactive action requires an unlocked device (send invariant).
-    public static var replyAction: UNTextInputNotificationAction {
-        UNTextInputNotificationAction(
-            identifier: replyActionID, title: "Reply", options: [.authenticationRequired],
-            textInputButtonTitle: "Send", textInputPlaceholder: "Reply")
-    }
-
-    public static var markReadAction: UNNotificationAction {
-        UNNotificationAction(identifier: markReadActionID, title: "Mark as read", options: [.authenticationRequired])
-    }
-
-    public static var muteAction: UNNotificationAction {
-        UNNotificationAction(
-            identifier: muteActionID, title: "Mute for 1 hour", options: [.authenticationRequired])
-    }
-
-    public static var unmuteAction: UNNotificationAction {
-        UNNotificationAction(identifier: unmuteActionID, title: "Unmute", options: [.authenticationRequired])
-    }
 
     /// What to say of a button tapped on a notification that is not this pairing's: nothing was sent or changed. Nil where
     /// nothing he asked for is lost. `isPaired`: with some computer, this notification's or not.

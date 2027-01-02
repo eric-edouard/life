@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { MIN } from "@life/server/src/core/clock";
 import { execOk, TimedOut } from "@life/server/src/core/proc";
+import { z } from "zod";
 
 import workflow from "../../.github/workflows/phone-build.yml";
 import project from "../../apps/ios/project.yml";
@@ -193,9 +194,19 @@ describe("phone archive", () => {
 
   it("every bundle has the entitlements its target declares, with no Xcode variable left", async () => {
     const targets = otaTargetsOf("com.example.life");
-    const declaredPaths = Object.values<{ entitlements?: { path?: string } }>(
-      project.targets
-    ).flatMap((target) => target.entitlements?.path ?? []);
+    const parsedProject = z
+      .object({
+        targets: z.record(
+          z.string(),
+          z.object({
+            entitlements: z.object({ path: z.string().optional() }).optional(),
+          })
+        ),
+      })
+      .parse(project);
+    const declaredPaths = Object.values(parsedProject.targets).flatMap(
+      (target) => target.entitlements?.path ?? []
+    );
     expect(new Set(targets.map((t) => t.entitlements))).toStrictEqual(
       new Set(declaredPaths)
     );
@@ -245,14 +256,12 @@ describe("phone archive", () => {
         await mkdir(join(app, "Watch/W.app/PlugIns/B.appex"), {
           recursive: true,
         });
-        expect(
-          (await signedBundlesOf(app)).map((path) => path.slice(dir.length))
-        ).toStrictEqual([
-          "/Life.app/Watch/W.app/PlugIns/B.appex",
-          expect.any(String),
-          expect.any(String),
-          "/Life.app",
-        ]);
+        const bundles = (await signedBundlesOf(app)).map((path) =>
+          path.slice(dir.length)
+        );
+        expect(bundles).toHaveLength(4);
+        expect(bundles[0]).toBe("/Life.app/Watch/W.app/PlugIns/B.appex");
+        expect(bundles.at(-1)).toBe("/Life.app");
       }
     );
   });
@@ -440,8 +449,14 @@ describe("phone build when GitHub fails", () => {
     const source = await Bun.file(
       join(import.meta.dir, "../../.github/workflows/phone-build.yml")
     ).text();
-    expect(workflow.permissions).toStrictEqual({ contents: "read" });
-    expect(Object.keys(workflow.on)).toStrictEqual(["workflow_dispatch"]);
+    const parsedWorkflow = z
+      .object({
+        on: z.record(z.string(), z.unknown()),
+        permissions: z.record(z.string(), z.unknown()),
+      })
+      .parse(workflow);
+    expect(parsedWorkflow.permissions).toStrictEqual({ contents: "read" });
+    expect(Object.keys(parsedWorkflow.on)).toStrictEqual(["workflow_dispatch"]);
     expect(source).not.toContain("secrets.");
     expect(source).not.toContain("environment:");
   });

@@ -13,7 +13,7 @@ struct UnlockStep: View {
         SetupPage(
             setup: setup,
             answer: setup.unlockAnswer,
-            isAnswerOn: !setup.isSavingUnlock,
+            isAnswerOn: !setup.unlock.isSaving,
             act: answer
         ) {
             Part(at: 0) { Question("Unlock this Mac from your phone?") }
@@ -66,7 +66,7 @@ struct UnlockStep: View {
     }
 
     private var row: (title: String, detail: String) {
-        switch setup.unlockAction {
+        switch setup.unlock.action {
         case .pair:
             ("Pair your phone first", "After pairing, choose Unlock from phone in Life’s Mac menu.")
         case .register:

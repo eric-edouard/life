@@ -81,7 +81,7 @@ struct SetupLineView: View {
     private func open(_ line: SetupLine, zoom: ZoomOrigin) {
         switch line {
         case .problem(let request): door.openFix(of: request, zoom: zoom)
-        case .several: door.open(.settings(nil), zoom: zoom)
+        case .several: door.open(.settings(.root(nil)), zoom: zoom)
         case .fixed: break
         }
     }
@@ -118,7 +118,7 @@ extension OutsideThreadDoor {
         guard let fix = SetupFix(request) else { return }
         switch fix {
         case .page(let path): openSettings(path, zoom: zoom)
-        case .backup: open(.computerBackup, zoom: zoom)
+        case .backup: open(.computer(.backup), zoom: zoom)
         case .card: openAsk(.ref(request.ref), zoom: zoom)
         }
     }

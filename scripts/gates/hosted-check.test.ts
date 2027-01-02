@@ -657,12 +657,17 @@ describe("hosted workflow", () => {
   it("runs planned synthetic groups read-only on dispatch and main's Swift refresh, never on PRs, without credentials", async () => {
     const source = await Bun.file(".github/workflows/portable.yml").text();
     const workflow = workflowSchema.parse(YAML.parse(source));
-    expect(workflow.on).toMatchObject({
-      push: {
-        branches: ["main"],
-        paths: expect.arrayContaining(["apps/ios/**"]),
-      },
-    });
+    const on = z
+      .object({
+        push: z.object({
+          branches: z.array(z.string()),
+          paths: z.array(z.string()),
+        }),
+      })
+      .loose()
+      .parse(workflow.on);
+    expect(on.push.branches).toStrictEqual(["main"]);
+    expect(on.push.paths).toContain("apps/ios/**");
     expect(workflow.on).not.toHaveProperty("pull_request");
     expect(workflow.permissions).toStrictEqual({ contents: "read" });
     expect(source).not.toMatch(unsafeConfig);
@@ -768,6 +773,35 @@ describe("hosted PR scoping", () => {
       expect(steps).toContain("swiftlint");
       expect(steps).not.toContain("swift ast");
       expect(steps).not.toContain("swift ast fixtures");
+    }
+  });
+
+  it("checks connector startup when a public route or its access rules can change", async () => {
+    const admission = async (file: string): Promise<string[] | undefined> => {
+      const steps = await scopedHostedSteps(
+        "static",
+        "58bee7e8",
+        [file],
+        "linux"
+      );
+      return steps.find((step) => step.name === "route admission")?.command;
+    };
+    const routeTest =
+      "./apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts";
+    for (const file of ["auth.ts", "server.ts", "runtime-approval-routes.ts"]) {
+      expect(await admission(`apps/server/src/host/http/${file}`)).toStrictEqual(
+        checkCommands(false).testStep([routeTest], "static")
+      );
+    }
+    for (const file of [
+      "apps/server/src/host/http/server.test.ts",
+      "apps/server/src/host/http/README.md",
+      "apps/server/src/host/http/tools/messaging-tools.ts",
+      "apps/server/src/host/http/live-voice/session.ts",
+      "apps/server/src/memory/matters/store.ts",
+      "apps/ios/Life/Views/Button.swift",
+    ]) {
+      expect(await admission(file)).toBeUndefined();
     }
   });
 

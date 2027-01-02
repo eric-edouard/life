@@ -404,10 +404,18 @@ const admissionOf = (o: {
   };
 };
 
+const RetiringRowSchema = z
+  .object({
+    args: z.array(z.string()),
+    issue: z.number().optional(),
+    max: z.number(),
+  })
+  .loose();
+
 const normalizeRetiringBase = (baseRaw: string, headRaw: string): string => {
   try {
-    const headList = JSON.parse(headRaw) as RetiringRow[];
-    const baseList = JSON.parse(baseRaw) as RetiringRow[];
+    const headList = RetiringRowSchema.array().parse(JSON.parse(headRaw));
+    const baseList = RetiringRowSchema.array().parse(JSON.parse(baseRaw));
     const headKeys = new Set(
       headList.map((e: RetiringRow): string =>
         JSON.stringify([e.issue ?? null, e.args])

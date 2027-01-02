@@ -41,6 +41,7 @@ class Answers(
     val needsUnlockSetUp: Boolean get() = unlock.needsSetUp
 
     private val runs = ActionRuns<String>(pairing(), now, beat = beat)
+    internal val purchases = Purchases(records)
     private val taps = AnswerTaps(records)
     private val queue = AnswerQueue(records, now)
     private val actions = LifeActions(call, now, pause)
@@ -132,7 +133,11 @@ class Answers(
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
                     is HostUnlock.Outcome.Unlocked -> request.copy(ownerVerified = OwnerProof.from(outcome))
                     HostUnlock.Outcome.Cancelled -> null
-                    is HostUnlock.Outcome.AlreadyOpen -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
+                    is HostUnlock.Outcome.AlreadyOpen -> {
+                        follow()
+                        if (pairing() == target) settleAlreadyUnlocked(request)
+                        null
+                    }
                     is HostUnlock.Outcome.Failed -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT, missing = outcome.missing)) }
                 }
                 card.verifiesOwner(request) -> {
@@ -316,7 +321,7 @@ class Answers(
 
     private fun isOfCard(request: AnswerRequest, card: RequestForOwner): Boolean {
         val picked = card.picked(request)
-        return request.ref == card.ref && request.ownerVerified == null && picked.size == request.options.size &&
+        return picked.none { it.pays } && request.ref == card.ref && request.ownerVerified == null && picked.size == request.options.size &&
             (request.cardVersion == card.cardVersion || (request.cardVersion == null && picked.isNotEmpty() && picked.all { it.isPutOff }))
     }
 
@@ -509,6 +514,23 @@ class Answers(
             taps.ended(request, run.outcome)
         }
         return run.outcome
+    }
+
+    /** Settles an unlock card locally once the computer answered `not-locked` (already withdrawn on the host), without forging `OwnerProof`. */
+    private suspend fun settleAlreadyUnlocked(request: AnswerRequest) {
+        given[request.ref] = request
+        succeededAt -= request.ref
+        val pairingId = runs.pairing
+        runs.performAnswer(
+            request, request.ref, tap = null,
+            succeeded = {
+                if (runs.pairing == pairingId) succeededAt[request.ref] = readTurn
+            },
+        ) { emit ->
+            emit(ActionEvent.Started)
+            emit(ActionEvent.Succeeded(ActionProof.Recorded))
+        }
+        ended.tryEmit(request.ref)
     }
 
     private suspend fun fail(request: AnswerRequest, failure: ActionFailure) {

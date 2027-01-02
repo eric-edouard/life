@@ -22,6 +22,8 @@ import {
   readSatelliteDesiredPaused,
   readSatelliteStatus,
 } from "../connector/satellite-status";
+import type { ReadWebAddress } from "../connector/web-address-state";
+import { remoteOf } from "../connector/web-address-state";
 import { HALF_STARTED, hasGatewayStartFailed } from "../health/gateway-start";
 import type { Integration } from "../integrations/integrations";
 import { isPendantPaired, pendantChoiceOf } from "../integrations/integrations";
@@ -52,8 +54,8 @@ import {
   sourceControlOf,
 } from "./overview-controls";
 import { headlineOf } from "./overview-headline";
-import type { OverviewReads, ReadWebAddress } from "./overview-reads";
-import { OVERVIEW_READS, remoteOf } from "./overview-reads";
+import type { OverviewReads } from "./overview-reads";
+import { OVERVIEW_READS } from "./overview-reads";
 import { satelliteOverviewOf } from "./overview-satellite";
 import {
   durationWordsOf,
@@ -68,7 +70,6 @@ export {
   connectionsOf,
   coveredMsOf,
   OVERVIEW_READS,
-  remoteOf,
   watcherOf,
 } from "./overview-reads";
 export { satelliteOverviewOf } from "./overview-satellite";
@@ -370,11 +371,14 @@ export function createOverview(
       }),
       ...helperNodes,
       phoneNodeOf({
+        ...(Array.isArray(phones) && {
+          heardAt: phones[0]?.observedAt ?? null,
+        }),
         ...(paired && {
           isPaired: paired.hasPhone,
         }),
-        ...(Array.isArray(phones) && {
-          heardAt: phones[0]?.observedAt ?? null,
+        ...(saved.setupSkipped?.includes("reach") === true && {
+          isRemoteSkipped: true,
         }),
         now,
         ...(remote && { remote }),
@@ -460,7 +464,10 @@ export function createOverview(
       ),
       life: life.map((n) => ({
         ...nodeOnThisComputer(n, host.computerWord),
-        controls: drawn(lifeControls[n.id] ?? [], host.computerWord),
+        controls: [
+          ...n.controls,
+          ...drawn(lifeControls[n.id] ?? [], host.computerWord),
+        ],
       })),
       sources: [
         ...sources.map((n) => {

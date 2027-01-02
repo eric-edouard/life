@@ -42,7 +42,7 @@ struct ComputerScreenNotice: View {
                     } else if phase != .ended(.unsupported) {
                         if needsPairing {
                             // A sheet over this cover: closed, he is back here.
-                            Button(GlanceCopy.pairAgain) { door?.open(.settings(.phone(.pair)), zoom: .system) }
+                            Button(GlanceCopy.pairAgain) { door?.open(.settings(.root(.phone(.pair))), zoom: .system) }
                                 .buttonStyle(.pill(.filled))
                         }
                         if needsUpdate {

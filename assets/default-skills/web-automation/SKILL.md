@@ -40,21 +40,20 @@ This is Life's editable default skill for web tasks. It is only a default: if th
 
 ### B. Buying Something
 
-Shop signed out, so no saved card is in reach, and let the owner pay with their own hands (works on Mac and Windows, even while the computer is locked).
+Use a fresh guest checkout on a full-power worker assignment (works on Mac and Windows, even while the computer is locked). Never use a kept login, enter card details, approve an order, handle a bank check or route around a refusal.
 
-1. `life browser start "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout.
-2. Stop before the step that pays or places the order. Read the exact item, seller and total, fees and delivery included.
-3. If the shop exposes a clean zero-cookie checkout or cart URL (such as Shopify `/cart/{variant}:{qty}` or `/buy/{variant}:{qty}`, Shop MCP `continue_url`, or Stripe Hosted Checkout), verify it in a fresh cookie-free browser first (`-` reads URLs containing `&` from stdin):
-   ```bash
-   life browser verify-checkout-url "https://shop.example/cart/123:1" --expect-item "Ticket" --expect-total "24.50"
-   ```
-   When it returns `ok: true`, pass `--checkout-url "<url>"` to `life browser hand` below so the owner's phone opens it straight in Safari / Custom Tab (Apple Pay, Google Pay, Shop Pay, passkeys) with the live-streamed computer browser kept as a quiet fallback. If `ok: false` or the cart depends on browser cookies, omit `--checkout-url`.
-4. `life browser hand web_…` (or `life browser hand web_… --checkout-url "https://…"`) hands the page to the owner and prints the exact `browser` (`mode: "page"`) need. It is one way: you can never read or use that browser again, only close it. Never ask for card details, and never look at that page another way.
-5. Ask at once (`fetch("ask/browser")`), with that `browser` need, a deadline in 30 minutes, `onSilence: null`, `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and two options: "I paid" and "Didn't pay" with `icon: "no"`. The owner opens checkout from the card (in their browser sheet when a verified `checkoutUrl` is attached, or live-streamed full screen from the computer with one-tap Vault card fill and 3-D Secure support) and taps "I paid" when done. You never see the card.
-6. "I paid" is the owner's word: say so, and look for the confirmation mail as proof. No answer means it may have been paid: never start the same purchase again until the owner says it was not. Answering closes the browser and wipes its profile automatically.
-7. If a strict merchant blocks headless Chrome, let the owner finish via a `link` (on their own device) or visible-window checkout through `showsComputer` ("See my computer") when the computer is unlocked. Before asking a `showsComputer` card, bring that exact browser window to the front and verify it is frontmost (no other window covering it).
-
-The same hand-over serves a typed/complex challenge, a sign-in the shop insists on, or a page you can't use on the way to checkout. The owner then finishes the purchase alone: say what is in the cart and which total you don't know yet, never a guess.
+1. `life browser start "https://shop.example"`, then fill the cart and the delivery details as above, by guest checkout. Stop before any commitment, including pay later. Read the exact item, seller and total, fees and delivery included.
+2. For a verifiable checkout follow `fetch("ask/purchase")` with the item row reference (`row`), item, variant, quantity, total including delivery and fees, and Pay reference (`button`). Life reads the row. Pay may still be disabled until the card is complete. Set the deadline within ten minutes. Only the owner's phone can approve. A changed checkout needs a fresh review.
+3. For an unsupported form, sign-in, complex challenge, or a shop that exposes a clean zero-cookie checkout or cart URL (such as Shopify `/cart/{variant}:{qty}` or `/buy/{variant}:{qty}`, Shop MCP `continue_url`, or Stripe Hosted Checkout), hand checkout to the owner:
+   - When you have a candidate zero-cookie URL, verify it in a fresh cookie-free browser first (`-` reads URLs containing `&` from stdin):
+     ```bash
+     life browser verify-checkout-url "https://shop.example/cart/123:1" --expect-item "Ticket" --expect-total "24.50"
+     ```
+     When it returns `ok: true`, pass `--checkout-url "<url>"` to `life browser hand` below so the owner's phone opens it straight in Safari / Custom Tab (Apple Pay, Google Pay, Shop Pay, passkeys) with the live-streamed computer browser kept as a quiet fallback. If `ok: false` or the cart depends on browser cookies, omit `--checkout-url`.
+   - `life browser hand web_…` (or `life browser hand web_… --checkout-url "https://…"`) hands the page to the owner and prints the exact `browser` (`mode: "page"`) need. It is one way: you can never read or use that browser again, only close it. Never ask for card details, never look at that page another way, and never guess a total you don't know yet.
+   - Ask at once (`fetch("ask/browser")`), with that `browser` need, a deadline in 30 minutes, `onSilence: null`, `question` "Pay €24.50 to shop.example for 1 ticket?", the item and what the total includes in `context`, and the two purchase-report options below. The owner opens checkout from the card (in their browser sheet when a verified `checkoutUrl` is attached, or live-streamed full screen from the computer with one-tap Vault card fill and 3-D Secure support) and taps "I paid" when done. You never see the card.
+4. For a hand-over or unknown result ask how it ended on that same assignment. Use options **I paid** with `purchaseReport: {attempt: "web_…", outcome: "paid"}` and **Didn't pay** with `icon: "no"` and outcome `"notPaid"`, naming the same browser id. Use `onSilence: null`. A refusal names any earlier attempt that blocks this one. Ask again if the card lapsed. Never retry a payment until the owner says it was not paid. Answering closes the browser and wipes its profile automatically. Look for confirmation mail as independent proof.
+5. If a strict merchant blocks headless Chrome, let the owner finish via a `link` (on their own device) or visible-window checkout through `showsComputer` ("See my computer") when the computer is unlocked. Before asking a `showsComputer` card, bring that exact browser window to the front and verify it is frontmost (no other window covering it).
 
 ### C. Authenticated Sites & Life Vault
 

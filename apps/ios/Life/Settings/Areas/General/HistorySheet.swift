@@ -18,7 +18,7 @@ struct HistorySheet: View {
                 HistoryPicker(setting: setting, close: close)
                 let askSource = zoomID(zoomScope, "askPrivacy")
                 Button {
-                    door.open(.settingsAsk(.privacy), zoom: .from(askSource))
+                    door.open(.settings(.ask(.privacy)), zoom: .from(askSource))
                 } label: {
                     Text("Or just ask Life").font(.line).underline().foregroundStyle(Palette.muted)
                         .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget).contentShape(.rect)

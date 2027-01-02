@@ -5,15 +5,21 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { isObject } from "@life/server/src/core/settings";
+import { z } from "zod";
 
 import type { SyntaxNode } from "./gate-source.test";
 import {
   isInstructionsFile,
   isLearningFile,
+  isNode,
   nameOf,
+  nodeAt,
+  nodesAt,
   nodesIn,
   parseCode,
   ROOT,
+  strAt,
   TEST_FILE,
   targetOf,
 } from "./gate-source.test";
@@ -27,9 +33,15 @@ interface WriterRow {
   writers: string[];
 }
 
+const WriterRowSchema = z.object({
+  locked: z.enum(["always", "single-line"]),
+  stored: z.string(),
+  writers: z.array(z.string()),
+});
+
 /** One row per stored file under memory/ (`memory-writers.json`): the source of `.claude/rules/memory.md`'s writer table. */
-const WRITERS: WriterRow[] = JSON.parse(
-  readFileSync("scripts/gates/memory-writers.json", "utf8")
+const WRITERS: WriterRow[] = WriterRowSchema.array().parse(
+  JSON.parse(readFileSync("scripts/gates/memory-writers.json", "utf8"))
 );
 
 /** Callers that may reach an `always` writer outside the lock: each with its reason. */
@@ -118,12 +130,16 @@ const isInG2 = (file: string) =>
   !G2_REQUESTS.has(file) &&
   (!G2_SKIPPED.test(file) || isInstructionsFile(file) || isLearningFile(file));
 
-const kid = (n: SyntaxNode, key: string) => n[key] as SyntaxNode | undefined;
+const kid = (n: SyntaxNode, key: string) => nodeAt(n, key);
 const list = (n: SyntaxNode | undefined, key: string) =>
-  (n?.[key] ?? []) as SyntaxNode[];
+  n ? nodesAt(n, key) : [];
 const short = (key: string) => key.replace(ROOT, "");
 const lineOf = (n: SyntaxNode) =>
-  (n.loc as { start: { line: number } }).start.line;
+  isObject(n.loc) &&
+  isObject(n.loc.start) &&
+  typeof n.loc.start.line === "number"
+    ? n.loc.start.line
+    : 0;
 
 /** Records a top-level declaration of `mod`; its name, the first one a `const` list names. */
 function declare(mod: Module, node: SyntaxNode, exported: boolean) {
@@ -171,7 +187,10 @@ function moduleOf({ file, text }: Source): Module {
     key: file.replace(EXTENSION, ""),
     top: [],
   };
-  const program = parseCode(text, file).program as unknown as SyntaxNode;
+  const program: unknown = parseCode(text, file).program;
+  if (!isNode(program)) {
+    return mod;
+  }
   for (const s of list(program, "body")) {
     const source = nameOf(s.source);
     const declaration = kid(s, "declaration");
@@ -271,7 +290,7 @@ function storedOf(
   }
   const base = of(first);
   const parts = rest.map((a) =>
-    a.type === "StringLiteral" ? (a.value as string) : "*"
+    a.type === "StringLiteral" ? (strAt(a, "value") ?? "*") : "*"
   );
   return base === undefined
     ? undefined
@@ -383,24 +402,19 @@ const VALUE_TS = new Set(
   "TSAsExpression TSNonNullExpression TSSatisfiesExpression".split(" ")
 );
 /** The nodes of `node` that run: its types left out (a type naming a function is no call of it). */
-function valueNodesIn(node: SyntaxNode) {
+function valueNodesIn(node: unknown) {
   const nodes: SyntaxNode[] = [];
   const visit = (n: unknown) => {
     if (Array.isArray(n)) {
       for (const item of n) {
         visit(item);
       }
-    } else if (
-      typeof n === "object" &&
-      n !== null &&
-      typeof (n as SyntaxNode).type === "string"
-    ) {
-      const v = n as SyntaxNode;
-      if (v.type.startsWith("TS") && !VALUE_TS.has(v.type)) {
+    } else if (isNode(n)) {
+      if (n.type.startsWith("TS") && !VALUE_TS.has(n.type)) {
         return;
       }
-      nodes.push(v);
-      for (const [key, child] of Object.entries(v)) {
+      nodes.push(n);
+      for (const [key, child] of Object.entries(n)) {
         if (
           !(TYPE_KEYS.has(key) || key === "loc" || key.endsWith("Comments"))
         ) {
@@ -460,12 +474,12 @@ function callersOf({ mods, resolve }: Code) {
               n.type === "CallExpression" &&
               LOCKS.has(resolve(mod, nameOf(n.callee)) ?? "")
           )
-          .flatMap((n) => valueNodesIn(n.arguments as SyntaxNode))
+          .flatMap((n) => valueNodesIn(n.arguments))
       );
       for (const n of nodes.filter(
         (x) => x.type === "Identifier" && !properties.has(x)
       )) {
-        refer(resolve(mod, n.name as string), {
+        refer(resolve(mod, strAt(n, "name")), {
           from: `${mod.key}:${name}`,
           isLocked: underLock.has(n),
         });

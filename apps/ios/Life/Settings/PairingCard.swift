@@ -161,7 +161,7 @@ import SwiftUI
                 runs[connection]?.passed = connection == .life ? 3 : 2
                 if connection == .life {
                     checkFirstRead(life: life)
-                    Task { await life.keepRecoveryKey() }
+                    Task { await life.vault.keepRecoveryKey() }
                     // Setup begins with a first pairing, and again with another computer. A phone from before setup
                     // existed is never sent through it.
                     if PhoneServices.needsPhoneSetup, !hadLife || onboarding.record.isBegun { onboarding.begin() }

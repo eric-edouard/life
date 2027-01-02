@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
+import com.ericedouard.life.settings.PairingReadFence
 import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.isOn
 
@@ -95,28 +96,19 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
     private val refusals = mutableStateMapOf<String, String>()
     private var turns = Mutex()
 
-    private var pairingId: String? = null
-    private var asked = 0
-    private var landed = 0
-    /** The changes Life has answered: a read asked before one may be older than what it did. */
-    private var answered = 0
-
-    private fun current(): LifeAPI? {
-        val api = api()
-        if (api?.pairingId != pairingId) {
-            pairingId = api?.pairingId
-            filters = null
-            problem = null
-            caught.clear()
-            running.clear()
-            unknowns.clear()
-            refusals.clear()
-            turns = Mutex()
-        }
-        return api
+    private val fence = PairingReadFence(api) {
+        filters = null
+        problem = null
+        caught.clear()
+        running.clear()
+        unknowns.clear()
+        refusals.clear()
+        turns = Mutex()
     }
 
-    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
+    private fun current(): LifeAPI? = fence.current()
+
+    private fun holds(api: LifeAPI) = fence.holds(api)
 
     fun filter(id: String) = filters?.firstOrNull { it.id == id }
 
@@ -155,34 +147,31 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
 
     /** What Life holds now, or null when it can't be told. As many of `id`'s chats as he already sees, or a page more. */
     private suspend fun read(api: LifeAPI, id: String?, isLonger: Boolean = false): FilteredChats? {
-        val mine = ++asked
-        val after = answered
         val shown = id?.let { caught[it]?.chats?.size } ?: 0
-        val read = try {
-            var page = api.readChatFilters(id)
-            var chats = page.chats
-            while (page.earlier != null && (chats.size < shown || isLonger && chats.size == shown)) {
-                page = api.readChatFilters(id, page.earlier)
-                chats = (chats + page.chats).distinctBy { it.ref }
-            }
-            page.copy(chats = chats)
-        } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
-            return null
-        }
-        // One asked before a newer one landed, or before Life answered a change, may be older than what is shown.
-        if (!holds(api) || mine < landed || after != answered) return null
-        landed = mine
-        filters = read.filters
-        if (id != null) caught[id] = read
-        problem = null
-        for ((subject, sent) in unknowns.toMap()) {
-            // Whether a chat came back shows on its own filter's read alone.
-            if (subject in running || sent is ChatFilterChange.Keep && sent.filter != id) continue
-            unknowns.remove(subject)
-            if (sent.isIn(read)) refusals.remove(subject) else refusals[subject] = SettingsModel.NOT_KEPT
-        }
-        return read
+        return fence.read(
+            api,
+            fetch = {
+                var page = api.readChatFilters(id)
+                var chats = page.chats
+                while (page.earlier != null && (chats.size < shown || isLonger && chats.size == shown)) {
+                    page = api.readChatFilters(id, page.earlier)
+                    chats = (chats + page.chats).distinctBy { it.ref }
+                }
+                page.copy(chats = chats)
+            },
+            onError = { e, _ -> problem = e.reason },
+            onAccept = { read, _ ->
+                filters = read.filters
+                if (id != null) caught[id] = read
+                problem = null
+                for ((subject, sent) in unknowns.toMap()) {
+                    // Whether a chat came back shows on its own filter's read alone.
+                    if (subject in running || sent is ChatFilterChange.Keep && sent.filter != id) continue
+                    unknowns.remove(subject)
+                    if (sent.isIn(read)) refusals.remove(subject) else refusals[subject] = SettingsModel.NOT_KEPT
+                }
+            },
+        )
     }
 
     /** `ended` with why it was not kept, or null; never once another Life is paired. */
@@ -215,7 +204,7 @@ class ChatFiltersModel(private val api: () -> LifeAPI?, private val scope: Corou
             e
         }
         if (!holds(api)) return null
-        answered++
+        fence.markAnswered()
         unknowns.remove(change.subject)
         val held = read(api, change.filterId)
         return when {

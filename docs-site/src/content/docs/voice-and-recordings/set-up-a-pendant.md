@@ -33,8 +33,12 @@ To switch hardware later, open **Settings**, **Pendant**, tap **Change phone or 
 A Limitless Pendant stays paired with one phone and ignores commands from any other. Turning off Bluetooth on the old phone does not free it. Resetting it does. On the new phone, open **Settings**, **Pendant** and tap **Move it here**. Life shows each step:
 
 1. Save its recordings. On the old phone, open **Settings**, **Pendant**, keep the pendant close and wait until nothing is waiting. Then turn off Bluetooth there. Tap **I no longer have that phone** if it is gone.
-2. For a Limitless Pendant, free it with its button. This erases recordings that are still on it, and Life can’t tell how much that is. Press once, then immediately press and hold. Keep holding through red and let go at purple. The light goes off, then turns blue. If it stays red, the two presses were too far apart: hold the button for 10 seconds until the red clears, then try again. An Omi needs no reset.
+2. For a Limitless Pendant, free it with its button. This erases recordings that are still on it, and Life can’t tell how much that is. Unplug it from its charger. If it already shows steady red, hold the button for 10 seconds or more until the light goes off. Press once, then immediately press and hold. Keep holding through red and purple, and let go only once the purple light goes out. It then turns solid blue. If it stays red, the two presses were too far apart: hold the button for 10 seconds or more until the red goes off, then try again. An Omi needs no reset.
 3. Pair it on the new phone.
+
+On a Limitless Pendant, don’t tap **Forget This Device** (iPhone) or **Forget** (Android) for it in the phone’s Bluetooth settings. That doesn’t free the pendant, it only cuts the phone off, so the button reset is the one way left and it erases unsent recordings.
+
+If pairing fails or finds nothing and the pendant shows steady red off its charger, hold its button for 10 seconds or more until the light goes off. Life says this on the same screen.
 
 If pairing fails because another phone holds the pendant, tap **It’s paired with another phone** to open the same steps. If an iPhone restored from a backup already shows a pendant there, tap **Change phone or pendant**, then **My pendant** first.
 

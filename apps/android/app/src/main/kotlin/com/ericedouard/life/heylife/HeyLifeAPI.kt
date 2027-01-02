@@ -3,15 +3,11 @@ package com.ericedouard.life.heylife
 import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.connector.decodeVoiceJson
+import com.ericedouard.life.connector.voiceExchange
 import com.ericedouard.life.spokenask.HeyLifeVerified
-import java.io.IOException
 import java.time.Instant
 import java.util.concurrent.TimeUnit
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.runInterruptible
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -51,7 +47,7 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
         from: Instant,
         to: Instant,
         isContinuation: Boolean = false,
-    ): HeyLifeWords = decode(sendOgg(previewHttp, ogg, from, to, verified = false, isContinuation = isContinuation))
+    ): HeyLifeWords = decodeVoiceJson(sendOgg(previewHttp, ogg, from, to, verified = false, isContinuation = isContinuation))
 
     /** Verifies owner voice and words (`POST /dictation/hey-life/verified?partlyUnconfirmed=1`, single 12 s attempt). */
     suspend fun verifiedWords(
@@ -59,7 +55,7 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
         from: Instant,
         to: Instant,
         isContinuation: Boolean = false,
-    ): HeyLifeVerified = decode(sendOgg(verifyHttp, ogg, from, to, verified = true, isContinuation = isContinuation))
+    ): HeyLifeVerified = decodeVoiceJson(sendOgg(verifyHttp, ogg, from, to, verified = true, isContinuation = isContinuation))
 
     private suspend fun sendOgg(
         client: OkHttpClient,
@@ -68,7 +64,7 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
         to: Instant,
         verified: Boolean,
         isContinuation: Boolean,
-    ): String = withContext(Dispatchers.IO) {
+    ): String {
         if (ogg.isEmpty()) throw LifeError.Failed(EMPTY_AUDIO)
         if (ogg.size > MOST_BYTES) throw LifeError.Failed(TOO_LARGE)
         val url: HttpUrl = pairing.server.toHttpUrl().newBuilder()
@@ -86,32 +82,18 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
             .url(url)
             .post(ogg.toRequestBody(OGG_MEDIA_TYPE))
             .build()
-        try {
-            runInterruptible {
-                client.newCall(request).execute().use { response ->
-                    val text = response.body.string()
-                    if (response.code == 401) throw LifeError.UnknownPhone
-                    if (!response.isSuccessful) {
-                        val err = runCatching { LifeAPI.json.decodeFromString<ServerApiError>(text) }.getOrNull()
-                        throw HeyLifeServerError(
-                            status = response.code,
-                            code = err?.error,
-                            message = err?.message?.takeIf { it.isNotBlank() } ?: "Your computer answered ${response.code}.",
-                        )
-                    }
-                    text
-                }
+        return client.voiceExchange(request) { response ->
+            val text = response.body.string()
+            if (!response.isSuccessful) {
+                val err = runCatching { LifeAPI.json.decodeFromString<ServerApiError>(text) }.getOrNull()
+                throw HeyLifeServerError(
+                    status = response.code,
+                    code = err?.error,
+                    message = err?.message?.takeIf { it.isNotBlank() } ?: "Your computer answered ${response.code}.",
+                )
             }
-        } catch (e: IOException) {
-            currentCoroutineContext().ensureActive()
-            throw LifeError.of(e)
+            text
         }
-    }
-
-    private inline fun <reified T> decode(text: String): T = try {
-        LifeAPI.json.decodeFromString<T>(text)
-    } catch (_: IllegalArgumentException) {
-        throw LifeError.Failed(UNREADABLE)
     }
 
     @Serializable private data class ServerApiError(val error: String? = null, val message: String? = null)
@@ -137,7 +119,6 @@ class HeyLifeAPI(private val pairing: Pairing, http: OkHttpClient) {
 
         const val MOST_BYTES = 1_048_576
         const val VERIFY_TIMEOUT_MS = 12_000L
-        private const val UNREADABLE = "This phone can’t read your computer’s answer."
         private const val EMPTY_AUDIO = "Nothing was heard."
         private const val TOO_LARGE = "That recording is too large to send."
         private val OGG_MEDIA_TYPE = "audio/ogg".toMediaType()

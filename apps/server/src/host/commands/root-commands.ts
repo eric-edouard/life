@@ -232,12 +232,14 @@ export function addRootCommands(program: Command, slot: ExitSlot): void {
     .option("--language <language>")
     .option("--never-sleep <bool>")
     .option("--draft-replies <bool>")
+    .option("--agent-access <mode>")
     .option("--email <email>", "", collect, [])
     .option("--phone <phone>", "", collect, [])
     .action(
       setExit(
         slot,
         async (v: {
+          agentAccess?: string;
           draftReplies?: string;
           email: string[];
           engine: string[];
@@ -255,19 +257,24 @@ export function addRootCommands(program: Command, slot: ExitSlot): void {
             v.neverSleep === undefined ||
             v.neverSleep === "true" ||
             v.neverSleep === "false";
+          const validAgentAccess =
+            v.agentAccess === undefined ||
+            v.agentAccess === "full" ||
+            v.agentAccess === "ask";
           if (
             !(
               typeof v.name === "string" &&
               v.name.length > 0 &&
               choice &&
               validNeverSleep &&
+              validAgentAccess &&
               (v.draftReplies === undefined ||
                 v.draftReplies === "true" ||
                 v.draftReplies === "false")
             )
           ) {
             process.stderr.write(
-              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--draft-replies true|false] [--email a]… [--phone +33…]…\n`
+              `usage: bun life init --name <name> --engine ${ENGINE_CHOICES.join("|")}|later [--language English] [--never-sleep true|false] [--draft-replies true|false] [--agent-access full|ask] [--email a]… [--phone +33…]…\n`
             );
             return 2;
           }
@@ -293,12 +300,17 @@ export function addRootCommands(program: Command, slot: ExitSlot): void {
             undefined,
             choice === "later" ? deferInitialAI : undefined
           );
+          const agentAccess =
+            v.agentAccess === "full" || v.agentAccess === "ask"
+              ? v.agentAccess
+              : undefined;
           const initial = initialChangesOf(
             choice,
             before,
             v.language,
             neverSleep,
             {
+              agentAccess,
               draftReplies: v.draftReplies !== "false",
               capableLocalVoice:
                 !hostPlatform.speech && hostPlatform.isCapableHere(),

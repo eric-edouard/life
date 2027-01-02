@@ -159,6 +159,9 @@ export const closedCardOf = (
     /** What his answer's `adds` option made, as the answer's proof says them (`ownerRequestResult`); only of the answer that stands: one a `not sent:` or his Undo voided made nothing shown. */
     added: d.answer ? (shownOutcomeOf(d.added, "eventId") ?? null) : null,
     /** His "Run once": how the admin command ended (`unknown`: no result yet); null while it runs, or for any other card. */
+    ...(d.answer?.purchase
+      ? { purchaseResult: d.purchaseResult ?? { outcome: "unknown" } }
+      : {}),
     ran: d.answer ? ranItemOf(d.ran) : null,
     answer: d.answer
       ? {
@@ -171,6 +174,10 @@ export const closedCardOf = (
     /** "How am I doing?" on it (`rateOffersOf`): his mark so far, null when none; null when not asked. */
     rate: offers.has(d.id) ? { mark: offers.get(d.id)?.mark ?? null } : null,
     sent: sentAtOf(d),
+    ...(d.runtimeApproval === undefined
+      ? {}
+      : { runtimeApproval: d.runtimeApproval }),
+    ...(d.continuedAt === undefined ? {} : { continuedAt: d.continuedAt }),
     ...(stoppedOf(d) ? { stopped: stoppedOf(d) } : {}),
     undo: undoOf(d),
     withdrawn: closedWhyOf(d, ownMessages),

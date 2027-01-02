@@ -246,6 +246,8 @@
     "request line: answered": {},
     "request line: withdrawn": {},
     "request line: kept": {},
+    "request line: purchase-handed": {},
+    "request line: purchase-result": {},
     "request line: sent": {
       "component": "SentLine",
       "states": [
@@ -511,6 +513,9 @@
     "need kind: place": {
       "component": "AskCard"
     },
+    "need kind: purchase": {
+      "component": "PurchaseCard"
+    },
     "need kind: qr": {
       "component": "AskCard",
       "states": [
@@ -531,6 +536,10 @@
     "option flag: icon": {},
     "option flag: id": {},
     "option flag: label": {},
+    "option flag: pays": {
+      "component": "PurchaseCard"
+    },
+    "option flag: purchaseReport": {},
     "option flag: looks": {
       "states": [
         {

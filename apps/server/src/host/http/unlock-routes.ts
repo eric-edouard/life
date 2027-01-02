@@ -4,7 +4,10 @@
 import { Hono } from "hono";
 import { z } from "zod";
 
+import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { HEADERS, liftIdleLimit, text } from "../connector/connector-http";
+import { withdrawOpenUnlockAsks } from "../owner-requests/unlock-host-ask";
 import { createUnlockSession } from "../remote-control/unlock-session";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
@@ -23,14 +26,27 @@ const Sealed = z
 
 /** `POST /unlock/start` and `POST /unlock/finish`. */
 export const unlockRoutes = (
-  session = createUnlockSession()
+  session = createUnlockSession(),
+  settleAlreadyUnlocked: () => Promise<unknown> = withdrawOpenUnlockAsks
 ): Hono<Admitted> => {
   const limit = jsonBodyLimit(BODY_BYTES);
   const phoneOnly = requireOwnerRoute("phone", { macLink: true });
+  const settleIfNotLocked = async (why: string | undefined) => {
+    if (why !== "not-locked") {
+      return;
+    }
+    await settleAlreadyUnlocked().catch((error: unknown) =>
+      log("run.error", { ...errorOf(error), step: "unlock.settle-open" })
+    );
+  };
   return new Hono<Admitted>()
-    .post("/unlock/start", phoneOnly, async () =>
-      Response.json(await session.start(), { headers: HEADERS })
-    )
+    .post("/unlock/start", phoneOnly, async () => {
+      const answer = await session.start();
+      if (answer.status === "refused") {
+        await settleIfNotLocked(answer.why);
+      }
+      return Response.json(answer, { headers: HEADERS });
+    })
     .post("/unlock/finish", phoneOnly, limit, async (c) => {
       const sealed = Sealed.safeParse(await readJsonBody(c));
       if (!sealed.success) {
@@ -38,8 +54,10 @@ export const unlockRoutes = (
       }
       // The answer may take as long as the helper's own limit.
       liftIdleLimit(c);
-      return Response.json(await session.finish(sealed.data), {
-        headers: HEADERS,
-      });
+      const answer = await session.finish(sealed.data);
+      if (answer.outcome === "refused") {
+        await settleIfNotLocked(answer.why);
+      }
+      return Response.json(answer, { headers: HEADERS });
     });
 };

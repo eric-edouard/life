@@ -14,10 +14,35 @@ public enum BridgeSignInPhase: Equatable, Sendable {
 
 /// Canonical server answer to a messaging bridge sign-in step (`POST /network/sign-in` and
 /// `reconnect_messaging_network`).
-public enum BridgeSignInReply: Equatable, Sendable {
+public enum BridgeSignInReply: Decodable, Equatable, Sendable, ParsedRead {
     case done
     case step(BridgeSignInStep)
     case waiting
+
+    private struct WireReply: Decodable {
+        let status: String
+        let step: BridgeSignInStep?
+        let loginId: String?
+        let stepId: String?
+        let network: String?
+    }
+
+    /// Decodes the tagged union wire reply.
+    public init(from decoder: any Decoder) throws {
+        let wire: WireReply = try WireReply(from: decoder)
+        switch (wire.status, wire.step, wire.loginId, wire.stepId, wire.network) {
+        case ("step", let step?, _, _, _):
+            self = .step(step)
+        case ("waiting", _, _?, _?, _):
+            self = .waiting
+        case ("done", _, _, _, _?):
+            self = .done
+        default:
+            throw DecodingError.dataCorrupted(
+                .init(codingPath: decoder.codingPath, debugDescription: "Unknown sign-in reply: \(wire.status)")
+            )
+        }
+    }
 }
 
 /// Wire request to start or advance a messaging bridge sign-in step. An unset or empty `answers` map is omitted on the
@@ -235,23 +260,6 @@ public enum BridgeSignInMachine {
             case .continueWaiting(let step):
                 request = .answering(step, of: config.network, with: nil)
             }
-        }
-    }
-
-    /// Runs one phone reconnect exchange and any follow-up `display_and_wait` polls until the flow rests or stops.
-    @preconcurrency @MainActor
-    public static func run(
-        initial: NetworkReconnectRequest,
-        config: Config,
-        hooks: Hooks,
-        send: @Sendable (NetworkReconnectRequest) async throws -> BridgeSignInReply
-    ) async {
-        await run(
-            initial: initial.bridgeRequest,
-            config: config,
-            hooks: hooks
-        ) { request in
-            try await send(NetworkReconnectRequest(request))
         }
     }
 }

@@ -176,7 +176,7 @@ more case of `pageOf` (`App.kt`).
   pairing again drops the thread and what was under way.
 - What the Keystore cannot open now, or was written in a shape or with an address this version does not know (`unknown`), is `unread`, never "none": nothing is written, erased or called "Not paired" for it. A
   key is dropped only as he pairs, when it fails and another key works (`Seal.renewIfBroken`).
-- Saved logins and payment cards (`SavedLogins`) have one Keystore key of their own (`KeystoreLoginKey`), which asks for his check at each use and dies with
+- Saved logins and payment cards (`SavedLogins`) have one Keystore key of their own (`KeystoreAesGcmKey.savedLogins()`), which asks for his check at each use and dies with
   the screen lock: they are then dropped, and said gone. A Keystore that only fails now drops nothing.
 - `api/` is the voice server's client, generated at build time from `apps/voice-server/openapi.json` cut to the one call the
   phone makes, the page upload (`api/build.gradle.kts`, `trimSpec`): the whole contract doesn't compile in Kotlin.

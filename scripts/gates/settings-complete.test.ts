@@ -133,8 +133,8 @@ const SAFETY = /sendGuard|password|secret|token|apiKey/i;
 function leavesOf(t: z.ZodType, path: string): string[] {
   const bare = unwrapOf(t);
   if (bare instanceof z.ZodObject) {
-    return Object.entries(bare.shape).flatMap(([k, v]) =>
-      leavesOf(v as z.ZodType, path ? `${path}.${k}` : k)
+    return Object.entries(bare.shape).flatMap(([k, v]: [string, unknown]) =>
+      v instanceof z.ZodType ? leavesOf(v, path ? `${path}.${k}` : k) : []
     );
   }
   if (
@@ -143,8 +143,10 @@ function leavesOf(t: z.ZodType, path: string): string[] {
   ) {
     return [
       path,
-      ...(bare.options as z.ZodType[]).flatMap((o) =>
-        unwrapOf(o) instanceof z.ZodObject ? leavesOf(o, path) : []
+      ...bare.options.flatMap((o) =>
+        o instanceof z.ZodType && unwrapOf(o) instanceof z.ZodObject
+          ? leavesOf(o, path)
+          : []
       ),
     ];
   }
@@ -231,7 +233,9 @@ test("settings-complete: the server reads no `LIFE_*` variable that is his confi
     for (const [, name] of readFileSync(join(dir, file), "utf-8").matchAll(
       /\benv\.(LIFE_\w+)/g
     )) {
-      read.add(name as string);
+      if (name !== undefined) {
+        read.add(name);
+      }
     }
   }
   expect([...read].filter((n) => !(n in NOT_SETTING_ENV)).toSorted()).toEqual(
@@ -240,15 +244,33 @@ test("settings-complete: the server reads no `LIFE_*` variable that is his confi
 });
 
 test("settings-complete: every voice server switch and its vocabulary is a definition that takes what voice takes", () => {
-  const api = JSON.parse(
-    readFileSync(
-      join(import.meta.dir, "../../apps/voice-server/openapi.json"),
-      "utf-8"
-    )
-  ).components.schemas;
-  const switches = Object.entries(
-    api.Switches.properties as Record<string, { enum?: string[] }>
-  );
+  const api = z
+    .object({
+      components: z.object({
+        schemas: z.object({
+          Switches: z.object({
+            properties: z.record(
+              z.string(),
+              z.object({ enum: z.array(z.string()).optional() })
+            ),
+          }),
+          Vocabulary: z.object({
+            properties: z.object({
+              terms: z.object({ maxItems: z.number() }),
+            }),
+          }),
+        }),
+      }),
+    })
+    .parse(
+      JSON.parse(
+        readFileSync(
+          join(import.meta.dir, "../../apps/voice-server/openapi.json"),
+          "utf-8"
+        )
+      )
+    ).components.schemas;
+  const switches = Object.entries(api.Switches.properties);
   const voiceKeys = SETTING_DEFINITIONS.filter((d) => d.store === "voice").map(
     (d) => d.key
   );
@@ -288,6 +310,10 @@ const NOT_SETTING_PHONE_STORAGE: Record<string, string> = {
     "in-flight forward claim IDs kept across relaunch so the screen can follow them, not a preference",
   "unlock.memory":
     "what this iPhone remembers of its Unlock key per computer (UnlockMemory), never the password",
+  e2ePurchasePictures:
+    "test-only flag: a UI test asks for the purchase pictures",
+  "purchase.attempts":
+    "how each approved purchase ended on this iPhone, so a restart never pays it again (PurchaseAttempts)",
   "unlock.pendingPasswordCleanup":
     "local flag tracking an unfinished Unlock password removal after rotation or unpair, not a preference",
   alertSettings:
@@ -604,9 +630,11 @@ test("phone-storage-complete: literals, aliases and unresolved keys cannot bypas
 });
 
 test("design settings fixture only names current setting definitions", () => {
-  const fixture = JSON.parse(
-    readFileSync("fixtures/design/read_settings.json", "utf-8")
-  );
+  const fixture = z
+    .object({ settings: z.array(z.object({ key: z.string() })) })
+    .parse(
+      JSON.parse(readFileSync("fixtures/design/read_settings.json", "utf-8"))
+    );
   const keys = new Set(SETTING_DEFINITIONS.map((d) => d.key));
   for (const setting of fixture.settings) {
     expect(keys.has(setting.key), setting.key).toBe(true);

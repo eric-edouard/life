@@ -18,6 +18,9 @@ import {
 } from "@life/server/src/core/platform";
 import { exec } from "@life/server/src/core/proc";
 import { openWritable } from "@life/server/src/core/sqlite";
+import type { Caller } from "@life/server/src/host/connector/tool-call";
+import type { LifeServer } from "@life/server/src/host/http/mcp-tool-format";
+import { lifeServerOf } from "@life/server/src/host/http/mcp-tool-format";
 import { messagingToolsOf } from "@life/server/src/host/http/tools/messaging-tools";
 import { readSyncState } from "@life/server/src/host/messaging/chat-changes";
 import { chatReadDepsNow } from "@life/server/src/host/messaging/chat-fold";
@@ -27,6 +30,8 @@ import { enabledSources } from "@life/server/src/memory/units/sources";
 import { ARCHIVE, archiveDb } from "@life/server/src/sources/archive/archived";
 import { DB } from "@life/server/src/sources/imessage/imessage";
 import { WHATSAPP } from "@life/server/src/sources/whatsapp/whatsapp-lids";
+import { McpServer } from "@modelcontextprotocol/server";
+import { z } from "zod";
 
 import { parseScriptArgs } from "../shared/script-cli";
 
@@ -260,26 +265,59 @@ const tools = new Map(
     },
   }).map((t) => [t.name, t])
 );
-function call(name: string, args: Record<string, unknown>) {
+const BENCH_CALLER: Caller<LifeServer> = {
+  can: {
+    actsOnHisTurnOnly: false,
+    isHisRead: true,
+    requiresSaid: false,
+    word: "his",
+    writesQuietLine: false,
+  },
+  reader: { kind: "owner" },
+  report: () => undefined,
+  server: lifeServerOf(
+    "connector",
+    new McpServer({ name: "bench", version: "0" })
+  ),
+};
+
+const ChatRowSchema = z
+  .object({
+    isGroup: z.boolean().optional(),
+    members: z.number().optional(),
+    merged: z.array(z.unknown()).nullable().optional(),
+    person: z.string().optional(),
+    ref: z.string().nullable().optional(),
+    source: z.string().optional(),
+  })
+  .loose();
+const ChatListSchema = z
+  .object({
+    chats: z.array(ChatRowSchema).optional(),
+  })
+  .loose();
+
+function call(name: string, args: Record<string, unknown>): Promise<unknown> {
   const tool = tools.get(name);
   if (!tool) {
     throw new Error(`no ${name}: is a messaging source on?`);
   }
-  return tool.run(args, {} as never) as Promise<any>;
+  return Promise.resolve(tool.run(args, BENCH_CALLER));
 }
 
 // The 4 ms warm list target is the plan’s (docs/plans/2026-12-10-chat-10x/plan.md); cold budgets stay as measured.
-const list = await timed(
-  "read_chat_list, 50 rows",
-  () => call("read_chat_list", { limit: 50 }),
-  4,
-  250
+const list = ChatListSchema.parse(
+  await timed(
+    "read_chat_list, 50 rows",
+    () => call("read_chat_list", { limit: 50 }),
+    4,
+    250
+  )
 );
 sized("list page", list, 40);
 movedChat =
-  (list.chats as { ref: string | null; source: string }[]).find(
-    (r) => r.source === "whatsapp" && Boolean(r.ref)
-  )?.ref ?? undefined;
+  (list.chats ?? []).find((r) => r.source === "whatsapp" && Boolean(r.ref))
+    ?.ref ?? undefined;
 if (movedChat !== undefined && movedChat !== "") {
   await timed(
     "read_chat_list, one WhatsApp chat moved",
@@ -288,15 +326,13 @@ if (movedChat !== undefined && movedChat !== "") {
   );
   movedChat = undefined;
 }
-const merged = await call("read_chat_list", { limit: 100, merged: true });
-const rows = (list.chats ?? []) as {
-  isGroup: boolean;
-  members: number;
-  ref: string | null;
-}[];
+const merged = ChatListSchema.parse(
+  await call("read_chat_list", { limit: 100, merged: true })
+);
+const rows = list.chats ?? [];
 const [group] = rows
-  .filter((r) => r.isGroup && Boolean(r.ref))
-  .sort((a, b) => b.members - a.members);
+  .filter((r) => r.isGroup === true && Boolean(r.ref))
+  .sort((a, b) => (b.members ?? 0) - (a.members ?? 0));
 const chat = group ?? rows.find((r) => Boolean(r.ref));
 if (chat) {
   // Owner, 10 Dec 2026 acceptance: "2 ms chat page is OK".
@@ -308,9 +344,9 @@ if (chat) {
   );
   sized("thread page", page, 60);
 }
-const person = (
-  merged.chats as { merged: unknown[] | null; person?: string }[]
-).find((r) => Boolean(r.person) && (r.merged?.length ?? 0) > 1)?.person;
+const person = (merged.chats ?? []).find(
+  (r) => Boolean(r.person) && (r.merged?.length ?? 0) > 1
+)?.person;
 if (person !== undefined && person !== "") {
   await timed(
     "merged person page",

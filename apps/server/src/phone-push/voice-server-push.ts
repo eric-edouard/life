@@ -15,7 +15,15 @@ import { log } from "../core/log";
 import { errorOf } from "../core/log-line";
 import { LIFE_STATE_DIR } from "../core/paths";
 import { writePrivate } from "../core/secret";
+import type {
+  ClearPushTokensInput,
+  LiveActivityPayload,
+  LiveActivityTokenInput,
+} from "../voice-server/voice-server-call";
 import {
+  ClearedAnswer,
+  PushAnswer,
+  StoredAnswer,
   voiceServerMissing,
   writeVoiceServer,
 } from "../voice-server/voice-server-call";
@@ -82,7 +90,7 @@ export async function notifyPhone(push: Push, except: string[] = []) {
     ...(push.kind === "thread.heard" ? { timeoutS: RECEIPT_TIMEOUT_S } : {}),
   })
     .then((answer) => {
-      const a = (answer ?? {}) as { reason?: string; sent?: boolean };
+      const a = PushAnswer.safeParse(answer).data ?? {};
       // Every phone was excepted: nothing owed, and nothing learned about whether pushes reach him.
       if (a.reason === "excepted") {
         return true;
@@ -139,16 +147,10 @@ export const activityAnswerLineOf = (answer: string): string | undefined => {
 };
 
 /** What his Live Activity is told of one ask: by voice, named by a wake's start; typed in the app, by his phone's id. */
-export interface LiveActivityUpdate {
-  around: ActivityAround;
-  ask: { wakeStart: string } | { askedAt: string; id: string };
-  asked?: string;
-  isDeleted?: true;
-  isEnd: boolean;
-  /** Worth Apple's budget: a new step or an outcome, never agents alone or a sign of life. */
-  isNews: boolean;
-  phase: EntryPhase;
-}
+export type LiveActivityUpdate = LiveActivityPayload<
+  ActivityAround,
+  EntryPhase
+>;
 
 /**
  * What Life is doing about an ask, for its Live Activity on his phone, through the voice server
@@ -166,13 +168,7 @@ export async function notifyLiveActivity(update: LiveActivityUpdate) {
     method: "POST",
     path: "/notifications/live-activity",
   })
-    .then(
-      (answer) =>
-        typeof answer === "object" &&
-        answer !== null &&
-        "stored" in answer &&
-        answer.stored === true
-    )
+    .then((answer) => StoredAnswer.safeParse(answer).data?.stored === true)
     .catch((e: unknown) => {
       log("voice.write", {
         ...errorOf(e),
@@ -187,11 +183,9 @@ export async function notifyLiveActivity(update: LiveActivityUpdate) {
  * Registers one verified paired phone's Live Activity push token with the voice server (`PUT /notifications/live-activity-token`).
  * Throws when the voice server is missing or refuses the write so the phone knows to retry.
  */
-export async function registerVoiceLiveActivityToken(input: {
-  askId?: string;
-  clientId: string;
-  token: string;
-}): Promise<boolean> {
+export async function registerVoiceLiveActivityToken(
+  input: LiveActivityTokenInput
+): Promise<boolean> {
   if (voiceServerMissing() !== undefined) {
     return false;
   }
@@ -200,12 +194,7 @@ export async function registerVoiceLiveActivityToken(input: {
     method: "PUT",
     path: "/notifications/live-activity-token",
   });
-  return (
-    typeof answer === "object" &&
-    answer !== null &&
-    "stored" in answer &&
-    answer.stored === true
-  );
+  return StoredAnswer.safeParse(answer).data?.stored === true;
 }
 
 /**
@@ -232,13 +221,7 @@ export async function clearVoiceLiveActivityTokens(
     method: "DELETE",
     path: `/notifications/live-activity-tokens${query === "" ? "" : `?${query}`}`,
   })
-    .then(
-      (answer) =>
-        typeof answer === "object" &&
-        answer !== null &&
-        "cleared" in answer &&
-        answer.cleared === true
-    )
+    .then((answer) => ClearedAnswer.safeParse(answer).data?.cleared === true)
     .catch((e: unknown) => {
       log("voice.write", {
         ...errorOf(e),
@@ -253,11 +236,9 @@ export async function clearVoiceLiveActivityTokens(
  * Deletes alert push tokens (Apple APNs and Android FCM) on the voice server (`DELETE /notifications/push-tokens`).
  * Never throws.
  */
-export async function clearVoicePushTokens(input: {
-  all?: boolean;
-  keep?: readonly string[];
-  tokens?: readonly string[];
-}): Promise<boolean> {
+export async function clearVoicePushTokens(
+  input: ClearPushTokensInput
+): Promise<boolean> {
   if (voiceServerMissing() !== undefined) {
     return false;
   }
@@ -266,13 +247,7 @@ export async function clearVoicePushTokens(input: {
     method: "DELETE",
     path: "/notifications/push-tokens",
   })
-    .then(
-      (answer) =>
-        typeof answer === "object" &&
-        answer !== null &&
-        "cleared" in answer &&
-        answer.cleared === true
-    )
+    .then((answer) => ClearedAnswer.safeParse(answer).data?.cleared === true)
     .catch((e: unknown) => {
       log("voice.write", {
         ...errorOf(e),

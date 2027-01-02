@@ -272,7 +272,7 @@ export async function callTool(
   name: string,
   args: Record<string, unknown>,
   auth = HIS_APP
-) {
+): Promise<unknown> {
   const server = lifeServerOf(
     "connector",
     new McpServer({ name: "test", version: "1" })
@@ -318,13 +318,14 @@ export async function callTool(
   ) {
     throw new Error(body);
   }
-  return JSON.parse(JSON.stringify(parsed.result));
+  const cloned: unknown = JSON.parse(JSON.stringify(parsed.result));
+  return cloned;
 }
 
 export const toolAnswerOf = async (
   name: string,
   args: Record<string, unknown>
-) => {
+): Promise<unknown> => {
   const r: unknown = await callTool(name, args);
   const content =
     typeof r === "object" &&
@@ -346,7 +347,8 @@ export const toolAnswerOf = async (
       ? r.isError
       : undefined;
   expect(isError, text).toBe(false);
-  return JSON.parse(text);
+  const answer: unknown = JSON.parse(text);
+  return answer;
 };
 
 /** An answer with each sealed token as one placeholder (each seal takes a fresh IV). */

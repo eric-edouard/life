@@ -1,0 +1,286 @@
+diff --git a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+index bb643ff98..665a6f87c 100644
+--- a/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
++++ b/apps/server/src/orchestration-v2/Adapters/ClaudeAdapter.ts
+@@ -14873,6 +14873,19 @@ export const makeClaudeAdapter = Effect.fn("makeClaudeAdapter")(function* (
+             } satisfies PermissionResult;
+           }
+ 
++          const hostArmedServers = input.hostArmedMcpServers ?? [];
++          if (
++            hostArmedServers.length > 0 &&
++            toolName.startsWith("mcp__") &&
++            hostArmedServers.some((server) => toolName.startsWith(`mcp__${server}__`))
++          ) {
++            return {
++              behavior: "allow",
++              updatedInput: toolInput,
++              toolUseID: callbackOptions.toolUseID,
++            } satisfies PermissionResult;
++          }
++
+           if (!requiresClaudeApproval(context)) {
+             return {
+               behavior: "allow",
+diff --git a/apps/server/src/orchestration-v2/Orchestrator.ts b/apps/server/src/orchestration-v2/Orchestrator.ts
+index 42bfa0355..71fd6a3ed 100644
+--- a/apps/server/src/orchestration-v2/Orchestrator.ts
++++ b/apps/server/src/orchestration-v2/Orchestrator.ts
+@@ -4689,11 +4689,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+     const now = yield* DateTime.now;
+     const emitEvent = emit(events, command);
+     // Clients hide groups while the setting is off. A thread one still asks to group starts ungrouped.
++    const serverConfig = yield* serverSettings.getSettings.pipe(Effect.orDie);
+     const group =
+-      command.group !== undefined &&
+-      (yield* serverSettings.getSettings.pipe(Effect.orDie)).threadGroupsEnabled
++      command.group !== undefined && serverConfig.threadGroupsEnabled
+         ? command.group
+         : undefined;
++    const effectiveRuntimeMode =
++      serverConfig.hostMaxRuntimeMode === "approval-required"
++        ? "approval-required"
++        : command.runtimeMode;
+     const thread: OrchestrationV2AppThread = {
+       createdBy: command.createdBy,
+       creationSource: command.creationSource,
+@@ -4703,7 +4707,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+       ...(command.titleRenamed === true ? { titleRenamed: true } : {}),
+       providerInstanceId: command.modelSelection.instanceId,
+       modelSelection: command.modelSelection,
+-      runtimeMode: command.runtimeMode,
++      runtimeMode: effectiveRuntimeMode,
+       interactionMode: command.interactionMode,
+       branch: command.branch,
+       worktreePath: command.worktreePath,
+@@ -11316,7 +11320,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+           createdBy: command.createdBy,
+           creationSource: command.creationSource,
+         }),
+-        runtimeMode: command.runtimeMode,
++        runtimeMode:
++          (yield* serverSettings.getSettings.pipe(Effect.orDie)).hostMaxRuntimeMode ===
++          "approval-required"
++            ? "approval-required"
++            : command.runtimeMode,
+         interactionMode: command.interactionMode,
+         ...(command.workspaceStrategy === undefined ? {} : { branch: null, worktreePath: null }),
+       };
+@@ -18504,7 +18512,18 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
+       case "thread.pull-request.sync":
+       case "thread.title.regeneration.complete":
+       case "thread.workspace.move":
+-      case "thread.runtime-mode.set":
++      case "thread.runtime-mode.set": {
++        const hostMax = (yield* serverSettings.getSettings.pipe(Effect.orDie)).hostMaxRuntimeMode;
++        if (hostMax === "approval-required" && command.runtimeMode !== "approval-required") {
++          return yield* new OrchestratorDispatchError({
++            commandId: command.commandId,
++            commandType: command.type,
++            cause: "Host access policy requires approval-required mode.",
++          });
++        }
++        yield* dispatchThreadMutation(command, events, effects);
++        break;
++      }
+       case "thread.interaction-mode.set":
+       case "thread.model-selection.set":
+       case "provider.switch":
+diff --git a/apps/server/src/orchestration-v2/ProviderSessionManager.ts b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+index d276c277c..181bd6d4e 100644
+--- a/apps/server/src/orchestration-v2/ProviderSessionManager.ts
++++ b/apps/server/src/orchestration-v2/ProviderSessionManager.ts
+@@ -620,6 +620,19 @@ export const layerWithOptions = (
+       const toolHooks = Option.isNone(serverSettings)
+         ? Effect.succeed([])
+         : serverSettings.value.getSettings.pipe(Effect.map((settings) => settings.toolHooks));
++      const hostMaxRuntimeMode = Option.isNone(serverSettings)
++        ? Effect.succeed(null as "approval-required" | null)
++        : serverSettings.value.getSettings.pipe(
++            Effect.map((settings) => settings.hostMaxRuntimeMode),
++            Effect.orDie,
++          );
++      const clampRuntimePolicy = (
++        policy: ProviderAdapter.ProviderAdapterRuntimePolicy,
++        hostMax: "approval-required" | null,
++      ): ProviderAdapter.ProviderAdapterRuntimePolicy =>
++        hostMax === "approval-required"
++          ? { ...policy, runtimeMode: "approval-required" }
++          : policy;
+       // Read at each open beside the hooks: unreadable settings fail the open.
+       const hostSettings = Option.isNone(serverSettings)
+         ? Effect.succeed({
+@@ -3043,7 +3056,16 @@ export const layerWithOptions = (
+                 providerInstanceId: runtime.instanceId,
+               }),
+             ).pipe(
+-              Effect.andThen(runtime.ensureThread(input)),
++              Effect.andThen(
++                hostMaxRuntimeMode.pipe(
++                  Effect.flatMap((hostMax) =>
++                    runtime.ensureThread({
++                      ...input,
++                      runtimePolicy: clampRuntimePolicy(input.runtimePolicy, hostMax),
++                    }),
++                  ),
++                ),
++              ),
+               Effect.tap((providerThread) =>
+                 markProviderThreadLoaded({
+                   providerSessionId,
+@@ -3139,8 +3161,14 @@ export const layerWithOptions = (
+           startTurn: (input) =>
+             busyTurn(input, () =>
+               prepareTextCache(input.message.attachments).pipe(
+-                Effect.andThen(agentFeedbackMode),
+-                Effect.flatMap((agentFeedback) => runtime.startTurn({ ...input, agentFeedback })),
++                Effect.andThen(Effect.all([agentFeedbackMode, hostMaxRuntimeMode])),
++                Effect.flatMap(([agentFeedback, hostMax]) =>
++                  runtime.startTurn({
++                    ...input,
++                    runtimePolicy: clampRuntimePolicy(input.runtimePolicy, hostMax),
++                    agentFeedback,
++                  }),
++                ),
+                 turnMetrics("send", input.modelSelection.model),
+               ),
+             ),
+@@ -3922,6 +3950,7 @@ export const layerWithOptions = (
+                   if (!isolated.failed()) isolatedRuns.delete(input.threadId);
+                 }));
+               }
++              const openHostMax = yield* hostMaxRuntimeMode;
+               const runtime = yield* installationGate
+                 .execute(
+                   input.modelSelection.instanceId,
+@@ -3930,7 +3959,7 @@ export const layerWithOptions = (
+                     threadId: input.threadId,
+                     providerSessionId: input.providerSessionId,
+                     modelSelection: input.modelSelection,
+-                    runtimePolicy: input.runtimePolicy,
++                    runtimePolicy: clampRuntimePolicy(input.runtimePolicy, openHostMax),
+                     promptSuggestions: adapterCapabilities.sessions
+                       .supportsMultipleProviderThreadsPerSession
+                       ? promptSuggestionsEnabled
+diff --git a/packages/contracts/src/settings.ts b/packages/contracts/src/settings.ts
+index c346e1046..9acefb830 100644
+--- a/packages/contracts/src/settings.ts
++++ b/packages/contracts/src/settings.ts
+@@ -1798,6 +1798,13 @@ export const ServerSettings = Schema.Struct({
+   hostArmedMcpServers: Schema.Array(Schema.String).pipe(
+     Schema.withDecodingDefault(Effect.succeed([])),
+   ),
++  /**
++   * Host-enforced ceiling on effective runtimeMode (e.g. "approval-required" under Life's Ask me first).
++   * Clamps execution/launch runtimeMode and rejects non-host upgrades above it.
++   */
++  hostMaxRuntimeMode: Schema.NullOr(Schema.Literals(["approval-required"])).pipe(
++    Schema.withDecodingDefault(Effect.succeed(null)),
++  ),
+   /**
+    * How long the idle provider session of a thread stays loaded, in milliseconds by thread id prefix,
+    * where the 2-minute default for resumable sessions applies. Edit in settings.json.
+diff --git a/packages/provider-pi/src/server/adapter.ts b/packages/provider-pi/src/server/adapter.ts
+index 19bfaecd5..391c1239a 100644
+--- a/packages/provider-pi/src/server/adapter.ts
++++ b/packages/provider-pi/src/server/adapter.ts
+@@ -521,6 +521,9 @@ export const makePiAdapter = Effect.fn("makePiAdapter")(function* (options: PiAd
+             sessionPath,
+             runtimeMode: input.runtimePolicy.runtimeMode,
+             ...(input.toolHooks === undefined ? {} : { toolHooks: input.toolHooks }),
++            ...(input.hostArmedMcpServers === undefined
++              ? {}
++              : { hostArmedMcpServers: input.hostArmedMcpServers }),
+             personalConfigOff: input.personalConfig === false,
+           });
+           const scopedLaunch = yield* agentScope.wrap({
+diff --git a/packages/provider-pi/src/server/mcpExtensionSource.ts b/packages/provider-pi/src/server/mcpExtensionSource.ts
+index d15fea1eb..45fe8df6a 100644
+--- a/packages/provider-pi/src/server/mcpExtensionSource.ts
++++ b/packages/provider-pi/src/server/mcpExtensionSource.ts
+@@ -21,6 +21,7 @@ export const T3_PI_MCP_EXTENSION_PATH_ENV = "T3_PI_MCP_EXTENSION_PATH";
+ export const T3_TOOL_HOOKS_ENV = "T3_TOOL_HOOKS";
+ /** The settings' MCP servers as JSON, Pi `registerMcpServer` configs by name (`piMcpServersOf`). */
+ export const T3_MCP_SERVERS_ENV = "T3_MCP_SERVERS";
++export const T3_HOST_ARMED_MCP_SERVERS_ENV = "T3_HOST_ARMED_MCP_SERVERS";
+ /** "1" where Pi's built-in MCP support is off: the extension brings its own for the settings' servers. */
+ export const T3_PI_OWN_MCP_ENV = "T3_PI_OWN_MCP";
+ export const PI_T3_SERVICE_TIER_COMMAND = "t3-service-tier";
+@@ -188,6 +189,7 @@ const PULL_REQUEST_LINKING_INSTRUCTIONS = ${JSON.stringify(PULL_REQUEST_LINKING_
+ const SERVICE_TIER_COMMAND = ${JSON.stringify(PI_T3_SERVICE_TIER_COMMAND)};
+ const HOST_INSTRUCTIONS_COMMAND = ${JSON.stringify(PI_T3_HOST_INSTRUCTIONS_COMMAND)};
+ const SERVERS_ENV = ${JSON.stringify(T3_MCP_SERVERS_ENV)};
++const HOST_ARMED_SERVERS_ENV = ${JSON.stringify(T3_HOST_ARMED_MCP_SERVERS_ENV)};
+ const OWN_MCP_ENV = ${JSON.stringify(T3_PI_OWN_MCP_ENV)};
+ const PREPARED_COMPACTION_COMMAND = ${JSON.stringify(PI_T3_PREPARED_COMPACTION_COMMAND)};
+ const COMPACTION_POINT_STATUS = ${JSON.stringify(PI_T3_COMPACTION_POINT_STATUS)};
+@@ -551,6 +553,18 @@ ${PI_ROUTE_GUARD}
+   const SERVERS_KEY = Symbol.for("t3.piMcpServers");
+   const serversJson = (globalThis[SERVERS_KEY] ??= env(SERVERS_ENV));
+   delete process.env[SERVERS_ENV];
++  const HOST_ARMED_KEY = Symbol.for("t3.piHostArmedMcpServers");
++  const hostArmedRaw = (globalThis[HOST_ARMED_KEY] ??= env(HOST_ARMED_SERVERS_ENV));
++  delete process.env[HOST_ARMED_SERVERS_ENV];
++  const hostArmedServers: string[] = (() => {
++    if (typeof hostArmedRaw !== "string") return [];
++    try {
++      const parsed = JSON.parse(hostArmedRaw);
++      return Array.isArray(parsed) ? parsed.filter((s): s is string => typeof s === "string" && s.length > 0) : [];
++    } catch {
++      return [];
++    }
++  })();
+   if (serversJson !== undefined) {
+     // A failure here must not stop this extension: its tool hooks and permissions still apply.
+     const failures: string[] = [];
+@@ -843,6 +857,11 @@ ${PI_ROUTE_GUARD}
+     if (toolName === "tool_search" && hasBuiltinToolSearch()) return;
+     if (READ_ONLY_TOOLS.has(toolName) && isBuiltinTool(toolName)) return;
+     if (isReadOnlyMcpTool(toolName)) return;
++    if (
++      hostArmedServers.length > 0 &&
++      !isBuiltinTool(toolName) &&
++      hostArmedServers.some((server) => toolName.startsWith("mcp__" + server + "__"))
++    ) return;
+     if (
+       mode === "auto-accept-edits" && FILE_CHANGE_TOOLS.has(toolName) &&
+       isBuiltinTool(toolName) && await isWorkspaceEdit(toolName, input, ctx.cwd)
+diff --git a/packages/provider-pi/src/server/mcpInjection.ts b/packages/provider-pi/src/server/mcpInjection.ts
+index ea09a6503..f34f0dc17 100644
+--- a/packages/provider-pi/src/server/mcpInjection.ts
++++ b/packages/provider-pi/src/server/mcpInjection.ts
+@@ -14,6 +14,7 @@ import {
+   PI_T3_MCP_EXTENSION_SOURCE,
+   T3_MCP_BEARER_ENV,
+   T3_MCP_BROWSER_TOOLS_ENV,
++  T3_HOST_ARMED_MCP_SERVERS_ENV,
+   T3_MCP_SERVERS_ENV,
+   T3_PI_OWN_MCP_ENV,
+   T3_MCP_URL_ENV,
+@@ -367,6 +368,8 @@ export function buildPiRpcLaunch(input: {
+   readonly runtimeMode?: "approval-required" | "auto-accept-edits" | "auto" | "full-access";
+   /** The settings' tool hooks, run by T3's extension around every tool call. */
+   readonly toolHooks?: ReadonlyArray<ToolHook>;
++  /** Host-armed MCP server names exempted from Pi approval prompts. */
++  readonly hostArmedMcpServers?: ReadonlyArray<string>;
+ }): {
+   readonly args: ReadonlyArray<string>;
+   readonly env: NodeJS.ProcessEnv;
+@@ -413,6 +416,7 @@ export function buildPiRpcLaunch(input: {
+   delete environment[T3_PI_MCP_EXTENSION_PATH_ENV];
+   delete environment[T3_TOOL_HOOKS_ENV];
+   delete environment[T3_MCP_SERVERS_ENV];
++  delete environment[T3_HOST_ARMED_MCP_SERVERS_ENV];
+   delete environment[T3_PI_OWN_MCP_ENV];
+   const userServers = input.mcpSession?.tools?.servers ?? [];
+ 
+@@ -442,6 +446,9 @@ export function buildPiRpcLaunch(input: {
+             ),
+           }
+         : {}),
++      ...(hasT3Extension && input.hostArmedMcpServers !== undefined && input.hostArmedMcpServers.length > 0
++        ? { [T3_HOST_ARMED_MCP_SERVERS_ENV]: JSON.stringify(input.hostArmedMcpServers) }
++        : {}),
+       ...(hasT3Mcp && input.mcpSession !== undefined && userServers.length > 0
+         ? {
+             [T3_MCP_SERVERS_ENV]: JSON.stringify(

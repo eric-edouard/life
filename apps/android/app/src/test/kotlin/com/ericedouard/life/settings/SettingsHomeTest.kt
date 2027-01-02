@@ -31,13 +31,13 @@ class SettingsHomeTest {
 
     @Test fun aPendantsSettingsShowOnlyWithOne() {
         val view = wireSettings()
-        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val none = com.ericedouard.life.connector.PendantPlace.None
         assertTrue(view.listed(none).any { it.key == "phone.pendantLight" })
         val without = view.copy(
             settings = view.settings.map { if (it.key == PhoneSettings.NO_PENDANT) it.copy(value = JsonPrimitive(true)) else it },
         )
         assertTrue(without.listed(none).none { it.needs == "pendant" } && without.listed(none).any { it.key == "engine" })
-        assertTrue(without.listed(com.ericedouard.life.pendant.ReportedPendant.Place.Here).any { it.key == "phone.pendantLight" })
+        assertTrue(without.listed(com.ericedouard.life.connector.PendantPlace.Here).any { it.key == "phone.pendantLight" })
         assertEquals(setOf("phone.messagingRows", "phone.siri", PhoneSettings.NO_PENDANT), (view.settings - view.listed(none).toSet()).map { it.key }.toSet())
     }
 

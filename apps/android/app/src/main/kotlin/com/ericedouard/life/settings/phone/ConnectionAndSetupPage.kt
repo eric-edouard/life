@@ -182,7 +182,7 @@ internal fun ConnectionAndSetupPage(app: App) {
             }
         }
 
-        val place = com.ericedouard.life.pendant.pendantPlace(app)
+        val place = com.ericedouard.life.pendant.pendantPlace(app).presence
         val visible = view.listed(place)
         val waiting = TILE_DRAWN_KEYS.mapNotNull(view::setting).filter {
             it in visible && it.notYet == null && model.shown(it)?.isOn == true && view.missingStep(it, model.shown(it)) != null

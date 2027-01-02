@@ -121,7 +121,7 @@ internal struct SetupUnlockTests {
         await rig.supervisor.refresh()
         await rig.setup.enterUnlock()
         #expect(rig.registeredCount == 0)
-        #expect(rig.setup.unlockAction == .register)
+        #expect(rig.setup.unlock.action == .register)
         await rig.setup.answerUnlock()
         #expect(rig.registeredCount == 1)
         #expect(rig.setup.unlockAnswer == "Open Login Items")
@@ -130,8 +130,8 @@ internal struct SetupUnlockTests {
         #expect(rig.openedLoginItems == 1)
         rig.daemonStatus = .enabled
         await rig.setup.readUnlockAccess()
-        #expect(rig.setup.unlockAction == .accessibility)
-        #expect(rig.setup.canLeaveUnlockOff)
+        #expect(rig.setup.unlock.action == .accessibility)
+        #expect(rig.setup.unlock.canLeaveOff)
         await rig.setup.answerUnlock()
         #expect(rig.askedAccessibility == 1)
         #expect(rig.writes.isEmpty)
@@ -142,7 +142,7 @@ internal struct SetupUnlockTests {
         #expect(rig.writes.count == 1)
         #expect(rig.writes.first?.0 == "host.unlockFromPhone")
         #expect(rig.writes.first?.1 == "true")
-        #expect(rig.setup.unlockAction == .finish)
+        #expect(rig.setup.unlock.action == .finish)
         await rig.setup.answerUnlock()
         #expect(rig.setup.closingState == .connected)
         #expect(rig.unregisterCount == 0)
@@ -155,7 +155,7 @@ internal struct SetupUnlockTests {
         await rig.setup.enterUnlock()
         rig.paired = false
         await rig.setup.answerUnlock()
-        #expect(rig.setup.unlockAction == .pair)
+        #expect(rig.setup.unlock.action == .pair)
         await rig.setup.answerUnlock()
         #expect(rig.setup.step == .pair)
         #expect(rig.registeredCount == 0 && rig.writes.isEmpty)
@@ -205,7 +205,7 @@ internal struct SetupUnlockTests {
         #expect(rig.registeredCount == 1 && rig.openedLoginItems == 0)
         rig.paired = false
         await rig.setup.refresh()
-        #expect(rig.setup.unlockAction == .pair)
+        #expect(rig.setup.unlock.action == .pair)
         #expect(rig.unregisterCount == 1 && rig.writes.isEmpty)
     }
 
@@ -223,7 +223,7 @@ internal struct SetupUnlockTests {
         rig.failsRegistration = false
         await rig.setup.answerUnlock()
         #expect(rig.registeredCount == 2)
-        #expect(rig.setup.unlockAction == .loginItems)
+        #expect(rig.setup.unlock.action == .loginItems)
     }
 
     @Test("Registration failure, unknown access and a failed save never advance")
@@ -238,14 +238,14 @@ internal struct SetupUnlockTests {
         rig.daemonStatus = .enabled
         rig.access = nil
         await rig.setup.readUnlockAccess()
-        #expect(rig.setup.unlockAction == .retry)
+        #expect(rig.setup.unlock.action == .retry)
         #expect(rig.writes.isEmpty)
         rig.access = .on
         await rig.setup.readUnlockAccess()
         rig.failsWrite = true
         await rig.setup.answerUnlock()
         #expect(rig.setup.saveWhy != nil)
-        #expect(rig.setup.unlockAction == .enable)
+        #expect(rig.setup.unlock.action == .enable)
         #expect(rig.setup.closingState == nil)
     }
 
@@ -260,14 +260,14 @@ internal struct SetupUnlockTests {
         rig.access = .on
         await rig.setup.readUnlockAccess()
         #expect(rig.setup.unlockAnswer == "Done")
-        #expect(!rig.setup.canLeaveUnlockOff)
+        #expect(!rig.setup.unlock.canLeaveOff)
         rig.access = .off
         await rig.setup.answerUnlock()
-        #expect(rig.setup.unlockAction == .accessibility)
+        #expect(rig.setup.unlock.action == .accessibility)
         #expect(rig.setup.closingState == nil)
         rig.failsRead = true
         await rig.setup.answerUnlock()
-        #expect(rig.setup.unlockAction == .retry)
+        #expect(rig.setup.unlock.action == .retry)
         await rig.setup.leaveUnlockOff()
         #expect(rig.writes.isEmpty && rig.unregisterCount == 0)
         #expect(rig.setup.closingState != nil)

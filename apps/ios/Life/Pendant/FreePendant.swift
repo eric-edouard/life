@@ -35,6 +35,10 @@ struct FreePendant: View {
                     .frame(height: Metrics.Settings.pairLamp)
             },
             extra: {
+                if page == .save, model == .limitless {
+                    Text(PendantFreeing.forgetWarning).font(.line).foregroundStyle(Palette.muted)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                }
                 if page == .save, kind == nil {
                     ChoiceSelector(
                         label: "Which pendant?", choices: DeviceKind.allCases.map { ($0, $0.pickerName) },

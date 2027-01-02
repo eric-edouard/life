@@ -2,7 +2,11 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 
 import { createSetupActions, googleSignInWhy } from "./setup/setup-actions.js";
-import { createAddressActions } from "./setup/setup-address.js";
+import {
+  createAddressActions,
+  isWebAddressSettling,
+  webAddressStateOf,
+} from "./setup/setup-address.js";
 import { AGENTS } from "./setup/setup-agents.js";
 import {
   isAlone,
@@ -34,9 +38,14 @@ import {
   stepAnswerOf,
 } from "./setup/setup-steps.js";
 
+const futureExpiry = () => new Date(Date.now() + 30 * 86_400_000).toISOString();
+const pastExpiry = () => new Date(Date.now() - 86_400_000).toISOString();
+
 const before = structuredClone(S);
 afterEach(() => {
   Object.assign(S, structuredClone(before));
+  AGENTS.rows = undefined;
+  AGENTS.why = "";
 });
 
 describe("windows-setup-progress", () => {
@@ -145,7 +154,7 @@ describe("windows-setup-progress", () => {
 describe("windows-setup-closing", () => {
   const ui = () =>
     createStepsUI({
-      aiIntegration: () => undefined,
+      aiIntegration,
       aiPicks: () => [],
       FAR: [],
       hasEnabledSources: () => true,
@@ -207,11 +216,11 @@ describe("windows-setup-closing", () => {
     S.webState = "loaded";
     expect(ui().done()).toContain("Not set up");
 
-    // Once address has its certificate (expires != null), the live URL appears with Copy.
+    // Once address has its certificate (future expires), the live URL appears with Copy.
     S.web = {
       address: "https://k7p2m9x4qa.hostedbyme.app",
       canChange: true,
-      expires: "2027-03-01T00:00:00Z",
+      expires: futureExpiry(),
     };
     const readyHtml = ui().done();
     expect(readyHtml).toContain("https://k7p2m9x4qa.hostedbyme.app");
@@ -237,20 +246,25 @@ describe("windows-setup-closing", () => {
     expect(deferredHtml).not.toContain("Almost ready");
     expect(deferredHtml).not.toContain("What’s ready");
     expect(deferredHtml).toContain("data-close-page>Close for now");
-    expect(deferredHtml).toContain("data-accounts>Set up");
+    expect(deferredHtml).toContain("data-accounts>Check");
+    expect(deferredHtml).not.toContain("Memory and Ask Life need an account.");
     expect(deferredHtml).toContain('data-open-step="sources">Choose');
     expect(deferredHtml).toContain('data-open-step="backup">Set up');
     expect(deferredHtml).toContain('data-open-step="pair">Pair');
     expect(stepAnswerOf("done", { S, sources: () => [] })).toBe("Show Life");
 
-    // Pairing confirms the phone, even when the owner deferred AI.
+    // Pairing confirms the phone, even when the owner deferred AI, and routes directly to AI setup (not agents).
     S.app = { phonePaired: true, started: true };
     S.settings = { aiDeferred: true };
     S.ints = [];
     const pairedLater = ui().done();
     expect(pairedLater).toContain("Connected — a few things still need you");
-    expect(pairedLater).toContain("Set up Ask Life");
-    expect(pairedLater).toContain("Not set up");
+    expect(pairedLater).toContain("Choose an AI account");
+    expect(pairedLater).toContain('data-open-step="ai">Choose AI');
+    expect(pairedLater).toContain(
+      "Choose an AI account so Life can build your memory"
+    );
+    expect(pairedLater).not.toContain('data-open-step="agents"');
     S.settings = {};
 
     // Paired with a broken capability never claims "You’re connected".
@@ -260,6 +274,367 @@ describe("windows-setup-closing", () => {
     expect(brokenHtml).toContain("Connected — a few things still need you");
     expect(brokenHtml).not.toContain("You’re connected");
     S.ints = [];
+  });
+
+  test("paired and unpaired closing share one AI routing decision across setup, faults, quota pauses, unread checks, and Ask Life states", () => {
+    const readyOverview = {
+      agents: { configured: "Chosen by you", effective: "Claude" },
+      askLife: {
+        configured: "Chosen by you",
+        effective: "Claude",
+        instanceId: "claudeAgent",
+        source: "custom",
+      },
+      at: "2027-01-02T12:00:00Z",
+      choicesAt: "2027-01-02T11:59:30Z",
+      memory: { engine: "claude", provider: "Claude" },
+    };
+    const overview = (over: Record<string, unknown> = {}) => ({
+      aiOverview: { ...readyOverview, ...over },
+      started: true,
+    });
+    const agentRow = (over: Record<string, unknown>) => ({
+      canAddAccount: false,
+      canInstall: false,
+      canRemove: false,
+      canSignIn: false,
+      canSignOut: false,
+      canUpdate: false,
+      enabled: true,
+      instanceId: "claudeAgent",
+      label: "Claude",
+      ready: false,
+      signedIn: false,
+      ...over,
+    });
+    const NO_MISSING = "Memory and Ask Life need an account.";
+    const cases: {
+      agentsRows?: ReturnType<typeof agentRow>[];
+      agentsWhy?: string;
+      app?: Record<string, unknown>;
+      flows?: Record<string, unknown>;
+      ints?: Record<string, unknown>[];
+      pairedHas?: string[];
+      pairedNot?: string[];
+      settings?: Record<string, unknown> | null;
+      unpairedHas?: string[];
+      unpairedNot?: string[];
+    }[] = [
+      {
+        app: { started: true },
+        ints: [],
+        pairedHas: [
+          "Connected — a few things still need you",
+          "Choose an AI account",
+          'data-open-step="ai">Choose AI',
+        ],
+        pairedNot: [
+          'data-open-step="agents"',
+          "data-accounts>Open AI accounts",
+        ],
+        settings: { aiDeferred: true, sources: ["gmail"] },
+        unpairedHas: [NO_MISSING, 'data-open-step="ai">Set up'],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            openStep: "ai",
+            state: "waiting_on_user",
+            why: "Sign in to Claude to start memory.",
+          },
+        ],
+        pairedHas: [
+          "Connected — a few things still need you",
+          "Finish Memory AI setup",
+          'data-open-step="ai">Open AI setup',
+        ],
+        pairedNot: ["data-accounts>Open AI accounts"],
+        unpairedHas: [
+          "Sign in to Claude to start memory.",
+          'data-open-step="ai">Set up',
+        ],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          memory: {
+            engine: "claude",
+            isPausedReserve: true,
+            provider: "Claude",
+            status: "Paused until tomorrow",
+          },
+        }),
+        ints: [
+          {
+            id: "ai",
+            openStep: "ai",
+            state: "waiting_on_user",
+            why: "Sign in to Claude to start memory.",
+          },
+        ],
+        pairedHas: [
+          "Finish Memory AI setup",
+          'data-open-step="ai">Open AI setup',
+        ],
+        unpairedHas: [
+          "Sign in to Claude to start memory.",
+          'data-open-step="ai">Set up',
+        ],
+        unpairedNot: ["data-accounts>Manage"],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            openStep: "ai",
+            state: "broken",
+            why: "OpenRouter no longer accepts your key. Sign in to OpenRouter again on your computer.",
+          },
+        ],
+        pairedHas: [
+          "Finish Memory AI setup",
+          'data-open-step="ai">Open AI setup',
+        ],
+        unpairedHas: ['data-open-step="ai">Set up'],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          memory: {
+            engine: "claude",
+            isPausedReserve: true,
+            provider: "Claude",
+            status: "82% used, paused until tomorrow at 02:15",
+          },
+        }),
+        pairedHas: [
+          "You’re connected",
+          "82% used, paused until tomorrow at 02:15",
+        ],
+        pairedNot: [
+          "Connected — a few things still need you",
+          "Finish Memory AI setup",
+          'data-open-step="ai"',
+        ],
+        unpairedHas: [
+          "82% used, paused until tomorrow at 02:15",
+          "data-accounts>Manage",
+        ],
+        unpairedNot: [
+          "data-accounts>Set up",
+          'data-open-step="ai"',
+          NO_MISSING,
+        ],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            state: "broken",
+            why: "Can't reach api.anthropic.com: no internet, or it is down.",
+          },
+        ],
+        pairedHas: [
+          "Can't reach api.anthropic.com: no internet, or it is down.",
+        ],
+        pairedNot: ["Finish Memory AI setup", 'data-open-step="ai"'],
+        unpairedHas: [
+          "Can't reach api.anthropic.com: no internet, or it is down.",
+          "data-accounts>Check",
+        ],
+        unpairedNot: [
+          "data-accounts>Set up",
+          'data-open-step="ai"',
+          NO_MISSING,
+        ],
+      },
+      {
+        ints: [
+          {
+            id: "ai",
+            isUnread: true,
+            state: "connecting",
+            why: "Life couldn’t check your Claude sign-in. Life will try again.",
+          },
+        ],
+        pairedHas: [
+          "Life couldn’t check your Claude sign-in. Life will try again.",
+        ],
+        pairedNot: ["Finish Memory AI setup", 'data-open-step="ai"'],
+        unpairedHas: [
+          "Life couldn’t check your Claude sign-in. Life will try again.",
+          "data-accounts>Check",
+        ],
+        unpairedNot: [
+          "data-accounts>Set up",
+          'data-open-step="ai"',
+          NO_MISSING,
+        ],
+      },
+      {
+        app: overview({
+          agents: {
+            configured: "DeepSeek covers memory only",
+            effective: "No account",
+            hasNoAccount: true,
+          },
+          askLife: {
+            configured: "DeepSeek covers memory only",
+            effective: "No account",
+            hasNoAccount: true,
+            source: "memory_only",
+          },
+          memory: { engine: "openrouter", provider: "OpenRouter" },
+        }),
+        pairedHas: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        pairedNot: [
+          "Finish Memory AI setup",
+          'data-open-step="ai"',
+          'data-open-step="agents"',
+        ],
+        settings: { engine: "openrouter", sources: ["gmail"] },
+        unpairedHas: [
+          "OpenRouter is set for memory only. Choose an account in AI accounts for Ask Life.",
+          "data-accounts>Set up",
+        ],
+        unpairedNot: ['data-open-step="ai"'],
+      },
+      {
+        agentsRows: [agentRow({ canSignIn: true })],
+        pairedHas: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        pairedNot: ["Finish Memory AI setup", 'data-open-step="ai"'],
+        unpairedHas: [
+          "Sign in to Claude in AI accounts so Ask Life can run.",
+          "data-accounts>Set up",
+        ],
+        unpairedNot: ['data-open-step="ai"'],
+      },
+      {
+        agentsRows: [agentRow({ enabled: false, signedIn: true })],
+        pairedHas: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        unpairedHas: [
+          "Claude is turned off for agents. Open AI accounts to turn it on.",
+          "data-accounts>Set up",
+        ],
+      },
+      {
+        agentsWhy: "Couldn’t read AI accounts.",
+        app: overview({ choicesAt: undefined }),
+        pairedHas: ["Couldn’t read AI accounts."],
+        pairedNot: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        unpairedHas: ["Couldn’t read AI accounts.", "data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          askLife: {
+            ...readyOverview.askLife,
+            status:
+              "Claude reached its weekly limit (weekly until Sun at 10:00)",
+          },
+        }),
+        pairedHas: [
+          "Claude reached its weekly limit (weekly until Sun at 10:00)",
+        ],
+        pairedNot: ["Set up Ask Life", "data-accounts>Open AI accounts"],
+        unpairedHas: [
+          "Claude reached its weekly limit (weekly until Sun at 10:00)",
+          "data-accounts>Check",
+        ],
+        unpairedNot: ["data-accounts>Set up"],
+      },
+      {
+        app: overview({
+          askLife: {
+            ...readyOverview.askLife,
+            status: "Sign in to another program failed during the check.",
+          },
+        }),
+        pairedNot: ["Set up Ask Life"],
+        unpairedHas: ["data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up"],
+      },
+      {
+        app: overview({
+          agents: { configured: "Agents are turned off", effective: "Off" },
+          askLife: {
+            configured: "Agents are turned off",
+            effective: "Off",
+            setup: "paused",
+            source: "unset",
+          },
+        }),
+        pairedHas: ["You’re connected", "Agents are turned off"],
+        pairedNot: [
+          "Set up Ask Life",
+          "data-accounts>Open AI accounts",
+          'data-open-step="agents"',
+        ],
+        unpairedHas: [
+          "Memory is ready. Ask Life is paused.",
+          "data-accounts>Manage",
+        ],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: overview({
+          agents: { configured: "Not set up yet", effective: "Off" },
+          askLife: {
+            configured: "Not set up yet",
+            effective: "Off",
+            setup: "needed",
+            source: "unset",
+          },
+        }),
+        pairedHas: [
+          "Connected — a few things still need you",
+          "Set up Ask Life",
+          "data-accounts>Open AI accounts",
+        ],
+        pairedNot: ['data-open-step="ai"', 'data-open-step="agents"'],
+        unpairedHas: ["Not set up yet", "data-accounts>Set up"],
+        unpairedNot: ['data-open-step="ai"', NO_MISSING],
+      },
+      {
+        flows: { ai: { running: true } },
+        unpairedHas: ["Setting up your AI account…", "data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        app: { started: false },
+        unpairedHas: ["Checking AI account…", "data-accounts>Check"],
+        unpairedNot: ["data-accounts>Set up", NO_MISSING],
+      },
+      {
+        pairedHas: ["You’re connected"],
+        pairedNot: ["Set up Ask Life", "Finish Memory AI setup"],
+        unpairedHas: ["Connected and ready.", "data-accounts>Manage"],
+      },
+    ];
+
+    for (const c of cases) {
+      AGENTS.rows = c.agentsRows;
+      AGENTS.why = c.agentsWhy ?? "";
+      S.hasBackup = true;
+      S.flows = c.flows ?? {};
+      S.settings =
+        c.settings === undefined
+          ? { engine: "claude", sources: ["gmail"] }
+          : c.settings;
+      S.ints = c.ints ?? [{ id: "ai", state: "working" }];
+      const baseApp = c.app ?? overview();
+      for (const [paired, has, not] of [
+        [true, c.pairedHas, c.pairedNot],
+        [false, c.unpairedHas, c.unpairedNot],
+      ] as const) {
+        if (has === undefined && not === undefined) continue;
+        S.app = { ...baseApp, phonePaired: paired };
+        const html = ui().done();
+        for (const s of has ?? []) expect(html).toContain(s);
+        for (const s of not ?? []) expect(html).not.toContain(s);
+      }
+    }
   });
 
   test("windows-pair-stuck: page reads time out, so a hung Life shows as not answering; the closing screen never auto-closes", () => {
@@ -477,7 +852,7 @@ test("Windows shows an address as public and picked once, and says so when it ca
   expect(stepAnswerOf("address", { S })).toBe("Use this name");
   const kept = openAddress({
     address: "https://garden.hostedbyme.app",
-    expires: "2027-03-01T00:00:00Z",
+    expires: futureExpiry(),
   });
   expect(kept).toContain("Your Life is online");
   expect(kept).not.toContain("web-name");
@@ -490,6 +865,7 @@ test("a name on its way sits beside the address that works, and only that one ca
   const renaming = openAddress({
     address: "https://abcdef2345.hostedbyme.app",
     canChange: true,
+    expires: futureExpiry(),
     pendingName: "garden",
   });
   expect(renaming).toContain("Setting up garden.hostedbyme.app");
@@ -505,6 +881,142 @@ test("a name on its way sits beside the address that works, and only that one ca
   expect(first).toContain("Setting up garden.hostedbyme.app");
   expect(first).not.toContain("existing address");
   expect(first).not.toContain("data-copy-text");
+});
+
+test("expired web address certificates never claim online or ready, never spin, and recover on recheck", async () => {
+  const fixedNow = Date.parse("2027-01-02T12:00:00Z");
+  const address = "https://garden.hostedbyme.app";
+  expect(webAddressStateOf(null, fixedNow)).toBe("absent");
+  expect(
+    webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)
+  ).toBe("absent");
+  expect(
+    webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)
+  ).toBe("pending");
+  const statusOf = (expires: string | null) =>
+    webAddressStateOf({ address, expires }, fixedNow);
+  expect(statusOf(null)).toBe("pending");
+  expect(statusOf("2027-01-02T12:00:01Z")).toBe("ready");
+  expect(statusOf("2027-01-02T12:00:00Z")).toBe("expired");
+  expect(statusOf("2027-01-01T00:00:00Z")).toBe("expired");
+  expect(statusOf("not-a-date")).toBe("unknown");
+  const unread = openAddress({ address, expires: "not-a-date" });
+  expect(unread).toContain("Life couldn’t read the address.");
+  expect(unread).not.toContain("Certificate expired");
+  expect(unread).not.toContain("data-copy-text");
+  const awaiting = openAddress({ address, expires: null, canChange: true });
+  expect(awaiting).not.toContain("data-copy-text");
+  expect(awaiting).not.toContain("Current address.");
+
+  const expiredAt = pastExpiry();
+  // Fixed custom address with expired certificate cannot claim online or spin.
+  const expiredFixed = openAddress({
+    address: "https://garden.hostedbyme.app",
+    expires: expiredAt,
+    renewFailed: "ACME server unreachable",
+  });
+  expect(expiredFixed).toContain("Web address stopped");
+  expect(expiredFixed).toContain("Certificate expired");
+  expect(expiredFixed).not.toContain("ACME server unreachable");
+  expect(expiredFixed).toContain("data-retry-web");
+  expect(expiredFixed).not.toContain("Your Life is online");
+  expect(expiredFixed).not.toContain("Secure and reachable.");
+  expect(expiredFixed).not.toContain('<span class="spin">');
+  expect(expiredFixed).not.toContain("data-copy-text");
+  expect(stepAnswerOf("address", { S })).toBe("Close");
+  expect(isWebAddressSettling(S)).toBe(true);
+
+  // Random address (canChange: true) with expired certificate cannot claim Current address / Nothing to do.
+  const expiredRandom = openAddress({
+    address: "https://k7p2m9x4qa.hostedbyme.app",
+    canChange: true,
+    expires: expiredAt,
+  });
+  expect(expiredRandom).toContain("Web address stopped");
+  expect(expiredRandom).toContain("Certificate expired");
+  expect(expiredRandom).toContain("Pick my own");
+  expect(expiredRandom).toContain("data-retry-web");
+  expect(expiredRandom).not.toContain("Current address. Nothing to do.");
+  expect(expiredRandom).not.toContain("Your Life is online");
+
+  // Pending rename over an expired address does not claim the old address stays active.
+  const pendingOverExpired = openAddress({
+    address: "https://k7p2m9x4qa.hostedbyme.app",
+    canChange: true,
+    expires: expiredAt,
+    pendingName: "garden",
+  });
+  expect(pendingOverExpired).toContain("Setting up garden.hostedbyme.app");
+  expect(pendingOverExpired).not.toContain("existing address stays active");
+  expect(pendingOverExpired).not.toContain("data-copy-text");
+
+  // Closing ("done") page shows Certificate expired + Check again, never Setting up… or custom rename prompt.
+  Object.assign(S, {
+    app: { phonePaired: true, started: true },
+    done: true,
+    hasBackup: true,
+    ints: [{ group: "sources", id: "google", state: "working" }],
+    web: {
+      address: "https://k7p2m9x4qa.hostedbyme.app",
+      canChange: true,
+      expires: expiredAt,
+    },
+    webState: "loaded",
+  });
+  const doneExpired = createStepsUI({
+    S,
+    hasEnabledSources: () => true,
+  }).done();
+  expect(doneExpired).toContain("Certificate expired");
+  expect(doneExpired).toContain("data-retry-web");
+  expect(doneExpired).not.toContain("Setting up…");
+  expect(doneExpired).not.toContain("data-copy-text");
+  expect(doneExpired).not.toContain("Choose a custom web address");
+
+  // A slow poll started before renewal. Its result must not undo the newer check.
+  const poll = Promise.withResolvers<{ code: number; out: string }>();
+  const stale = JSON.stringify(S.web);
+  const responses = [
+    poll.promise,
+    Promise.resolve({ code: 1, out: "" }),
+    Promise.resolve({
+      code: 0,
+      out: JSON.stringify({ address, expires: futureExpiry() }),
+    }),
+  ];
+  const { readWebStatus } = createAddressActions({
+    S,
+    command: () => {
+      const next = responses.shift();
+      if (!next) throw new Error("Unexpected address read");
+      return next;
+    },
+    draw: () => undefined,
+    json: (text: string): unknown => JSON.parse(text),
+    leave: () => undefined,
+  });
+  const slow = readWebStatus(true);
+  const ui = createStepsUI({ S, hasEnabledSources: () => true });
+  const recheck = readWebStatus();
+  expect(ui.address()).toContain("data-retry-web disabled");
+  expect(ui.done()).toContain("data-retry-web disabled");
+  await recheck;
+  expect(ui.address()).toContain("Couldn’t check again");
+  expect(ui.done()).toContain("Couldn’t check again");
+  await readWebStatus();
+  poll.resolve({ code: 0, out: stale });
+  await slow;
+  const doneRenewed = createStepsUI({
+    S,
+    hasEnabledSources: () => true,
+  }).done();
+  expect(doneRenewed).toContain("https://garden.hostedbyme.app");
+  expect(doneRenewed).toContain(
+    'data-copy-text="https://garden.hostedbyme.app"'
+  );
+  const addressRenewed = createStepsUI({ S }).address();
+  expect(addressRenewed).toContain("Your Life is online");
+  expect(addressRenewed).toContain("Secure and reachable.");
 });
 
 test("D7 Windows progressSteps groups sources and messaging under one dot and hides dots on standalone outside pages", () => {
@@ -638,7 +1150,7 @@ test("A rename that lands while the page waits shows its new address", async () 
         out: JSON.stringify({
           address: "https://fresh-name.hostedbyme.app",
           canChange: false,
-          expires: "2027-03-01T00:00:00Z",
+          expires: futureExpiry(),
           pendingName: null,
         }),
       }),

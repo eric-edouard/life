@@ -7,7 +7,7 @@ import LifeWire
 public enum WatchSnapshotBuilder {
     /// True for cards that carry passwords, sign-ins, or owner-verification gates (never show draft text or actions on Watch).
     public static func isSensitiveCard(_ card: RequestForOwner) -> Bool {
-        card.isSignIn || card.isAdminRun
+        card.takesNoWords
             || card.options.contains {
                 $0.verifiesOwner == true || $0.unlocksHost == true || $0.signsIn == true || $0.runsAdmin == true
             }

@@ -40,6 +40,9 @@ const SWIFT_CONTRACT_TESTS: string[] = [
     "./scripts/gates/phone-views-render.test.ts",
   ]),
 ];
+const HTTP_ROUTE_FILE = /^apps\/server\/src\/host\/http\/[^/]+\.ts$/u;
+const ROUTE_ADMISSION_TEST =
+  "./apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts";
 
 const hostedGroups = {
   application: ["test"],
@@ -159,22 +162,30 @@ const scopedHostedSteps = async (
     const hasSwift = changed.some((file: string): boolean =>
       SWIFT_DIR.test(file)
     );
+    const hasHttpRoute = changed.some(
+      (file: string): boolean =>
+        HTTP_ROUTE_FILE.test(file) && !file.endsWith(".test.ts")
+    );
     const neededSwift = new Set(
       Object.keys(swiftGateStepsOf(changed, false, platform))
     );
-    const filtered = baseSteps.filter(
+    const steps = baseSteps.filter(
       (step: HostedStep): boolean =>
         !LINUX_SWIFT_STATIC_STEPS.has(step.name) || neededSwift.has(step.name)
     );
-    return hasSwift
-      ? [
-          ...filtered,
-          {
-            command: testStep(SWIFT_CONTRACT_TESTS, "static"),
-            name: "swift contract tests",
-          },
-        ]
-      : filtered;
+    if (hasSwift) {
+      steps.push({
+        command: testStep(SWIFT_CONTRACT_TESTS, "static"),
+        name: "swift contract tests",
+      });
+    }
+    if (hasHttpRoute) {
+      steps.push({
+        command: testStep([ROUTE_ADMISSION_TEST], "static"),
+        name: "route admission",
+      });
+    }
+    return steps;
   }
   const scope = scopeOf(changed);
   if (!scope) {

@@ -193,7 +193,7 @@ struct EncryptionSheet: View {
                     guard let link = life.pairedComputer else { throw MCPError.notPaired }
                     var reported = false
                     var wasUpdating = false
-                    let answer = try await life.macPassword.approve(
+                    let answer = try await life.vault.macPassword.approve(
                         typed: typed, link: link,
                         reason: settings.value?.storageEncryption?.asksAtRestart == true
                             ? "Stop your computer asking for a password" : "Encrypt Life’s files", keepTyped: false

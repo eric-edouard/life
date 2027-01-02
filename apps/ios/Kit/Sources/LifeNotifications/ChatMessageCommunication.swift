@@ -1,5 +1,6 @@
 import Foundation
 import Intents
+import LifeWire
 import UserNotifications
 
 extension ChatMessageNotification {

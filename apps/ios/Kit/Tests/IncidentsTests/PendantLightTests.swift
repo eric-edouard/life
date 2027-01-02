@@ -47,6 +47,15 @@ import Testing
     #expect(PendantLight.hint(.storageFull, kind: .omi) == nil)
 }
 
+@Test func aLimitlessStuckOnSteadyRedIsToldHowToLeaveRecovery() throws {
+    let red = try #require(PendantLight.all(.limitless).first { $0.id == "recovery" })
+    #expect(red.isProblem && red.lit(at: 0.5)?.colour == .red && red.lit(at: 1.5)?.colour == .red)
+    #expect(red.todo?.contains("until the light goes off") == true)
+    for moment in [PendantLight.Moment.looking, .notConnected, .notAnswering] {
+        #expect(PendantLight.hint(moment, kind: .limitless)?.contains("Steady red off the charger") == true)
+    }
+}
+
 @Test func pairingAndProblemStatesMapToTheirHints() {
     #expect(PendantLight.Moment(.looking) == .looking)
     #expect(PendantLight.Moment(.choosing([])) == .choosing)

@@ -4,6 +4,7 @@ import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
 import exceptions from "../../docs/design/control-exceptions.json";
 
@@ -16,9 +17,9 @@ const glyph = read(glyphs);
 const swiftMark = /case \.(\w+):\s*\(\s*"([^"]+)",\s*([.\d]+)\s*\)/g;
 const markUse = /\bMARK\.(\w+)/g;
 
-const { MARK: marks } = (await import(
-  join(LIFE_CODE_DIR, system, "parts.js")
-)) as { MARK: Record<string, string> };
+const { MARK: marks } = z
+  .object({ MARK: z.record(z.string(), z.string()) })
+  .parse(await import(join(LIFE_CODE_DIR, system, "parts.js")));
 const aliases: Record<string, string> = {
   cal: "calendar",
   check: "tick",

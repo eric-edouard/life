@@ -2,6 +2,8 @@
 title: Website sign-in
 description: Signing an agent in to an HTTPS website through a temporary browser without exposing your password or two-factor code.
 code:
+  - apps/server/src/host/acts/pay-by-his-word.ts
+  - apps/server/src/host/http/purchase-routes.ts
   - apps/server/src/host/site-sign-in/*.ts
   - apps/server/src/host/platform/browser-view.ts
   - apps/server/src/host/http/browser-turn-routes.ts
@@ -48,7 +50,7 @@ The kept session lasts until the site ends it, you undo the card, or you sign ou
 Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 
 - Saved logins use your device’s protected storage. You approve each use.
-- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. Life does not pay by itself. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
+- Payment cards are kept the same way. Tap **Add a card** to type one or bring it from your password app. The page shows only its brand, last four digits and expiry. A website sign-in never approves a purchase. Life requires separate approval on your paired phone over the private link for one guest checkout. The shop controls the charge. Use a low-limit card. When an agent hands you a shop's checkout, [Fill card](../control-your-computer/screen-and-clipboard.md#fill-your-card) types a saved card into the page. The Mac app keeps no payment cards.
 - Bring logins from another password app during setup or with **Bring logins**. See [Bring your logins](#bring-your-logins).
 - To use 1Password, connect a read-only service account token for one vault. This needs the 1Password CLI (version 2.18 or newer) on your computer. Disconnecting deletes the token and closes active 1Password sign-in sessions. A session you chose to keep stays until you sign out of it.
 - To let Life read sites without a tap, turn on **Sign in without asking** on the 1Password page (off by default). For a task you started, it signs in once with the one saved login that matches, and says so in the thread with Undo. Codes, CAPTCHAs and anything beyond reading still ask you. A harmful page met during a task could make the agent ask for another login in that vault, so keep sensitive ones out. Turning it off stops its sign-ins in progress.
@@ -56,6 +58,8 @@ Manage logins and payment cards in **Settings**, **Security**, **Your Vault**:
 ## Sync through your computer
 
 Open **Your Vault** on a paired device. Start sync. Write down the recovery key or save it on another device before leaving the screen. Enter it on each new device. Where available, you can have the device remember it and unlock it with device authentication. This key is separate from the one for **Codes and passwords**.
+
+On a new phone, if your computer already keeps copies, the logins step of setup offers **Sync from your computer**.
 
 Sync runs only when you start it. Choose individual logins or cards, or use **Sync new items** to copy items found on just one side in both directions. This can bring back an item you deleted on only one device. If two versions differ, check which one you want to keep. Your computer stores encrypted copies. Agents can’t browse them. Your computer password stays on your phone.
 

@@ -3582,7 +3582,7 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 | [ask-account-page](#ask-account-page) | v2 | An agent opens the `account` need's page with `fetch("ask/account")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-admin-page](#ask-admin-page) | v1 | An agent opens the `admin` need's page with `fetch("ask/admin")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-browser-page](#ask-browser-page) | v1 | An agent opens the `browser` need's page with `fetch("ask/browser")` (`needPageOf`, `memory/asks/needs.ts`). |
-| [ask-pages](#ask-pages) | v13 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
+| [ask-pages](#ask-pages) | v14 | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-push-page](#ask-push-page) | v2 | An agent opens the card's `push` page with `fetch("ask/push")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
 | [ask-qr-page](#ask-qr-page) | v3 | An agent opens the `qr` need's page with `fetch("ask/qr")` (`needPageOf`, `memory/asks/needs.ts`). |
 | [ask-sign-in-page](#ask-sign-in-page) | v3 | An agent opens the `signin` need's page with `fetch("ask/signin")` (`needPageOf`, `memory/asks/needs.ts`). |
@@ -3679,9 +3679,9 @@ You are one of {{owner}}'s agents: you take {{owner}}'s asks of Life and what is
 
 | | |
 |---|---|
-| File | [prompts/ask-pages.v13.md](../prompts/ask-pages.v13.md), v13 |
+| File | [prompts/ask-pages.v14.md](../prompts/ask-pages.v14.md), v14 |
 | Used when | An agent opens a page of the ask contract with `fetch("ask/<name>")` (`readAskPage`, `memory/owner-requests/owner-request-pages.ts`). |
-| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 4/4 passed (live claude/haiku, fabricated inputs). v13: how to lay out a card's visual inside Life's locked frame, and to look at it with `life visual` before asking (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
+| Re-checked | scripts/evals/prompt-versions.ts --run-cases --stage ask-pages: 6/6 passed (live claude/haiku, fabricated inputs). v14: an online shop's card checkout goes to the purchase card, never an `outgoing` option (cases: [scripts/evals/prompt-versions.ts](../scripts/evals/prompt-versions.ts)) |
 | Called from | [apps/server/src/memory/owner-requests/owner-request-pages.ts](../apps/server/src/memory/owner-requests/owner-request-pages.ts) |
 | Frame | [An agent's standing text](#brief-frame) |
 | Shown | One page for each heading: `draft`, `options`, `payment`, `plan`, `visual`. Fills: the `recipientRule`, the `answerIcons`, the `lifeActIcons`. |
@@ -3699,6 +3699,8 @@ Every card's answers: your 2 or 3 options, `recommended` naming the one you reco
 
 ## payment
 Two modes — choose the one that fits whether you can execute the booking/payment or {{owner}} must pay manually:
+
+**An online shop's card checkout:** neither. Follow `fetch("ask/purchase")`: {{owner}} approves the exact purchase on the phone and Life pays once, or takes over the page. Never use an `outgoing` option for it.
 
 1. **You book or pay on {{owner}}'s yes (preferred when {{owner}} has not yet confirmed, or when you can complete it after approval):** ask the decision first ("Book the Berlin room for €295.92?"), with an `outgoing: true` primary option ("Book it for me") plus alternatives ("Find another", "Drop it"). Do **not** require pre-verified login or a pre-verified saved card before offering to do it: once {{owner}} says yes, sign in (via logged-in Chrome/Safari or an interactive `signin` card, `fetch("ask/signin")`) and complete it, falling back to a manual payment card only if you actually hit a wall (no saved card, bank transfer only, CAPTCHA). Put the price and terms in `context` or `visual`, **never** in `needs: [{kind: "amount"}]` or `doneSeenBy: "payment"` (those mark a manual owner-payment card).
 

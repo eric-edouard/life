@@ -2,6 +2,8 @@ import { describe, expect, it } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { testWorkspace } from "../shared/test-workspace";
 import { memoryShims } from "./heavy-job-fixture";
 
@@ -72,12 +74,14 @@ console.log(\`held=\${process.env.HEAVY_HELD} lane=\${process.env.HEAVY_LANE}\`)
       .trim()
       .split("\n");
     expect(lines).toHaveLength(2);
-    const entry = JSON.parse(lines[1] as string) as {
-      lane: string;
-      rc: number;
-      slot: string;
-      wait_s: number;
-    };
+    const entry = z
+      .object({
+        lane: z.string(),
+        rc: z.number(),
+        slot: z.string(),
+        wait_s: z.number(),
+      })
+      .parse(JSON.parse(lines[1] ?? "{}"));
     expect(entry.lane).toBe("sim");
     expect(entry.slot).toBe("check.lock.sim");
     expect(entry.rc).toBe(7);

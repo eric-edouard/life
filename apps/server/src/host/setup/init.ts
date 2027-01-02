@@ -82,7 +82,11 @@ export function initialChangesOf(
   before: Pick<Settings, "agentService" | "budget" | "sources" | "voice">,
   language?: string,
   neverSleep?: boolean,
-  opts?: { capableLocalVoice?: boolean; draftReplies?: boolean }
+  opts?: {
+    agentAccess?: "ask" | "full";
+    capableLocalVoice?: boolean;
+    draftReplies?: boolean;
+  }
 ): SettingChange[] {
   const capableLocalVoice = opts?.capableLocalVoice === true;
   const seededSources: readonly SourceName[] = capableLocalVoice
@@ -94,9 +98,14 @@ export function initialChangesOf(
   ];
   return [
     ...(choice === "later" ? [] : engineChangesOf(choice, before)),
-    // Set drafting with the agent choice so a first-run opt-out never briefly enables it.
+    // Set drafting and access with the agent choice so a first-run opt-out never briefly enables broader access.
     ...(choice !== "later" && before.agentService === undefined
       ? [{ key: "messaging.agentReplies", value: opts?.draftReplies ?? true }]
+      : []),
+    ...(choice !== "later" &&
+    before.agentService === undefined &&
+    opts?.agentAccess !== undefined
+      ? [{ key: "agentAccess", value: opts.agentAccess }]
       : []),
     ...(language !== undefined && language !== ""
       ? [{ key: "memoryLanguage", value: language }]

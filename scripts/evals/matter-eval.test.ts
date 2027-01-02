@@ -251,19 +251,31 @@ test("matter-eval-call-timeout: a hung call is terminated and retried once", asy
   const durations: number[] = [];
   let now = 1000;
   const perf = spyOn(performance, "now").mockImplementation(() => now);
-  const spawn = spyOn(Bun, "spawn").mockImplementation(((
-    _cmd: string[],
-    opts: { timeout: number }
-  ) => {
-    durations.push(opts.timeout);
-    now += opts.timeout + 1;
-    return {
-      exited: Promise.resolve(143),
-      signalCode: "SIGTERM",
-      stderr: new Response("").body,
-      stdout: new Response("").body,
-    };
-  }) as unknown as typeof Bun.spawn);
+  const realSpawn = Bun.spawn;
+  function fakeSpawn<
+    const In extends Bun.Spawn.Writable = "ignore",
+    const Out extends Bun.Spawn.Readable = "pipe",
+    const Err extends Bun.Spawn.Readable = "inherit",
+  >(
+    cmdOrOptions:
+      | string[]
+      | (Bun.Spawn.SpawnOptions<In, Out, Err> & { cmd: string[] }),
+    options?: Bun.Spawn.SpawnOptions<In, Out, Err>
+  ): Bun.Subprocess<In, Out, Err> {
+    const opts = Array.isArray(cmdOrOptions) ? options : cmdOrOptions;
+    const timeout = opts?.timeout ?? 0;
+    durations.push(timeout);
+    now += timeout + 1;
+    const cmd = [
+      process.execPath,
+      "-e",
+      "process.kill(process.pid, 'SIGTERM')",
+    ];
+    return Array.isArray(cmdOrOptions)
+      ? realSpawn(cmd, options)
+      : realSpawn({ ...cmdOrOptions, cmd });
+  }
+  const spawn = spyOn(Bun, "spawn").mockImplementation(fakeSpawn);
   const dir = mkdtempSync(join(tmpdir(), "matter-eval-timeout-"));
   try {
     await expect(

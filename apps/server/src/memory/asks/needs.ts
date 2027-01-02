@@ -14,6 +14,7 @@ import { accessLineOf, accessStepsOf } from "./access";
 import { AdminUse, commandLineOf } from "./admin-command";
 import { oneLine } from "./draft";
 import { promptPayBahtOf } from "./promptpay";
+import { Purchase } from "./purchase";
 
 // What he needs in hand to do a card's step (`needs`, the asks contract): one registry of kinds, each its shape, its
 // `line` (Life's plain words of it, which a phone that doesn't know the kind draws: worked out when read, never stored),
@@ -343,6 +344,7 @@ export const RequestNeed = z.discriminatedUnion("kind", [
   Access,
   Account,
   Admin,
+  Purchase,
   Amount,
   App,
   BrowserNeed,
@@ -356,7 +358,8 @@ export const RequestNeed = z.discriminatedUnion("kind", [
 ]);
 export type RequestNeed = z.infer<typeof RequestNeed>;
 type Kind = RequestNeed["kind"];
-type Of<K extends Kind> = Extract<RequestNeed, { kind: K }>;
+export type RequestNeedOf<K extends Kind> = Extract<RequestNeed, { kind: K }>;
+type Of<K extends Kind> = RequestNeedOf<K>;
 
 /** An amount as he reads it: grouped, two decimals only when it has cents, then its currency ("4,500 THB"). */
 export const amountWordsOf = (value: number, currency: string) =>
@@ -407,6 +410,14 @@ const KINDS: {
       `${[n.bank, n.number].filter(Boolean).join(" ")}${typeof n.holder === "string" && n.holder !== "" ? `, ${n.holder}` : ""}${typeof n.bic === "string" && n.bic !== "" ? ` (BIC ${n.bic})` : ""}`,
     page: briefText("ask-account-page.v2", [], { owner: "{{owner}}" }),
   },
+  purchase: {
+    about: "a shop checkout",
+    line: (n) =>
+      [n.item, n.variant, n.quantity, n.checkout?.seller, n.total]
+        .filter(Boolean)
+        .join(" · "),
+    page: 'Only a full-power worker in a signed-out shopping browser. Give kind "purchase", browser (session id), row (reference of the single item row), item, optional variant and quantity as shown, total (exact visible words), amount (positive minor units), currency (ISO), button (Pay reference). Life reads checkout. One pays:true option, label "Pay", onSilence:null. Never enter payment details or approve for the owner. For an uncertain attempt ask how it ended with two options, each with purchaseReport:{attempt:browser,outcome:"paid" or "notPaid"}, labelled "I paid" and "Didn\'t pay" respectively. Never retry a payment.',
+  },
   admin: {
     about: "a sudo command",
     line: (n: Of<"admin">): string =>
@@ -420,12 +431,12 @@ const KINDS: {
     page: briefText("ask-admin-page.v1", [], { owner: "{{owner}}" }),
   },
   amount: {
-    about: "amount (value, currency)",
+    about: "(value, currency)",
     line: (n) => amountWordsOf(n.value, n.currency),
     page: '`{kind: "amount", value, currency, payer?}`: `value` a positive number, `currency` its ISO code (`THB`, `EUR`); `payer` only when he pays as a project or organization of his directory (its `project:` or `person:` ref). He copies the plain number. Life adds the app he pays with in that currency, as that payer, when his settings name one. With `doneSeenBy: "payment"`, Life looks for a payment of exactly this amount in this currency to the payee (`fetch("ask/payment")`). Example: `{"kind":"amount","value":4500,"currency":"THB"}`.',
   },
   app: {
-    about: "app (name, link)",
+    about: "(name, link)",
     line: (n) => `In ${n.name}`,
     page: '`{kind: "app", name, url?}`: a step he does in another app (a bank app, a booking app). `name` as the app is called; `url` an `https` link into it (a universal link or its store page), opened by his own tap (his phone shows its host), never a custom scheme. Never guess a link. Example: `{"kind":"app","name":"Grab","url":"https://grab.example.com/open"}`.',
   },
@@ -439,23 +450,23 @@ const KINDS: {
     }),
   },
   call: {
-    about: "call (name, number)",
+    about: "(name, number)",
     line: (n) => `Call ${n.name}, ${numberWordsOf(n.number)}`,
     page: '`{kind: "call", name, number, source, role?, ref?}`: a phone call only he can make, when writing or acting for him can\'t settle it. `number` as found, never guessed, in full international form: `+`, its country code, then digits only (a local, short, emergency or service number is refused). `source` where it was found, in a few words he knows, and `ref` the message, file or observation holding it, when there is one. `name` who answers; `role` what they are. His phone shows them beside one button that calls; the tap tells Life nothing, so give an option "I called", with `ends: "step"` only when the card\'s `subject` is an open step (refused elsewhere; `fetch("ask/options")`), and say in `context` why now and what to settle on the call. Example: `{"kind":"call","name":"Kit Rowan","role":"Notary","number":"+33199001234","source":"Kit\'s mail of 20 Nov"}`.',
   },
   event: {
-    about: "event (title, times)",
+    about: "(title, times)",
     line: eventLine,
     page: '`{kind: "event", title, start, end, reminders, place?}`: a busy event he may add to his calendar. Never substitute it for a reminder without his choice. `start` and `end` RFC 3339 with an offset, `end` after `start`, ahead; `reminders` 1 to 3 popup times in minutes before the start (`[0]` at the start, `[30, 1440]` earlier); `place` where, as written somewhere. With one option marked `adds: true` ("Add to calendar"), his pick of it alone makes Life write this one event, with those reminders, into his calendar, once: never guests, never a mail; an event he deletes is never written again; the answer carries `added` (the event\'s id, or the error). The card is the ask: an agent\'s event is never one Life is sure of, so Life never adds it unasked (what Life itself reads as agreed reaches his calendar as an appointment). Give no `adds` option without this need, nor this need without it. Example: `{"kind":"event","title":"Dive course, day 1","start":"2026-12-01T08:00:00+07:00","end":"2026-12-01T12:00:00+07:00","reminders":[60,1440],"place":"Blue Reef Diving, Chalong"}`.',
   },
   link: {
-    about: "link (url, vendor)",
+    about: "(url, vendor)",
     line: (n) =>
       `${typeof n.vendor === "string" && n.vendor !== "" ? `${n.vendor}: ` : ""}${new URL(n.url).host}`,
     page: '`{kind: "link", url, vendor?}`: a page he opens by his own tap (a checkout, a login, a form), `https` or `http` only; `vendor` who runs it. His phone shows the page\'s host in full and never opens it by itself. Example: `{"kind":"link","url":"https://pay.example.com/i/123","vendor":"Fibrenet"}`.',
   },
   place: {
-    about: "place (name, links)",
+    about: "(name, links)",
     line: (n) =>
       typeof n.address === "string" && n.address !== ""
         ? `${n.name}, ${n.address}`
@@ -507,6 +518,8 @@ export const needLineOf = (n: RequestNeed): string => {
       return KINDS.link.line(n);
     case "place":
       return KINDS.place.line(n);
+    case "purchase":
+      return KINDS.purchase.line(n);
     case "qr":
       return KINDS.qr.line(n);
     case "signin":
@@ -555,29 +568,31 @@ export const needsShownOf = (
   payWith: PayWith = [],
   computer = hostname().replace(/\.local$/u, ""),
   eventTarget?: { account: string; calendar: string } | null
-) =>
-  [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
+) => {
+  const amount = amountOf(needs);
+  return [...needs, ...payWithNeedOf(needs, payWith)].map((n) => {
+    if (n.kind === "access") {
+      const steps = accessStepsOf(n.steps, access);
+      return { ...n, line: accessLineOf(steps), steps };
+    }
+    const line = needLineOf(n);
     if (n.kind === "qr") {
-      return { ...n, line: needLineOf(n), ...qrAsksOf(n, amountOf(needs)) };
+      return { ...n, line, ...qrAsksOf(n, amount) };
     }
     // The command as Life writes it, quoted, and the computer it runs on: his app draws both as sent.
     if (n.kind === "admin") {
-      const commandLine = commandLineOf(n.command);
-      return { ...n, commandLine, computer, line: needLineOf(n) };
+      return { ...n, commandLine: commandLineOf(n.command), computer, line };
     }
     if (n.kind === "event" && eventTarget !== undefined) {
       return {
         ...n,
-        line: needLineOf(n) + eventTargetWordsOf(eventTarget),
+        line: line + eventTargetWordsOf(eventTarget),
         ...(eventTarget === null ? { missingCalendar: true } : {}),
       };
     }
-    if (n.kind !== "access") {
-      return { ...n, line: needLineOf(n) };
-    }
-    const steps = accessStepsOf(n.steps, access);
-    return { ...n, line: accessLineOf(steps), steps };
+    return { ...n, line };
   });
+};
 
 /** An amount in a bank's currency is exact to the cent: half a cent either side. */
 export const HALF_CENT = 0.005;
@@ -606,12 +621,18 @@ const qrAsksOf = (
   };
 };
 
-/** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
-export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
-  const qr = needs.find(
-    (n): n is Of<"qr"> =>
+/** The first `qr` need carrying a non-empty `payload` (the code his phone draws). */
+export const drawnQrOf = <N extends RequestNeed>(
+  needs: readonly N[] = []
+): Extract<N, { kind: "qr" }> | undefined =>
+  needs.find(
+    (n): n is Extract<N, { kind: "qr" }> =>
       n.kind === "qr" && typeof n.payload === "string" && n.payload !== ""
   );
+
+/** Whether the code his phone draws (the first `qr` with its `payload`) asks another amount than the card's: Life then looks for no payment. */
+export const isQrAskingOtherOf = (needs: readonly RequestNeed[] = []) => {
+  const qr = drawnQrOf(needs);
   return qr ? qrAsksOf(qr, amountOf(needs)).asksOther === true : false;
 };
 
@@ -674,7 +695,7 @@ const nameWordsOf = (name: string) => {
 
 /** The payee's names, each as its words: the account's `holder` and `holderLocalScript`, else the link's `vendor`, as the bank shows them. */
 export const payeeNamesOf = (needs: readonly RequestNeed[] = []) => {
-  const account = needs.find((n): n is Of<"account"> => n.kind === "account");
+  const account = accountNeedOf(needs);
   const names = account
     ? [account.holder, account.holderLocalScript]
     : [needs.find((n): n is Of<"link"> => n.kind === "link")?.vendor];
@@ -725,39 +746,44 @@ export const needRefsOf = (needs: readonly RequestNeed[] = []) =>
       : []
   );
 
+const findNeed = <K extends Kind, N extends RequestNeed>(
+  needs: readonly N[],
+  kind: K
+): Extract<N, { kind: K }> | undefined =>
+  needs.find((n): n is Extract<N, { kind: K }> => n.kind === kind);
+
+/** The card's one `account` need, if it has one. */
+export const accountNeedOf = <N extends RequestNeed>(
+  needs: readonly N[] = []
+) => findNeed(needs, "account");
 /** The card's one `admin` need, if it has one. */
-export const adminNeedOf = (
-  needs: readonly RequestNeed[] = []
-): Of<"admin"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"admin"> => n.kind === "admin");
-
+export const adminNeedOf = (needs: readonly RequestNeed[] = []) =>
+  findNeed(needs, "admin");
 /** The card's one `signin` need, if it has one. */
-export const signInNeedOf = (
-  needs: readonly RequestNeed[] = []
-): Of<"signin"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"signin"> => n.kind === "signin");
-
+export const signInNeedOf = (needs: readonly RequestNeed[] = []) =>
+  findNeed(needs, "signin");
 /** The card's one `browser` need, if it has one. */
-export const browserNeedOf = (
-  needs: readonly RequestNeed[] = []
-): Of<"browser"> | undefined =>
-  needs.find((n: RequestNeed): n is Of<"browser"> => n.kind === "browser");
-
+export const browserNeedOf = (needs: readonly RequestNeed[] = []) =>
+  findNeed(needs, "browser");
 /** The event a card's `adds` option writes: its one `event` need. */
 export const eventOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"event"> => n.kind === "event");
-
+  findNeed(needs, "event");
 /** The steps an access card's look ticks: its one `access` need. */
 export const accessOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"access"> => n.kind === "access");
-
-/** Whether a card asks him to pay: it needs an amount or an account (the phone's debt line, its payee). Pure. */
-export const isPaymentOf = (needs: readonly RequestNeed[] = []) =>
-  needs.some((n) => n.kind === "amount" || n.kind === "account");
-
+  findNeed(needs, "access");
 /** The amount a card's payment is looked for by: its one `amount` need. */
-export const amountOf = (needs: readonly RequestNeed[] = []) =>
-  needs.find((n): n is Of<"amount"> => n.kind === "amount");
+export const amountOf = <N extends RequestNeed>(needs: readonly N[] = []) =>
+  findNeed(needs, "amount");
+
+/** Whether `card` is a payment card: explicit `doneSeenBy: "payment"` or carries an `amount`, `account`, or `qr` need. */
+export const isPaymentCard = (card: {
+  doneSeenBy?: string | null;
+  needs?: readonly RequestNeed[];
+}): boolean =>
+  card.doneSeenBy === "payment" ||
+  card.needs?.some(
+    (n) => n.kind === "amount" || n.kind === "account" || n.kind === "qr"
+  ) === true;
 
 /** A currency's symbol, as an amount is written. */
 const SYMBOLS: Record<string, string> = {
@@ -820,3 +846,5 @@ export {
   readReviewFileType,
   reviewFileNameOf,
 } from "./review-files";
+
+export { Purchase } from "./purchase";

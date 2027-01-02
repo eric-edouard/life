@@ -140,7 +140,7 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.More(SettingsArea.Computer) -> ConnectionAndSetupPage(app)
     is SettingsPath.More -> SettingsFrame(app, path.area.placeTitle, ask = SettingsAsk.of(path.area)) { MoreRows(app, it, path.area) }
     is SettingsPath.Defaults -> SettingsFrame(app, "Defaults", path.area.title, SettingsAsk.of(path.area)) { view ->
-        val changed = SettingsMap.changed(path.area, view, com.ericedouard.life.pendant.pendantPlace(app))
+        val changed = SettingsMap.changed(path.area, view, com.ericedouard.life.pendant.pendantPlace(app).presence)
         if (changed.isEmpty()) Said(view.unreadLine ?: "Everything here is as Life came.")
         changed.forEach { SettingEditorOf(app, view, it, isNamed = true) }
     }
@@ -175,12 +175,12 @@ internal fun SettingsPathContent(app: App, path: SettingsPath) = when (path) {
     SettingsPath.Privacy(PrivacyPage.Receipts) -> ReadReceiptsContent(app)
     is SettingsPath.Privacy -> SettingsFrame(app, path.page.title, ask = SettingsAsk.of(SettingsArea.Privacy)) {
         Editors(app, it, SettingsMap.keysOn(path.page))
-        SettingGroups(app, it, SettingsMap.groups(path.page, it, com.ericedouard.life.pendant.pendantPlace(app)))
+        SettingGroups(app, it, SettingsMap.groups(path.page, it, com.ericedouard.life.pendant.pendantPlace(app).presence))
     }
     is SettingsPath.Section -> {
         val title = app.store.settingsModel.view?.sections?.firstOrNull { it.id == path.id }?.title.orEmpty()
         SettingsFrame(app, title) { view ->
-            view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+            view.listed(com.ericedouard.life.pendant.pendantPlace(app).presence)
                 .filter { it.section == path.id }
                 .forEach { SettingLine(app, view, it) }
         }
@@ -408,7 +408,7 @@ private val PrivacyPage.title
 /** Settings changed right on the page, each under its name when there are several. */
 @Composable
 private fun Editors(app: App, view: SettingsView, keys: List<String>) {
-    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app).presence)
     val settings = keys.mapNotNull(view::setting).filter { it in visible }
     settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }
     if (settings.isEmpty()) Said("Your computer doesn’t have these settings.")
@@ -417,7 +417,7 @@ private fun Editors(app: App, view: SettingsView, keys: List<String>) {
 @Composable
 internal fun AreaRows(app: App, view: SettingsView, area: SettingsArea) {
     val model = app.store.settingsModel
-    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app))
+    val visible = view.listed(com.ericedouard.life.pendant.pendantPlace(app).presence)
     val listed = visible.filter { SettingsMap.home(it.key, it.section) == SettingsMap.Home.Page(area) }
 
     @Composable
@@ -510,7 +510,7 @@ private fun MoreRows(app: App, view: SettingsView, area: SettingsArea) {
         SettingsMap.newSections(view).forEach { SettingsRow(app, SettingsPath.Section(it.id), it.title) }
         if (app.store.settings.isDeveloperShown) SettingsRow(app, SettingsPath.Developer, "Developer", "For building and testing Life")
     }
-    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val place = com.ericedouard.life.pendant.pendantPlace(app).presence
     val changed = SettingsMap.changed(area, view, place).size
     SettingsRow(
         app, SettingsPath.Defaults(area), "Defaults",
@@ -529,7 +529,7 @@ private fun AllRows(app: App, view: SettingsView) {
     SettingField(search, "Search settings", isOneLine = true)
     val words = search.text.trim().toString()
     val withDeveloper = app.store.settings.isDeveloperShown
-    val place = com.ericedouard.life.pendant.pendantPlace(app)
+    val place = com.ericedouard.life.pendant.pendantPlace(app).presence
     val found = remember(view, words, withDeveloper, place) {
         if (words.isEmpty()) SettingsFind.all(view, withDeveloper, place).filter { it.isBuilt }
         else SettingsFind.matching(words, view, place)
@@ -635,7 +635,7 @@ data class SettingsAskPage(val ask: SettingsAsk) : SettingsPlace {
                     }
                     if (ask.findsSettings) SettingsRow(app, SettingsPath.All, "All settings", "A to Z")
                 } else if (ask.findsSettings) {
-                    val place = com.ericedouard.life.pendant.pendantPlace(app)
+                    val place = com.ericedouard.life.pendant.pendantPlace(app).presence
                     val found = remember(view, typed, place) { SettingsFind.matching(typed, view, place) }
                     if (found.isNotEmpty()) Found(app, view, found)
                 }

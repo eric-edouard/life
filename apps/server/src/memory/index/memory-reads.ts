@@ -26,7 +26,7 @@ import {
   IN,
   idsOf,
   isFolderSyncNeeded,
-  rawRowOf,
+  rawRowDecoderOf,
   rawRowsOf,
 } from "../store/projection";
 import { unitNow } from "../units/unit-now";
@@ -174,13 +174,15 @@ export function hydrateObservationsInDb(
     "select id, unit, raw_json from observation_lines where id in (select value from json_each(?))"
   );
   const extraObs: Observation[] = [];
+  const decodeSup = rawRowDecoderOf<Supersession>();
+  const decodeObs = rawRowDecoderOf<Observation>();
   for (let depth = 0; depth < 8 && frontier.length > 0; depth += 1) {
     const found = supByObs.all(JSON.stringify(frontier));
     const nextIds: string[] = [];
     const unseen = found.filter((row) => !seenSup.has(row.seq));
     for (const r of unseen) {
       seenSup.add(r.seq);
-      supRows.push(rawRowOf<Supersession>(r.raw_json));
+      supRows.push(decodeSup(r.raw_json));
       if (!obsSet.has(r.by_id)) {
         obsSet.add(r.by_id);
         nextIds.push(r.by_id);
@@ -190,7 +192,7 @@ export function hydrateObservationsInDb(
       const loaded = obsById.all(JSON.stringify(nextIds));
       for (const r of loaded) {
         unitSet.add(r.unit);
-        extraObs.push(rawRowOf<Observation>(r.raw_json));
+        extraObs.push(decodeObs(r.raw_json));
       }
     }
     frontier = nextIds;
@@ -321,11 +323,12 @@ export const readReachedObservationRows = (
 
 function obsCollector() {
   const seen = new Map<number, Observation>();
+  const decodeObs = rawRowDecoderOf<Observation>();
   return {
     collect(rows: readonly { raw_json: string; seq: number }[]) {
       for (const r of rows) {
         if (!seen.has(r.seq)) {
-          seen.set(r.seq, rawRowOf<Observation>(r.raw_json));
+          seen.set(r.seq, decodeObs(r.raw_json));
         }
       }
     },

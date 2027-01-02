@@ -56,7 +56,7 @@ struct ConnectedLivesPage: View {
     }
 
     private func connect(hasCode: Bool) {
-        door.open(.privacySheet(.connectLife(nil, hasCode: hasCode)), zoom: .system)
+        door.open(.settings(.privacySheet(.connectLife(nil, hasCode: hasCode))), zoom: .system)
     }
 }
 

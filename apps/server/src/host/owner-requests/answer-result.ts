@@ -82,6 +82,7 @@ import {
 import { planOf } from "./answer-result-view";
 import { lookForDone } from "./done-seen";
 import { addEventByHisWord } from "./owner-request-event-calendar";
+import { ALREADY_UNLOCKED_WHY } from "./unlock-host-ask";
 
 export { forgetTaps } from "./answer-result-helpers";
 
@@ -132,6 +133,22 @@ async function answer(
   if (repeated) {
     return await repeated;
   }
+  // If the watcher or unlock wait already withdrew this unlock card as already unlocked in the gap after his phone
+  // finished unlocking, return its settled result idempotently instead of failing his tap with `no_longer_open`.
+  if (
+    via === "connector" &&
+    call.isHisPhone === true &&
+    a.ownerVerified === true &&
+    a.options.length === 1 &&
+    (a.note ?? "") === "" &&
+    known?.state === "withdrawn" &&
+    known.withdrawn?.why === ALREADY_UNLOCKED_WHY &&
+    known.options.some(
+      (o) => o.unlocksHost === true && a.options.includes(o.id)
+    )
+  ) {
+    return await ownerRequestResult(ref, answerKey);
+  }
   if (fromScheduled !== undefined && known?.state !== "scheduled") {
     throw notDone(`${ref} is not scheduled.`);
   }
@@ -143,6 +160,16 @@ async function answer(
   }
   // Before its words are read: a deletion from here on hides them on his settled card.
   const wordsReadAt = answerNowIso();
+  const stored = readAll().get(ref);
+  if (
+    stored?.runtimeApproval !== undefined &&
+    (stored.withdrawn !== undefined ||
+      Date.parse(stored.deadline) <= Date.parse(wordsReadAt))
+  ) {
+    throw notDone(
+      "This approval request expired. Use Continue task to resume."
+    );
+  }
   const open = await readRequestForAnswer(
     ref,
     known,
@@ -241,6 +268,7 @@ async function answer(
     grant: call.grant,
     fromScheduled,
     heldNow: call.heldNow,
+    isOwnerApp: via === "connector" && isOwnersApp(call),
     isOwnerVerified:
       via === "connector" &&
       a.ownerVerified === true &&

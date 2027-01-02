@@ -1,6 +1,8 @@
 // The replay's scores (docs/operations.md, "The replay"): per agent, its first useful result on each row against his
 // first step by hand (`scoresOf`), and its work on the rows he labelled `handle` (`handleReportOf`). Pure; counts only.
 
+import { isObject } from "@life/server/src/core/settings";
+
 import type { Intent } from "../../apps/server/src/core/replay-intent";
 import type { Row } from "./replay-log";
 import { columnOf, LIFE_COLUMN } from "./replay-log";
@@ -27,9 +29,7 @@ const isSettling = (i: Intent) => {
 
 /** Not a card's preview: Life's registered agents call `submit_request_for_owner` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
 export const isAsked = (i: Intent) => {
-  const isPreviewed = Boolean(
-    (i.args as { previewed?: unknown } | undefined)?.previewed
-  );
+  const isPreviewed = Boolean(isObject(i.args) && i.args.previewed);
   return (
     isSettling(i) ||
     !(
@@ -156,7 +156,7 @@ export function handleReportOf(rows: Row[], intents: Intent[]) {
       });
       const cards = own.filter((i) => i.tool === "submit_request_for_owner");
       const isWithdrawal = (i: Intent) =>
-        Boolean((i.args as { withdraw?: unknown } | undefined)?.withdraw);
+        Boolean(isObject(i.args) && i.args.withdraw);
       const withdrawnForSlot = cards.filter(
         (w) =>
           isWithdrawal(w) &&

@@ -552,6 +552,16 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
     schema: "OwnerRequestLine",
   },
   {
+    kind: "purchase-handed",
+    line: '{"at":"2026-10-09T10:00:00.000Z","id":"web_0123456789abcdef","kind":"purchase-handed","schemaVersion":3,"attempt":{"kind":"hand","assignment":"asg_test","browser":"web_0123456789abcdef","seller":"shop.example"}}',
+    schema: "OwnerRequestLine",
+  },
+  {
+    kind: "purchase-result",
+    line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"purchase-result","schemaVersion":3,"outcome":"unknown"}',
+    schema: "OwnerRequestLine",
+  },
+  {
     kind: "ran",
     line: '{"at":"2026-10-09T10:00:00.000Z","id":"dec_0123456789ab","kind":"ran","schemaVersion":3,"exitCode":0,"lastLine":"Done.","output":"Done.","result":"done"}',
     schema: "OwnerRequestLine",
@@ -599,6 +609,11 @@ export const HISTORICAL_DISCRIMINATED_LINES = [
   {
     kind: "draft-edited",
     line: '{"at":"2026-10-09T10:00:00.000Z","bubblesByOwner":[0],"draft":{"channel":"whatsapp","text":"Made-up words of his own.","to":"Made-up Friend"},"id":"dec_0123456789ab","kind":"draft-edited","schemaVersion":3}',
+    schema: "OwnerRequestLine",
+  },
+  {
+    kind: "runtime-approval-continued",
+    line: '{"at":"2026-10-09T10:02:00.000Z","id":"dec_0123456789ab","kind":"runtime-approval-continued","schemaVersion":3}',
     schema: "OwnerRequestLine",
   },
 ] as const;

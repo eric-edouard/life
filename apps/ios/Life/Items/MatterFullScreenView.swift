@@ -20,6 +20,7 @@ struct MatterPresentation: Identifiable {
 struct MatterFullScreenView: View {
     let presentation: MatterPresentation
     @Environment(LifeStore.self) private var life
+    @Environment(HiddenContentController.self) private var hiddenContent
     @Environment(ReadStore<SettingsView>.self) private var settingsRead
     @Environment(ThreadRequests.self) private var cards
     @Environment(ReadStore<Matter>.self) private var matters
@@ -107,7 +108,7 @@ struct MatterFullScreenView: View {
             }
             if let matter, !matter.annotations.isEmpty {
                 PluginAnnotationPills(annotations: matter.annotations) { annotation in
-                    door?.open(.pluginAnnotation(annotation), zoom: .system)
+                    door?.open(.plugin(.annotation(annotation)), zoom: .system)
                 }
                 .padding(.top, Metrics.Spacing.xs)
             }
@@ -236,7 +237,8 @@ struct MatterFullScreenView: View {
                         isDisabled: isOffline
                     ) {
                         door?.open(
-                            .ownWords(OwnWords(scope: InstructionScope(scope: scope, name: matter.row.name))),
+                            .settings(
+                                .ownWords(OwnWords(scope: InstructionScope(scope: scope, name: matter.row.name)))),
                             zoom: .system)
                     }
                 )
@@ -252,7 +254,7 @@ struct MatterFullScreenView: View {
             ) {
                 let target = HiddenInLifeTarget.matter(id: id, name: matter.row.name)
                 let hidden = isExplicitlyHiddenInLife
-                Task { _ = hidden ? await life.showInLife(target) : await life.hideInLife(target) }
+                Task { _ = hidden ? await hiddenContent.show(target) : await hiddenContent.hide(target) }
             }
         )
 

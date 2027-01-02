@@ -85,7 +85,12 @@ export async function readNetworkIntegrationReads(
       return {
         bridgeFiles,
         fullDiskAccess,
-        missing: new Map(SOURCES.map((d) => [d.name, missingOf(d)])),
+        missing: new Map(
+          SOURCES.map((d) => [
+            d.name,
+            d.readProblem === undefined ? missingOf(d) : d.readProblem(),
+          ])
+        ),
         on,
         storeAbsent: new Map(
           SOURCES.map((d) => [
@@ -307,8 +312,10 @@ const sourceFactsOf = (
   const failing = r.failingStores.get(d.name);
   const hasOwnArchive = d.bridge?.hasOwnArchive === true;
   const archiveError = archiveWhyOf(d.label);
+  const problem = r.missing.get(d.name);
   return {
     ...base,
+    ...(typeof problem === "object" && { missingRetry: problem.retry }),
     bridgeDown:
       bridge && !bridge.ok && !bridge.needsKeys
         ? bridge.text
@@ -346,8 +353,9 @@ export function integrationFactsOf(
   d: Descriptor,
   r: FactReads
 ): IntegrationFacts {
+  const problem = r.missing.get(d.name);
   const base: BaseFacts = {
-    missing: r.missing.get(d.name),
+    missing: typeof problem === "object" ? problem.why : problem,
     on: r.on.has(d.name),
     requirements: requirementsOf(d).map((x) => requirementOf(x, d.name, r)),
   };

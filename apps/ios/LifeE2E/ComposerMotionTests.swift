@@ -162,6 +162,50 @@ import XCTest
         poll("final text lands in draft") { self.field.value as? String == said }
     }
 
+    /// A long multi-sentence live preview stays strictly inside the composer above the foot row with no overflow,
+    /// and matches the final field height when the words land.
+    internal func testLongLiveWordsPreviewNeverClipsOrOverflows() {
+        let said = [
+            "First sentence about moving the garden meeting to Thursday afternoon.",
+            "Deuxième phrase en français pour vérifier les accents É À ç et les retours à la ligne.",
+            "Third sentence describing the blue folder on the second shelf near the window.",
+            "Quatrième phrase un peu plus longue pour dépasser huit lignes dans le champ de dictée.",
+            "Fifth sentence asking whether the train still leaves at seven o'clock sharp.",
+            "Sixth sentence to guarantee the preview scrolls cleanly inside its bounds without overflowing.",
+            "Seventh sentence with descending letters like g, y, p, q, j on the very last visible line.",
+        ].joined(separator: " ")
+        app.launchEnvironment["E2E_COMPOSER_LIVE"] = "1"
+        launchDictating(said)
+        tapAtRest(dictate)
+        let stop = app.buttons["Stop dictating"]
+        let previewViewport = app.scrollViews["dictation-preview"]
+        let live = app.descendants(matching: .any).matching(
+            NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", "Seventh sentence", "Seventh sentence")
+        ).firstMatch
+        appears(live, "long live preview")
+        appears(previewViewport, "preview viewport")
+        comesToRest(stop)
+        XCTAssertTrue(stop.exists)
+        // Preview viewport must stay strictly above the foot row (no bottom overflow over × / waveform / Stop).
+        XCTAssertLessThanOrEqual(
+            previewViewport.frame.maxY, stop.frame.minY + 1, "live preview overflows into foot row")
+        // Preview viewport must stay strictly inside the screen's top safe area (no unbounded vertical growth).
+        XCTAssertGreaterThan(previewViewport.frame.minY, 80, "live preview overflows top of screen")
+        let previewHeight = previewViewport.frame.height
+        let previewShot = XCTAttachment(screenshot: app.screenshot(), quality: .original)
+        previewShot.name = "live-preview"
+        previewShot.lifetime = .keepAlways
+        add(previewShot)
+        stop.tap()
+        poll("final text lands in draft") { self.field.value as? String == said }
+        comesToRest(field)
+        let settledShot = XCTAttachment(screenshot: app.screenshot(), quality: .original)
+        settledShot.name = "settled-field"
+        settledShot.lifetime = .keepAlways
+        add(settledShot)
+        XCTAssertEqual(previewHeight, field.frame.height, accuracy: 12, "layout shift when live preview settles")
+    }
+
     /// Words another language's sound-alikes may have written fill the field under a line that says so, never send
     /// themselves, and lose the line once he changes them.
     func testUnsureWordsWaitForHisLook() {

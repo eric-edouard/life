@@ -44,7 +44,7 @@ extension RequestForOwner {
     func isPlainAnswer(_ option: Option) -> Bool {
         let marks = [
             option.showsComputer, option.outgoing, option.adds, option.looks, option.signsIn, option.runsAdmin,
-            option.verifiesOwner, option.unlocksHost, option.plainNo, option.discards,
+            option.pays, option.verifiesOwner, option.unlocksHost, option.plainNo, option.discards,
         ]
         return !marks.contains(true) && option.role == nil && option.takes == nil && option.ends == nil
             && option.closes == nil && option.icon != .drop && option.icon != .no

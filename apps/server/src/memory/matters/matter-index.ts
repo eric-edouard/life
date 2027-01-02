@@ -24,6 +24,7 @@ import {
   isFileSyncNeeded,
   isRebuildable,
   openProjection,
+  rawRowDecoderOf,
   readProjectionStamp,
   readUserVersion,
   removeProjection,
@@ -230,21 +231,18 @@ const loadRowsInto = (
   >(
     "select position, matter_json, holds_json, accepted_json from matters where id = ?"
   );
+  const decodeMatterNow = rawRowDecoderOf<MatterNow>();
+  const decodeAcceptedEvents = rawRowDecoderOf<AcceptedMatterEvent[]>();
+  const decodeHolds = rawRowDecoderOf<[string, MatterEvent][]>();
   for (const id of ids) {
     const row = selectRow.get(id);
     if (!row) {
       continue;
     }
     positions.set(id, row.position);
-    fold.byId.set(id, JSON.parse(row.matter_json) as MatterNow);
-    fold.accepted.set(
-      id,
-      JSON.parse(row.accepted_json) as AcceptedMatterEvent[]
-    );
-    for (const [k, v] of JSON.parse(row.holds_json) as [
-      string,
-      MatterEvent,
-    ][]) {
+    fold.byId.set(id, decodeMatterNow(row.matter_json));
+    fold.accepted.set(id, decodeAcceptedEvents(row.accepted_json));
+    for (const [k, v] of decodeHolds(row.holds_json)) {
       fold.holds.set(k, v);
     }
   }

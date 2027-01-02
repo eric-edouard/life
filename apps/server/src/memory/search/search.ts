@@ -50,13 +50,16 @@ import { readPassageCandidates } from "../units/passages";
 import { listening } from "../units/sources";
 import { chatHits, MAIL_HITS, mailHits } from "./chat-hits";
 import { syncSearchedEpisodes } from "./episode-index-sync";
-import type { IndexRow } from "./index-rows";
+import type { IndexedObs, IndexRow } from "./index-rows";
 import {
   COLUMNS,
   CURRENT,
   episodeLine,
   episodeTextNow,
+  isIndexedObsDeleted,
   LIMIT,
+  OBS_DELETION_COLUMNS,
+  OBS_DELETION_JOIN,
   observationLine,
   unitLine,
   unitRowsOf,
@@ -177,25 +180,19 @@ function unitCandidates(
   };
 }
 
-interface IndexedObs {
-  channel: string;
-  id: string;
-  ref: string;
-  unit: string;
-  unitHash: string | null;
+function readObservationHashes(
+  db: Database,
+  d: Deletions,
+  where: { args: string[]; sql: string } = { args: [], sql: "" }
+) {
+  return db
+    .query<IndexedObs & { hash: string }, string[]>(
+      `select ${OBS_DELETION_COLUMNS}, h.hash from observations o ${OBS_DELETION_JOIN} join search_hashes h on h.id = o.id where ${CURRENT}${where.sql}`
+    )
+    .all(...where.args)
+    .filter((r) => !isIndexedObsDeleted(r, d))
+    .map(({ hash, id }) => ({ hash, id }));
 }
-
-const isIndexedObsDeleted = (o: IndexedObs, d: Deletions) =>
-  isDeleted(
-    {
-      channel: o.channel,
-      id: o.id,
-      ref: o.ref,
-      unit: o.unit,
-      unitHash: o.unitHash ?? undefined,
-    },
-    d
-  );
 
 function observationCandidates(
   db: Database,
@@ -206,19 +203,11 @@ function observationCandidates(
 ) {
   const o = between("o.date", range);
   const query = ftsQuery(q, "AND");
-  const hashes = hasVector
-    ? db
-        .query<IndexedObs & { hash: string }, string[]>(
-          `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash, h.hash from observations o left join observation_lines l on l.id = o.id join search_hashes h on h.id = o.id where ${CURRENT}${o.sql}`
-        )
-        .all(...o.args)
-        .filter((r) => !isIndexedObsDeleted(r, d))
-        .map(({ hash, id }) => ({ hash, id }))
-    : [];
+  const hashes = hasVector ? readObservationHashes(db, d, o) : [];
   const held = query
     ? db
         .query<IndexedObs, string[]>(
-          `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash from search s join observations o on o.id = s.id left join observation_lines l on l.id = o.id
+          `select ${OBS_DELETION_COLUMNS} from search s join observations o on o.id = s.id ${OBS_DELETION_JOIN}
             where search match ? and ${CURRENT}${o.sql} order by rank limit ${CANDIDATES}`
         )
         .all(query, ...o.args)
@@ -405,13 +394,7 @@ function readUnboundedIndexHashes(
       "select id, hash from search_hashes where id in (select value from json_each(?))"
     )
     .all(JSON.stringify(epItems.map((i) => i.id)));
-  const observationHashes = db
-    .query<IndexedObs & { hash: string }, []>(
-      `select o.id, o.unit, o.channel, o.ref, l.made_hash as unitHash, h.hash from observations o left join observation_lines l on l.id = o.id join search_hashes h on h.id = o.id where ${CURRENT}`
-    )
-    .all()
-    .filter((r) => !isIndexedObsDeleted(r, d))
-    .map(({ hash, id }) => ({ hash, id }));
+  const observationHashes = readObservationHashes(db, d);
   const unitRows = db
     .query<{ id: string; hash: string }, []>(
       "select u.id, h.hash from units u join search_hashes h on h.id = u.id"

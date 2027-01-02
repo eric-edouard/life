@@ -1,5 +1,7 @@
 import { serialize } from "node:v8";
 
+import { z } from "zod";
+
 // Bounded LRU caches and a read redone at most every `ms`.
 
 const RETAINED_BYTES_MAX = 64 * 1024 * 1024;
@@ -123,7 +125,7 @@ export function cached<T>(
   const now = performance.now();
   const hit = memo.get(key);
   if (hit && hit.revision === revision && now - hit.at < ms) {
-    return hit.value as Promise<T>;
+    return z.custom<Promise<T>>((v) => v instanceof Promise).parse(hit.value);
   }
   const value: Promise<T> = Promise.resolve().then(async () => {
     try {
@@ -181,7 +183,7 @@ const safeRead = async <T>(
 const settledTyped = <T>(
   settled: { value: unknown } | undefined,
   fallback: T
-): T => (settled ? (settled.value as T) : fallback);
+): T => (settled ? z.custom<T>().parse(settled.value) : fallback);
 
 const deferRefresh = (fn: () => Promise<void>): void => {
   const timer = setTimeout(() => {

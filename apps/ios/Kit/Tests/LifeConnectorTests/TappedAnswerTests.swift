@@ -1,4 +1,5 @@
 @testable import LifeCache
+@testable import LifeNotifications
 @testable import LifeThreadState
 @testable import LifeTransport
 @testable import LifeWire

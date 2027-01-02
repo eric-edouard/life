@@ -35,7 +35,7 @@ const QuietRange = z
 
 const QuietRangeInput = quietRangeInput.openapi("QuietRangeInput");
 
-const MacLlmView = z
+export const MacLlmView = z
   .object({
     able: z
       .boolean()

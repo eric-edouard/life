@@ -1,4 +1,5 @@
 import LifeOnboarding
+import LifeTransport
 import LifeUI
 import LifeWire
 import SwiftUI
@@ -8,6 +9,10 @@ struct DayLoginsPage: View {
     let isLit: Bool
     let hasImports: Bool
     let leave: (DayLeave) -> Void
+    @Environment(LifeStore.self) private var life
+    @Environment(OutsideThreadDoor.self) private var door
+    /// His computer keeps copies, as a phone before this one left them.
+    @State private var hasComputerCopies = false
 
     var body: some View {
         let hasLogins = isLit || hasImports
@@ -26,8 +31,23 @@ struct DayLoginsPage: View {
             if hasLogins {
                 DayButton(title: "Next") { leave(.next) }
             } else {
+                if hasComputerCopies {
+                    DayButton(title: "Sync from your computer") { door.open(.vault(.vaultSync), zoom: .system) }
+                }
                 DayQuiet(title: "Not now") { leave(.later) }
             }
+        }
+        .task(id: life.pairedTarget) { await readComputerCopies() }
+    }
+
+    /// Only a count of sealed records: no key, no Face ID. Out of reach, the import apps stand alone.
+    private func readComputerCopies() async {
+        hasComputerCopies = false
+        guard let target = life.pairedTarget else { return }
+        do {
+            hasComputerCopies = try await life.api.readVaultItems(for: target)?.records.isEmpty == false
+        } catch {
+            hasComputerCopies = false
         }
     }
 }

@@ -6,6 +6,7 @@ import process from "node:process";
 import { MIN, realTime } from "@life/server/src/core/clock";
 import { allowlistEnv, execOk, killGroup } from "@life/server/src/core/proc";
 import { Glob } from "bun";
+import { z } from "zod";
 
 import {
   startScriptProcess,
@@ -160,12 +161,16 @@ const entitlementKeys = async (plist: string): Promise<string[]> =>
   plist.trim() === ""
     ? []
     : Object.keys(
-        JSON.parse(
-          await execOk(
-            ["/usr/bin/plutil", "-convert", "json", "-o", "-", "--", "-"],
-            { stdin: plist }
+        z
+          .record(z.string(), z.unknown())
+          .parse(
+            JSON.parse(
+              await execOk(
+                ["/usr/bin/plutil", "-convert", "json", "-o", "-", "--", "-"],
+                { stdin: plist }
+              )
+            )
           )
-        )
       );
 
 /** The exported app must carry every entitlement its targets declare: without one, push or the shared data silently stops. */

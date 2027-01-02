@@ -136,6 +136,7 @@ export const catalogJs = () =>
 
 /** The arguments `init` takes, with their values: setup's one command with flags. */
 const INIT_FLAGS = new Set([
+  "--agent-access",
   "--draft-replies",
   "--email",
   "--engine",
@@ -186,11 +187,14 @@ function isInit(rest: readonly string[]): boolean {
   const booleans = pairs.filter(
     ([flag]) => flag === "--never-sleep" || flag === "--draft-replies"
   );
+  const accessFlags = pairs.filter(([flag]) => flag === "--agent-access");
   return (
     pairs.every(
       ([flag, value]) =>
         INIT_FLAGS.has(flag) && !!value && !value.startsWith("--")
     ) &&
+    accessFlags.length <= 1 &&
+    accessFlags.every(([, value]) => value === "full" || value === "ask") &&
     pairs.some(([flag]) => flag === "--name") &&
     engine.length === 1 &&
     engine.every(([, value]) => value === "later" || ENGINES.includes(value)) &&

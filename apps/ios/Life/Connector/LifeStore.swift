@@ -30,15 +30,14 @@ final class LifeStore {
     var autoStartPairingScanner = false
     /// Unlocking his computer from this iPhone.
     let unlock: UnlockStore
-    /// Whether a live voice is ready (`GET /live-voice`), remembered per paired Life so frame 0 is right.
-    var liveVoiceInfo: LiveVoiceInfo?
-    @ObservationIgnored lazy var liveVoiceVoices = LiveVoiceVoices(life: self)
-    /// Active live voice conversation state machine.
-    let liveVoiceSession = LiveVoiceSession()
-    @ObservationIgnored var liveVoiceAsksTaken: Set<Int> = []
-    #if DEBUG
-        @ObservationIgnored var liveVoiceDemoDriver: (network: any LiveVoiceNetwork, audio: any LiveVoiceAudio)?
-    #endif
+    /// Live voice presence, voice catalog, session lifecycle, and provider key management.
+    let liveVoice = LiveVoiceCoordinator()
+    /// Keychain-backed logins, payment cards, computer password, and host backup custody.
+    let vault = VaultStore()
+    /// Hidden people, chats, and matters: temporary reveal, cache suppression, background purge, and hide/show acts.
+    let hidden = HiddenContentController()
+    /// The Search tab's live query, results, and local recents.
+    let searchHistory: SearchHistoryStore
 
     var hostExchange: HostUpdates.Exchange? {
         guard let connector = api as? MCPLifeAPI else { return nil }
@@ -119,23 +118,6 @@ final class LifeStore {
     @ObservationIgnored let settingSaves = SettingSaves()
     /// His act on an AI account is on its way: no second one starts, wherever he tries.
     var isActingOnAIAccount = false
-    /// Temporary in-memory reveal of hidden items (Settings → Privacy → Hidden). Resets on background; never persists.
-    var showsHiddenInLife = false {
-        didSet {
-            Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache
-            if showsHiddenInLife { watch?.clearContent(now: now()) }
-        }
-    }
-    /// Tracks hidden items opened outside temporary reveal so disk caching stays off and background purge always runs.
-    @ObservationIgnored var hiddenContent = HiddenContentSession() {
-        didSet { Thumbnails.suppressesCaching = isSuppressingHiddenDiskCache }
-    }
-    /// Bumped whenever hidden state is purged or reset so stale in-flight reads never repopulate memory or disk.
-    @ObservationIgnored var hiddenResetEpoch = 0
-    /// The Search tab's results: his words are the tab's own.
-    @ObservationIgnored let search = SearchStore()
-    /// What he opened and searched last, on this phone alone (`LifeStore+Search`).
-    var searchRecents = SearchRecents()
     /// What the Home Screen widget draws.
     @ObservationIgnored let homeGlance = HomeGlancePublisher()
     /// What the Apple Watch shows and answers; wired by `AppDelegate`.
@@ -199,22 +181,6 @@ final class LifeStore {
     let now: @Sendable () -> Date
     /// The app's toasts: `ToastHost` alone draws them.
     @ObservationIgnored let toasts = Toasts()
-    /// Logins saved in this phone's Keychain (Vault 3b), and the one typed login waiting on his Save.
-    @ObservationIgnored let savedLogins = SavedLogins()
-    /// Payment cards in the same Keychain, behind the same Face ID.
-    #if DEBUG
-        @ObservationIgnored let savedCards = E2E.savedCards() ?? SavedCards()
-    #else
-        @ObservationIgnored let savedCards = SavedCards()
-    #endif
-    /// Imports, or a typed card, that saved something since launch: a page that lists or counts them reads them again.
-    var vaultAdditions = 0
-    /// The paired computer's password, kept for "Run once" behind Face ID.
-    #if DEBUG
-        @ObservationIgnored let macPassword = E2E.macPassword() ?? MacPassword()
-    #else
-        @ObservationIgnored let macPassword = MacPassword()
-    #endif
     let setBadge: @MainActor (Int) -> Void
     /// The phone's network path, which the pendant's sync follows too.
     let path: NetworkPath
@@ -315,19 +281,25 @@ final class LifeStore {
         thread.onWakeEnded = { appEvent("hey_life.ended", $0.fields(at: .now)) }
         thread.traceHeyLife = { appEvent("wake.entry_unmatched", $0) }
         self.cache = cache
+        let hidden = self.hidden
+        searchHistory = SearchHistoryStore(
+            cache: cache, isShowingHidden: { [weak hidden] in hidden?.showsHiddenInLife == true })
         cards = ThreadRequests(cache: cache, readStore: ReadStore(generation: parties.generation))
         self.now = now
         self.setBadge = setBadge
         self.path = path
         let endpoint = tokens.load()?.endpoint
         #if DEBUG
-            unlock = UnlockStore(passwords: macPassword, device: E2E.unlockDevice() ?? .iPhone)
+            unlock = UnlockStore(passwords: vault.macPassword, device: E2E.unlockDevice() ?? .iPhone)
         #else
-            unlock = UnlockStore(passwords: macPassword, device: .iPhone)
+            unlock = UnlockStore(passwords: vault.macPassword, device: .iPhone)
         #endif
         reachability = LifeReachability(
             path: path, now: now, generation: parties.generation,
             origin: endpoint?.origin, clientID: endpoint?.clientID)
+        vault.bind(life: self)
+        liveVoice.bind(life: self)
+        hidden.bind(life: self)
         cards.setPairingScope(origin: endpoint?.origin, clientID: endpoint?.clientID)
         hostMove.syncPairing(origin: endpoint?.origin, clientID: endpoint?.clientID)
         hostUpdates.onHostMovingStatus = { [weak hostMove] paired, movingSince in
@@ -339,7 +311,7 @@ final class LifeStore {
         {
             designRead.apply(.succeeded(value, kept.at))
         }
-        loadSearchHistory()
+        searchHistory.load()
         if let kept = cache.load(Self.settingsKey), let value = try? SettingsView.parsed(kept.text) {
             settings.apply(.succeeded(value, kept.at))
         }
@@ -352,21 +324,18 @@ final class LifeStore {
             thread.setOpenQuestions(value.openQuestions)
         }
         thread.refreshConversation = { [weak self] in await self?.refreshItems() }
-        liveVoiceSession.onThreadChanged = { [weak self] in
-            Task { await self?.refreshItems() }
-        }
         if let endpoint {
-            restoreRememberedLiveVoice(for: PairingTarget(origin: endpoint.origin, clientID: endpoint.clientID))
+            liveVoice.restoreRemembered(for: PairingTarget(origin: endpoint.origin, clientID: endpoint.clientID))
         } else {
-            clearRememberedLiveVoice()
+            liveVoice.clearRemembered()
         }
-        thread.suppressesDiskCache = { [weak self] in self?.isSuppressingHiddenDiskCache == true }
+        thread.suppressesDiskCache = { [weak self] in self?.hidden.isSuppressingDiskCache == true }
         thread.onSpokenWakeSettled = {
             ThreadNotificationCache.clearPendingWake(in: AppGroup.defaults)
         }
         parties.pictures.suppressesDiskWrite = { [weak self] id in
             guard let self else { return false }
-            return self.isSuppressingHiddenDiskCache || self.hiddenInLife.pictureIDs.contains(id)
+            return self.hidden.isSuppressingDiskCache || self.hidden.hiddenInLife.pictureIDs.contains(id)
         }
         cards.holdMatter = { [weak self] in await self?.holdMatter($0, isHis: $1) ?? false }
         messaging.noteRead = { [weak self] result, asked in
@@ -379,7 +348,7 @@ final class LifeStore {
             self?.noteReadLatency(event, surface: "chat_list", asked: asked)
         }
         messaging.isOutOfReach = { [weak self] in self?.isOutOfReach ?? true }
-        messaging.showsHiddenInLife = { [weak self] in self?.showsHiddenInLife == true }
+        messaging.showsHiddenInLife = { [weak self] in self?.hidden.showsHiddenInLife == true }
         // A chat's answers are never queued (D18): out of reach, his words go back to its composer.
         messaging.answer = { [weak self] request, life in
             await self?.answer(request, for: life, delivery: .sendNow) ?? .idle
@@ -452,9 +421,9 @@ final class LifeStore {
         Task { await refreshDesignCatalog() }
         // His settings may have changed on the Mac or by his words: the phone carries out its own.
         Task { await refreshSettings() }
-        Task { await refreshLiveVoice() }
+        Task { await liveVoice.refresh() }
         Task { await refreshNextEvent() }
-        Task { await keepRecoveryKey() }
+        Task { await vault.keepRecoveryKey() }
         // So Search knows them even when his computer is out of reach by the time he looks.
         if peopleStore.value == nil { Task { await refreshPeople() } }
         // A read kept from the last launch is not one of this launch: Life may be gone since, and only a read says so.
@@ -509,20 +478,22 @@ final class LifeStore {
     func refreshItemsChecked(sparingResults: Bool = false, onlyNews: Bool = false) async -> ReadOutcome {
         hasReadSinceLaunch = true
         let readStarted = now()
-        Task { await refreshLiveVoice() }
+        Task { await liveVoice.refresh() }
         let heldSince = cards.read.loadedAt
-        let includeHidden = showsHiddenInLife
-        let resetEpoch = hiddenResetEpoch
+        let includeHidden = hidden.showsHiddenInLife
+        let resetEpoch = hidden.resetEpoch
         let outcome = await read(
             cards.readStore,
             keep: {
-                guard !includeHidden, !self.showsHiddenInLife, resetEpoch == self.hiddenResetEpoch else { return }
+                guard !includeHidden, !self.hidden.showsHiddenInLife, resetEpoch == self.hidden.resetEpoch else {
+                    return
+                }
                 self.thread.keep(read: $0, at: $1, deleted: self.cards.read.value?.deleted ?? [])
             }
         ) { [api, includeHidden] in
             try await api.readLifeConversation(before: nil, beforeId: nil, ifNot: $0, includeHidden: includeHidden)
         }
-        guard resetEpoch == hiddenResetEpoch, includeHidden == showsHiddenInLife else { return .stalePairing }
+        guard resetEpoch == hidden.resetEpoch, includeHidden == hidden.showsHiddenInLife else { return .stalePairing }
         if onlyNews, cards.read.loadedAt == heldSince { return outcome }
         updateBadge()
         // Only a whole read that succeeded says what is no longer open: a cached or failed one does not.
@@ -540,10 +511,10 @@ final class LifeStore {
             thread.setMainSession(read.mainSession)
             publishHomeCards()
             thread.setOpenQuestions(read.openQuestions)
-            let hidden = hiddenInLife
+            let hiddenState = hidden.hiddenInLife
             let open = Set(
                 read.cards.compactMap { item -> String? in
-                    if let card = item.requestForOwner, hidden.hides(card: card) { return nil }
+                    if let card = item.requestForOwner, hiddenState.hides(card: card) { return nil }
                     return item.openPushId
                 })
             // Nor does any read while he is out of the app: an answer from a notification or the widget reads the cards
@@ -604,24 +575,24 @@ final class LifeStore {
 
     /// Hydrates a non-hidden person's last cached page from disk so reopening renders immediately before network refresh.
     func seedCachedPersonIfNeeded(_ ref: String) {
-        guard personStore[ref].value == nil, !isPersonHiddenInLife(ref), !isSuppressingHiddenDiskCache else { return }
+        guard personStore[ref].value == nil, !hidden.isPersonHidden(ref), !hidden.isSuppressingDiskCache else { return }
         guard let kept = personCache?.load(ref), let value = try? PersonNow.parsed(kept.text) else { return }
-        guard !isPersonHiddenInLife(value.row.party.ref) else { return }
+        guard !hidden.isPersonHidden(value.row.party.ref) else { return }
         parties.remember(value.parties, at: kept.at, pairing: parties.generation.current)
         personStore.apply(.succeeded(value, kept.at), key: ref)
     }
 
     /// A person's or organization's page (`<ref>/now`), read when their profile opens, bound to `target`.
     func refreshPerson(_ ref: String, for target: PairingTarget) async {
-        if isPersonHiddenInLife(ref) { hiddenContent.noteHiddenRead() }
+        if hidden.isPersonHidden(ref) { hidden.noteHiddenRead() }
         seedCachedPersonIfNeeded(ref)
-        let shouldPersist = isCurrentPairing(target) && !isPersonHiddenInLife(ref) && !isSuppressingHiddenDiskCache
+        let shouldPersist = isCurrentPairing(target) && !hidden.isPersonHidden(ref) && !hidden.isSuppressingDiskCache
         let gate = shouldPersist ? personCache?.writeGate() : nil
         await read(
             personStore, key: ref, target: target, parse: PersonNow.parsed,
             keep: { [weak self] raw, asked in
-                guard let self, let gate, self.isCurrentPairing(target), !self.isPersonHiddenInLife(ref),
-                    !self.isSuppressingHiddenDiskCache
+                guard let self, let gate, self.isCurrentPairing(target), !self.hidden.isPersonHidden(ref),
+                    !self.hidden.isSuppressingDiskCache
                 else { return }
                 await gate.store(raw, key: ref, asked: asked)
             }
@@ -633,7 +604,7 @@ final class LifeStore {
     /// A person's deterministic channels (`<ref>/reach`), read in parallel on a cold open so channels appear before `now`.
     func refreshPersonReach(_ ref: String, for target: PairingTarget) async {
         guard personStore[ref].value == nil else { return }
-        if isPersonHiddenInLife(ref) { hiddenContent.noteHiddenRead() }
+        if hidden.isPersonHidden(ref) { hidden.noteHiddenRead() }
         await read(personReachStore, key: ref, target: target) { [api] _ in
             try await api.fetch("\(ref)/reach", for: target)
         }
@@ -643,7 +614,7 @@ final class LifeStore {
     /// reads again, bound to `target`; the checks it holds go to `cards` (`keep(matterChecks:of:)`).
     func refreshMatter(_ id: String, for target: PairingTarget? = nil) async {
         guard let bound = target ?? pairedTarget else { return }
-        if hiddenInLife.hides(matterID: id) { hiddenContent.noteHiddenRead() }
+        if hidden.hiddenInLife.hides(matterID: id) { hidden.noteHiddenRead() }
         await read(mattersStore, key: id, target: bound) { [api] _ in
             try await api.readMatter(id, for: bound)
         }
@@ -653,13 +624,13 @@ final class LifeStore {
     /// A project's page (`read_matters` of it), kept as a matter's is.
     func refreshProject(_ id: String) async {
         guard let target = pairedTarget else { return }
-        if showsHiddenInLife { hiddenContent.noteHiddenRead() }
+        if hidden.showsHiddenInLife { hidden.noteHiddenRead() }
         await read(projectsStore, key: id, target: target) { [api] _ in try await api.readProject(id, for: target) }
     }
 
     /// His directory, read when the person picker opens.
     func refreshPeople() async {
-        let includeHidden = showsHiddenInLife
+        let includeHidden = hidden.showsHiddenInLife
         await read(peopleStore) { [api, includeHidden] in
             try await api.readPeople(ifNot: $0, includeHidden: includeHidden)
         }
@@ -717,10 +688,10 @@ final class LifeStore {
             if usageBeforeRead != usagePeriod.since { PhoneReport.UsageTracker.reset() }
             if errorsBeforeRead != errorPeriod.since { PhoneReport.FailureTracker.reset() }
             sendHeldReports()
-            await messaging.codes.updateHidden(hiddenInLife.chatRefs.union(hiddenInLife.personRefs))
+            await messaging.codes.updateHidden(hidden.hiddenInLife.chatRefs.union(hidden.hiddenInLife.personRefs))
         }
         // A source, someone or a matter hidden, here or on his computer: what was found and searched goes.
-        if let known, let read = settings.value, read.hidesMore(than: known) { forgetSearch() }
+        if let known, let read = settings.value, read.hidesMore(than: known) { searchHistory.forgetAll() }
         return answered
     }
 }

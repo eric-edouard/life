@@ -46,6 +46,7 @@ describe("the pin", () => {
       "0020-isolated-pi-rpc.patch",
       "0021-isolated-pi-session.patch",
       "0022-host-turn-admission.patch",
+      "0023-host-mcp-approval-exempt.patch",
     ]);
   });
 

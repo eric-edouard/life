@@ -1,14 +1,4 @@
 {
-  "apps/server/src/memory/matters/matter-index-reads.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
-  "apps/server/src/memory/matters/matter-index.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 3
-    }
-  },
   "apps/server/src/memory/owner-requests/draft-send-parts.ts": {
     "life/send-door-signature": {
       "count": 1
@@ -16,24 +6,6 @@
   },
   "apps/server/src/memory/owner-requests/draft-send.ts": {
     "life/send-door-signature": {
-      "count": 1
-    }
-  },
-  "apps/server/src/memory/runs/run.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
-  "apps/server/src/memory/search/vectors.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 2
-    }
-  },
-  "apps/server/src/memory/store/projection.ts": {
-    "life/no-raw-pragma-user-version": {
-      "count": 1
-    },
-    "typescript/no-unsafe-type-assertion": {
       "count": 1
     }
   }

@@ -7,6 +7,7 @@ import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import svgpath from "svgpath";
+import { z } from "zod";
 
 import { LIFE_ICONS } from "../../apps/server/src/wire/life-icons";
 
@@ -60,9 +61,9 @@ export const pathsOf = (svg: string) =>
 
 /** The Swift file for every key. */
 export const lifeIconsSwift = () => {
-  const { version } = JSON.parse(
-    readFileSync(join(LUCIDE, "package.json"), "utf8")
-  );
+  const { version } = z
+    .object({ version: z.string() })
+    .parse(JSON.parse(readFileSync(join(LUCIDE, "package.json"), "utf8")));
   const rows = LIFE_ICONS.map(([key, name]) => [key, name] as const)
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([key, name]) => {

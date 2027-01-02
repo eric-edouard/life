@@ -158,6 +158,7 @@ export const drawnAs: Record<string, RegExp> = {
   "need kind: event": /\bEventBox\(|\.event\)/,
   "need kind: link": /\bLinkCard\(/,
   "need kind: place": /\bNeedRows\(/,
+  "need kind: purchase": /\bPurchaseCard\(/,
   "need kind: qr": /\bPayCodeBox\(/,
   // A sign-in's site and account rows, and its form under the card's answers.
   "need kind: signin": /\bSignInForm\(/,
@@ -169,6 +170,9 @@ export const drawnAs: Record<string, RegExp> = {
   "option flag: label": /\boption\.label\b/,
   // His look is drawn through Kit's `AnswerOutcome` ("Looking in your bank…") on the Ask screen.
   "option flag: looks": /\.looks\b|AnswerOutcome\.of\(/,
+  "option flag: pays": /\.pays\b/,
+  // Hand-over reports use the ordinary answer labels, with the attempt carried by each purchaseReport.
+  "option flag: purchaseReport": /\boption\.label\b/,
   "option flag: signsIn": /\$0\.signsIn\b/,
   "option flag: runsAdmin": /\.runsAdmin\b/,
   "option flag: verifiesOwner": /\.verifiesOwner\b/,
@@ -188,6 +192,8 @@ export const drawnAs: Record<string, RegExp> = {
   "request group: same person": /\.samePerson\b/,
   "request group: voice": /case \.voice:/,
   "request line: draft-edited": /\.handEditedAt\b/,
+  "request line: purchase-handed": /\boption\.label\b/,
+  "request line: purchase-result": /\.purchaseResult\b/,
   "request line: ran": /AnswerOutcome\.of\(|AnswerOutcome\.shown\(/,
   "request line: sent": /\bSentLine\(/,
 };
@@ -196,11 +202,14 @@ export const drawnAs: Record<string, RegExp> = {
  * so their fixture and decode are that field's. His hand edit (`draft-edited`) is the card's `handEditedAt`. */
 export const foldedInto: Record<string, string> = {
   "request line: draft-edited": "handEditedAt",
+  // The hand-over stays on the host. Its browser id reaches the owner only on the report options.
+  "request line: purchase-handed": "purchaseReport",
+  "request line: purchase-result": "purchaseResult",
 };
 
 const ROOT = join(import.meta.dir, "../..");
 const filesUnder = (root: string, ext: string) =>
-  (readdirSync(root, { recursive: true }) as string[])
+  readdirSync(root, { encoding: "utf8", recursive: true })
     .filter((f) => f.endsWith(ext))
     .map((f) => join(root, f));
 
@@ -237,7 +246,13 @@ export const GROUP_OF: Record<string, string> = {
   "setting change": "Settings",
 };
 
-const kindOf = (o: z.ZodObject) => (o.shape.kind as z.ZodLiteral).value;
+const kindOf = (o: z.ZodObject) => {
+  const kind: unknown = o.shape.kind;
+  return kind instanceof z.ZodLiteral ? kind.value : undefined;
+};
+const BLOCK_BODIES = new Map<string, z.ZodType>(
+  Object.entries(BLOCKS).map(([name, block]) => [name, block.body])
+);
 /** The kinds whose value is a field of a parent object: their example is that field of a fixture the parent parses. */
 const PARENT: Record<string, z.ZodObject> = {
   "draft field": MessageDraft,
@@ -248,13 +263,13 @@ const SCHEMA_OF: Record<string, (kind: string) => z.ZodType | undefined> = {
   ...Object.fromEntries(
     Object.entries(PARENT).map(([list, parent]) => [
       list,
-      (k: string) => parent.shape[k] as z.ZodType | undefined,
+      (k: string): z.ZodType | undefined => {
+        const field: unknown = parent.shape[k];
+        return field instanceof z.ZodType ? field : undefined;
+      },
     ])
   ),
-  "answer block": (k) =>
-    Object.hasOwn(BLOCKS, k)
-      ? BLOCKS[k as keyof typeof BLOCKS].body
-      : undefined,
+  "answer block": (k) => BLOCK_BODIES.get(k),
   "need kind": (k) => RequestNeed.options.find((o) => kindOf(o) === k),
   "push kind": (k) => Push.options.find((o) => kindOf(o) === k),
   "request line": (k) =>
@@ -295,7 +310,13 @@ const fitOf = (schema: z.ZodType, value: unknown) =>
 const exampleOf = (list: string, k: string, objects: Json[]) => {
   const parent = PARENT[list];
   if (parent) {
-    const fit = (o: Json) => (k in o ? (fitOf(parent, o) as Json) : undefined);
+    const fit = (o: Json) => {
+      if (!(k in o)) {
+        return undefined;
+      }
+      const parsed = fitOf(parent, o);
+      return isObject(parsed) ? parsed : undefined;
+    };
     return objects.map(fit).find(Boolean)?.[k];
   }
   if (SWIFT_ONLY.has(list)) {

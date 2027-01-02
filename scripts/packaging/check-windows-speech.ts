@@ -348,10 +348,12 @@ await withService(
         `/transcribe answered ${response.status}: ${await response.text()}`
       );
     }
-    const heard = (await response.json()) as {
-      durationSeconds: number;
-      words: { text: string }[];
-    };
+    const heard = z
+      .object({
+        durationSeconds: z.number(),
+        words: z.array(z.object({ text: z.string() })),
+      })
+      .parse(await response.json());
     timings.push([
       `transcribe one ${heard.durationSeconds.toFixed(1)} s voice note`,
       realTime() - sent,

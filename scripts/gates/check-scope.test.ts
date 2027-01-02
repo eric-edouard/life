@@ -5,6 +5,7 @@ import { dirname, join, relative } from "node:path";
 
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
 import { testWorkspace } from "../shared/test-workspace";
 import {
@@ -355,9 +356,11 @@ describe("check-scope 6", () => {
         ([, root = ""]: RegExpExecArray): string => root
       )
     );
-    const include: string[] = JSON.parse(
-      readFileSync(join(LIFE_CODE_DIR, "tsconfig.json"), "utf8")
-    ).include;
+    const include = z
+      .object({ include: z.array(z.string()) })
+      .parse(
+        JSON.parse(readFileSync(join(LIFE_CODE_DIR, "tsconfig.json"), "utf8"))
+      ).include;
     const apps = new Set(
       Bun.spawnSync(
         ["git", "ls-files", "apps/*.test.ts", "apps/**/*.test.ts"],
@@ -661,9 +664,17 @@ describe("tool edges retain every door and lane test 12", (): void => {
 
 describe("check-scope 13", () => {
   test("work-on-code scope mirror follows isProductionFile for tracked and future paths", () => {
-    const mirror = JSON.parse(
-      readFileSync(join(LIFE_CODE_DIR, ".work-on-code.json"), "utf8")
-    ) as { production: string[]; directToMain: string[]; strict: string[] };
+    const mirror = z
+      .object({
+        directToMain: z.array(z.string()),
+        production: z.array(z.string()),
+        strict: z.array(z.string()),
+      })
+      .parse(
+        JSON.parse(
+          readFileSync(join(LIFE_CODE_DIR, ".work-on-code.json"), "utf8")
+        )
+      );
     const isMatch = (patterns: string[], path: string): boolean => {
       const last = patterns.findLast((pattern) =>
         new Bun.Glob(

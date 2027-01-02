@@ -84,7 +84,7 @@ class SearchStoreTest {
             ThreadEntry(id = "e2", at = Instant.parse("2026-12-11T10:00:00Z"), phase = ThreadEntry.Phase.Answered, words = "Kyoto train times", entry = 2, answer = "Leaves at 09:00."),
         )
 
-        val none = com.ericedouard.life.pendant.ReportedPendant.Place.None
+        val none = com.ericedouard.life.connector.PendantPlace.None
         val found = GlobalSearch.local("kyoto", people, null, entries, none)
         assertEquals(listOf("person:kyoto", "person:sam", "turn 2", "turn 1"), found.map { it.id })
         assertTrue(GlobalSearch.local("updates", emptyList(), null, emptyList(), none).any { it.kind == Kind.Settings })
@@ -367,7 +367,7 @@ class SearchStoreTest {
         val setting = Setting("test", "Permissions", section = "phone", isChanged = false)
         assertTrue(setting.matches("perm"))
         assertFalse(setting.matches("mission"))
-        assertFalse(SettingsFind.matching("mission", null, com.ericedouard.life.pendant.ReportedPendant.Place.None).any { it.title == "Permissions" })
+        assertFalse(SettingsFind.matching("mission", null, com.ericedouard.life.connector.PendantPlace.None).any { it.title == "Permissions" })
     }
 
     @Test fun hiddenMattersDisappearFromAnAlreadyReadProject() {

@@ -3,6 +3,8 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
 import type { PrMergeInput, PrSnapshot } from "./merge-pr";
@@ -250,12 +252,17 @@ test("closing keywords refuse guarded epics, count as parent refs, and retiring 
   const retiring = (head: string) =>
     checkRetiringMerge(
       (side) => (side === "base" ? mk(5) : head),
-      (_args, side) => ({
-        matches: Array.from(
-          { length: side === "base" ? 5 : (JSON.parse(head)[0]?.max ?? 0) },
-          () => "hit"
-        ),
-      })
+      (_args, side) => {
+        const parsed = z
+          .array(z.object({ max: z.number().optional() }))
+          .parse(JSON.parse(head));
+        return {
+          matches: Array.from(
+            { length: side === "base" ? 5 : (parsed[0]?.max ?? 0) },
+            () => "hit"
+          ),
+        };
+      }
     ).errors;
   expect(retiring(mk(3))).toEqual([]);
   // A raised max is scripts/gates/baselines.ts's (baselines.test.ts).

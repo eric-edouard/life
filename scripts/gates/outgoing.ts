@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import process from "node:process";
 
 import { gitOut } from "@life/server/src/core/git";
+import { z } from "zod";
 
 import policy from "../../.work-on-code.json" with { type: "json" };
 import {
@@ -39,10 +40,10 @@ const directPath = (file: string): boolean =>
   !protectedPaths.some((g: Bun.Glob): boolean => g.match(file));
 
 type PublisherRecord = Record<string, unknown>;
-const readRecord = (file: string): PublisherRecord => {
-  const record: PublisherRecord = JSON.parse(readFileSync(file, "utf8"));
-  return record;
-};
+const readRecord = (file: string): PublisherRecord =>
+  z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(readFileSync(file, "utf8")));
 const commonFile = (name: string): string =>
   join(
     gitOut(".", ["rev-parse", "--path-format=absolute", "--git-common-dir"]),

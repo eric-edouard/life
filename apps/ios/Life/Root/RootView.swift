@@ -42,6 +42,8 @@ struct RootView: View {
     @Environment(SyncStore.self) var sync
     @AppStorage(Appearance.key) private var appearance = Appearance.auto
     @Environment(LifeStore.self) var life
+    @Environment(HiddenContentController.self) var hidden
+    @Environment(LiveVoiceCoordinator.self) var liveVoice
     @Environment(ThreadRequests.self) var cards
     @Environment(MessagingStore.self) var messaging
     @Environment(HostUpdates.self) var hostUpdates
@@ -269,7 +271,7 @@ struct RootView: View {
                 thread.wentToBackground()
                 thread.closeReopenedQuestions()
                 life.uploads.left()
-                life.resetHiddenStateForBackground(door: state.door)
+                hidden.resetForBackground(door: state.door)
             } else if phase == .active {
                 state.door.cameBack(at: life.now())
                 life.uploads.cameBack()
@@ -278,7 +280,7 @@ struct RootView: View {
         }
         // Something only the computer can allow first: the sheet shows it, wherever Unlock was tapped.
         .onChange(of: life.unlock.gate) { _, gate in
-            if PhoneServices.canUnlockComputer, gate != nil { state.door.open(.computerUnlock, zoom: .system) }
+            if PhoneServices.canUnlockComputer, gate != nil { state.door.open(.computer(.unlock), zoom: .system) }
         }
         .onChange(of: activeSurface) { _, surface in
             if scenePhase == .active { life.enterSurface(surface) }
@@ -561,14 +563,14 @@ struct RootView: View {
         case .evidence:
             // A message opens on its chat page where there may be one (never under onboarding, which draws no tab bar).
             if !showsDedicatedOnboarding, let message = MessageRef(ref), messaging.hasChatPage(for: message) {
-                destination = .draftLanding(.init(subject: .message(message), life: origin, client: client))
+                destination = .messaging(.draftLanding(.init(subject: .message(message), life: origin, client: client)))
             } else {
                 destination = .ask(.evidence(ref, origin: origin, client: client))
             }
         case .chat:
             // Onboarding draws no tab bar and keeps Life the tab (spec §10.1): the link opens nothing under it.
             guard !showsDedicatedOnboarding, let target = ChatPageTarget(ref) else { return }
-            destination = .chatPage(ChatPagePresentation(target: target, name: name))
+            destination = .messaging(.chatPage(ChatPagePresentation(target: target, name: name)))
         }
         if replaceAll { state.door.replace(with: destination) } else { state.door.open(destination, zoom: .system) }
     }
@@ -624,7 +626,7 @@ struct RootView: View {
             }
             toThread()
             life.pairOffer = offer
-            if life.isPaired { state.door.open(.settings(.phone(.pair)), zoom: .system) }
+            if life.isPaired { state.door.open(.settings(.root(.phone(.pair))), zoom: .system) }
         case let .open(ref, origin, client, kind):
             guard life.isPaired else { return }
             if !PairingStamp(life: origin, client: client).isMismatched(life.pairedLife) {

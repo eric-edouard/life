@@ -54,48 +54,30 @@ class InstructionsModel(private val api: () -> LifeAPI?, private val scope: Coro
     }
 
     private val unsure = mutableMapOf<String, Sent>()
-    private var pairingId: String? = null
-    private var asked = 0
-    private var landed = 0
-    /** The changes Life has answered: a read asked before one may be older than what it did. */
-    private var answered = 0
-
-    private fun current(): LifeAPI? {
-        val api = api()
-        if (api?.pairingId != pairingId) {
-            pairingId = api?.pairingId
-            view = null
-            problem = null
-            busy = null
-            refusals.clear()
-            unsure.clear()
-        }
-        return api
+    private val fence = PairingReadFence(api) {
+        view = null
+        problem = null
+        busy = null
+        refusals.clear()
+        unsure.clear()
     }
-
-    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
 
     /** Why his last change of `subject` was not kept, until he changes it again. */
     fun refusal(subject: String): String? = refusals[subject]
 
     /** What Life holds now, or null when it can't be told. */
     suspend fun refresh(): InstructionsView? {
-        val api = current() ?: return null
-        val mine = ++asked
-        val after = answered
-        val read = try {
-            api.readInstructions(view)
-        } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
-            return null
-        }
-        if (!holds(api) || after != answered) return null
-        // One asked later landed first.
-        if (mine < landed) return view
-        landed = mine
-        view = read
-        problem = null
-        return read
+        val api = fence.current() ?: return null
+        return fence.read(
+            api,
+            fetch = { api.readInstructions(view) },
+            onError = { e, _ -> problem = e.reason },
+            onAccept = { read, _ ->
+                view = read
+                problem = null
+            },
+            onStale = { _, outpaced -> if (outpaced) view else null },
+        )
     }
 
     /** His tap on "Try again": leaving the page doesn't stop it. */
@@ -105,13 +87,13 @@ class InstructionsModel(private val api: () -> LifeAPI?, private val scope: Coro
 
     /** `ended` with why it was not kept, or null; never once another Life is paired. */
     fun change(subject: String, change: InstructionChange, ended: (why: String?) -> Unit = {}) {
-        val api = current() ?: return
+        val api = fence.current() ?: return
         if (busy != null) return
         busy = subject
         refusals.remove(subject)
         scope.launch {
             val why = perform(api, subject, change)
-            if (!holds(api)) return@launch
+            if (!fence.holds(api)) return@launch
             busy = null
             if (why != null) refusals[subject] = why
             ended(why)
@@ -134,8 +116,8 @@ class InstructionsModel(private val api: () -> LifeAPI?, private val scope: Coro
         } catch (e: LifeError) {
             e
         }
-        if (!holds(api)) return null
-        answered++
+        if (!fence.holds(api)) return null
+        fence.markAnswered()
         val now = refresh()
         if (failure == null) return null
         if (!failure.isLost) return failure.reason

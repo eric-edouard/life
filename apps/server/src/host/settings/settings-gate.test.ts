@@ -25,6 +25,7 @@ import type { OwnerChangeFrom } from "../../records/owner-change";
 import { OwnerChange } from "../../records/owner-change";
 import { expectWire } from "../../test-data/connector/wire-fixture";
 import { voiceServer } from "../../test-data/store-fixtures";
+import { VOICE_SERVER_NOT_READY } from "../../voice-server/voice-server-call";
 import type {
   MacStep,
   MacStepStatus,
@@ -418,7 +419,7 @@ test("voice's settings go to the voice server first, settings.json after; a voic
   Bun.env.OPENROUTER_API_KEY = "sk-or-test";
   try {
     await expect(set("voice.transcriber", "mai")).rejects.toThrow(
-      "voice server"
+      `Not done: ${VOICE_SERVER_NOT_READY}`
     );
     expect(readSettings()).toStrictEqual(now);
   } finally {
@@ -1617,5 +1618,31 @@ test("missing saved providers leave AI settings available for explicit replaceme
     });
   } finally {
     offline.mockRestore();
+  }
+});
+
+test("voice setting writes surface plain recovery copy without token details, while live HTTP failures stay distinct", async () => {
+  const prevToken = process.env.VOICE_TOKEN;
+  delete process.env.VOICE_TOKEN;
+  try {
+    await expect(set("vocabulary", ["Nadia"])).rejects.toThrow(
+      `Not done: ${VOICE_SERVER_NOT_READY}`
+    );
+  } finally {
+    if (prevToken !== undefined) {
+      process.env.VOICE_TOKEN = prevToken;
+    }
+  }
+  const server = voiceServer({});
+  const failed = spyOn(globalThis, "fetch").mockResolvedValue(
+    new Response(null, { status: 500 })
+  );
+  try {
+    await expect(set("vocabulary", ["Nadia"])).rejects.toThrow(
+      "Not done: the voice server didn't take it (voice server PUT /vocabulary: 500)."
+    );
+  } finally {
+    failed.mockRestore();
+    server.close();
   }
 });

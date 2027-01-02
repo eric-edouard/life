@@ -41,9 +41,11 @@ struct UsageAndDiagnosticsPage: View {
                 }
                 SettingsAside(text: note(settings))
                 let reportSource = zoomID(zoomScope, "problemReport")
-                Button("Send a problem report") { door.open(.settingsAsk(.problemReport), zoom: .from(reportSource)) }
-                    .buttonStyle(.pill(.quiet)).disabled(reachability.isOutOfReach)
-                    .pageZoomSource(reportSource)
+                Button("Send a problem report") {
+                    door.open(.settings(.ask(.problemReport)), zoom: .from(reportSource))
+                }
+                .buttonStyle(.pill(.quiet)).disabled(reachability.isOutOfReach)
+                .pageZoomSource(reportSource)
             } else {
                 ReadWait(state: settingsRead[""])
             }

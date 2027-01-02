@@ -46,10 +46,10 @@ extension Setup {
         leavePermissions()
         for task in flowTasks.values { task.cancel() }
         flowTasks.removeAll()
-        codexTask?.cancel()
-        codexTask = nil
+        codex.stop()
         address.stop()
         voice.stop()
+        pairing.hideCode()
         supervisor.clearSetupFailures()
     }
 
@@ -128,7 +128,7 @@ extension Setup {
         sources = read.sources ?? []
         reconcileFirstRunCursorAfterRead()
         screenOnPhone = read.host?.screenOnPhone
-        unlockFromPhone = read.host?.unlockFromPhone
+        unlock.fromPhone = read.host?.unlockFromPhone
         remembersWords = read.screen?.remembersWords
         screenSource = read.screen?.source
         photosSource = read.photos?.source
@@ -257,7 +257,9 @@ extension Setup {
     /// Whether he has a step to go back to.
     public var canGoBack: Bool {
         // Unlock comes once his phone is paired: there is nothing left to go back to.
-        guard !deferringAI, closingState == nil, !(step == .pair && paired), step != .unlock else { return false }
+        guard !deferringAI, closingState == nil, !(step == .pair && pairing.isPaired), step != .unlock else {
+            return false
+        }
         if isRecoveringKey || (step == .backup && (backupKey != nil || isKeyUnread)) { return false }
         if returnsToMoveList { return true }
         if step == .move {
@@ -296,7 +298,7 @@ extension Setup {
         if let step { keep(step) }
         if step == .voice { voice.enter() } else { voice.stop() }
         // The window is kept once closed, its page too: still on the last phone, it has no code and no way on.
-        if step == .pair, paired { enterPair() }
+        if step == .pair, pairing.isPaired { pairing.enter() }
     }
 
     /// The answer's tap: driven by entry intent (never catalog membership).
@@ -358,7 +360,7 @@ extension Setup {
         move(1)
     }
 
-    func end() { end(paired || supervisor.info?.phonePaired == true ? .connected : .pairLater) }
+    func end() { end(pairing.isPaired || supervisor.info?.phonePaired == true ? .connected : .pairLater) }
 
     /// The one way setup ends: never over a recovery key he has not saved, read yet or not.
     /// Closing an explicit detour preserves the first-run cursor (`keptStep`) and `reachedEnd`.
@@ -479,7 +481,7 @@ extension Setup {
     /// Runs a flow from its current line: each line once, in order, and a failed line stops it until its fix runs it again.
     public func runFlow(_ key: String) async {
         guard let flow = flows[key], !flow.running else { return }
-        if key == "ai", isCodexBusy || isAskingAgents || agentSignIn != nil { return }
+        if key == "ai", codex.isBusy || agentAccounts.isAsking || agentAccounts.signIn != nil { return }
         flow.running = true
         flow.why = nil
         let task: Task<Void, Never> = Task { @MainActor [weak self] in

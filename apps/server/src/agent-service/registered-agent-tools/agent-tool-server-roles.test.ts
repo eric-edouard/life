@@ -21,7 +21,9 @@ import {
   BROWSER_IS_A_WORKERS,
   SIGN_IN_IS_A_WORKERS,
 } from "../../memory/needs-owner/submit-owner-request-parts";
+import { openById } from "../../memory/reads/open-by-id";
 import { rpc, token } from "../../test-data/connector/mcp-test-harness";
+import { BLOCKS, blockGuideOf } from "../../wire/answer-blocks";
 import { register } from "../assignments/assignment-writes";
 import { sendRefusalOf } from "../runtimes/tool-guard";
 import type { AgentService } from "../store/agent-service-writes";
@@ -740,6 +742,74 @@ test("submit_request_for_owner omits role-leaking params, refusal hints name bot
     expect(saysOf(turnCtx?.says ?? "")[0]).toStartWith(
       "Already included at turn 1 (and summarized on resume); call only after compaction or if you need a full refresh."
     );
+  } finally {
+    own.mockRestore();
+  }
+});
+
+test("ask/answer_blocks discovery: main gets the full single guide, host_update gets visual only, and other roles are excluded", async () => {
+  const own = spyOn(platform, "isOwnLife").mockReturnValue(true);
+  try {
+    const mainPage = await fetchAtReadsOf(
+      service,
+      ofRole("main"),
+      "ask/answer_blocks"
+    );
+    for (const [kind, block] of Object.entries(BLOCKS)) {
+      expect(mainPage).toContain(blockGuideOf(kind, block));
+    }
+
+    const hostUpdatePage = await fetchAtReadsOf(
+      service,
+      ofRole("host_update"),
+      "ask/answer_blocks"
+    );
+    expect(hostUpdatePage).toContain(blockGuideOf("visual", BLOCKS.visual));
+    for (const [kind, block] of Object.entries(BLOCKS).filter(
+      ([k]) => k !== "visual"
+    )) {
+      expect(hostUpdatePage).not.toContain(blockGuideOf(kind, block));
+    }
+
+    for (const [label, id, power] of [
+      ["worker", agent(), "full"],
+      ["reader", agent(), "reads"],
+      ["reminders", ofRole("reminders"), "full"],
+      ["peers", ofRole("peers"), "full"],
+    ] as const) {
+      const excluded = await fetchAtReadsOf(
+        service,
+        id,
+        "ask/answer_blocks",
+        power
+      );
+      expect(excluded, `${label} excluded`).toContain(
+        "no page ask/answer_blocks"
+      );
+      expect(excluded, `${label} omits visual guide`).not.toContain(
+        blockGuideOf("visual", BLOCKS.visual)
+      );
+    }
+
+    const pluginChatId = agent("Test brief: a made-up plugin_chat");
+    seeding(service.db).run("update agent set role = ? where id = ?", [
+      "plugin_chat",
+      pluginChatId,
+    ]);
+    const pluginChatServer = readsServerOf(service, pluginChatId);
+    expect(pluginChatServer.pages.has("answer_blocks")).toBe(false);
+    const pluginChatPage = await openById(
+      "ask/answer_blocks",
+      undefined,
+      undefined,
+      () => Promise.resolve(""),
+      undefined,
+      {},
+      pluginChatServer.pages
+    );
+    expect(pluginChatPage).toContain("no page ask/answer_blocks");
+    expect(pluginChatPage).not.toContain(blockGuideOf("visual", BLOCKS.visual));
+    await pluginChatServer.mcp.close();
   } finally {
     own.mockRestore();
   }

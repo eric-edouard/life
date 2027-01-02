@@ -1,5 +1,6 @@
 import CryptoKit
 import Foundation
+import LifeThreadState
 import LifeTransport
 import LifeWire
 import MacLink
@@ -64,10 +65,13 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     )
 }
 
-@MainActor private func phone(_ items: Keychain, look: UnlockStore.Look = .passed) -> (UnlockStore, MacPassword) {
+@MainActor private func phone(
+    _ items: Keychain, look: UnlockStore.Look = .passed,
+    feel: @escaping @MainActor @Sendable (Bool) -> Void = { _ in /* none here */ }
+) -> (UnlockStore, MacPassword) {
     let passwords = MacPassword(items: items, hasBiometry: { true }, authenticate: { _ in true })
     let store = UnlockStore(
-        passwords: passwords, device: UnlockStore.Device(hasBiometry: { true }, look: { _ in look }),
+        passwords: passwords, device: UnlockStore.Device(hasBiometry: { true }, look: { _ in look }, feel: feel),
         defaults: UserDefaults(suiteName: UUID().uuidString) ?? .standard,
         unlockedFor: .milliseconds(20), busyFor: .milliseconds(20))
     store.paired(link)
@@ -116,6 +120,37 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
             return nil
         } == .biometryLocked)
     #expect(!turnedOn && lockedItems.password == nil && !locked.memory.hasPassword)
+}
+
+@MainActor @Test func survivingKeychainPasswordRestoresUnlockAfterSamePhoneReinstall() async throws {
+    let items = Keychain()
+    let (original, _) = phone(items)
+    let on = try view(isOn: true)
+    #expect(await original.save("made-up") { nil } == .kept)
+    #expect(items.password == "made-up")
+
+    // Reinstalling on the same phone wipes UserDefaults while the Face ID-guarded Keychain item survives.
+    let (reinstalled, _) = phone(items)
+    #expect(!reinstalled.memory.hasPassword)
+    reinstalled.read(on)
+    #expect(reinstalled.memory.hasPassword)
+    #expect(reinstalled.state(on).isReady)
+
+    // Explicit forget removes the Keychain item, so a later read never resurrects it.
+    #expect(reinstalled.forget(for: link))
+    reinstalled.read(on)
+    #expect(!reinstalled.memory.hasPassword)
+    #expect(!reinstalled.state(on).isReady)
+}
+
+@MainActor @Test func runOncePasswordSurvivesWhenUnlockSwitchIsOff() async throws {
+    let items = Keychain()
+    let (_, passwords) = phone(items)
+    #expect(passwords.keep("made-up", for: link))
+    let (store, _) = phone(items)
+    store.read(try view(isOn: false))
+    #expect(!store.memory.hasPassword)
+    #expect(items.password == "made-up")
 }
 
 @MainActor @Test func theRedCardGoesOnlyOnAReadThatSaysOpen() async throws {
@@ -188,17 +223,24 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
 }
 
 /// Regression: See my computer kept offering Unlock to a computer that was open already, because its answer read as a
-/// failure. Nothing is typed, and a card still never takes it as proof that it is him.
+/// failure. Nothing is typed; UnlockStore reports `.alreadyOpen`, and an unlock card settles locally as `.recorded`
+/// without forging `ownerVerified`.
 @MainActor @Test func aComputerOpenAlreadyIsNoFailureAndNoUnlock() async {
-    let (store, _) = phone(Keychain())
+    var felt: [Bool] = []
+    let (store, _) = phone(Keychain(), feel: { felt.append($0) })
     _ = await store.save("made-up") { nil }
     let life = FakeLife()
     life.unlockStart = UnlockStartAnswer(status: "refused", why: "not-locked")
     let ready = UnlockState.ready(isUntried: false, isOpen: false)
     #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .alreadyOpen)
+    #expect(felt == [true])
     #expect(life.sealedUnlocks.isEmpty && store.phase == .idle)
+    let settled = ActionState<ActionProof>.succeeded(.recorded, steps: [])
+    #expect(settled.isConfirmed(isSend: false))
+    #expect(ThreadRequests.settles(by: AnswerRequest(ref: "dec_unlock", options: ["unlock"]), as: settled))
     life.unlockStart = UnlockStartAnswer(status: "refused", why: "no-field")
     #expect(await store.run(api: life, isOutOfReach: false, state: ready) == .failed(UnlockTrouble.noField.title))
+    #expect(felt == [true, false])
 }
 
 /// Regression: a settings read started before a Touch ID/Face ID save must never undo the save when it lands late,

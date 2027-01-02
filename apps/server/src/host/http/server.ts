@@ -11,6 +11,7 @@ import { APP_MACHINE_DIR, isOwnLife } from "../../core/platform";
 import { settings } from "../../core/settings";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { MAX_POLL_WAIT_MS } from "../../events/events";
+import { settleInterruptedPurchases } from "../../memory/owner-requests/owner-request-after-answer";
 import { VOICE_URL } from "../../voice-server/voice-server-call";
 import {
   connector,
@@ -66,6 +67,8 @@ import { phoneReportingRoute } from "./phone-reporting-route";
 import { pluginActionRoutes } from "./plugin-action-route";
 import { pluginChatRoutes } from "./plugin-chat-route";
 import { notificationsTestRoute } from "./prove-notifications-route";
+import { purchaseRoutes } from "./purchase-routes";
+import { runtimeApprovalRoutes } from "./runtime-approval-routes";
 import { satelliteRoutes } from "./satellite-routes";
 import { secondMacRoutes } from "./second-mac-routes";
 import { signInRoutes } from "./sign-in-routes";
@@ -266,6 +269,9 @@ export function serve(options: ServeOptions = {}): ServedGateway | undefined {
       noteGatewayStart(false);
       stopRetryTimer();
       if (background) {
+        void settleInterruptedPurchases().catch(() =>
+          log("run.error", { step: "purchase-recovery" })
+        );
         mirrorTrustedPolicy();
         // Off the start's own turn: the fold's whole read (~2 s) never holds the ports before they answer once.
         setTimeout(() => {
@@ -517,6 +523,7 @@ export function publicPortRoutes(
     .route("/", browserTurnRoutes())
     .route("/", signInRoutes())
     .route("/", adminRoutes())
+    .route("/", purchaseRoutes())
     .route("/", storageRoutes())
     .route("/", computerScreenRoutes())
     .route("/", liveVoiceRoutes())
@@ -528,6 +535,7 @@ export function publicPortRoutes(
     .route("/", liveActivityRoutes())
     .route("/", macOverviewRoutes({ readOverview }))
     .route("/", hostUpdateRoutes())
+    .route("/", runtimeApprovalRoutes())
     .route("/", notificationsTestRoute())
     .route("/", notificationSoundRoutes())
     .route("/", codeSaveRoutes())

@@ -325,11 +325,34 @@ class AnswersTest {
         outcome = HostUnlock.Outcome.Failed("Can’t reach your computer")
         answers.tap(card, "unlock")!!.join()
         assertNull(missing())
-        // Open already, nothing checked that it is him: the card says so and sends nothing.
-        outcome = HostUnlock.Outcome.AlreadyOpen("Already unlocked")
+        // Open already: settles the card cleanly without red error and without forging OwnerProof or calling the server.
+        val settledRefs = mutableListOf<String>()
+        val collectSettled = launch(start = CoroutineStart.UNDISPATCHED) { answers.settled.collect { settledRefs += it } }
+        try {
+            outcome = HostUnlock.Outcome.AlreadyOpen("Already unlocked")
+            answers.tap(card, "unlock")!!.join()
+            assertEquals(ActionState.Succeeded(ActionProof.Recorded), answers.states.value["dec_1"])
+            assertTrue(answers.states.value["dec_1"]!!.isConfirmed(isSend = false))
+            assertEquals(listOf("dec_1"), settledRefs)
+            assertNull(missing())
+            assertTrue(call.requests.isEmpty())
+        } finally {
+            collectSettled.cancel()
+        }
+    }
+
+    /** Already unlocked ignores a stale pairing if the phone re-paired while the unlock call ran. */
+    @Test fun alreadyUnlockedDoesNotSettleAfterRepair() = runBlocking {
+        val call = says(done)
+        var pairing = "pair-1"
+        val answers = Answers(
+            call, MemoryRecords(), { pairing }, this, { OwnerCheck.Outcome.NotPassed("") },
+            unlock = { pairing = "pair-2"; HostUnlock.Outcome.AlreadyOpen("Already unlocked") },
+            pause = {},
+        )
+        val card = card("""[{"id":"unlock","label":"Unlock","verifiesOwner":true,"unlocksHost":true}]""")
         answers.tap(card, "unlock")!!.join()
-        assertEquals("Already unlocked", (answers.states.value["dec_1"] as? ActionState.Failed)?.failure?.reason)
-        assertNull(missing())
+        assertTrue(answers.states.value.isEmpty())
         assertTrue(call.requests.isEmpty())
     }
 

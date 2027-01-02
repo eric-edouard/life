@@ -21,7 +21,7 @@ extension LifeStore {
     }
 
     /// Whether this phone keeps the paired computer's password (attributes alone, no Face ID).
-    var isMacPasswordKept: Bool { pairedComputer.map(macPassword.isKept) ?? false }
+    var isMacPasswordKept: Bool { pairedComputer.map(vault.macPassword.isKept) ?? false }
 
     /// His "Run once" on an admin command card (`POST /admin/run`), to the Life its form was opened for and no other:
     /// Face ID, then the password `typed` or kept. The cards are read again whatever came of it, a lost connection
@@ -35,7 +35,9 @@ extension LifeStore {
         awake.id = UIApplication.shared.beginBackgroundTask(withName: "admin-run") { awake.end() }
         defer { awake.end() }
         do {
-            let approval = try await macPassword.approve(typed: typed, link: link, reason: "Run this on \(computer)") {
+            let approval = try await vault.macPassword.approve(
+                typed: typed, link: link, reason: "Run this on \(computer)"
+            ) {
                 password in
                 let form = AdminRun.Form(ref: card.ref, cardVersion: card.cardVersion, password: password)
                 return switch try await api.runAsAdmin(form, for: life.target).outcome {

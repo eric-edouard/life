@@ -88,7 +88,7 @@ extension AppDelegate {
         if let library {
             let sync = self.sync
             // Words said to a live conversation on this phone are its own, never also a "Hey Life" ask.
-            let live = life.liveVoiceSession.hearing
+            let live = life.liveVoice.session.hearing
             capture.heyLifeDetector.setIsQuiet(
                 now: { range, _ in
                     sync.isDictatingNow || live.overlaps(range.dates) || library.isQuietNow(overlapping: range)

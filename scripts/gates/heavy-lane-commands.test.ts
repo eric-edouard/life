@@ -2,6 +2,8 @@ import { expect, test } from "bun:test";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { testWorkspace } from "../shared/test-workspace";
 import { laneEnv, memoryShims } from "./heavy-job-fixture";
 
@@ -19,10 +21,11 @@ test("heavy-history-bounded-across-lanes: trim keeps concurrent completions", as
     })
   );
   expect(await Promise.all(jobs.map((job) => job.exited))).toEqual([0, 0, 0]);
+  const HistoryRowSchema = z.object({ lane: z.string().optional() });
   const rows = readFileSync(join(state.path, "history.jsonl"), "utf8")
     .trim()
     .split("\n")
-    .map((line) => JSON.parse(line));
+    .map((line) => HistoryRowSchema.parse(JSON.parse(line)));
   expect(rows.length).toBeLessThanOrEqual(2002);
   expect(
     rows
@@ -90,7 +93,9 @@ test("bun check, bun lint, git push, and 1-10 explicit test files auto-route off
     const lines = readFileSync(join(state.path, "history.jsonl"), "utf8")
       .trim()
       .split("\n");
-    return JSON.parse(lines.at(-1) as string) as { lane: string; slot: string };
+    return z
+      .object({ lane: z.string(), slot: z.string() })
+      .parse(JSON.parse(lines.at(-1) ?? "{}"));
   };
   memoryShims(state.path);
   for (const name of ["bun", "bunx", "swift", "git"]) {

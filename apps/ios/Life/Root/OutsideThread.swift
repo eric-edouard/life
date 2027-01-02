@@ -20,43 +20,20 @@ import UniformTypeIdentifiers
 /// What may open over the thread: pages pushed over it (Ask, Matter, Profile — beneath the persistent `AskField`),
 /// modal sheets (Settings, Pendant, Pairing options — over `AskField`), confirmations, and iOS system pickers.
 enum OutsideThread {
-    /// Settings, opened at its root (`nil`), on one of the phone's pages, or on a setting's section.
-    case settings(SettingsPlace?)
-    /// A sub-page pushed inside a pushed Settings screen (`SettingsScreen(isPushed: true)`).
-    case settingsPage(SettingsPath)
-    /// Teaching Life the owner's voice from clips of recent missed requests (`OwnerVoiceClipsSheet`).
-    case ownerVoiceClips(OwnerVoiceClipsPresentation)
-    /// Focused search-and-create person picker opened from a voice naming card (`VoiceNamePickerSheet`).
-    case voiceNamePicker(VoiceNamePickerPresentation)
-    /// Over Settings: what one setting is (its "i").
-    case settingInfo(Setting.Info)
-    /// Over Settings: one setting, or a few read as one, changed in place.
-    case settingDetail(SettingDetail)
-    /// Over a plugin's voices: the languages they speak (`VoiceLanguageSheet`).
-    case voiceLanguages(VoiceLanguages)
-    /// Over Computer: putting it to sleep, `slept` once it went; its backup; its updates; Unlock from iPhone.
-    case computerSleepNow(slept: () -> Void)
-    case computerBackup, computerEncryption, computerUnlock, computerSpeechModels
-    /// What only the computer can finish, its window opening there at once (`FinishAtComputer`).
-    case finishAtComputer(FinishStep)
-    /// Over Settings' first screen: everything that waits for him, one step of setup.
-    case settingsWaiting, setupStep(SetupStepOpening)
-    /// Over Settings: the computer asked again, then what to check there.
-    case reachComputer
-    /// Over AI usage: an account, a saved reset, a limit, a model (`AISheetView`).
-    case aiSheet(AISheet)
-    /// An exception or an instruction in his own words, read, changed or added.
-    case ownWords(OwnWords)
-    /// Words he told Life to remember, from the reply that saved them, and the line Remove takes.
-    case savedWords(String, ref: String?)
-    /// Over a page of Privacy: one source, one connected app, a new one, or the other services.
-    case privacySheet(PrivacySheet)
-    /// Over the phone's settings: what iOS allows, a new phone's code, signing in to a messaging app (`PhoneSheetView`).
-    case phoneSheet(PhoneSheet)
-    /// Over the Pendant's pages: a full pendant's sync, who Life names, custom words, a sample of his voice.
-    case pendantSheet(PendantSheet)
-    /// "Ask for any change", zoomed out of its pill.
-    case settingsAsk(SettingsAsk)
+    /// Settings screens, detail sheets, setup steps, AI/privacy/phone/voice sheets, and developer gallery.
+    case settings(SettingsRoute)
+    /// Computer control screen, sleep, backup, encryption, unlock, and speech models.
+    case computer(ComputerRoute)
+    /// Pendant sheet, pairing/replacement, light guide, and owner voice pickers.
+    case pendant(PendantRoute)
+    /// System pickers: Files, Photos, and Camera.
+    case mediaPicker(PickerRoute)
+    /// Vault password import and payment card sheets.
+    case vault(VaultRoute)
+    /// Messaging pages and sheets: chats, archived list, draft landing, info, versions, forward, recovery.
+    case messaging(MessagingRoute)
+    /// Plugin annotations and side chats.
+    case plugin(PluginRoute)
     /// Full-screen Ask view (pushed from a chat link, or opened immediately from a push notification).
     case ask(AskPresentation)
     /// Full-screen Matter view (from a chat link, request row, or profile).
@@ -65,62 +42,16 @@ enum OutsideThread {
     case matterHistory(MatterPresentation)
     /// Full-screen Person profile view (from a face or link).
     case profile(ProfilePresentation)
-    /// The Pendant's sheet, from the top-right control.
-    case pendant
-    /// Over the Pendant: pairing a pendant, and replacing it (which then pairs).
-    case pendantPair, pendantReplace
-    /// What a pendant's light means (`LightGuide`), over Settings or the Pendant.
-    case pendantLightGuide
-    /// "Are you sure?" before an act that can't be taken back.
-    case confirm(Confirmation)
-    /// iOS's Files picker: one folder, or any files, several at once.
-    case filesPicker(types: [UTType], picked: (Result<[URL], any Error>) -> Void)
-    /// Where his passwords are now, and the way in from one of those apps.
-    case loginSources, loginSource(LoginSource)
-    /// A payment card typed into the Vault.
-    case addCard
-    /// The logins and cards another app sent, or a file's logins: looked over, then saved.
-    case loginImport(LoginImportRun)
-    /// iOS's photo library picker, several at once.
-    case photos(picked: ([AskAttachment]) -> Void)
-    /// The camera, for one photo.
-    case camera(picked: (UIImage) -> Void)
-    /// His computer's screen and his hands on it, over everything (`ComputerScreenPage`); opened for a card, framed on what
-    /// it asks him to do there.
-    case computerScreen(ComputerScreenPresentation? = nil)
-    /// Full-screen handed-over browser turn (`BrowserTurnPage`): checkout, 3-D Secure bank check, works while locked.
-    case browserTurn(BrowserTurnPresentation)
-    /// A checkout in his own browser, over its card (`SafariPage`): closing it answers nothing.
-    case checkoutPage(URL)
+    /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
+    case project(ProjectPresentation)
     /// One file, full page (his ask's or a card's), the system's Quick Look of it.
     case file(FilePresentation)
     /// One private artifact preview, pushed from a `life:artifact:<id>/<rev>` link (`ArtifactPreviewPage`).
     case artifact(ArtifactPresentation)
-    /// His archived chats, pushed on Messaging from "Archived (N)" (`ArchivedChats`).
-    case archivedChats
-    /// A chat page, pushed on Messaging from a chat row or a `chat:` link (`ChatPage`).
-    case chatPage(ChatPagePresentation)
-    /// A draft-ready notification's or a `msg:` ref's tap while its read resolves (`DraftLandingPage`): then its chat
-    /// page, else the card or the message's evidence.
-    case draftLanding(DraftLandingPresentation)
-    /// A chat's info, a sheet over its page from a tap on its head (`ChatInfoSheet`).
-    case chatInfo(ChatPageTarget)
-    /// An edited message's versions, oldest first: a small sheet from its "Edited" (`MessageVersionsSheet`).
-    case messageVersions(MessageRef)
-    /// A plugin annotation's detail sheet, opened by tapping an inline annotation pill (`PluginAnnotationSheet`).
-    case pluginAnnotation(PluginAnnotation)
-    case pluginChat(PluginChatSession)
-    case leavePluginChat(PluginChatSession, keep: () -> Void)
-    /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
-    case forward(ForwardPresentation)
-    /// Pair again or a sign-in's PIN over Forward…, which keeps its message and chat under it (`SendRecoveryButton`).
-    case sendRecovery(SendRecovery)
+    /// "Are you sure?" before an act that can't be taken back.
+    case confirm(Confirmation)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
-    /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
-    case gallery
-    /// A project he found: its goal, where it stands and its matters (`ProjectPage`).
-    case project(ProjectPresentation)
 
     struct SetupStepOpening {
         /// `MacStep.id`.
@@ -156,11 +87,8 @@ enum OutsideThread {
 extension OutsideThread {
     var isFieldPage: Bool {
         switch self {
-        case .file, .artifact, .pendant, .settings, .settingsPage, .settingDetail, .aiSheet, .ownWords, .savedWords,
-            .settingsAsk, .privacySheet, .computerSleepNow, .computerBackup, .computerEncryption, .computerUnlock,
-            .computerSpeechModels,
-            .finishAtComputer, .settingsWaiting, .setupStep, .reachComputer, .phoneSheet, .pendantSheet,
-            .voiceNamePicker, .voiceLanguages, .chatPage, .chatInfo, .matterHistory, .pluginAnnotation, .pluginChat:
+        case .file, .artifact, .pendant, .settings, .computer, .plugin, .matterHistory,
+            .messaging(.chatPage), .messaging(.chatInfo):
             false
         default: true
         }
@@ -261,23 +189,24 @@ extension OutsideThread {
     }
 
     func askToLeavePluginChat(then: (() -> Void)? = nil) -> Bool {
-        guard selectedTab == .life, let top = lifePath.last, case .pluginChat(let session) = top.what,
+        guard selectedTab == .life, let top = lifePath.last, case .plugin(.chat(let session)) = top.what,
             session.asksBeforeLeaving
         else { return false }
         guard modals.isEmpty else { return true }
         isPluginChatPillOpen = false
         self.open(
-            .leavePluginChat(session) { [weak self] in
-                guard let self, lifePath.last?.id == top.id else { return }
-                pages.keepPages(lifePath.count - 1, in: .life)
-                then?()
-            }, zoom: .system)
+            .plugin(
+                .leaveChat(session) { [weak self] in
+                    guard let self, lifePath.last?.id == top.id else { return }
+                    pages.keepPages(lifePath.count - 1, in: .life)
+                    then?()
+                }), zoom: .system)
         return true
     }
 
     var visibleChatIndex: Int? {
         guard selectedTab == .messaging, coverIndex == nil else { return nil }
-        return messagingPath.lastIndex { if case .chatPage = $0.what { true } else { false } }
+        return messagingPath.lastIndex { if case .messaging(.chatPage) = $0.what { true } else { false } }
     }
 
     var isLifeRootCovered = false
@@ -292,7 +221,7 @@ extension OutsideThread {
     }
     var coverIndex: Int? { pages.coverIndex }
     var settingsHomeIndex: Int? {
-        path(of: selectedTab).lastIndex { if case .settings(nil) = $0.what { true } else { false } }
+        path(of: selectedTab).lastIndex { if case .settings(.root(nil)) = $0.what { true } else { false } }
     }
 
     func isRootVisible(_ tab: AppTab) -> Bool {
@@ -317,17 +246,17 @@ extension OutsideThread {
     /// The chat in front of him, nothing over it.
     var chatInFront: ChatPageTarget? {
         if RootView.showsDetailBesideRoot, modals.isEmpty, !isChatCovered, let index = visibleChatIndex,
-            case .chatPage(let chat) = messagingPath[index].what
+            case .messaging(.chatPage(let chat)) = messagingPath[index].what
         {
             return chat.target
         }
-        if case .chatPage(let shown) = pageInFront { return shown.target }
+        if case .messaging(.chatPage(let shown)) = pageInFront { return shown.target }
         return nil
     }
     /// The chat open in the Messaging detail column, even while a person page covers it (for row selection).
     var selectedChatTarget: ChatPageTarget? {
         if RootView.showsDetailBesideRoot, let index = visibleChatIndex,
-            case .chatPage(let chat) = messagingPath[index].what
+            case .messaging(.chatPage(let chat)) = messagingPath[index].what
         {
             return chat.target
         }
@@ -344,7 +273,7 @@ extension OutsideThread {
             return MainSessionScreen(open: ref, visible: ref.map { [$0] })
         case .matter(let shown): return MainSessionScreen(open: shown.matterId)
         case .profile(let shown): return MainSessionScreen(open: shown.ref)
-        case .chatPage(let shown):
+        case .messaging(.chatPage(let shown)):
             return switch shown.target {
             case .chat(let chat): MainSessionScreen(open: chat.description)
             case .person(let person): MainSessionScreen(open: person)
@@ -363,13 +292,13 @@ extension OutsideThread {
     /// The Ask page in front of him, nothing over it.
     var askInFront: AskPresentation? { if case .ask(let shown) = pageInFront { shown } else { nil } }
     /// Whether the Pendant screen is currently the top layer.
-    var isPendantInFront: Bool { if case .pendant = pageInFront { true } else { false } }
+    var isPendantInFront: Bool { if case .pendant(.home) = pageInFront { true } else { false } }
     /// Whether the Settings Updates page is currently uncovered in front.
     var isHostUpdatesInFront: Bool {
         if let top = modals.last {
             return top.what.modalNavigation == .settings && settingsPath.last?.page == .updates
         }
-        if case .settingsPage(.updates) = pageInFront { return true }
+        if case .settings(.page(.updates)) = pageInFront { return true }
         return false
     }
     /// Which tabs show (`TabbedPages.tabsShown`).
@@ -404,7 +333,7 @@ extension OutsideThread {
 
     /// Pair again stands over Forward…: a scanned code goes on there, and Forward… waits under it.
     var isPairingOverForward: Bool {
-        if case .sendRecovery(.pair) = modals.last?.what { true } else { false }
+        if case .messaging(.sendRecovery(.pair)) = modals.last?.what { true } else { false }
     }
 
     /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
@@ -416,7 +345,7 @@ extension OutsideThread {
     /// Opens a hidden chat from Settings → Privacy → Hidden as its neutral private route.
     func openHiddenChat(ref: ChatRef, name: String, zoom: ZoomOrigin, closed: (() -> Void)? = nil) {
         pages.closeModal(from: 0)
-        open(.chatPage(ChatPagePresentation(target: .chat(ref), name: name)), zoom: zoom, closed: closed)
+        open(.messaging(.chatPage(ChatPagePresentation(target: .chat(ref), name: name))), zoom: zoom, closed: closed)
     }
 
     /// Opens a hidden Matter from Settings → Privacy → Hidden as its neutral private route.
@@ -478,7 +407,7 @@ extension OutsideThread {
 
     /// Every chat target currently mounted on a tab's stack.
     var openChatTargets: Set<ChatPageTarget> {
-        Set(shown.compactMap { if case .chatPage(let page) = $0.what { page.target } else { nil } })
+        Set(shown.compactMap { if case .messaging(.chatPage(let page)) = $0.what { page.target } else { nil } })
     }
 
     /// Dismisses hidden pushed pages, modals, and `Settings → Privacy → Hidden` without animation on background reset.
@@ -494,9 +423,9 @@ extension OutsideThread {
     /// Updates, for a side proven too old: on the page he is on, or over setup or his computer's screen, which cover
     /// the tabs' pages and wait under it.
     func openUpdates() {
-        let isOverScreen = if case .computerScreen = modals.last?.what { true } else { false }
+        let isOverScreen = if case .computer(.screen) = modals.last?.what { true } else { false }
         if pages.makeWayForUpdates(isOverCover: isInSetup || isOverScreen) {
-            openRaw(.settings(.setting("computer/updates")))
+            openRaw(.settings(.root(.setting("computer/updates"))))
         } else {
             openSettings(.updates, zoom: .system)
         }
@@ -507,10 +436,7 @@ extension OutsideThread {
     /// The choice of a password app, its guide or an earlier import goes, with all above it.
     func closeLoginPages() {
         let first = modals.firstIndex {
-            switch $0.what {
-            case .loginSources, .loginSource, .loginImport, .addCard: true
-            default: false
-            }
+            if case .vault = $0.what { true } else { false }
         }
         if let first { pages.closeModal(from: first) }
     }
@@ -549,7 +475,7 @@ struct OverlayPage: View {
     }
 
     private var keepsPhoneControls: Bool {
-        if case .chatPage = page.what { true } else { page.what.isFieldPage }
+        if case .messaging(.chatPage) = page.what { true } else { page.what.isFieldPage }
     }
 }
 
@@ -562,9 +488,11 @@ extension View {
 
 struct ModalLevel: ViewModifier {
     let level: Int
-    @Environment(OutsideThreadDoor.self) private var door
+    @Environment(OutsideThreadDoor.self) var door
     @Environment(\.pageZoom) private var zoom
-    @Environment(LifeStore.self) private var life
+    @Environment(LifeStore.self) var life
+    @Environment(VaultStore.self) var vault
+    @Environment(SearchHistoryStore.self) var searchHistory
     private let sheetEnvironment = ModalSheetEnvironment()
 
     private var top: OutsideThreadDoor.Shown? {
@@ -577,13 +505,13 @@ struct ModalLevel: ViewModifier {
     }
 
     private var files: (types: [UTType], picked: (Result<[URL], any Error>) -> Void)? {
-        if case .filesPicker(let types, let picked)? = top?.what { (types, picked) } else { nil }
+        if case .mediaPicker(.files(let types, let picked))? = top?.what { (types, picked) } else { nil }
     }
 
     private var fullScreen: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .browserTurn: return top
+        case .mediaPicker(.camera), .computer(.screen), .computer(.browserTurn): return top
         default: return nil
         }
     }
@@ -591,7 +519,8 @@ struct ModalLevel: ViewModifier {
     private var sheet: OutsideThreadDoor.Shown? {
         guard let top else { return nil }
         switch top.what {
-        case .camera, .computerScreen, .browserTurn, .confirm, .filesPicker: return nil
+        case .mediaPicker(.camera), .computer(.screen), .computer(.browserTurn), .confirm, .mediaPicker(.files):
+            return nil
         default: return top
         }
     }
@@ -622,7 +551,7 @@ struct ModalLevel: ViewModifier {
                 }
             }
             .sheet(item: Binding(get: { sheet }, set: { if $0 == nil { door.closeModal(from: level) } })) { shown in
-                if case .photos(let picked) = shown.what {
+                if case .mediaPicker(.photos(let picked)) = shown.what {
                     sheetEnvironment.apply(
                         to: AttachmentPhotos { attachments in
                             guard top?.id == shown.id else { return }
@@ -666,120 +595,4 @@ struct ModalLevel: ViewModifier {
                 files?.picked(result)
             }
     }
-
-    @ViewBuilder private func sheetPage(_ what: OutsideThread) -> some View {
-        switch what {
-        case .settings(let initial): SettingsScreen(initial: initial)
-        case .ownerVoiceClips(let presentation):
-            OwnerVoiceClipsSheet(presentation: presentation) { door.closeModal(from: level) }
-                .sheetStack()
-        case .settingInfo(let info): SettingInfoSheet(info: info)
-        case .voiceLanguages(let languages):
-            VoiceLanguageSheet(languages: languages) { door.closeModal(from: level) }
-        case .settingDetail(let detail): SettingDetailSheet(detail: detail) { door.closeModal(from: level) }
-        case .computerSleepNow(let slept): ComputerSleepSheet(slept: slept) { door.closeModal(from: level) }
-        case .computerEncryption: EncryptionSheet(life: life) { door.closeModal(from: level) }
-        case .computerBackup: BackupSheet { door.closeModal(from: level) }
-        case .computerUnlock: UnlockSheet { door.closeModal(from: level) }
-        case .computerSpeechModels: SpeechModelsSheet { door.closeModal(from: level) }
-        case .finishAtComputer(let step): FinishAtComputerSheet(step: step) { door.closeModal(from: level) }
-        case .settingsWaiting: SettingsWaitingSheet { door.closeModal(from: level) }
-        case .reachComputer: ReachSheet { door.closeModal(from: level) }
-        case .setupStep(let opening): SetupStepSheet(opening: opening) { door.closeModal(from: level) }
-        case .aiSheet(let sheet): AISheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .ownWords(let own): OwnWordsSheet(own: own) { door.closeModal(from: level) }
-        case .savedWords(let words, let ref):
-            SavedWordsSheet(words: words, ref: ref, api: life.api, removed: life.forgetSearch) {
-                door.closeModal(from: level)
-            }
-        case .privacySheet(let sheet): PrivacySheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .phoneSheet(let sheet): PhoneSheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .pendantSheet(let sheet): PendantSheetView(sheet: sheet) { door.closeModal(from: level) }
-        case .settingsAsk(let ask):
-            SettingsAskScreen(ask: ask) { door.closeModal(from: level) }
-        case .pendantPair: PairPendantSheet().sheetStack()
-        case .pendantLightGuide: LightGuide().sheetStack()
-        case .pendantReplace:
-            ReplaceSheet {
-                door.closeModal(from: level)
-                door.open(.pendantPair, zoom: .system)
-            }
-            .sheetStack()
-        case .pairOtherOptions:
-            PairOtherOptionsSheet { door.closeModal(from: level) }
-                .presentationDetents([.medium])
-                .presentationDragIndicator(.visible)
-                .presentationBackground(Palette.sheet)
-        case .camera(let picked):
-            CameraPicker { image in
-                door.closeModal(from: level)
-                if let image { picked(image) }
-            }
-            .ignoresSafeArea()
-        case .computerScreen(let presentation):
-            ComputerScreenPage(
-                api: life.api,
-                presentation: presentation,
-                answerRequest: { request, onState in
-                    await life.answerOnComputerScreen(request, for: life.pairedLife, settled: onState)
-                },
-                refreshItems: { await life.refreshItemsChecked(onlyNews: true) }
-            ) { door.closeModal(from: level) }
-        case .browserTurn(let presentation):
-            BrowserTurnPage(
-                presentation: presentation,
-                paired: life.pairedLife,
-                savedCards: BrowserTurnSavedCards(
-                    saved: life.savedCards, additions: { life.vaultAdditions }, now: life.now),
-                send: { try await life.browserTurn($0, for: $1) },
-                stream: { try await life.streamBrowserTurn(of: presentation.card, viewport: $0, for: $1, hear: $2) },
-                sendCard: { await life.fillBrowserTurnCard($0, for: $1) },
-                answerRequest: { request, paired, onState in
-                    await life.answerOnComputerScreen(request, for: paired, settled: onState)
-                }
-            ) { door.closeModal(from: level) }
-        case .checkoutPage(let url): SafariPage(url: url) { door.closeModal(from: level) }
-        case .messageVersions(let message):
-            MessageVersionsSheet(message: message).fittedSheet()
-        case .leavePluginChat(let session, let keep):
-            LeavePluginChat(session: session, close: { door.closeModal(from: level) }, keep: keep)
-        case .pluginAnnotation(let annotation):
-            PluginAnnotationSheet(
-                annotation: annotation,
-                isOutOfReach: life.isOutOfReach,
-                propose: { try await life.proposePluginAction(annotation) }
-            ).fittedSheet()
-        case .forward(let presentation):
-            ForwardSheet(presentation: presentation, refreshIntegrations: life.refreshIntegrations) {
-                door.closeModal(from: level)
-            }
-        case .sendRecovery(let recovery):
-            SendRecoverySheet(recovery: recovery) { door.closeModal(from: level) }
-        case .voiceNamePicker(let presentation):
-            VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
-        case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }
-        case .loginSource(let source): LoginSourceSheet(source: source) { door.closeModal(from: level) }
-        case .loginImport(let run):
-            LoginImportSheet(
-                run: run, savedLogins: life.savedLogins, savedCards: life.savedCards,
-                onSaved: { life.vaultAdditions += 1 }
-            ) { door.closeModal(from: level) }
-            .id(ObjectIdentifier(run))
-        case .addCard:
-            AddCardSheet(savedCards: life.savedCards, now: life.now, onSaved: { life.vaultAdditions += 1 }) {
-                door.closeModal(from: level)
-            }
-        case .ask, .matter, .matterHistory, .profile, .chatInfo, .file, .artifact, .archivedChats, .chatPage,
-            .pluginChat, .draftLanding, .pendant, .settingsPage, .confirm, .filesPicker, .photos, .project:
-            EmptyView()
-        case .gallery:
-            #if DEBUG
-                CatalogView { door.closeModal(from: level) }
-            #else
-                EmptyView()
-            #endif
-        }
-    }
 }
-
-/// The detail sheet for a plugin annotation tapped on any surface.

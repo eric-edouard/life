@@ -14,6 +14,8 @@ struct SearchTab: View {
     @Environment(\.areCompactTabsShown) private var showsTabs
     @Environment(\.systemRailEdge) private var sideBar
     @Environment(LifeStore.self) private var life
+    @Environment(SearchHistoryStore.self) private var searchHistory
+    @Environment(HiddenContentController.self) private var hidden
     @Environment(LifeThread.self) private var thread
     @Environment(ReadStore<PeopleList>.self) private var people
     @Environment(ReadStore<SettingsView>.self) private var settings
@@ -24,18 +26,19 @@ struct SearchTab: View {
     @State private var settingsRead: SettingsView?
     @FocusState private var isFocused: Bool
 
-    private var words: String { life.search.query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    private var words: String { searchHistory.search.query.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         PageRouter(path: Bindable(door).searchPath.rootStack) {
             ZStack(alignment: .bottom) {
                 SearchList(
-                    words: life.search.board.words, isTyping: !words.isEmpty, kept: $kept, search: life.search,
+                    words: searchHistory.search.board.words, isTyping: !words.isEmpty, kept: $kept,
+                    search: searchHistory.search,
                     opened: opened,
-                    searched: life.searchRecents.searched,
-                    note: { life.noteSearch($0, opening: $1) }, clearHistory: life.forgetSearchHistory,
+                    searched: searchHistory.recents.searched,
+                    note: { searchHistory.note($0, opening: $1) }, clearHistory: searchHistory.forgetHistory,
                     openTurn: { openTurn($0, askedAt: $1) },
-                    pick: { life.search.query = $0 },
+                    pick: { searchHistory.search.query = $0 },
                     retry: { search(isRetry: true) }
                 )
                 // Its top edge is all Life's (`EdgeBlur`).
@@ -46,9 +49,9 @@ struct SearchTab: View {
             .searchPageBackground()
             .toastsUnderHeader()
             .safeAreaBar(edge: .top, spacing: Metrics.Spacing.zero) {
-                let kinds = life.search.board.sections.map(\.kind)
+                let kinds = searchHistory.search.board.sections.map(\.kind)
                 // Their room from his first letter: what is found on the phone first never slides down under them.
-                if !life.search.query.isEmpty {
+                if !searchHistory.search.query.isEmpty {
                     SearchChips(kinds: kinds, kept: kept.flatMap { kinds.contains($0) ? $0 : nil }) { kept = $0 }
                         .readingWidth()
                         .heldOutOfSight(kinds.isEmpty)
@@ -83,10 +86,10 @@ struct SearchTab: View {
             .onChange(of: settings.value, initial: true) { readSettings() }
             // The people read join what is found; dropped, all is found again without him typing.
             .onChange(of: people.value == nil) { _, isGone in
-                if isGone { search(isRetry: true) } else { life.search.directoryRead(held()) }
+                if isGone { search(isRetry: true) } else { searchHistory.search.directoryRead(held()) }
             }
             .onChange(of: life.isOutOfReach) { _, isOutOfReach in
-                if !isOutOfReach, !life.search.board.failed.isEmpty { search(isRetry: true) }
+                if !isOutOfReach, !searchHistory.search.board.failed.isEmpty { search(isRetry: true) }
             }
             .navigationDestination(for: OutsideThreadDoor.Shown.self) { page in
                 let destination = OverlayPage(door: door, page: page)
@@ -106,15 +109,15 @@ struct SearchTab: View {
         ComposerGlass {
             AskComposer(
                 prompt: "Search your life",
-                text: Bindable(life.search).query,
+                text: Bindable(searchHistory.search).query,
                 focused: $isFocused,
                 keys: Composer.keys(
                     isWorking: false, isEditingDraft: false, text: "",
                     filesUp: [], takesFiles: false, canSend: false
                 ),
                 send: { said, _ in
-                    life.search.query = said
-                    life.noteSearch(said)
+                    searchHistory.search.query = said
+                    searchHistory.note(said)
                     isFocused = false
                 },
                 stop: {},
@@ -143,13 +146,13 @@ struct SearchTab: View {
         let api = life.api
         let awaitsPeople = people.value == nil && !words.isEmpty
         if awaitsPeople, !life.isOutOfReach {
-            life.search.readDirectory {
+            searchHistory.search.readDirectory {
                 await life.refreshPeople()
                 return people.value != nil
             }
         }
-        life.search.search(
-            life.search.query, held: held(), isOutOfReach: life.isOutOfReach,
+        searchHistory.search.search(
+            searchHistory.search.query, held: held(), isOutOfReach: life.isOutOfReach,
             directory: awaitsPeople ? .awaited : .here,
             isRetry: isRetry
         ) { words, tier in
@@ -159,10 +162,10 @@ struct SearchTab: View {
 
     /// What he hid since is never named again.
     private var opened: [SearchRecents.Opened] {
-        life.searchRecents.opened.filter {
+        searchHistory.recents.opened.filter {
             switch $0.opens {
-            case .person(let ref): !life.isPersonHiddenInLife(ref)
-            case .matter(let id): !life.isMatterHiddenInLife(id)
+            case .person(let ref): !hidden.isPersonHidden(ref)
+            case .matter(let id): !hidden.isMatterHidden(id)
             default: true
             }
         }
@@ -173,9 +176,9 @@ struct SearchTab: View {
     /// Everything to look through as it is now, for `HeldFinds` to go through away from the main thread.
     private func held() -> SearchStore.Held {
         let everyone = (people.value?.people ?? []).map(\.party)
-        let hidden = life.showsHiddenInLife ? [] : life.hiddenInLife.personRefs
+        let hiddenPeople = hidden.showsHiddenInLife ? [] : hidden.hiddenInLife.personRefs
         let shelf = HeldFinds.Shelf(
-            people: hidden.isEmpty ? everyone : everyone.filter { !hidden.contains($0.ref) },
+            people: hiddenPeople.isEmpty ? everyone : everyone.filter { !hiddenPeople.contains($0.ref) },
             settings: heldSettings, entries: thread.entries)
         return { [finds] words in await finds.find(words, in: shelf) }
     }

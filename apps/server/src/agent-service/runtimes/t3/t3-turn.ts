@@ -1,5 +1,5 @@
 import type { ModelSelection } from "../../../core/model-selection";
-import { readPreferences } from "../../../core/settings";
+import { readPreferences, settings } from "../../../core/settings";
 import type {
   Agent,
   Run,
@@ -9,6 +9,7 @@ import type {
 } from "../../contracts/contract";
 import { PrePromptCancelled, SessionLive } from "../../contracts/contract";
 import type { inTurnSpendingStop, runningUsdOf } from "../spending-in-turn";
+import { createT3ApprovalBridge } from "./t3-approval-bridge";
 import type { T3Client } from "./t3-client";
 import { T3CallFailed } from "./t3-client";
 import { delegatedTasksOf } from "./t3-delegated-tasks";
@@ -90,6 +91,7 @@ export interface RunningT3 {
   syncedSettings: {
     autoUpdateProviders: boolean;
     backgroundCompaction: boolean;
+    hostMaxRuntimeMode?: "approval-required" | null;
     keepAwake: boolean;
     promptSuggestions: boolean;
   };
@@ -386,6 +388,15 @@ async function startT3TurnCore(
   let isHearingRoot = false;
   /** True while `onStreamItem` is replaying a full snapshot (new followers pushed mid-loop will hear it too). */
   let isHearingSnapshot = false;
+  const approvalBridge = createT3ApprovalBridge({
+    ...(agent.assignmentId !== undefined
+      ? { assignmentId: agent.assignmentId }
+      : {}),
+    client: r.client,
+    native,
+    source: agent.isMainSession === true ? "ask_life" : "worker",
+    ...(agent.turnId !== undefined ? { turnId: agent.turnId } : {}),
+  });
   const tasks = delegatedTasksOf({
     ...(agent.turnId !== undefined ? { turnId: agent.turnId } : {}),
     changed: () => {
@@ -397,6 +408,8 @@ async function startT3TurnCore(
     heard: spend,
     linked: (child, isLinked) =>
       deps.linkRootSession(child, isLinked ? threadId : undefined),
+    onChildStream: (childThreadId, item) =>
+      approvalBridge.hear(childThreadId, item),
     toolStarted,
     usdOf: (task, usage) => taskUsdOf(deps, task, usage),
   });
@@ -419,6 +432,7 @@ async function startT3TurnCore(
     finishT3TurnTeardown({
       access,
       agent,
+      approvalBridge,
       cleanup,
       completedRunId: followers.at(-1)?.runId,
       ctx,
@@ -561,6 +575,10 @@ async function startT3TurnCore(
           messageId,
           modelSelection,
           ref,
+          runtimeMode:
+            settings().agentAccess === "ask"
+              ? "approval-required"
+              : "full-access",
           text: message,
           threadId,
         }
@@ -617,6 +635,7 @@ async function startT3TurnCore(
     isHearingRoot = true;
     isHearingSnapshot = item.kind === "snapshot";
     try {
+      approvalBridge.hear(threadId, item);
       statusTracker?.onStreamItem(item);
       // Its tasks first, so a run's end in the same snapshot is judged on their latest rows.
       const itemRuns =
@@ -700,6 +719,7 @@ async function startT3TurnCore(
       isEnded = true;
       steer.clearAllPendingSteered();
       unfollow();
+      void approvalBridge.close();
       tasks.close();
       tasks.unlink();
       active.delete(threadId);

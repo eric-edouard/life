@@ -98,9 +98,9 @@ struct LightGuideStage: View {
         .accessibilityElement(children: .combine)
     }
 
-    /// Two rows of small lights, two across once the text is large.
+    /// Small lights four across, two once the text is large.
     private func grid(_ lights: [PendantLight], chosen: PendantLight, _ time: TimeInterval?) -> some View {
-        let across = size.isAccessibilitySize ? 2 : lights.count / 2
+        let across = size.isAccessibilitySize ? 2 : 4
         let column = GridItem(.flexible(), spacing: Metrics.Spacing.optical, alignment: .top)
         return LazyVGrid(columns: Array(repeating: column, count: across), spacing: Metrics.Spacing.xs) {
             ForEach(Array(lights.enumerated()), id: \.element.id) { place, light in

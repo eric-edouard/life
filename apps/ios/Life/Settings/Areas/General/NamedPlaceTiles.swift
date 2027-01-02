@@ -36,7 +36,7 @@ struct AlertsAndWordingTiles: View {
                     title: "Pendant alerts", words: Self.words(alerts),
                     zooming: {
                         door.open(
-                            .settingDetail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key))),
+                            .settings(.detail(SettingDetail(title: "Pendant alerts", keys: alerts.map(\.key)))),
                             zoom: .from($0))
                     }
                 ) {
@@ -159,7 +159,7 @@ struct AgentsAndAppsTiles: View {
             PlaceTile(
                 title: title, words: known.allSatisfy(\.isUnavailable) ? "Unknown" : words,
                 zooming: {
-                    door.open(.settingDetail(SettingDetail(title: title, keys: known.map(\.key))), zoom: .from($0))
+                    door.open(.settings(.detail(SettingDetail(title: title, keys: known.map(\.key)))), zoom: .from($0))
                 },
                 picture: picture
             )
@@ -300,7 +300,7 @@ struct PeopleAndServicesTiles: View {
             .accessibilityIdentifier(AID.settingsSection("privacy.diagnostics"))
             PlaceTile(
                 title: "Other services", words: "Connection, updates, downloads",
-                zooming: { door.open(.privacySheet(.otherServices), zoom: .from($0)) }
+                zooming: { door.open(.settings(.privacySheet(.otherServices)), zoom: .from($0)) }
             ) {
                 // The two whose servers Life itself asks for updates.
                 AppMarks(apps: [.init(name: "GitHub", product: .github), .init(name: "Apple", product: .apple)])

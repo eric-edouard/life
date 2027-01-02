@@ -137,6 +137,7 @@ const HIS_DATA = [
   "/chat-files/x",
   "/web-address/proof",
   "/browser-turn",
+  "/browser-turn/stream",
   "/sign-in",
   "/sign-in/code",
   "/sign-in/code/1password",
@@ -153,6 +154,7 @@ const HIS_DATA = [
   "/vault/1password/disconnect",
   "/reporting/phone",
   "/host-update",
+  "/requests/:id/continue",
 ];
 const NOT_FOUND = 404;
 

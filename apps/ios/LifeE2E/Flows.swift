@@ -28,6 +28,59 @@ import XCTest
         }
         appears(field, "the thread")
     }
+
+    /// Backup's "Show backup key" row stays below the heading, above changing computer status, and still across reach
+    /// drops, returns, and backup status updates (never revealing or logging any key value).
+    func testSavedKeyRowStaysStillWhenReachAndStatusChange() {
+        launch("RK1BackupStillness", extraArguments: ["-e2eMacLink", "YES"])
+        poll("the key said to be kept, by its id") {
+            self.calls().contains {
+                $0["backup"] as? String == "key_saved" && $0["keyId"] as? String == "fbec8cba55c17f87"
+            }
+        }
+        appears(field, "the thread")
+        tap("thread.settings")
+        tap(AID.settingsArea("computer"))
+        let backupRow = element(AID.settingsRow("backup"))
+        appears(backupRow, "Backup row")
+        dragIntoView(backupRow)
+        backupRow.tap()
+
+        let heading = app.staticTexts["Backup"].firstMatch
+        let keyRows = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Show backup key"))
+        let keyRow = keyRows.firstMatch
+        let fixBackup = element(AID.macStep("backup"))
+        let lastKnown = text("Last known, from before the connection was lost.")
+
+        appears(heading, "Backup heading")
+        appears(keyRow, "Show backup key row")
+        appears(fixBackup, "Fix backup button")
+        comesToRest(keyRow)
+        let initialTop = keyRow.frame.minY
+        let initialHeight = keyRow.frame.height
+        XCTAssertEqual(keyRows.count, 1, "one saved backup key row")
+        XCTAssertGreaterThanOrEqual(keyRow.frame.minY, heading.frame.maxY - 1, "below the Backup heading")
+        XCTAssertLessThanOrEqual(keyRow.frame.maxY, fixBackup.frame.minY + 1, "above changing computer status")
+
+        step(1)
+        appears(lastKnown, "Last known line after reach drops")
+        comesToRest(keyRow)
+        XCTAssertEqual(keyRows.count, 1, "one saved backup key row while out of reach")
+        XCTAssertEqual(keyRow.frame.minY, initialTop, accuracy: 1, "saved key row did not move when reach dropped")
+        XCTAssertEqual(keyRow.frame.height, initialHeight, accuracy: 1, "saved key row kept its height")
+        XCTAssertLessThanOrEqual(keyRow.frame.maxY, lastKnown.frame.minY + 1, "above the out-of-reach line")
+
+        step(2)
+        vanishes(lastKnown, "Last known line gone once reach returns")
+        vanishes(fixBackup, "Fix backup gone once backup status updates")
+        appears(text("Life can’t tell whether copies are being made."), "updated backup status")
+        comesToRest(keyRow)
+        XCTAssertEqual(keyRows.count, 1, "one saved backup key row after reach returns")
+        XCTAssertEqual(
+            keyRow.frame.minY, initialTop, accuracy: 1,
+            "saved key row did not move when reach returned and status updated")
+        XCTAssertEqual(keyRow.frame.height, initialHeight, accuracy: 1, "saved key row kept its height")
+    }
 }
 
 /// S2: a wrong code pairs nothing, and the Life paired before still answers.

@@ -8,6 +8,7 @@ import { SCOPE } from "@life/server/src/host/connector/oauth";
 import type { Verify } from "@life/server/src/host/http/auth";
 import { admittedPort } from "@life/server/src/host/http/auth";
 import { createMcp } from "@life/server/src/host/http/mcp";
+import { z } from "zod";
 
 /** The run's tokens as a connector check: a known token is its agent's, any other is refused. Pure. */
 export const replayTokens =
@@ -25,10 +26,9 @@ if (import.meta.main) {
   if (!isReplayedCopy()) {
     throw new Error("the replay's connector serves a replayed copy only");
   }
-  const tokens = JSON.parse(process.env.LIFE_REPLAY_TOKENS ?? "{}") as Record<
-    string,
-    string
-  >;
+  const tokens = z
+    .record(z.string(), z.string())
+    .parse(JSON.parse(process.env.LIFE_REPLAY_TOKENS ?? "{}"));
   const app = admittedPort(createMcp("replay"), replayTokens(tokens));
   const server = Bun.serve({
     development: false,

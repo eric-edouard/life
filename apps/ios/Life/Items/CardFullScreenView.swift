@@ -44,6 +44,7 @@ struct AskPresentation: Identifiable {
 struct CardFullScreenView: View {
     let presentation: AskPresentation
     @Environment(LifeStore.self) var life
+    @Environment(VaultStore.self) var vault
     @Environment(MessagingStore.self) var messaging
     @Environment(ThreadRequests.self) var cards
     @Environment(ReadStore<PeopleList>.self) var people
@@ -302,14 +303,28 @@ struct CardFullScreenView: View {
         return PageShell(
             trailingLabel: topRightMeta,
             isLoading: isLoading,
-            hasActions: ask != nil,
+            hasActions: ask != nil && cardForSpacing?.isPurchase != true,
             hasTrailing: !moreItems.isEmpty,
             showsDraftPill: !isEvidencePresentation,
             stackSpacing: cardForSpacing?.draft == nil ? Metrics.Spacing.xl : Metrics.Spacing.l,
             trailing: { CardMoreMenu(items: moreItems) },
             content: {
                 if let ask {
-                    if let plugin = cardForSpacing?.plugin {
+                    if let card = cardForSpacing, card.isPurchase {
+                        PurchaseCard(
+                            ask: ask, card: card,
+                            vault: BrowserTurnSavedCards(
+                                saved: vault.savedCards, additions: { vault.additions }, now: life.now),
+                            later: { later(ask, state: state) }, decline: { answer($0, ask: ask, state: state) },
+                            pairing: { life.pairedLife },
+                            canPay: {
+                                life.pairedComputer != nil && !life.isOutOfReach
+                                    && !life.state(of: .answer(ref: card.ref)).isRunning
+                            },
+                            post: { try await life.purchase($0, browser: $1, for: $2) },
+                            refresh: { await life.refreshItems() }
+                        ).id(card.ref + card.cardVersion)
+                    } else if let plugin = cardForSpacing?.plugin {
                         pluginPane(ask, plugin: plugin)
                     } else {
                         askContextPane(ask)
@@ -318,7 +333,9 @@ struct CardFullScreenView: View {
                     paneWithoutAsk
                 }
             },
-            actions: { if let ask { askActionsPane(ask).arrivesAfterLoading(3) } },
+            actions: {
+                if let ask, cardForSpacing?.isPurchase != true { askActionsPane(ask).arrivesAfterLoading(3) }
+            },
             draftPill: { jump in NewMessagesPill(waiting: .draft, action: jump) }
         )
     }
@@ -340,7 +357,8 @@ struct CardFullScreenView: View {
     /// Top-right ••• menu items (Drop, "No reply needed") while the card is open and not queued or being hand-edited.
     /// A draft's own ••• is its answer bar's (`DraftAnswerBar`): none up here.
     private func overflowMenuItems(for ask: RequestThreadItem, card: RequestForOwner?) -> [CardMoreMenu.Item] {
-        guard let card, card.plugin == nil, card.draft == nil, ask.isAnswerable, !cards.isQueued(ask.ref),
+        guard let card, !card.isPurchase, card.plugin == nil, card.draft == nil, ask.isAnswerable,
+            !cards.isQueued(ask.ref),
             !isEditingThisDraft
         else {
             return []
@@ -535,8 +553,10 @@ struct CardFullScreenView: View {
                             let chatSource = zoomID(state.zoomScope, "visualChat")
                             Button {
                                 door?.open(
-                                    .chatPage(
-                                        ChatPagePresentation(target: target, name: card.head?.name, revealsDraft: true)),
+                                    .messaging(
+                                        .chatPage(
+                                            ChatPagePresentation(
+                                                target: target, name: card.head?.name, revealsDraft: true))),
                                     zoom: .from(chatSource)
                                 )
                             } label: {
@@ -713,9 +733,10 @@ struct DuoDraftContext: View {
             let openChat: ((String?) -> Void)? = requestForOwner.chatPage.map { target in
                 { source in
                     door.open(
-                        .chatPage(
-                            ChatPagePresentation(
-                                target: target, name: requestForOwner.head?.name, revealsDraft: true)),
+                        .messaging(
+                            .chatPage(
+                                ChatPagePresentation(
+                                    target: target, name: requestForOwner.head?.name, revealsDraft: true))),
                         zoom: .of(source))
                 }
             }

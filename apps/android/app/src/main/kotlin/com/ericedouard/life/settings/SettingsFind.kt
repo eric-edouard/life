@@ -1,5 +1,6 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.connector.PendantPlace
 import com.ericedouard.life.ui.SearchMatch
 
 internal const val CHANGE_PENDANT_TITLE = "Change phone or pendant"
@@ -65,7 +66,7 @@ data class SettingsFind(
         fun all(
             view: SettingsView?,
             withDeveloper: Boolean,
-            place: com.ericedouard.life.pendant.ReportedPendant.Place,
+            place: PendantPlace,
         ): List<SettingsFind> {
             val settings = view?.listed(place).orEmpty().mapNotNull { setting ->
                 val home = SettingsMap.home(setting.key, setting.section)
@@ -80,7 +81,7 @@ data class SettingsFind(
         fun matching(
             words: String,
             view: SettingsView?,
-            place: com.ericedouard.life.pendant.ReportedPendant.Place,
+            place: PendantPlace,
         ): List<SettingsFind> {
             val tokens = SearchMatch.tokens(words)
             return all(view, withDeveloper = true, place = place).filter { found ->

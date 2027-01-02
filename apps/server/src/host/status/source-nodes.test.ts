@@ -1,6 +1,10 @@
 import { expect, test } from "bun:test";
 
 import { SOURCES } from "../../memory/units/sources";
+import {
+  VOICE_SERVER_NOT_READY,
+  VOICE_SERVER_SECRETS_UNREADABLE,
+} from "../../voice-server/voice-server-call";
 import { OverviewNode } from "../../wire/overview";
 import {
   archiveWhyOf,
@@ -200,6 +204,15 @@ test.each<[string, Integration, Partial<SourcesRead>, (string | null)[]]>([
     integration("apple-health", "off"),
     {},
     ["off", "On your phone", null],
+  ],
+  [
+    "Health, on while voice server is not ready",
+    integration("apple-health", "broken", {
+      brokenRetry: "voice",
+      why: VOICE_SERVER_NOT_READY,
+    }),
+    {},
+    ["broken", "Stopped", "retry"],
   ],
   [
     "an export to add",
@@ -572,6 +585,59 @@ test("bridged and WhatsApp archive copy failures stay broken behind a linked or 
     { bridges: { checking: ["whatsapp"], down: [] } }
   );
   expect(looks(waWarming)).toEqual(["connecting", "Connecting", null]);
+});
+
+test("brokenRetry targets voice on Mac and Windows, omits Try again when retry cannot fix it, and preserves archive retries", () => {
+  const healthToken = integration("apple-health", "broken", {
+    brokenRetry: "voice",
+    why: VOICE_SERVER_NOT_READY,
+  });
+  const macHealth = nodeFor(healthToken, { host: hostPlatformFor(false) });
+  expect(macHealth.status).toBe(VOICE_SERVER_NOT_READY);
+  expect(macHealth.action?.does).toEqual({
+    kind: "retry",
+    part: "voiceRefresh",
+  });
+
+  const winHealth = nodeFor(healthToken, { host: hostPlatformFor(true) });
+  expect(winHealth.status).toBe(VOICE_SERVER_NOT_READY);
+  expect(winHealth.action?.does).toEqual({
+    kind: "retry",
+    part: "voice run server",
+  });
+
+  const unreadable = integration("apple-health", "broken", {
+    brokenRetry: "none",
+    why: VOICE_SERVER_SECRETS_UNREADABLE,
+  });
+  for (const windows of [false, true]) {
+    const node = nodeFor(unreadable, { host: hostPlatformFor(windows) });
+    expect([node.health, node.line, node.status, node.action]).toEqual([
+      "broken",
+      "Stopped",
+      VOICE_SERVER_SECRETS_UNREADABLE,
+      null,
+    ]);
+  }
+
+  // Classification follows structured brokenRetry, never source name or wording.
+  const otherVoice = nodeFor(
+    integration("notes", "broken", {
+      brokenRetry: "voice",
+      why: "Custom voice reason.",
+    })
+  );
+  expect(otherVoice.status).toBe("Custom voice reason.");
+  expect(otherVoice.action?.does).toEqual({
+    kind: "retry",
+    part: "voiceRefresh",
+  });
+
+  const trueArchive = nodeFor(integration("notes", "broken"));
+  expect(trueArchive.action?.does).toEqual({
+    kind: "retry",
+    part: "archive",
+  });
 });
 
 test("before he picks a memory AI, source privacy still explains cloud transcription", () => {

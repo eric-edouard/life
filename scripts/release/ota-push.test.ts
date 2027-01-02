@@ -3,6 +3,8 @@ import { mkdtemp, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { PushSubscriptionJson } from "./ota-push";
 import {
   base64UrlOf,
@@ -269,9 +271,11 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
   it("subscribes through the page, announces each new build once, never the first", async () => {
     const { dir, push, req, sent } = await setup();
     const phone = await makePhone();
-    expect((await (await req("/push/key")).json()).publicKey).toHaveLength(
-      PUBLIC_KEY_CHARS
-    );
+    expect(
+      z
+        .object({ publicKey: z.string() })
+        .parse(await (await req("/push/key")).json()).publicKey
+    ).toHaveLength(PUBLIC_KEY_CHARS);
     expect((await req("/push/subscribe", { endpoint: "nope" })).status).toBe(
       HTTP_BAD_REQUEST
     );
@@ -294,11 +298,13 @@ describe("ota-push: subscriptions and the one announcement per build", () => {
       title: "New Life build",
     });
     expect(
-      (
-        await (
-          await req("/push/test", { endpoint: phone.subscription.endpoint })
-        ).json()
-      ).sent
+      z
+        .object({ sent: z.number() })
+        .parse(
+          await (
+            await req("/push/test", { endpoint: phone.subscription.endpoint })
+          ).json()
+        ).sent
     ).toBe(1);
     expect(
       (

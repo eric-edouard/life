@@ -11,9 +11,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
@@ -48,6 +51,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.lifecycle.Lifecycle
@@ -62,10 +66,12 @@ import androidx.navigation3.scene.SinglePaneSceneStrategy
 import androidx.navigation3.ui.NavDisplay
 import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.connection.HostMovePausedBar
+import com.ericedouard.life.dictation.DICTATION_BAR_ROOM
 import com.ericedouard.life.dictation.DictationBar
 import com.ericedouard.life.dictation.FootRoom
 import com.ericedouard.life.dictation.LocalFootRoom
 import com.ericedouard.life.dictation.LocalSpeechSetup
+import com.ericedouard.life.dictation.isDictationBarShown
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
@@ -155,22 +161,26 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
         ) {
             val foot = remember { FootRoom() }
             val speechSetup = remember(app) { ComputerSpeechSetup(app) }
+            val isDictationAway = pairing.life != null && !isInSetup && !app.pages.isThreadOnTop
+            val isBackupOnTop = !isInSetup && app.pages.top.page == BackupPage
+            val dictationShown = isDictationBarShown(app.dictationHost.thread, app.dictationEnding, isDictationAway)
             Box(Modifier.fillMaxSize()) {
                 CompositionLocalProvider(LocalOpenLink provides opener(app), LocalFootRoom provides foot, LocalSpeechSetup provides speechSetup) {
                     if (isInSetup) SetupScreen(app) else Pages(app)
                     DictationBar(
                         app.dictationHost.thread, app.dictationEnding,
-                        isAway = pairing.life != null && !isInSetup && !app.pages.isThreadOnTop,
+                        isAway = isDictationAway,
                         onEnding = { app.dictationEnding = it },
                         open = { app.pages.closeAll(Tab.Life) },
                         Modifier.align(Alignment.BottomCenter),
                     )
                 }
-                // Under the top bar, so it never covers the way back.
+                // Under the top bar, so it never covers the way back; on Backup, above the foot so it never covers the key row.
                 ToastHost(
                     app.toasts,
-                    Modifier.align(Alignment.TopCenter).windowInsetsPadding(WindowInsets.safeDrawing).padding(top = 64.dp),
-                    saidOnPage = CONNECTION.takeIf { !isInSetup && app.pages.top.page == BackupPage && BackupPage.lossOf(app) != null },
+                    toastHostModifier(atBottom = isBackupOnTop, footRoom = foot.room, dictationShown = dictationShown),
+                    saidOnPage = CONNECTION.takeIf { isBackupOnTop && BackupPage.lossOf(app) != null },
+                    atBottom = isBackupOnTop,
                 ) {
                     if (pairing.life != null && !isInSetup && !app.setup.isShowing) SetupLineNotice(app)
                 }
@@ -201,6 +211,24 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             isAtRest = { app.pages.isThreadInFront && !app.setup.isShowing && app.entryToShow == null && app.thread.isAtRest && app.draft("").text.isEmpty() },
         )
     }
+}
+
+/** Places `ToastHost` under the top bar, or above the page's foot (and any active dictation bar) when the top row must stay uncovered. */
+@Composable
+internal fun BoxScope.toastHostModifier(
+    atBottom: Boolean,
+    footRoom: Dp,
+    dictationShown: Boolean,
+): Modifier = if (atBottom) {
+    Modifier
+        .align(Alignment.BottomCenter)
+        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+        .padding(bottom = footRoom + (if (dictationShown) DICTATION_BAR_ROOM else 0.dp) + 8.dp)
+} else {
+    Modifier
+        .align(Alignment.TopCenter)
+        .windowInsetsPadding(WindowInsets.safeDrawing)
+        .padding(top = 64.dp)
 }
 
 /** A tab's words grow with his text size, up to what tabs side by side can hold. */
@@ -329,7 +357,7 @@ private fun SearchRoute(app: App) {
             wantPictures = app.chats.pictures::want,
             toasts = app.toasts,
             padding = padding,
-            pendantPlace = com.ericedouard.life.pendant.pendantPlace(app),
+            pendantPlace = com.ericedouard.life.pendant.pendantPlace(app).presence,
             open = app::openFind,
             ask = { words ->
                 app.pages.closeAll(Tab.Life)
@@ -409,7 +437,8 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
         app.store.isThreadVisible = app.thread.isInFront && app.pages.isThreadInFront && !app.setup.isShowing
     }
     val network by app.store.network.network.collectAsStateWithLifecycle()
-    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network) {
+    val waitingForBank = app.thread.page?.cards?.any { it.closed?.purchaseResult?.outcome == "bankCheck" } == true
+    LaunchedEffect(owner, life, app.pages.isThreadOnTop, network, waitingForBank) {
         owner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             if (network == null) app.thread.lostNetwork()
             var failures = 0
@@ -419,7 +448,7 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
                     launch { app.pluginChat.refreshAvailability() }
                     launch { app.store.liveVoice.refreshAvailability() }
                 }
-                delay(if (failures == 0 && app.thread.isFollowing) FOLLOWED_MILLIS else nextReadMillis(failures))
+                delay(nextReadMillis(failures, waitingForBank, app.thread.isFollowing))
             }
         }
     }
@@ -428,8 +457,13 @@ private fun KeepUpToDate(app: App, life: String?, cameForward: suspend () -> Uni
 private const val LOOKED_AWAY_MILLIS = 600L
 private const val FOLLOWED_MILLIS = 10_000L
 
-/** 1, 2, 4, 8, 16 seconds after the failures in a row, then every 30, as after a read that worked. */
-internal fun nextReadMillis(failures: Int): Long = if (failures in 1..5) 1_000L shl (failures - 1) else 30_000L
+/** A bank check changes only the foreground read cadence. Failures keep the usual backoff. */
+internal fun nextReadMillis(failures: Int, waitingForBank: Boolean = false, following: Boolean = false): Long = when {
+    failures in 1..5 -> 1_000L shl (failures - 1)
+    failures == 0 && waitingForBank -> 5_000L
+    failures == 0 && following -> FOLLOWED_MILLIS
+    else -> 30_000L
+}
 
 /** The pendant once one is paired here or held by another paired phone, and Settings, one tap from every tab. */
 @Composable

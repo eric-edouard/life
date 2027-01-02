@@ -13,6 +13,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import com.ericedouard.life.settings.Integration
 import com.ericedouard.life.settings.MacStep
+import com.ericedouard.life.settings.PairingReadFence
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingSaves
 import com.ericedouard.life.settings.SettingsModel
@@ -167,29 +168,19 @@ class NetworksModel(private val api: () -> LifeAPI?, private val scope: Coroutin
     private val signalRefusals = mutableStateMapOf<Pair<String, ChatSignal>, String>()
     private var saves = SettingSaves()
 
-    private var pairingId: String? = null
-    private var asked = 0
-    private var landed = 0
-    /** The changes Life has answered, and how many of them `reaches` was read after. */
-    private var answered = 0
-    private var shownAfter = 0
-
-    private fun current(): LifeAPI? {
-        val api = api()
-        if (api?.pairingId != pairingId) {
-            pairingId = api?.pairingId
-            reaches = null
-            problem = null
-            picked.clear()
-            unknowns.clear()
-            refusals.clear()
-            signalRefusals.clear()
-            saves = SettingSaves()
-        }
-        return api
+    private val fence = PairingReadFence(api) {
+        reaches = null
+        problem = null
+        picked.clear()
+        unknowns.clear()
+        refusals.clear()
+        signalRefusals.clear()
+        saves = SettingSaves()
     }
 
-    private fun holds(api: LifeAPI) = current()?.pairingId == api.pairingId
+    private fun current(): LifeAPI? = fence.current()
+
+    private fun holds(api: LifeAPI) = fence.holds(api)
 
     /** How `reach`'s drafts tell him as he sees it. Null: a change's answer was lost, and nobody here knows. */
     fun alerts(reach: NetworkReach): DraftAlerts? =
@@ -220,26 +211,21 @@ class NetworksModel(private val api: () -> LifeAPI?, private val scope: Coroutin
     }
 
     private suspend fun read(api: LifeAPI) {
-        val mine = ++asked
-        val after = answered
-        val read = try {
-            api.readNetworkReach()
-        } catch (e: LifeError) {
-            if (holds(api)) problem = e.reason
-            return
-        }
-        // One asked before a newer one landed, or before Life answered a change, may be older than what is shown.
-        if (!holds(api) || mine < landed || after != answered) return
-        landed = mine
-        shownAfter = after
-        reaches = read
-        problem = null
-        picked.keys.removeAll { !saves.isBusy(it) }
-        for ((source, sent) in unknowns.toMap()) {
-            if (saves.isBusy(source)) continue
-            unknowns.remove(source)
-            if (levelOf(source) == sent) refusals.remove(source) else refusals[source] = SettingsModel.NOT_KEPT
-        }
+        fence.read(
+            api,
+            fetch = { api.readNetworkReach() },
+            onError = { e, _ -> problem = e.reason },
+            onAccept = { read, _ ->
+                reaches = read
+                problem = null
+                picked.keys.removeAll { !saves.isBusy(it) }
+                for ((source, sent) in unknowns.toMap()) {
+                    if (saves.isBusy(source)) continue
+                    unknowns.remove(source)
+                    if (levelOf(source) == sent) refusals.remove(source) else refusals[source] = SettingsModel.NOT_KEPT
+                }
+            },
+        )
     }
 
     private fun levelOf(source: String) = reaches?.firstOrNull { it.source == source }?.let { it.notify ?: DraftAlerts.On }
@@ -263,11 +249,11 @@ class NetworksModel(private val api: () -> LifeAPI?, private val scope: Coroutin
             e
         }
         if (!holds(api)) return SettingSave.Passed
-        val mine = ++answered
+        val mine = fence.markAnswered()
         if (failure?.isLost == true) unknowns[source] = level else if (failure == null) unknowns.remove(source)
         read(api)
         if (!holds(api)) return SettingSave.Passed
-        val isRead = shownAfter >= mine
+        val isRead = fence.hasReadSince(mine)
         val end = when {
             failure?.isLost == false -> SettingSave.Refused(failure.reason)
             isRead && levelOf(source) != level -> SettingSave.Refused(SettingsModel.NOT_KEPT)

@@ -118,6 +118,7 @@ class PhoneThenComputer(
             }
         }
         var error: Throwable? = null
+        var unsureComputer: Dictation.Written? = null
         val good = coroutineScope {
             val helps = Channel<Help>(Channel.UNLIMITED)
             if (computer != null) launch {
@@ -135,9 +136,12 @@ class PhoneThenComputer(
                 else helps.receive()
                 when (help) {
                     is Help.Computer -> {
-                        found = help.written
                         error = help.error
-                        trace = trace.copy(computer = help.error?.let(::causeOf) ?: if (found == null) "no_words" else "heard")
+                        trace = trace.copy(computer = help.error?.let(::causeOf) ?: if (help.written == null) "no_words" else "heard")
+                        val written = help.written
+                        if (written != null) {
+                            if (!written.isUnsure) found = written else unsureComputer = written
+                        }
                     }
                     is Help.Phone -> {
                         found = help.written
@@ -153,7 +157,18 @@ class PhoneThenComputer(
         val best = doubtful
         // Very low confidence while a language is missing: likely that language's sound-alikes, never his words.
         val isSoundAlike = trace.missing.isNotEmpty() && (best?.confidence ?: 1f) < SOUND_ALIKE
-        if (best != null && !isSoundAlike) return Dictation.Written(best.text, isUnsure = true)
+        val phoneFallback = best?.takeUnless { isSoundAlike }?.let { Dictation.Written(it.text, isUnsure = true) }
+        val computerFallback = unsureComputer
+        val isMildPhone = (best?.confidence ?: 1f) >= SOUND_ALIKE
+        if (phoneFallback != null && computerFallback != null) {
+            return if (!isMildPhone || wordCount(computerFallback.text) > wordCount(phoneFallback.text)) {
+                computerFallback
+            } else {
+                phoneFallback
+            }
+        }
+        if (computerFallback != null) return computerFallback
+        if (phoneFallback != null) return phoneFallback
         // The computer only stood in for the phone's missing model: that is what he waits for, and what the line says.
         if (trace.missing.isNotEmpty() && trace.computer in PASSING) throw LocalDictationError.ModelUnavailable
         if (failure != null) throw DictationHostFailure(failure)
@@ -201,6 +216,8 @@ class PhoneThenComputer(
     private companion object {
         const val SOUND_ALIKE = 0.5f
         val PASSING = setOf("timed_out", "unreachable", "not_ready")
+
+        fun wordCount(text: String): Int = text.trim().split(Regex("\\s+")).count { it.isNotEmpty() }
 
         fun causeOf(error: Throwable): String = when (error) {
             is LifeError.NotPaired -> "not_paired"

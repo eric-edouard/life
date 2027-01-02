@@ -146,6 +146,10 @@ extension PendantLight {
             name: "Very fast red", looks: "Very fast red", means: "It failed to start",
             todo: "Hold its button until red, release, then hold again until it goes off.", isProblem: true),
         PendantLight(
+            id: "recovery", colours: [.red], pattern: .steady, name: "Red", looks: "Steady red off the charger",
+            means: "Recovery mode",
+            todo: "Hold its button 10 seconds or more, until the light goes off. Then press it once.", isProblem: true),
+        PendantLight(
             id: "factoryReset", colours: [.purple], pattern: .steady, name: "Purple", looks: "Steady purple",
             means: "Factory reset", todo: "It erases audio not synced yet.", isProblem: true),
     ]
@@ -257,11 +261,14 @@ extension PendantLight {
 
     private static func limitlessHint(_ moment: Moment) -> String? {
         switch moment {
-        case .looking: "Its light should be steady blue: ready to pair."
+        case .looking:
+            "Its light should be steady blue: ready to pair. Steady red off the charger? Hold its button until it goes off."
         case .choosing: "Only one showing steady blue is ready to pair."
         case .found: "Steady blue means it’s waiting to pair. It turns white once it records."
-        case .notConnected: "White on it means it records."
-        case .notAnswering: "Breathing red on it: restart it. Very fast red: it failed to start."
+        case .notConnected:
+            "White on it means it records. Steady red off the charger? Hold its button until it goes off."
+        case .notAnswering:
+            "Breathing red on it: restart it. Very fast red: it failed to start. Steady red off the charger? Hold its button until it goes off."
         case .busyElsewhere: "White on it means it keeps recording meanwhile."
         case .storageFull: "10 red blinks, repeating: storage full. It records again once synced."
         }

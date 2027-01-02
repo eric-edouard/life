@@ -49,27 +49,61 @@ const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
   envSecret("VOICE_TOKEN");
 
-/** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
-export function voiceServerMissing() {
-  try {
-    const url = voiceServerUrl();
-    const token = voiceServerToken();
-    return url !== "" && token !== undefined && token !== ""
-      ? undefined
-      : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
-  } catch (error) {
-    return thrownErrorOf(error).message;
+export const VOICE_SERVER_NOT_READY =
+  "Voice isn’t ready. Reopen Life on your computer.";
+export const VOICE_SERVER_SECRETS_UNREADABLE =
+  "Life can’t read the protected voice file on this computer.";
+
+/** Keep the operator diagnostic in the cause. The message reaches Settings and agents. */
+export class VoiceServerConfigError extends Error {
+  readonly missing: "secrets" | "token";
+
+  constructor(missing: VoiceServerConfigError["missing"], cause: unknown) {
+    super(
+      missing === "token"
+        ? VOICE_SERVER_NOT_READY
+        : VOICE_SERVER_SECRETS_UNREADABLE,
+      { cause }
+    );
+    this.name = "VoiceServerConfigError";
+    this.missing = missing;
   }
 }
 
-/** The voice server's address and token, or why it can't be read. */
 export function readVoiceServerConfig() {
-  const why = voiceServerMissing();
-  if (why !== undefined) {
-    throw new Error(why);
+  const url = voiceServerUrl();
+  let token: string | undefined;
+  try {
+    token = voiceServerToken();
+  } catch (error) {
+    throw new VoiceServerConfigError("secrets", thrownErrorOf(error));
   }
-  return { token: voiceServerToken() ?? "", url: voiceServerUrl() };
+  if (token === undefined || token === "") {
+    throw new VoiceServerConfigError(
+      "token",
+      new Error("voice server token is missing (lifeToken or VOICE_TOKEN)")
+    );
+  }
+  return { token, url };
 }
+
+/** Only starting voice can mint the missing token. It cannot repair an unreadable file. */
+export function readVoiceServerProblem():
+  | { retry: "none" | "voice"; why: string }
+  | undefined {
+  try {
+    readVoiceServerConfig();
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof VoiceServerConfigError)) throw error;
+    return {
+      retry: error.missing === "token" ? "voice" : "none",
+      why: error.message,
+    };
+  }
+}
+
+export const voiceServerMissing = () => readVoiceServerProblem()?.why;
 
 /** Every read Life makes, with the least token scope that opens it in voice's published contract. */
 export const VOICE_SERVER_READS = {
@@ -114,7 +148,42 @@ export const VOICE_SERVER_WRITES = [
   "PUT /recording-choice",
   "PUT /switches",
   "PUT /vocabulary",
-];
+] as const;
+
+/** JSON responses from the voice server's push-notification write routes (`POST /notifications`, `live-activity*`, `push-tokens`). */
+export const PushAnswer = z.object({
+  reason: z.string().optional(),
+  sent: z.boolean().optional(),
+});
+export const StoredAnswer = z.object({ stored: z.boolean() });
+export const ClearedAnswer = z.object({ cleared: z.boolean() });
+
+/** What his Live Activity is told of one ask: by voice, named by a wake's start; typed in the app, by his phone's id. */
+export interface LiveActivityPayload<Around, Phase> {
+  around: Around;
+  ask: { wakeStart: string } | { askedAt: string; id: string };
+  asked?: string;
+  isDeleted?: true;
+  isEnd: boolean;
+  /** Worth Apple's budget: a new step or an outcome, never agents alone or a sign of life. */
+  isNews: boolean;
+  phase: Phase;
+}
+
+/** Body of `PUT /notifications/live-activity-token`. */
+export interface LiveActivityTokenInput {
+  askId?: string;
+  clientId: string;
+  token: string;
+}
+
+/** Body of `DELETE /notifications/push-tokens`. */
+export interface ClearPushTokensInput {
+  all?: boolean;
+  keep?: readonly string[];
+  tokens?: readonly string[];
+}
+
 // Twin of the voice server's `opening` (apps/voice-server/src/app.ts): a `{param}` is one path segment. Copied, since
 // Life reads the voice server only through its contract.
 export const voiceRoutePattern = (route: string) =>

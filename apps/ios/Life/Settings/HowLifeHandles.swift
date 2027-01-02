@@ -38,7 +38,7 @@ struct HowLifeHandles: View {
                 let ruleSource = zoomID(zoomScope, "addRule-\(scope)")
                 QuietChip("Add rule", symbol: "plus") {
                     door?.open(
-                        .ownWords(OwnWords(scope: InstructionScope(scope: scope, name: name))),
+                        .settings(.ownWords(OwnWords(scope: InstructionScope(scope: scope, name: name)))),
                         zoom: .from(ruleSource))
                 }
                 .pageZoomSource(ruleSource)

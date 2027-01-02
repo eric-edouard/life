@@ -79,10 +79,13 @@ export const observed = (what: string) => (error: unknown) => {
 
 /** What every server start runs for Life: the tool doors and the send guard as T3's tool hooks. */
 export function prepareT3Settings(): Promise<T3LifeSettings> {
-  const agentSettings = settings().agentService;
+  const current = settings();
+  const agentSettings = current.agentService;
   return Promise.resolve({
     autoUpdateProviders: agentSettings?.autoUpdateProviders ?? false,
     backgroundCompaction: agentSettings?.backgroundCompaction ?? true,
+    hostMaxRuntimeMode:
+      current.agentAccess === "ask" ? "approval-required" : null,
     keepAwake: agentSettings?.keepAwake ?? true,
     mcpServers: toolDoorsOf(),
     promptSuggestions: agentSettings?.promptSuggestions ?? true,
@@ -130,14 +133,18 @@ export async function syncLiveSettings(r: RunningT3): Promise<void> {
   if (r.isSyncingSettings) {
     return;
   }
-  const agentSettings = settings().agentService;
+  const current = settings();
+  const agentSettings = current.agentService;
   const autoUpdateProviders = agentSettings?.autoUpdateProviders ?? false;
   const backgroundCompaction = agentSettings?.backgroundCompaction ?? true;
+  const hostMaxRuntimeMode: "approval-required" | null =
+    current.agentAccess === "ask" ? "approval-required" : null;
   const keepAwake = agentSettings?.keepAwake ?? true;
   const promptSuggestions = agentSettings?.promptSuggestions ?? true;
   if (
     r.syncedSettings.autoUpdateProviders === autoUpdateProviders &&
     r.syncedSettings.backgroundCompaction === backgroundCompaction &&
+    r.syncedSettings.hostMaxRuntimeMode === hostMaxRuntimeMode &&
     r.syncedSettings.keepAwake === keepAwake &&
     r.syncedSettings.promptSuggestions === promptSuggestions
   ) {
@@ -149,6 +156,7 @@ export async function syncLiveSettings(r: RunningT3): Promise<void> {
       patch: {
         autoUpdateProviders,
         backgroundCompactionEnabled: backgroundCompaction,
+        hostMaxRuntimeMode,
         keepAwakeWhileAgentsWork: keepAwake,
         promptSuggestionsEnabled: promptSuggestions,
       },
@@ -156,6 +164,7 @@ export async function syncLiveSettings(r: RunningT3): Promise<void> {
     r.syncedSettings = {
       autoUpdateProviders,
       backgroundCompaction,
+      hostMaxRuntimeMode,
       keepAwake,
       promptSuggestions,
     };

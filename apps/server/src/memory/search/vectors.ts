@@ -239,22 +239,34 @@ function* scanVectorRows(
   }
 }
 
+const isGroupedResults = <K extends string>(
+  groups: Readonly<Record<K, readonly Candidate[]>>,
+  value: Record<string, string[]>
+): value is Record<K, string[]> =>
+  Object.keys(groups).every((key) => Array.isArray(value[key]));
+
 /** One hash-addressed scan for all sections, named as asked; each keeps its own bounded best candidates. */
 export function readNearestGroups<K extends string>(
   vector: number[] | undefined,
   groups: Readonly<Record<K, readonly Candidate[]>>
 ): Record<K, string[]> {
-  const names = Object.keys(groups) as K[];
-  const named = (ranked: string[][]) =>
-    Object.fromEntries(
-      names.map((name, i) => [name, ranked[i] ?? []])
-    ) as Record<K, string[]>;
+  const entries = Object.entries<readonly Candidate[]>(groups);
+  const named = (ranked: string[][]): Record<K, string[]> => {
+    const out: Record<string, string[]> = {};
+    for (const [i, [name]] of entries.entries()) {
+      out[name] = ranked[i] ?? [];
+    }
+    if (!isGroupedResults(groups, out)) {
+      throw new Error("missing vector result group");
+    }
+    return out;
+  };
   if (!(vector && existsSync(VECTORS))) {
     return named([]);
   }
   const idsOf = new Map<string, [number, string][]>();
-  for (const [group, name] of names.entries()) {
-    for (const item of groups[name]) {
+  for (const [group, [, items]] of entries.entries()) {
+    for (const item of items) {
       const hash =
         "hash" in item ? item.hash : textHashOf(EMBEDDER_MODEL, item.text);
       const ids = idsOf.get(hash) ?? [];
@@ -269,7 +281,7 @@ export function readNearestGroups<K extends string>(
   try {
     const rank =
       readUserVersion(db) === VECTOR_FORMAT ? nearestGroupsUnit : nearestGroups;
-    return named(rank(vector, scanVectorRows(db, idsOf), names.length));
+    return named(rank(vector, scanVectorRows(db, idsOf), entries.length));
   } finally {
     db.close();
   }

@@ -1,5 +1,5 @@
 {
-  "codeSha256": "88d8d5f6ab889afff271e85c01f58bdf97e987d5e992d24f44a3cc6cd8708d89",
+  "codeSha256": "07ffdd7b5965172d63bc099fb88d9f42cc91f3230a03f50ac1a4b20156f579a0",
   "engine": "claude",
   "file": "owner-request-rules.v9.md",
   "mode": "live",
@@ -10,32 +10,32 @@
       "inputSha256": "2dcebd74f1ff4fe885045b1b196bd8630303904908d9cda5f7490ebada789917",
       "outputSha256": "c02a8b814668cc01faffcc9f989623039f3cf8d85765f604548d3d74801c4586",
       "passed": true,
-      "systemSha256": "83424fcb4c58f807456ea2e5014e7e4dbde3a707381465267e027e804bcc8855"
+      "systemSha256": "286b80854bd87d55ada6b23ce3951598d0a4a5fbbd8b0daf675e7cb29141ec2f"
     },
     {
       "id": "q4-owner-request-rules-no-silence-act",
       "inputSha256": "258313d00f133888d606ff4ae4da3f6a66ed24fee41f15764853f6653926b770",
       "outputSha256": "3a60061947d350e063c1e5f3255de367587628dcd0a355766ec128b5b36c4d14",
       "passed": true,
-      "systemSha256": "83424fcb4c58f807456ea2e5014e7e4dbde3a707381465267e027e804bcc8855"
+      "systemSha256": "286b80854bd87d55ada6b23ce3951598d0a4a5fbbd8b0daf675e7cb29141ec2f"
     },
     {
       "id": "owner-request-rules-draft-context-is-the-risk",
       "inputSha256": "fb54132b53322998989df0ad4b5a656515513c8bf3448cbc3d412d36250451ce",
-      "outputSha256": "89a35a5fc648988f424774f7625c9e970f45d120e9272a97a5e77e0eae6cf7f5",
+      "outputSha256": "544f3887436284031ce12d7542dcd2c418402cea51a9a9a2f271bf96a0277f24",
       "passed": true,
-      "systemSha256": "83424fcb4c58f807456ea2e5014e7e4dbde3a707381465267e027e804bcc8855"
+      "systemSha256": "286b80854bd87d55ada6b23ce3951598d0a4a5fbbd8b0daf675e7cb29141ec2f"
     },
     {
       "id": "owner-request-rules-choice-context-keeps-evidence",
       "inputSha256": "ae49c93c32beab94581be52cf514ff9a34ea3f0484006a43536119aaddc84e9e",
-      "outputSha256": "d7c78384645f044d487c4018247895d2a6cf21368fbbb0a555cebb3fada7c799",
+      "outputSha256": "3f3d3e7ff7a7842523c7ffc4c04dfd6a18f8555f6ec56e6c113a291c67afaf93",
       "passed": true,
-      "systemSha256": "83424fcb4c58f807456ea2e5014e7e4dbde3a707381465267e027e804bcc8855"
+      "systemSha256": "286b80854bd87d55ada6b23ce3951598d0a4a5fbbd8b0daf675e7cb29141ec2f"
     }
   ],
   "outputs": "prompts/rechecks/owner-request-rules.calls.json",
-  "outputsSha256": "8c2d799b7db15d1902fb845124c9f881ffb7003383ce900292c9bdfb30f48ed3",
+  "outputsSha256": "7be806fbe2b42fe6b7c9e16602799e171bda6215305f7a552d392a2d7f77fff4",
   "promptSha256": "d0d09026b66070b309d313f2a201c6f6fc3726363ac2a71bab78c3ef4a08eac1",
   "realCalls": 4
 }

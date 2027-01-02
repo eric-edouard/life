@@ -4,6 +4,8 @@ import { join } from "node:path";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { isObject } from "@life/server/src/core/settings";
+import { z } from "zod";
 
 import { swiftCodeOf } from "./gate-source.test";
 
@@ -22,7 +24,19 @@ const phoneDirs = [
 ];
 const source = (file: string) =>
   readFileSync(join(LIFE_CODE_DIR, file), "utf8");
-const { uiCopy } = await import(join(LIFE_CODE_DIR, system, "ui-copy.js"));
+type UiCopyModule = Record<string, unknown> & {
+  openChat: (app: string) => string;
+};
+const isUiCopy = (v: unknown): v is UiCopyModule =>
+  isObject(v) && typeof v.openChat === "function";
+const rawCopyModule: unknown = await import(
+  join(LIFE_CODE_DIR, system, "ui-copy.js")
+);
+const rawUiCopy = isObject(rawCopyModule) ? rawCopyModule.uiCopy : undefined;
+if (!isUiCopy(rawUiCopy)) {
+  throw new TypeError("Invalid ui-copy module");
+}
+const uiCopy: UiCopyModule = rawUiCopy;
 const swiftCopy = source(`${lifeUi}/UICopy.swift`);
 const swiftString = /static let (\w+)\s*=\s*"([^"]+)"/g;
 const shared = Object.entries(uiCopy).filter(
@@ -202,7 +216,7 @@ const shownWordsOf = (swift: string) =>
       .replaceAll(/^\s*static let title: LocalizedStringResource.*$/gm, "")
       .matchAll(quoted),
   ]
-    .map(([, word]) => word as string)
+    .flatMap(([, word]) => (word === undefined ? [] : [word]))
     .filter(
       (word) =>
         capitalFirst.test(word) && hasWords.test(word) && !identifier.test(word)
@@ -239,9 +253,9 @@ listedTest(
         "c.swift": 'Text("CFBundleVersion"); Text("Only \\(here)")',
       })
     ).toEqual({ "Pair again": 2 });
-    const capped = JSON.parse(
-      source("scripts/gates/ui-copy-repeats.json")
-    ) as Record<string, number>;
+    const capped = z
+      .record(z.string(), z.number())
+      .parse(JSON.parse(source("scripts/gates/ui-copy-repeats.json")));
     expect(repeatsOf(phoneSwift())).toEqual(capped);
   }
 );
@@ -256,9 +270,11 @@ test("the chat marks say Mark as read and Mark as unread, never Mark read", () =
           .replaceAll(/^.*@Parameter\(title:.*$/gm, "")
           .replaceAll(/^\s*static let title: LocalizedStringResource.*$/gm, "")
           .matchAll(quoted),
-      ]
-        .filter(([, word]) => retiredMarks.test(word as string))
-        .map(([, word]) => `${file}: ${word}`)
+      ].flatMap(([, word]) =>
+        word !== undefined && retiredMarks.test(word)
+          ? [`${file}: ${word}`]
+          : []
+      )
     );
   expect(refused({ "a.swift": '(isInMenu ? "Mark read" : "Read")' })).toEqual([
     "a.swift: Mark read",

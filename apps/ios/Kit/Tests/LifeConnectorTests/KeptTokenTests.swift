@@ -66,3 +66,42 @@ private final class FakeKeychain: Sendable {
     store.clear()
     #expect(store.load() == nil)
 }
+
+@Test func pairingSurvivesWipedDefaultsOnSamePhoneReinstall() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let keychain = FakeKeychain()
+    let first = credentials(host: newHost())
+    #expect(keychain.store(defaults).save(first))
+
+    // Deleting and reinstalling on the same phone wipes UserDefaults while the Keychain item survives.
+    defaults.removePersistentDomain(forName: suite)
+    let reinstalled = keychain.store(defaults)
+    #expect(reinstalled.load() == first)
+    #expect(defaults.data(forKey: LifeToken.endpointKey) != nil)
+
+    // Explicit forget removes both defaults and Keychain so a later reinstall stays unpaired.
+    reinstalled.clear()
+    defaults.removePersistentDomain(forName: suite)
+    #expect(keychain.store(defaults).load() == nil)
+}
+
+@Test func legacyTokensWithoutEmbeddedEndpointBackfillOnLoad() throws {
+    let suite = UUID().uuidString
+    let defaults = try #require(UserDefaults(suiteName: suite))
+    defer { defaults.removePersistentDomain(forName: suite) }
+    let keychain = FakeKeychain()
+    let first = credentials(host: newHost())
+    defaults.set(try JSONEncoder().encode(first.endpoint), forKey: LifeToken.endpointKey)
+    let legacyData = try JSONEncoder().encode(first.tokens)
+    let legacyTokens = try #require(String(bytes: legacyData, encoding: .utf8))
+    keychain.value.withLock { $0 = legacyTokens }
+
+    let upgraded = keychain.store(defaults)
+    #expect(upgraded.load() == first)
+
+    // After the one-time backfill, wiping UserDefaults still recovers the pairing.
+    defaults.removePersistentDomain(forName: suite)
+    #expect(keychain.store(defaults).load() == first)
+}

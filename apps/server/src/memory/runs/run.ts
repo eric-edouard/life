@@ -12,7 +12,12 @@ import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import type { SourceName } from "../../core/source-name";
 import { thrownErrorOf } from "../../core/thrown-error";
-import type { CallReads, Llm, Tier } from "../../models/contract/model-call";
+import type {
+  CallReads,
+  Llm,
+  ReadCounts,
+  Tier,
+} from "../../models/contract/model-call";
 import {
   askOnce,
   callsAtOnceOf,
@@ -245,6 +250,10 @@ export async function begin(
 export const inputsOf = (prompt: string, input: unknown) =>
   digest("sha256", `${prompt}\n${JSON.stringify(input)}`, 16);
 
+const CallReadsBrand = z.custom<CallReads>(
+  (value) => typeof value === "object" && value !== null
+);
+
 /**
  * What a call is shown, as its `reads`: the distinct units per source. Each unit by its real id (a unit's `id`, an
  * observation's `unit`, a message's `dayUnitId`, a turn's `voiceUnitId`); Life's own lines are `memory`.
@@ -252,13 +261,15 @@ export const inputsOf = (prompt: string, input: unknown) =>
 export function readsOf(
   list: readonly { source: SourceName; unit: string }[]
 ): CallReads {
-  const units = new Map<string, Set<string>>();
+  const units = new Map<SourceName, Set<string>>();
   for (const { source, unit } of list) {
     units.set(source, (units.get(source) ?? new Set()).add(unit));
   }
-  return Object.fromEntries(
-    [...units].map(([s, u]) => [s, u.size])
-  ) as CallReads;
+  const counts: ReadCounts = {};
+  for (const [source, set] of units) {
+    counts[source] = set.size;
+  }
+  return CallReadsBrand.parse(counts);
 }
 
 /** Whether a rebuilt-whole file is due: none yet, or `after` ms old with new inputs behind it (a rate cap beside the rule). */

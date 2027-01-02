@@ -15,6 +15,7 @@ import { acmeAnswers, askWebRelay } from "../connector/mac-link";
 import type { WebAddressState } from "../connector/web-address-state";
 import {
   readWebAddressState,
+  WEB_ADDRESS_CERT,
   writeWebAddressState,
 } from "../connector/web-address-state";
 import type { ParsedRelayAnswer } from "./web-address-rules";
@@ -29,7 +30,6 @@ import {
 const DIR = SECRET_DIRS.webAddress;
 const ACCOUNT_KEY = join(DIR, "account.key");
 const TLS_KEY = join(DIR, "tls.key");
-export const WEB_ADDRESS_CERT = join(DIR, "cert.pem");
 const CERT_SPOTTER = "https://api.certspotter.com/v1/issuances";
 const TRANSPARENCY_TIMEOUT_MS = 15_000;
 export const TLS_PORT_FAILED = "the TLS port: ";
@@ -106,11 +106,6 @@ export const coversNames = (pem: string, names: string[]): boolean => {
     return false;
   }
 };
-
-export const readWebAddressCertInfo = () =>
-  existsSync(WEB_ADDRESS_CERT)
-    ? acmeCrypto.readCertificateInfo(readFileSync(WEB_ADDRESS_CERT, "utf-8"))
-    : undefined;
 
 const tlsOf = () => ({
   cert: readFileSync(WEB_ADDRESS_CERT, "utf-8"),

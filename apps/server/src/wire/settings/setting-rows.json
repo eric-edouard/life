@@ -1731,6 +1731,10 @@
         "value": "full"
       },
       {
+        "label": "Ask me first",
+        "value": "ask"
+      },
+      {
         "label": "Isolated",
         "value": "isolated"
       }
@@ -1738,7 +1742,7 @@
     "info": {
       "title": "Access for new agent work",
       "what": "Chooses what new agent work can reach when it starts.",
-      "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
+      "effect": "Full Access uses your computer, connected services and paired devices with your existing permissions. Ask me first lets agents read freely and asks you before commands, file changes or app actions. Isolated uses Life tools in a protected workspace and needs a supported OpenRouter model.",
       "default": "Full Access."
     }
   },

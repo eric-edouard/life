@@ -19,8 +19,8 @@ test("memory-guard-shared-thresholds: Bash and zsh share boundaries and unavaila
           free === "" ? "" : `System-wide memory free percentage: ${free}%`,
         ],
         ["sysctl", swap === "" ? "" : `total = 200 used = ${swap}M free = 0`],
-      ]) {
-        const path = join(dir.path, name as string);
+      ] as const) {
+        const path = join(dir.path, name);
         writeFileSync(path, `#!/bin/sh\nprintf '%s\\n' '${output}'\n`);
         chmodSync(path, 0o755);
       }

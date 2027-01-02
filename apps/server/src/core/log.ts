@@ -148,8 +148,9 @@ export const logEvents = <T = Record<string, unknown> & { at: string }>(
   name: string,
   kind: string,
   dir = LOG_DIR
-) =>
-  linesOf(join(dir, name))
+): T[] => {
+  const schema = z.custom<T>();
+  return linesOf(join(dir, name))
     .filter((l) => l.includes(`"kind":"${kind}`))
     .flatMap((l) => {
       try {
@@ -159,11 +160,12 @@ export const logEvents = <T = Record<string, unknown> & { at: string }>(
         }
         const e = parsed.data;
         // A line written through LogTape names its instant `time`; older ones `at`.
-        return [{ ...e, at: e.at ?? e.time } as T];
+        return [schema.parse({ ...e, at: e.at ?? e.time })];
       } catch {
         return [];
       }
     });
+};
 
 /** The events of one kind (a prefix: `run.` is every run event) in the newest `days` log files, oldest first. */
 export const recentEvents = async <T = LogEvent>(

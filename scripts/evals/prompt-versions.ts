@@ -137,17 +137,19 @@ async function buildCaseLog(
   if (line.engine !== llm.engine || line.model !== llm.model) {
     throw new Error("live engine/model does not match");
   }
-  const tokens = line.tokens as { input?: number; output?: number } | undefined;
+  const tokens = z
+    .object({ input: z.number().optional(), output: z.number().optional() })
+    .safeParse(line.tokens);
   return {
     engine: llm.engine,
     ...(typeof line.router === "string" && {
       host: typeof line.host === "string" ? line.host : "",
       router: line.router,
     }),
-    input: tokens?.input ?? 0,
+    input: tokens.success ? (tokens.data.input ?? 0) : 0,
     model: llm.model,
     ok: true as const,
-    output: tokens?.output ?? 0,
+    output: tokens.success ? (tokens.data.output ?? 0) : 0,
     prompt,
     run,
   };

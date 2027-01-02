@@ -28,7 +28,7 @@ data class PendantLight(
         Looking(
             "Steady red or flashing green on its dock means Omi is ready. Blinking red slowly? Keep it close. " +
                 "Life sets its clock when it connects. No light? Press its button or set it on its dock.",
-            "Its light should be steady blue: ready to pair.",
+            "Its light should be steady blue: ready to pair. Steady red off the charger? Hold its button until it goes off.",
         ),
         Choosing(
             "They all show red until one connects. Pick one: if it’s yours, its light turns blue.",
@@ -41,11 +41,11 @@ data class PendantLight(
         ),
         NotConnected(
             "Red on it: on, not connected. Blue: another phone holds it. No light: it’s off or flat.",
-            "White on it means it records.",
+            "White on it means it records. Steady red off the charger? Hold its button until it goes off.",
         ),
         NotAnswering(
             "A short red flash each second means safe mode: hold its button 3 seconds, then turn it on.",
-            "Paired with another phone? It answers only that one. Breathing red or very fast red on it? To restart it, ${PendantKind.Limitless.restart}",
+            "Paired with another phone? It answers only that one. Steady red off the charger? Hold its button until it goes off. Breathing red or very fast red on it? To restart it, ${PendantKind.Limitless.restart}",
         ),
         StorageFull(null, "10 red blinks, repeating: its storage is full and it stopped recording."),
         ;
@@ -117,6 +117,10 @@ data class PendantLight(
             PendantLight(
                 blinks(1, on = 60, every = 120, cycle = 120), "Very fast red", "It failed to start",
                 "To restart it, ${PendantKind.Limitless.restart}", isProblem = true,
+            ),
+            PendantLight(
+                steady(Colour.Red), "Steady red off the charger", "Recovery mode",
+                "Hold its button 10 seconds or more, until the light goes off. Then press it once.", isProblem = true,
             ),
             PendantLight(steady(Colour.Purple), "Steady purple", "Factory reset: it erases audio not synced yet", isProblem = true),
         )

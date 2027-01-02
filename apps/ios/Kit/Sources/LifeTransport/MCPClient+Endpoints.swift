@@ -115,61 +115,46 @@ extension MCPClient {
     /// One step of his card's sign-in form (`POST /sign-in`, `POST /sign-in/code`, `POST /sign-in/1password`), at 120 s:
     /// the Mac starts a clean browser and waits on the site. A refusal comes back in Life's own words.
     func signIn(_ body: some Encodable, path: String, for target: PairingTarget) async throws -> SiteSignIn.Answer {
-        let data = try await files(
-            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json", timeout: 120,
-            for: target)
-        return try JSONDecoder.json().decode(SiteSignIn.Answer.self, from: data)
+        try await postJSON(path, body: body, timeout: 120, for: target)
     }
 
     /// One poll or action on an active browser turn (`POST /browser-turn`), at 120 s.
     func browserTurn(_ body: BrowserTurn.LookRequest, for target: PairingTarget) async throws -> BrowserTurn.Answer {
-        let data = try await files(
-            method: "POST", path: "browser-turn", body: try JSONEncoder().encode(body), type: "application/json",
-            timeout: 120, for: target)
-        return try JSONDecoder.json().decode(BrowserTurn.Answer.self, from: data)
+        try await postJSON("browser-turn", body: body, timeout: 120, for: target)
     }
 
     /// His "Run once" (`POST /admin/run`): macOS checks the password, then the computer answers at once. A refusal comes
     /// back in Life's own words.
     func isHostWindow(for target: PairingTarget) async throws -> Bool {
-        let data = try await files(
-            method: "GET", path: "storage/encryption", body: nil, type: nil, for: target)
-        return try JSONDecoder().decode(Bool.self, from: data)
+        let data = try await files(method: "GET", path: "storage/encryption", body: nil, type: nil, for: target)
+        return try JSONDecoder.json().decode(Bool.self, from: data)
     }
 
     func changeEncryption(password: String?, deleteOriginal: Int64?, for target: PairingTarget) async throws
         -> EncryptionAnswer
     {
         struct Tap: Encodable { let password: String?; let deleteOriginal: Int64? }
-        let data = try await files(
-            method: "POST", path: "storage/encryption",
-            body: JSONEncoder().encode(Tap(password: password, deleteOriginal: deleteOriginal)),
-            type: "application/json", timeout: 125, for: target)
-        return try JSONDecoder.json().decode(EncryptionAnswer.self, from: data)
+        return try await postJSON(
+            "storage/encryption", body: Tap(password: password, deleteOriginal: deleteOriginal), timeout: 125,
+            for: target)
     }
 
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer {
-        let data = try await files(
-            method: "POST", path: "admin/run", body: try JSONEncoder().encode(form), type: "application/json",
-            timeout: 120, for: target)
-        return try JSONDecoder.json().decode(AdminRun.Answer.self, from: data)
+        try await postJSON("admin/run", body: form, timeout: 120, for: target)
     }
 
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`). Never cached on disk.
     func signInMatches(_ body: SiteSignIn.MatchesRequest, for target: PairingTarget)
         async throws -> SiteSignIn.MatchesAnswer
     {
-        let data = try await files(
-            method: "POST", path: "sign-in/matches", body: try JSONEncoder().encode(body), type: "application/json",
-            timeout: 30, for: target)
-        return try JSONDecoder.json().decode(SiteSignIn.MatchesAnswer.self, from: data)
+        try await postJSON("sign-in/matches", body: body, timeout: 30, for: target)
     }
 
     func readVaultItems(for target: PairingTarget) async throws -> CodeSaves? {
         let data = try await files(
             method: "GET", path: "vault/items", body: nil, type: nil, timeout: 15, for: target)
         guard data.count <= 8 * 1024 * 1024 else { throw MCPError.failed("Encrypted copies are too large.") }
-        return try JSONDecoder().decode(CodeSaves?.self, from: data)
+        return try JSONDecoder.json().decode(CodeSaves?.self, from: data)
     }
 
     func replaceVaultItems(_ replace: CodeSaves.Replace, for target: PairingTarget) async throws {
@@ -183,7 +168,7 @@ extension MCPClient {
         let data = try await files(
             method: "POST", path: "vault/items/replace", body: body,
             type: "application/json", timeout: 30, for: target)
-        guard try JSONDecoder().decode(Reply.self, from: data).ok else {
+        guard try JSONDecoder.json().decode(Reply.self, from: data).ok else {
             throw MCPError.failed("Couldn’t confirm the change.")
         }
     }
@@ -192,7 +177,7 @@ extension MCPClient {
         let data = try await files(
             method: "GET", path: "code-saves", body: nil, type: nil, timeout: 15, for: target)
         guard data.count <= 8 * 1024 * 1024 else { throw MCPError.failed("Encrypted saves are too large.") }
-        return try JSONDecoder().decode(CodeSaves?.self, from: data)
+        return try JSONDecoder.json().decode(CodeSaves?.self, from: data)
     }
 
     func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
@@ -203,24 +188,17 @@ extension MCPClient {
 
     /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`). Never in `read_settings`.
     func readOnePasswordStatus() async throws -> VaultOnePassword.Status {
-        let data = try await files(method: "GET", path: "vault/1password", body: nil, type: nil, timeout: 15)
-        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
+        try await getJSON("vault/1password", timeout: 15)
     }
 
     /// Connects a 1Password service account token (`POST /vault/1password/connect`).
     func connectOnePassword(_ body: VaultOnePassword.Connect) async throws -> VaultOnePassword.Status {
-        let data = try await files(
-            method: "POST", path: "vault/1password/connect", body: try JSONEncoder().encode(body),
-            type: "application/json", timeout: 30)
-        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
+        try await postJSON("vault/1password/connect", body: body, timeout: 30)
     }
 
     /// "Sign in without asking" (`POST /vault/1password/auto-sign-in`).
     func setOnePasswordAutoSignIn(_ body: VaultOnePassword.AutoSignIn) async throws -> VaultOnePassword.Status {
-        let data = try await files(
-            method: "POST", path: "vault/1password/auto-sign-in", body: try JSONEncoder().encode(body),
-            type: "application/json", timeout: 15)
-        return try JSONDecoder.json().decode(VaultOnePassword.Status.self, from: data)
+        try await postJSON("vault/1password/auto-sign-in", body: body, timeout: 15)
     }
 
     /// Disconnects 1Password (`POST /vault/1password/disconnect`).
@@ -232,27 +210,26 @@ extension MCPClient {
 
     /// Explicitly opted-in retained browser sessions on his computer (`GET /sign-in/sessions`).
     func readRetainedSessions() async throws -> [SiteSignIn.RetainedSession] {
-        let data = try await files(method: "GET", path: "sign-in/sessions", body: nil, type: nil, timeout: 15)
-        return try JSONDecoder.json().decode(SiteSignIn.RetainedSessionsAnswer.self, from: data).sessions
+        let answer: SiteSignIn.RetainedSessionsAnswer = try await getJSON("sign-in/sessions", timeout: 15)
+        return answer.sessions
     }
 
     /// Signs out and deletes a retained browser session (`POST /sign-in/sessions/revoke`).
     func revokeRetainedSession(id: String) async throws -> SiteSignIn.RevokeSessionOutcome {
-        let body = try JSONEncoder().encode(SiteSignIn.RevokeSessionRequest(id: id))
-        let data = try await files(
-            method: "POST", path: "sign-in/sessions/revoke", body: body, type: "application/json", timeout: 30)
-        return try JSONDecoder.json().decode(SiteSignIn.RevokeSessionAnswer.self, from: data).outcome
+        let answer: SiteSignIn.RevokeSessionAnswer = try await postJSON(
+            "sign-in/sessions/revoke", body: SiteSignIn.RevokeSessionRequest(id: id), timeout: 30)
+        return answer.outcome
     }
 
     /// Backup from the phone (`GET /backup`, `backup-routes.ts`): his phone's app only.
     func readHostBackup() async throws -> HostBackup {
-        try JSONDecoder.json().decode(
-            HostBackup.self, from: try await files(method: "GET", path: "backup", body: nil, type: nil))
+        try await getJSON("backup", timeout: Self.readTimeoutSeconds)
     }
 
     func startHostBackup(_ folder: String) async throws -> String {
         struct Started: Decodable { let key: String }
-        return try await post("backup/start", ["folder": folder], as: Started.self).key
+        let started: Started = try await postJSON("backup/start", body: ["folder": folder], timeout: 30)
+        return started.key
     }
 
     func saidBackupKeyKept(keyId: String) async throws {
@@ -260,7 +237,7 @@ extension MCPClient {
             throw MCPError.failed("Backup key confirmation failed. Confirm the key on your computer.")
         }
         struct Kept: Decodable { let isKeyUnsaved: Bool }
-        let kept = try await post("backup/key-saved", ["keyId": keyId], as: Kept.self)
+        let kept: Kept = try await postJSON("backup/key-saved", body: ["keyId": keyId], timeout: 30)
         if kept.isKeyUnsaved {
             throw MCPError.failed("Your computer still needs you to confirm the backup key.")
         }
@@ -268,39 +245,36 @@ extension MCPClient {
 
     func askForRecoveryKey() async throws -> String? {
         struct Told: Decodable { let key: String? }
-        return try await post("recovery-key", [:], as: Told.self).key
+        let told: Told = try await postJSON("recovery-key", body: [String: String](), timeout: 30)
+        return told.key
     }
 
     /// The computer's sign-ins finished on this phone (`computer-sign-in-routes.ts`): his phone's app only.
     func readComputerSignIn() async throws -> ComputerSignInOffer {
-        try JSONDecoder.json().decode(
-            ComputerSignInOffer.self,
-            from: try await files(method: "GET", path: "computer-sign-in", body: nil, type: nil, timeout: 30))
+        try await getJSON("computer-sign-in", timeout: 30)
     }
 
     func startComputerSignIn(_ body: [String: String]) async throws -> ComputerSignInStart {
-        try await post("computer-sign-in/start", body, as: ComputerSignInStart.self, timeout: 90)
+        try await postJSON("computer-sign-in/start", body: body, timeout: 90)
     }
 
     /// The computer finishes the sign-in before it answers, which can take a while.
     func finishComputerSignIn(flow: String, callback: String) async throws {
-        _ = try await post(
-            "computer-sign-in/finish", ["callback": callback, "flow": flow], as: Done.self, timeout: 180)
+        let _: Done = try await postJSON(
+            "computer-sign-in/finish", body: ["callback": callback, "flow": flow], timeout: 180)
     }
 
     func cancelComputerSignIn(flow: String) async throws {
-        _ = try await post("computer-sign-in/cancel", ["flow": flow], as: Done.self)
+        let _: Done = try await postJSON("computer-sign-in/cancel", body: ["flow": flow], timeout: 30)
     }
 
     /// His Google accounts there (`google-accounts-routes.ts`): the computer may ask Google whether each still works.
     func readGoogleAccounts() async throws -> GoogleAccounts {
-        try JSONDecoder.json().decode(
-            GoogleAccounts.self,
-            from: try await files(method: "GET", path: "google-accounts", body: nil, type: nil, timeout: 60))
+        try await getJSON("google-accounts", timeout: 60)
     }
 
     func removeGoogleAccount(_ address: String) async throws {
-        _ = try await post("google-accounts/remove", ["address": address], as: Done.self, timeout: 60)
+        let _: Done = try await postJSON("google-accounts/remove", body: ["address": address], timeout: 60)
     }
 
     /// The code that pairs a new phone (`new-phone-routes.ts`), for this phone to draw and never keep.
@@ -313,7 +287,8 @@ extension MCPClient {
 
     func sendTestNotification() async throws -> Bool {
         struct Sent: Decodable { let sent: Bool }
-        return try await post("notifications-test", [:], as: Sent.self).sent
+        let sent: Sent = try await postJSON("notifications-test", body: [String: String](), timeout: 30)
+        return sent.sent
     }
 
     func proposePluginAction(
@@ -324,19 +299,31 @@ extension MCPClient {
             let action: String
             let params: [String: PluginAnnotation.Action.ParamValue]?
         }
-        let data = try await files(
-            method: "POST", path: "plugins/propose-action",
-            body: try JSONEncoder().encode(Body(pluginId: pluginId, action: action, params: params)),
-            type: "application/json", timeout: 25)
-        return try JSONDecoder.json().decode(PluginActionProposalResponse.self, from: data)
+        return try await postJSON(
+            "plugins/propose-action", body: Body(pluginId: pluginId, action: action, params: params), timeout: 25)
     }
 
-    private func post<Answer: Decodable>(
-        _ path: String, _ body: [String: String], as _: Answer.Type, timeout: TimeInterval = 30
+    private func getJSON<Answer: Decodable>(_ path: String, timeout: TimeInterval) async throws -> Answer {
+        let data = try await files(method: "GET", path: path, body: nil, type: nil, timeout: timeout)
+        return try JSONDecoder.json().decode(Answer.self, from: data)
+    }
+
+    // Two overloads instead of `PairingTarget?`: `swift-no-optional-pairing-target` forbids optional targets.
+    private func postJSON<Body: Encodable, Answer: Decodable>(
+        _ path: String, body: Body, timeout: TimeInterval
     ) async throws -> Answer {
         let data = try await files(
             method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json",
             timeout: timeout)
+        return try JSONDecoder.json().decode(Answer.self, from: data)
+    }
+
+    private func postJSON<Body: Encodable, Answer: Decodable>(
+        _ path: String, body: Body, timeout: TimeInterval, for target: PairingTarget
+    ) async throws -> Answer {
+        let data = try await files(
+            method: "POST", path: path, body: try JSONEncoder().encode(body), type: "application/json",
+            timeout: timeout, for: target)
         return try JSONDecoder.json().decode(Answer.self, from: data)
     }
 
@@ -394,7 +381,7 @@ extension MCPClient {
             method: "GET", path: "live-activity-token", type: nil, timeout: Self.readTimeoutSeconds,
             of: pairing, words: Self.refusal
         ) { request in try await http.data(for: request, followingRedirects: false) }
-        guard try JSONDecoder().decode(Eligibility.self, from: data).confirmationRequired,
+        guard try JSONDecoder.json().decode(Eligibility.self, from: data).confirmationRequired,
             try await session.pairing() == pairing, enrollment.read(pairing.activityOwner) == nil
         else { return nil }
         return ActivityOffer(endpoint: pairing)
@@ -484,7 +471,7 @@ extension MCPClient {
         case 200 where decision == nil && data.count <= 32768:
             let status: HostUpdate
             do {
-                status = try JSONDecoder().decode(HostUpdate.self, from: data)
+                status = try JSONDecoder.json().decode(HostUpdate.self, from: data)
             } catch {
                 if phone.isKnown { return .inactive(phone, hostMovingSince: hostMovingSince) }
                 throw URLError(.cannotParseResponse)

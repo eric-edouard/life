@@ -82,6 +82,9 @@ extension LifeStore {
     ) async
         -> ActionState<ActionProof>
     {
+        if cards.askOnAMatter(request.ref)?.requestForOwner?.includesPayment(in: request) == true {
+            return .failed(ActionFailure(.refused("Open this purchase on your iPhone.")), steps: [])
+        }
         let key = ActionKey.answer(ref: request.ref)
         let delivery: DeliveryMode = request.changesDraft ? .sendNow : delivery
         let shouldQueue = delivery == .queueIfOutOfReach
@@ -137,6 +140,7 @@ extension LifeStore {
         async
         -> Bool
     {
+        guard requestForOwner?.includesPayment(in: request) != true else { return false }
         let delivery = SendTap.delivery(for: request, on: requestForOwner)
         if delivery == .sendNow, isOutOfReach {
             let reason =
@@ -153,9 +157,8 @@ extension LifeStore {
             case .unlocked: request.ownerVerified = true
             case .cancelled: return false
             case .alreadyOpen:
-                await failAnswer(
-                    request, ActionFailure(reason: UnlockTrouble.alreadyOpen.title, retry: .allowed))
-                return false
+                await settleAlreadyUnlocked(request, for: target, settled: settled)
+                return true
             case .failed(let why, let missing):
                 var failure = ActionFailure(reason: why, retry: .allowed)
                 failure.missing = missing
@@ -493,10 +496,20 @@ extension LifeStore {
     /// The Life the phone is paired with now, as an answer decided now captures it (`PairedLife`).
     var pairedLife: PairedLife? { reachability.pairedLife }
 
+    /// His phone's approval of one purchase, over the computer link only. Never queued, never retried.
+    func purchase(_ approval: PurchaseApproval, browser: String, for target: PairingTarget) async throws
+        -> PurchaseApproval.Outcome
+    {
+        try await api.purchase(approval, browser: browser, for: target)
+    }
+
     /// The answer's call alone, until Life's answer to it, to the Life it was decided for (`life`) and no other: one
     /// decided under an earlier pairing, or none, is refused here and never sent. Returns this attempt's own outcome so
     /// a late completion after Mac-silence never reads a retry's state from the shared book.
     private func send(_ request: AnswerRequest, for life: PairedLife?) async -> ActionState<ActionProof> {
+        if cards.askOnAMatter(request.ref)?.requestForOwner?.includesPayment(in: request) == true {
+            return .failed(ActionFailure(.refused("Open this purchase on your iPhone.")), steps: [])
+        }
         let key = ActionKey.answer(ref: request.ref)
         guard runs[key]?.isRunning != true else { return state(of: key) }
         guard let life else {
@@ -525,6 +538,26 @@ extension LifeStore {
             }
         }
         return life.generation == runs.pairing ? run.outcome : .idle
+    }
+
+    /// Settles an unlock card locally once the computer answered `not-locked` (which already withdraws open unlock
+    /// cards on the host): marks the tap confirmed without forging `ownerVerified: true`, then refreshes the thread.
+    private func settleAlreadyUnlocked(
+        _ request: AnswerRequest, for target: PairedLife?, settled: (ActionState<ActionProof>) -> Void
+    ) async {
+        guard let life = target ?? pairedLife, life.generation == parties.generation.current else { return }
+        let (shown, pairing) = (cards.askOnAMatter(request.ref), cards.pairing)
+        let run = await runs.performAnswer(request, under: .answer(ref: request.ref), tap: nil) { emit in
+            emit(.started)
+            emit(.succeeded(.recorded))
+        }
+        guard life.generation == runs.pairing else { return }
+        settled(run.outcome)
+        if let shown, ThreadRequests.settles(by: request, as: run.outcome) {
+            cards.keepAnswered(shown, by: request, at: now(), pairing: pairing)
+            publishHomeCards()
+        }
+        await refreshItems()
     }
 
     /// Records a pre-send failure scoped to `request`'s card version so the card shows why nothing left and stays retryable.

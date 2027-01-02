@@ -1,6 +1,7 @@
 import { z } from "zod";
 
-import { DesignChange } from "../../design/design-basics";
+import { sha256Hex } from "../../../core/hash";
+import { DesignChange, designListOf } from "../../design/design-basics";
 import { designCatalogAt } from "../../design/design-catalog-store";
 import { unchangedOf } from "../../open-requests/open-requests";
 import { connectorTool, IfNot } from "../mcp-tool";
@@ -56,8 +57,22 @@ export const DESIGN_TOOLS = [
     access: "read",
     input: z.object({ ifNot: IfNot }),
     name: "read_design_catalog",
-    run: ({ ifNot }) => {
+    run: ({ ifNot }, caller) => {
       const catalog = designCatalogAt().read();
+      if (
+        caller.server.mode === "reads" &&
+        caller.server.isMainSession === true
+      ) {
+        const definitions = designListOf(catalog.basics);
+        const version = sha256Hex(
+          JSON.stringify([catalog.version, definitions])
+        );
+        return Promise.resolve(
+          version === ifNot
+            ? unchangedOf(ifNot)
+            : { ...catalog, definitions, version }
+        );
+      }
       return Promise.resolve(
         // A spread, because the tool answers one object of JSON's own type.
         catalog.version === ifNot ? unchangedOf(ifNot) : { ...catalog }

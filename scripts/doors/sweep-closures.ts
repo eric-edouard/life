@@ -1,4 +1,5 @@
 import { DAY, iso, realTime } from "@life/server/src/core/clock";
+import { z } from "zod";
 
 import type { GrepResult, RetiringEntry } from "../gates/retiring";
 import {
@@ -9,10 +10,8 @@ import {
 import { checkEpicForClose } from "./close-epic";
 import { baseFetchOf, runGhOrExit, runOrExit } from "./door-helpers";
 
-interface Closed {
-  body: string;
-  number: number;
-}
+const ClosedSchema = z.object({ body: z.string(), number: z.number() });
+type Closed = z.infer<typeof ClosedSchema>;
 
 const closureWarnings = (
   issues: Closed[],
@@ -32,19 +31,21 @@ const closureWarnings = (
 const DAYS = 14;
 const LIMIT = 1000;
 const readClosed = (since: string): Closed[] => {
-  const rows: Closed[] = JSON.parse(
-    runGhOrExit([
-      "issue",
-      "list",
-      "--state",
-      "closed",
-      "--search",
-      `closed:>=${since}`,
-      "--limit",
-      String(LIMIT),
-      "--json",
-      "number,body",
-    ])
+  const rows = ClosedSchema.array().parse(
+    JSON.parse(
+      runGhOrExit([
+        "issue",
+        "list",
+        "--state",
+        "closed",
+        "--search",
+        `closed:>=${since}`,
+        "--limit",
+        String(LIMIT),
+        "--json",
+        "number,body",
+      ])
+    )
   );
   if (rows.length >= LIMIT) {
     throw new Error("Incomplete issue history at the GitHub search limit");

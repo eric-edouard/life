@@ -8,7 +8,7 @@ import Testing
 @Suite("NetworkReconnect")
 internal struct NetworkReconnectTests {
     @Test internal func decodesServerWireFixtures() throws {
-        let stepReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let stepReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_step.json")
         )
         guard case .step(let inputStep) = stepReply else {
@@ -22,7 +22,7 @@ internal struct NetworkReconnectTests {
         #expect(inputStep.fields.first?.id == "phone")
         #expect(inputStep.fields.first?.isSecret == false)
 
-        let secretReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let secretReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             """
             {"status":"step","step":{"loginId":"LINE1","stepId":"enter_creds","type":"user_input","fields":[{"id":"email","name":"Email","type":"email"},{"id":"password","name":"Password","type":"password"}]}}
             """
@@ -33,7 +33,7 @@ internal struct NetworkReconnectTests {
         }
         #expect(secretStep.fields.map(\.isSecret) == [false, true])
 
-        let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let displayReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_display.json")
         )
         guard case .step(let displayStep) = displayReply else {
@@ -44,19 +44,19 @@ internal struct NetworkReconnectTests {
         #expect(displayStep.display?.type == .code)
         #expect(displayStep.display?.data == "ABCD-EFGH")
 
-        let waitingReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let waitingReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_waiting.json")
         )
-        #expect(waitingReply == .waiting(loginId: "WA1", stepId: "pair-code"))
+        #expect(waitingReply == .waiting)
 
-        let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let doneReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_done.json")
         )
-        #expect(doneReply == .done(network: "whatsapp"))
+        #expect(doneReply == .done)
     }
 
     @Test internal func decodesCookiesWireFixture() throws {
-        let cookiesReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let cookiesReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_cookies.json")
         )
         guard case .step(let cookiesStep) = cookiesReply else {
@@ -82,8 +82,8 @@ internal struct NetworkReconnectTests {
                 == .needsUpdate("Update Life on this device to finish this sign-in."))
     }
 
-    @MainActor private func phase(ofStep type: String) async throws -> NetworkReconnectStore.Phase {
-        let reply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+    @MainActor private func phase(ofStep type: String) async throws -> BridgeSignInPhase? {
+        let reply: BridgeSignInReply = try BridgeSignInReply.parsed(
             #"{"status":"step","step":{"loginId":"T1","stepId":"s","type":"\#(type)"}}"#
         )
         let store: NetworkReconnectStore = .init(network: "telegram") { _ in reply }
@@ -92,12 +92,12 @@ internal struct NetworkReconnectTests {
     }
 
     @Test @MainActor internal func drivesCookieFlowToDone() async throws {
-        let cookiesReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let cookiesReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_cookies.json")
         )
-        let seen: Mutex<[NetworkReconnectRequest]> = .init([])
-        let queue: Mutex<[NetworkReconnectReply]> = .init([
-            cookiesReply, .done(network: "instagram"),
+        let seen: Mutex<[BridgeSignInRequest]> = .init([])
+        let queue: Mutex<[BridgeSignInReply]> = .init([
+            cookiesReply, .done,
         ])
         let store: NetworkReconnectStore = .init(network: "instagram") { request in
             seen.withLock { $0.append(request) }
@@ -110,28 +110,28 @@ internal struct NetworkReconnectTests {
         }
         await store.run(.answering(step, of: "instagram", with: ["sessionid": "s1", "csrftoken": "c1"]))
         #expect(store.phase == .done)
-        let requests: [NetworkReconnectRequest] = seen.withLock { $0 }
+        let requests: [BridgeSignInRequest] = seen.withLock { $0 }
         #expect(requests.count == 2)
         #expect(requests[1].type == "cookies")
         #expect(requests[1].answers == ["sessionid": "s1", "csrftoken": "c1"])
     }
 
     @Test @MainActor internal func drivesPhoneCodeFlowThroughWaitingToDone() async throws {
-        let stepReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let stepReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_step.json")
         )
-        let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let displayReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_display.json")
         )
-        let waitingReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let waitingReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_waiting.json")
         )
-        let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let doneReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_done.json")
         )
 
-        let seen: Mutex<[NetworkReconnectRequest]> = .init([])
-        let queue: Mutex<[NetworkReconnectReply]> = .init([
+        let seen: Mutex<[BridgeSignInRequest]> = .init([])
+        let queue: Mutex<[BridgeSignInReply]> = .init([
             stepReply, displayReply, waitingReply, doneReply,
         ])
         let doneCalls: Mutex<Int> = .init(0)
@@ -157,7 +157,7 @@ internal struct NetworkReconnectTests {
         #expect(store.phase == .done)
         #expect(doneCalls.withLock { $0 } == 1)
 
-        let requests: [NetworkReconnectRequest] = seen.withLock { $0 }
+        let requests: [BridgeSignInRequest] = seen.withLock { $0 }
         #expect(requests.count == 4)
         #expect(requests[0] == .start("whatsapp"))
         #expect(requests[1].type == "user_input")
@@ -172,7 +172,7 @@ internal struct NetworkReconnectTests {
         let store: NetworkReconnectStore = .init(
             network: "whatsapp",
             onDone: { doneCalls.withLock { $0 += 1 } },
-            call: { _ in .done(network: "whatsapp") }
+            call: { _ in .done }
         )
         await store.run(.start("whatsapp"))
         #expect(store.phase == .done)
@@ -188,10 +188,10 @@ internal struct NetworkReconnectTests {
     }
 
     @Test @MainActor internal func retriesOnceOnStreamDropWhileWaiting() async throws {
-        let displayReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let displayReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_display.json")
         )
-        let doneReply: NetworkReconnectReply = try NetworkReconnectReply.parsed(
+        let doneReply: BridgeSignInReply = try BridgeSignInReply.parsed(
             wireText("life/reconnect_messaging_network_done.json")
         )
         let attempt: Mutex<Int> = .init(0)

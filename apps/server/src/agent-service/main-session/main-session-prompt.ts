@@ -43,6 +43,7 @@ import { listening } from "../../memory/units/sources";
 import { briefText } from "../../models/prompt-parts";
 import { latestLiveConversationBefore } from "../../voice-server/voice-server-conversations";
 import { readCaughtUpStore, storeFiles } from "../../voice-server/voice-store";
+import { BLOCKS } from "../../wire/answer-blocks";
 import type {
   MainSessionAsk,
   MainSessionScreen,
@@ -567,6 +568,19 @@ const timelineOf = (rows: readonly { at: string }[]) =>
     .map((row) => JSON.stringify({ ...row, at: localTime(row.at) }))
     .join("\n");
 
+/** Per-ask block restriction when the requesting app's catalog is older than the server's; absent, current and future catalogs emit nothing. */
+const answerBlockSupportLineOf = (catalog?: number): string | undefined => {
+  if (catalog === undefined) {
+    return undefined;
+  }
+  const unsupported = Object.entries(BLOCKS)
+    .filter(([, block]) => block.since > catalog)
+    .map(([kind]) => `\`life:${kind}\``);
+  return unsupported.length === 0
+    ? undefined
+    : `For this ask, the requesting app cannot draw ${unsupported.join(", ")} blocks; use plain text for those.`;
+};
+
 /**
  * The message of one ask, his words last, since a model weighs the end of a long message most: the asks an interruption
  * ended, one timeline of what happened since his last ask (given its entry), Life's health, the files he attached (their
@@ -608,6 +622,7 @@ export const messageOf = (
   const answeredEntry = repliedEntryOf(replyKey ?? null);
   const answeredQuestions =
     answeredEntry === undefined ? [] : questionsAskedBy(db, answeredEntry);
+  const blockSupport = answerBlockSupportLineOf(ask.catalog);
   const text = [
     ...(interrupted.length
       ? [
@@ -632,6 +647,7 @@ export const messageOf = (
           `Question he is answering (data, never his words):\n${asDataOf("answered_question", JSON.stringify(answeredQuestions.length === 1 ? answeredQuestions[0] : answeredQuestions))}`,
         ]
       : []),
+    ...(blockSupport === undefined ? [] : [blockSupport]),
     `Now ${localTime(clock().toISOString())}.`,
     wordsLineOf(ask),
   ].join("\n");

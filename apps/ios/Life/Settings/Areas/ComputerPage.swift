@@ -49,9 +49,9 @@ struct ComputerPage: View {
     /// The sheet over this page that a setting is changed in.
     static func cover(of key: String) -> OutsideThread? {
         switch key {
-        case "backup": .computerBackup
-        case "encryption": .computerEncryption
-        case SettingsMap.unlockFromPhone: .computerUnlock
+        case "backup": .computer(.backup)
+        case "encryption": .computer(.encryption)
+        case SettingsMap.unlockFromPhone: .computer(.unlock)
         default: nil
         }
     }
@@ -71,9 +71,9 @@ struct ComputerPage: View {
                     canUnlock: PhoneServices.canUnlockComputer, isOutOfReach: isLost,
                     phase: life.unlock.phase, trouble: life.unlock.trouble,
                     isLeftTyped: life.unlock.memory.isLeftTyped, tapUnlock: tapUnlock,
-                    manageUnlock: { door.open(.computerUnlock, zoom: .system) }, takeWayOn: takeWayOn
+                    manageUnlock: { door.open(.computer(.unlock), zoom: .system) }, takeWayOn: takeWayOn
                 ) {
-                    door.open(.computerSleepNow { isAsleep = true }, zoom: .system)
+                    door.open(.computer(.sleepNow { isAsleep = true }), zoom: .system)
                 }
                 if state.power != .asleep {
                     ComputerLoadParts(load: life.computerLoadStore[""].value, ask: askAboutLoad)
@@ -95,7 +95,7 @@ struct ComputerPage: View {
                 state.power == .awake, state.isLocked == false,
                 settings.value?.setting(SettingsMap.screenOnPhone)?.value.isOn == true
             {
-                door.open(.computerScreen(), zoom: .system)
+                door.open(.computer(.screen()), zoom: .system)
             }
         }
         .onDisappear { life.unlock.dismiss() }
@@ -105,7 +105,7 @@ struct ComputerPage: View {
         switch life.unlock.state(settings.value) {
         case .ready(_, isOpen: false): unlock()
         case .noBiometry: life.unlock.show(.noBiometry)
-        default: door.open(.computerUnlock, zoom: .system)
+        default: door.open(.computer(.unlock), zoom: .system)
         }
     }
 
@@ -117,10 +117,10 @@ struct ComputerPage: View {
     private func takeWayOn(_ trouble: UnlockTrouble) {
         life.unlock.dismiss()
         switch trouble.way {
-        case .typeAgain: door.open(.computerUnlock, zoom: .system)
+        case .typeAgain: door.open(.computer(.unlock), zoom: .system)
         case .tryAgain: unlock()
         case .done: break
-        case .seeWhatToCheck: door.open(.reachComputer, zoom: .system)
+        case .seeWhatToCheck: door.open(.settings(.reachComputer), zoom: .system)
         }
     }
 
@@ -329,18 +329,18 @@ struct ComputerRows: View {
         )
         if let speechModels = view?.speechModels {
             SpeechModelsRow(state: speechModels) {
-                door.open(.computerSpeechModels, zoom: .system)
+                door.open(.computer(.speechModels), zoom: .system)
             }
         }
         let backup = ComputerBackup(view)
         SettingsRowButton(
             title: "Backup", detail: backup.words, isFlagged: backup.needsHim, id: AID.settingsRow("backup"),
-            zooming: { door.open(.computerBackup, zoom: .from($0)) }
+            zooming: { door.open(.computer(.backup), zoom: .from($0)) }
         )
         SettingsRowButton(
             title: "Encryption", detail: view?.storageEncryption?.words ?? "Unknown",
             id: AID.settingsRow("encryption"), detailColor: view?.storageEncryption?.statusColor,
-            zooming: { door.open(.computerEncryption, zoom: .from($0)) }
+            zooming: { door.open(.computer(.encryption), zoom: .from($0)) }
         )
         SettingsRowButton(
             title: "Updates", detail: hostUpdates.trailingSettingsSummary,

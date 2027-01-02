@@ -183,7 +183,7 @@ struct OwnWordsList: View {
                     title: "“\(line.text)”", detail: detail(line) ?? line.status(at: reachability.now()),
                     id: AID.settingsWords(line.id),
                     zooming: {
-                        door.open(.ownWords(OwnWords(line: line)), zoom: .from($0))
+                        door.open(.settings(.ownWords(OwnWords(line: line))), zoom: .from($0))
                     })
             }
             if isLong, !showsAll {

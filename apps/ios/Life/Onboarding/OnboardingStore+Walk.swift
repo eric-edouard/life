@@ -13,7 +13,7 @@ extension OnboardingStore {
         // The thread asks the interview once setup is over.
         var phone = setupFacts
         phone["interview"] = nil
-        phone["logins"] = !life.savedLogins.list().isEmpty
+        phone["logins"] = !life.vault.savedLogins.list().isEmpty
         phone["unlock"] = hasUnlockPassword
         let hasPendantElsewhere =
             reportedPendant?.place(

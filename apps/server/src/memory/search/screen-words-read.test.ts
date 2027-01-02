@@ -1152,3 +1152,28 @@ test("screen-words-background-redaction: incremental capture indexer redacts sec
   expect(rawBuf.includes(fakeGh)).toBe(false);
   expect(rawBuf.includes("LiveCaptureSecret77")).toBe(false);
 });
+
+test("screen-words-span-offset-deletion: incremental deletion removes UTC-stored rows matched by an offset-formatted span", async () => {
+  // 09:00Z = 16:00+07:00 (inside 15:30+07:00..16:30+07:00); 11:00Z = 18:00+07:00 (outside).
+  keep(9, ["OffsetSpanDeletedToken"]);
+  keep(11, ["OffsetSpanKeptToken"]);
+  // Warm the FTS5 index before applying the deletion delta.
+  expect(screenWordsFound("OffsetSpanDeletedToken", {})).toContain(
+    "OffsetSpanDeletedToken"
+  );
+  expect(screenWordsFound("OffsetSpanKeptToken", {})).toContain(
+    "OffsetSpanKeptToken"
+  );
+
+  // parseScreenWordsRef normalizes the +07:00 span to UTC (08:30Z..09:30Z) so docs_by_at range seek matches the 09:00Z row.
+  await deleted({
+    refs: ["screen-words:2026-11-10T15:30:00+07:00/2026-11-10T16:30:00+07:00"],
+  });
+  expect(screenWordsFound("OffsetSpanDeletedToken", {})).toBe("");
+  expect(screenWordsFound("OffsetSpanKeptToken", {})).toContain(
+    "OffsetSpanKeptToken"
+  );
+  const rawBuf = Buffer.from(await Bun.file(SCREEN_WORDS_SEARCH).bytes());
+  expect(rawBuf.includes("OffsetSpanDeletedToken")).toBe(false);
+  expect(rawBuf.includes("OffsetSpanKeptToken")).toBe(true);
+});

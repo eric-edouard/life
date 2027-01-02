@@ -40,6 +40,7 @@ let package = Package(
         .library(name: "LifeCache", targets: ["LifeCache"]),
         .library(name: "LifeMessaging", targets: ["LifeMessaging"]),
         .library(name: "LifeNavigation", targets: ["LifeNavigation"]),
+        .library(name: "LifeNotifications", targets: ["LifeNotifications"]),
         .library(name: "LifeSettingsMeta", targets: ["LifeSettingsMeta"]),
         .library(name: "LifeWebPreview", targets: ["LifeWebPreview"]),
         .library(name: "LifeReadState", targets: ["LifeReadState"]),
@@ -214,6 +215,10 @@ let package = Package(
             ],
             swiftSettings: kSettings),
         .target(
+            name: "LifeNotifications",
+            dependencies: [.product(name: "LifeWire", package: "LifeWire")],
+            swiftSettings: kSettings),
+        .target(
             name: "LifeSettingsMeta",
             dependencies: [
                 "LifeNavigation", .product(name: "LifeWire", package: "LifeWire"),
@@ -248,7 +253,8 @@ let package = Package(
         .testTarget(
             name: "LifeConnectorTests",
             dependencies: [
-                "LifeOnboarding", "LifeActions", "LifeMessaging", "LifeNavigation", "LifeSettingsMeta",
+                "LifeOnboarding", "LifeActions", "LifeMessaging", "LifeNavigation", "LifeNotifications",
+                "LifeSettingsMeta",
                 "LifeWebPreview", "LifeReadState", "LifeThreadState",
                 "Glance", "LifeCache", "LifeTransport", .product(name: "LifeWire", package: "LifeWire"), "MacLink",
                 "ServerAPI",

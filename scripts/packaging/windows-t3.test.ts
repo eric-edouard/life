@@ -12,6 +12,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
+import { z } from "zod";
+
 import { EMBEDDED_T3_PIN } from "./embedded-t3-pin";
 import {
   binaryKindOf,
@@ -132,9 +134,9 @@ test("a bundle of another revision, Node or host is refused", async () => {
     "pinned win-x64 Node"
   );
   const mac = await bundle();
-  const record = JSON.parse(
-    await Bun.file(join(mac, "build-record.json")).text()
-  );
+  const record = z
+    .record(z.string(), z.unknown())
+    .parse(JSON.parse(await Bun.file(join(mac, "build-record.json")).text()));
   await writeFile(
     join(mac, "build-record.json"),
     JSON.stringify({ ...record, host: "darwin-arm64" })

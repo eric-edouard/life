@@ -133,7 +133,7 @@ extension AppDelegate {
         let sync = self.sync
         let capture = self.capture
         let audio = capture.pressAudio
-        let live = life.liveVoiceSession.hearing
+        let live = life.liveVoice.session.hearing
         let held: @Sendable (Range<CaptureInstant>) async throws -> Bool = {
             if sync.isDictatingNow || live.overlaps($0.dates) { return true }
             return try await library.isQuiet(overlapping: $0)

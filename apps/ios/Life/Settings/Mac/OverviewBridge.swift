@@ -39,6 +39,7 @@ final class OverviewBridge: NSObject, WKNavigationDelegate, WKUIDelegate, WKScri
 
     static func destination(forShowSetup step: String) -> Destination {
         switch step {
+        case "address": .setupStep(id: "reach", isRepair: false)
         case "messaging": .settings(.messagingNetworks)
         case "ai", "agents": .settings(.area(.aiUsage))
         case "backup": .computerBackup

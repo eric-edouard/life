@@ -349,6 +349,17 @@ function waitingStateOf(one: One): State {
 }
 
 function brokenStateOf({ i, r, s }: One): State {
+  if (i.brokenRetry !== undefined) {
+    return {
+      action: i.brokenRetry === "voice" ? tryAgain(PARTS.speech(r.host)) : null,
+      health: "broken",
+      line: "Stopped",
+      status:
+        i.why !== undefined && i.why !== ""
+          ? i.why
+          : `Life can’t read ${s.name} right now. What it saved is safe.`,
+    };
+  }
   const isArchiveError =
     i.why === archiveWhyOf(i.name) || i.why === archiveWhyOf(s.name);
   if (r.bridges.checking.includes(s.id) && !isArchiveError) {
