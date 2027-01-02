@@ -119,17 +119,21 @@ export const transcriptionStepStatus = (
 };
 
 /** Whether any enabled source in `current` reads a local Full Disk Access-protected store. */
-export const needsLocalFullDiskAccess = (current: Settings): boolean =>
+export const needsLocalFullDiskAccess = (
+  current: Settings,
+  storeAbsent?: ReadonlyMap<string, boolean>
+): boolean =>
   current.todoList?.backend === "reminders" ||
-  enabledSources(undefined, current.sources).some((d) =>
-    d.photos !== undefined
+  enabledSources(undefined, current.sources).some((d) => {
+    if (storeAbsent?.get(d.name) === true) return false;
+    return d.photos !== undefined
       ? current.photos?.source !== "satellite"
       : d.integration?.requirements.some((r) => r.kind === "permission") ===
-        true
-  );
+          true;
+  });
 
 /** The Mac's access statuses: read now through the permissions helper, else as last read (Life.app not running it). */
-export const readAccess = async (): Promise<AccessStatuses> => {
+const readAccess = async (): Promise<AccessStatuses> => {
   try {
     return await readAccessNow();
   } catch {
