@@ -55,7 +55,10 @@ export const verifyAppSymbols = async (
   const rows = [...output.matchAll(UUID_LINE)];
   if (
     rows.length === 0 ||
-    rows.some(([, uuid]) => !(uuid && Object.hasOwn(binaries, uuid)))
+    rows.some(
+      ([, uuid]) =>
+        !(uuid !== undefined && uuid !== "" && Object.hasOwn(binaries, uuid))
+    )
   ) {
     throw new Error("Missing symbols for the archived application");
   }

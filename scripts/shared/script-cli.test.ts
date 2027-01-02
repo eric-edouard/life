@@ -56,7 +56,7 @@ describe("script-cli 2", () => {
 
 describe("script-cli 3", () => {
   it("timedStep returns the step result and execSyncResult runs a command", async () => {
-    const v = await timedStep("noop", async () => "done");
+    const v = await timedStep("noop", () => Promise.resolve("done"));
     expect(v).toBe("done");
     const r = execSyncResult(["echo", "hi"]);
     expect(r.code).toBe(0);

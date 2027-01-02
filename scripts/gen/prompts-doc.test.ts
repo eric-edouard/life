@@ -16,7 +16,7 @@ import {
   readPromptFiles,
 } from "./prompts-doc";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 test("every prompt has a catalog entry, and the code names each one's latest file", () => {
   expect(catalogProblemsOf(readPromptFiles(), readPromptCalls())).toEqual([]);

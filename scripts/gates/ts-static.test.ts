@@ -212,7 +212,8 @@ test("ts-fallow-rejections: every policy rejects its bad file and permits read h
       dir,
     ]);
     const report = JSON.parse(result.stdout);
-    if (report.error) {
+    const hasError = Boolean(report.error);
+    if (hasError) {
       throw new Error(report.message);
     }
     for (const [rule, file] of [

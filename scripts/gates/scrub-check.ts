@@ -112,7 +112,7 @@ export function readHomePathFiles(
 export async function scrub(pathspecs: string[], ref?: string): Promise<void> {
   const leaked = readCredentialFiles(pathspecs, ".", ref);
   if (leaked.length > 0) {
-    console.error(`scrub: credentials in\n${leaked.join("\n")}`);
+    process.stderr.write(`scrub: credentials in\n${leaked.join("\n")}\n`);
     process.exit(1);
   }
   const homeLeaks = readHomePathFiles(pathspecs, ".", ref);
@@ -124,8 +124,8 @@ export async function scrub(pathspecs: string[], ref?: string): Promise<void> {
     if (ref !== undefined) {
       return;
     }
-    console.log(
-      `scrub: no credentials; personal pass skipped, no ${OWNER_DATA_DIR}/truth`
+    process.stdout.write(
+      `scrub: no credentials; personal pass skipped, no ${OWNER_DATA_DIR}/truth\n`
     );
     return;
   }
@@ -438,11 +438,13 @@ const personal = async (pathspecs: string[], ref?: string): Promise<void> => {
   }
   const hits = grep.stdout.toString().trim();
   if (hits.length > 0) {
-    console.error(`scrub: personal traces\n${hits}`);
+    process.stderr.write(`scrub: personal traces\n${hits}\n`);
     process.exit(1);
   }
   if (ref === undefined) {
-    console.log(`scrub: clean (${terms.size} terms, no credentials)`);
+    process.stdout.write(
+      `scrub: clean (${terms.size} terms, no credentials)\n`
+    );
   }
 };
 
@@ -451,5 +453,5 @@ if (import.meta.main) {
     allowPositionals: true,
     options: { mask: { type: "boolean" }, ref: { type: "string" } },
   });
-  await (values.mask ? maskStdin() : scrub(positionals, values.ref));
+  await (values.mask === true ? maskStdin() : scrub(positionals, values.ref));
 }

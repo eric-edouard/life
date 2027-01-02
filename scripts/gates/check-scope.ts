@@ -435,7 +435,7 @@ export const renamesOf = (nameStatus: string) =>
   nameStatus
     .split("\n")
     .map((line) => line.split("\t"))
-    .filter(([status]) => status?.startsWith("R"))
+    .filter(([status]) => status?.startsWith("R") === true)
     .map(([status = "R0", from = "", to = ""]) => ({
       from,
       similarity: Number(status.slice(1)),

@@ -7,7 +7,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { swiftCodeOf } from "./gate-source.test";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const NON_PRIVATE_VIEW =
   /^(?:(?:public|internal|final)\s+)?(?:struct|class|enum)\s+\w+[^\n{]*:\s*[^\n{]*\bView\b/gm;

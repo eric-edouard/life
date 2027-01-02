@@ -19,17 +19,26 @@ export const countOf = (values: (string | undefined)[]) =>
 /** A `submit_request_for_owner` that settles another card (`withdraw`, `keep`): never a new card. Pure. */
 const isSettling = (i: Intent) => {
   const a = (i.args ?? {}) as { keep?: unknown; withdraw?: unknown };
-  return i.tool === "submit_request_for_owner" && Boolean(a.withdraw || a.keep);
+  return (
+    i.tool === "submit_request_for_owner" &&
+    (Boolean(a.withdraw) || Boolean(a.keep))
+  );
 };
 
 /** Not a card's preview: Life's registered agents call `submit_request_for_owner` once to see the card, then again `previewed` to ask it; a withdrawal or a keep is no preview. Pure. */
-export const isAsked = (i: Intent) =>
-  isSettling(i) ||
-  !(
-    columnOf(i.agent) === LIFE_COLUMN &&
-    i.tool === "submit_request_for_owner" &&
-    !(i.args as { previewed?: unknown } | undefined)?.previewed
+export const isAsked = (i: Intent) => {
+  const isPreviewed = Boolean(
+    (i.args as { previewed?: unknown } | undefined)?.previewed
   );
+  return (
+    isSettling(i) ||
+    !(
+      columnOf(i.agent) === LIFE_COLUMN &&
+      i.tool === "submit_request_for_owner" &&
+      !isPreviewed
+    )
+  );
+};
 
 /** A write the replay credits: a draft ready for his tap, a to-do item done, a matter closed. An offer, a wake or a reminder alone earns nothing. */
 export function isUsefulIntent(i: Intent) {
@@ -79,11 +88,16 @@ export function scoresOf(rows: Row[], intents: Intent[]) {
       const first = useful.find((i) => {
         const args = JSON.stringify(i.args);
         const isEarlyClose =
-          i.tool === "correct_memory" && !(done && i.at.slice(0, 10) >= done);
+          i.tool === "correct_memory" &&
+          !(done !== undefined && done !== "" && i.at.slice(0, 10) >= done);
         return !isEarlyClose && ids.some((id) => args.includes(id));
       });
       const manual = firstManualOf(r);
-      const isAhead = first && (!manual || first.at.slice(0, 10) <= manual);
+      const isAhead =
+        first !== undefined &&
+        (manual === undefined ||
+          manual === "" ||
+          first.at.slice(0, 10) <= manual);
       const late = first ? "late" : "none";
       const mark = isAhead ? "ahead" : late;
       return { at: first?.at, key: r.key, manual, mark, tool: first?.tool };
@@ -114,7 +128,8 @@ const handleMarkOf = (
     return "waiting";
   }
   if (i.tool === "submit_request_for_owner" && !isSettling(i)) {
-    return a.draft ? "ready" : "missing";
+    const hasDraft = Boolean(a.draft);
+    return hasDraft ? "ready" : "missing";
   }
   return undefined;
 };

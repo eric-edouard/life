@@ -113,7 +113,7 @@ const CORE_REASONS: Record<string, { layer: string; reason: string }> = {
 
 const layerOf = (file: string) => {
   if (TEST_FILE.test(file) || !file.startsWith("apps/")) {
-    return;
+    return undefined;
   }
   return file.startsWith(ROOT)
     ? file.slice(ROOT.length).split("/")[0]
@@ -146,7 +146,9 @@ const runtimeNamesOf = (nodes: SyntaxNode[]) =>
   nodes.flatMap((node) => {
     const value =
       node.type === "RegExpLiteral" ? (node.pattern as string) : textOf(node);
-    return value && RUNTIME.test(value) ? [value] : [];
+    return value !== undefined && value !== "" && RUNTIME.test(value)
+      ? [value]
+      : [];
   });
 const directRuntimeLookupsOf = (nodes: SyntaxNode[]) =>
   nodes.filter(
@@ -161,9 +163,10 @@ const swiftNamesOf = (text: string) =>
   [...swiftCodeOf(text).matchAll(SWIFT_DEPENDENCY)].map((match) => match[0]);
 
 const productionFiles = () =>
-  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts", ".tsx"]).filter((file) =>
-    layerOf(file)
-  );
+  repoFiles(LIFE_CODE_DIR, ["apps"], [".ts", ".tsx"]).filter((file) => {
+    const layer = layerOf(file);
+    return layer !== undefined && layer !== "";
+  });
 
 const sources = productionFiles().map((file) => ({
   file,
@@ -596,16 +599,18 @@ const ARCHIVE_OPEN_OR_INSERT =
 const archiveWriteViolationsOf = (nodes: SyntaxNode[]) =>
   nodes.filter((node) => {
     const imported = node.imported as SyntaxNode | undefined;
+    const nodeName = typeof node.name === "string" ? node.name : "";
+    const importedName =
+      typeof imported?.name === "string" ? imported.name : "";
     if (
-      (node.type === "Identifier" &&
-        ARCHIVE_OPEN_OR_INSERT.test(String(node.name ?? ""))) ||
+      (node.type === "Identifier" && ARCHIVE_OPEN_OR_INSERT.test(nodeName)) ||
       (node.type === "ImportSpecifier" &&
-        ARCHIVE_OPEN_OR_INSERT.test(String(imported?.name ?? "")))
+        ARCHIVE_OPEN_OR_INSERT.test(importedName))
     ) {
       return true;
     }
     const text = textOf(node);
-    return Boolean(text && ARCHIVE_DDL_OR_DML.test(text));
+    return text !== undefined && text !== "" && ARCHIVE_DDL_OR_DML.test(text);
   });
 
 test("capture-archive-store-ownership: only archive-store.ts owns archive DDL and writes", () => {
@@ -718,11 +723,11 @@ const rawSqliteOpensOf = (nodes: SyntaxNode[]) =>
     ) {
       return true;
     }
+    const calleeName = (node.callee as SyntaxNode | undefined)?.name;
     if (
       node.type === "CallExpression" &&
-      RAW_SQLITE_OPEN.test(
-        String((node.callee as SyntaxNode | undefined)?.name ?? "")
-      )
+      typeof calleeName === "string" &&
+      RAW_SQLITE_OPEN.test(calleeName)
     ) {
       return true;
     }

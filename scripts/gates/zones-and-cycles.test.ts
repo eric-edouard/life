@@ -14,7 +14,11 @@ import {
 
 function importsOf(source: string, file: string) {
   return parseCode(source, file).flatMap((node) => {
-    if (IMPORT_NODE.test(node.type) && node.source) {
+    if (
+      IMPORT_NODE.test(node.type) &&
+      node.source !== null &&
+      node.source !== undefined
+    ) {
       return [codeNameOf(node.source)];
     }
     if (node.type === "ImportExpression") {
@@ -69,7 +73,7 @@ function cyclesOf(edges: Map<string, string[]>) {
       active.delete(member);
       component.push(member);
     } while (member !== file);
-    if (component.length > 1 || edges.get(file)?.includes(file)) {
+    if (component.length > 1 || edges.get(file)?.includes(file) === true) {
       const inComponent = new Set(component);
       cycles.push(
         component
@@ -109,16 +113,16 @@ test("case host-http-layer-order: Life uses the voice REST boundary; host/http h
       const resolved = importedFileOf(file, spec, known);
       if (
         spec.startsWith("@voice/") ||
-        resolved?.startsWith("apps/voice-server/") ||
-        resolved?.startsWith("packages/voice-db/") ||
-        resolved?.startsWith("apps/voice-identity/")
+        resolved?.startsWith("apps/voice-server/") === true ||
+        resolved?.startsWith("packages/voice-db/") === true ||
+        resolved?.startsWith("apps/voice-identity/") === true
       ) {
         voiceImports.push(`${file}: ${spec}`);
       }
       const to = importedFileOf(file, spec, known);
       if (
         file.startsWith("apps/server/src/host/") &&
-        to?.startsWith("apps/server/src/host/http/") &&
+        to?.startsWith("apps/server/src/host/http/") === true &&
         !file.startsWith("apps/server/src/host/http/") &&
         !HTTP_ENTRY.test(file)
       ) {
@@ -176,7 +180,7 @@ test("architecture-zone-cycle-ratchet: the voice server bundle never reaches hos
       }
       seen.add(file);
       const source = byFile.get(file);
-      if (!source || file === door) {
+      if (source === undefined || source === "" || file === door) {
         continue;
       }
       for (const spec of importsOf(source, file)) {

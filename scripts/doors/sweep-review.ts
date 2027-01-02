@@ -78,7 +78,10 @@ if (import.meta.main) {
     }
     process.stdout.write(JSON.stringify(rows));
   } else {
-    if (!(pr && /^\d+$/u.test(pr)) || positionals.length !== 1) {
+    if (
+      !(pr !== undefined && pr !== "" && /^\d+$/u.test(pr)) ||
+      positionals.length !== 1
+    ) {
       throw new Error("Usage: tools/sweep.sh --review NUMBER");
     }
     const data: Review = JSON.parse(

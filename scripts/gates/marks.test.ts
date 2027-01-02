@@ -75,7 +75,10 @@ test("system symbols and marks without a design only shrink", () => {
     Object.keys(marks).map((name) => aliases[name] ?? name)
   );
   const found: Exception[] = [...native.keys()]
-    .filter((key): key is string => !!key && !shared.has(key))
+    .filter(
+      (key): key is string =>
+        key !== undefined && key !== "" && !shared.has(key)
+    )
     .sort()
     .map((detail) => ({
       count: 1,
@@ -97,17 +100,25 @@ test("system symbols and marks without a design only shrink", () => {
         continue;
       }
       view = declaration.exec(line)?.[1] ?? view;
+      const currentView = view;
       for (const [, detail] of line.matchAll(symbol)) {
-        if (!detail) {
+        if (detail === undefined || detail === "") {
           continue;
         }
         const existing = found.find(
-          (e) => e.file === file && e.view === view && e.detail === detail
+          (e) =>
+            e.file === file && e.view === currentView && e.detail === detail
         );
         if (existing) {
           existing.count += 1;
         } else {
-          found.push({ count: 1, detail, file, rule: "system symbol", view });
+          found.push({
+            count: 1,
+            detail,
+            file,
+            rule: "system symbol",
+            view: currentView,
+          });
         }
       }
     }

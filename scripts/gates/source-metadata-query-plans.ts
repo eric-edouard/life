@@ -96,29 +96,54 @@ const statusRuns = ({
   mailRoot,
   photosRoot,
 }: Fixture): Runs => ({
-  "apple-health.holding": readAppleHealthHolding.bind(undefined, root),
-  "apple-health.newest": newestAppleHealth.bind(undefined, root),
-  "github.newest": newestGithub.bind(undefined, archive),
-  "gmail.newest": newestGmail.bind(undefined, archive),
-  "gmail.ownAccounts": accountsGmailReads.bind(undefined, archive, true, []),
-  "imessage.holding": readImessageHolding.bind(
-    undefined,
-    join(archive, "chat.db")
-  ),
-  "imessage.newest": newestImessage.bind(undefined, join(archive, "chat.db")),
-  "mail.holding": readMailHolding.bind(undefined, mailRoot),
-  "mail.newest": newestMail.bind(undefined, mailRoot),
-  "mail.ownAccounts": mailAccounts.bind(
-    undefined,
-    mailRoot,
-    join(root, "missing")
-  ),
-  "notes.newest": newestNote.bind(undefined, archive),
-  "phone.newest": newestPhone.bind(undefined, archive),
-  "photos.holding": readPhotoHolding.bind(undefined, photosRoot),
-  "photos.newest": newestPhoto.bind(undefined, photosRoot),
-  "screen.newest": newestScreen.bind(undefined, archive, root),
-  "whatsapp.newest": newestWhatsapp.bind(undefined, archive),
+  "apple-health.holding": () => {
+    readAppleHealthHolding(root);
+  },
+  "apple-health.newest": () => {
+    newestAppleHealth(root);
+  },
+  "github.newest": () => {
+    newestGithub(archive);
+  },
+  "gmail.newest": () => {
+    newestGmail(archive);
+  },
+  "gmail.ownAccounts": () => {
+    accountsGmailReads(archive, true, []);
+  },
+  "imessage.holding": () => {
+    readImessageHolding(join(archive, "chat.db"));
+  },
+  "imessage.newest": () => {
+    newestImessage(join(archive, "chat.db"));
+  },
+  "mail.holding": () => {
+    readMailHolding(mailRoot);
+  },
+  "mail.newest": () => {
+    newestMail(mailRoot);
+  },
+  "mail.ownAccounts": () => {
+    mailAccounts(mailRoot, join(root, "missing"));
+  },
+  "notes.newest": () => {
+    newestNote(archive);
+  },
+  "phone.newest": () => {
+    newestPhone(archive);
+  },
+  "photos.holding": () => {
+    readPhotoHolding(photosRoot);
+  },
+  "photos.newest": () => {
+    newestPhoto(photosRoot);
+  },
+  "screen.newest": () => {
+    newestScreen(archive, root);
+  },
+  "whatsapp.newest": () => {
+    newestWhatsapp(archive);
+  },
 });
 
 const detailRuns = ({
@@ -135,19 +160,26 @@ const detailRuns = ({
       readSharedPictures(join(root, "nicknames"));
       readImessageChatPictures(join(archive, "chat.db"));
     },
-    "mail.zoneSamples": () =>
-      readSentMailDates(since, before, mailRoot, join(root, "missing")),
+    "mail.zoneSamples": () => {
+      readSentMailDates(since, before, mailRoot, join(root, "missing"));
+    },
     "photos.photos": () => {
       waitingPhotos(1, since, photosRoot, join(root, "missing.sqlite"));
       readSlips({ amount: 1, from: since, until: before }, photosRoot);
     },
-    "photos.zoneSamples": () => readPhotoOffsets(since, before, photosRoot),
-    "whatsapp.handleAliases": () => readWhatsappLidPhones(meta, meta),
+    "photos.zoneSamples": () => {
+      readPhotoOffsets(since, before, photosRoot);
+    },
+    "whatsapp.handleAliases": () => {
+      readWhatsappLidPhones(meta, meta);
+    },
     "whatsapp.pictures": () => {
       readWhatsappChatPictures(meta);
       ghostPicturesOf("whatsapp", (id) => [id], meta, meta);
     },
-    "whatsapp.shownNameOf": () => readWhatsappPushName("1@lid", meta, meta),
+    "whatsapp.shownNameOf": () => {
+      readWhatsappPushName("1@lid", meta, meta);
+    },
   };
 };
 

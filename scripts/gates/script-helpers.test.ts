@@ -150,7 +150,9 @@ const missingSchemaKeys = (schema: Schema): string[] => [
   ...Object.values(schema.properties ?? {}).flatMap(missingSchemaKeys),
   ...(schema.items ? missingSchemaKeys(schema.items) : []),
 ];
-const AsyncFunction = Object.getPrototypeOf(async () => undefined).constructor;
+const AsyncFunction = Object.getPrototypeOf(async () => {
+  await Promise.resolve();
+}).constructor;
 type WorkflowRun = new (
   ...args: string[]
 ) => (...args: unknown[]) => Promise<unknown>;
@@ -179,16 +181,12 @@ const checkWorkflow = async (body: string): Promise<void> => {
       ...stages: ((value: unknown, item: unknown, i: number) => unknown)[]
     ) =>
       Promise.all(
-        items.map((item, i) => {
-          const next = (n: number, value: unknown): Promise<unknown> => {
-            const stage = stages[n];
-            return stage
-              ? Promise.resolve(stage(value, item, i)).then((result) =>
-                  next(n + 1, result)
-                )
-              : Promise.resolve(value);
-          };
-          return next(0, item);
+        items.map(async (item, i) => {
+          let value: unknown = item;
+          for (const stage of stages) {
+            value = await stage(value, item, i);
+          }
+          return value;
         })
       ),
     (thunks: (() => unknown)[]) => Promise.all(thunks.map((fn) => fn())),

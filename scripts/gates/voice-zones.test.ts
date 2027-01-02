@@ -249,9 +249,10 @@ class SqlScope {
       return false;
     }
     const init = isVariableDeclaration(node) ? node.initializer : undefined;
-    const typed = node.type && DB_TYPE.test(node.type.getText(this.source));
+    const typed =
+      node.type !== undefined && DB_TYPE.test(node.type.getText(this.source));
     const alias =
-      init &&
+      init !== undefined &&
       (isIdentifier(init) || isPropertyAccessExpression(init)) &&
       this.isHandle(init);
     if (!(typed || alias || (init && this.opened(init)))) {

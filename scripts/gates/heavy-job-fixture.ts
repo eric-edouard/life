@@ -100,8 +100,8 @@ export async function finishJob(
   job: ReturnType<typeof queuedJob>,
   expectedCode = 0
 ) {
-  job.stdin.write(`${expectedCode}\n`);
-  job.stdin.end();
+  await job.stdin.write(`${expectedCode}\n`);
+  await job.stdin.end();
   const code = await job.exited;
   if (code !== expectedCode) {
     throw new Error(

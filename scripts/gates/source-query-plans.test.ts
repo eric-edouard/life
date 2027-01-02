@@ -479,7 +479,7 @@ test("architecture-query-plan-ratchet: every SQLite SOURCES read has a disposabl
     );
     for (const source of SOURCES) {
       const table = source.store?.copies;
-      if (table) {
+      if (table !== undefined && table !== "") {
         runs[`${source.name}.holding`] = (): void => {
           readArchivedHolding(source.name, table, archive);
         };
@@ -574,10 +574,10 @@ function expectIndexed(
   name: keyof typeof MESSAGING_BASELINE,
   run: (read: ReturnType<typeof queryReads>["read"]) => void
 ) {
-  const { queries: explained, read } = queryReads();
-  run(read);
+  const reader = queryReads();
+  run((label, fn) => reader.read(label, fn));
   expect(
-    queryProblemsOf(explained, MESSAGING_TABLES, { flagIndexScans: true })
+    queryProblemsOf(reader.queries, MESSAGING_TABLES, { flagIndexScans: true })
   ).toEqual(MESSAGING_BASELINE[name]);
 }
 
@@ -711,6 +711,7 @@ test("capture-windowed-query-plans: iMessage messaging reads explain all queries
   });
   expectIndexed("imessage", (read) => {
     const [newest] = read("page.newest", () => reads.page(chat, {}, 2));
+    expect(newest).toBeDefined();
     const cursor = { at: newest?.at as string, id: newest?.id as string };
     read("page.before", () => reads.page(chat, { before: cursor }, 2));
     read("page.after", () => reads.page(chat, { after: cursor }, 2));

@@ -437,9 +437,15 @@ if (import.meta.main) {
     throw new Error("Hosted test filter must be a test path, not a flag");
   }
   const base = values.base?.trim() ?? "";
-  const head = values.head?.trim() || "HEAD";
+  const trimmedHead = values.head?.trim();
+  const head =
+    trimmedHead !== undefined && trimmedHead !== "" ? trimmedHead : "HEAD";
   const selected = await selectSteps(group ?? "", filter, base, head);
-  if (!filter && (Bun.env.COMPARE_BASE || base)) {
+  if (
+    !filter &&
+    ((Bun.env.COMPARE_BASE !== undefined && Bun.env.COMPARE_BASE !== "") ||
+      base !== "")
+  ) {
     process.stdout.write(
       `scope ${group ?? ""} ${scopeSignatureOf(selected.steps, selected.compareRef)}\n`
     );
