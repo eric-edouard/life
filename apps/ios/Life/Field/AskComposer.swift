@@ -1,4 +1,5 @@
 import Glance
+import LifeOnboarding
 import LifeThreadState
 import LifeTransport
 import FieldDictation
@@ -381,7 +382,8 @@ struct AskComposer<Plus: View>: View {
         ComposerErrorCard {
             switch problem {
             case .micDenied:
-                ProblemLine(problem: .refused, fix: { openAppSettings() }, discard: dismissLiveVoiceProblem)
+                ProblemLine(
+                    problem: .refused, fix: { openAppSettings(at: .microphone) }, discard: dismissLiveVoiceProblem)
             case .ended(let message):
                 LiveVoiceEndedLine(message: message, dismiss: dismissLiveVoiceProblem)
             }

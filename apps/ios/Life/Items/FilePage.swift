@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import ImageIO
 import LifeNavigation
+import LifeOnboarding
 import LifeUI
 import LifeWire
 import Photos
@@ -221,13 +222,12 @@ private struct SavePictureButton: View {
 
     private func save(_ url: URL) async {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
-            // A Mac app has no settings page of its own to open.
             let isMac = phoneLayout == .desktop
             post(
                 Toast(
                     mark: .alert, title: "Life can’t add to Photos",
-                    detail: isMac ? "Allow it in System Settings" : nil,
-                    action: isMac ? nil : .init(label: "Allow") { openAppSettings() }))
+                    detail: isMac ? "Allow it in System Settings, Privacy & Security, Photos" : nil,
+                    action: .init(label: "Allow") { openAppSettings(at: .photos) }))
             return
         }
         do {

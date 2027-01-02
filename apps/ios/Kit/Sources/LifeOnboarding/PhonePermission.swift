@@ -84,10 +84,11 @@ public struct PhonePermissions: Equatable, Sendable {
     /// Only iOS Settings can change one of them.
     public var needsSettings: Bool { lines.contains { PhoneAccess.needsSettings($0.status) } }
 
-    public var lead: String {
+    /// `device`: "your iPhone", or "this Mac" in the Mac app.
+    public func lead(device: String) -> String {
         if lines.isEmpty { return "Unknown right now." }
-        if missing > 0 { return "What your iPhone lets Life do, and what is missing." }
-        return "Nothing is missing, as far as your iPhone tells."
+        if missing > 0 { return "What \(device) lets Life do, and what is missing." }
+        return "Nothing is missing, as far as \(device) tells."
     }
 
     /// The row that opens it.

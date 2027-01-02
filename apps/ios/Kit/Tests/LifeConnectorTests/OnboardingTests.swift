@@ -139,10 +139,14 @@ private func freshDefaults() -> UserDefaults {
 }
 
 @Test func interruptionsSaysWhenIOSKeepsLifeFromNotifying() {
-    #expect(PhoneAccess.notificationsOff(.off) == "Off in iPhone Settings, so Life can’t notify you")
-    #expect(PhoneAccess.notificationsOff(.notAsked) == "Not allowed yet, so Life can’t notify you")
+    for settings in ["iPhone Settings", "System Settings"] {
+        #expect(
+            PhoneAccess.notificationsOff(.off, in: settings) == "Off in \(settings), so Life can’t notify you")
+    }
+    #expect(
+        PhoneAccess.notificationsOff(.notAsked, in: "System Settings") == "Not allowed yet, so Life can’t notify you")
     for status in [PhoneAccess.Status.allowed, .limited(.quiet)] {
-        #expect(PhoneAccess.notificationsOff(status) == nil)
+        #expect(PhoneAccess.notificationsOff(status, in: "System Settings") == nil)
     }
 }
 
