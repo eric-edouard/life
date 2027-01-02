@@ -481,7 +481,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   pushed as above. Android has no check in place yet: there the card comes once those 20 s are over.
 - An unlock ask card ("Unlock your computer", `Unlock`, `Not now`): `Unlock` (`unlocksHost`) runs Unlock from iPhone
   and answers only once the computer unlocked; a failure shows its reason under the card and sends nothing. Out of reach
-  it reads "Unlocking needs your computer."
+  it reads "Unlocking needs your computer." A phone that doesn't keep the password says so under `Unlock` from the first
+  frame; the tap opens the password sheet, and once it is kept the unlock goes on. Closed, nothing is sent.
 - **Unlock from phone** (Mac only) is optional. Setup offers it once a phone is paired, and the Mac menu later: pair first, approve the helper in Login Items if needed, allow Accessibility and confirm the switch. Leaving before activation preserves the previous switch. The phone keeps the password and confirms each remote unlock with biometrics. Its key sits beside Sleep now on Settings → Computer, always, with what it waits for
   under it. A tap unlocks behind Touch ID or Face ID, or opens the sheet that gives this iPhone the key (the password typed once) or
   allows Life to type it. What went wrong takes the keys' place with one way on. A
@@ -499,6 +500,8 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   pairing, Health, notifications and location each offer Not now before the system sheet. Pendant follows.
   A local pendant can lead to transcription, voice and recording privacy. Setup never repeats computer
   questions. Later leaves a phone choice for the finale. Open Life stays available offline.
+  Where Unlock is on at the computer, a phone without its password is asked for it after saved logins. An iPhone moved to
+  another one runs setup again at its next pairing, as the Keychain stayed behind; his answers are kept.
 - What only the computer can do opens there from the phone, which says what to do and moves on by itself. Once a phone
   is paired, a Mac offers Unlock from phone, then the computer's own setup ends on "Go on with your phone" and asks nothing more beside it.
 - The pendant's page looks only for the model he picked and never offers Next before it is paired; its first sync goes on

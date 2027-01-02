@@ -1,17 +1,14 @@
-import { afterEach, describe, expect, it } from "bun:test";
+import { describe, expect, it } from "bun:test";
 
 import { z } from "zod";
 
-import { forgetCached } from "../core/cached";
 import { insideDataTagOf } from "../core/data-tag";
+import { recordGoogleConsentRevision } from "../core/gog";
 import type { Integration } from "../host/integrations/integrations";
 import type { AccessStatuses } from "../memory/asks/access";
 import { readComputerNow } from "./computer-now";
 
 // What a full turn is told of the computer as it starts. Made-up connections.
-
-const KEY = "computer-now.connections";
-afterEach(() => forgetCached(KEY));
 
 const Said = z.object({
   connectionsCheckedAt: z.string().optional(),
@@ -97,15 +94,6 @@ const read = async (
     )
   );
 
-/** The connections after their background read settled. */
-const settled = async (readIntegrations: () => Promise<Integration[]>) => {
-  expect((await read(unlocked, readIntegrations)).connectionsNotWorking).toBe(
-    "not checked yet"
-  );
-  await Bun.sleep(20);
-  return await read(unlocked, readIntegrations);
-};
-
 describe("computer_now", () => {
   it("names the screen and the way to unlock it; only a screen read unlocked is unlocked", async () => {
     const locked = await read(() => Promise.resolve(true));
@@ -137,13 +125,13 @@ describe("computer_now", () => {
   });
 
   it("names only the connections that don't work, and nothing else of them", async () => {
-    const said = await settled(() =>
+    const said = await read(unlocked, () =>
       Promise.resolve([
         row("Works", "working"),
         row("Off", "off"),
         {
           ...row("Chat", "broken", "Signed out."),
-          canReconnectFromPhone: true,
+          fixAt: "life://open?screen=settings/phone/messaging-networks",
         },
         row("Mail", "waiting_on_user", "Needs a sign-in."),
       ])
@@ -160,20 +148,52 @@ describe("computer_now", () => {
     expect(Date.parse(said.connectionsCheckedAt ?? "")).not.toBeNaN();
   });
 
+  it("an AI setup link is never repeated from the cache after sign-in", async () => {
+    const signedOut = {
+      ...row("Memory", "waiting_on_user"),
+      id: "ai",
+      openStep: "ai",
+    };
+    const blocked = await read(unlocked, () => Promise.resolve([signedOut]));
+    expect(blocked.connectionsNotWorking).toMatchObject([
+      { name: "Memory", openStep: "ai" },
+    ]);
+    const fixed = await read(unlocked, () =>
+      Promise.resolve([row("Memory", "working")])
+    );
+    expect(fixed.connectionsNotWorking).toEqual([]);
+  });
+
+  it("a late sign-out read never becomes a later turn's advice after the owner has repaired it", async () => {
+    const old = Promise.withResolvers<Integration[]>();
+    const pending = read(unlocked, () => old.promise);
+    const fresh = () => Promise.resolve([row("AI", "working")]);
+    expect((await read(unlocked, fresh)).connectionsNotWorking).toEqual([]);
+    old.resolve([{ ...row("AI", "waiting_on_user"), openStep: "ai" }]);
+    await pending;
+    expect((await read(unlocked, fresh)).connectionsNotWorking).toEqual([]);
+  });
+
+  it("a Google consent change drops even a settled connection summary", async () => {
+    await read(unlocked, () => Promise.resolve([row("Old", "broken")]));
+    recordGoogleConsentRevision();
+    const refreshed = await read(unlocked, () => Promise.resolve([]));
+    expect(refreshed.connectionsNotWorking).toEqual([]);
+  });
+
   it("says none when all work, and not checked when the read failed", async () => {
     expect(
-      (await settled(() => Promise.resolve([row("Works", "working")])))
+      (await read(unlocked, () => Promise.resolve([row("Works", "working")])))
         .connectionsNotWorking
     ).toStrictEqual([]);
-    forgetCached(KEY);
     expect(
-      (await settled(() => Promise.reject(new Error("down"))))
+      (await read(unlocked, () => Promise.reject(new Error("down"))))
         .connectionsNotWorking
     ).toBe("not checked yet");
   });
 
   it("reports an inconclusive check without suggesting setup or listing every idle connection", async () => {
-    const said = await settled(() =>
+    const said = await read(unlocked, () =>
       Promise.resolve([
         { ...row("Google", "connecting", "Could not check."), isUnread: true },
         row("New", "connecting"),
@@ -194,9 +214,17 @@ describe("computer_now", () => {
         }),
     });
     expect(said.permissionsOff).toMatchObject([
-      { openStep: "permission:reminders", status: "unknown" },
+      { status: "unknown" },
       { openStep: "permission:screen_recording", status: "refused" },
     ]);
+    expect(said.permissionsOff?.[0]).not.toHaveProperty("openStep");
+    const managed = await read(unlocked, undefined, true, {
+      readAccess: () =>
+        Promise.resolve({
+          statuses: { ...ALL_ON.statuses, accessibility: "restricted" },
+        }),
+    });
+    expect(managed.permissionsOff?.[0]).not.toHaveProperty("openStep");
   });
 
   it("names Messages automation without a step, and never calls it off while Messages may only be closed", async () => {

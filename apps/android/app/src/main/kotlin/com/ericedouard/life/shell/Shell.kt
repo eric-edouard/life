@@ -66,12 +66,14 @@ import com.ericedouard.life.answers.isDiscarded
 import com.ericedouard.life.dictation.DictationBar
 import com.ericedouard.life.dictation.FootRoom
 import com.ericedouard.life.dictation.LocalFootRoom
+import com.ericedouard.life.dictation.LocalSpeechSetup
 import com.ericedouard.life.messaging.KeepChatsUpToDate
 import com.ericedouard.life.messaging.MessagingRoute
 import com.ericedouard.life.onboarding.SetupScreen
 import com.ericedouard.life.search.SearchField
 import com.ericedouard.life.search.SearchList
 import com.ericedouard.life.settings.SettingsQuestion
+import com.ericedouard.life.settings.phone.ComputerSpeechSetup
 import com.ericedouard.life.settings.phone.FollowAppearance
 import com.ericedouard.life.settings.privacy.keepRecoveryKey
 import com.ericedouard.life.thread.AskedFrom
@@ -140,8 +142,9 @@ fun Shell(app: App, cameForward: suspend () -> Unit) {
             containerColor = Brand.current.page,
         ) {
             val foot = remember { FootRoom() }
+            val speechSetup = remember(app) { ComputerSpeechSetup(app) }
             Box(Modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalOpenLink provides opener(app), LocalFootRoom provides foot) {
+                CompositionLocalProvider(LocalOpenLink provides opener(app), LocalFootRoom provides foot, LocalSpeechSetup provides speechSetup) {
                     if (isInSetup) SetupScreen(app) else Pages(app)
                     DictationBar(
                         app.dictationHost.thread, app.dictationEnding,

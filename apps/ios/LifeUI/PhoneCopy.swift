@@ -125,6 +125,9 @@ nonisolated public enum PhoneCopy {
     /// An event card's pill while no calendar is set for it.
     public static let chooseCalendar: String = "Choose calendar"
     public static let runFromPhone = "Run this from Life on your phone."
+    public static let unlockFromPhone = "Unlock it from Life on your phone."
+    /// Under a card's Unlock on a phone that doesn't keep the computer's password.
+    public static let setUpUnlock = "Set up Unlock on this iPhone first. You type your computer’s password once."
     /// Continue a multi-step flow.
     public static let continueAction: String = "Continue"
     /// Attachment source: Photos library.

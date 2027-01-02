@@ -71,6 +71,46 @@ class DictationBarPictures : Pictures() {
         }
     }
 
+    @Test fun speechNotSetUp() = picture(
+        "dictation-set-up", "Life's chat, after a dictation his computer has no speech for", "Set up stands where Try again was, and his recording still waits after Not now.",
+        Light, Dark, LargeText, life = ::lifeWithoutSpeech,
+    ) {
+        failsWithoutSpeech()
+        tap("Set up")
+        see("Turn speech into text here?")
+        tap("Not now")
+        waitUntilUnsaid("Turn speech into text here?")
+        see("Speech isn’t set up")
+        see("Set up")
+        seeNo("Try again")
+    }
+
+    @Test fun speechSetUpSheet() = picture(
+        "dictation-set-up-sheet", "The speech step, over his chat", "The step Settings has, as a sheet: his field is still under it.",
+        life = ::lifeWithoutSpeech,
+    ) {
+        failsWithoutSpeech()
+        tap("Set up")
+        see("Turn speech into text here?")
+    }
+
+    private fun Walk.failsWithoutSpeech() {
+        tapIcon("Dictate")
+        seeIcon("Stop dictation")
+        Thread.sleep(1_500)
+        tapIcon("Stop dictation")
+        see("Speech isn’t set up", within = 60_000)
+        see("Your recording is saved.")
+    }
+
+    private fun lifeWithoutSpeech() = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread,
+            "read_settings" to """{"sections":[],"settings":[],"macSteps":[],"speechModels":{"state":"needs_consent","mode":"full","requiredFreeGb":6}}""",
+        ),
+        voiceRefuses = mapOf("/dictation/composer" to """{"error":"transcription_off","message":"speech isn't set up on this computer"}"""),
+    )
+
     private fun Walk.dictateAndLeave() {
         tapIcon("Dictate")
         seeIcon("Stop dictation")

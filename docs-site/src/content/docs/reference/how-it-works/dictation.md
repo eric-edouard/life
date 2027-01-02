@@ -50,6 +50,8 @@ These steps describe the iPhone app. The Android app has dictation too, with its
 
    Both message fields (Ask Life, chats and drafts) and ordinary text fields (such as goals, instructions and card notes) keep a saved copy of the sound after a failure so you can tap Try again.
 
+   If your computer has no speech service yet, **Set up** takes the place of Try again and opens the step that is left: the speech download on the phone, or the speech step on the computer. With full speech downloaded, these fields work while Recordings is off. The recording waits, and goes to the computer only when you tap Try again.
+
    A press shorter than 0.3 seconds starts a recording that goes on until the next tap. A longer press records while the button is held. Password fields have no microphone; take care with secrets spoken into other fields.
 
 2. **Audio capture** (Phone): The iPhone records up to 10 minutes.

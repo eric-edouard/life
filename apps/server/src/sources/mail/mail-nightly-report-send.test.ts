@@ -54,6 +54,7 @@ test("nightly-report-by-email: one mail, from his account to itself, the page at
     `--to=${ADA}`,
     `--from=${ADA}`,
   ]);
+  expect(args).toContain("--verbose=true");
   expect(args).toContain(`--subject=${REPORT.subject}`);
   expect(readdirSync(staging)).toEqual([]);
   expect(existsSync(staging)).toBe(true);
@@ -75,10 +76,18 @@ test("nightly-report-by-email: any other subject, an account gone, without sendi
 });
 
 test("nightly-report-by-email: a refused sign-in is his to mend; an answer that never came may have gone", async () => {
-  const refused = await sendWith({
-    code: 1,
-    stderr: "oauth2: invalid_grant",
+  const diagnostics =
+    'level=DEBUG msg="creating client options with custom scopes" serviceLabel=gmail';
+  const afterRetry = await sendWith({
+    code: 4,
+    stderr: `${diagnostics}\nlevel=DEBUG msg="server error, retrying" status=500 attempt=1`,
   }).sent.catch(String);
+  expect(afterRetry).toContain("may have gone");
+  expect(needsGoogleSignIn(afterRetry)).toBe(false);
+  const refused = await sendWith({
+    code: 4,
+    stderr: diagnostics,
+  }).sent.catch((e: unknown) => (e instanceof Error ? e.message : String(e)));
   expect(refused).toContain("not sent");
   expect(needsGoogleSignIn(refused)).toBe(true);
   const unsure = await sendWith({ code: 1, killed: "SIGTERM" }).sent.catch(
@@ -86,6 +95,15 @@ test("nightly-report-by-email: a refused sign-in is his to mend; an answer that 
   );
   expect(unsure).toContain("may have gone");
   expect(needsGoogleSignIn(unsure)).toBe(false);
+  expect(needsGoogleSignIn("may have gone: Sign in with Google again")).toBe(
+    false
+  );
+  expect(
+    needsGoogleSignIn("not sent: timeout reading Sign in with Google again")
+  ).toBe(false);
+  expect(
+    needsGoogleSignIn("not sent: Sign in with Google again: old detail")
+  ).toBe(true);
 });
 
 test("nightly-report-by-email: only that exact mail from him to himself is Life's own; his replies, forwards and notes stay his", () => {

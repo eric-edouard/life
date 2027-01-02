@@ -74,6 +74,7 @@ test("an unmet requirement wins over a failing read", () => {
   ).toEqual({
     state: "waiting_on_user",
     tone: "bad",
+    remedy: "permission:full_disk_access",
     why: "Turn on Full Disk Access for Life in System Settings.",
     word: "can't read",
   });
@@ -250,6 +251,7 @@ test("Google reads his accounts once he's signed in: before that it waits on him
   expect(google(true, false)).toEqual({
     state: "waiting_on_user",
     tone: "bad",
+    remedy: "google",
     why: "Sign in with Google.",
     word: "can't read",
   });

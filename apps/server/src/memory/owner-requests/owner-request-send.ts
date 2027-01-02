@@ -426,6 +426,14 @@ async function sendInTurn(
           ...("canRetry" in fields && fields.canRetry === false
             ? { canRetry: false as const }
             : {}),
+          ...(e instanceof Refused &&
+          e.kind === "not_sent" &&
+          e.reason === "google_sign_in" &&
+          draft.from !== undefined &&
+          draft.from !== "" &&
+          sentIds.length === 0
+            ? { googleAddress: draft.from }
+            : {}),
           ...(sentIds.length > 0 ? sentIdsOf(sentIds) : {}),
           ...(sentIds.length > 0 ? sentBodiesField() : {}),
           ...(stopped ? { stopped } : {}),

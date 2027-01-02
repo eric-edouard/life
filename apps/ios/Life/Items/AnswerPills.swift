@@ -17,16 +17,18 @@ struct AnswerPills: View {
         let label: String
         var icon: Glyph.Mark?
         var effect: String?
+        /// The effect no longer holds: out of sight, its room kept.
+        var isEffectSpent = false
         var effectHighlight: String?
         var disabledReason: String?
         /// Disabled explanation exposed to VoiceOver when an inline error is already shown elsewhere (e.g. beside Retry).
         var accessibilityDisabledReason: String?
 
         init(
-            id: String, label: String, icon: Glyph.Mark? = nil, effect: String? = nil, effectHighlight: String? = nil,
-            disabledReason: String? = nil, accessibilityDisabledReason: String? = nil
+            id: String, label: String, icon: Glyph.Mark? = nil, effect: String? = nil, isEffectSpent: Bool = false,
+            effectHighlight: String? = nil, disabledReason: String? = nil, accessibilityDisabledReason: String? = nil
         ) {
-            (self.id, self.label, self.icon) = (id, label, icon)
+            (self.id, self.label, self.icon, self.isEffectSpent) = (id, label, icon, isEffectSpent)
             (self.effect, self.effectHighlight, self.disabledReason, self.accessibilityDisabledReason) = (
                 effect, effectHighlight, disabledReason, accessibilityDisabledReason
             )
@@ -139,7 +141,7 @@ struct AnswerPills: View {
                     // Ideal width 0 so PairsOrStack measures only the pill label’s width, never forcing premature stacking.
                     .frame(minWidth: Metrics.Spacing.zero, idealWidth: Metrics.Spacing.zero, maxWidth: .infinity)
                     .padding(.horizontal, Metrics.Spacing.xs)
-                    .heldOutOfSight(busy != nil || confirmed != nil)
+                    .heldOutOfSight(busy != nil || confirmed != nil || answer.isEffectSpent)
             }
             if !isPrimarySlot { Spacer(minLength: 0) }
         }

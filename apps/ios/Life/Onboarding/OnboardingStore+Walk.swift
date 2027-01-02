@@ -14,6 +14,7 @@ extension OnboardingStore {
         var phone = setupFacts
         phone["interview"] = nil
         phone["logins"] = !life.savedLogins.list().isEmpty
+        phone["unlock"] = hasUnlockPassword
         let hasPendantElsewhere =
             reportedPendant?.place(
                 isConnectedHere: capture.isConnectedHere, hasKnownPendant: capture.hasKnownPendant
@@ -28,6 +29,16 @@ extension OnboardingStore {
             myConversationsNeeds: life.settings.value?.myConversationsNeeds,
             hasCustomRecordingPrivacy: hasCustomRecordingPrivacy,
             hasAnsweredRecordingPrivacy: record.hasAnsweredRecordingPrivacy == true)
+    }
+
+    /// Whether this phone keeps what Unlock needs, asked only where he uses it: nil while its switch is off or unread.
+    private var hasUnlockPassword: Bool? {
+        guard PhoneServices.canUnlockComputer else { return nil }
+        return switch life.unlock.state(life.settings.value) {
+        case .ready: true
+        case .noPassword: false
+        default: nil
+        }
     }
 
     /// This phone's own permission reads are in: the phone-only walk can be placed without waiting for the host.
