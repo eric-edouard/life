@@ -519,6 +519,7 @@ const sendToDeveloper = (payload: {
     return;
   }
   const request: Promise<void> = (async (): Promise<void> => {
+    await Promise.resolve();
     try {
       const response = await fetch("https://eu.i.posthog.com/i/v0/e/", {
         method: "POST",

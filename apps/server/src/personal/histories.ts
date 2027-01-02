@@ -128,9 +128,15 @@ export function readHistory(ref: string): History {
   const month =
     at?.[0] === "months" ? raw?.months?.[Number(at[1])]?.month : undefined;
   const monthLabel =
-    typeof month === "string" || typeof month === "number"
+    (typeof month === "string" && month !== "") ||
+    (typeof month === "number" && month !== 0 && !Number.isNaN(month))
       ? ` (month ${month})`
-      : month !== undefined && month !== null && month !== false && month !== ""
+      : month !== undefined &&
+          month !== null &&
+          month !== false &&
+          month !== "" &&
+          month !== 0 &&
+          !Number.isNaN(month)
         ? ` (month ${JSON.stringify(month)})`
         : "";
   throw new Error(
