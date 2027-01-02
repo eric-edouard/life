@@ -58,27 +58,42 @@ const CODE_WORD = new RegExp(
   "giu"
 );
 
-// What an ordinary sentence says where a label's value would stand. Any other word is taken for the value, so one no list
-// knows stays hidden. shortcut: a passphrase that opens with one of these words and reads on like a sentence shows.
+// What an ordinary sentence says where a label's value would stand, told by how it goes on and not by its first word alone:
+// "is correct" and "is correct for now", never "is correct horse battery staple". Anything else is taken for the value,
+// so what no list knows stays hidden. shortcut: "is my blue house", in small letters, reads as a sentence and shows.
 /** A plain word, with one mark after it at most: never "My-Blue-House" nor "Hidden!!". */
 const PLAIN_END = String.raw`(?=[,;:.!?)…]?(?:\s|$))`;
-/** After a verb: what is said of a password or a code. In small letters, as a value may not be ("is Hidden"). */
-const SAID_OF_IT = new RegExp(
-  `^(?:there|here|so|easy|hard|simple|fine|ok|okay|good|ready|done|somewhere|attached|written|below|above|là|ici|facile|not|no|never|always|about|going|too|very|now|still|only|also|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|long|short|different|same|case|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|pas|ne|trop|toujours|encore|bien|requis|obligatoire|nécessaire|erroné|faux|bon|même|sensible|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|long|court|différent|oublié|invalide|valide)${PLAIN_END}`,
+/** A word that only holds a sentence together, or says where: what a passphrase is not made of. */
+const JOINS = String.raw`(?:the|a|an|my|your|our|his|her|their|its|i|you|we|he|she|they|it|this|that|these|and|or|but|so|if|as|than|because|when|since|until|after|before|in|on|at|to|for|from|by|with|of|is|was|are|will|not|too|very|again|now|still|yet|already|anymore|here|there|below|above|today|tomorrow|yesterday|soon|everywhere|under|date|note|mail|email|le|la|les|l['’]\S+|un|une|mon|ma|ton|ta|son|sa|votre|notre|ce|cette|ça|je|j['’]\S+|tu|il|elle|on|nous|vous|et|ou|mais|donc|si|comme|que|qu['’]\S+|car|quand|depuis|jusqu['’]\S+|dans|sur|pour|par|avec|de|du|des|d['’]\S+|en|au|aux|est|pas|trop|très|encore|maintenant|déjà|ici|ci-dessous|ci-dessus|là|hier|demain|aujourd['’]hui|bientôt|partout|\d+\s+(?:min|sec|hour|day|week|heure|jour|semaine)\p{Ll}*)(?![\p{L}\p{N}-])`;
+/** After a verb, whatever follows: "is not tulip-shaped", "is too short". */
+const QUALIFIES = new RegExp(
+  `^(?:not|no|never|about|going|more|less|too|very|so|pas|plus|moins|ne|trop|très|bien|case sensitive|sensible à)${PLAIN_END}`,
   "u"
 );
-/** After a verb or a colon: where it is, or what to do about it. */
-const POINTS_ELSEWHERE = new RegExp(
-  `^(?:in|on|at|under|for|from|with|to|what|sent|by|click|tap|use|see|open|enter|choose|create|please|ask|same|not|dans|sur|pour|avec|même|cliquez|clique|utilisez|utilise|voir|envoyé|saisissez|entrez|demande|demandez)${PLAIN_END}`,
+/** After a verb: a state, in small letters, that ends there or that the sentence goes on from. */
+const IS_IN_STATE = new RegExp(
+  `^(?:there|here|out|used|unique|disponible|valable|noté|easy|hard|simple|fine|ok|okay|good|ready|done|set|somewhere|attached|written|below|above|being|required|needed|wrong|incorrect|correct|invalid|valid|expired|expiring|due|reset|changed|updated|saved|stored|safe|secure|weak|strong|long|short|different|missing|empty|working|available|optional|revoked|encrypted|locked|blocked|disabled|enabled|shared|protected|hidden|lost|forgotten|broken|là|ici|facile|difficile|requis|obligatoire|nécessaire|erroné|incorrecte?|faux|bon|même|expiré|changé|modifié|réinitialisé|enregistré|bloqué|révoqué|désactivé|faible|fort|court|différent|oublié|invalide|valide|now|still|always|also|only|maintenant|toujours|encore)(?:[,;:.!?)…]?\\s*$|[,;:.!?)…]\\s|\\s+${JOINS})`,
+  "u"
+);
+/** A state no list names, with the sentence going on after it: "is trying to sign in", "was rotated this morning". */
+const STATE = new RegExp(
+  `^(?:\\p{Ll}{2,}(?:ed|ing)|\\p{Ll}{2,}ée?)\\s+${JOINS}`,
+  "u"
+);
+/** Where it is: "in the note", "sur le frigo", "sent by SMS". */
+const IS_ELSEWHERE = new RegExp(
+  `^(?:in|on|at|under|for|from|with|to|by|sent|what|same|ask|dans|sur|pour|avec|chez|envoyé|même|celui|celle|à|demande|demandez)${PLAIN_END}`,
+  "iu"
+);
+/** What to do about it, once the sentence goes on: "open the app", "cliquez ici", never "Open Sesame". */
+const SAYS_WHAT_TO_DO = new RegExp(
+  `^(?:click|tap|use|see|open|enter|choose|create|please|cliquez|clique|utilisez|utilise|voir|saisissez|entrez)\\s+(?:\\p{Ll}+\\s+){0,2}?${JOINS}`,
   "iu"
 );
 const DETERMINER = new RegExp(
   `^(?:a|an|the|your|my|our|his|her|their|le|la|les|un|une|ton|ta|votre|notre|son|sa|mon|ma)${PLAIN_END}`,
   "iu"
 );
-/** A state no list names, with the sentence going on after it: "is trying to sign in", "was rotated this morning". */
-const STATE =
-  /^(?:\p{Ll}{2,}(?:ed|ing)|\p{Ll}{2,}ée?)\s+(?:to|in|on|at|by|for|from|with|and|or|but|so|the|this|that|again|since|until|par|depuis|dans|sur|pour|avec|et|ou|mais|car|ce|cette|hier|jusqu)(?![\p{L}\p{N}])/u;
 const ADVERB =
   /^(?:now|still|always|also|only|just|probably|actually|maintenant|toujours|encore|aussi|sûrement)\s+/iu;
 const LINK_START = /^https?:\/\//i;
@@ -89,17 +104,19 @@ function saysNoValue(label: string, value: string) {
   // "is now tulip" gives a value, "is now working" none.
   const said = value.replace(ADVERB, "");
   if (said !== value && said.trim()) return saysNoValue(label, said);
-  const words = value.trim().split(/\s+/).length;
-  // After a colon stands the value: one word always, and a few that only open like a sentence ("my blue house").
-  if (/[:=：][\t\p{Zs}]*$/u.test(label))
-    return (
-      (words > 1 && POINTS_ELSEWHERE.test(value)) ||
-      (words > 4 && DETERMINER.test(value))
-    );
+  // Its first clause: "My Blue House!, see you at 8" is still a name.
+  const words = (value.split(/[,;:!?(…]/u)[0] ?? "").trim().split(/\s+/);
+  const isColon = /[:=：][\t\p{Zs}]*$/u.test(label);
+  if (!isColon && [QUALIFIES, IS_IN_STATE, STATE].some((r) => r.test(value)))
+    return true;
+  // "My Blue House" and "Use The Force" are names, as a passphrase is.
+  const hasSmallWord = words.slice(1).some((w) => /^\P{L}*\p{Ll}/u.test(w));
+  if (SAYS_WHAT_TO_DO.test(value)) return hasSmallWord;
+  if (words.length > 1 && IS_ELSEWHERE.test(value))
+    return hasSmallWord || /^\p{Ll}/u.test(value);
+  // After a colon a few words are the value, whatever they open with ("my blue house").
   return (
-    SAID_OF_IT.test(value) ||
-    STATE.test(value) ||
-    (words > 1 && (POINTS_ELSEWHERE.test(value) || DETERMINER.test(value)))
+    DETERMINER.test(value) && hasSmallWord && words.length > (isColon ? 4 : 1)
   );
 }
 
@@ -116,7 +133,7 @@ const INLINE_CODE = new RegExp(
 );
 /** A code right before the label that says what it is: "ABcd42 is your login code", "4821, c'est le digicode". */
 const CODE_BEFORE = new RegExp(
-  `(?<![\\p{L}\\p{N}.,:/-])(${MIXED_CODE.source}|\\d(?:[- ]?\\d){2,7}|[a-z]{5,8})(?=[\\t\\p{Zs},]*(?:is|was|as|est|était|c['’]est|comme|[:=–-])[\\t\\p{Zs}]+(?:\\p{L}+[\\t\\p{Zs}]+){0,2}?${CODE.source})`,
+  `(?<![\\p{L}\\p{N}.,:/-])(${MIXED_CODE.source}|\\d(?:[- ]?\\d){2,7}|[a-z]{5,8})(?=[\\t\\p{Zs},]*(?:is|was|as|est|était|c['’]est|comme|[:=–-])[\\t\\p{Zs}]+(?:(?:your|the|my|our|a|votre|le|la|un|mon|ton)[\\t\\p{Zs}]+(?:[\\p{L}\\p{N}'’-]+[\\t\\p{Zs}]+){0,4}?)?${CODE.source})`,
   "giu"
 );
 /** Digits right after a password's label, no assignment: "mdp 48213". */
