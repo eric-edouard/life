@@ -109,7 +109,7 @@ class MessagingPictures : Pictures() {
         life = {
             MadeUpLife(
                 mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED),
-                heldTool = "reconnect_messaging_network",
+                holds = { tool, _ -> tool == "reconnect_messaging_network" },
             )
         },
     ) {

@@ -1,6 +1,7 @@
 package com.ericedouard.life.pictures
 
-import android.os.SystemClock
+import android.text.format.DateFormat
+import androidx.test.platform.app.InstrumentationRegistry
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -115,16 +116,11 @@ class DraftPictures : Pictures() {
             mapOf("read_chat_list" to PAIRED_TO_SEND) + says,
             onRead = { guessedThread(isConfirmed.get()) },
             onTool = { tool, body ->
-                when {
-                    tool != "answer_request_for_owner" -> null
-                    "person:inf_kit" in body -> MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false
-                    else -> {
-                        // Long enough for the picture of it going.
-                        SystemClock.sleep(SENDING_MILLIS)
-                        MadeUpLife.fixture("answer_request_for_owner_sent")!!.replace("dec_000000000001", "dec_made_up_draft") to false
-                    }
-                }
+                if (tool == "answer_request_for_owner" && "person:inf_kit" in body) MadeUpDay.GUESS_ANSWERED.also { isConfirmed.set(true) } to false
+                else null
             },
+            // The draft's Send stays on its way for its picture.
+            holds = { tool, body -> tool == "answer_request_for_owner" && "person:inf_kit" !in body },
         )
     }
 
@@ -334,8 +330,12 @@ class DraftPictures : Pictures() {
         draft = THREE, more = """"askAgainAt":"2026-12-18T09:00:00Z","edits":["Shorter","Warmer","Ask when"]""",
     )
 
+    /** As the phone's own clock setting writes it. */
+    private val nineOnHisClock
+        get() = if (DateFormat.is24HourFormat(InstrumentationRegistry.getInstrumentation().targetContext)) "09:00" else "9:00 AM"
+
     @Test fun toSchedule() = drawn(
-        "draft-to-schedule", "A draft that asks to go tomorrow: the day over its answers, and the time on Send.", "Send it at 09:00", Light, Dark, LargeText,
+        "draft-to-schedule", "A draft that asks to go tomorrow: the day over its answers, and the time on Send.", "Send it at $nineOnHisClock", Light, Dark, LargeText,
         draft = THREE, more = """"sendAt":"2026-12-18T09:00:00.000Z"""",
     )
 
@@ -402,7 +402,6 @@ class DraftPictures : Pictures() {
 
     private companion object {
         const val TITLE = "Answer them today"
-        const val SENDING_MILLIS = 10_000L
 
         /** His chats from a phone that may send, WhatsApp ready. The default list's phone may not, which holds every Send. */
         val PAIRED_TO_SEND = MadeUpLife.fixture("read_chat_list_draft_send")!!
