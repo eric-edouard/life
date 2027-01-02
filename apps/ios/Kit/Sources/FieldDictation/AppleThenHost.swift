@@ -342,6 +342,7 @@ public actor AppleThenHost {
         trace.missing = await phone.prepare()
         let modelWait: Duration = limits.modelWait
         var kept: Dictation.Written? = doubtful.map { .init(text: $0.text, isUnsure: true) }
+        var keptDoubt: Doubt? = doubtful?.doubt
         var hostError: (any Error)?
         var late: AppleHearingFailure?
         var isPhoneDone = doubtful?.doubt == .mild
@@ -376,10 +377,11 @@ public actor AppleThenHost {
                     }
                     // An unsure computer answer replaces strong-doubt sound-alikes (without preempting an arriving
                     // phone model), but never replaces fuller mild-doubt phone words.
-                    if kept == nil || doubtful?.doubt == .strong
+                    if kept == nil || keptDoubt == .strong
                         || Self.wordCount(written.text) > Self.wordCount(kept?.text ?? "")
                     {
                         kept = written
+                        keptDoubt = nil
                     }
                     if isPhoneDone { return }
                 case .computer(.failure(let error)):
@@ -391,9 +393,10 @@ public actor AppleThenHost {
                     let doubt: Doubt = .of(heard, pcm16kMono: pcm)
                     let phoneWritten: Dictation.Written = .init(text: heard.text, isUnsure: doubt != .sure)
                     if !phoneWritten.isUnsure || kept == nil
-                        || Self.wordCount(phoneWritten.text) >= Self.wordCount(kept?.text ?? "")
+                        || (doubt == .mild && Self.wordCount(phoneWritten.text) >= Self.wordCount(kept?.text ?? ""))
                     {
                         kept = phoneWritten
+                        keptDoubt = doubt
                     }
                     guard doubt != .sure, host != nil, hostError == nil, trace.computer == .notAsked else { return }
                     // Words in hand wait for the computer no longer than they would have had they come at once.
