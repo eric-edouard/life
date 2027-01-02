@@ -854,6 +854,8 @@ test("only Life's providers and voice start the model CLIs", async () => {
     "apps/server/src/models/providers/codex/codex-component.ts",
     "apps/server/src/models/providers/codex/codex.ts",
     "apps/server/src/models/voice-model-call.ts",
+    // Replays a past agent turn in a sandbox, on a copy (the owner's yes of 2 Jan 2027).
+    "scripts/evals/replay-turns.ts",
   ]);
 });
 
