@@ -2,17 +2,13 @@ import type { Database } from "bun:sqlite";
 
 import { CALL_ENDED, MESSAGE_RECEIVED } from "../events/events";
 import { refKeyOf } from "../memory/corrections/deletions";
-import type { StandingAgent } from "../memory/matters/held-matters";
 import { readMergedInto } from "../memory/matters/matter-index-reads";
-import { agentForMatterOf } from "../memory/needs-owner/matter-list";
-import type { People } from "../memory/people/read-people";
 import type { AgentRow, TurnRow } from "./agent-service-read";
 import {
   AGENT_SERVICE_RUN,
   eventRefOf,
   handedCountOf,
   openAssignmentsOf,
-  standingAgents,
 } from "./agent-service-read";
 import { hasTable } from "./agent-service-shape";
 import { moveOn } from "./move-read";
@@ -254,14 +250,6 @@ export const agentRowsOnMatter = (db: Database, matter: string) =>
 /** The most recent active worker that already worked on `matter`, or undefined when none. */
 export const lastActiveWorkerOnMatter = (db: Database, matter: string) =>
   agentRowsOnMatter(db, matter).find((a) => a.status === "active")?.id;
-
-/** Store-backed worker selector for matters: always threads `lastActiveWorkerOnMatter` so callers cannot skip it. */
-export const agentForMatterInStore = (
-  db: Database,
-  truth: Pick<People["truth"], "projects">,
-  standing: readonly StandingAgent[] = standingAgents(db)
-): ReturnType<typeof agentForMatterOf> =>
-  agentForMatterOf(standing, truth, (id) => lastActiveWorkerOnMatter(db, id));
 
 /** The assignment an act's session was working on at its instant: its agent, and his words or its matter. */
 export interface ActTurn {

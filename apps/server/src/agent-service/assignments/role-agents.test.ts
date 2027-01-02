@@ -69,13 +69,14 @@ test("a role takes its own selection from the settings, and workers take the age
   expect(runtimeOf({})).toBe("pi");
 });
 
-// #2443: no Personal role and no project subject; an old change naming either is refused whole.
-test("a change naming a role or a project is refused by its schema", () => {
-  for (const extra of [{ role: "personal" }, { project: "test-shop" }]) {
-    expect(AgentChange.safeParse({ action: "start", ...extra }).success).toBe(
-      false
-    );
-  }
+// #2443: no Personal role; a change naming a role is refused, while `project` starts a lasting project owner.
+test("a change naming a role is refused by its schema, while project is accepted", () => {
+  expect(
+    AgentChange.safeParse({ action: "start", role: "personal" }).success
+  ).toBe(false);
+  expect(
+    AgentChange.safeParse({ action: "start", project: "test-shop" }).success
+  ).toBe(true);
   expect(AgentChange.safeParse({ action: "start" }).success).toBe(true);
 });
 

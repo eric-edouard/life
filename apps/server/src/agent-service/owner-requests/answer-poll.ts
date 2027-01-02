@@ -1,3 +1,5 @@
+import { shortMatterTitleOf } from "../../agent-service-reads/agent-label";
+import { seenEventIdsOf } from "../../agent-service-reads/agent-reads";
 import {
   assignmentOf,
   openAssignmentOfMatter,
@@ -27,7 +29,10 @@ import {
   requestAnswerEventIdOf,
 } from "../../events/events";
 import { shownRecipientOf } from "../../memory/asks/draft";
-import { readMergedInto } from "../../memory/matters/matter-index-reads";
+import {
+  readMatterById,
+  readMergedInto,
+} from "../../memory/matters/matter-index-reads";
 import { readScopeOfMatter } from "../../memory/matters/matter-scope";
 import {
   CONTEST_WAIT,
@@ -59,12 +64,20 @@ const REQUEST_WAKES = OWNER_REQUEST_EVENTS.map((name) => {
 const claimMatterCardWorker = (
   agentService: AgentService,
   matterId: string,
-  opts: { onPendingWorker?: () => void; open: Map<string, string> }
+  opts: {
+    matterNow: () => (id: string) => string;
+    onPendingWorker?: () => void;
+    open: Map<string, string>;
+  }
 ): string | undefined => {
   // shortcut: the scope is read inside the answers' transaction (only while a scope of his is set, else at once); read it
   // before the transaction if the matter index's lock ever holds a tick up.
+  const canonical = opts.matterNow()(matterId);
+  const matter = readMatterById(canonical);
   const claimed = claimStandingWorkerForMatter(agentService.db, matterId, {
+    name: shortMatterTitleOf(matter?.title) || undefined,
     openedBy: "owner",
+    projects: matter?.projects,
     scope: readScopeOfMatter(matterId),
     workerBrief: () => briefText("worker-brief.v2"),
   });
@@ -82,6 +95,7 @@ const resolveMatterCardAssignment = (
   ownerAssignmentId: string | undefined,
   opts: {
     canClaim: boolean;
+    eventId: string;
     matterNow: () => (id: string) => string;
     onPendingWorker?: () => void;
     open: Map<string, string>;
@@ -100,6 +114,9 @@ const resolveMatterCardAssignment = (
   if (existing) {
     opts.open.set(existing.id, existing.agent_id);
     return existing.id;
+  }
+  if (seenEventIdsOf(agentService.db, [opts.eventId]).size > 0) {
+    return undefined;
   }
   return opts.canClaim && !isClosedMatter(matterId, opts.matterNow())
     ? claimMatterCardWorker(agentService, matterId, opts)
@@ -249,6 +266,7 @@ export async function pollAnswers(agentService: AgentService) {
         assignment,
         {
           canClaim,
+          eventId,
           matterNow,
           onPendingWorker: markPendingWorker,
           open,

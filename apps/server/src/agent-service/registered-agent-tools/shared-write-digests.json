@@ -25,9 +25,9 @@
     "worker": "fc1a402de381ec62"
   },
   "change_registered_agent": {
-    "agentTool": "afb7942f9a9f044e",
-    "connector": "beb42c9cbd7eaf8b",
-    "worker": "d644bd8224e79f31"
+    "agentTool": "79ba163acd151f0a",
+    "connector": "e85827eff0e36c11",
+    "worker": "34ded56259d655c2"
   },
   "change_setting": {
     "agentTool": "eb5a23b6c83b3343",

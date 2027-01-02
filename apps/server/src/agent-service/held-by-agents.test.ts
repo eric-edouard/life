@@ -1,14 +1,18 @@
 import { afterEach, expect, test as it, setSystemTime } from "bun:test";
 
 import {
+  agentChangeOf,
   agentOf,
   HOLD_DAYS,
   heldByAgents,
 } from "../agent-service-reads/agent-service-read";
 import { clock, DAY } from "../core/clock";
+import { AGENT_SERVICE_ID } from "../core/life-names";
+import { ask } from "../host/acts/asks";
 import { agentsNow } from "../host/agents/agents-now";
 import { tick } from "./agent-service-cycle";
 import { register } from "./assignments/assignment-writes";
+import { applyAgentChanges } from "./moves/agent-changes";
 import { seeding, setup, started } from "./test-support/test-agent-service";
 
 afterEach(() => {
@@ -86,11 +90,11 @@ const stop = (
     [id]
   );
 
-it("two active agents on one project: stopping one leaves it stopped, listed and resumable after ticks", async () => {
+it("a stopped project owner stays stopped, listed and resumable after ticks; resuming while another owns the project refuses cleanly naming it", async () => {
   const { agentService } = setup();
   const first = agentOn(agentService, { project: "test-p" });
-  const second = agentOn(agentService, { project: "test-p" });
   stop(agentService, first);
+  const second = agentOn(agentService, { project: "test-p" });
   await tick(agentService, false);
   await tick(agentService, false);
 
@@ -102,4 +106,30 @@ it("two active agents on one project: stopping one leaves it stopped, listed and
   expect(
     agentsNow(agentService.db, clock().getTime()).map((a) => a.id)
   ).toContain(first);
+
+  const askResume = (agent: string, ref: string) =>
+    ask(
+      { at: clock().toISOString(), quote: "Resume it", ref },
+      {
+        agent: AGENT_SERVICE_ID,
+        agentChange: { action: "resume", agent },
+        confidence: "high",
+      },
+      "connector",
+      "test"
+    ).id;
+  // Resuming a stopped project owner while another is active refuses cleanly, naming the active owner.
+  const refusedId = askResume(first, "test:resume-conflict");
+  await applyAgentChanges(agentService);
+  expect(agentChangeOf(agentService.db, refusedId)?.error).toBe(
+    `project test-p already has an active owner (${second})`
+  );
+  expect(agentOf(agentService.db, first)?.status).toBe("stopped");
+
+  // Once the active owner stops, the stopped owner resumes cleanly.
+  stop(agentService, second);
+  const okId = askResume(first, "test:resume-ok");
+  await applyAgentChanges(agentService);
+  expect(agentChangeOf(agentService.db, okId)?.error).toBeNull();
+  expect(agentOf(agentService.db, first)?.status).toBe("active");
 });

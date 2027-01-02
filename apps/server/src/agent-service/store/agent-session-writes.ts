@@ -5,6 +5,7 @@ import { join } from "node:path";
 import {
   currentAssignmentOf,
   isFull,
+  runtimeOf,
   standingAgents,
 } from "../../agent-service-reads/agent-service-read";
 import { lastWorkerOfMatter } from "../../agent-service-reads/matter-wake-reads";
@@ -17,7 +18,6 @@ import { AGENT_SERVICE_AGENT_FOLDERS } from "../../core/paths";
 import { selectWorkerOf } from "../../memory/matters/held-matters";
 import {
   scopeRecipientsOf,
-  scopeRefusalOf,
   scopeSelectionOf,
 } from "../../memory/matters/matter-scope";
 import type { OpenedBy } from "../../records/registered-agent";
@@ -46,13 +46,14 @@ export const addAgent = (
     name: string | null;
     /** Its model's options, as stored (a JSON array of `SelectionOption`): null leaves its setting's. */
     options: string | null;
+    project?: string | null;
     role: AgentRole | null;
     runtime: string;
   }
 ) =>
   runWrite(
     db,
-    "insert into agent (id, brief, runtime, folder, model, options, name, role, status, created_at) values (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?)",
+    "insert into agent (id, brief, runtime, folder, model, options, name, role, status, created_at, project) values (?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)",
     [
       a.id,
       a.brief,
@@ -63,6 +64,7 @@ export const addAgent = (
       a.name,
       a.role,
       a.createdAt,
+      a.project ?? null,
     ]
   );
 
@@ -397,7 +399,7 @@ export const upsertRuntimeBlock = (
     [runtime, why, at]
   );
 
-/** Writes a new active registered agent runtime profile. Its id and folder. */
+/** Writes a new active registered agent. Its id and folder. */
 export function insertAgent(
   db: Database,
   a: {
@@ -406,6 +408,7 @@ export function insertAgent(
     model?: string;
     name?: string;
     options?: readonly SelectionOption[];
+    project?: string;
     role?: AgentRole;
     runtime: string;
   }
@@ -420,6 +423,7 @@ export function insertAgent(
     model: a.model ?? null,
     name: a.name ?? null,
     options: a.options ? JSON.stringify(a.options) : null,
+    project: a.project ?? null,
     role: a.role ?? null,
     runtime: a.runtime,
   });
@@ -428,36 +432,39 @@ export function insertAgent(
 }
 
 /**
- * Claims a standing worker profile its scope takes (`selectWorkerOf` over `scope`, read by the caller before its
- * transaction: `readScopeOfMatter`) for `matterId` and creates its disposable `assignment` without opening a nested
- * transaction. None standing on his choice for that scope: a worker registered on its instance (`workerBrief`), unless
- * the agent service is full.
+ * Claims a worker for `matterId` using `selectWorkerOf` (active last worker, single project owner, or a
+ * new worker on the scope's/default runtime; least-loaded allowed worker at `MAX_ACTIVE`) and creates its disposable
+ * `assignment` without opening a nested transaction or starting a process.
  */
 export const claimStandingWorkerForMatter = (
   db: Database,
   matterId: string,
   opts: {
+    name?: string;
     openedBy: OpenedBy;
-    said?: string;
+    projects?: readonly string[];
     scope: readonly string[];
     workerBrief: () => string;
   }
 ): { agentId: string; assignmentId: string } | undefined => {
-  const chosen = scopeSelectionOf(opts.scope);
-  const workerId =
-    selectWorkerOf(standingAgents(db))({
-      allowed: scopeRecipientsOf(opts.scope),
-      lastWorker: lastWorkerOfMatter(db, matterId),
-      runsOn: chosen?.instanceId,
-    })?.id ??
-    (chosen !== undefined &&
-    !isFull(db) &&
-    scopeRefusalOf(opts.scope, chosen.instanceId) === undefined
-      ? insertAgent(db, {
-          brief: opts.workerBrief(),
-          runtime: chosen.instanceId,
-        }).id
-      : undefined);
+  const choice = selectWorkerOf(standingAgents(db))({
+    allowed: scopeRecipientsOf(opts.scope),
+    atCap: isFull(db),
+    defaultRuntime: runtimeOf({}),
+    lastWorker: lastWorkerOfMatter(db, matterId),
+    projects: opts.projects,
+    runsOn: scopeSelectionOf(opts.scope)?.instanceId,
+  });
+  let workerId: string | undefined;
+  if (choice.kind === "existing") {
+    workerId = choice.agent.id;
+  } else if (choice.kind === "new") {
+    workerId = insertAgent(db, {
+      brief: opts.workerBrief(),
+      name: opts.name,
+      runtime: choice.runtime,
+    }).id;
+  }
   if (workerId === undefined) {
     return undefined;
   }
@@ -468,7 +475,6 @@ export const claimStandingWorkerForMatter = (
     matter: matterId,
     openedAt: clock().toISOString(),
     openedBy: opts.openedBy,
-    said: opts.said,
     waitReason: "first turn",
   });
   return { agentId: workerId, assignmentId: id };
