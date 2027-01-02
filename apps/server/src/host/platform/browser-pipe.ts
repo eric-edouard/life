@@ -42,18 +42,16 @@ const Targets = z.object({
 const Attached = z.object({ sessionId: z.string() });
 
 /** Chrome's frames in `buffer`, cut at each NUL, and what is left after the last. */
-const framesOf = (
-  buffer: Buffer,
-  frames: string[] = []
-): { frames: string[]; rest: Buffer } => {
-  const at = buffer.indexOf(0);
-  if (at === -1) {
-    return { frames, rest: buffer };
+const framesOf = (buffer: Buffer): { frames: string[]; rest: Buffer } => {
+  const frames: string[] = [];
+  let offset = 0;
+  let at = buffer.indexOf(0, offset);
+  while (at !== -1) {
+    frames.push(buffer.subarray(offset, at).toString("utf8"));
+    offset = at + 1;
+    at = buffer.indexOf(0, offset);
   }
-  return framesOf(buffer.subarray(at + 1), [
-    ...frames,
-    buffer.subarray(0, at).toString("utf8"),
-  ]);
+  return { frames, rest: buffer.subarray(offset) };
 };
 
 /** A frame read as JSON, or undefined when it is not: a bad frame is dropped, never thrown in the pipe's handler. */
@@ -104,7 +102,10 @@ const senderOf = (
 
 /** One CDP connection over Chrome's pipe: calls (each bounded) and events, refused once Chrome is gone. */
 export const pipeOf = (
-  proc: ChildProcess,
+  proc: {
+    on: (event: "error" | "exit", listener: () => void) => unknown;
+    stdio: ChildProcess["stdio"];
+  },
   isGone: () => boolean
 ): { listen: Listen; send: Send } => {
   const out = proc.stdio[DEBUG_OUT_FD];
@@ -146,8 +147,10 @@ export const pipeOf = (
     }
   };
   inp.on("data", (chunk: Buffer): void => {
-    const { frames, rest: left } = framesOf(Buffer.concat([rest, chunk]));
-    rest = left;
+    const { frames, rest: left } = framesOf(
+      rest.length === 0 ? chunk : Buffer.concat([rest, chunk])
+    );
+    rest = left.length === 0 ? Buffer.alloc(0) : Buffer.from(left);
     for (const frame of frames) {
       take(frame);
     }

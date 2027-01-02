@@ -11,11 +11,12 @@ import type { PluginManifest } from "./contract";
 
 // Include children still initializing and groups whose leader closed stdout.
 export const groupedChildren = new Map<number, Worker | undefined>();
-const activeRunDirs = new Set<string>();
+const activeRunDirs = new Map<string, Worker | undefined>();
 
 export function cleanupRunDir(dir: string | undefined) {
   if (dir === undefined) return;
-  activeRunDirs.delete(dir);
+  if (activeRunDirs.delete(dir))
+    parentPort?.postMessage({ runDir: dir, started: false }, []);
   try {
     rmSync(dir, { force: true, maxRetries: 3, recursive: true });
   } catch {
@@ -35,23 +36,35 @@ function forceStop(pid: number) {
 
 process.once("exit", () => {
   for (const pid of groupedChildren.keys()) forceStop(pid);
-  for (const dir of [...activeRunDirs]) cleanupRunDir(dir);
+  for (const dir of [...activeRunDirs.keys()]) cleanupRunDir(dir);
 });
 
 // Worker teardown can skip its exit hook and any pending kill timer.
 export function trackWorkerChildren(worker: Worker) {
   worker.on(
     "message",
-    (message: { groupedChild?: number; started?: boolean }) => {
+    (message: {
+      groupedChild?: number;
+      runDir?: string;
+      started?: boolean;
+    }) => {
       const pid = message.groupedChild;
-      if (pid === undefined) return;
-      if (message.started === true) groupedChildren.set(pid, worker);
-      else if (groupedChildren.get(pid) === worker) forgetChild(pid);
+      if (pid !== undefined) {
+        if (message.started === true) groupedChildren.set(pid, worker);
+        else if (groupedChildren.get(pid) === worker) forgetChild(pid);
+      }
+      const dir = message.runDir;
+      if (dir !== undefined) {
+        if (message.started === true) activeRunDirs.set(dir, worker);
+        else if (activeRunDirs.get(dir) === worker) activeRunDirs.delete(dir);
+      }
     }
   );
   worker.once("exit", () => {
     for (const [pid, owner] of groupedChildren)
       if (owner === worker) forceStop(pid);
+    for (const [dir, owner] of activeRunDirs)
+      if (owner === worker) cleanupRunDir(dir);
   });
 }
 
@@ -119,7 +132,8 @@ export function prepareRunDir(
     cleanupRunDir(runDir);
     throw error;
   }
-  activeRunDirs.add(runDir);
+  activeRunDirs.set(runDir, undefined);
+  parentPort?.postMessage({ runDir, started: true }, []);
   const [cmd0, ...rest] = resolvedCmd;
   const rel = cmd0 === undefined ? null : pathInside(realPluginDir, cmd0);
   const cmd =

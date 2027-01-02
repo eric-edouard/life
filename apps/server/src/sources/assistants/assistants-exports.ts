@@ -10,8 +10,9 @@ import {
   statSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
+import { MIN } from "../../core/clock";
 import { sha256Hasher } from "../../core/hash";
 import { log } from "../../core/log";
 import { OWNER_DATA_DIR } from "../../core/paths";
@@ -258,7 +259,34 @@ export const exportCopyOf = (
       .at(-1) ?? "",
 });
 
+const MEMO_IDLE_MS = 3 * MIN;
 const memo = new Map<string, Copy & { mtime: number }>();
+let memoIdleTimer: ReturnType<typeof setTimeout> | undefined;
+const touchMemo = () => {
+  clearTimeout(memoIdleTimer);
+  if (memo.size === 0) {
+    memoIdleTimer = undefined;
+    return;
+  }
+  memoIdleTimer = setTimeout(() => {
+    memo.clear();
+    memoIdleTimer = undefined;
+  }, MEMO_IDLE_MS);
+  memoIdleTimer.unref();
+};
+
+const pruneMissing = (dir: string, present: ReadonlySet<string>) => {
+  for (const path of memo.keys()) {
+    if (dirname(path) === dir && !present.has(path)) {
+      memo.delete(path);
+    }
+  }
+  for (const path of unreadable.keys()) {
+    if (dirname(path) === dir && !present.has(path)) {
+      unreadable.delete(path);
+    }
+  }
+};
 /** Oldest first by the newest update each copy holds, never by name: the one definition of copy order. */
 const inCopyOrder = (copies: Copy[]) =>
   [...copies].sort(
@@ -327,41 +355,45 @@ export const isIoError = (error: unknown): boolean =>
  */
 export function exportCopiesOf(source: Assistant, dir = exportsDir(source)) {
   if (!existsSync(dir)) {
+    pruneMissing(dir, new Set());
+    touchMemo();
     return [];
   }
-  return inCopyOrder(
-    readdirSync(dir)
-      .filter((f) => COPY.test(f))
-      .flatMap((f): Copy[] => {
-        const path = join(dir, f);
-        const { mtimeMs } = statSync(path);
-        const hit = memo.get(path);
-        if (hit?.mtime === mtimeMs) {
-          return [hit];
+  const files = readdirSync(dir).filter((f) => COPY.test(f));
+  pruneMissing(dir, new Set(files.map((f) => join(dir, f))));
+  const copies = inCopyOrder(
+    files.flatMap((f): Copy[] => {
+      const path = join(dir, f);
+      const { mtimeMs } = statSync(path);
+      const hit = memo.get(path);
+      if (hit?.mtime === mtimeMs) {
+        return [hit];
+      }
+      if (unreadable.get(path)?.mtime === mtimeMs) {
+        return [];
+      }
+      try {
+        const { conversations, hash } = readExport([path], source, false);
+        const copy = {
+          ...exportCopyOf(path, conversations, hash),
+          mtime: mtimeMs,
+        };
+        memo.set(path, copy);
+        return [copy];
+      } catch (error) {
+        if (isIoError(error)) {
+          throw error;
         }
-        if (unreadable.get(path)?.mtime === mtimeMs) {
-          return [];
-        }
-        try {
-          const { conversations, hash } = readExport([path], source, false);
-          const copy = {
-            ...exportCopyOf(path, conversations, hash),
-            mtime: mtimeMs,
-          };
-          memo.set(path, copy);
-          return [copy];
-        } catch (error) {
-          if (isIoError(error)) {
-            throw error;
-          }
-          unreadable.set(path, {
-            mtime: mtimeMs,
-            report: reportUnknownCopy(source, f, error),
-          });
-          return [];
-        }
-      })
+        unreadable.set(path, {
+          mtime: mtimeMs,
+          report: reportUnknownCopy(source, f, error),
+        });
+        return [];
+      }
+    })
   );
+  touchMemo();
+  return copies;
 }
 
 /**
