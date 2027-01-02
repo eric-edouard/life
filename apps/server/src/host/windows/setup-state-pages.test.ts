@@ -239,7 +239,8 @@ describe("windows-setup-closing", () => {
     expect(deferredHtml).not.toContain("Almost ready");
     expect(deferredHtml).not.toContain("What’s ready");
     expect(deferredHtml).toContain("data-close-page>Close for now");
-    expect(deferredHtml).toContain("data-accounts>Set up");
+    expect(deferredHtml).toContain("data-accounts>Check");
+    expect(deferredHtml).not.toContain("Memory and Ask Life need an account.");
     expect(deferredHtml).toContain('data-open-step="sources">Choose');
     expect(deferredHtml).toContain('data-open-step="backup">Set up');
     expect(deferredHtml).toContain('data-open-step="pair">Pair');
@@ -253,7 +254,7 @@ describe("windows-setup-closing", () => {
     expect(pairedLater).toContain("Connected — a few things still need you");
     expect(pairedLater).toContain("Choose an AI account");
     expect(pairedLater).toContain('data-open-step="ai">Choose AI');
-    expect(pairedLater).toContain("Not set up");
+    expect(pairedLater).toContain("Choose an AI account so Life can build your memory");
     expect(pairedLater).not.toContain('data-open-step="agents"');
     S.settings = {};
 
@@ -490,6 +491,17 @@ describe("windows-setup-closing", () => {
           "Claude reached its weekly limit (weekly until Sun at 10:00)",
           "data-accounts>Check",
         ],
+        unpairedNot: ["data-accounts>Set up"],
+      },
+      {
+        app: overview({
+          askLife: {
+            ...readyOverview.askLife,
+            status: "Sign in to another program failed during the check.",
+          },
+        }),
+        pairedNot: ["Set up Ask Life"],
+        unpairedHas: ["data-accounts>Check"],
         unpairedNot: ["data-accounts>Set up"],
       },
       {

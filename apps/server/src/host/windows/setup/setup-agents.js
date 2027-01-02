@@ -321,6 +321,7 @@ const agentBackupTileOf = (rows) => {
  *     effective: string,
  *     hasNoAccount?: boolean,
  *     instanceId?: string,
+ *     setup?: "needed" | "paused",
  *     source: string,
  *     status?: string,
  *     switch?: { reason: string, status: string, target: string }
@@ -447,16 +448,17 @@ const CATALOG_FRESH_MS = 5 * 60_000;
  * @param {string} engine
  * @param {AIOverview | undefined} overview */
 const agentsReadinessOf = (engine, overview) => {
-  /** @param {string} detail */
-  const notReady = (detail) => ({
+  /** @param {string} detail @param {boolean} [needsSetup] */
+  const notReady = (detail, needsSetup = false) => ({
     detail,
+    ...(needsSetup && { needsSetup }),
     kind: "not_ready",
     label: "Not ready",
   });
   const askLife = overview?.askLife;
   const status = askLife?.status ?? overview?.agents.status ?? "";
-  if (askLife?.source === "unset" && askLife.effective === "Off") {
-    return notReady(status || askLife.configured || "Agents are turned off.");
+  if (askLife?.setup === "needed" || askLife?.setup === "paused") {
+    return notReady(status || askLife.configured, askLife.setup === "needed");
   }
   const followsPick =
     askLife?.source === "custom" ||
@@ -492,11 +494,12 @@ const agentsReadinessOf = (engine, overview) => {
           ? `Sign in to ${row.label} in AI accounts so Ask Life can run.`
           : row.signedIn
             ? (row.note ?? `${row.label} is not ready for agents yet.`)
-            : `Life couldn’t confirm ${row.label} is ready. Check it in AI accounts.`
+            : `Life couldn’t confirm ${row.label} is ready. Check it in AI accounts.`,
+      !row.enabled || row.canSignIn
     );
   }
   if (status !== "") {
-    return notReady(status);
+    return notReady(status, hasNoAccount);
   }
   const isCatalogRead =
     overview?.choicesAt !== undefined &&
@@ -512,7 +515,8 @@ const agentsReadinessOf = (engine, overview) => {
     return { kind: "checking", label: "Checking agent account…" };
   }
   return notReady(
-    "No ready agent account found yet. Open AI accounts to check status."
+    "No ready agent account found yet. Open AI accounts to check status.",
+    hasNoAccount
   );
 };
 

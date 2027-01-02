@@ -1,21 +1,13 @@
 // Done, sources, and identity step HTML renderers for the Windows setup page (`setup-steps.js`).
 
-import { AGENTS, aiReadinessOf, esc, mark, whyLine } from "./setup-agents.js";
+import { aiReadinessOf, esc, mark, whyLine } from "./setup-agents.js";
 import { invalidPhone } from "./setup-state.js";
 import { srcState } from "./setup-steps-helpers.js";
 
 /** @typedef {{
- *   ai?: string | null,
  *   app?: {
  *     aiOverview?: {
- *       agents?: { hasNoAccount?: boolean },
- *       askLife?: {
- *         hasNoAccount?: boolean,
- *         instanceId?: string,
- *         setup?: string,
- *         source?: string,
- *         status?: string
- *       },
+ *       askLife?: { setup?: string },
  *       memory?: { isPausedReserve?: boolean }
  *     } | null,
  *     backupKeyUnsaved?: boolean,
@@ -28,38 +20,10 @@ import { srcState } from "./setup-steps-helpers.js";
  *   flows?: { ai?: { running?: boolean } },
  *   hasBackup?: boolean,
  *   ints?: { state?: string }[],
- *   keepsAI?: boolean,
- *   needsAI?: boolean,
  *   settings?: { aiDeferred?: boolean, engine?: string, sources?: string[], voice?: { transcriber?: string } } | null,
  *   web?: { address?: string | null, canChange?: boolean, expires?: string | null, pendingName?: string | null } | null,
  *   webState?: string
  * }} DoneState */
-
-/** @param {DoneState} state */
-function closingAgentRowOf(state) {
-  const askLife = state.app?.aiOverview?.askLife;
-  const followsPick =
-    askLife?.source === "custom" ||
-    askLife?.source === "inherited_agents" ||
-    askLife?.source === "hand_over";
-  const isKept = state.keepsAI === true && state.needsAI === true;
-  const engine =
-    (isKept ? null : state.ai) ??
-    (state.app?.started === true ? state.settings?.engine : null);
-  const instanceId =
-    askLife?.instanceId ??
-    (followsPick
-      ? undefined
-      : engine === "openrouter"
-        ? "pi"
-        : engine === "codex"
-          ? "codex"
-          : "claudeAgent");
-  return {
-    followsPick,
-    row: AGENTS.rows?.find((r) => r.instanceId === instanceId),
-  };
-}
 
 /** Single closing AI decision shared by paired (`nextAction`) and unpaired (`done-actions`) views.
  * @param {{
@@ -102,19 +66,13 @@ function closingAiActionOf({
     );
   }
   if (readiness === null) {
-    const isRunning = state.flows?.ai?.running === true;
-    const isPending =
-      isRunning ||
-      state.app?.started !== true ||
-      state.settings === null ||
-      state.settings === undefined;
-    return isPending
-      ? act(
-          "Check",
-          unreadWhy ??
-            (isRunning ? "Setting up your AI account…" : "Checking AI account…")
-        )
-      : act("Set up", "Memory and Ask Life need an account.");
+    return act(
+      "Check",
+      unreadWhy ??
+        (state.flows?.ai?.running === true
+          ? "Setting up your AI account…"
+          : "Checking AI account…")
+    );
   }
   const memoryNeedsSetup =
     readiness.memory.kind === "not_ready" &&
@@ -132,21 +90,11 @@ function closingAiActionOf({
       title: "Finish Memory AI setup",
     });
   }
-  const overview = state.app?.aiOverview;
-  const askLife = overview?.askLife;
-  const { followsPick, row: agentRow } = closingAgentRowOf(state);
-  const askLifeNeedsSetup =
+  if (
     !askLifePaused &&
     (readiness.agents.kind === "memory_only" ||
-      (readiness.agents.kind === "not_ready" &&
-        (askLife?.setup === "needed" ||
-          askLife?.hasNoAccount === true ||
-          (!followsPick && overview?.agents?.hasNoAccount === true) ||
-          (agentRow !== undefined &&
-            (!agentRow.enabled || agentRow.canSignIn === true)) ||
-          (typeof askLife?.status === "string" &&
-            /^Sign in to /i.test(askLife.status)))));
-  if (askLifeNeedsSetup) {
+      ("needsSetup" in readiness.agents && readiness.agents.needsSetup === true))
+  ) {
     return act(
       "Set up",
       readiness.agents.detail ??
@@ -260,7 +208,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
           readiness?.memory.detail ??
             unreadWhy ??
             readiness?.memory.label ??
-            (deferred ? "Not set up" : "Checking…")
+            (deferred ? "Choose an AI account" : "Checking…")
         );
   const agentStatus =
     readiness?.agents.kind === "ready"
@@ -268,7 +216,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
       : esc(
           readiness?.agents.detail ??
             readiness?.agents.label ??
-            (deferred ? "Not set up" : "Checking…")
+            (deferred ? "Choose an AI account" : "Checking…")
         );
   const askLifePaused = state.app?.aiOverview?.askLife?.setup === "paused";
   const memoryQuotaPaused =
@@ -318,11 +266,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
     }
   }
   const needsAttention =
-    deferred ||
-    (readiness !== null &&
-      readiness.memory.kind !== "ready" &&
-      !memoryQuotaPaused) ||
-    (!askLifePaused && readiness?.agents.kind === "not_ready") ||
+    aiAction.nextAction !== null ||
     (Array.isArray(state.ints) &&
       state.ints.some((i) => i.state === "broken")) ||
     (typeof state.backupWhy === "string" && state.backupWhy !== "");
