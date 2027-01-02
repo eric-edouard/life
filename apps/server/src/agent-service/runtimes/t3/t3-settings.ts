@@ -134,11 +134,64 @@ export const T3_TOOLS_ALWAYS_REFUSED = [
   "write_pull_request_guides",
 ] as const;
 
+/** T3 tools allowed on full-power turns (discovery, tasks, peer-forwarding) that `readsRefusalOf` always refuses on read-only threads. */
+export const T3_FULL_ONLY_TOOLS = [
+  "delegate_task",
+  "orchestrator_capabilities",
+  "t3_environment_links",
+  "t3_environment_read",
+  "t3_project_list",
+  "t3_thread_interrupt",
+  "t3_thread_launch",
+  "t3_thread_list",
+  "t3_thread_read",
+  "t3_thread_search",
+  "t3_thread_send",
+  "t3_thread_update",
+  "t3_thread_wait",
+  "t3_worktree_list",
+  "task_cancel",
+  "task_status",
+] as const;
+
+/** Provider tools the send guard always refuses on every thread (`providerAskRefusalOf`, `providerPublishRefusalOf`). */
+const PROVIDER_TOOLS_ALWAYS_REFUSED = [
+  "AskUserQuestion",
+  "DesignSync",
+  "PublishPlugin",
+  "PushNotification",
+  "RemoteTrigger",
+  "SavePlugin",
+  "SendUserFile",
+  "ShareOnboardingGuide",
+] as const;
+
+/** Claude's own helpers and extras, left off main-session and read-only threads. */
+const HELPER_TOOLS = [
+  "Agent",
+  "Artifact",
+  "ReportFindings",
+  "ScheduleWakeup",
+  "Task",
+  "Workflow",
+] as const;
+
+/** Tools left off main-session threads: helpers (`mainHelperRefusalOf`) and unused Claude tools. */
+const MAIN_DISALLOWED_TOOLS = [
+  ...HELPER_TOOLS,
+  ...t3ToolNamesOf("delegate_task"),
+] as const;
+
+/** Tools left off read-only threads (`readsRefusalOf` refuses every T3 and built-in tool). */
+const READS_DISALLOWED_TOOLS = [
+  ...HELPER_TOOLS,
+  ...T3_FULL_ONLY_TOOLS.flatMap(t3ToolNamesOf),
+] as const;
+
 /** Tool `name` as Claude names it on each of T3's two servers (`T3_OWN_TOOL`). */
-const t3ToolNamesOf = (name: string) => [
-  `mcp__t3-code__${name}`,
-  `mcp__t3_code_direct__${name}`,
-];
+function t3ToolNamesOf(name: string) {
+  return [`mcp__t3-code__${name}`, `mcp__t3_code_direct__${name}`];
+}
 
 /** Each key Life sets, and why. */
 export const T3_SETTINGS_LIFE_HOLDS = {
@@ -190,14 +243,14 @@ export const T3_SETTINGS_LIFE_HOLDS = {
   // On every thread (`""`), the T3 tools the send guard always refuses: listed, agents called them and were refused
   // each time (28 Dec 2026). The guard stays the guarantee; `delegate_task` is refused on the main session's alone.
   claudeDisallowedToolsOnThreads: {
-    "": T3_TOOLS_ALWAYS_REFUSED.flatMap(t3ToolNamesOf),
-    [MAIN_THREAD]: [
-      "Artifact",
-      "Workflow",
-      "ScheduleWakeup",
-      "ReportFindings",
-      ...t3ToolNamesOf("delegate_task"),
+    "": [
+      ...T3_TOOLS_ALWAYS_REFUSED.flatMap(t3ToolNamesOf),
+      ...PROVIDER_TOOLS_ALWAYS_REFUSED,
     ],
+    [MAIN_THREAD]: MAIN_DISALLOWED_TOOLS,
+    "life-isolated-main-": MAIN_DISALLOWED_TOOLS,
+    [READS_THREAD]: READS_DISALLOWED_TOOLS,
+    "life-isolated-reads-": READS_DISALLOWED_TOOLS,
   },
 } as const;
 

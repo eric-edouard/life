@@ -442,11 +442,17 @@ public struct MCPClient: Sendable {
         return try JSONDecoder().decode(CodeSaves?.self, from: data)
     }
 
-    func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
+    func replaceVaultItems(_ replace: CodeSaves.Replace, for target: PairingTarget) async throws {
         struct Reply: Decodable { let ok: Bool }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.withoutEscapingSlashes]
+        let body = try encoder.encode(replace)
+        guard body.count <= 2 * 8 * 1024 * 1024 + 4096 else {
+            throw MCPError.failed("Encrypted copies are too large.")
+        }
         let data = try await files(
-            method: "POST", path: "vault/items", body: try JSONEncoder().encode(change),
-            type: "application/json", timeout: 15, for: target)
+            method: "POST", path: "vault/items/replace", body: body,
+            type: "application/json", timeout: 30, for: target)
         guard try JSONDecoder().decode(Reply.self, from: data).ok else {
             throw MCPError.failed("Couldn’t confirm the change.")
         }

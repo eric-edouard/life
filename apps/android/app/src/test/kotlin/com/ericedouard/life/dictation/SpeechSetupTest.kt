@@ -2,6 +2,7 @@ package com.ericedouard.life.dictation
 
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.settings.SettingsView
+import com.ericedouard.life.settings.phone.SpeechFailureStep
 import com.ericedouard.life.settings.phone.SpeechSetupStep
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -74,6 +75,52 @@ class SpeechSetupTest {
                 SpeechSetupStep.AtComputer(isRepair = false),
                 SpeechSetupStep.of(read(state, mode = null, step = "needed")),
             )
+        }
+    }
+
+    @Test fun speechThatFailedOffersOnlyWhatHisTapCanDo() {
+        fun step(mode: String?, step: String?, granted: Boolean) =
+            SpeechFailureStep.of(read("failed", mode = mode, step = step, granted = granted))
+        for (mode in listOf("full", "recognition")) {
+            // Recordings off leaves the step needed: it isn't what failed.
+            assertEquals(SpeechFailureStep.TryAgain, step(mode, "needed", granted = true))
+            assertEquals(SpeechFailureStep.CheckAgain, step(mode, "needed", granted = false))
+        }
+        // Windows installs it from its step, and names no mode until then.
+        assertEquals(SpeechFailureStep.SetUp(isRepair = false), step(null, "needed", granted = false))
+        assertEquals(SpeechFailureStep.SetUp(isRepair = true), step(null, "broken", granted = false))
+        assertEquals(SpeechFailureStep.CheckAgain, step(null, "done", granted = false))
+        assertEquals(SpeechFailureStep.CheckAgain, step(null, "needed", granted = true))
+        assertEquals(SpeechFailureStep.CheckAgain, SpeechFailureStep.of(null))
+    }
+
+    /** Back from Android's Settings, the line goes only once the microphone is allowed, and nothing records by itself. */
+    @Test fun aRefusalLiftedInSettingsNoLongerShowsAndOpensNothing() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            var refused = true
+            var opened = 0
+            val dictation = Dictation(
+                scope = scope,
+                begin = { opened++; DictationRun(level = { 0.2f }, finish = { pcm }) },
+                transcribe = { Dictation.Written("Bonjour") },
+                isPermissionRefused = { refused },
+                sampleEveryMs = Long.MAX_VALUE,
+            )
+            dictation.start()
+            dictation.recheckPermission()
+            assertEquals(Dictation.Problem.Refused, dictation.state.value.problem)
+            refused = false
+            dictation.recheckPermission()
+            assertNull(dictation.state.value.problem)
+            assertFalse(dictation.state.value.isRefused)
+            assertEquals(Dictation.Phase.Rest, dictation.state.value.phase)
+            assertEquals(0, opened)
+            dictation.markUnsure()
+            dictation.recheckPermission()
+            assertEquals("another line stays", Dictation.Problem.Unsure, dictation.state.value.problem)
+        } finally {
+            scope.cancel()
         }
     }
 

@@ -1936,6 +1936,14 @@ internal func unreadAgentAccountIsChecking() async throws {
         replay.replies["agent-service providers"] = (0, signedOut, "")
         await setup.readAgents()
         #expect(setup.aiReadiness?.agents == .notReady("Sign in to Claude in AI accounts so Ask Life can run."))
+
+        // The same row with no sign-in to offer: unread, never called signed out.
+        let unread: String = signedOut.replacingOccurrences(of: #""canSignIn":true"#, with: #""canSignIn":false"#)
+        replay.replies["agent-service providers"] = (0, unread, "")
+        await setup.readAgents()
+        #expect(
+            setup.aiReadiness?.agents
+                == .notReady("Life couldn’t confirm Claude is ready. Check it in AI accounts."))
     }
 }
 

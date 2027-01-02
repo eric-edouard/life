@@ -1,5 +1,7 @@
 package com.ericedouard.life.pictures
 
+import androidx.test.platform.app.InstrumentationRegistry
+import androidx.test.uiautomator.UiDevice
 import com.ericedouard.life.pictures.Look.Dark
 import com.ericedouard.life.pictures.Look.LargeText
 import com.ericedouard.life.pictures.Look.Light
@@ -16,6 +18,21 @@ class PhoneAndComputerPictures : Pictures() {
     }
 
     @Test fun permissions() = at("settings-permissions", "Settings, Permissions", "What Android lets Life use, each with its way to allow it.", "permissions") { see("Nearby devices") }
+
+    /** Refused, as the switch in Android's settings leaves it. */
+    @Test fun fullScreenAlarmsOff() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        fun set(mode: String) =
+            UiDevice.getInstance(instrumentation).executeShellCommand("appops set ${instrumentation.targetContext.packageName} USE_FULL_SCREEN_INTENT $mode")
+        set("deny")
+        try {
+            at("settings-full-screen-alarms-off", "Settings, Permissions, full-screen alarms off", "What is off and what it does, with Allow.", "permissions", Light, Dark, LargeText) {
+                scrollTo("Full-screen alarms")
+            }
+        } finally {
+            set("default")
+        }
+    }
 
     @Test fun textAndSpacing() = at("settings-text", "Settings, Text size and spacing", "A live example, then each kind of text.", "phone", Light, Dark, LargeText) {
         tap("Text and messaging")

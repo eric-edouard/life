@@ -59,7 +59,9 @@ struct AskActionsSection: View {
     @Environment(LifeStore.self) private var life
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
+    @Environment(ReadStore<SettingsView>.self) private var settings: ReadStore<SettingsView>?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.isTopLayer) private var isTopLayer
     @State private var isStillWorking = false
     /// The card opened on a phone without the computer's password: the line that says so keeps its room once it is kept.
     @State private var beganWithoutPassword = false
@@ -183,7 +185,24 @@ struct AskActionsSection: View {
             }
         }
         .task(id: life.runs.heardAt(.answer(ref: ask.ref))) { await watchStillWorking() }
+        .onChange(of: calendarRecheck) { last, now in recheckCalendar(after: last, now: now) }
         .onAppear { beganWithoutPassword = offersUnlock && lacksPassword }
+    }
+
+    private var calendarRecheck: CalendarRecheck {
+        CalendarRecheck(isInFront: isTopLayer, calendar: settings?.value?.setting("appointmentsCalendar")?.value)
+    }
+
+    /// Back from choosing the calendar: Life's own read says whether the event can be added now, and he taps Add himself.
+    private func recheckCalendar(after last: CalendarRecheck, now: CalendarRecheck) {
+        guard now.isDue(after: last), ask.isAnswerable, let requestForOwner, requestForOwner.isMissingCalendar
+        else { return }
+        Task {
+            await life.refreshItems()
+            if cards.ask(requestForOwner.ref) == nil, let matter = requestForOwner.matter?.id {
+                await life.refreshMatter(matter)
+            }
+        }
     }
 
     private var offersUnlock: Bool { requestForOwner?.options.contains { $0.unlocksHost == true } == true }
@@ -298,6 +317,13 @@ struct AskActionsSection: View {
                     && (inProgress.isApprovingRun || !PhoneServices.canUnlockComputer))
                     && !($0.unlocksHost == true && ask.isAnswerable && !PhoneServices.canUnlockComputer)
             }
+        // An event with no calendar yet: its Add's place chooses one.
+        let choosesCalendar = { (option: RequestForOwner.Option) in
+            ask.isAnswerable && !action.isRunning && !isConfirmed && requestForOwner.needsCalendar(option)
+        }
+        let pillID = { (option: RequestForOwner.Option) in
+            choosesCalendar(option) ? AppPillID.chooseCalendar : option.id
+        }
         let tickedIDs = ticked(requestForOwner)
         let tickedInOrder = requestForOwner.options.map(\.id).filter(tickedIDs.contains)
         let donePicksProofReason =
@@ -383,7 +409,7 @@ struct AskActionsSection: View {
             : requestForOwner.isMultiSelect
                 ? AppPillID.donePicks
                 // Cream only when the server sends an explicit recommendation (SHARED-RULES §3).
-                : requestForOwner.filledPick
+                : requestForOwner.filledPick.map { id in options.first { $0.id == id }.map(pillID) ?? id }
         let blocked =
             !isConfirmed && isOnce && (failure?.canTryAgain == false || failure?.stopped?.remainder != nil)
             ? activeTapped : nil
@@ -392,12 +418,12 @@ struct AskActionsSection: View {
         // action while his computer is out of reach (SHARED-RULES §5).
         let disabled = Set(
             options.filter { option in
-                option.id == blocked
+                (option.id == blocked && !choosesCalendar(option))
                     || (isRedoing && option.outgoing == true)
                     || (isOutOfReach && SendTap.isOutwardAction(option, on: requestForOwner))
                     || requestForOwner.unavailableProofReason(
                         forOption: option.id, failedFileIDs: failedReviewFileIDs) != nil
-            }.map(\.id)
+            }.map(pillID)
                 + (requestForOwner.isMultiSelect && (tickedIDs.isEmpty || donePicksProofReason != nil)
                     ? [AppPillID.donePicks] : []))
 
@@ -440,8 +466,8 @@ struct AskActionsSection: View {
                     let isSetUpFirst: Bool =
                         option.unlocksHost == true && (needsUnlockSetUp || beganWithoutPassword)
                     return AnswerPills.Answer(
-                        id: option.id,
-                        label: label(option, look: look),
+                        id: pillID(option),
+                        label: choosesCalendar(option) ? PhoneCopy.chooseCalendar : label(option, look: look),
                         icon: option.role == .showOnComputer || option.showsComputer == true ? .computer : nil,
                         effect: isSetUpFirst
                             ? PhoneCopy.setUpUnlock : requestForOwner.effect(for: option, now: now),
@@ -483,7 +509,7 @@ struct AskActionsSection: View {
             disabled: disabled,
             identify: { id in
                 id == AppPillID.donePicks || id == AppPillID.signInHere || id == AppPillID.somethingElse
-                    || options.contains { $0.id == id }
+                    || id == AppPillID.chooseCalendar || options.contains { $0.id == id }
                     ? AID.askAnswer(ask.ref, id) : nil
             },
             say: { id in
@@ -502,6 +528,11 @@ struct AskActionsSection: View {
                 }
                 if id == AppPillID.signInHere, let signInNetwork {
                     door?.open(.settings(.reconnectNetwork(signInNetwork)), zoom: .system)
+                    return
+                }
+                if id == AppPillID.chooseCalendar {
+                    cards.choosesCalendar(requestForOwner.ref, cardVersion: requestForOwner.cardVersion)
+                    door?.openPage(SettingsPlace("appointmentsCalendar"), in: settings?.value, zoom: .system)
                     return
                 }
                 if id == AppPillID.donePicks {

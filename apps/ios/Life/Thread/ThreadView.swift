@@ -1466,6 +1466,12 @@ private struct EntryView: View {
                             )
                         } else if entry.isVoiceUnverified == true, isLatestAsk {
                             VoiceForFailedAsk(entry: entry)
+                        } else if isLatestAsk, !entry.isInterrupted,
+                            FailedAskSetupStep.isFor(entry, isLatest: isLatestAsk)
+                        {
+                            SetupForFailedAsk(entry: entry) {
+                                thread.askAgain(entry.id, screen: cards.threadScreen())
+                            }
                         } else if entry.spoken?.turn != nil || entry.isVoiceUnverified == true {
                             Text(entry.failure)
                                 .font(.threadSecondary)
@@ -1502,11 +1508,7 @@ private struct EntryView: View {
                             TintPill(title: "Continue")
                         }
                         .buttonStyle(.plain).frame(minHeight: Metrics.tapTarget)
-                    } else if FailedAskSetupStep.isFor(entry, isLatest: isLatestAsk) {
-                        SetupForFailedAsk(entry: entry, isLatestAsk: isLatestAsk) {
-                            thread.askAgain(entry.id, screen: cards.threadScreen())
-                        }
-                    } else if entry.failureAction == .openAgentsSettings {
+                    } else if !isLatestAsk, entry.failureAction == .openAgentsSettings {
                         Button {
                             door?.openSettings(.area(.aiUsage), zoom: .system)
                         } label: {

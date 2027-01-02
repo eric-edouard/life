@@ -70,6 +70,8 @@ extension PermissionsStore {
             }
         case .alarms:
             alarmStatus
+        case .liveActivities:
+            liveActivityStatus
         }
     }
 
@@ -79,7 +81,7 @@ extension PermissionsStore {
         case .microphone: .microphone
         case .location: .location
         case .health: .appleHealth
-        case .bluetooth, .camera, .focus, .alarms: nil
+        case .bluetooth, .camera, .focus, .alarms, .liveActivities: nil
         }
     }
 }
@@ -230,6 +232,7 @@ extension PhonePermission {
         case .health: .heart
         case .focus: .moon
         case .alarms: .bell
+        case .liveActivities: .clock
         }
     }
 }

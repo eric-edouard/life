@@ -133,6 +133,7 @@ class Answers(
                 card.unlocksHost(request) -> when (val outcome = unlock.unlock()) {
                     is HostUnlock.Outcome.Unlocked -> request.copy(ownerVerified = OwnerProof.from(outcome))
                     HostUnlock.Outcome.Cancelled -> null
+                    is HostUnlock.Outcome.AlreadyOpen -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT)) }
                     is HostUnlock.Outcome.Failed -> null.also { fail(request, ActionFailure(outcome.why, isRetryAllowed = true, kind = CallError.UNSENT, missing = outcome.missing)) }
                 }
                 card.verifiesOwner(request) -> {

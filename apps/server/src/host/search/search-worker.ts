@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 
 import { clock } from "../../core/clock";
+import { tendHeap } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { runAheadOfOtherWork } from "../../core/platform";
@@ -64,11 +65,13 @@ function screenDiscoveryHint(found: string, screenSection: string): string {
 
 /** One search the worker answers: `words` over `range`, with what was seen on the owner's screen when `seesScreen`. */
 export const searchFor = async ({
+  limit,
   onPhases,
   range,
   seesScreen = false,
   words,
 }: {
+  limit?: number;
   onPhases?: (phases: SearchPhases) => void;
   range: DayRange;
   seesScreen?: boolean;
@@ -76,7 +79,7 @@ export const searchFor = async ({
 }) => {
   const found = await search(
     words,
-    { ...range, withLifeNames: true },
+    { ...range, limit, withLifeNames: true },
     situationReadingsNow().extraLiveOf,
     onPhases
   );
@@ -159,6 +162,7 @@ async function phoneRespellingFor(query: string) {
 // Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
+  tendHeap("search-worker");
   runAheadOfOtherWork();
   // Load owner-installed local plugins at worker boot so worker-backed search sees plugin sources.
   const pluginsReady = loadPlugins();

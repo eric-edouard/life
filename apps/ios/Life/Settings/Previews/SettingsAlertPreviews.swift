@@ -146,6 +146,33 @@
         }
     }
 
+    /// From a draft macOS refused to send: to open, open there, locked, then out of reach. Both buttons keep their places.
+    private struct DraftAutomationPreview: View {
+        var body: some View {
+            ScrollView {
+                VStack(spacing: Metrics.Spacing.xxl) {
+                    look(.messages, hasOpened: false)
+                    look(.mail)
+                    look(.messages, isLocked: true)
+                    look(.messages, isOutOfReach: true)
+                }
+                .padding(Metrics.gutter)
+            }
+            .background(Palette.raised)
+        }
+
+        private func look(
+            _ target: AnswerResult.AutomationTarget, hasOpened: Bool = true, isLocked: Bool = false,
+            isOutOfReach: Bool = false
+        ) -> some View {
+            let text = #"{"sections":[],"settings":[],"macSteps":[],"hostUnlock":{"isLocked":\#(isLocked)}}"#
+            let view = madeUp { try JSONDecoder.wire.decode(SettingsView.self, from: Data(text.utf8)) }
+            return ComputerStepLook(
+                stage: .allowing(target, view: view, hasOpened: hasOpened, isOutOfReach: isOutOfReach)
+            ) { /* made up */  }
+        }
+    }
+
     #Preview("Alerts, dark") { AlertsPreview().preferredColorScheme(.dark) }
     #Preview("Alerts, light") { AlertsPreview().preferredColorScheme(.light) }
     #Preview("Alerts, large text") {
@@ -170,5 +197,6 @@
     }
     #Preview("Computer step") { StepsPreview() }
     #Preview("A draft's sign-in") { DraftSignInPreview() }
+    #Preview("A draft's Automation") { DraftAutomationPreview() }
     #Preview("Computer step, dark") { StepsPreview().preferredColorScheme(.dark) }
 #endif

@@ -237,7 +237,7 @@ class LifeWireTest {
     }
 
     @Test fun anOptionThisPhoneCannotCarryOutIsNotOneTap() {
-        for (mark in listOf("signsIn", "showsComputer", "adds")) {
+        for (mark in listOf("signsIn", "showsComputer")) {
             val card = card("""[{"id":"go","label":"Go","$mark":true,"takes":null},{"id":"no","label":"No","takes":null}]""")
             assertEquals(mark, listOf("no"), card.oneTapOptions.map { it.id })
         }
@@ -367,7 +367,7 @@ class LifeWireTest {
         // Someone wrote since: Send stays, as "Send anyway".
         assertNull(why(whole.copy(blockedBy = RequestForOwner.BlockedBy("2026-11-18T10:05:00Z", "Kit", "Make it nine?"))))
         assertEquals(
-            "Life isn’t sure who this goes to. Say who on your computer, then send.",
+            "Life isn’t sure who this goes to. Check who it is, then send.",
             why(whole.copy(confirm = listOf(card(group = "guessed person")))),
         )
         assertEquals("Review and send on your computer", why(cardWith(""""text":"Hi","somethingNew":"x"""")))

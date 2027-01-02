@@ -100,6 +100,7 @@ export function mainSessionToolsOf(
         sound: SoundInput.optional(),
         text: z.string().trim().min(1).max(20_000),
       }),
+      isLoadedAtStart: ["main"],
       name: "answer_follow_up",
       run: ({ entry, sound, text }, _, turn) =>
         answerFollowUp(agentService, turn?.id, entry, text, sound),
@@ -197,6 +198,7 @@ export function mainSessionToolsOf(
           ),
       }),
       isData: true,
+      isLoadedAtStart: ["main"],
       name: "forward_owner_ask_to_agent",
       run: async (
         {
@@ -308,6 +310,7 @@ export function mainSessionToolsOf(
       access: "read",
       allowedAgentRoles: ["main"],
       input: z.object({ assignment_id: z.string().min(1).max(200) }),
+      isLoadedAtStart: ["main"],
       name: "read_assignment",
       run: ({ assignment_id }) =>
         assignmentRecordOf(agentService, assignment_id),

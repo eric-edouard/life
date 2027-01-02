@@ -50,6 +50,7 @@ internal fun ComputerScreenBottomBar(
     screen: ComputerScreen.Screen,
     onPasteFromPhone: () -> Unit,
     onCopyFromComputer: () -> Unit,
+    onOpenUpdates: () -> Unit,
     card: ComputerScreenCard?,
     /** Fill card, while a shop's page is in his hands there; null: none is, or he types. */
     fillCard: (@Composable ColumnScope.() -> Unit)?,
@@ -65,22 +66,12 @@ internal fun ComputerScreenBottomBar(
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (!screen.canControl) {
-            val panel = Modifier
-                .align(Alignment.CenterHorizontally)
-                .widthIn(max = 520.dp)
-                .overScreen(RoundedCornerShape(Brand.panel))
-                .padding(horizontal = 14.dp, vertical = 10.dp)
-            if (isLargeText) {
-                Column(panel, Arrangement.spacedBy(12.dp)) {
-                    LookOnlyWords()
-                    LookOnlyAction(onSetUpControl, view::open, Modifier.fillMaxWidth())
-                }
-            } else {
-                Row(panel, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
-                    LookOnlyWords(Modifier.weight(1f))
-                    LookOnlyAction(onSetUpControl, view::open)
-                }
+            ScreenNote("To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life.") {
+                LookOnlyAction(onSetUpControl, view::open, it)
             }
+        }
+        view.updateNeeded?.let { why ->
+            ScreenNote(why) { Pill("Open Updates", primary = false, it, onClick = onOpenUpdates) }
         }
         if (view.isOutOfReach) {
             BasicText(
@@ -158,12 +149,27 @@ internal fun ComputerScreenBottomBar(
     }
 }
 
+/** Why something can't be done here, and the one thing to do about it: under the words in large text. */
 @Composable
-private fun LookOnlyWords(modifier: Modifier = Modifier) = BasicText(
-    "To tap and type here, open System Settings on your computer, then Privacy & Security, then Accessibility, and turn on Life.",
-    modifier.semantics { liveRegion = LiveRegionMode.Polite },
-    style = small(Brand.current.ink),
-)
+private fun ColumnScope.ScreenNote(words: String, action: @Composable (Modifier) -> Unit) {
+    val panel = Modifier
+        .align(Alignment.CenterHorizontally)
+        .widthIn(max = 520.dp)
+        .overScreen(RoundedCornerShape(Brand.panel))
+        .padding(horizontal = 14.dp, vertical = 10.dp)
+    val said = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+    if (isLargeText) {
+        Column(panel, Arrangement.spacedBy(12.dp)) {
+            BasicText(words, said, style = small(Brand.current.ink))
+            action(Modifier.fillMaxWidth())
+        }
+    } else {
+        Row(panel, Arrangement.spacedBy(12.dp), Alignment.CenterVertically) {
+            BasicText(words, said.weight(1f), style = small(Brand.current.ink))
+            action(Modifier)
+        }
+    }
+}
 
 @Composable
 private fun LookOnlyAction(onSetUp: (() -> Unit)?, onTryAgain: () -> Unit, modifier: Modifier = Modifier) {

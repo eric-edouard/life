@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import com.ericedouard.life.FakePreferences
+import com.ericedouard.life.answers.AnswerResult
 import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CallError
 import com.ericedouard.life.answers.HostUnlock
@@ -59,6 +60,7 @@ class RequestCardFailureRoomTest {
     private val refusal = CompletableDeferred<String>()
     private val call = ScriptedCall({ refusal.await() })
     private val signedInTo = mutableListOf<String>()
+    private val allowed = mutableListOf<AnswerResult.AutomationTarget>()
     private var outcome: OwnerCheck.Outcome = OwnerPrompt.noScreenLock
     private val answers = Answers(
         call, MemoryRecords(), { "mac" }, scope, OwnerCheck { outcome }, HostUnlock { HostUnlock.Outcome.Cancelled },
@@ -75,6 +77,7 @@ class RequestCardFailureRoomTest {
                 RequestThreadItem("dec_1", state = RequestThreadItem.State.NEEDS_YOU, card = request),
                 answers, cardNow = { request }, check = {}, discard = {}, signIns = signIns, refresh = {},
                 googleSignIn = { address, close -> LaunchedEffect(address) { signedInTo += address; close() } },
+                allowAutomation = { target, close -> LaunchedEffect(target) { allowed += target; close() } },
             )
             Box(Modifier.testTag("foot"))
         }
@@ -115,38 +118,48 @@ class RequestCardFailureRoomTest {
         assertEquals(1, call.requests.size)
     }
 
-    /** A mail Google refused: its line and Sign in leave together, and another reason moves nothing. */
     @Test fun signInToGoogleKeepsItsRoomAndTakesNoTapOnceItLeft() {
+        wayOutKeepsItsRoom("Sign in", channel = "gmail", named = "\"googleAddress\": \"ana@example.test\"")
+        assertEquals(listOf("ana@example.test"), signedInTo)
+        assertEquals(emptyList<AnswerResult.AutomationTarget>(), allowed)
+    }
+
+    @Test fun allowAutomationKeepsItsRoomAndTakesNoTapOnceItLeft() {
+        wayOutKeepsItsRoom("Allow", channel = "mail", named = "\"automationTarget\": \"mail\"")
+        assertEquals(listOf(AnswerResult.AutomationTarget.MAIL), allowed)
+        assertEquals(emptyList<String>(), signedInTo)
+    }
+
+    /** A refused send: its line and [label] leave together, and another reason moves nothing. */
+    private fun wayOutKeepsItsRoom(label: String, channel: String, named: String) {
         request = card(
             """[{"id":"send","label":"Send it","outgoing":true},{"id":"wait","label":"Wait"}]""",
-            """"askAgainAt":"2099-01-15T08:00:00Z","draft":{"to":"kit@example.test","channel":"gmail","from":"ana@example.test","text":"Hi"}""",
+            """"askAgainAt":"2099-01-15T08:00:00Z","draft":{"to":"kit@example.test","channel":"$channel","from":"ana@example.test","text":"Hi"}""",
         )
         call.answers.addFirst {
-            fixture("answer_request_for_owner_not_sent.json").replace("\"wrote\": null", "\"wrote\": null, \"googleAddress\": \"ana@example.test\"")
+            fixture("answer_request_for_owner_not_sent.json").replace("\"wrote\": null", "\"wrote\": null, $named")
         }
         show()
         tap("Send it")
-        rule.waitUntil { isSaid(SIGN_IN) }
-        tap(SIGN_IN)
-        assertEquals(listOf("ana@example.test"), signedInTo)
-        assertEquals("signing in sends nothing", 1, call.requests.size)
+        rule.waitUntil { isSaid(label) }
+        tap(label)
+        assertEquals("$label sends nothing", 1, call.requests.size)
         val foot = foot()
         val later = later()
-        val signIn = rule.onNodeWithText(SIGN_IN).getUnclippedBoundsInRoot()
+        val wayOut = rule.onNodeWithText(label).getUnclippedBoundsInRoot()
 
         tap("Try again")
         assertEquals(2, call.requests.size)
         assertEquals("running", foot, foot())
-        assertEquals(false, isSaid(SIGN_IN))
+        assertEquals(false, isSaid(label))
         rule.runOnIdle { refusal.completeExceptionally(CallError.Refused("Not now.")) }
         rule.waitUntil { isSaid("Not now.") }
         assertEquals("failed another way", foot, foot())
         assertEquals("failed another way", later, later())
-        assertEquals(false, isSaid(SIGN_IN))
+        assertEquals(false, isSaid(label))
         // One px a dp on this screen.
-        rule.onRoot().performTouchInput { click(Offset((signIn.left + signIn.right).value / 2, (signIn.top + signIn.bottom).value / 2)) }
+        rule.onRoot().performTouchInput { click(Offset((wayOut.left + wayOut.right).value / 2, (wayOut.top + wayOut.bottom).value / 2)) }
         rule.waitForIdle()
-        assertEquals(1, signedInTo.size)
     }
 
     @Test fun aLockSetSinceEndsTheLineInPlaceAndSendsNothing() {
@@ -164,7 +177,6 @@ class RequestCardFailureRoomTest {
 
     private companion object {
         val NO_LOCK = OwnerPrompt.noScreenLock.why
-        const val SIGN_IN = "Sign in"
         const val SETTINGS = "Open security settings"
     }
 }

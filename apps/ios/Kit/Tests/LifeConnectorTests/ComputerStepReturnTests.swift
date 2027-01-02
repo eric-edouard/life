@@ -1,7 +1,9 @@
 import Foundation
 import LifeMessaging
+import LifeNavigation
 import LifeWire
 import Testing
+import Wire
 
 @MainActor struct ComputerStepReturnTests {
     private let access = "permission:full_disk_access"

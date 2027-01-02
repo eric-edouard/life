@@ -68,12 +68,12 @@ import { embedQuery, readNearestGroups } from "./vectors";
 // (from LIFE_STATE_DIR/memory/index.sqlite), the exact spoken words (the voice server's search), chats and mail, each ranked by meaning
 // and by words, fused (`fuse`), opening with the situations they bear on.
 
-/** A section's first LIMIT lines (its last, `newest`), saying so when there were more. */
-const cut = (lines: string[], newest = false) =>
-  lines.length > LIMIT
+/** A section's first `limit` lines (its last, `newest`), saying so when there were more. */
+const cut = (lines: string[], newest = false, limit = LIMIT) =>
+  lines.length > limit
     ? [
-        ...(newest ? lines.slice(-LIMIT) : lines.slice(0, LIMIT)),
-        `(cut at ${LIMIT}: narrow with \`from\` and \`to\`)`,
+        ...(newest ? lines.slice(-limit) : lines.slice(0, limit)),
+        `(cut at ${limit}: narrow with \`from\` and \`to\`)`,
       ]
     : lines;
 
@@ -217,7 +217,8 @@ function matchedLines(
   obsIds: string[],
   unitIds: string[],
   d: Deletions = deletionsNow(),
-  withLifeNames = false
+  withLifeNames = false,
+  limit = LIMIT
 ) {
   const hits = rowsFor<IndexRow>(
     db,
@@ -243,9 +244,9 @@ function matchedLines(
     return ["(nothing found)"];
   }
   return [
-    ...cut(observations),
+    ...cut(observations, false, limit),
     ...(units.length > 0
-      ? ["", "Units (titles, summaries, topics):", ...cut(units)]
+      ? ["", "Units (titles, summaries, topics):", ...cut(units, false, limit)]
       : []),
   ];
 }
@@ -291,7 +292,11 @@ export const shownVoiceHitsOf = <
  * opens and plays that moment, then its conversation's id, which plays it whole. Never a turn's bare number: a model
  * joined it to the conversation's id, a link that opens nothing.
  */
-async function voiceHits(words: string, ranges: InstantRange[]) {
+async function voiceHits(
+  words: string,
+  ranges: InstantRange[],
+  limit = VOICE_LIMIT
+) {
   if (isSourceHidden("voice")) {
     return ["(voice: the owner hid it from memory)"];
   }
@@ -300,7 +305,7 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
   }
   try {
     const found = await Promise.all(
-      ranges.map((range) => searchVoice(words, range, VOICE_LIMIT))
+      ranges.map((range) => searchVoice(words, range, limit))
     );
     if (isSourceHidden("voice") || !listening()) return ["(nothing found)"];
     const key = (h: (typeof found)[number][number]) =>
@@ -313,7 +318,7 @@ async function voiceHits(words: string, ranges: InstantRange[]) {
     )
       .map((h) => ({ ...h, text: redact(h.text) }))
       .filter((h) => supportsVoiceQuery(words, h.text))
-      .slice(0, VOICE_LIMIT);
+      .slice(0, limit);
     if (hits.length === 0) {
       return ["(nothing found)"];
     }
@@ -436,12 +441,21 @@ const roundMs = (ms: number) => Math.round(ms * 10) / 10;
  */
 export async function search(
   words: string,
-  asked: DayRange & { busyMs?: number; withLifeNames?: boolean },
+  asked: DayRange & {
+    busyMs?: number;
+    limit?: number;
+    withLifeNames?: boolean;
+  },
   extraSituationRefs: (ref: string) => readonly string[],
   onPhases?: (phases: SearchPhases) => void
 ) {
   const phases: SearchPhases = {};
   const busyMs = asked.busyMs ?? EPISODE_SYNC_BUSY_MS;
+  const limit = asked.limit ?? LIMIT;
+  const voiceLimit =
+    asked.limit === undefined
+      ? VOICE_LIMIT
+      : Math.min(VOICE_LIMIT, asked.limit);
   // A replayed copy's search ends at its clock's day, asked or not: nothing later is found.
   const today = dayNow();
   const o =
@@ -452,7 +466,7 @@ export async function search(
   const ranges = dayRanges(o.from, o.to);
   const holds = holdsAll(words);
   const voiceStarted = performance.now();
-  const voice = voiceHits(words, ranges).then((lines) => {
+  const voice = voiceHits(words, ranges, voiceLimit).then((lines) => {
     phases.voiceMs = roundMs(performance.now() - voiceStarted);
     return lines;
   });
@@ -593,7 +607,7 @@ export async function search(
   const ranked = fuse([near.episodes, candidates.episodes.held]).map(
     ([id]) => id
   );
-  const topIds = ranked.slice(0, LIMIT);
+  const topIds = ranked.slice(0, limit);
   const top = new Set(topIds);
   const found = rangedEpisodes
     ? rangedEpisodes.filter((m) => top.has(m.id))
@@ -601,10 +615,12 @@ export async function search(
   const rankedSummaries = fuse([near.summaries, candidates.summaries.held]).map(
     ([id]) => id
   );
-  const topSummaries = rankedSummaries.slice(0, LIMIT);
+  const topSummaries = rankedSummaries.slice(0, limit);
   const foundSummaries = topSummaries.flatMap(
     (id) => spoken.find((h) => h.ref === id) ?? []
   );
+  const mailLimit =
+    asked.limit === undefined ? MAIL_HITS : Math.min(MAIL_HITS, asked.limit);
   const [situations, voiceLines, chats, mailLines] = await Promise.all([
     readSituations(
       words,
@@ -613,8 +629,20 @@ export async function search(
       extraSituationRefs
     ),
     voice,
-    chatHits(words, o, vector, { candidates: chat, near: near.chats }),
-    mailHits(words, o, vector, { candidates: mail, near: near.mail }),
+    chatHits(
+      words,
+      o,
+      vector,
+      { candidates: chat, near: near.chats },
+      asked.limit
+    ),
+    mailHits(
+      words,
+      o,
+      vector,
+      { candidates: mail, near: near.mail },
+      asked.limit
+    ),
   ]);
   const inEpisodes =
     o.withLifeNames === true
@@ -627,8 +655,8 @@ export async function search(
       ? [
           "Episodes (what happened):",
           ...found.map((m) => episodeLine(m, inEpisodes)),
-          ...(ranked.length > LIMIT
-            ? [`(the best ${LIMIT}: narrow with \`from\` and \`to\`)`]
+          ...(ranked.length > limit
+            ? [`(the best ${limit}: narrow with \`from\` and \`to\`)`]
             : []),
           "",
         ]
@@ -637,8 +665,8 @@ export async function search(
       ? [
           "Conversation summaries (long conversations recorded in person, written from every line; `fetch <ref>` opens one):",
           ...foundSummaries.map(summaryLine),
-          ...(rankedSummaries.length > LIMIT
-            ? [`(the best ${LIMIT}: narrow with \`from\` and \`to\`)`]
+          ...(rankedSummaries.length > limit
+            ? [`(the best ${limit}: narrow with \`from\` and \`to\`)`]
             : []),
           "",
         ]
@@ -650,16 +678,17 @@ export async function search(
       rankedIds(near.observations, candidates.observations.held),
       rankedIds(near.units, candidates.units.held),
       d,
-      o.withLifeNames
+      o.withLifeNames,
+      limit
     ),
     "",
-    `Voice (exact spoken words, the best ${VOICE_LIMIT}: narrow with \`from\`/\`to\` for others; each: the moment's ref, its time, its conversation's id. \`fetch\` opens either; a link to the ref plays that moment, a link to the id the whole conversation):`,
+    `Voice (exact spoken words, the best ${voiceLimit}: narrow with \`from\`/\`to\` for others; each: the moment's ref, its time, its conversation's id. \`fetch\` opens either; a link to the ref plays that moment, a link to the id the whole conversation):`,
     ...voiceLines,
     "",
     "Chats and notes (the best passages: a chat's messages close in time, a note's version, or one photo with its place, scenes, words and description; each heading says where to read more):",
     ...chats,
     "",
-    `Mail (no newsletters: the best ${MAIL_HITS} thread-days; each its unit, \`fetch <unit>\` for the thread):`,
+    `Mail (no newsletters: the best ${mailLimit} thread-days; each its unit, \`fetch <unit>\` for the thread):`,
     ...mailLines,
   ]);
   phases.formatMs = roundMs(performance.now() - formatStarted);

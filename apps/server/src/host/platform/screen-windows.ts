@@ -174,44 +174,46 @@ export const readIsLockedOnWindows = async () => {
 export const isValidBcp47Tag = (tag: string) =>
   /^[a-zA-Z]{2,3}(?:-[a-zA-Z0-9]{2,8})*$/u.test(tag);
 
-/** What `life-screen.exe ocr-status` prints. */
-const OcrStatusOutput = z.object({
-  language: z.unknown(),
-  ok: z.unknown(),
-});
+// The helper sends a language (possibly null) only for a missing pack. A bare false is an engine error.
+const OcrStatusOutput = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true) }),
+  z.object({ language: z.string().nullable(), ok: z.literal(false) }),
+]);
 
-/** Parses `life-screen.exe ocr-status` stdout into `{ ok, language? }` (pure). */
+/** An unavailable check proves neither a working engine nor a missing language pack. */
 export function parseWindowsOcrStatus({
   code,
   stdout,
+  timedOut,
 }: {
   code: number;
   stdout: string;
-}): { language?: string; ok: boolean } {
-  if (code !== 0) {
-    return { ok: true };
-  }
+  timedOut?: boolean;
+}): { language?: string; ok: boolean } | undefined {
+  if (code !== 0 || timedOut === true) return undefined;
   try {
     const parsed = OcrStatusOutput.parse(JSON.parse(stdout.trim()));
     const language =
-      typeof parsed.language === "string" && isValidBcp47Tag(parsed.language)
+      !parsed.ok && parsed.language !== null && isValidBcp47Tag(parsed.language)
         ? parsed.language
         : undefined;
-    return { language, ok: parsed.ok === true };
+    return { language, ok: parsed.ok };
   } catch {
-    return { ok: true };
+    return undefined;
   }
 }
 
-/** Checks Windows OCR language pack readiness via `life-screen.exe ocr-status` (bounded 3 s). */
+/** Failed probes take the same error path as other unavailable screen checks. */
 export const readOcrStatusOnWindows = async () => {
   const helper = screenHelperOnWindows();
-  if (helper === undefined) {
-    return { ok: true };
-  }
-  return parseWindowsOcrStatus(
-    await exec([helper, "ocr-status"], { timeout: 3000 })
-  );
+  const status =
+    helper === undefined
+      ? undefined
+      : parseWindowsOcrStatus(
+          await exec([helper, "ocr-status"], { timeout: 3000 })
+        );
+  if (!status) throw new Error("Windows OCR status unavailable");
+  return status;
 };
 
 /**

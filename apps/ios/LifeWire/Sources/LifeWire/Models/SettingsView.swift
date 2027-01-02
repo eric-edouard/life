@@ -235,10 +235,12 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
     public let hasLiveDefault: Bool
     /// Every sound a notification can play, on `phone.notificationSounds` alone.
     public let sounds: [Sound]?
+    /// Only on a read of `todoList` or `appointmentsCalendar` alone, from a computer that checks it.
+    public let destinationAccess: DestinationAccess?
 
     private enum Keys: String, CodingKey {
         case key, label, caption, section, choices, control, `default`, value, isChanged, rules, info, unit,
-            hasLiveDefault, isUnavailable, needs, sounds
+            hasLiveDefault, isUnavailable, needs, sounds, destinationAccess
     }
 
     /// A row of pills Life defines outside `read_settings` (`DefaultRow`): its default not set, no rules, no unit.
@@ -252,6 +254,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         needs = nil
         editor = nil
         sounds = nil
+        destinationAccess = nil
         isUnavailable = false
         (self.default, self.value, isChanged, rules, self.info, unit, hasLiveDefault) =
             (.null, value, value != .null, [], info, nil, false)
@@ -261,6 +264,7 @@ public struct Setting: Decodable, Hashable, Sendable, Identifiable {
         let c = try decoder.container(keyedBy: Keys.self)
         needs = try c.decodeIfPresent(String.self, forKey: .needs)
         sounds = try c.decodeIfPresent([Sound].self, forKey: .sounds)
+        destinationAccess = try c.decodeIfPresent(DestinationAccess.self, forKey: .destinationAccess)
         key = try c.decode(String.self, forKey: .key)
         let given = try c.decode(String.self, forKey: .label)
         let named = SettingNames.all[key]
@@ -1310,7 +1314,7 @@ extension SettingsView {
             isHapticsOn: value(Key.haptics)?.isOn)
     }
 
-    /// Whether Siri may ask Life and tell it things (`phone.siri`, on by default), as Life holds it now; a Life without it counts as off.
+    /// Whether Siri may ask Life and tell it things (`phone.siri`, off by default), as Life holds it now; a Life without it counts as off.
     public var isSiriOn: Bool { setting(PhoneSettingValues.Key.siri)?.value.isOn == true }
 
     /// Whether Ask Life's + menu offers Current screen (`phone.composerScreenCapture`, Developer tools, off by default).

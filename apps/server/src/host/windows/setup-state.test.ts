@@ -1540,7 +1540,14 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
             label: "Not ready",
           });
         }
-        AGENTS.rows = [{ ...row, ready: true, signedIn: true }];
+        // The same row with no sign-in to offer: unread, never called signed out.
+        AGENTS.rows = [{ ...row, canSignIn: false }];
+        expect(readinessOf()?.agents.detail).toBe(
+          "Life couldn’t confirm Claude is ready. Check it in AI accounts."
+        );
+        AGENTS.rows = [
+          { ...row, canSignIn: false, ready: true, signedIn: true },
+        ];
         expect(readinessOf()?.agents.kind).toBe("ready");
 
         // The buttons it names are on the AI page alone.

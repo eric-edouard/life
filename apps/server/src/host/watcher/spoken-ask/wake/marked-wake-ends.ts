@@ -5,7 +5,11 @@ import { errorOf } from "../../../../core/log-line";
 import { ASK_JOIN_GAP_MS } from "../../../../core/quiet";
 import type { MarkedWakeEnd } from "../../../../records/ledger-entry";
 import type { MarkedJob } from "../../../../voice-server/voice-server-speech";
-import { readMarkedJobs } from "../../../../voice-server/voice-server-speech";
+import {
+  endedOnSilence,
+  isAcceleratedCut,
+  readMarkedJobs,
+} from "../../../../voice-server/voice-server-speech";
 import type { Store } from "../../../../voice-server/voice-store";
 import {
   hasMark,
@@ -31,6 +35,8 @@ const LOOKBACK_MS = HOUR;
 const WAKE_TOLERANCE_MS = 500;
 /** Margin past the hearing's own longest waits (a bare greeting's minute after its end, a voice's naming). */
 const MARGIN_MS = 10 * SECOND;
+/** Short settle margin past a completed, already-named turn's arrival once the hearing has run. */
+const SETTLE_MS = 5 * SECOND;
 
 const refOf = (job: string) => `wake:${job}`;
 
@@ -104,16 +110,26 @@ const endOf = (
   if (job.state === "failed") {
     return { why: "wordsFailed" };
   }
-  const latest = Math.max(
-    Date.parse(job.wake_end_at) + MIN,
-    ...turns.map((t) => Date.parse(t.seen ?? t.at) + NAMING_MS),
-    ...turns.map((t) => Date.parse(t.end ?? t.at) + MIN)
-  );
-  if (now < latest + MARGIN_MS) {
-    return undefined;
-  }
   const heard = wakeTurnsOf(job, turns);
   const voices = new Set(heard.map((t) => whose(t)));
+  const isNamedAndSettled =
+    turns.length > 0 &&
+    !voices.has("unknown") &&
+    (endedOnSilence(store, job.id) || isAcceleratedCut(store, job.id));
+  const latest = isNamedAndSettled
+    ? Math.max(
+        Date.parse(job.wake_end_at) + ASK_JOIN_GAP_MS,
+        ...turns.map((t) => Date.parse(t.end ?? t.at) + ASK_JOIN_GAP_MS),
+        ...turns.map((t) => Date.parse(t.seen ?? t.at) + SETTLE_MS)
+      )
+    : Math.max(
+        Date.parse(job.wake_end_at) + MIN,
+        ...turns.map((t) => Date.parse(t.seen ?? t.at) + NAMING_MS),
+        ...turns.map((t) => Date.parse(t.end ?? t.at) + MIN)
+      ) + MARGIN_MS;
+  if (now < latest) {
+    return undefined;
+  }
   if (voices.size === 0 || voices.has("me")) {
     return { wakeTurn: heard[0], why: "noRequest" };
   }

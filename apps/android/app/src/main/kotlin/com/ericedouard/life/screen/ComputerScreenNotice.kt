@@ -45,6 +45,7 @@ internal object ComputerScreenNotice {
         ComputerScreenView.Phase.Connecting, ComputerScreenView.Phase.Live -> Words("")
         ComputerScreenView.Phase.UnknownPhone ->
             Words("Your computer doesn’t know this phone right now", "Pair again to see its screen.")
+        is ComputerScreenView.Phase.NeedsUpdate -> Words("Update Life first", phase.why)
         is ComputerScreenView.Phase.Lost -> Words("Your computer’s screen is gone", phase.why)
         is ComputerScreenView.Phase.Ended -> when (phase.why) {
             ComputerScreen.Ending.Another ->
@@ -89,6 +90,7 @@ internal fun ComputerScreenNoticeView(
     onUnlockHost: suspend () -> HostUnlock.Outcome,
     onOpen: () -> Unit,
     onPair: () -> Unit,
+    onOpenUpdates: () -> Unit,
     computerStepButton: @Composable (stepId: String) -> Unit,
 ) {
     val brand = Brand.current
@@ -166,7 +168,8 @@ internal fun ComputerScreenNoticeView(
                                 scope.launch {
                                     try {
                                         when (val outcome = onUnlockHost()) {
-                                            is HostUnlock.Outcome.Unlocked -> onOpen()
+                                            // Opened meanwhile, what this page says is old: its screen can show.
+                                            is HostUnlock.Outcome.Unlocked, is HostUnlock.Outcome.AlreadyOpen -> onOpen()
                                             HostUnlock.Outcome.Cancelled -> Unit
                                             is HostUnlock.Outcome.Failed -> failure = outcome.why
                                         }
@@ -182,6 +185,10 @@ internal fun ComputerScreenNoticeView(
                             Pill("Pair again", primary = true, onClick = onPair)
                         shownPhase == ComputerScreenView.Phase.UnknownPhone -> {
                             Pill("Pair again", primary = true, onClick = onPair)
+                            Pill("Try again", primary = false, onClick = onOpen)
+                        }
+                        shownPhase is ComputerScreenView.Phase.NeedsUpdate -> {
+                            Pill("Open Updates", primary = true, onClick = onOpenUpdates)
                             Pill("Try again", primary = false, onClick = onOpen)
                         }
                         else -> {

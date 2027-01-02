@@ -166,6 +166,49 @@ class SettingsPictures : Pictures() {
 
     @Test fun structured() = at("settings-structured", "Settings, Computer alerts", "Where alerts and the nightly report reach him, and by email or not.", "nightlyReportAccount", Light, Dark, LargeText) { see("Connect Google to get it by email") }
 
+    @Test fun todoSignedOut() = at("settings-todo-signed-out", "Settings, To-do list, Google signed out", "What Google refused and its Sign in.", "todoList", Light, Dark, LargeText, life = {
+        withAccess("todoList", """{"backend":"google","account":"nora@home.example"}""", """{"state":"google_sign_in"}""")
+    }) { seeAccess("Signed out of Google") }
+
+    @Test fun todoDenied() = at("settings-todo-denied", "Settings, To-do list, Reminders not allowed", "What the computer refused and the step that allows it.", "todoList", Light, life = {
+        withAccess("todoList", """{"backend":"reminders"}""", """{"state":"reminders_denied","openStep":"permission:reminders"}""")
+    }) { see("Timed alarms ring in UTC time."); seeAccess("Reminders isn’t allowed") }
+
+    @Test fun todoUnknown() = at("settings-todo-unknown", "Settings, To-do list, an older computer", "Access is unknown, with no setup to guess.", "todoList", Light, life = {
+        withAccess("todoList", """{"backend":"reminders"}""", null)
+    }) { seeAccess("Access unknown") }
+
+    @Test fun calendarReadOnly() = at("settings-calendar-read-only", "Settings, New appointments, a calendar Life can only read", "Why nothing is added, without a sign-in.", "appointmentsCalendar", Light, life = {
+        withAccess("appointmentsCalendar", """{"account":"nora@home.example","calendar":"Family"}""", """{"state":"calendar_read_only"}""")
+    }) { seeAccess("Life can’t add to it") }
+
+    @Test fun calendarAllowed() = at("settings-calendar-allowed", "Settings, New appointments, a calendar Life can add to", "One answer on access, with its tick.", "appointmentsCalendar", Light, life = {
+        withAccess("appointmentsCalendar", """{"account":"nora@home.example","calendar":"Family"}""", """{"state":"calendar_editor"}""")
+    }) { seeAccess("Life can add to it") }
+
+    private fun Walk.seeAccess(words: String) {
+        scrollTo(words)
+        check(!has("Access unverified")) { "the unchecked caption stands beside “$words”" }
+    }
+
+    /** Life's own settings, with `key` set to `value`, its caption as the read of every setting gives it, and what the
+     * computer checked of it. */
+    private fun withAccess(key: String, value: String, access: String?): MadeUpLife {
+        val caption = when {
+            key == "appointmentsCalendar" -> "Google Calendar is set up. Add to calendar blocks busy time with popup reminders only after your tap."
+            "google" in value -> "Google Tasks accepts dates only, without alarms."
+            else -> "Apple Reminders accepts dates and timed alarms. UTC."
+        }
+        val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
+        val rows = settings.getValue("settings").jsonArray.map { it.jsonObject }.map { row ->
+            if (row["key"] != JsonPrimitive(key)) return@map row
+            val checked = access?.let { mapOf("destinationAccess" to Json.parseToJsonElement(it)) }.orEmpty()
+            JsonObject(row - (if ("google" in value) setOf("reminderZone") else emptySet()) + ("value" to Json.parseToJsonElement(value)) + ("caption" to JsonPrimitive("$caption Access unverified.")) + checked)
+        }
+        val changed = JsonObject(settings + ("settings" to JsonArray(rows)))
+        return MadeUpLife(mapOf("read_life_conversation" to MadeUpDay.thread, "read_settings" to changed.toString()))
+    }
+
     @Test fun date() = at("settings-date", "Settings, Photo descriptions", "A day picked in a calendar.", "describePhotos.from", Light, LargeText) { see("Photo descriptions") }
 
     @Test fun agentAi() = at("settings-agent-ai", "Settings, Agent AI", "Each account with what it keeps and costs, one marked and not in use yet, then the backup.", "agentService.defaultSelection", Light, Dark, LargeText, Wide, life = { withAccounts(62) }) {

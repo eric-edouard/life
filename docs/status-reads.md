@@ -292,7 +292,7 @@ Life.app's menu bar and setup window (`apps/mac/Sources/LifeApp/`), native Swift
 `POST /status/embedder` through `settings-gate.ts` with `by: "tap"`, status derived purely from disk state in
 `host/processes/embedder-model.ts`), watch and acknowledge computer handoffs (`/status/handoffs`,
 `POST /status/handoffs/ack`, `POST /status/handoffs/open`, `POST /status/handoffs/dismiss`), read the [host activity](#host-activity), run local messaging bridge sign-ins
-(`POST /network/sign-in` on `LOCAL_PORT`, gated by loopback `Host`, no `Origin`, and `local.key`), and act through the
+(`POST /network/sign-in` on `LOCAL_PORT`, gated by loopback `Host`, no `Origin`, and `local.key`), wait on owner events (`POST /events/wait` on `LOCAL_PORT`, read-only, `wait: 0` for an initial cursor or held until news/disconnect, capped at 32 concurrent holds), and act through the
 helper's commands (`init`, `ai`, `settings set`, `backup start`, `pair`, `connect-google`).
 
 - **Code.** `apps/server/src/host/status/snapshot.ts` reads each part that can break (sources, capture, truth, outputs, the

@@ -235,13 +235,14 @@ const isInstanceReadyInCatalog = (
   instanceId === "" ||
   catalog.instances.some((instance) => instance.instanceId === instanceId);
 
+/** T3 lists ready accounts alone: one missing may be signed out, unread or stopped, so none is named. */
 const unreadyAgentLineOf = (
   catalog: AgentChoices | undefined,
   instanceId: string | undefined
 ): string | undefined =>
   isInstanceReadyInCatalog(catalog, instanceId)
     ? undefined
-    : "Not ready on your agents yet. Open AI accounts to sign in or check status.";
+    : "Life couldn’t confirm this account is ready. Check it in AI accounts.";
 
 function agentsOverviewOf(
   service: Settings["agentService"],
