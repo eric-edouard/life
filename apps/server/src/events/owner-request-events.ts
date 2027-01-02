@@ -11,6 +11,7 @@ import {
 } from "../memory/owner-requests/requests-for-owner";
 import type { SubmittedRequestForOwner } from "../memory/owner-requests/submitted-request-events";
 import {
+  Answered,
   answerRevisionOf,
   eventIdsOf,
   sentIdsOf,
@@ -111,7 +112,7 @@ export const OWNER_REQUEST_EVENT_OF: Record<
 > = {
   [OWNER_REQUEST_ANSWERED]: {
     about:
-      "A request you asked (`submit_request_for_owner`) got his answer: the options he picked and his words; or, with no answer, `doneSeen`: Life saw its step done itself.",
+      "A request you asked (`submit_request_for_owner`) settled. An answer includes the options, any words and how it was given. With `doneSeen` alone, Life saw the step completed.",
     // A card Life saw done with no answer of his is told as answered: `doneSeen`, no `answer`.
     states: ["answered", "seen"],
   },
@@ -170,7 +171,10 @@ export const OwnerRequestEventPayload = z.object({
     .object({
       at: z.iso.datetime(),
       note: z.string().optional().describe("His words"),
-      options: z.array(z.string()).describe("The option ids he picked"),
+      options: z.array(z.string()).describe("The selected option ids"),
+      via: Answered.shape.via.describe(
+        "auto means Life signed in automatically. standing means a scheduled send under a standing grant. Neither is a new answer from him."
+      ),
     })
     .optional(),
   at: z.iso
@@ -373,6 +377,7 @@ export function pollOwnerRequestsFrom(
                     ? { note: d.answer.note }
                     : {}),
                   options: d.answer.options,
+                  via: d.answer.via,
                 },
               }
             : {}),
