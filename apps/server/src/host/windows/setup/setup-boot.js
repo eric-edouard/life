@@ -322,6 +322,9 @@ export function createSetupBoot(ctx) {
         !document.hidden
       ) {
         void pollAccounts();
+        if (S.app.phonePaired !== true) {
+          void actions.readApprovals().then(draw);
+        }
       }
       if (shownStep() === "computer_screen" && !isBusyNow()) {
         await computerScreen.read();

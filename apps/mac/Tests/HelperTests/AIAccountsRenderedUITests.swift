@@ -124,10 +124,32 @@ internal struct AIAccountsRenderedUITests {
 
         let text: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
         #expect(text.contains("Which AI should Life use?"))
+        #expect(text.contains("What can agents do without asking?"))
         #expect(text.contains("Full Access"))
+        #expect(text.contains("Ask me first"))
+        #expect(text.contains("Choose one"))
         #expect(text.contains("Draft my replies"))
         #expect(text.contains("Life sends it only after you approve"))
         #expect(!text.contains("Agent accounts"))
+        #expect(setup.agentAccess == nil)
+        #expect(!setup.canCommitFreshAI)
+
+        setup.agentAccess = .ask
+        await RenderedSetupHarness.pump(hosting)
+        let askText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(setup.aiAnswer == "Ask me first")
+        #expect(askText.contains("Ask me first"))
+        #expect(!setup.canCommitFreshAI)
+
+        setup.pendingAI = .claude
+        await RenderedSetupHarness.pump(hosting)
+        #expect(setup.canCommitFreshAI)
+
+        setup.agentAccess = .full
+        await RenderedSetupHarness.pump(hosting)
+        let fullText: String = RenderedSetupHarness.allVisibleText(in: hosting).joined(separator: "\n")
+        #expect(fullText.contains("Allow Full Access"))
+        #expect(setup.canCommitFreshAI)
     }
 
     private func verifyInitialScreen(

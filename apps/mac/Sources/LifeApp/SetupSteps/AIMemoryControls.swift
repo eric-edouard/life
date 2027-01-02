@@ -313,24 +313,33 @@ internal struct AIMemoryControls: View {
     private func provider(
         _ card: SetupCatalog.AIPick, chosenID: String?, isCollapsed: Bool = false
     ) -> some View {
+        let isFreshChoice: Bool =
+            !isAccountsPage && setup.supervisor.info?.started == false && setup.flows["ai"] == nil
+            && !setup.confirmingDeepSeek
         let status: AICardStatus = setup.aiCardStatus(card.id)
+        let isPickedFresh: Bool = isFreshChoice && setup.pendingAI?.rawValue == card.id
         return OptionCard(
             title: card.name, small: card.line, fig: card.fig.isEmpty ? nil : card.fig,
-            figSmall: card.figSmall, provider: AIPick(rawValue: card.id), isChoice: false,
+            figSmall: card.figSmall, provider: AIPick(rawValue: card.id), isChoice: isFreshChoice,
             // The one card shown after a failure can't be tapped: the line below it says how to go on.
-            status: isCollapsed && status == .setUp ? nil : status, chosen: status != .setUp
+            status: isFreshChoice || (isCollapsed && status == .setUp) ? nil : status,
+            chosen: isFreshChoice ? isPickedFresh : status != .setUp
         ) {
             guard status == .setUp, let choice = AIPick(rawValue: card.id) else { return }
             advanced = false
             if choice == .openrouter {
                 if setup.confirmingDeepSeek { return }
-                if chosenID != "openrouter" {
+                if chosenID != "openrouter" && setup.pendingAI != .openrouter {
                     moreOptions = false
                     setup.confirmingDeepSeek = true
                     return
                 }
             }
             setup.confirmingDeepSeek = false
+            if isFreshChoice {
+                setup.pendingAI = choice
+                return
+            }
             Task { await setup.pick(choice) }
         }
     }

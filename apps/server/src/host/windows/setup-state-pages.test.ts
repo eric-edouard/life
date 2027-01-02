@@ -1641,4 +1641,215 @@ describe("Windows onboarding handoff (revision 3)", () => {
     expect(progressDotKeyOf("messaging")).toBe("sources");
     expect(skipAppsDestination()).toBeNull();
   });
+
+  test("Windows local done screen renders pending approvals panel only when no phone is paired", () => {
+    Object.assign(S, {
+      app: { phonePaired: false, started: true },
+      approvals: [
+        {
+          context: "magick mogrify *.jpg",
+          id: "req_open",
+          options: [
+            { id: "allow", label: "Allow" },
+            { id: "allow_task", label: "For this task" },
+            { id: "deny", label: "Not now" },
+          ],
+          question: "Run this command?",
+          state: "open",
+        },
+        {
+          context: "Update listing.txt",
+          id: "req_lapsed",
+          options: [],
+          question: "Change this file?",
+          state: "lapsed",
+        },
+        {
+          continuedAt: "2027-01-02T12:00:00Z",
+          id: "req_done",
+          options: [],
+          question: "Already continued",
+          state: "lapsed",
+        },
+      ],
+      done: true,
+    });
+    const html = createStepsUI({
+      aiIntegration: () => undefined,
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => false,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S,
+      sources: () => [],
+    }).done();
+    expect(html).toContain("Waiting for your OK");
+    expect(html).toContain("Run this command?");
+    expect(html).toContain("magick mogrify *.jpg");
+    expect(html).toContain('data-approval-id="req_open"');
+    expect(html).toContain('data-approval-option="allow"');
+    expect(html).toContain('data-approval-option="allow_task"');
+    expect(html).toContain('data-approval-option="deny"');
+    expect(html).toContain("Change this file?");
+    expect(html).toContain(
+      'data-approval-continue data-approval-id="req_lapsed"'
+    );
+    expect(html).toContain("Continue task");
+    expect(html).not.toContain("Already continued");
+
+    // Once a phone is paired, the fallback approvals panel is hidden.
+    S.app = { phonePaired: true, started: true };
+    const pairedHtml = createStepsUI({
+      aiIntegration: () => undefined,
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => false,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S,
+      sources: () => [],
+    }).done();
+    expect(pairedHtml).not.toContain("data-approvals-panel");
+  });
+
+  test("Windows fallback approvals panel escapes XSS, renders withdrawn state, and posts answer/continue", async () => {
+    Object.assign(S, {
+      app: { phonePaired: false, started: true },
+      approvalWhy: {
+        'req_"<xss>': "<img src=x onerror=alert(1)>",
+      },
+      approvals: [
+        {
+          context: '<script>alert("ctx")</script>',
+          id: 'req_"<xss>',
+          options: [{ id: 'opt_"x', label: "<b>Allow</b>" }],
+          question: "Run <svg onload=alert(1)>?",
+          state: "open",
+        },
+        {
+          context: "Stopped on restart",
+          id: "req_withdrawn",
+          options: [],
+          question: "Resume withdrawn task?",
+          state: "withdrawn",
+        },
+        {
+          continuedAt: "2027-01-02T12:30:00Z",
+          id: "req_withdrawn_done",
+          options: [],
+          question: "Already resumed withdrawn task",
+          state: "withdrawn",
+        },
+      ],
+      done: true,
+      key: "secret-key",
+    });
+
+    const html = createStepsUI({
+      aiIntegration: () => undefined,
+      aiPicks: () => [],
+      FAR: [],
+      hasEnabledSources: () => false,
+      integrationWithId: () => undefined,
+      LANGS: ["English"],
+      phoneOriginProblem: () => "",
+      picked: () => null,
+      provider: () => "Life",
+      S,
+      sources: () => [],
+    }).done();
+
+    expect(html).not.toContain("<script>");
+    expect(html).not.toContain("<svg");
+    expect(html).not.toContain("<img");
+    expect(html).not.toContain("<b>Allow</b>");
+    expect(html).toContain(
+      "&lt;script&gt;alert(&quot;ctx&quot;)&lt;/script&gt;"
+    );
+    expect(html).toContain("Run &lt;svg onload=alert(1)&gt;?");
+    expect(html).toContain('data-approval-id="req_&quot;&lt;xss&gt;"');
+    expect(html).toContain('data-approval-option="opt_&quot;x"');
+    expect(html).toContain("&lt;b&gt;Allow&lt;/b&gt;");
+    expect(html).toContain("&lt;img src=x onerror=alert(1)&gt;");
+    expect(html).toContain("Resume withdrawn task?");
+    expect(html).toContain("The task stopped before you answered.");
+    expect(html).toContain(
+      'data-approval-continue data-approval-id="req_withdrawn"'
+    );
+    expect(html).not.toContain("Already resumed withdrawn task");
+
+    const calls: {
+      auth: string | null;
+      body?: string;
+      method?: string;
+      url: string;
+    }[] = [];
+    const originalFetch = globalThis.fetch;
+    const mockFetch: typeof fetch = Object.assign(
+      (
+        input: Parameters<typeof fetch>[0],
+        init?: Parameters<typeof fetch>[1]
+      ) => {
+        const url =
+          typeof input === "string"
+            ? input
+            : input instanceof URL
+              ? input.toString()
+              : input.url;
+        const headers = new Headers(init?.headers);
+        calls.push({
+          auth: headers.get("authorization"),
+          body: typeof init?.body === "string" ? init.body : undefined,
+          method: init?.method,
+          url,
+        });
+        if (url === "/approvals") {
+          return Promise.resolve(Response.json({ approvals: [] }));
+        }
+        return Promise.resolve(Response.json({}));
+      },
+      { preconnect: originalFetch.preconnect }
+    );
+    globalThis.fetch = mockFetch;
+
+    try {
+      const actions = createSetupActions({
+        S,
+        codex: { codexLines: () => [] },
+        command: () => Promise.resolve({ code: 0, out: "{}" }),
+        draw: () => undefined,
+        finish: () => undefined,
+        go: () => undefined,
+        isFinished: () => true,
+        json: (text: string): unknown => JSON.parse(text),
+        leaveKey: () => undefined,
+        readApp: () => Promise.resolve(),
+        readState: () => Promise.resolve(),
+      });
+
+      await actions.answerApproval("req/1", "allow_task");
+      await actions.continueApproval("req_withdrawn");
+
+      expect(calls.map((c) => `${c.method ?? "GET"} ${c.url}`)).toEqual([
+        "POST /approvals/req%2F1/answer",
+        "GET /approvals",
+        "POST /approvals/req_withdrawn/continue",
+        "GET /approvals",
+      ]);
+      expect(calls[0]?.body).toBe(JSON.stringify({ option: "allow_task" }));
+      expect(calls[0]?.auth).toBe("Bearer secret-key");
+      expect(calls[2]?.auth).toBe("Bearer secret-key");
+      expect(S.approvals).toEqual([]);
+      expect(S.approvalBusy).toBe("");
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
+  });
 });

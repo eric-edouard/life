@@ -9,6 +9,12 @@ public enum AIPick: String {
     case both
 }
 
+/// Explicit agent access choice made during initial onboarding (`init --agent-access`).
+public enum AgentAccessChoice: String, Equatable, Sendable {
+    case full
+    case ask
+}
+
 /// One line of a flow: what it does, how long he may wait for it, and the one fix offered when it fails.
 public struct FlowLine {
     public var text: String

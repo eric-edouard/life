@@ -42,6 +42,7 @@ import {
  *     clearCodeTimer: () => void,
  *     hideCode: (clear?: boolean) => void,
  *     maybeAutoShowCode: () => void,
+ *     readApprovals: () => Promise<void>,
  *     readBackupCheck: () => Promise<void>,
  *     readFolders: (refresh?: boolean, by?: number) => Promise<void>,
  *     readFrom: () => Promise<void>,

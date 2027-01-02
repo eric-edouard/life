@@ -139,6 +139,8 @@ public final class Setup {
     // Step 3: how Life thinks.
     public internal(set) var deferringAI = false
     public internal(set) var deferAIWhy: String?
+    public var agentAccess: AgentAccessChoice?
+    public var pendingAI: AIPick?
     public var draftReplies = true
     public var ai: AIPick?
     /// Whether the AI's pick still has to be started: the command `pick` chose, run before its flow's first line and again
