@@ -97,7 +97,9 @@ fun CaptchaHeading(notLanded: String?) {
     Box {
         BasicText(
             "Solve the CAPTCHA to continue",
-            Modifier.graphicsLayer { alpha = (-shown).coerceAtLeast(0f) }.semantics { heading() },
+            Modifier.graphicsLayer { alpha = (-shown).coerceAtLeast(0f) }.then(
+                if (notLanded != null) Modifier.clearAndSetSemantics {} else Modifier.semantics { heading() },
+            ),
             style = heading(brand.ink),
         )
         BasicText(

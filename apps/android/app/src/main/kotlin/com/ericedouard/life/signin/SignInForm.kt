@@ -103,10 +103,9 @@ fun SignInForm(
             BasicText("Signed in to $site", spoken, style = body(brand.ink))
             return@Column
         }
-        if (flow.step == Step.Captcha) {
-            CaptchaHeading(flow.notLanded)
-        } else {
-            BasicText(
+        when (flow.step) {
+            Step.Captcha -> CaptchaHeading(flow.notLanded)
+            Step.Login, Step.Approval, Step.Code -> BasicText(
                 when (flow.step) {
                     Step.Login -> "Sign in to $site"
                     Step.Approval -> if (flow.approval?.kind == ApprovalKind.Redirect) {
@@ -114,8 +113,8 @@ fun SignInForm(
                     } else {
                         "Confirm you're signed in?"
                     }
-                    Step.Captcha -> SOLVE_THE_CAPTCHA
                     Step.Code -> "Enter the code $site sent you"
+                    Step.Captcha -> ""
                 },
                 Modifier.semantics { heading() },
                 style = heading(brand.ink),
