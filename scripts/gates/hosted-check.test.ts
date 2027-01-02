@@ -776,6 +776,47 @@ describe("hosted PR scoping", () => {
     }
   });
 
+  it("scopes Linux static route admission test to route-mounting files under apps/server/src/host/http/", async () => {
+    const expectedCommand = checkCommands(false).testStep(
+      [
+        "./apps/server/src/agent-service/registered-agent-tools/route-admission.test.ts",
+      ],
+      "static"
+    );
+    for (const file of [
+      "apps/server/src/host/http/auth.ts",
+      "apps/server/src/host/http/server.ts",
+      "apps/server/src/host/http/runtime-approval-routes.ts",
+    ]) {
+      const steps = await scopedHostedSteps(
+        "static",
+        "58bee7e8",
+        [file],
+        "linux"
+      );
+      const routeStep = steps.find((step) => step.name === "route admission");
+      expect(routeStep?.command).toStrictEqual(expectedCommand);
+    }
+
+    for (const file of [
+      "apps/server/src/host/http/server.test.ts",
+      "apps/server/src/host/http/README.md",
+      "apps/server/src/host/http/activity-direct.fixture.json",
+      "apps/server/src/host/http/tools/messaging-tools.ts",
+      "apps/server/src/host/http/live-voice/session.ts",
+      "apps/server/src/memory/matters/store.ts",
+      "apps/ios/Life/Views/Button.swift",
+    ]) {
+      const steps = await scopedHostedSteps(
+        "static",
+        "58bee7e8",
+        [file],
+        "linux"
+      );
+      expect(steps.map((step) => step.name)).not.toContain("route admission");
+    }
+  });
+
   it("scopes PR steps for Swift contracts, application tests, and touched Swift targets", async () => {
     const swiftStatic = await scopedHostedSteps(
       "static",
