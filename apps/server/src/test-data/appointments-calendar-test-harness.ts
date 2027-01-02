@@ -108,15 +108,9 @@ export const fake = {
   list: () => Promise.resolve([]),
   read: readFake,
   remove: removeFake,
-  removeOwned: (
-    id: string,
-    expected: Parameters<google.GoogleCalendar["removeOwned"]>[1]
-  ) =>
-    calendarMethods.removeOwned.call(
-      { read: readFake, remove: removeFake },
-      id,
-      expected
-    ),
+  removeOwned(id, expected) {
+    return calendarMethods.removeOwned.call(this, id, expected);
+  },
   retag: (id: string, props: Record<string, string>) => {
     const existing = events.get(id);
     if (existing) {
