@@ -177,6 +177,45 @@ public enum CaptureCondition: Sendable, Equatable {
         }
     }
 
+    /// What a button can do about it.
+    public enum Recovery: Sendable, Equatable {
+        /// iOS hasn't asked yet: his tap asks.
+        case allowBluetooth
+        /// Life's own page in iOS Settings. Only a refusal is mended there.
+        case openSettings
+        case reconnect
+        case syncNow
+    }
+
+    /// Nil: no button of Life's mends it, so the screen says what to do instead.
+    public var recovery: Recovery? {
+        switch self {
+        case .bluetoothPermissionNotDetermined: .allowBluetooth
+        case .bluetoothDenied: .openSettings
+        case .busyElsewhere, .omiFirmwareTooOld, .notReady, .pairingPending: .reconnect
+        case .staleTelemetry, .transferIncomplete, .noReply, .storageWriteFailed, .pendantStorageLow,
+            .recordingControlFailed:
+            .syncNow
+        case .bluetoothOff, .bluetoothRestricted, .phoneStorageLow, .neverConfigured, .noPendantFound, .outOfReach,
+            .protectedDataUnavailable, .archiveUnavailable, .bluetoothUnsupported, .checking, .recordingStopped,
+            .pendantStorageFull:
+            nil
+        }
+    }
+
+    /// For Siri, Shortcuts and the Watch: the iPhone's own known reason for not reaching a pendant, and what to do.
+    /// Nil: only that it isn't reached is known.
+    public var phoneSideReason: String? {
+        switch self {
+        case .bluetoothOff: "Bluetooth is off on this iPhone. Turn it on in Settings."
+        case .bluetoothDenied: "Life isn’t allowed to use Bluetooth. Allow it for Life in iPhone Settings."
+        case .bluetoothRestricted: PendantPairing.Failure.bluetoothRestricted.words
+        case .bluetoothPermissionNotDetermined: "Life needs Bluetooth. Open Pendant in Life to allow it."
+        case .neverConfigured: "No pendant is paired with this iPhone."
+        default: nil
+        }
+    }
+
     private static func connectionCondition(_ status: CaptureStatus, context: CaptureContext, now: Date)
         -> CaptureCondition?
     {
@@ -185,9 +224,10 @@ public enum CaptureCondition: Sendable, Equatable {
         let unconfirmed = status.lastReply == nil
         switch status.connection {
         case .idle:
-            if context.bluetoothPermission == .notDetermined { return .bluetoothPermissionNotDetermined }
-            // Launch never scans, so with no Pendant set up the app waits for the owner, not for a report.
-            return context.hasKnownPendant ? nil : .neverConfigured
+            // Launch never scans, so with no Pendant set up the app waits for the owner, not for a report. Pairing
+            // asks for Bluetooth itself.
+            if !context.hasKnownPendant { return .neverConfigured }
+            return context.bluetoothPermission == .notDetermined ? .bluetoothPermissionNotDetermined : nil
         case .unauthorized:
             return context.bluetoothPermission == .restricted ? .bluetoothRestricted : .bluetoothDenied
         case .unsupported:

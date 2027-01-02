@@ -948,7 +948,7 @@ Next: the [architecture](architecture.md) and [every record](SCHEMA.md).
 | storage incident | A raw page storage problem and its evidence, distinct from the screen’s capture condition. | `StorageIncident` |
 | card marker | The small mark beside a thread card. Request card indicator. UI only. | `RequestMarker` |
 | opened card | A card held by an open route so the field targets the visible card. Opened request. | `OpenedCards` |
-| capture condition | The current screen projection of the phone’s Pendant evidence. | `CaptureCondition` |
+| capture condition | The current screen projection of the phone’s Pendant evidence. Its recovery (`CaptureCondition.Recovery`) is what one button can do about it; its phone-side reason (`phoneSideReason`) is the iPhone’s own known cause, said by Siri, Shortcuts and the Watch. | `CaptureCondition` |
 | read store | One read kind’s state, flights and bounded keyed pages. App data cache and loading state. | `ReadStore` |
 | background budget | Admission limits and measured wall time, process CPU, wake count and work for one run. | `BackgroundBudget` |
 | delivery mode | Whether a captured answer must go live or may wait for the captured pairing. Answer delivery policy. | `DeliveryMode` |
