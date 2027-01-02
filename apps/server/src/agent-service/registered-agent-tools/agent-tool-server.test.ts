@@ -410,7 +410,7 @@ test("the contract: the local worker checks host access; a second Life's has its
     );
     expect(text).toContain("When Test writes in your session, answer there");
     expect(text).toContain("don't ask again for what Test already asked for");
-    expect(text).toContain("where none is set, ask");
+    expect(text).toContain("Where none is given, ask");
     expect(text).toContain("anything needing Test's answer goes on a card");
     expect(text).toContain("never a question left in the chat");
     expect(text).toContain("A `matter.woke` is news on a Matter you hold");
