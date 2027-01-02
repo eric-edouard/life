@@ -346,7 +346,7 @@ class MessageVaultTest {
             assertTrue(retry.labels.isEmpty())
             assertNull(retry.pending)
             val pending = recovery.seal(message, Instant.now())
-            val newer = CodeSaves.Record(recovery.seal(message, Instant.now()))
+            val newer = recovery.seal(message, Instant.now()).toCodeSaveRecord()
             stale.prepare(pending, record.id, recovery)
             val latest = CodeSaves(recovery.identity, listOf(newer), listOf(record.id))
             assertTrue(stale.reconcile(latest, recovery).isEmpty())
