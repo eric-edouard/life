@@ -49,27 +49,59 @@ const voiceServerToken = () =>
   (isOwnLife() ? secretOf(readVoiceSecrets(), "lifeToken") : undefined) ??
   envSecret("VOICE_TOKEN");
 
-/** What keeps the voice server from being read: its address or its token missing, or its secrets file unsafe; nothing when it is set up. */
-export function voiceServerMissing() {
-  try {
-    const url = voiceServerUrl();
-    const token = voiceServerToken();
-    return url !== "" && token !== undefined && token !== ""
-      ? undefined
-      : "voice server not set up (settings: voice; voice's lifeToken or env VOICE_TOKEN)";
-  } catch (error) {
-    return thrownErrorOf(error).message;
+export const VOICE_SERVER_NOT_READY =
+  "Voice isn’t ready. Reopen Life on your computer.";
+export const VOICE_SERVER_SECRETS_UNREADABLE =
+  "Life can’t read the protected voice file on this computer.";
+
+/** Keep the operator diagnostic in the cause. The message reaches Settings and agents. */
+export class VoiceServerConfigError extends Error {
+  readonly missing: "secrets" | "token";
+
+  constructor(missing: VoiceServerConfigError["missing"], cause: unknown) {
+    super(
+      missing === "token" ? VOICE_SERVER_NOT_READY : VOICE_SERVER_SECRETS_UNREADABLE,
+      { cause }
+    );
+    this.name = "VoiceServerConfigError";
+    this.missing = missing;
   }
 }
 
-/** The voice server's address and token, or why it can't be read. */
 export function readVoiceServerConfig() {
-  const why = voiceServerMissing();
-  if (why !== undefined) {
-    throw new Error(why);
+  const url = voiceServerUrl();
+  let token: string | undefined;
+  try {
+    token = voiceServerToken();
+  } catch (error) {
+    throw new VoiceServerConfigError("secrets", thrownErrorOf(error));
   }
-  return { token: voiceServerToken() ?? "", url: voiceServerUrl() };
+  if (token === undefined || token === "") {
+    throw new VoiceServerConfigError(
+      "token",
+      new Error("voice server token is missing (lifeToken or VOICE_TOKEN)")
+    );
+  }
+  return { token, url };
 }
+
+/** Only starting voice can mint the missing token. It cannot repair an unreadable file. */
+export function readVoiceServerProblem():
+  | { retry: "none" | "voice"; why: string }
+  | undefined {
+  try {
+    readVoiceServerConfig();
+    return undefined;
+  } catch (error) {
+    if (!(error instanceof VoiceServerConfigError)) throw error;
+    return {
+      retry: error.missing === "token" ? "voice" : "none",
+      why: error.message,
+    };
+  }
+}
+
+export const voiceServerMissing = () => readVoiceServerProblem()?.why;
 
 /** Every read Life makes, with the least token scope that opens it in voice's published contract. */
 export const VOICE_SERVER_READS = {
