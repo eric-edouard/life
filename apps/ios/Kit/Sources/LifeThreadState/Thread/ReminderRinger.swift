@@ -49,7 +49,7 @@ public actor ReminderRinger {
     private static let pastKey = "reminderPlan"
     private static let alarmsKey = "reminderAlarms"
     private static let minuteSoundsKey = "reminderMinuteSounds"
-    private let api: any LifeAPI
+    private let api: any RemindersLifeAPI & NotificationSoundsLifeAPI
     private let center: any RingCenter
     private let alarms: any AlarmCenter
     private let sounds: NotificationSounds?
@@ -61,7 +61,8 @@ public actor ReminderRinger {
 
     @preconcurrency
     public init(
-        api: any LifeAPI, center: any RingCenter = SystemRingCenter(), alarms: any AlarmCenter = NoAlarms(),
+        api: any RemindersLifeAPI & NotificationSoundsLifeAPI, center: any RingCenter = SystemRingCenter(),
+        alarms: any AlarmCenter = NoAlarms(),
         sounds: NotificationSounds? = nil, defaults: UserDefaults = .standard,
         now: @escaping @Sendable () -> Date = { Date() }
     ) {

@@ -103,7 +103,7 @@ public final class MessagingStore {
         @MainActor (DraftEditSubmission, PairedLife) async -> AnswerResult.EditedCard? = { _, _ in nil }
 
     @ObservationIgnored private let event: @Sendable (String, [String: String]) -> Void
-    @ObservationIgnored private let api: any LifeAPI
+    @ObservationIgnored private let api: any LifeMessagingAPI & OwnerRequestAnswerLifeAPI
     @ObservationIgnored private let now: @Sendable () -> Date
     @ObservationIgnored private let reads: LatestRead
     @ObservationIgnored private let sleep: @Sendable (Duration) async throws -> Void
@@ -130,7 +130,8 @@ public final class MessagingStore {
 
     @preconcurrency
     public init(
-        api: any LifeAPI, generation: PairingGeneration, rows: MessagingRows = .chat, cache: ReadCache? = nil,
+        api: any LifeMessagingAPI & OwnerRequestAnswerLifeAPI, generation: PairingGeneration,
+        rows: MessagingRows = .chat, cache: ReadCache? = nil,
         forwardClaims: UserDefaults? = nil,
         now: @escaping @Sendable () -> Date = { Date() }, calendar: Calendar = .autoupdatingCurrent,
         sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },

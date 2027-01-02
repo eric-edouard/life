@@ -86,7 +86,7 @@ import Observation
     }
 
     /// Asks again and again until its task is cancelled, or the computer's answer can't change by asking.
-    public func watch(_ api: any LifeAPI) async {
+    public func watch(_ api: any ComputerScreenLifeAPI) async {
         while !Task.isCancelled {
             let still = try? await api.readComputerStill()
             guard !Task.isCancelled else { return }

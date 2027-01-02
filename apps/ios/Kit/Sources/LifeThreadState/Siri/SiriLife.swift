@@ -23,10 +23,12 @@ public struct SiriLife: Sendable {
     static let answeredInLife = "The answer is in Life."
     static let unsure = "Life did not confirm it. Check in Life before you say it again."
 
-    private let api: any LifeAPI
+    private let api: any LifeThreadAPI & LifeSettingsAPI
     private let wait: Duration
 
-    public init(api: any LifeAPI, wait: Duration = Self.wait) { (self.api, self.wait) = (api, wait) }
+    public init(api: any LifeThreadAPI & LifeSettingsAPI, wait: Duration = Self.wait) {
+        (self.api, self.wait) = (api, wait)
+    }
 
     // MARK: Ask
 
