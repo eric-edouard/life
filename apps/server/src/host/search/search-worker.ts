@@ -3,11 +3,12 @@ import { dirname, join } from "node:path";
 import { parentPort } from "node:worker_threads";
 
 import { clock } from "../../core/clock";
-import { log, tendHeap } from "../../core/log";
+import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import { LIFE_STATE_DIR } from "../../core/paths";
 import { runAheadOfOtherWork } from "../../core/platform";
 import { settings } from "../../core/settings";
+import { tendHeap } from "../../core/tend-heap";
 import { thrownErrorOf } from "../../core/thrown-error";
 import { readPeople } from "../../memory/people/read-people";
 import { readHiddenSubjectsNow } from "../../memory/reads/hidden-visibility";
@@ -163,7 +164,7 @@ async function phoneRespellingFor(query: string) {
 // Only search, his phone's own and the running matters are read here; no watcher, connector, or memory writer.
 const port = parentPort;
 if (port) {
-  tendHeap("search-worker");
+  tendHeap("search-worker", (fields) => log("perf.heap", fields));
   runAheadOfOtherWork();
   // Load owner-installed local source plugins at worker boot so worker-backed search sees plugin sources.
   const pluginsReady = loadPlugins({ capabilities: ["source"] });
