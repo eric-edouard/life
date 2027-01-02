@@ -29,12 +29,13 @@ import {
   savePendingOAuthClient,
 } from "../connector/oauth-handoff";
 import { Stored } from "../connector/oauth-store";
-import { WebAddressState } from "../http/web-address-rules";
+import { WebAddressState } from "../connector/web-address-state";
 import { saveManualOpenRouterKey } from "../setup/provider-sign-in";
 import {
   applyMoveHandoff,
   cancelRelayTransferBestEffort,
   collectMoveHandoff,
+  readHeldAddress,
   readMoveUsed,
   readPairedAppIds,
   snapshotMoveHandoff,
@@ -495,6 +496,22 @@ describe("encrypted move-only handoff (relay transfer + OAuth + OpenRouter key)"
     expect(seen).toEqual([{ op: "transfer-cancel" }]);
     const next = collectMoveHandoff({ stateDir });
     expect(next.relayTransfer?.epoch).toBe(3);
+  });
+
+  test("corrupt web-address/state.json fails safe in readHeldAddress, collectMoveHandoff, and cancelRelayTransferBestEffort", async () => {
+    const stateDir = makeTemp("life-corrupt-web-");
+    writePrivate(join(stateDir, "web-address", "state.json"), "{ broken");
+    expect(readHeldAddress(stateDir)).toEqual({
+      address: undefined,
+      isWaiting: false,
+    });
+    expect(collectMoveHandoff({ stateDir }).relayTransfer).toBeUndefined();
+    expect(
+      await cancelRelayTransferBestEffort({
+        askRelay: () => Promise.resolve({ epoch: 1 }),
+        stateDir,
+      })
+    ).toBeUndefined();
   });
 });
 

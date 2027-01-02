@@ -18,7 +18,11 @@ import {
   LOCAL_PORT,
   text,
 } from "../connector/connector-http";
-import { localAdmission } from "../connector/local-key";
+import {
+  isOwnLoopbackHost,
+  isOwnLoopbackOrigin,
+  localAdmission,
+} from "../connector/local-key";
 import {
   ensureMacLinkStarted,
   macLinkAddress,
@@ -142,17 +146,6 @@ const HALF_STARTED_ROW: Integration = {
   why: HALF_STARTED,
 };
 
-const LOOPBACK_HOST = /^(?:127\.0\.0\.1|localhost)(?::(\d+))?$/;
-
-const isOwnLoopbackHost = (host: string | undefined, port: number) => {
-  const match = LOOPBACK_HOST.exec(host ?? "");
-  return match !== null && match[1] === String(port);
-};
-
-const isOwnLoopbackOrigin = (origin: string | null, port: number) =>
-  origin === `http://127.0.0.1:${port}` ||
-  origin === `http://localhost:${port}`;
-
 /** Life's own bodies on either port. */
 export const BODY = 256 * 1024;
 
@@ -210,25 +203,14 @@ export function createStatusReads(
     },
   } = deps;
   const admit = localAdmission(port, refusal);
-  const admitOverview = async (req: Request) => {
-    const host = req.headers.get("host") ?? new URL(req.url).host;
-    const origin = req.headers.get("origin");
-    if (
-      !isOwnLoopbackHost(host, port) ||
-      (origin !== null && !isOwnLoopbackOrigin(origin, port))
-    ) {
-      return text("local only", 403);
-    }
-    return await refusal(req);
-  };
+  const admitOverview = localAdmission(port, refusal, { origin: "own" });
   const overview = overviewRoutes({
     includeStatusRoutes: false,
     isOwnPage: (req) => {
       const origin = req.headers.get("origin");
-      if (req.method === "POST") {
-        return origin !== null && isOwnLoopbackOrigin(origin, port);
-      }
-      return origin === null || isOwnLoopbackOrigin(origin, port);
+      return req.method === "POST"
+        ? isOwnLoopbackOrigin(origin, port)
+        : origin === null || isOwnLoopbackOrigin(origin, port);
     },
     onMutate: undefined,
     run: hostPlatform.runHelper,
