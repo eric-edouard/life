@@ -35,6 +35,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -47,12 +48,14 @@ import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.ui.Brand
+import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.QuietNote
 import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.chatColours
 import com.ericedouard.life.ui.heading
 import com.ericedouard.life.ui.small
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -68,6 +71,15 @@ fun forwardChatChoices(rows: List<ChatRow>, query: String): List<Pair<ChatRow, C
         row to ref
     }
 }
+
+/** The message `id` as its chat holds it now, for a forward he comes back to; null once it can't be forwarded as he saw it. */
+internal fun forwardable(messages: List<ChatMessage>, id: String?): ChatMessage? =
+    messages.firstOrNull { it.id == id && it.deleted == null && !it.hidden }
+
+/** The name over a picked chat, kept by its ref: a person's merged row can lead to another chat meanwhile, his pick stays. */
+internal fun forwardTargetName(rows: List<ChatRow>, into: ChatRef): String =
+    rows.firstOrNull { row -> row.ref == into.description || row.merged.orEmpty().any { it.ref == into.description } }?.name
+        ?: NetworkName.of(into.source)
 
 /** Keeps every message stamped in the newest message's floor epoch second (input is newest-first). */
 fun newestSecondOf(messages: List<ChatMessage>): List<ChatMessage> {
@@ -111,6 +123,8 @@ internal data class ForwardSendState(
     val refusal: String? = null,
     val isSending: Boolean = false,
     val isUnsure: Boolean = false,
+    /** Why the chat's newest message couldn't be read: Try again stands in its line. */
+    val unread: String? = null,
 ) {
     val lastLine: String? get() = forwardLastLine(newest)
 
@@ -140,11 +154,11 @@ internal data class ForwardSendState(
     /** Applies `newestSecond`'s result; failures or stale pairings clear `newest` so Send stays disabled. */
     fun afterRefresh(result: Result<List<ChatMessage>>?): ForwardSendState = when {
         result == null -> copy(newest = null)
-        result.isSuccess -> copy(newest = result.getOrThrow())
+        result.isSuccess -> copy(newest = result.getOrThrow(), unread = null)
         else -> {
             val err = result.exceptionOrNull()
             val why = (err as? LifeError)?.reason ?: err?.message ?: "Couldn’t read this chat."
-            copy(newest = null, refusal = refusal ?: why)
+            copy(newest = null, unread = why)
         }
     }
 }
@@ -162,10 +176,10 @@ internal data class ForwardSheetState(val byChat: Map<String, ForwardSendState> 
     fun canGoBack(chat: ChatRef): Boolean = !of(chat).isSending
 }
 
-/** Merges any persisted `MayHaveGone` lock from `Chats` into the sheet's state for a target chat (A230). */
+/** Merges `Chats`' claim on this forward into the sheet's state for a target chat (A230); this sheet's own send still shows as sending. */
 internal fun forwardSendStateFor(current: ForwardSendState, persistedUnsureReason: String?): ForwardSendState =
-    if (persistedUnsureReason != null && !current.isUnsure) {
-        current.copy(isSending = false, isUnsure = true, refusal = persistedUnsureReason)
+    if (persistedUnsureReason != null && !current.isUnsure && !current.isSending) {
+        current.copy(isUnsure = true, refusal = persistedUnsureReason)
     } else {
         current
     }
@@ -179,19 +193,21 @@ internal fun forwardSendStateFor(current: ForwardSendState, persistedUnsureReaso
 @Composable
 internal fun ForwardSheet(
     chats: Chats,
-    isOutOfReach: Boolean,
     message: ChatMessage,
+    into: ChatRef?,
+    isOutOfReach: Boolean,
+    heldSendTo: @Composable (source: String) -> HeldSend?,
+    onRecover: (SendRecovery) -> Unit,
+    onPick: (ChatRef?) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val brand = Brand.current
     val scope = rememberCoroutineScope()
     var query by remember { mutableStateOf("") }
-    var picked by remember { mutableStateOf<Pair<ChatRow, ChatRef>?>(null) }
     var sheetState by remember(message.id) { mutableStateOf(ForwardSheetState()) }
 
     ModalBottomSheet(onDismissRequest = onDismiss, containerColor = brand.page) {
-        val current = picked
-        if (current == null) {
+        if (into == null) {
             val rows = chats.list.rows
             val choices = remember(rows, query) { forwardChatChoices(rows, query) }
             Column(
@@ -235,15 +251,14 @@ internal fun ForwardSheet(
                             Modifier.fillMaxWidth().heightIn(max = 420.dp),
                             verticalArrangement = Arrangement.spacedBy(2.dp),
                         ) {
-                            items(choices, key = { (_, into) -> into.description }) { (row, into) ->
-                                ForwardTargetRow(row = row, into = into, pictures = pictures) { picked = row to into }
+                            items(choices, key = { (_, chat) -> chat.description }) { (row, chat) ->
+                                ForwardTargetRow(row = row, into = chat, pictures = pictures) { onPick(chat) }
                             }
                         }
                     }
                 }
             }
         } else {
-            val (row, into) = current
             val persistedUnsure = chats.unsureForwardReason(message.id, into)
             val sendState = forwardSendStateFor(sheetState.of(into), persistedUnsure)
 
@@ -253,11 +268,7 @@ internal fun ForwardSheet(
             }
 
             LaunchedEffect(into, persistedUnsure, isOutOfReach) {
-                if (persistedUnsure != null) {
-                    sheetState = sheetState.update(into) { forwardSendStateFor(it, persistedUnsure) }
-                } else if (sheetState.of(into).newest == null && !sheetState.of(into).isUnsure) {
-                    readNewest()
-                }
+                if (persistedUnsure == null && sheetState.of(into).newest == null && !sheetState.of(into).isUnsure) readNewest()
             }
 
             val canSend = MessagingReach.canSend(
@@ -267,27 +278,37 @@ internal fun ForwardSheet(
                 source = into.source,
             )
             val appName = NetworkName.of(into.source)
+            val held = heldSendTo(into.source)
             ForwardPreviewContent(
-                chatName = row.name,
+                chatName = forwardTargetName(chats.list.rows, into),
                 network = into.source,
                 lastLine = sendState.lastLine,
+                unread = sendState.unread,
+                onReadAgain = {
+                    sheetState = sheetState.update(into) { it.copy(unread = null) }
+                    scope.launch { readNewest() }
+                },
                 words = message.text.ifEmpty { null },
                 files = message.files.map { it.name ?: wordOf(it.kind) },
                 refusal = sendState.refusal,
                 isSending = sendState.isSending,
                 canSend = sendState.canSend(canSend),
-                onBack = { if (sheetState.canGoBack(into)) picked = null },
+                // Nothing leads away from a send under way, and one that may have gone is only checked.
+                held = held?.takeUnless { sendState.isSending || sendState.isUnsure },
+                onRecover = onRecover,
+                onBack = { if (sheetState.canGoBack(into)) onPick(null) },
                 onSend = {
-                    val liveUnsure = chats.unsureForwardReason(message.id, into)
-                    val currentState = forwardSendStateFor(sheetState.of(into), liveUnsure)
-                    if (liveUnsure != null) {
-                        sheetState = sheetState.update(into) { currentState }
-                        return@ForwardPreviewContent
-                    }
-                    val (started, seen) = currentState.tryBeginSend(canSend) ?: return@ForwardPreviewContent
+                    if (chats.unsureForwardReason(message.id, into) != null) return@ForwardPreviewContent
+                    val (started, seen) = sheetState.of(into).tryBeginSend(canSend) ?: return@ForwardPreviewContent
                     sheetState = sheetState.update(into) { started }
                     scope.launch {
                         val end = chats.forward(message, into, seen)
+                        // It ran to its end, but this sheet closed meanwhile: another may stand in its place.
+                        ensureActive()
+                        chats.unsureForwardReason(message.id, into)?.let { why ->
+                            sheetState = sheetState.update(into) { forwardSendStateFor(it.copy(isSending = false), why) }
+                            return@launch
+                        }
                         val outcome = sheetState.of(into).afterSend(end, appName)
                         sheetState = sheetState.update(into) { outcome.state }
                         when {
@@ -327,11 +348,15 @@ private fun ForwardPreviewContent(
     chatName: String,
     network: String,
     lastLine: String?,
+    unread: String?,
+    onReadAgain: () -> Unit,
     words: String?,
     files: List<String>,
     refusal: String?,
     isSending: Boolean,
     canSend: Boolean,
+    held: HeldSend?,
+    onRecover: (SendRecovery) -> Unit,
     onBack: () -> Unit,
     onSend: () -> Unit,
 ) {
@@ -363,16 +388,22 @@ private fun ForwardPreviewContent(
             )
         }
 
-        if (lastLine != null) {
+        // Two lines or a button, whichever is taller, from the start: a read that lands or fails moves nothing below it.
+        val readRoom = with(LocalDensity.current) { maxOf(MIN_TOUCH_TARGET_DP.dp, body(brand.muted).lineHeight.toDp() * 2) }
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = readRoom),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
             BasicText(
-                lastLine,
-                Modifier.semantics { contentDescription = "Last in this chat: $lastLine" },
+                lastLine ?: unread ?: "Reading newest in $chatName…",
+                Modifier.weight(1f).semantics { if (lastLine != null) contentDescription = "Last in this chat: $lastLine" },
                 style = body(brand.muted),
-                maxLines = 2,
+                // Why it failed is never cut.
+                maxLines = if (lastLine == null && unread != null) Int.MAX_VALUE else 2,
                 overflow = TextOverflow.Ellipsis,
             )
-        } else {
-            BasicText("Reading newest in $chatName…", style = body(brand.muted))
+            if (lastLine == null && unread != null) Pill("Try again", primary = false, onClick = onReadAgain)
         }
 
         Column(
@@ -407,6 +438,7 @@ private fun ForwardPreviewContent(
 
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             refusal?.let { BasicText(it, style = small(brand.flag)) }
+            held?.let { HeldSendLine(it, onRecover = onRecover) }
             Box(Modifier.fillMaxWidth().alpha(if (sendEnabled) 1f else 0.45f)) {
                 Pill(
                     text = if (isSending) "Sending…" else "Send",

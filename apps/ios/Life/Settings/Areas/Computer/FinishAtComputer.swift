@@ -172,6 +172,8 @@ struct SetupStage<Picture: View, Extra: View>: View {
     var address: Binding<String>?
     var failure: String?
     let button: String?
+    /// What else the button will say here: it keeps the height of the highest.
+    var buttonAlsoSays: [String] = []
     var isMain = true
     var isBusy = false
     /// False while something it needs is still missing.
@@ -236,7 +238,7 @@ struct SetupStage<Picture: View, Extra: View>: View {
     @ViewBuilder private var action: some View {
         VStack(spacing: Metrics.Spacing.s) {
             if let button {
-                Button(button, action: act)
+                Button(action: act) { SteadyLabel(words: button, others: buttonAlsoSays) }
                     .buttonStyle(.pill(isMain ? .filled : .quiet, isBusy: isBusy))
                     .disabled(isBusy || !canAct)
                     .accessibilityIdentifier(id)
@@ -251,13 +253,14 @@ struct SetupStage<Picture: View, Extra: View>: View {
 extension SetupStage where Extra == EmptyView {
     init(
         title: String, lead: String, lines: [FinishLine] = [], address: Binding<String>? = nil, failure: String? = nil,
-        button: String?,
+        button: String?, buttonAlsoSays: [String] = [],
         isMain: Bool = true, isBusy: Bool = false, canAct: Bool = true, id: String, act: @escaping () -> Void,
         others: [SetupChoice] = [],
         @ViewBuilder picture: () -> Picture
     ) {
         self.init(
-            title: title, lead: lead, lines: lines, address: address, failure: failure, button: button, isMain: isMain,
+            title: title, lead: lead, lines: lines, address: address, failure: failure, button: button,
+            buttonAlsoSays: buttonAlsoSays, isMain: isMain,
             isBusy: isBusy, canAct: canAct,
             id: id, act: act, others: others, picture: picture, extra: { EmptyView() })
     }

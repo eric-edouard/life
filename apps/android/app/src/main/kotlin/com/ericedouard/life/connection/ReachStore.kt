@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 
 /** The one notification about his computer answering or not (`SystemComputerNotice`): back takes down's place. */
 interface ComputerNotice {
-    /** Whether the phone shows it: he may have turned notifications off. */
+    /** Whether the phone shows it: he may have turned notifications off, or these alone. */
     fun post(change: ComputerReach.Change): Boolean
 
     fun clear()

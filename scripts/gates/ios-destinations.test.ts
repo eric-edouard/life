@@ -125,6 +125,24 @@ test("the desktop never owns the pendant, even if a caller requests live capture
   );
 });
 
+test("each app opens the settings its own system has", () => {
+  const read = (file: string) =>
+    swiftCodeOf(
+      readFileSync(`${LIFE_CODE_DIR}/${root}Life/${file}.swift`, "utf8")
+    );
+  const mac = read("Pendant/Mac/PhoneServices");
+  expect(mac).toContain("pane.url(app: Bundle.main.bundleIdentifier)");
+  expect(mac).toContain(
+    "notificationSettingsURL = settingsURL(.notifications)"
+  );
+  expect(mac).not.toContain("SettingsURLString");
+  const phone = read("Pendant/Phone/PhoneServices");
+  expect(phone).toContain("{ UIApplication.openSettingsURLString }");
+  expect(phone).toContain(
+    "notificationSettingsURL = UIApplication.openNotificationSettingsURLString"
+  );
+});
+
 test("the Mac never sends an admin password, and its sheets hold every store the app does", () => {
   const read = (file: string) =>
     swiftCodeOf(

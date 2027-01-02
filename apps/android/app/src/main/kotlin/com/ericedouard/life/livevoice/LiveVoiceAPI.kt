@@ -109,7 +109,7 @@ sealed interface LiveVoiceEvent {
     data class Asked(val ask: Int, val words: String) : LiveVoiceEvent
     data class Step(val ask: Int, val text: String) : LiveVoiceEvent
     data class Answered(val ask: Int) : LiveVoiceEvent
-    data class Ended(val reason: String, val message: String? = null) : LiveVoiceEvent
+    data class Ended(val reason: String, val message: String? = null, val setup: LiveVoiceSetup? = null) : LiveVoiceEvent
 }
 
 /** Decodes one NDJSON line from `GET /live-voice/conversation`. Unknown kinds and blank lines return null. */
@@ -151,7 +151,9 @@ fun parseLiveVoiceEventLine(raw: String): LiveVoiceEvent? {
         "ended" -> {
             val reason = str("reason") ?: return null
             val message = str("message")?.takeIf { it.isNotBlank() }
-            LiveVoiceEvent.Ended(reason, message)
+            // A need this app doesn't know is no step: the message alone shows.
+            val need = LiveVoiceSetup.Need.entries.firstOrNull { it.wire == str("setup") }
+            LiveVoiceEvent.Ended(reason, message, need?.let { LiveVoiceSetup(it, str("provider")) })
         }
         else -> null
     }

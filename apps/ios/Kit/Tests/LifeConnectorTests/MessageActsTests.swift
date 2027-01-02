@@ -1,6 +1,8 @@
+@testable import LifeActions
 @testable import LifeMessaging
 import LifeNavigation
 @testable import LifeReadState
+@testable import LifeTransport
 @testable import LifeWire
 import Foundation
 import Synchronization
@@ -30,8 +32,14 @@ private final class Box<T>: @unchecked Sendable {
     init(_ value: T) { self.value = value }
 }
 
-@MainActor private func messaging(_ life: FakeLife, outOfReach: Box<Bool> = Box(false)) async -> MessagingStore {
-    let store = MessagingStore(api: life, generation: PairingGeneration()) { Date(timeIntervalSince1970: 0) }
+@MainActor private func messaging(
+    _ life: FakeLife, outOfReach: Box<Bool> = Box(false), forwardClaims: UserDefaults? = nil
+)
+    async -> MessagingStore
+{
+    let store = MessagingStore(api: life, generation: PairingGeneration(), forwardClaims: forwardClaims) {
+        Date(timeIntervalSince1970: 0)
+    }
     store.pairedLife = { PairedLife(origin: lifeA, generation: 0) }
     store.isOutOfReach = { outOfReach.value }
     await store.page(.chat(ben)).open()
@@ -180,7 +188,7 @@ private final class Box<T>: @unchecked Sendable {
     let answered = Box<[AnswerRequest]>([])
     store.answer = { request, _ in
         answered.value.append(request)
-        return .idle
+        return .failed(ActionFailure(reason: "Not sent", retry: .allowed), steps: [])
     }
     let photo = try message(2)
     let read = try #require(await store.newestSecond(in: ben))
@@ -262,6 +270,247 @@ private final class Box<T>: @unchecked Sendable {
     store.isOutOfReach = { true }
     #expect(store.whyNotSendDraft(through: nil) == "Sending needs your computer.")
     #expect(store.whyNotSendDraft(through: "whatsapp", in: .chat(ben)) == "Sending needs your computer.")
+}
+
+/// The list as Life sends it, with this phone paired to send or not and WhatsApp in `state`.
+private func listWhere(sendsFromHere: Bool = true, whatsapp state: String) throws -> String {
+    try wireText("life/read_chat_list.json")
+        .replacingOccurrences(of: #""state": "unknown""#, with: #""state": "\#(state)""#)
+        .replacingOccurrences(of: #""sendsFromHere": false"#, with: #""sendsFromHere": \#(sendsFromHere)"#)
+}
+
+private func whatsappIntegration(_ more: String = #""requirements":[],"canReconnectFromPhone":true"#) throws
+    -> IntegrationList
+{
+    try JSONDecoder.wire.decode(
+        IntegrationList.self,
+        from: Data(
+            """
+            [{"id":"network:whatsapp","name":"WhatsApp","group":"messaging","icon":"whatsapp","privacy":"",
+              "state":"waiting_on_user",\(more)}]
+            """.utf8))
+}
+
+/// A draft's or a forward's Send held by the pairing or a sign-in names its one way out, from typed facts alone;
+/// anything else that holds it (out of reach, down, connecting, unknown, a permission of the computer) offers none.
+@Test @MainActor func aHeldSendOffersPairReconnectOrThePIN() async throws {
+    let life = FakeLife()
+    let outOfReach = Box(false)
+    let store = await messaging(life, outOfReach: outOfReach)
+    let integrations = try whatsappIntegration()
+    func way(_ integrations: IntegrationList?, card: RequestForOwner? = nil) -> SendRecovery? {
+        store.sendRecovery(through: "whatsapp", in: .chat(ben), integrations: integrations, card: card)
+    }
+
+    life.listed = { _ in try listWhere(whatsapp: "signed_out") }
+    await store.list.refresh(isWhole: true)
+    #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == .signedOut)
+    #expect(way(integrations) == .reconnect(.reconnectNetwork("whatsapp")))
+    // Not read yet: held, its way out still unknown.
+    #expect(way(nil) == nil)
+    #expect(way(try whatsappIntegration(#""requirements":[]"#)) == nil)
+    let noAccess = #"{"kind":"permission","check":"full_disk_access","done":false}"#
+    #expect(way(try whatsappIntegration(#""canReconnectFromPhone":true,"requirements":[\#(noAccess)]"#)) == nil)
+    let pin = try JSONDecoder.wire.decode(
+        RequestForOwner.self,
+        from: Data(
+            """
+            {"ref":"fix:signed-out/whatsapp","cardVersion":"0123456789abcdef","group":"fix","title":"WhatsApp","asker":"life",
+             "question":"Sign in","clips":[],"likelyPeople":[],"links":[],"options":[],
+             "needs":[{"kind":"text","line":"PIN: 1234","label":"PIN","text":"1234"}]}
+            """.utf8))
+    #expect(way(integrations, card: pin) == .showPIN("fix:signed-out/whatsapp"))
+    // Mail has no network of Life's to sign in to.
+    #expect(store.sendBlocker(through: nil) == nil)
+    outOfReach.value = true
+    #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == nil && way(integrations) == nil)
+    outOfReach.value = false
+
+    for state in ["ready", "connecting", "down", "unknown"] {
+        life.listed = { _ in try listWhere(whatsapp: state) }
+        await store.list.refresh(isWhole: true)
+        #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == nil && way(integrations) == nil)
+    }
+
+    life.listed = { _ in try listWhere(sendsFromHere: false, whatsapp: "signed_out") }
+    await store.list.refresh(isWhole: true)
+    #expect(store.sendBlocker(through: "whatsapp", in: .chat(ben)) == .unpaired)
+    #expect(way(integrations, card: pin) == .pair)
+}
+
+/// Signing in again sends nothing by itself: the forward held meanwhile goes on his next Send alone.
+@Test @MainActor func aForwardHeldBySignInWaitsForHisNextSend() async throws {
+    let life = FakeLife()
+    let store = await messaging(life)
+    store.answer = { _, _ in .idle }
+    life.listed = { _ in try listWhere(whatsapp: "signed_out") }
+    await store.list.refresh(isWhole: true)
+    let mine = try message(1)
+    #expect(await store.forward(mine, into: ben, seen: []) == .outOfReach)
+    life.listed = { _ in try listWhere(whatsapp: "ready") }
+    await store.list.refresh(isWhole: true)
+    #expect(store.canSend(in: .chat(ben), through: "whatsapp"))
+    #expect(life.typedAsks.withLock { $0 }.isEmpty)
+    _ = await store.forward(mine, into: ben, seen: [])
+    #expect(life.typedAsks.withLock { $0 }.count == 1)
+}
+
+/// A forward is claimed before Life is asked to send it, so nothing he does meanwhile (a second tap, the sheet closed and
+/// opened again, the app killed and relaunched) sends it twice. Another chat's and another message's are their own.
+@Test @MainActor func aForwardIsClaimedBeforeItLeaves() async throws {
+    let life = FakeLife()
+    let suite = "forward-claims-\(UUID())"
+    let claims = try #require(UserDefaults(suiteName: suite))
+    defer { claims.removePersistentDomain(forName: suite) }
+    let store = await messaging(life, forwardClaims: claims)
+    let relaunched = await messaging(life, forwardClaims: claims)
+    let mine = try message(1)
+    let other = try message(2)
+    let sent = ActionState<ActionProof>.succeeded(
+        .answered(
+            try JSONDecoder.wire.decode(
+                AnswerResult.self, from: Data(#"{"ref":"dec_1","kind":"agent question","send":{"state":"sent"}}"#.utf8))
+        ),
+        steps: [])
+    let sends = Box(0)
+    let isHeldMeanwhile = Box(false)
+    store.answer = { _, _ in
+        sends.value += 1
+        let again = await store.forward(mine, into: ben, seen: [])
+        let afterRelaunch = await relaunched.forward(mine, into: ben, seen: [])
+        if case .notAsked = again, case .notAsked = afterRelaunch {
+            isHeldMeanwhile.value =
+                store.isUnsureForward(mine, into: ben) && relaunched.isUnsureForward(mine, into: ben)
+                && !store.isUnsureForward(mine, into: cleo) && !store.isUnsureForward(other, into: ben)
+        }
+        return sent
+    }
+    #expect(await store.forward(mine, into: ben, seen: []).whyNotSent == nil)
+    #expect(isHeldMeanwhile.value && sends.value == 1 && life.typedAsks.withLock { $0 }.count == 1)
+    // It surely went: forwarding it again is his to ask.
+    #expect(!store.isUnsureForward(mine, into: ben) && !relaunched.isUnsureForward(mine, into: ben))
+}
+
+/// Only an end that settles it gives a forward back: a lost answer, one in part, handed over then refused, or with no
+/// word of its end stays claimed after a relaunch; what surely did not go, or was never asked, is offered again. What is
+/// kept names no chat, and another pairing starts with none.
+@Test @MainActor func onlyASettledEndGivesAForwardBack() async throws {
+    let life = FakeLife()
+    let suite = "forward-claims-\(UUID())"
+    let claims = try #require(UserDefaults(suiteName: suite))
+    defer { claims.removePersistentDomain(forName: suite) }
+    let store = await messaging(life, forwardClaims: claims)
+    let mine = try message(1)
+    let handed = ActionStep(id: "handed", passedAt: sentAt)
+    var refused = ActionFailure(reason: "Refused", retry: .no)
+    #expect(ChatAnswerEnd.answered(ref: "a", .failed(refused, steps: [handed])).isForwardSettled)
+    refused.kind = "refused"
+    let unsettled: [ActionState<ActionProof>] = [
+        .failed(ActionFailure(reason: "Dropped", retry: .no, mayHaveHappened: true), steps: []),
+        .failed(ActionFailure(reason: "Dropped", retry: .allowed, isSameTap: true), steps: []),
+        .failed(refused, steps: [handed]), .idle, .running(steps: [handed], limit: nil),
+    ]
+    for state in unsettled {
+        store.startOver()
+        store.answer = { _, _ in state }
+        let asked = life.typedAsks.withLock { $0 }.count
+        _ = await store.forward(mine, into: ben, seen: [])
+        let relaunched = await messaging(life, forwardClaims: claims)
+        #expect(store.isUnsureForward(mine, into: ben) && relaunched.isUnsureForward(mine, into: ben), "\(state)")
+        _ = await relaunched.forward(mine, into: ben, seen: [])
+        #expect(life.typedAsks.withLock { $0 }.count == asked + 1)
+    }
+    #expect(!"\(claims.persistentDomain(forName: suite) ?? [:])".contains(ben.key))
+    store.startOver()
+    #expect(!store.isUnsureForward(mine, into: ben))
+    #expect(!(await messaging(life, forwardClaims: claims)).isUnsureForward(mine, into: ben))
+
+    store.answer = { _, _ in .failed(ActionFailure(reason: "Not sent", retry: .allowed), steps: []) }
+    _ = await store.forward(mine, into: ben, seen: [])
+    #expect(!store.isUnsureForward(mine, into: ben))
+    life.typedAnswer = { _ in throw MCPError.refused("That message changed since you previewed it.") }
+    _ = await store.forward(mine, into: ben, seen: [])
+    #expect(!store.isUnsureForward(mine, into: ben))
+}
+
+/// The first try was cut off before Life said it handed anything over, and its repeat was refused, the card being closed:
+/// the first may still go, so the forward stays claimed. Refused with no try cut off, it surely did not go.
+@Test(arguments: [(MCPError.streamDropped, true), (.unreachable, false)])
+@MainActor func aForwardCutOffThenRefusedIsNeverSentAgain(first: MCPError, isHeld: Bool) async throws {
+    let life = FakeLife()
+    life.answers = [{ _ in throw first }, { _ in throw MCPError.refused("Not done: it is no longer open.") }]
+    let store = await messaging(life)
+    store.answer = { request, paired in
+        let state = Mutex(ActionState<ActionProof>.idle)
+        await LifeActions(api: life, pause: { _ in }).answer(request, key: "tap-1", for: paired) { event in
+            state.withLock { $0.apply(event) }
+        }
+        return state.withLock { $0 }
+    }
+    let mine = try message(1)
+    let end = await store.forward(mine, into: ben, seen: [])
+    #expect(end.whyNotSent == "Not done: it is no longer open.")
+    #expect(life.keys.withLock { $0 } == ["tap-1", "tap-1"])
+    #expect(store.isUnsureForward(mine, into: ben) == isHeld)
+}
+
+/// How a forward's first try ended, how each repeat did (nil: the same), and whether it stays claimed.
+private struct ForwardEnd: Sendable {
+    let first: Reply
+    var repeated: Reply?
+    let isHeld: Bool
+
+    static let refusal: Reply = .json(resultMessage("Not done: it is no longer open.", isError: true))
+    static let lost: Reply = Reply(failure: .networkConnectionLost)
+    static let unreached: Reply = Reply(failure: .cannotConnectToHost)
+    static let turnedAway: Reply = Reply(failure: .userAuthenticationRequired)
+    static let all: [Self] = [
+        Self(first: lost, isHeld: true),
+        Self(first: lost, repeated: refusal, isHeld: true),
+        Self(first: lost, repeated: unreached, isHeld: true),
+        Self(first: lost, repeated: turnedAway, isHeld: true),
+        Self(first: Reply(status: 502), repeated: refusal, isHeld: true),
+        Self(first: Reply(status: 504), repeated: refusal, isHeld: true),
+        Self(first: Reply(failure: .timedOut), isHeld: true),
+        Self(first: unreached, isHeld: false),
+        Self(first: unreached, repeated: refusal, isHeld: false),
+        Self(first: turnedAway, isHeld: false),
+    ]
+}
+
+/// The real client under a forward, over a stub. A connection lost before any byte came back, or a proxy's page, may
+/// have carried it, so a refusal of its repeat gives nothing back. No connection at all, or a phone turned away, surely
+/// sent nothing: it is his to send again.
+@Test(arguments: ForwardEnd.all)
+@MainActor private func aForwardIsGivenBackOnlyWhenNothingCanHaveLeft(end: ForwardEnd) async throws {
+    let host = newHost()
+    let calls = Mutex(0)
+    let session = Stub.session(host: host) { _ in
+        let isFirst = calls.withLock { count in
+            count += 1
+            return count == 1
+        }
+        return isFirst ? end.first : end.repeated ?? end.first
+    }
+    let paired = LifeSession(
+        store: MemoryStore(credentials(host: host)), oauth: LifeOAuth(session: session) { epoch }
+    ) { epoch }
+    let api = MCPLifeAPI(client: MCPClient(session: paired, urlSession: session))
+    let store = await messaging(FakeLife())
+    store.answer = { request, _ in
+        let state = Mutex(ActionState<ActionProof>.idle)
+        await LifeActions(api: api, pause: { _ in }).answer(
+            request, key: "tap-1", for: PairedLife(origin: testURL("https://\(host)"), generation: 0)
+        ) { event in
+            state.withLock { $0.apply(event) }
+        }
+        return state.withLock { $0 }
+    }
+    let mine = try message(1)
+    let whyNotSent = await store.forward(mine, into: ben, seen: []).whyNotSent
+    #expect(whyNotSent != nil)
+    #expect(Stub.requested(host))
+    #expect(store.isUnsureForward(mine, into: ben) == end.isHeld)
 }
 
 @Test @MainActor func nothingGoesToAChatWhoseNetworkIsDown() async throws {

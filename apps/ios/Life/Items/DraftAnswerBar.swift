@@ -37,6 +37,9 @@ struct DraftAnswerBar: View {
     var notice: String?
     /// Why Send can't go now; nil: it can. Every other answer works all the same.
     let whyNotSend: String?
+    /// What holds it is his to lift, here: its line keeps a button's height, so the button read late moves nothing.
+    var keepsRecoveryRoom = false
+    var recovery: SendRecovery?
     /// The message that stopped his Send, where the chat isn't on screen: said over the row, the sparkle turning to
     /// "Update draft" and Send to "Send anyway".
     var blockedBy: BlockedBy?
@@ -264,11 +267,16 @@ struct DraftAnswerBar: View {
                     .appears(Motion.fade)
             }
             if let line = isHeld ? stood?.line : line {
-                Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
-                    .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
-                    .accessibilityIdentifier(AID.askFailure(ref))
-                    .heldOutOfSight(isHeld)
-                    .appears(Motion.fade)
+                let holdsSend = keepsRecoveryRoom && !isHeld && row.controls.contains { $0.isSend }
+                HStack(spacing: Metrics.Spacing.s) {
+                    Text(line.words).font(.line).foregroundStyle(line.isTrouble ? Palette.flag : Palette.muted)
+                        .multilineTextAlignment(.trailing).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier(AID.askFailure(ref))
+                    if holdsSend, let recovery { SendRecoveryButton(recovery: recovery).appears(Motion.fade) }
+                }
+                .frame(minHeight: holdsSend ? Metrics.tapTarget : nil)
+                .heldOutOfSight(isHeld)
+                .appears(Motion.fade)
             }
         }
         .frame(maxWidth: .infinity, alignment: .trailing)

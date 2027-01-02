@@ -41,7 +41,7 @@ extension OutsideThread: TabbedPage {
             .ownWords, .savedWords, .privacySheet, .phoneSheet, .pendantSheet, .settingsAsk,
             .pendantPair, .pendantReplace, .pendantLightGuide, .confirm, .filesPicker,
             .loginSources, .loginSource, .loginImport, .addCard, .photos, .camera, .computerScreen, .messageVersions,
-            .pluginAnnotation, .leavePluginChat, .forward, .pairOtherOptions, .gallery:
+            .pluginAnnotation, .leavePluginChat, .forward, .sendRecovery, .pairOtherOptions, .gallery:
             false
         }
     }

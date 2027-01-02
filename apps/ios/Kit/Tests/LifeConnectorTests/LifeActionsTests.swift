@@ -725,6 +725,38 @@ private let request = AnswerRequest(ref: "dec_000000000001", options: ["send"])
     #expect(life.keys.withLock { $0.count } == 3)
 }
 
+/// The refusal is of the repeat: the try cut off before it may have run, whatever came between. Any answer on this path
+/// says so (a send, a plain yes), and none is offered again. A try that never reached Life leaves the refusal its word.
+@Test(arguments: ["send", "yes"]) func aRefusalAfterATryThatWasCutOffDoesNotSayNothingWent(option: String) async {
+    func ended(_ errors: [MCPError]) async -> ActionState<ActionProof> {
+        let life = FakeLife()
+        life.answers = errors.map { error in { _ in throw error } }
+        return await run {
+            await LifeActions(api: life, pause: noPause).answer(
+                AnswerRequest(ref: "dec_1", options: [option]), key: "k",
+                for: PairedLife(origin: lifeA, generation: 0), emit: $0)
+        }
+    }
+    for refusal in [MCPError.refused("Not done: it is no longer open."), .notPaired] {
+        for cut in [[MCPError.streamDropped], [.streamDropped, .unreachable]] {
+            let state = await ended(cut + [refusal])
+            guard case .failed(let failure, _) = state else {
+                Issue.record("\(state)")
+                continue
+            }
+            #expect(failure.reason == refusal.reason && failure.mayHaveHappened && !failure.canTryAgain)
+            #expect(DraftDelivery(state) == .mayHaveGone())
+        }
+        #expect(DraftDelivery(await ended([.unreachable, refusal])) == .notSent)
+    }
+    // Cut off, then out of reach to the end: the cut try is still what he is told.
+    guard case .failed(let failure, _) = await ended([.streamDropped, .unreachable, .unreachable]) else {
+        Issue.record("It ended without a failure")
+        return
+    }
+    #expect(failure.kind == "dropped" && failure.isSameTap)
+}
+
 @Test func whatLifeRefusesIsFinalAndNotRepeated() async {
     let life = FakeLife()
     life.answers = [{ _ in throw MCPError.refused("Not done: no open check dec_x.") }]

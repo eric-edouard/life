@@ -36,11 +36,15 @@ import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.Chats
 import com.ericedouard.life.messaging.DraftLandingPage
+import com.ericedouard.life.messaging.HeldSendLine
 import com.ericedouard.life.messaging.InlineCodes
 import com.ericedouard.life.messaging.NotifiedDraft
 import com.ericedouard.life.messaging.OwnerCodes
 import com.ericedouard.life.messaging.OwnerCodesPage
+import com.ericedouard.life.messaging.SendRecovery
+import com.ericedouard.life.messaging.heldSendOf
 import com.ericedouard.life.messaging.isRemovedByHisOwn
+import com.ericedouard.life.messaging.openRecovery
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.messaging.target
@@ -221,6 +225,15 @@ internal fun App.rememberCardChatBridge(
             id?.let(chats.pictures::get)
         },
     )
+}
+
+/** Composable held-send notice for a card, bridged so `cards/` need not import `messaging/`. */
+@Composable
+internal fun App.heldSendLineOf(card: RequestForOwner?, hidePair: Boolean = false): (@Composable () -> Unit)? {
+    val held = heldSendOf(card)
+        ?.let { if (hidePair && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it }
+        ?: return null
+    return { HeldSendLine(held, onRecover = ::openRecovery) }
 }
 
 /** Returns [DraftLandingPage] for an open plain chat draft with a known chat, or null otherwise. */

@@ -380,14 +380,14 @@ final class CaptureStore {
         /// Sent; no confirmation yet.
         case pending
         case failed(RecordingFailure)
-        /// No link to the Pendant, so nothing was sent.
-        case notConnected
+        /// No link to the Pendant, so nothing was sent; why, where the iPhone knows (`phoneSideReason`).
+        case notConnected(reason: String?)
     }
 
     /// For Shortcuts and the control, which may have just launched the app: waits a little for the link, asks, and
     /// waits a little for the Pendant to confirm. Never reports more than the Pendant confirmed.
     func request(_ intent: RecordingIntent) async -> RequestOutcome {
-        guard await waitForLink() else { return .notConnected }
+        guard await waitForLink() else { return .notConnected(reason: phoneSideReason) }
         let asked = Date.now
         await send(intent)
         // The status arrives a moment after the request, so a failure counts only if it came after this one.
@@ -402,6 +402,11 @@ final class CaptureStore {
             if case .pending = outcome() { false } else { true }
         }
         return outcome()
+    }
+
+    /// The iPhone's own known reason for not reaching a pendant now; nil: none known.
+    var phoneSideReason: String? {
+        CaptureCondition.evaluate(status, context: context, now: .now).first?.phoneSideReason
     }
 
     /// A launch already reconnects to the known Pendant, and a sync to an Omi resting between drains; this waits a
@@ -618,6 +623,9 @@ final class CaptureStore {
     func freshness(of observedAt: Date?, now: Date = .now) -> EvidenceFreshness {
         EvidenceFreshness(observedAt: observedAt, now: now)
     }
+
+    /// Screen Time or a profile blocks Bluetooth: Life's page in iOS Settings can't allow it.
+    var isBluetoothRestricted: Bool { context.bluetoothPermission == .restricted }
 
     /// The facts beside the Pendant's status that decide what the owner is told (`CaptureCondition`).
     var context: CaptureContext {

@@ -18,6 +18,7 @@ import com.ericedouard.life.answers.card
 import com.ericedouard.life.answers.clock24
 import com.ericedouard.life.answers.t0
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.pendant.PendantLink
 import com.ericedouard.life.pendant.PendantStatus
@@ -48,6 +49,7 @@ class WatchActingTest {
         override var hasPendant: Boolean = true,
         override var kind: PendantKind = PendantKind.Limitless,
         override var isSyncOn: Boolean = true,
+        override var isAllowed: Boolean = true,
         initial: PendantStatus = PendantStatus(link = PendantLink.Held, recording = RecordingState.Recording),
         var onAsk: (Boolean, MutableStateFlow<PendantStatus>) -> Unit = { _, _ -> },
     ) : WatchPendantControl {
@@ -245,6 +247,23 @@ class WatchActingTest {
             val rDisc = handler.handle(WatchCommand.SetRecording("3", toRecord = false))
             assertFalse(rDisc.ok)
             assertEquals("Not connected", rDisc.outcome)
+
+            // A cause the phone knows is named, never "Not connected", and nothing is asked of the pendant.
+            suspend fun refused() = handler.handle(WatchCommand.SetRecording("3b", toRecord = false)).also { assertFalse(it.ok) }.outcome
+            pendant.status.value = PendantStatus(link = PendantLink.Away, failure = CopyFailure.NotBonded)
+            assertEquals("Pair again", refused())
+            pendant.status.value = PendantStatus(link = PendantLink.BluetoothOff)
+            assertEquals("Bluetooth off", refused())
+            pendant.isAllowed = false
+            assertEquals("Not allowed", refused())
+            pendant.isSyncOn = false
+            assertEquals("Sync off", refused())
+            pendant.hasPendant = false
+            assertEquals("No pendant", refused())
+            pendant.hasPendant = true
+            pendant.isSyncOn = true
+            pendant.isAllowed = true
+            assertTrue(pendant.asked.isEmpty())
 
             // Connected Limitless confirms Pause cleanly.
             pendant.status.value = PendantStatus(link = PendantLink.Held, recording = RecordingState.Recording)

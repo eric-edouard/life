@@ -2,6 +2,7 @@ import AVFoundation
 import AVKit
 import ImageIO
 import LifeNavigation
+import LifeOnboarding
 import LifeWebPreview
 import LifeUI
 import LifeWire
@@ -186,7 +187,6 @@ private struct SavePictureButton: View {
     /// Nil while it loads.
     let url: URL?
     @Environment(Toasts.self) private var toasts: Toasts?
-    @Environment(\.phoneLayout) private var phoneLayout
     @State private var isSaving = false
     @State private var isSaved = false
 
@@ -222,13 +222,11 @@ private struct SavePictureButton: View {
 
     private func save(_ url: URL) async {
         guard await PHPhotoLibrary.requestAuthorization(for: .addOnly) == .authorized else {
-            // A Mac app has no settings page of its own to open.
-            let isMac = phoneLayout == .desktop
+            // In the title: a toast cuts a long detail.
             post(
                 Toast(
-                    mark: .alert, title: "Life can’t add to Photos",
-                    detail: isMac ? "Allow it in System Settings" : nil,
-                    action: isMac ? nil : .init(label: "Allow") { openAppSettings() }))
+                    mark: .alert, title: DestinationCopy.photosOff,
+                    action: .init(label: "Allow") { openAppSettings(at: .photos) }))
             return
         }
         do {

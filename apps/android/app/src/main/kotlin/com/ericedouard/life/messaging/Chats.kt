@@ -12,6 +12,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
 import com.ericedouard.life.ReadCache
+import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.ChatAnswerEnd
 import com.ericedouard.life.answers.DraftDelivery
 import com.ericedouard.life.answers.NetworkName
@@ -22,6 +23,7 @@ import com.ericedouard.life.files.ThreadFile
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -31,10 +33,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import java.time.Instant
-import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import java.io.File
@@ -86,7 +85,7 @@ class Chats(
 
     /** Messages whose unsend returned `unsure`: persisted per pairing so restart never re-offers them. */
     private val unsureUnsendsStore = UnsureUnsendsStore(unsureUnsendsFile)
-    /** Forward `(messageId, targetChat)` keys that returned `MayHaveGone`: persisted per pairing so reopening never re-offers Send. */
+    /** Forward `(messageId, targetChat)` keys under way or that may have gone: persisted per pairing before anything leaves, so reopening never re-offers Send. */
     private val unsureForwardsStore = UnsureUnsendsStore(unsureForwardsFile)
     private var unsurePairingId: String? = null
     val unsureUnsends = mutableStateMapOf<String, String>()
@@ -110,7 +109,7 @@ class Chats(
         syncUnsurePairing(api()?.pairingId)
     }
 
-    /** Persisted `MayHaveGone` reason for forwarding `messageId` into `into`; null if none. */
+    /** Why forwarding `messageId` into `into` is not offered: one is under way or may have gone; null if none. */
     fun unsureForwardReason(messageId: String, into: ChatRef): String? {
         syncUnsurePairing(api()?.pairingId)
         return unsureForwards[forwardKey(messageId, into)]
@@ -217,7 +216,11 @@ class Chats(
         }
     }
 
-    /** Forwards `message` into `into` using the exact digest of its text and full file bytes, seen up to `seen`. */
+    /**
+     * Forwards `message` into `into` using the exact digest of its text and full file bytes, seen up to `seen`. Claimed on
+     * disk before anything leaves, and given back only once it surely went or surely did not: a closed sheet, a lost answer
+     * or a killed app leaves it claimed. Closing the sheet never cuts it short.
+     */
     suspend fun forward(message: ChatMessage, into: ChatRef, seen: List<ChatMessage>): ChatAnswerEnd {
         val startApi = api() ?: return ChatAnswerEnd.OutOfReach
         syncUnsurePairing(startApi.pairingId)
@@ -232,6 +235,25 @@ class Chats(
             )
         }
         if (!canGo()) return ChatAnswerEnd.OutOfReach
+        unsureForwards[key] = "May have gone. Check ${NetworkName.of(into.source)}."
+        if (!unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())) {
+            unsureForwards -= key
+            return ChatAnswerEnd.NotAsked("This phone couldn’t keep track of it. Nothing was sent.")
+        }
+        return withContext(NonCancellable) {
+            val end = sendForward(startApi, message, into, seen, canGo)
+            if (end.isForwardSettled && api()?.pairingId == startApi.pairingId) {
+                syncUnsurePairing(startApi.pairingId)
+                unsureForwards -= key
+                unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())
+            }
+            end
+        }
+    }
+
+    private suspend fun sendForward(
+        startApi: LifeAPI, message: ChatMessage, into: ChatRef, seen: List<ChatMessage>, canGo: () -> Boolean,
+    ): ChatAnswerEnd {
         val bytes = mutableListOf<ByteArray>()
         for (file in message.files) {
             val token = file.token
@@ -244,13 +266,7 @@ class Chats(
         }
         if (api()?.pairingId != startApi.pairingId) return ChatAnswerEnd.OutOfReach
         val card = buildForwardCard(message, into, seen, bytes)
-        val end = sendDoor.askAndSend(card = card, isReachable = canGo)
-        if (api()?.pairingId == startApi.pairingId && end is ChatAnswerEnd.Answered && DraftDelivery.of(end.state) is DraftDelivery.MayHaveGone) {
-            val reason = "May have gone. Check ${NetworkName.of(into.source)}."
-            unsureForwards[key] = reason
-            unsureForwardsStore.save(startApi.pairingId, unsureForwards.toMap())
-        }
-        return end
+        return sendDoor.askAndSend(card = card, isReachable = canGo)
     }
 
     private fun heldPage(target: ChatTarget): ChatPageModel? =
@@ -668,6 +684,15 @@ class Chats(
         private const val PAGES_KEPT = 8
     }
 }
+
+/** It surely went, or surely did not: nothing was asked, no try left this phone, or Life ended it so. In part, or with no
+ * word of its end, it is neither. Each forward asks a card of its own, so no earlier tap of it can be lost. */
+internal val ChatAnswerEnd.isForwardSettled: Boolean
+    get() = this !is ChatAnswerEnd.Answered || when (DraftDelivery.of(state)) {
+        DraftDelivery.Sent -> true
+        DraftDelivery.NotSent -> state is ActionState.Failed
+        else -> false
+    }
 
 /** Key identifying one forwarded message into one target chat (A230). */
 internal fun forwardKey(messageId: String, targetChat: ChatRef): String = "$messageId|${targetChat.description}"

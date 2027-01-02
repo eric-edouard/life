@@ -161,6 +161,8 @@ fun RequestCard(
     /** His own message is on its way, or went, in the draft's place: what its row says, and his words. */
     replacing: DraftAside? = null,
     own: OwnInPlace? = null,
+    /** What holds its Send that he can lift: this phone's pairing, or its network's sign-in. */
+    heldSendLine: (@Composable () -> Unit)? = null,
 ) {
     val brand = Brand.current
     val card = ask.card
@@ -549,7 +551,7 @@ fun RequestCard(
         }
         val sendAt = aheadOrNull(card.sendAt)
         sendAt?.let { state?.result?.scheduledFor?.let { at -> clock.goes(at, now) } ?: clock.sendDayBefore(it, now) }?.let { Line(CardLine(it)) }
-        val isSendWaiting = isHoldingSend || block?.canSend == false
+        val isSendWaiting = isHoldingSend || block?.canSend == false || heldSendLine != null
         val oneTap = card.oneTapOptions(failedReviewFileIDs, activeLoadedReviewIDs)
         val signIn = card.signInHere
         val admin = card.adminHere.takeIf { adminRuns != null }
@@ -568,6 +570,7 @@ fun RequestCard(
             Line(CardLine("More answers on your computer"))
         }
         if (isOutOfReach) (oneTap + listOfNotNull(signIn?.first, admin?.first, showComputer)).firstNotNullOfOrNull { SendTap.outOfReachReason(it, card) }?.let { Line(CardLine(it)) }
+        if (heldSendLine != null && state?.isRunning != true && doneTick == null && offered.any { it.outgoing }) heldSendLine()
         fun openComposer(id: String?, label: String, naming: Boolean = false) {
             tappedId = null
             draftEdits?.openAnswer(CardAnswer(card.ref, card.cardVersion, id, label, ask.title ?: card.title, card.matter?.id, naming))

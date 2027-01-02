@@ -83,6 +83,7 @@ import com.ericedouard.life.files.AttachKey
 import com.ericedouard.life.files.AttachmentTray
 import com.ericedouard.life.livevoice.LiveVoiceBar
 import com.ericedouard.life.livevoice.LiveVoiceStatusBar
+import com.ericedouard.life.livevoice.LiveVoiceStep
 import com.ericedouard.life.answers.Naming
 import com.ericedouard.life.answers.answer
 import com.ericedouard.life.cards.submitOwnWords
@@ -613,7 +614,13 @@ fun AskField(
         },
         tray = {
             if (supportsLiveVoice) {
-                LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice)
+                LiveVoiceStatusBar(liveVoiceState, onDismiss = liveVoice::dismissNotice, onOpenStep = { step ->
+                    when (step) {
+                        LiveVoiceStep.Pair -> app.openHostMoveScanner(autoScan = false)
+                        is LiveVoiceStep.Setup ->
+                            app.openSettings(SettingsOpening(listOf(step.setup.page(app.store.settingsModel.view?.liveVoice.orEmpty()))))
+                    }
+                })
             }
             if (activeEdit == null) AttachmentTray(app.tray, subject)
         },

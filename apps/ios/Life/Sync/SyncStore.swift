@@ -365,11 +365,13 @@ final class SyncStore {
     /// a silent push's is. Says what happened, in a sentence.
     func syncForShortcut() async -> String {
         appEvent("intent.sync")
-        let linked = await capture.waitForLink()
+        let hasPendant = capture.hasKnownPendant
+        let linked = hasPendant ? await capture.waitForLink() : false
         if linked { await capture.syncNow() }
         await runAwake()
         if pull.hasFailed { return "The server did not answer. The audio is safe on the phone." }
-        return linked ? "Synced." : "Pendant out of reach. Uploaded and pulled the rest."
+        if linked || !hasPendant { return "Synced." }
+        return "\(capture.phoneSideReason ?? "Pendant out of reach.") Uploaded and pulled the rest."
     }
 
     func becameActive() {

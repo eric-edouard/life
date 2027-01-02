@@ -66,7 +66,7 @@ extension RootView {
         case .matter, .matterHistory: "matter"
         case .profile: "person"
         case .artifact: "artifact_preview"
-        case .chatPage, .chatInfo, .messageVersions, .forward: "chat_send"
+        case .chatPage, .chatInfo, .messageVersions, .forward, .sendRecovery: "chat_send"
         case .archivedChats: "chat_list"
         default: "other"
         }

@@ -1,6 +1,6 @@
 import { gogCall, gogJson } from "../core/gog";
 import { execOk } from "../core/proc";
-import type { List, TodoItem, TodoListBackend } from "./contract";
+import type { List, ListAccess, TodoItem, TodoListBackend } from "./contract";
 import { UnconfirmedAdd } from "./contract";
 
 // The Google Tasks backend: his tasks through `gog tasks … --json` as `account`. Only `backend.ts` uses it. A task's
@@ -86,17 +86,23 @@ const gogAs = (account: string) => async (args: string[], timeout?: number) => {
   }
 };
 
-async function readTaskListsAccess(account: string) {
-  const result = await gogJson<{ tasklists?: unknown[] }>(
+async function readTaskListsAccess(account: string): Promise<ListAccess> {
+  const result = await gogJson<{
+    tasklists?: List[];
+    nextPageToken?: string;
+  }>(
     "tasks",
     account,
     ["lists", "list", "--max=1", "--readonly"],
     undefined,
     2000
   );
-  if (Array.isArray(result.tasklists))
-    return result.tasklists.length ? "Lists readable." : "No list found.";
-  return "Access unverified.";
+  if (!Array.isArray(result.tasklists)) return "unknown";
+  const first = result.tasklists[0];
+  if (first === undefined)
+    return (result.nextPageToken ?? "") === "" ? "no_list" : "unknown";
+  validPart(first.id, "list id");
+  return "readable";
 }
 
 /** The backend for `account`; `run` answers gog's calls (a test passes recorded answers). */

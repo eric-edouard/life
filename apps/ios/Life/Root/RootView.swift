@@ -618,6 +618,10 @@ struct RootView: View {
             guard let offer else { return }
             offer.isFirst = !life.isPaired
             dismissKeyboard()
+            if life.isPaired, state.door.isPairingOverForward {
+                life.pairOffer = offer
+                return
+            }
             toThread()
             life.pairOffer = offer
             if life.isPaired { state.door.open(.settings(.phone(.pair)), zoom: .system) }

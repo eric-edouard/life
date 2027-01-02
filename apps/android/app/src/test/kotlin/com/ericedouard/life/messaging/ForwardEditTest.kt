@@ -402,11 +402,13 @@ class ForwardEditTest {
         assertNull(afterFailedRefresh.newest)
         assertFalse(afterFailedRefresh.canSend(isReachable = true))
         assertEquals("Chat moved", afterFailedRefresh.refusal)
+        assertEquals("Offline", afterFailedRefresh.unread)
 
         // Fresh read succeeding re-enables Send with the new cursor.
         val fresh = listOf(message(id = "msg:whatsapp|whatsapp:${wa.key}/21", text = "Newer"))
         val afterFresh = afterFailedRefresh.afterRefresh(Result.success(fresh))
         assertEquals(fresh, afterFresh.newest)
+        assertNull(afterFresh.unread)
         assertTrue(afterFresh.canSend(isReachable = true))
     }
 

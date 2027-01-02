@@ -24,13 +24,11 @@ internal class UnsureUnsendsStore(private val file: File?) {
         return saved.items
     }
 
-    fun save(pairingId: String, items: Map<String, String>) {
-        val target = file ?: return
-        if (items.isEmpty()) {
-            target.delete()
-            return
-        }
-        runCatching {
+    /** Whether it is on disk (always, with no file to keep it in). */
+    fun save(pairingId: String, items: Map<String, String>): Boolean {
+        val target = file ?: return true
+        if (items.isEmpty()) return target.delete() || !target.exists()
+        return runCatching {
             target.parentFile?.mkdirs()
             val tmp = File(target.parentFile, "${target.name}.tmp")
             tmp.writeText(LifeAPI.json.encodeToString(Saved(pairingId, items)))
@@ -39,7 +37,7 @@ internal class UnsureUnsendsStore(private val file: File?) {
             } catch (_: Exception) {
                 Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
             }
-        }
+        }.isSuccess
     }
 
     fun clear() {

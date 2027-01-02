@@ -520,7 +520,7 @@ class LiveVoiceSessionTest {
         assertTrue(LiveVoiceAudioEngine.isPlaybackHeadDrained(headFrames = 2_500L, writtenFrames = 2_400L))
     }
 
-    @Test fun failuresShowNoticeWhileSignOutAndOwnerEndStayQuiet() = runBlocking {
+    @Test fun failuresShowNoticeWhileOwnerEndStaysQuiet() = runBlocking {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             // 1. AudioStartResult.Failed -> mic busy notice.
@@ -558,7 +558,7 @@ class LiveVoiceSessionTest {
             // 1 s, 2 s, then every 4 s.
             assertTrue("${eofTransport.resumes.size} tries", eofTransport.resumes.size in 75..80)
 
-            // 3. Sign-out error (`NotPaired`) -> no notice.
+            // 3. Sign-out error (`NotPaired`) -> says so, and offers to pair again.
             val signOutTransport = object : LiveVoiceTransport {
                 override suspend fun checkAvailable(): LiveVoiceInfo? = null
                 override suspend fun openConversation(greets: Boolean, resume: String?, onEvent: (LiveVoiceEvent) -> Unit) {
@@ -576,7 +576,8 @@ class LiveVoiceSessionTest {
             signOutSession.start()
             yield()
             assertFalse(signOutSession.state.value.isLive)
-            assertNull(signOutSession.state.value.notice)
+            assertEquals(LifeError.NotPaired.reason, signOutSession.state.value.notice)
+            assertEquals(LiveVoiceStep.Pair, signOutSession.state.value.step)
 
             // 4. A post the computer refuses -> connection lost notice, nothing taken up again.
             val failingPostTransport = object : LiveVoiceTransport {
@@ -859,7 +860,8 @@ class LiveVoiceSessionTest {
                 until("reconnecting") { state.phase == LiveVoiceState.Phase.Reconnecting }
                 retry()
                 until("over") { !state.isLive }
-                assertNull(state.notice)
+                assertEquals(signOut.reason, state.notice)
+                assertEquals(LiveVoiceStep.Pair, state.step)
                 assertEquals(2, transport.resumes.size)
             }
             Lost(scope).talking().run {

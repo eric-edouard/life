@@ -77,6 +77,7 @@ import com.ericedouard.life.connector.proposePluginAction
 import com.ericedouard.life.evidence.Evidence
 import com.ericedouard.life.cards.AsideLine
 import com.ericedouard.life.messaging.ClippedWords
+import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.messaging.ownInPlaceOf
 import com.ericedouard.life.messaging.replacing
 import com.ericedouard.life.screen.ComputerScreenPage
@@ -610,6 +611,7 @@ private fun MatterInlineRequestRow(
                     isFaded = replacing != null,
                     replacing = replacing,
                     own = app.ownInPlaceOf(ask.ref),
+                    heldSendLine = app.heldSendLineOf(card),
                 )
                 if (rowState.isFullContentExpanded && (isHeld || (!isBusy && !hasCardLocalState))) {
                     // Out of sight while his answer runs, its room kept.

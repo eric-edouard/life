@@ -13,6 +13,7 @@ import com.ericedouard.life.connector.ReadTo
 import com.ericedouard.life.messaging.changeChatMarks
 import com.ericedouard.life.messaging.readChatNotification
 import com.ericedouard.life.messaging.sendReadReceipt
+import com.ericedouard.life.pendant.SyncService
 import com.ericedouard.life.pendant.attempt
 import com.ericedouard.life.push.AndroidLiveNotificationSink
 import com.ericedouard.life.push.LiveNotificationSnapshot
@@ -201,6 +202,7 @@ internal fun Store.createWatchCommands(): WatchCommandHandler = WatchCommandHand
         override val hasPendant get() = pendant.chosen.value != null
         override val kind get() = pendant.kind
         override val isSyncOn get() = pendant.isSyncOn
+        override val isAllowed get() = SyncService.maySyncPendant(context)
         override val status get() = pendant.status
         override fun askRecording(toRecord: Boolean) {
             pendant.recordingAsked.trySend(toRecord)

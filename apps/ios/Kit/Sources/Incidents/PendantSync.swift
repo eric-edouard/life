@@ -10,7 +10,7 @@ public struct PendantSync: Equatable, Sendable {
         case stopped
         /// This iPhone couldn't keep what came in.
         case phoneRefused
-        case notFound, bluetoothOff, notAllowed, noAnswer, done
+        case notFound, bluetoothOff, notAllowed, restricted, noAnswer, done
     }
 
     /// What is reported now.
@@ -21,10 +21,16 @@ public struct PendantSync: Equatable, Sendable {
         public var isFull: Bool
         /// It has said how much room it has.
         public var isRoomKnown: Bool
+        /// Screen Time or a profile blocks Bluetooth.
+        public var isBluetoothRestricted: Bool
 
-        public init(connection: ConnectionState, sync: DrainPhase, isFull: Bool, isRoomKnown: Bool) {
+        public init(
+            connection: ConnectionState, sync: DrainPhase, isFull: Bool, isRoomKnown: Bool,
+            isBluetoothRestricted: Bool = false
+        ) {
             (self.connection, self.sync) = (connection, sync)
             (self.isFull, self.isRoomKnown) = (isFull, isRoomKnown)
+            self.isBluetoothRestricted = isBluetoothRestricted
         }
     }
 
@@ -51,6 +57,7 @@ public struct PendantSync: Equatable, Sendable {
         let isLate = now.timeIntervalSince(since) >= CaptureCondition.noPendantAfter
         switch facts.connection {
         case .bluetoothOff: return .bluetoothOff
+        case .unauthorized where facts.isBluetoothRestricted: return .restricted
         case .unauthorized, .unsupported: return .notAllowed
         case .busyElsewhere: return .noAnswer
         case .ready, .resting: break
@@ -78,7 +85,8 @@ public struct PendantSync: Equatable, Sendable {
 public struct PendantSyncWords: Equatable, Sendable {
     public let title: String
     public let lead: String
-    public let button: String
+    /// Nil: nothing here can mend it.
+    public let button: String?
     public var isBusy = false
 
     /// - Parameters:
@@ -117,6 +125,10 @@ public struct PendantSyncWords: Equatable, Sendable {
             (title, lead, button) = (
                 "Life can’t use Bluetooth", "Allow Bluetooth for Life in your iPhone’s settings.",
                 "Open phone settings"
+            )
+        case .restricted:
+            (title, lead, button) = (
+                "Life can’t use Bluetooth", PendantPairing.Failure.bluetoothRestricted.words, nil
             )
         case .noAnswer:
             (title, lead, button) = (

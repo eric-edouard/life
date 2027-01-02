@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.draftLandingPageOrNull
+import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.rememberCardChatBridge
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
@@ -342,6 +343,8 @@ class CardPage(
                             isFaded = chatBridge.isDraftFaded,
                             replacing = chatBridge.replacing,
                             own = chatBridge.own,
+                            // His chat's composer stands on this page, with its own Pair again.
+                            heldSendLine = app.heldSendLineOf(shown.card, hidePair = chatBridge.editsInComposer),
                             dictationHost = app.dictationHost,
                             partyPicture = chatBridge.partyPicture,
                             matterLine = matterLine,

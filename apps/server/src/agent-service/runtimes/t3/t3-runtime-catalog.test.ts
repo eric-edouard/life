@@ -322,7 +322,7 @@ test.each(["Windows", "macOS"])(
   (host) => {
     const words = instructionsOf({ power: "full" }, [], host, true);
     expect(words).toContain(`Current host: ${host}.`);
-    expect(words).toContain("Check what is there; never assume it is");
+    expect(words).toContain("Check what is there, never assume.");
     // Life's skills are files an agent can open, on every provider.
     const skills = [...words.matchAll(/`([^`]+SKILL\.md)`/gu)].map((m) => m[1]);
     expect(skills).toHaveLength(5);

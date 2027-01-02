@@ -53,10 +53,8 @@ export function reminderChoices(windows = WINDOWS) {
   return { list, calendar };
 }
 
-export async function readListAccess() {
-  const list = settings().todoList;
-  return list ? await backendOf(list).readAccess() : "Off.";
-}
+export const readListAccess = (list: TodoListSetting) =>
+  backendOf(list).readAccess();
 
 export const reminderZone = () =>
   Intl.DateTimeFormat().resolvedOptions().timeZone;

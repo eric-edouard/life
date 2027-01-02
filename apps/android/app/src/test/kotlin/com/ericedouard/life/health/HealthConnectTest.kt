@@ -4,6 +4,7 @@ import androidx.health.connect.client.records.ExerciseSessionRecord
 import androidx.health.connect.client.records.SleepSessionRecord
 import com.ericedouard.life.FakePreferences
 import com.ericedouard.life.maclink.Pairing
+import com.ericedouard.life.onboarding.PermissionRefusals
 import com.ericedouard.life.pairing.PairingStore
 import com.sun.net.httpserver.HttpServer
 import java.io.File
@@ -311,12 +312,55 @@ class HealthConnectTest {
     }
 
     @Test fun statusMatchesAvailabilityPermissionsAndToggle() {
-        assertEquals(HealthStatus.Unavailable, HealthStatus.of(HealthAvailability.Unavailable, HealthPermissions.ALL, true))
-        assertEquals(HealthStatus.UpdateRequired, HealthStatus.of(HealthAvailability.UpdateRequired, HealthPermissions.ALL, true))
-        assertEquals(HealthStatus.NeedsPermission, HealthStatus.of(HealthAvailability.Available, emptySet(), true))
-        assertEquals(HealthStatus.Off, HealthStatus.of(HealthAvailability.Available, HealthPermissions.ALL, false))
-        assertEquals(HealthStatus.Partial, HealthStatus.of(HealthAvailability.Available, setOf(HealthPermissions.READ_SLEEP), true))
-        assertEquals(HealthStatus.On, HealthStatus.of(HealthAvailability.Available, HealthPermissions.ALL, true))
+        val all = HealthAccess.State(HealthPermissions.ALL)
+        val none = HealthAccess.State()
+        assertEquals(HealthStatus.Unavailable, HealthStatus.of(HealthAvailability.Unavailable, all, true))
+        assertEquals(HealthStatus.Unavailable, HealthStatus.of(HealthAvailability.Unavailable, none.copy(isRefused = true), true))
+        assertEquals(HealthStatus.UpdateRequired, HealthStatus.of(HealthAvailability.UpdateRequired, all, true))
+        assertEquals(HealthStatus.NeedsPermission, HealthStatus.of(HealthAvailability.Available, none, true))
+        assertEquals(HealthStatus.Refused, HealthStatus.of(HealthAvailability.Available, none.copy(isRefused = true), true))
+        assertEquals(HealthStatus.Unread, HealthStatus.of(HealthAvailability.Available, none.copy(isUnread = true), true))
+        assertEquals("what was known stays", HealthStatus.On, HealthStatus.of(HealthAvailability.Available, all.copy(isUnread = true), true))
+        assertEquals(HealthStatus.Off, HealthStatus.of(HealthAvailability.Available, all, false))
+        assertEquals(HealthStatus.Partial, HealthStatus.of(HealthAvailability.Available, HealthAccess.State(setOf(HealthPermissions.READ_SLEEP)), true))
+        assertEquals(HealthStatus.On, HealthStatus.of(HealthAvailability.Available, all, true))
+    }
+
+    // Regression case: android-health-refusal-repeated.
+    @Test fun aRefusalIsKeptUntilHeAllowsItInHealthConnect() = runBlocking {
+        val prefs = FakePreferences()
+        var held = emptySet<String>()
+        fun access() = HealthAccess(PermissionRefusals(prefs)) { held }
+        val health = access()
+        assertFalse("never asked", health.refresh())
+        assertFalse(health.state.value.isRefused)
+        assertFalse(health.refresh(answer = emptySet()))
+        assertTrue(health.state.value.isRefused)
+        val restarted = access()
+        assertTrue("the app started again", restarted.state.value.isRefused)
+        assertFalse("back without allowing it", restarted.refresh())
+        assertTrue(restarted.state.value.isRefused)
+        held = setOf(HealthPermissions.READ_SLEEP)
+        assertTrue("allowed there, so reading starts", restarted.refresh())
+        assertFalse(restarted.state.value.isRefused)
+        assertFalse("and starts once", restarted.refresh())
+        held = emptySet()
+        restarted.refresh()
+        assertFalse("taken back there, it can be asked again", restarted.state.value.isRefused)
+    }
+
+    @Test fun aReadThatFailedIsNeitherARefusalNorOff() = runBlocking {
+        var broken = true
+        val health = HealthAccess(PermissionRefusals(FakePreferences())) { if (broken) error("no answer") else emptySet() }
+        assertFalse(health.refresh(answer = emptySet()))
+        assertEquals(HealthAccess.State(isUnread = true), health.state.value)
+        broken = false
+        health.refresh()
+        assertEquals(HealthAccess.State(), health.state.value)
+        assertTrue("his yes needs no second read", health.refresh(answer = HealthPermissions.ALL))
+        broken = true
+        health.refresh()
+        assertEquals(HealthAccess.State(HealthPermissions.ALL, isUnread = true), health.state.value)
     }
 
     @Test fun manifestDeclaresOnlyReadOnlyHealthPermissionsAndRationale() {

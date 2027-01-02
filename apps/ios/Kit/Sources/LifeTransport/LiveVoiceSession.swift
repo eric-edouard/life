@@ -55,6 +55,15 @@ public final class LiveVoiceSession {
     public enum Problem: Equatable, Sendable {
         case micDenied
         case ended(String)
+        /// It ended for want of something proven that he can settle.
+        case needs(Step, message: String)
+    }
+
+    /// Where he settles it. Opening it changes nothing by itself, and the next conversation waits for his tap.
+    public enum Step: Equatable, Sendable {
+        case setup(LiveVoiceSetup)
+        /// His computer refused this phone's pairing, or this phone holds none.
+        case pair
     }
 
     /// Minimum 160 ms of 16 kHz mono 16-bit PCM = 16000 * 2 * 0.16 = 5120 bytes.
@@ -268,7 +277,11 @@ public final class LiveVoiceSession {
         let now = ContinuousClock.now
         let since = lostAt ?? now
         let reason = error.map { MCPError.of($0) }
-        guard phase != .starting, reason != .notPaired, reason != .unknownPhone, now - since < reconnectLimit else {
+        if let reason, reason == .notPaired || reason == .unknownPhone {
+            teardown(generation: gen, notifyServer: false, problem: .needs(.pair, message: reason.reason))
+            return
+        }
+        guard phase != .starting, now - since < reconnectLimit else {
             teardown(generation: gen, notifyServer: false, problem: .ended(Self.connectionLostMessage))
             return
         }
@@ -330,6 +343,19 @@ public final class LiveVoiceSession {
         problem = nil
     }
 
+    /// The computer has a voice ready (`GET /live-voice`), read after `seen` was shown: what it lacked is there. A refused
+    /// key still counts as one, so only another company's voice settles that.
+    public func settle(_ seen: Problem?, by info: LiveVoiceInfo?) {
+        guard let info, problem == seen, case .needs(.setup(let setup), _) = problem else { return }
+        if setup.need != .refusedKey || (setup.provider != nil && setup.provider != info.id) { problem = nil }
+    }
+
+    /// `provider` took a new key.
+    public func keyTaken(by provider: String) {
+        guard case .needs(.setup(let setup), _) = problem, setup.need != .off else { return }
+        if setup.provider == nil || setup.provider == provider { problem = nil }
+    }
+
     // MARK: - Event handling
 
     private func handle(_ event: LiveVoiceEvent, generation gen: Int) {
@@ -369,11 +395,18 @@ public final class LiveVoiceSession {
         case .answered:
             step = nil
             onThreadChanged?()
-        case .ended(let reason, let message):
+        case .ended(let reason, let message, let setup):
             let trimmed = message?.trimmingCharacters(in: .whitespacesAndNewlines)
             let visible = (trimmed?.isEmpty == false) ? trimmed : nil
             if reason == .goodbye, pendingPlaybackCount > 0 {
                 beginGoodbyeDrain(message: visible, generation: gen)
+            } else if setup?.need == .unpaired, visible != nil {
+                // In this device's own words, the ones a refused post shows.
+                teardown(
+                    generation: gen, notifyServer: false,
+                    problem: .needs(.pair, message: MCPError.unknownPhone.reason))
+            } else if let setup, let visible {
+                teardown(generation: gen, notifyServer: false, problem: .needs(.setup(setup), message: visible))
             } else {
                 end(sendToServer: false, message: visible, generation: gen)
             }
@@ -540,7 +573,7 @@ public final class LiveVoiceSession {
 
     private enum PostOutcome {
         case ok, ended, failed
-        /// It never got its answer for want of a connection.
+        /// It never got its answer for want of a connection, or of a pairing.
         case lost(MCPError)
     }
 
@@ -555,7 +588,8 @@ public final class LiveVoiceSession {
             } catch {
                 if attempt == 0 { continue }
                 switch MCPError.of(error) {
-                case .unreachable, .offline, .streamDropped, .timedOut: return .lost(MCPError.of(error))
+                case .unreachable, .offline, .streamDropped, .timedOut, .notPaired, .unknownPhone:
+                    return .lost(MCPError.of(error))
                 default: return .failed
                 }
             }

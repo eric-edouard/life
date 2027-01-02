@@ -258,6 +258,13 @@ internal fun ChatPageSends(
                             activeLoadedReviewIDs,
                             outOfReachReason = app.thread.outOfReachReason,
                         )
+                        // The composer's own notice offers Pair again; whatever else holds this draft is said first.
+                        val held = app.heldSendNow(draftChannel, draftNetworks)?.takeIf {
+                            it.blocker == SendBlocker.SIGNED_OUT && draft.whyNotSend(
+                                DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere = true, networks = null,
+                                failedReviewFileIDs, activeLoadedReviewIDs,
+                            ) == null
+                        }
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
                         val appLink = draftChannel?.let { ch ->
                             chat?.merged?.firstOrNull { sourceOf(it.ref) == ch }?.open ?: chat?.open
@@ -413,6 +420,8 @@ internal fun ChatPageSends(
                                     barState = barState,
                                     notice = changedLine?.takeIf { it.first == draft.cardVersion }?.second,
                                     whyNotSend = whyNotSend,
+                                    held = held,
+                                    onRecover = app::openRecovery,
                                     isBusy = isBusy,
                                     isSavingEdit = isSavingEdit,
                                     isEditing = activeEdit != null || app.draftEdits.changingRef == ref,

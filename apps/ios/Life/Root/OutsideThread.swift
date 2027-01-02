@@ -1,5 +1,6 @@
-import LifeSettingsMeta
+import LifeMessaging
 import LifeNavigation
+import LifeSettingsMeta
 import LifeTransport
 import LifeWire
 import LifeThreadState
@@ -108,6 +109,8 @@ enum OutsideThread {
     case leavePluginChat(PluginChatSession, keep: () -> Void)
     /// Forward…: his chats, then the picked one's preview and Send, a sheet over a chat page (`ForwardSheet`).
     case forward(ForwardPresentation)
+    /// Pair again or a sign-in's PIN over Forward…, which keeps its message and chat under it (`SendRecoveryButton`).
+    case sendRecovery(SendRecovery)
     /// Alternative pairing options sheet (iPhone Camera app or paste pairing link).
     case pairOtherOptions
     /// The component gallery, as its own screen (Settings → Computer → Connection and setup → Developer).
@@ -291,6 +294,8 @@ extension OutsideThread {
     }
 
     func isUncovered(_ path: SettingsPath) -> Bool { pages.isUncovered(path) }
+    /// The very page in front, to compare with a later read (`TabbedPages.front`).
+    var front: AnyHashable { pages.front }
     /// Nothing over Settings' pages: no modal, or only the Settings sheet holding them.
     var isSettingsUncovered: Bool { modals.last.map { $0.what.modalNavigation == .settings } ?? true }
     /// Whether `layer` (a tab's root by its name, a page by its id) is on top of its own tab, in front or beside it: its
@@ -386,6 +391,11 @@ extension OutsideThread {
     func openAsk(_ ask: AskPresentation, zoom: ZoomOrigin) {
         pages.closeModal(from: 0)
         open(.ask(ask), zoom: zoom)
+    }
+
+    /// Pair again stands over Forward…: a scanned code goes on there, and Forward… waits under it.
+    var isPairingOverForward: Bool {
+        if case .sendRecovery(.pair) = modals.last?.what { true } else { false }
     }
 
     /// Opens a hidden person's profile from Settings → Privacy → Hidden as its neutral private route.
@@ -714,7 +724,11 @@ struct ModalLevel: ViewModifier {
                 propose: { try await life.proposePluginAction(annotation) }
             ).fittedSheet()
         case .forward(let presentation):
-            ForwardSheet(presentation: presentation) { door.closeModal(from: level) }
+            ForwardSheet(presentation: presentation, refreshIntegrations: life.refreshIntegrations) {
+                door.closeModal(from: level)
+            }
+        case .sendRecovery(let recovery):
+            SendRecoverySheet(recovery: recovery) { door.closeModal(from: level) }
         case .voiceNamePicker(let presentation):
             VoiceNamePickerSheet(presentation: presentation) { door.closeModal(from: level) }
         case .loginSources: LoginSourcesSheet { door.closeModal(from: level) }

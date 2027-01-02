@@ -284,7 +284,8 @@ final class LifeStore {
         let chatCache = Self.chatListCache(tokens)
         let threadCache = ReadCache(directory: URL.applicationSupportDirectory.appending(path: "lifelog/life-thread"))
         messaging = MessagingStore(
-            api: api, generation: parties.generation, rows: .kept(), cache: chatCache, now: now, event: appEvent)
+            api: api, generation: parties.generation, rows: .kept(), cache: chatCache,
+            forwardClaims: .standard, now: now, event: appEvent)
         thumbnailsDrop = NotificationCenter.default.addObserver(
             forName: MessagingStore.decodedChatFilesDropped, object: nil, queue: .main
         ) { _ in MainActor.assumeIsolated { Thumbnails.dropAll() } }

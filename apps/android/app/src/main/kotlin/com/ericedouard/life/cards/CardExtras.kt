@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
@@ -56,7 +57,6 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
-import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
 import com.ericedouard.life.ui.Brand
@@ -424,6 +424,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         discard = { option -> ask.card?.let { app.discard(option, it) } },
                         signIns = app.store.signIns,
                         refresh = app::refresh,
+                        heldSendLine = app.heldSendLineOf(ask.card),
                         onSkip = ::advance,
                         onDone = ::advance,
                         everyone = peopleDirectory,
