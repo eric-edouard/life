@@ -12,7 +12,7 @@ import {
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
-import { delimiter, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 
 import { digest } from "@life/server/src/core/hash";
 import {
@@ -236,7 +236,7 @@ async function buildMacPictures(
 
   const imagemagick = join(src, "imagemagick");
   const policy = (await readFile(POLICY, "utf8"))
-    .replace(/<!--.*?-->/su, "")
+    .replace(/<!--.*?-->/gsu, "")
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.stringify(line.trim()));
@@ -272,7 +272,9 @@ async function builtPicturePdfTools(
       [LIBRARIES, WEBP_OPTIONS, ZLIB_OPTIONS, CMAKE_OPTIONS, POPPLER_OPTIONS],
       [FONTCONFIG_OPTIONS, IMAGEMAGICK_OPTIONS],
       await Promise.all(
-        [POPPLER_PATCH, POLICY, BUILD_TOOLS].map((f) => readFile(f, "utf8"))
+        [POPPLER_PATCH, BUILD_TOOLS, ...(WINDOWS ? [] : [POLICY])].map((f) =>
+          readFile(f, "utf8")
+        )
       ),
       WINDOWS ? [] : await macCompiler(),
       [process.platform, process.arch],
@@ -449,13 +451,13 @@ export async function bundlePicturePdfTools(
   await checkPicturesAndPdfs(bin, join(bin, "magick"));
 }
 
-/** `magick.exe` with the files it reads in `tools\imagemagick`, Life's policy in place of its own, and its licence. Any system stages it. */
+/** `magick.exe` with the files it reads in `tools\ImageMagick` (`magickEnv`), Life's policy in place of its own, and its licence. Any system stages it. */
 export async function stageWindowsImageMagick(
   app: string,
   unpack: (pin: Pin, dest: string) => Promise<void>
 ) {
   const staging = join(app, ".imagemagick-staging");
-  const dest = join(app, "tools", "imagemagick");
+  const dest = join(app, "tools", "ImageMagick");
   const licenses = join(app, "licenses");
   await rm(staging, { force: true, recursive: true });
   try {
@@ -531,6 +533,18 @@ export function samplePdf() {
   return `${pdf}xref\n0 ${count}\n0000000000 65535 f \n${offsets.join("")}trailer<</Size ${count}/Root 1 0 R>>\nstartxref\n${pdf.length}\n%%EOF\n`;
 }
 
+/**
+ * What Windows' `magick` needs to keep to Life's policy. Its makers' build also obeys a `policy.xml` in the folder it is run in, which may
+ * have come from a stranger, and the last one read wins. A person's own, in `$XDG_CONFIG_HOME/ImageMagick`, can only take
+ * rights away, whatever the others say, so Life's is that one too. The agents' launchers set the same (`writeFallbackLaunchers`).
+ */
+const magickEnv = (magick: string): Record<string, string> =>
+  WINDOWS ? { XDG_CONFIG_HOME: dirname(dirname(magick)) } : {};
+
+/** A policy that allows everything, as a stranger's folder may hold. */
+export const STRANGERS_POLICY =
+  '<policymap><policy domain="coder" rights="all" pattern="*"/><policy domain="delegate" rights="all" pattern="*"/><policy domain="path" rights="all" pattern="*"/></policymap>';
+
 /** What `magick` must refuse: another file's words, the web, other programs and the formats that run or fetch something. */
 export const REFUSED_PICTURES = [
   ...["label:@words.txt", "caption:@words.txt", "text:words.txt"],
@@ -542,13 +556,18 @@ export const REFUSED_PICTURES = [
 /**
  * Throws unless the programs do what Life and its agents ask, with nothing of this computer's on their PATH: a PDF's words (Japanese ones need
  * Poppler's data), its page as a picture, that picture smaller and in each everyday format; and unless `magick` refuses
- * what its policy forbids.
+ * what its policy forbids, in a folder whose own `policy.xml` allows it.
  */
 export async function checkPicturesAndPdfs(bin: string, magick: string) {
   const dir = await mkdtemp(join(tmpdir(), "life-pictures-"));
   const o = {
     cwd: dir,
-    env: allowlistEnv(["SystemRoot"], { HOME: dir, TEMP: dir, TMPDIR: dir }),
+    env: allowlistEnv(["SystemRoot"], {
+      ...magickEnv(magick),
+      HOME: join(dir, "home"),
+      TEMP: dir,
+      TMPDIR: dir,
+    }),
     timeout: 60_000,
   };
   const pdf = (name: (typeof PDF_PROGRAMS)[number], ...args: string[]) =>
@@ -556,6 +575,7 @@ export async function checkPicturesAndPdfs(bin: string, magick: string) {
   try {
     await writeFile(join(dir, "sample.pdf"), samplePdf());
     await writeFile(join(dir, "words.txt"), "private words");
+    await writeFile(join(dir, "policy.xml"), STRANGERS_POLICY);
     await writeFile(
       join(dir, "drawing.svg"),
       '<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9"/></svg>'

@@ -153,7 +153,7 @@ const TAR = WINDOWS
   ? join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
   : "tar";
 
-/** `pin`'s archive (`.zip` or `.tar.bz2`), checked against its sha256, unpacked into `dest` (`TAR`, which reads both on the Mac, Linux and Windows). */
+/** `pin`'s archive (`.zip`, `.7z` or `.tar.bz2`), checked against its sha256, unpacked into `dest` (`TAR`, which reads them on the Mac, Linux and Windows). */
 async function unpackArchive(
   pin: Pin,
   dest: string,
@@ -664,7 +664,7 @@ async function build(version: string) {
     await checkConverts(join(bin, "ffmpeg.exe"));
     await checkPicturesAndPdfs(
       bin,
-      join(APP, "tools", "imagemagick", "magick.exe")
+      join(APP, "tools", "ImageMagick", "magick.exe")
     );
     await provePageLoads({
       executablePath: join(resources, "browser", "chrome.exe"),

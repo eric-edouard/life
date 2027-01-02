@@ -201,7 +201,7 @@ test.skipIf(process.platform === "win32")(
         '"%~dp0..\\..\\tools\\bin\\ffmpeg.exe" %*'
       );
       expect(await cmd("magick")).toContain(
-        '"%~dp0..\\..\\tools\\imagemagick\\magick.exe" %*'
+        'set "XDG_CONFIG_HOME=%~dp0..\\..\\tools"\r\n"%~dp0..\\..\\tools\\ImageMagick\\magick.exe" %*'
       );
     } finally {
       await rm(root, { recursive: true, force: true });

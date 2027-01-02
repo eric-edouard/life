@@ -11,7 +11,7 @@
  
  //------------------------------------------------------------------------
  
-@@ -478,6 +482,15 @@
+@@ -478,6 +482,18 @@
  void GlobalParams::scanEncodingDirs()
  {
      std::string dataRoot = !popplerDataDir.empty() ? popplerDataDir : std::string { POPPLER_DATADIR };
@@ -21,7 +21,10 @@
 +    uint32_t size = sizeof(program);
 +    std::error_code unresolved;
 +    if (popplerDataDir.empty() && _NSGetExecutablePath(program, &size) == 0) {
-+        dataRoot = (std::filesystem::canonical(program, unresolved).parent_path() / "../../../Resources/poppler").string();
++        const std::filesystem::path itself = std::filesystem::canonical(program, unresolved);
++        if (!unresolved) {
++            dataRoot = (itself.parent_path() / "../../../Resources/poppler").string();
++        }
 +    }
 +#endif
  

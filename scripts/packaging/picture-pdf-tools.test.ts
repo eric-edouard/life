@@ -29,7 +29,7 @@ test("Windows gets magick.exe alone, with Life's policy in place of its makers' 
       app,
       unpackOf(["magick.exe", "convert.exe", "colors.xml", "policy.xml"])
     );
-    const dest = join(app, "tools", "imagemagick");
+    const dest = join(app, "tools", "ImageMagick");
     expect((await readdir(dest)).toSorted()).toEqual([
       "colors.xml",
       "magick.exe",

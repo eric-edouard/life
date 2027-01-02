@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import {
   chmod,
   copyFile,
@@ -12,12 +13,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { WINDOWS, WINDOWS_SYSTEM } from "@life/server/src/core/platform";
-import { execOk } from "@life/server/src/core/proc";
+import { exec, execOk } from "@life/server/src/core/proc";
 
 import {
   smokeIsolatedRuntime,
   stageIsolatedRuntime,
 } from "./isolated-pi/isolated-package";
+import { STRANGERS_POLICY } from "./picture-pdf-tools";
 
 const scripts = {
   bun: "",
@@ -64,21 +66,30 @@ export async function writeFallbackLaunchers(dir: string, windows: boolean) {
   for (const [name, at] of [
     ["uv", "uv"],
     ["ffmpeg", "tools/bin/ffmpeg"],
-    ["magick", windows ? "tools/imagemagick/magick" : "tools/bin/magick"],
+    ["magick", windows ? "tools/ImageMagick/magick" : "tools/bin/magick"],
     ["pdfinfo", "tools/bin/pdfinfo"],
     ["pdftoppm", "tools/bin/pdftoppm"],
     ["pdftotext", "tools/bin/pdftotext"],
   ] as const) {
     const target = `${helpers}/${at}${ext}`;
+    const shellLimits =
+      windows && name === "magick"
+        ? 'export XDG_CONFIG_HOME="$(cd "${0%/*}/../../tools" && pwd -W)"\n'
+        : "";
     await writeFile(
       join(bin, name),
-      `#!/bin/sh\nexec "\${0%/*}/${target}" "$@"\n`,
+      `#!/bin/sh\n${shellLimits}exec "\${0%/*}/${target}" "$@"\n`,
       { mode: 0o755 }
     );
     if (windows) {
+      // Life's limits hold whatever `policy.xml` is in the folder it runs in (`magickEnv`).
+      const limits =
+        name === "magick"
+          ? 'setlocal\r\nset "XDG_CONFIG_HOME=%~dp0..\\..\\tools"\r\n'
+          : "";
       await writeFile(
         join(bin, `${name}.cmd`),
-        `@echo off\r\n"%~dp0${target.replaceAll("/", "\\")}" %*\r\n`
+        `@echo off\r\n${limits}"%~dp0${target.replaceAll("/", "\\")}" %*\r\n`
       );
     }
   }
@@ -177,6 +188,8 @@ export async function smokeProjectTools(dir: string, helper: string) {
   const fallback = join(dir, "fallback-bin");
   const git = join(dir, "..", "tools", "git");
   const scratch = await mkdtemp(join(tmpdir(), "life-smoke-tools-"));
+  await writeFile(join(scratch, "policy.xml"), STRANGERS_POLICY);
+  await writeFile(join(scratch, "words.txt"), "private words");
   const env = {
     DO_NOT_TRACK: "1",
     HOME: scratch,
@@ -215,6 +228,16 @@ export async function smokeProjectTools(dir: string, helper: string) {
   try {
     for (const shell of shells) {
       await execOk([...shell, commands], { cwd: bin, env, timeout: 60_000 });
+      // As an agent at work in a stranger's folder runs it.
+      const o = { cwd: scratch, env, timeout: 60_000 };
+      await execOk([...shell, "magick -size 9x9 xc:red made.png"], o);
+      await exec([...shell, "magick text:words.txt stolen.png"], o);
+      if (
+        !existsSync(join(scratch, "made.png")) ||
+        existsSync(join(scratch, "stolen.png"))
+      ) {
+        throw new Error("magick does not keep to Life's policy");
+      }
     }
   } finally {
     await rm(scratch, { force: true, recursive: true });
