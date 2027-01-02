@@ -44,6 +44,7 @@ sealed interface AnswerRoute {
 object SendTap {
     /** Why `option` is off while Life is out of reach; null for his word about himself, which waits instead. */
     fun outOfReachReason(option: Option, card: RequestForOwner): String? = when {
+        option.pays -> "Paying needs your computer."
         option.outgoing -> "Sending needs your computer."
         option.signsIn -> "Signing in needs your computer."
         option.runsAdmin -> "Running it needs your computer."

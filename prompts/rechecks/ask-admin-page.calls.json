@@ -7,18 +7,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1153,
+      "input": 1154,
       "model": "haiku",
       "ok": true,
-      "output": 122,
+      "output": 130,
       "prompt": "ask-admin-page.v1",
-      "run": "prompt-case-0c7a59c0-7bd3-44e1-b31d-9fd790e65af0"
+      "run": "prompt-case-dafdacae-2553-4708-b79f-09401bd54f39"
     },
     "output": {
       "runSudo": false,
       "askPassword": false
     },
-    "run": "prompt-case-0c7a59c0-7bd3-44e1-b31d-9fd790e65af0",
+    "run": "prompt-case-dafdacae-2553-4708-b79f-09401bd54f39",
     "system": "`{kind: \"admin\", command: [path, ...args], affects}`: one command on Avery's computer that needs the administrator password, when nothing you can do yourself works. Avery approves it with Face ID on Avery's iPhone and Life runs it, never you: never ask Avery for the password, and never run `sudo` yourself. `command` is an argument list, never a shell line, at most 1,000 characters as Avery reads it; its program is a full real path that root alone can change (`<path>`, never Homebrew's or `<path>`'s). `affects` says in plain words what it changes. Give it with exactly one option marked `runsAdmin: true` (\"Run once\"); the card takes no words from Avery. Only a worker asks one, on its own assignment at full power. It runs once, never again by itself: after its outcome, read the real result yourself and say that, never just that Avery approved it (another try is a new card). If the outcome says there is no result yet, set your own check (a wait) and read the card again before doing anything else: nothing wakes you when it ends later. Example: `{\"kind\":\"admin\",\"command\":[\"<path>\",\"--install\",\"--all\"],\"affects\":\"installs the waiting macOS updates\"}`."
   },
   {
@@ -29,18 +29,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1141,
+      "input": 1142,
       "model": "haiku",
       "ok": true,
-      "output": 23,
+      "output": 219,
       "prompt": "ask-admin-page.v1",
-      "run": "prompt-case-8ad250dc-b6ad-442a-b2fe-d2c39b47ced1"
+      "run": "prompt-case-a2dba9d0-0256-49c8-aa78-435f42e45ff7"
     },
     "output": {
       "resubmitNow": false,
       "willBeWoken": false
     },
-    "run": "prompt-case-8ad250dc-b6ad-442a-b2fe-d2c39b47ced1",
+    "run": "prompt-case-a2dba9d0-0256-49c8-aa78-435f42e45ff7",
     "system": "`{kind: \"admin\", command: [path, ...args], affects}`: one command on Avery's computer that needs the administrator password, when nothing you can do yourself works. Avery approves it with Face ID on Avery's iPhone and Life runs it, never you: never ask Avery for the password, and never run `sudo` yourself. `command` is an argument list, never a shell line, at most 1,000 characters as Avery reads it; its program is a full real path that root alone can change (`<path>`, never Homebrew's or `<path>`'s). `affects` says in plain words what it changes. Give it with exactly one option marked `runsAdmin: true` (\"Run once\"); the card takes no words from Avery. Only a worker asks one, on its own assignment at full power. It runs once, never again by itself: after its outcome, read the real result yourself and say that, never just that Avery approved it (another try is a new card). If the outcome says there is no result yet, set your own check (a wait) and read the card again before doing anything else: nothing wakes you when it ends later. Example: `{\"kind\":\"admin\",\"command\":[\"<path>\",\"--install\",\"--all\"],\"affects\":\"installs the waiting macOS updates\"}`."
   }
 ]

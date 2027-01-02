@@ -52,6 +52,7 @@ data class RequestThreadItem(
         val added: AnswerResult.Outcome? = null,
         /** How an approved admin command ended (`RequestThreadItem.Closed.Ran`). */
         val ran: Ran? = null,
+        val purchaseResult: PurchaseResult? = null,
         val matter: RequestForOwner.MatterRef? = null,
         val onMatters: List<RequestForOwner.MatterRef> = emptyList(),
         val plugin: RequestForOwner.PluginCard? = null,

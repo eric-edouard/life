@@ -32,6 +32,7 @@ import type {
   SubmittedRequestState,
 } from "./submitted-request-events";
 import {
+  Handed,
   isOwnerComposedMessage,
   SubmittedRequestEvent,
 } from "./submitted-request-events";
@@ -181,6 +182,10 @@ function withLine(
       : d;
   }
   switch (l.kind) {
+    case "purchase-handed":
+      return d;
+    case "purchase-result":
+      return { ...d, purchaseResult: l };
     case "answered":
       // A `not_found` that voided an earlier answer is no outcome of this one.
       return d.answer
@@ -418,6 +423,7 @@ export const CARD_FOLD: SubmittedRequestFold<
 
 let ownerRequestFoldCache:
   | {
+      hands: Map<string, z.infer<typeof Handed>>;
       cards: Map<string, Omit<SubmittedRequestForOwner, "state">>;
       epoch: string;
       lastSeq: number;
@@ -436,16 +442,24 @@ export function readAll(): ReadonlyMap<
   );
   if (!ownerRequestFoldCache || got.reset) {
     ownerRequestFoldCache = {
+      hands: new Map(),
       cards: new Map(),
       epoch: got.epoch,
       lastSeq: 0,
     };
   }
   for (const l of got.rows) {
+    if (l.kind === "purchase-handed") ownerRequestFoldCache.hands.set(l.id, l);
     foldSubmittedRequestEvent(ownerRequestFoldCache.cards, l);
   }
   ownerRequestFoldCache.lastSeq = got.lastSeq;
   return ownerRequestFoldCache.cards;
+}
+
+/** Hand-overs precede the card asking how they ended. */
+export function readHandedPurchases() {
+  readAll();
+  return [...(ownerRequestFoldCache?.hands.values() ?? [])];
 }
 
 // Where each card stands, worked out when read (`agentQuestionsNow`, `submitted-requests.ts`): its state, the act his answer is due to

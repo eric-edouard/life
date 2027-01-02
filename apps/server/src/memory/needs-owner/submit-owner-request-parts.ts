@@ -73,6 +73,7 @@ export type Claim = (
 ) => void;
 
 export interface Held {
+  purchaseWorker?: true;
   /** Internally reserved for a plugin action saved before its card becomes visible. */
   requestId?: string;
   /** Agent acknowledged a recent-owner-mail warning and still wants to submit this mail draft. */

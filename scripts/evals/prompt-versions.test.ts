@@ -800,7 +800,7 @@ describe("ask-pages composition", () => {
   test("a case reads the pages it names, a send's two otherwise", async (): Promise<void> => {
     const stage = "ask-pages";
     const systemOf = async (item: { id: string; pages?: string[] }) =>
-      await readStageSystem(stage, "ask-pages.v13.md", item);
+      await readStageSystem(stage, "ask-pages.v14.md", item);
     const send = await systemOf({ id: "send" });
     expect(send).toContain("Mark the one option that sends it");
     expect(send).not.toContain("life visual");

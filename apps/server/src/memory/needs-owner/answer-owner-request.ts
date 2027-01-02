@@ -484,6 +484,8 @@ type AgentQuestionOptions = {
   heldNow?: HeldNow;
   /** Only from his phone's `POST /admin/run`, once macOS accepted the password, with `run`. */
   isAdminApproved?: true;
+  purchase?: Answered["purchase"];
+  isOwnerApp?: boolean;
   /** Only from his paired phone app after Face ID, a fingerprint or the phone's lock passed (`isHisPhone` and `ownerVerified: true`). */
   isOwnerVerified?: true;
   /** Only from his card's own sign-in form, once the site showed him signed in (`signInByHisWord`). */
@@ -511,6 +513,8 @@ async function answerAgentQuestion(
     grant,
     fromScheduled,
     heldNow,
+    purchase,
+    isOwnerApp,
     isAdminApproved,
     isOwnerVerified,
     isSignedIn,
@@ -536,6 +540,8 @@ async function answerAgentQuestion(
       grant,
       ...(fromScheduled === undefined ? {} : { fromScheduled }),
       heldNow,
+      purchase,
+      isOwnerApp,
       ...(isAdminApproved === true ? { isAdminApproved, run } : {}),
       ...(isOwnerVerified === true ? { isOwnerVerified } : {}),
       ...(isSignedIn === true ? { isSignedIn } : {}),
@@ -579,6 +585,8 @@ export async function answerRequestForOwner(
     grant,
     fromScheduled,
     heldNow,
+    purchase,
+    isOwnerApp,
     isAdminApproved,
     isOwnerVerified,
     isSignedIn,
@@ -596,6 +604,12 @@ export async function answerRequestForOwner(
   const secretNeed = check.needs?.find(
     (n): boolean => n.kind === "signin" || n.kind === "admin"
   );
+  if (
+    a.note !== undefined &&
+    check.group === "agent question" &&
+    check.options.some((o) => o.pays === true || o.purchaseReport !== undefined)
+  )
+    throw notDone("A purchase takes no words.");
   if (a.note !== undefined && a.note !== "" && secretNeed) {
     throw notDone(
       `${secretNeed.kind === "admin" ? "an admin" : "a sign-in"} card takes no words: pick one of its options.`
@@ -638,6 +652,8 @@ export async function answerRequestForOwner(
       grant,
       fromScheduled,
       heldNow,
+      purchase,
+      isOwnerApp,
       isAdminApproved,
       isOwnerVerified,
       isSignedIn,

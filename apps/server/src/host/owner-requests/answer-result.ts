@@ -241,6 +241,7 @@ async function answer(
     grant: call.grant,
     fromScheduled,
     heldNow: call.heldNow,
+    isOwnerApp: via === "connector" && isOwnersApp(call),
     isOwnerVerified:
       via === "connector" &&
       a.ownerVerified === true &&
