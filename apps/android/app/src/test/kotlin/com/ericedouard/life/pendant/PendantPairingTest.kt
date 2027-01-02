@@ -140,6 +140,15 @@ class PendantPairingTest {
         }
     }
 
+    @Test fun aLimitlessStuckOnSteadyRedIsToldHowToLeaveRecovery() {
+        val red = PendantLight.limitless.first { it.looks == "Steady red off the charger" }
+        assertTrue(red.isProblem && red.lit(0L) == Colour.Red && red.lit(1_500L) == Colour.Red)
+        assertTrue("until the light goes off" in red.todo.orEmpty())
+        for (problem in listOf(PendantProblem.OutOfRange, PendantProblem.Copy(CopyFailure.NotAnswering))) {
+            assertTrue("Steady red off the charger" in PendantLight.hint(problem, PendantKind.Limitless).orEmpty())
+        }
+    }
+
     @Test fun theLightsMoveAsTheFirmwareDoes() {
         val clock = PendantLight.omi.first()
         assertEquals(listOf(Colour.Red, null, Colour.Red), listOf(0L, 1_500L, 2_000L).map(clock::lit))

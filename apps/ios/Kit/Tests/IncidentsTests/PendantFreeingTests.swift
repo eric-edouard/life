@@ -10,6 +10,13 @@ import Testing
     #expect(PendantFreeing.staysRed.next(kind: .limitless) == .press)
 }
 
+/// Letting go while it is still purple doesn't reset it, and a pendant in recovery mode ignores the presses.
+@Test func theGestureIsHeldUntilPurpleGoesOut() {
+    let lead = PendantFreeing.press.lead(holder: "your other iPhone")
+    #expect(lead.contains("let go once the purple goes out"))
+    #expect(lead.contains("Unplug") && lead.contains("steady red"))
+}
+
 /// An Omi keeps no tie to a phone: no button, no reset, nothing erased.
 @Test func anOmiIsNeverReset() {
     #expect(PendantFreeing.save.next(kind: .omi) == nil)

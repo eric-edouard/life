@@ -17,6 +17,13 @@ class PendantFreeingTest {
         assertEquals(PendantFreeing.Press, PendantFreeing.StaysRed.next(PendantKind.Limitless))
     }
 
+    /** Letting go while it is still purple doesn't reset it, and a pendant in recovery mode ignores the presses. */
+    @Test fun theGestureIsHeldUntilPurpleGoesOut() {
+        val lead = PendantFreeing.Press.lead("your iPhone")
+        assertTrue("let go once the purple goes out" in lead)
+        assertTrue("Unplug" in lead && "steady red" in lead)
+    }
+
     /** An Omi keeps no tie to a phone: no button, no reset, nothing erased. */
     @Test fun anOmiIsNeverReset() {
         assertNull(PendantFreeing.Save.next(PendantKind.Omi))
