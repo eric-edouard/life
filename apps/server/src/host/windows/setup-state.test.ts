@@ -1539,6 +1539,7 @@ describe("D4 independent AI readiness follows effective agent selection", () => 
             detail: "Sign in to Claude in AI accounts so Ask Life can run.",
             kind: "not_ready",
             label: "Not ready",
+            needsSetup: true,
           });
         }
         // The same row with no sign-in to offer: unread, never called signed out.

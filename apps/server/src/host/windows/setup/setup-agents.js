@@ -430,6 +430,7 @@ const memoryReadinessOf = (
   if (overview?.memory.isPausedReserve === true) {
     return {
       detail: overview.memory.status ?? `${label} memory quota paused.`,
+      isQuotaPaused: true,
       kind: "not_ready",
       label: "Not ready",
     };

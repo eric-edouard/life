@@ -7,8 +7,7 @@ import { srcState } from "./setup-steps-helpers.js";
 /** @typedef {{
  *   app?: {
  *     aiOverview?: {
- *       askLife?: { setup?: string },
- *       memory?: { isPausedReserve?: boolean }
+ *       askLife?: { setup?: string }
  *     } | null,
  *     backupKeyUnsaved?: boolean,
  *     moveUnfinished?: boolean,
@@ -30,7 +29,6 @@ import { srcState } from "./setup-steps-helpers.js";
  *   aiInt: { isUnread?: boolean, openStep?: string, problem?: string, state?: string, why?: string } | undefined,
  *   askLifePaused: boolean,
  *   deferred: boolean,
- *   memoryQuotaPaused: boolean,
  *   readiness: ReturnType<typeof aiReadinessOf>,
  *   state: DoneState,
  *   unreadWhy: string | undefined
@@ -39,7 +37,6 @@ function closingAiActionOf({
   aiInt,
   askLifePaused,
   deferred,
-  memoryQuotaPaused,
   readiness,
   state,
   unreadWhy,
@@ -74,6 +71,7 @@ function closingAiActionOf({
           : "Checking AI account…")
     );
   }
+  const memoryQuotaPaused = readiness.memory.isQuotaPaused === true;
   const memoryNeedsSetup =
     readiness.memory.kind === "not_ready" &&
     aiInt?.isUnread !== true &&
@@ -219,13 +217,10 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
             (deferred ? "Choose an AI account" : "Checking…")
         );
   const askLifePaused = state.app?.aiOverview?.askLife?.setup === "paused";
-  const memoryQuotaPaused =
-    state.app?.aiOverview?.memory?.isPausedReserve === true;
   const aiAction = closingAiActionOf({
     aiInt,
     askLifePaused,
     deferred,
-    memoryQuotaPaused,
     readiness,
     state,
     unreadWhy,

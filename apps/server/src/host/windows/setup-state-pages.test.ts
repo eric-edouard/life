@@ -345,6 +345,27 @@ describe("windows-setup-closing", () => {
         unpairedNot: ["data-accounts>Set up", NO_MISSING],
       },
       {
+        app: overview({
+          memory: {
+            engine: "claude",
+            isPausedReserve: true,
+            provider: "Claude",
+            status: "Paused until tomorrow",
+          },
+        }),
+        ints: [
+          {
+            id: "ai",
+            openStep: "ai",
+            state: "waiting_on_user",
+            why: "Sign in to Claude to start memory.",
+          },
+        ],
+        pairedHas: ["Finish Memory AI setup", 'data-open-step="ai">Open AI setup'],
+        unpairedHas: ["Sign in to Claude to start memory.", 'data-open-step="ai">Set up'],
+        unpairedNot: ["data-accounts>Manage"],
+      },
+      {
         ints: [
           {
             id: "ai",
