@@ -1,5 +1,6 @@
 import Foundation
 import LifeWire
+import Wire
 
 extension ReadCache {
     public func loadJSON<T: Decodable>(_ key: String, restored: inout Bool) -> T? {
