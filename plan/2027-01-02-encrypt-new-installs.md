@@ -77,6 +77,8 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 ## Checks that would expose a wrong result
 
 - List every file written before the volume is mounted: none personal, none left under the mount point.
+- macOS quits and reopens Life in the middle of setup (Screen Recording does): the volume is open before setup reads its
+  place, and setup comes back to the same page.
 - Kill the app at each step of the first launch: the next one ends with one Life, encrypted or plainly reported.
 - A folder with one unknown file, an unreadable folder, a parked Mac, a helper Mac: no volume is made over it.
 - Keychain item gone: the recovery key opens the files. Backup started later: the same key opens both.
