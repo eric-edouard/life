@@ -1,7 +1,6 @@
 import type { z } from "zod";
 
 import { MIN } from "../../core/clock";
-import { isOn } from "../../core/outputs";
 import { permissionsHelperPath } from "../../core/platform";
 import { isScreenOnPhone } from "../../core/settings";
 import { adminCommandProblemOf } from "../asks/admin-command";
@@ -14,6 +13,7 @@ import {
 } from "../asks/needs";
 import { isBankTextNeed } from "../asks/payment-text";
 import { canSignInNow } from "../asks/sign-in-ready";
+import { eventTargetOf } from "./owner-request-add";
 import type { Ask, Option } from "./request-submission";
 import { optionMarksOf } from "./request-submission";
 
@@ -72,7 +72,7 @@ export function eventProblemOf(ask: z.infer<typeof Ask>) {
   ) {
     return 'an `event` starts after the card\'s `deadline` and ends after it starts (fetch("ask/event"))';
   }
-  if (!isOn("appointmentsCalendar")) {
+  if (!eventTargetOf(ask)) {
     return "an `event` card needs his calendar set up: it is off in his settings";
   }
   return false;

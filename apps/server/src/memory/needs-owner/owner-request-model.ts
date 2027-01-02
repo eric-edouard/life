@@ -24,6 +24,7 @@ import { draftPersonOf, withDraftConfirms } from "../owner-requests/draft-ask";
 import type { Fix, HostChecks } from "../owner-requests/fix-owner-requests";
 import { fixesNow } from "../owner-requests/fix-owner-requests";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
+import { eventTargetOf } from "../owner-requests/owner-request-add";
 import { cardVersionOf } from "../owner-requests/owner-request-version";
 import type {
   HeldRead,
@@ -104,13 +105,16 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
       )
       .map((d) => {
         const computerHandoff = handoffs.get(d.id);
+        const eventTarget = eventTargetOf(d);
         return {
           check: {
             ...agentQuestionCheckOf(
               d,
               access,
               c.payWith,
-              isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : []
+              isOnMatter(d.subject) ? c.mattersByStep.get(d.subject) : [],
+              undefined,
+              eventTarget
             ),
             ...(computerHandoff === undefined ? {} : { computerHandoff }),
           },
@@ -118,7 +122,8 @@ const BUILDERS: Record<RequestForOwnerKind, (c: Ctx) => Ranked[]> = {
           draftNoReplyOptionId: d.options.find((o) => o.closesReply === true)
             ?.id,
           matter: d.matter,
-          versionOf: (closures) => agentQuestionVersionOf(d, closures),
+          versionOf: (closures) =>
+            agentQuestionVersionOf(d, closures, eventTarget),
         };
       });
   },

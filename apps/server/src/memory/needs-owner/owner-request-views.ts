@@ -1,6 +1,7 @@
 import { isReviewFileReadableFast } from "../asks/review-files";
 import { matterBookStampOf } from "../matters/matters";
 import type { Fix } from "../owner-requests/fix-owner-requests";
+import { eventTargetOf } from "../owner-requests/owner-request-add";
 import { draftVersionOf } from "../owner-requests/owner-request-version";
 import type {
   HeldRead,
@@ -112,6 +113,7 @@ export const ownerRequestsKeyOf = (
     requestsForOwner.map((d) => [
       d.id,
       d.revision?.at ?? "",
+      eventTargetOf(d),
       // The whole draft (every bubble, its files, its reply), and his newest edit of it in place.
       d.draft ? draftVersionOf(d.draft) : "",
       d.handEditedAt ?? "",

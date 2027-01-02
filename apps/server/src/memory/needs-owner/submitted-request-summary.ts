@@ -10,6 +10,7 @@ import { needsShownOf } from "../asks/needs";
 import { shownReviewFilesOf } from "../asks/review-files";
 import { readCachedAskVisual } from "../owner-requests/ask-visual-cache";
 import { effectiveAskAgainAtOf } from "../owner-requests/later-time";
+import { eventTargetOf } from "../owner-requests/owner-request-add";
 import { requiresProofReviewOf } from "../owner-requests/owner-request-problems";
 import type {
   RequestVersionAction,
@@ -48,7 +49,8 @@ import {
 export const submittedRequestOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
   access: AccessStatuses = { statuses: {} },
-  payWith: PayWith = []
+  payWith: PayWith = [],
+  eventTarget = eventTargetOf(d)
 ) => ({
   ask: d.ask ?? null,
   changed: d.changed ?? null,
@@ -63,7 +65,7 @@ export const submittedRequestOf = (
   edits: d.edits ?? null,
   gathered: d.gathered ?? null,
   ...(d.multiSelect ? { multiSelect: true } : {}),
-  needs: needsShownOf(d.needs, access, payWith),
+  needs: needsShownOf(d.needs, access, payWith, undefined, eventTarget),
   notSent: openNotSentOf(d),
   options: d.options.map((option) => {
     const { closesReply, ...o } = option;
@@ -136,7 +138,8 @@ export function doneSeenVersionOf(
 /** `cardVersion` of a stored `SubmittedRequestForOwner`, its one source (the open requests, `agentQuestionCheckOf`, `chat-page`, `shared-write`, and `answer-result`). */
 export const agentQuestionVersionOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
-  closures?: readonly RequestVersionClosure[]
+  closures?: readonly RequestVersionClosure[],
+  eventTarget = eventTargetOf(d)
 ) => {
   const doneSeen = doneSeenVersionOf(d);
   const askAgainAt = effectiveAskAgainAtOf(d.askAgainAt, d.deadline, clock());
@@ -176,6 +179,7 @@ export const agentQuestionVersionOf = (
     {
       ...(askAgainAt === null ? {} : { askAgainAt }),
       blockedBy: sendBlockOf(d),
+      eventTarget,
       ...(effectiveClosures === undefined
         ? {}
         : { closures: effectiveClosures }),
@@ -193,7 +197,8 @@ export const agentQuestionCheckOf = (
   access: AccessStatuses,
   payWith: PayWith = [],
   riding: Iterable<MatterId> = [],
-  closures?: readonly RequestVersionClosure[]
+  closures?: readonly RequestVersionClosure[],
+  eventTarget = eventTargetOf(d)
 ) => {
   const askAgainAt = effectiveAskAgainAtOf(d.askAgainAt, d.deadline, clock());
   return {
@@ -204,7 +209,7 @@ export const agentQuestionCheckOf = (
     asker: d.asker,
     at: d.at,
     blockedBy: blockedByOf(d),
-    cardVersion: agentQuestionVersionOf(d, closures),
+    cardVersion: agentQuestionVersionOf(d, closures, eventTarget),
     clips: [],
     context: d.context || null,
     deadline: d.deadline,
@@ -222,7 +227,7 @@ export const agentQuestionCheckOf = (
     ...sessionOf(d),
     onMatters: [],
     onSilence: d.onSilence,
-    ...submittedRequestOf(d, access, payWith),
+    ...submittedRequestOf(d, access, payWith, eventTarget),
     question: d.question,
     ref: d.id,
     ridesOn: { ...ridingOf(riding), observations: 0, pages: 0 },

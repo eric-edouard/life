@@ -248,7 +248,7 @@ async function readySend(
       ? "a reaction is one emoji"
       : await readPathRefusal(s.send, draft);
   if (refusal !== undefined && refusal !== "") {
-    throw never(refusal);
+    throw typeof refusal === "string" ? never(refusal) : refusal;
   }
   const paths: string[] = [];
   // Each in a folder of its own: two files of one name never overwrite each other.

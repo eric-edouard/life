@@ -12,6 +12,7 @@ import {
   noLongerOpen,
   notDone,
 } from "../../core/refused";
+import { readSettings } from "../../core/settings";
 import type { SentFrom } from "../asks/draft";
 import { isNewMessageDraft } from "../asks/draft";
 import {
@@ -25,7 +26,11 @@ import {
 } from "../owner-requests/draft-contest";
 import { sendDraft } from "../owner-requests/draft-send";
 import type { Freshen, OnStep } from "../owner-requests/draft-send-parts";
-import type { AddEventByHisWord } from "../owner-requests/owner-request-add";
+import { eventTargetOf } from "../owner-requests/owner-request-add";
+import type {
+  EventCalendarTarget,
+  AddEventByHisWord,
+} from "../owner-requests/owner-request-add";
 import { NEWER_STILL_GOING } from "../owner-requests/owner-request-after-answer";
 import { sendOnAnswer } from "../owner-requests/owner-request-send";
 import type { RequestVersionClosure } from "../owner-requests/owner-request-version";
@@ -162,7 +167,8 @@ async function settleOnAnswer(
   kind: "added" | "ended",
   d: Omit<SubmittedRequestForOwner, "state">,
   run: () => Promise<unknown>,
-  onStep?: OnStep
+  onStep?: OnStep,
+  eventTarget?: EventCalendarTarget
 ) {
   // An add gives its event and calendar (`AddEventByHisWord`), an end nothing kept.
   const outcome = await run().then(
@@ -174,7 +180,10 @@ async function settleOnAnswer(
         >,
         ended: {},
       })[kind],
-    (e: unknown) => ({ error: e instanceof Error ? e.message : String(e) })
+    (e: unknown) => ({
+      ...eventTarget,
+      error: e instanceof Error ? e.message : String(e),
+    })
   );
   const line = {
     at: clock().toISOString(),
@@ -371,8 +380,8 @@ export async function answerSubmittedRequest(
   }
   // Read, check and append in one turn across processes: no hand edit, replacement or other answer lands between
   // the card his answer names and his `answered` line.
-  const { atNow, d, line, scheduledLine, stored } = await inOwnerRequestsTurn(
-    () => {
+  const { atNow, d, eventTarget, line, scheduledLine, stored } =
+    await inOwnerRequestsTurn(() => {
       const atNow = explicitNow ?? clock();
       const card = readOpenSubmittedRequest(id, atNow, {
         includeOwnerComposedMessages: true,
@@ -389,12 +398,13 @@ export async function answerSubmittedRequest(
       ) {
         throw noLongerOpen(`${id} is held.`);
       }
+      const eventTarget = eventTargetOf(card, readSettings);
       // The card as stored now, against the version his answer names: a change since his read is refused unwritten.
       if (
         version &&
         isStaleVersion(
           version.named,
-          agentQuestionVersionOf(card, version.closures),
+          agentQuestionVersionOf(card, version.closures, eventTarget),
           isDraftAloneAnswer(card, options, note)
         )
       ) {
@@ -421,8 +431,14 @@ export async function answerSubmittedRequest(
       if (problem) {
         throw notDone(problem);
       }
+      const act = actOf(card, options, note);
+      if (act === "add" && !eventTarget) {
+        throw notDone(
+          "Not added. Choose a calendar in Settings, then add it again."
+        );
+      }
       const sendAt =
-        fromScheduled === undefined && actOf(card, options, note) === "send"
+        fromScheduled === undefined && act === "send"
           ? sendAtAheadOf(card, atNow)
           : undefined;
       const [scheduledOption] = options;
@@ -448,6 +464,7 @@ export async function answerSubmittedRequest(
         return {
           atNow,
           d: card,
+          eventTarget: undefined,
           line: undefined,
           scheduledLine: scheduled,
           stored: readAll().get(id),
@@ -457,7 +474,7 @@ export async function answerSubmittedRequest(
       // voids its answer): running, it holds the chat; sent or may have gone, it supersedes this card, withdrawn or not yet
       // (`preemptChatAfter`), unless both are messages of his (`isReplacedBySendOf`).
       const newer =
-        actOf(card, options, note) === "send"
+        act === "send"
           ? agentQuestionsNow(atNow, {
               includeOwnerComposedMessages: true,
             }).find(
@@ -506,12 +523,12 @@ export async function answerSubmittedRequest(
       return {
         atNow,
         d: card,
+        eventTarget,
         line: answered,
         scheduledLine: undefined,
         stored: after,
       };
-    }
-  );
+    });
   if (scheduledLine !== undefined) {
     log("requestForOwner.scheduled", { id, sendAt: scheduledLine.sendAt, via });
     onStep?.("recorded");
@@ -533,6 +550,7 @@ export async function answerSubmittedRequest(
         add,
         deliver,
         end,
+        eventTarget,
         freshen,
         heldNow,
         look,
@@ -557,6 +575,7 @@ async function actOnAnswer(
     add,
     deliver,
     end,
+    eventTarget,
     freshen,
     heldNow,
     look,
@@ -568,6 +587,7 @@ async function actOnAnswer(
     add?: AddEventByHisWord;
     deliver: typeof sendDraft;
     end?: EndByHisWord;
+    eventTarget?: EventCalendarTarget | null;
     freshen?: Freshen;
     heldNow?: HeldNow;
     look?: LookForDone;
@@ -585,8 +605,16 @@ async function actOnAnswer(
   // How each act runs, once: nothing where host gave no writer for it.
   const runs: Record<Act, () => Promise<unknown[]>> = {
     add: async () =>
-      add
-        ? [await settleOnAnswer("added", stored, () => add(stored), onStep)]
+      add && eventTarget
+        ? [
+            await settleOnAnswer(
+              "added",
+              stored,
+              () => add(stored, eventTarget),
+              onStep,
+              eventTarget
+            ),
+          ]
         : [],
     end: async () =>
       end

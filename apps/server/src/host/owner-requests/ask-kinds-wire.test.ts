@@ -126,7 +126,10 @@ test("every kind of need, as a card shows it", () => {
   const needs = NEED_KINDS.map((k) => NEEDS[k]);
   expectWire(
     "ask_needs",
-    needsShownOf(needs, undefined, undefined, "Office Mac")
+    needsShownOf(needs, undefined, undefined, "Office Mac", {
+      account: "ana@example.com",
+      calendar: "primary",
+    })
   );
 });
 

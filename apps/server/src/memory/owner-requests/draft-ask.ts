@@ -363,7 +363,9 @@ export async function resolveDraft(
   };
   const refusal = await readPathRefusal(s.send, stored);
   if (refusal) {
-    throw notDone(`${s.label} can't send this: ${refusal}.`);
+    throw notDone(
+      `${s.label} can't send this: ${typeof refusal === "string" ? refusal : refusal.words}.`
+    );
   }
   return stored;
 }

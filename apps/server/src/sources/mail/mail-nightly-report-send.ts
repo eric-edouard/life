@@ -11,9 +11,9 @@ import {
   readGoogleAccountsAfresh,
 } from "../../core/gog";
 import { exec } from "../../core/proc";
-import { notSent } from "../../core/refused";
+import { notSent, refusalDetailOf, refusalOfWords } from "../../core/refused";
 import type { Options } from "./gmail-send";
-import { answerOf, reauthorize, SIGN_IN_AGAIN } from "./gmail-send";
+import { answerOf, GMAIL_SEND, reauthorize, SIGN_IN_AGAIN } from "./gmail-send";
 import { isNightlySubject } from "./mail-nightly-report";
 
 // The nightly report by email: from his own Google account to that same address, while he has it on
@@ -21,7 +21,8 @@ import { isNightlySubject } from "./mail-nightly-report";
 
 /** Whether only a new sign-in mends what a send said (`reauthorize`). */
 export const needsGoogleSignIn = (words: string) =>
-  words.includes(SIGN_IN_AGAIN);
+  refusalOfWords(words) === "not_sent" &&
+  refusalDetailOf(words).startsWith(SIGN_IN_AGAIN);
 
 /** What keeps `account` from mailing his report: an account Life no longer holds, or one signed in without sending. */
 export function reportAccountProblemOf(
@@ -72,7 +73,7 @@ export async function mailNightlyReport(
     await writeFile(body, report.text, { mode: 0o600 });
     await writeFile(html, report.html, { mode: 0o600 });
     const [cmd, { env }] = gogCall("gmail", account, [
-      "send",
+      ...GMAIL_SEND,
       `--to=${account}`,
       `--from=${account}`,
       `--subject=${report.subject}`,
