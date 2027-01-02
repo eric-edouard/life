@@ -204,8 +204,11 @@ function indexOf(rec: MatterRecords) {
   return {
     byId: new Map(rec.observations.map((o) => [o.id, o])),
     byRef: Map.groupBy(
-      rec.todoItems.filter((t) => typeof t.ref === "string" && t.ref !== ""),
-      (t) => t.ref as string
+      rec.todoItems.filter(
+        (t): t is StepTodoItem & { ref: string } =>
+          typeof t.ref === "string" && t.ref !== ""
+      ),
+      (t) => t.ref
     ),
     byUnit: Map.groupBy(rec.observations, (o) => o.unit),
     rec: {
@@ -395,7 +398,7 @@ function stepsOf(
             }
           : undefined,
         kind: "todo_item",
-        priority: (f.priority as string | null) ?? undefined,
+        priority: typeof f.priority === "string" ? f.priority : undefined,
         quote: title,
         ref: key,
         text: title,

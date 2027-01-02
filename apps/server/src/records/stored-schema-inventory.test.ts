@@ -74,8 +74,9 @@ function storedRootsOf(files: Map<string, string>) {
     local: string
   ): { source: string; symbol: string } | undefined => {
     for (const node of nodes.filter((n) => n.type === "ImportDeclaration")) {
-      for (const specifier of node.specifiers as SyntaxNode[]) {
-        if (nameOf(specifier.local) === local) {
+      const specifiers = Array.isArray(node.specifiers) ? node.specifiers : [];
+      for (const specifier of specifiers) {
+        if (isNode(specifier) && nameOf(specifier.local) === local) {
           return {
             source: nameOf(node.source) ?? "",
             symbol: nameOf(specifier.imported) ?? "",
@@ -151,7 +152,8 @@ function storedRootsOf(files: Map<string, string>) {
       if (at === undefined) {
         continue;
       }
-      const schema = nameOf((call.arguments as SyntaxNode[])[at]);
+      const args = Array.isArray(call.arguments) ? call.arguments : [];
+      const schema = nameOf(args[at]);
       if (schema === undefined || schema === "") {
         continue;
       }

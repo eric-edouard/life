@@ -85,8 +85,8 @@ test("every memory language setup offers has a code", () => {
     ["Portuguese", "pt"],
     ["Japanese", "ja"],
     [" thai ", "th"],
-  ]) {
-    expect(languageCodeOf(name as string)).toBe(code);
+  ] as const) {
+    expect(languageCodeOf(name)).toBe(code);
   }
   expect(languageCodeOf("Other")).toBeUndefined();
 });

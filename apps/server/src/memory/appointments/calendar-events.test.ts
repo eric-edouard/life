@@ -3,7 +3,16 @@ import { expect, test } from "bun:test";
 import type { Draft } from "./calendar-events";
 import { heldOf, mapLinksOf, reconcile } from "./calendar-events";
 
-const draft = (of: string, hash: string) => ({ hash, of }) as Draft;
+const draft = (of: string, hash: string): Draft => ({
+  allDay: false,
+  from: "2026-11-08T10:00:00Z",
+  hash,
+  of,
+  place: null,
+  summary: of,
+  text: of,
+  to: "2026-11-08T11:00:00Z",
+});
 
 test("a sync keeps what shows as it is, updates what changed in place, removes a second copy and what is gone", () => {
   const { create, remove, update } = reconcile(

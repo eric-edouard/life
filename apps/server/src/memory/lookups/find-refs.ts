@@ -364,7 +364,7 @@ export async function findRef(
       return findChat(ref);
     case "ask":
       // refusalOf found its page.
-      return hit({ kind: "ask", page: readAskPage(ref.id) as string });
+      return hit({ kind: "ask", page: readAskPage(ref.id) ?? "" });
     case "person":
       return await findPerson(ref.read.subject, reads);
     case "matter":

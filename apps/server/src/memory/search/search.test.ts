@@ -67,18 +67,33 @@ const searchPlain = (
 test("search: an observation hit names the unit it comes from and who is in it", async () => {
   const path = INDEX;
   mkdirSync(dirname(path), { recursive: true });
-  const o = {
+  const o: Observation = {
+    area: null,
     at: "2026-10-14T10:01:00.000Z",
+    confidence: 0.9,
     date: "2026-10-14",
     id: "obs_1",
     importance: 2,
+    madeBy: {
+      engine: "claude",
+      model: "m",
+      prompt: "p",
+      run: "r",
+      unitHash: "0000000000000001",
+    },
     quote: "il est à rework",
+    schemaVersion: 1,
     source: { channel: "voice", ref: "j:0@x" },
+    speaker: "person:jerome",
     subjects: ["project:photo-app"],
     text: "Jean will rework the photo-app beautify prompt.",
     type: "to_do",
+    tz: "UTC",
     unit: "unit_000000000001",
-  } as unknown as Observation;
+    validFrom: null,
+    validTo: null,
+    when: null,
+  };
   const unit: Unit = {
     date: "2026-10-14",
     end: "2026-10-14T10:30:00.000Z",
@@ -130,13 +145,13 @@ test("search: an observation hit names the unit it comes from and who is in it",
       db.query("select name from sqlite_schema where name = 'stale'").get()
     ).toBeNull();
     // A rebuild that fails leaves the last index whole.
-    expect(() =>
-      buildIndex(
-        [{ ...o, source: undefined } as unknown as Observation],
-        path,
-        statusInputs
-      )
-    ).toThrow();
+    const broken: Observation = {
+      ...o,
+      get source(): Observation["source"] {
+        throw new Error("missing source");
+      },
+    };
+    expect(() => buildIndex([broken], path, statusInputs)).toThrow();
     expect(await hitOf("beautify")).toBe(hit);
     // A unit's people are kept once each: the index takes them as reindex maps them today (two refs may fold into one).
     buildIndex([o], path, statusInputs, [

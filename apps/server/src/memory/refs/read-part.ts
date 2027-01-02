@@ -130,9 +130,13 @@ export function parseReadPartRef(
   }
   const [span] = middle;
   const why = partErrorOf({ before, part, span });
-  return typeof why === "string" && why !== ""
-    ? bad(why)
-    : { ref: { before, part: part as ReadPart, span, subject } };
+  if (typeof why === "string" && why !== "") {
+    return bad(why);
+  }
+  const found = READ_PARTS.find((p) => p === part);
+  return found === undefined
+    ? bad(`no part "${part}"`)
+    : { ref: { before, part: found, span, subject } };
 }
 
 /** A ref as the text `fetch` takes. */

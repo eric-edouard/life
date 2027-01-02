@@ -172,9 +172,17 @@ test("an account is what gog reports: its address, its check and its scopes", ()
 });
 
 test("a gog call's answer is parsed; a failure or a kill is gog's own words", async () => {
-  const run = (answer: object) =>
-    (() =>
-      Promise.resolve({ code: 0, stderr: "", stdout: "", ...answer })) as never;
+  const run =
+    (answer: Partial<Awaited<ReturnType<GogRunner>>>): GogRunner =>
+    () =>
+      Promise.resolve({
+        code: 0,
+        killed: null,
+        stderr: "",
+        stdout: "",
+        timedOut: false,
+        ...answer,
+      });
   expect(
     await gogJson("auth", undefined, ["list"], run({ stdout: '{"a":1}' }))
   ).toEqual({ a: 1 });

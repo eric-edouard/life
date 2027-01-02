@@ -149,10 +149,10 @@ function planOf(folder: string) {
           judged && isPromptVersion(judged.madeBy.prompt, IMPORT_KEEP_PROMPT)
             ? judged
             : undefined;
-        const v = built.after.get(c.id) as {
-          first: ExportConversation;
-          latest: ExportConversation;
-        };
+        const v = built.after.get(c.id);
+        if (v === undefined) {
+          return false;
+        }
         if (!line) {
           return true;
         }
@@ -275,13 +275,12 @@ async function importJudged(
         const checked = parseJudged(
           json,
           new Map(
-            batch.map((c) => [
-              c.id,
-              gistHash(
-                (plan.after.get(c.id) as { latest: ExportConversation }).latest,
-                isKept
-              ),
-            ])
+            batch.flatMap((c): [string, string][] => {
+              const entry = plan.after.get(c.id);
+              return entry === undefined
+                ? []
+                : [[c.id, gistHash(entry.latest, isKept)]];
+            })
           ),
           ctx
         );

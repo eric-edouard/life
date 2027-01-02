@@ -1,6 +1,8 @@
 import { appendFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { reportToDeveloper, runFailureOf } from "./developer-reporting";
 import { linesOf } from "./file-lines";
 import { filesIn } from "./files";
@@ -136,6 +138,8 @@ export interface Call {
 export const logDays = async (dir = LOG_DIR) =>
   (await filesIn(dir)).filter((n) => LOG_FILE.test(n)).toReversed();
 
+const RawLogLine = z.record(z.string(), z.unknown());
+
 /**
  * One day's events whose kind starts with `kind` (`run.`, `email.sent`). A line that does not parse is skipped: a bad
  * line must never stop a reader (the archive reads its incidents here on start).
@@ -149,7 +153,11 @@ export const logEvents = <T = Record<string, unknown> & { at: string }>(
     .filter((l) => l.includes(`"kind":"${kind}`))
     .flatMap((l) => {
       try {
-        const e = JSON.parse(l);
+        const parsed = RawLogLine.safeParse(JSON.parse(l));
+        if (!parsed.success) {
+          return [];
+        }
+        const e = parsed.data;
         // A line written through LogTape names its instant `time`; older ones `at`.
         return [{ ...e, at: e.at ?? e.time } as T];
       } catch {

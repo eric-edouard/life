@@ -43,7 +43,9 @@ test("a conversation-day's hash is pinned: thousands of cached model outputs are
   expect(voiceUnitsOf([conversation], new Set())[0]?.unit.hash).toBe(
     "f6c993ea98f6ff08"
   );
-  expect(turnKey(turns[1] as (typeof turns)[number])).toBe(
-    "job-1:5@2026-10-25T10:05:00.000Z p-1"
-  );
+  const second = turns[1];
+  if (!second) {
+    throw new Error("expected second turn");
+  }
+  expect(turnKey(second)).toBe("job-1:5@2026-10-25T10:05:00.000Z p-1");
 });

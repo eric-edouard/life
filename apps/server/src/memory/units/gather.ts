@@ -269,9 +269,9 @@ export async function voiceUnits(store: Store, since: Date, truth: Truth) {
     return readConversations(store, since, voiceNames(truth));
   });
   const read = new Set(conversations.map((c) => c.id));
-  const from = [since.toISOString(), ...conversations.map((c) => c.startedAt)]
-    .map(localDate)
-    .sort()[0] as string;
+  const from = conversations
+    .map((c) => localDate(c.startedAt))
+    .reduce((a, b) => (a < b ? a : b), localDate(since.toISOString()));
   const stored = (await readRawUnits(from)).filter(
     (u) =>
       kindOf(u.source) === "voice" &&

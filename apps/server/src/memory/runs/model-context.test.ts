@@ -158,12 +158,18 @@ test("a Matrix id is no address; a card folded into a person gives them its addr
         ],
         [
           {
+            area: null,
+            at: "2026-10-01T00:00:00.000Z",
             confidence: 0.9,
+            evidence: [{ quote: "hi", unit: "unit_1" }],
             id: "inf_line",
+            madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
             name: "Kit",
             namesAndHandles: ["@line__u91_abc:bridge.example"],
+            project: null,
             relation: "friend",
-          } as InferredPerson,
+            schemaVersion: 1,
+          },
         ]
       ),
       [Person.parse({ id: "ann", name: "Ann" })],
@@ -182,14 +188,19 @@ test("a Matrix id is no address; a card folded into a person gives them its addr
 });
 
 test("the directory shows each person once: an inferred id folded into another is left out", () => {
-  const guess = (id: string) =>
-    ({
-      confidence: 0.9,
-      id,
-      name: id,
-      namesAndHandles: [id],
-      relation: "a guess",
-    }) as InferredPerson;
+  const guess = (id: string): InferredPerson => ({
+    area: null,
+    at: "2026-10-01T00:00:00.000Z",
+    confidence: 0.9,
+    evidence: [{ quote: "hi", unit: "unit_1" }],
+    id,
+    madeBy: { engine: "claude", model: "m", prompt: "p", run: "r" },
+    name: id,
+    namesAndHandles: [id],
+    project: null,
+    relation: "a guess",
+    schemaVersion: 1,
+  });
   const refs = refContext(
     {
       canon: (ref) => (ref === "person:inf_ann" ? "person:ann" : ref),
@@ -236,7 +247,8 @@ test("no one is flagged close while the relationships add-on is off", () => {
   const ref = () => refs().context.people;
   try {
     expect(refs().close.size).toBe(1);
-    expect(ref()).toEqual([expect.objectContaining({ close: true })]);
+    expect(ref()).toHaveLength(1);
+    expect(ref()[0]).toMatchObject({ close: true });
     setSettings({ personal: { aboutMe: {} } });
     expect(refs().close.size).toBe(0);
     expect(ref().map((p) => "close" in p)).toEqual([false]);

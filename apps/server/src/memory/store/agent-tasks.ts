@@ -49,7 +49,7 @@ export function askLinesIn(db: Database, kind: "ask"): LedgerEntry[] {
     .all(JSON.stringify(asks.map((a) => a.id)));
   return [...asks, ...replies]
     .sort((a, b) => a.seq - b.seq)
-    .map((r) => JSON.parse(r.raw_json) as LedgerEntry);
+    .map((r) => LedgerEntry.parse(JSON.parse(r.raw_json)));
 }
 
 /**

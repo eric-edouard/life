@@ -1,5 +1,6 @@
 import { digest } from "../../core/hash";
 import type { Contact } from "../../sources/shared/normalize";
+import type { Truth } from "../identity/read-truth";
 import { detailRefOf, readCards } from "./details";
 import type { People } from "./read-people";
 
@@ -45,8 +46,8 @@ const roleOf = ({ company, work }: Contact) =>
 export function atOrganizationPairsOf(
   people: Pick<
     People,
-    "canon" | "corrections" | "isOrganization" | "resolve" | "truth"
-  >,
+    "canon" | "corrections" | "isOrganization" | "resolve"
+  > & { truth: Pick<Truth, "organizations" | "people"> },
   cardsOf: (ref: string) => Contact[]
 ): AtOrganization[] {
   const { canon, truth } = people;

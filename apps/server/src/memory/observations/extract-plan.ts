@@ -171,9 +171,9 @@ export function lanesOf<T extends { episode: Episode | null }[]>(calls: T[]) {
       laneOf.set(id, lane);
     }
   }
-  return [...lanes].toSorted(
-    (a, b) => (index.get(a[0] as T) ?? 0) - (index.get(b[0] as T) ?? 0)
-  );
+  const rank = (lane: T[]) =>
+    lane[0] !== undefined ? (index.get(lane[0]) ?? 0) : 0;
+  return [...lanes].toSorted((a, b) => rank(a) - rank(b));
 }
 
 /** The units of group `g` that are continued: a call shows the facts of its own continued units only. */

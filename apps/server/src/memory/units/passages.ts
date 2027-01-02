@@ -1,14 +1,15 @@
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
 
+import { z } from "zod";
+
 import { BoundedCache } from "../../core/cached";
 import { isReplayedCopy, MIN } from "../../core/clock";
 import { CANDIDATES } from "../../core/embedder";
 import type { FileStamp } from "../../core/file-stamp";
 import { readFileStamp } from "../../core/file-stamp";
 import { openReadOnly } from "../../core/sqlite";
-import type { SourceEvent } from "../../records/source";
-import { chatGroups } from "../../records/source";
+import { chatGroups, SourceEvent } from "../../records/source";
 import { deletionsNow } from "../corrections/corrections";
 import type { Deletions } from "../corrections/deletions";
 import {
@@ -254,6 +255,8 @@ interface PassageEventRow {
   unit: string;
 }
 
+const SourceEventsSchema = z.array(SourceEvent);
+
 function recordStaleRow(
   row: PassageEventRow,
   d: Deletions,
@@ -261,7 +264,7 @@ function recordStaleRow(
   changedTexts: Map<string, string>
 ) {
   const visible = visiblePassageOf(
-    { ...row, events: JSON.parse(row.events) as SourceEvent[] },
+    { ...row, events: SourceEventsSchema.parse(JSON.parse(row.events)) },
     d
   );
   if (!visible) {
@@ -600,7 +603,7 @@ export function readPassages(
       )
       .all(...f.args, ...(ids ? [JSON.stringify(ids)] : []))
       .flatMap((p) => {
-        const raw = JSON.parse(p.events) as SourceEvent[];
+        const raw = SourceEventsSchema.parse(JSON.parse(p.events));
         const events = f.bounded
           ? raw.filter((e) => inRanges(e.at, f.ranges))
           : raw;

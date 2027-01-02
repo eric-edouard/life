@@ -1,6 +1,7 @@
 import type { Database } from "bun:sqlite";
 
 import { within } from "../../core/lists";
+import { thrownErrorOf } from "../../core/thrown-error";
 import type { Episode } from "../../records/episode";
 import { SubjectRef } from "../../records/fields";
 import { conversationsWith } from "../../voice-server/voice-server-conversations";
@@ -38,8 +39,12 @@ import { readLastExchanges } from "../people/exchange-counts";
 import { reachOf, readSeenAccounts } from "../people/reach";
 import type { People } from "../people/read-people";
 import { meant, personFor, readPeople } from "../people/read-people";
-import type { ReadPart } from "../refs/read-part";
-import { CORE_READ_PARTS, PART_CHARS, partErrorOf } from "../refs/read-part";
+import {
+  CORE_READ_PARTS,
+  PART_CHARS,
+  partErrorOf,
+  READ_PARTS,
+} from "../refs/read-part";
 import {
   episodeLine,
   latest,
@@ -165,7 +170,10 @@ export function heldLines(
   const missed = notCapturedOf(coverage.days, theirs);
   const since = (s: string) => theirs.find((c) => c.name === s)?.firstDay;
   const gapsOf = (p: string) => {
-    const sum = { not_seen: new Map<string, number>(), unknown: new Map() };
+    const sum = {
+      not_seen: new Map<string, number>(),
+      unknown: new Map<string, number>(),
+    };
     for (const [m, gaps] of missed) {
       for (const kind of ["not_seen", "unknown"] as const) {
         for (const [s, n] of m.startsWith(p) ? gaps[kind] : []) {
@@ -223,8 +231,11 @@ async function answeredEarly(
   if (name !== OWNER.slice("person:".length)) {
     return ["(only person:me has conversation parts)"];
   }
+  if (typeof o.span !== "string" || o.span === "") {
+    return ["(no conversation summary starts at that turn)"];
+  }
   return (
-    (await conversationSummaryPart(o.span as string)) ?? [
+    (await conversationSummaryPart(o.span)) ?? [
       "(no conversation summary starts at that turn)",
     ]
   );
@@ -316,18 +327,22 @@ export async function person(
   const episodes = withoutHiddenEpisodes(await readEpisodesWith(ref, refOf));
   // What each part needs, read before the index opens (nothing awaits while it is).
   const isNow = part === "now" && typeof partRef === "string" && partRef !== "";
+  const readPart = READ_PARTS.find((p) => p === part) ?? "now";
   // `now` builds only the parts it offers a preview of (`knows`).
-  const asked = isNow ? offersOf(personal).map((x) => x.part) : [part];
+  const asked = isNow ? offersOf(personal).map((x) => x.part) : [readPart];
   const built: PartInputs["personal"][] = [];
   try {
     for (const p of asked) {
-      built.push(personal[p as ReadPart]?.build(ref));
+      built.push(personal[p]?.build(ref));
     }
   } catch (e) {
     // A part whose stored shape this version does not know: said, never read as empty.
-    return asData([`(${(e as Error).message})`]);
+    return asData([`(${thrownErrorOf(e).message})`]);
   }
-  const personalOf = (p: string) => built[asked.indexOf(p)];
+  const personalOf = (p: string) => {
+    const match = READ_PARTS.find((r) => r === p);
+    return match ? built[asked.indexOf(match)] : undefined;
+  };
   const gathered = isNow
     ? nowGathered(
         ref,
@@ -376,8 +391,8 @@ export async function person(
         held: (show) => heldLines(db, ref, timeline, show),
         heldYears: heldYearsOf(db, ref),
         offers: offersOf(personal),
-        part: part as ReadPart,
-        personal: personalOf(part),
+        part: readPart,
+        personal: personalOf(readPart),
         ref: partRef,
         span: o.span,
         timeline,

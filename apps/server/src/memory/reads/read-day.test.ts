@@ -22,7 +22,6 @@ import {
 } from "../../test-data/record-fixtures";
 import { dayRecords } from "../day-records";
 import { OWNER } from "../identity/read-truth";
-import type { Step } from "../runs/run";
 import { episodeLine } from "../search/index-rows";
 import { EPISODES, INDEX, UNITS, ZONES } from "../store/memory-paths";
 import { noteZones } from "../time/note-zones";
@@ -279,16 +278,21 @@ test("a payment after crossing the date line stays under its episode on that his
     }
     expect(first.refs.episodes).toEqual([episode.id]);
     expect(first.refs.payments).toEqual([]);
-    await dayRecords([day], undefined, {
-      end: () => undefined,
-    } as unknown as Step);
+    const stubStep = await (
+      await import("../runs/run")
+    ).begin("day-records", "main", {}, undefined, { ephemeral: true });
+    await dayRecords([day], undefined, stubStep);
     expect(replies).toHaveBeenCalledTimes(1);
     const call = replies.mock.calls[0]?.[0][0]?.call;
     expect(call?.keys).toEqual([episode.id]);
-    expect(call?.input).toMatchObject({
-      day,
-      day_lines: expect.stringContaining("Paid: €7"),
-    });
+    expect(call?.input).toMatchObject({ day });
+    expect(
+      call?.input !== undefined &&
+        "day_lines" in call.input &&
+        typeof call.input.day_lines === "string"
+        ? call.input.day_lines
+        : ""
+    ).toContain("Paid: €7");
   } finally {
     replies.mockRestore();
     money.mockRestore();

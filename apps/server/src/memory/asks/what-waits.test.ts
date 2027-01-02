@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 
 import { clock } from "../../core/clock";
+import type { RequestForOwnerGroup } from "../../core/request-for-owner-group";
 import { requestsOnMatterOf } from "../needs-owner/owner-request-model";
 import {
   HOW_ASKED,
@@ -12,7 +13,7 @@ import {
 
 // The one rule behind the badge and every count (the owner, 23 Dec 2026): a decision an agent asked, or broken setup.
 test("what waits on him now: an agent's question and broken setup; never his own step, a question of Life's, or what only works with less", () => {
-  const of = (group: string, ref = "r") => ({ group, ref }) as never;
+  const of = (group: RequestForOwnerGroup, ref = "r") => ({ group, ref });
   const waiting = [
     of("agent question", "dec_000000000001"),
     of("fix", "fix:broken/ai"),
@@ -43,34 +44,39 @@ test("what waits on him now: an agent's question and broken setup; never his own
 
 const ask = (
   ref: string,
-  group: string,
+  group: RequestForOwnerGroup,
   more: {
     day?: string;
     deadline?: string;
+    importance?: "high";
     important?: boolean;
     matter?: string;
     matterIds?: string[];
     matters?: number;
     observations?: number;
   } = {}
-) =>
-  ({
-    day: more.day ?? "2026-11-01",
-    deadline: more.deadline ?? null,
-    group,
-    matter:
-      typeof more.matter === "string" && more.matter !== ""
-        ? { id: more.matter, important: more.important }
-        : null,
-    ref,
-    ridesOn: {
-      matterIds: more.matterIds ?? [],
-      matters: more.matters ?? 0,
-      observations: more.observations ?? 0,
-      pages: 0,
-    },
-    subject: null,
-  }) as never;
+) => ({
+  day: more.day ?? "2026-11-01",
+  deadline: more.deadline ?? null,
+  group,
+  ...(more.importance !== undefined ? { importance: more.importance } : {}),
+  matter:
+    typeof more.matter === "string" && more.matter !== ""
+      ? {
+          id: more.matter,
+          ...(more.important === true ? { important: true as const } : {}),
+          name: more.matter,
+        }
+      : null,
+  ref,
+  ridesOn: {
+    matterIds: more.matterIds ?? [],
+    matters: more.matters ?? 0,
+    observations: more.observations ?? 0,
+    pages: 0,
+  },
+  subject: null,
+});
 
 test("the order: his agents' asks first, then deadlines soonest, then important, then the longest waiting; a matter's asks together", () => {
   const order = requestOrderOf(
@@ -139,17 +145,16 @@ test("a card with its deadline ahead comes before agents' asks whose deadlines p
 test("the order is a consistent sort: ranked your move cards first, then a name check by its deadline", () => {
   const move = (ref: string, matterRank: number, deadline: string) =>
     Object.assign(ask(ref, "your move", { deadline }), { matterRank });
-  const list = [
-    move("move-a", 1, "2026-11-20"),
-    move("move-b", 2, "2026-11-05"),
-    ask("name-c", "name", { deadline: "2026-11-10" }),
-  ];
-  for (const turn of [list, list.toReversed(), [list[2], list[0], list[1]]]) {
-    expect(
-      requestOrderOf(turn as never[], clock()).map(
-        (c: { ref: string }) => c.ref
-      )
-    ).toEqual(["move-a", "move-b", "name-c"]);
+  const moveA = move("move-a", 1, "2026-11-20");
+  const moveB = move("move-b", 2, "2026-11-05");
+  const nameC = ask("name-c", "name", { deadline: "2026-11-10" });
+  const list = [moveA, moveB, nameC];
+  for (const turn of [list, list.toReversed(), [nameC, moveA, moveB]]) {
+    expect(requestOrderOf(turn, clock()).map((c) => c.ref)).toEqual([
+      "move-a",
+      "move-b",
+      "name-c",
+    ]);
   }
 });
 
@@ -166,10 +171,9 @@ test("can't be forgotten: an ending check is listed; a hidden your move card is 
   expect(
     list.filter(isListedRequest).map((c: { ref: string }) => c.ref)
   ).toEqual(["ending", "move"]);
-  expect(
-    requestsOnMatterOf<{ matter: never; ref: string; ridesOn: never }>(
-      list,
-      "m1"
-    ).map((c) => c.ref)
-  ).toEqual(["ending", "move", "hidden"]);
+  expect(requestsOnMatterOf(list, "m1").map((c) => c.ref)).toEqual([
+    "ending",
+    "move",
+    "hidden",
+  ]);
 });

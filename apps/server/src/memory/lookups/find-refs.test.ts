@@ -1,3 +1,4 @@
+import { Database } from "bun:sqlite";
 import { afterEach, expect, test as it, mock, spyOn } from "bun:test";
 import {
   mkdirSync,
@@ -54,7 +55,6 @@ import * as readEpisodesModule from "../episodes/read-episodes";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { OWNER_REQUESTS } from "../owner-requests/submitted-request-events";
 import { openById } from "../reads/open-by-id";
-import type { Ref } from "../refs/refs";
 import { parseRef } from "../refs/refs";
 import { reindex } from "../search/index-writer";
 import * as memoryPathsModule from "../store/memory-paths";
@@ -71,15 +71,40 @@ afterEach(() => mock.restore());
 
 const MATTER = "matter_aaaaaaaaaaaa";
 const OBS = "obs_cccccccccccc";
+type BookMatter = Awaited<ReturnType<SharedReads["book"]>>[number];
+const matterStub = (
+  id: string,
+  steps: BookMatter["steps"] = []
+): BookMatter => ({
+  areas: [],
+  hasOwnOpenStep: false,
+  id,
+  important: false,
+  lifecycle: "open",
+  name: id,
+  openSteps: [],
+  owedTo: [],
+  projects: [],
+  status: "moving",
+  steps,
+  waitingOn: [],
+  with: [],
+});
 const reads: SharedReads = {
   book: () =>
     Promise.resolve([
-      { id: MATTER, steps: [] },
-      {
-        id: "matter_eeeeeeeeeeee",
-        steps: [{ kind: "todo_item", ref: "entry_eeeeeeeeeeee" }],
-      },
-    ] as unknown as Awaited<ReturnType<SharedReads["book"]>>),
+      matterStub(MATTER),
+      matterStub("matter_eeeeeeeeeeee", [
+        {
+          at: "2026-10-14T10:00:00.000Z",
+          day: "2026-10-14",
+          kind: "todo_item",
+          quote: "",
+          ref: "entry_eeeeeeeeeeee",
+          text: "",
+        },
+      ]),
+    ]),
   people: readsOnce().people,
 };
 const open = () => {
@@ -95,7 +120,11 @@ const open = () => {
 };
 /** Whether `id` names something that exists, or why not. */
 const found = async (id: string) => {
-  const f = await findRef(parseRef(id) as Ref, reads, open);
+  const parsed = parseRef(id);
+  if ("error" in parsed) {
+    throw new Error(parsed.error);
+  }
+  const f = await findRef(parsed, reads, open);
   return f.found ? true : f.why;
 };
 
@@ -173,20 +202,25 @@ it("openable-matches-fetchable: every ref a card's link may name (`isOpenableRef
     expect([id, why === true || !REFUSED.test(why)]).toEqual([id, true]);
   }
   for (const id of ids.filter((x) => !accepted.includes(x) && x !== "c1")) {
-    expect([id, await found(id)]).toEqual([id, expect.stringMatching(REFUSED)]);
+    const why = await found(id);
+    expect([id, typeof why === "string" && REFUSED.test(why)]).toEqual([
+      id,
+      true,
+    ]);
   }
 });
 
 it("an observation by its index row, a unit, a file's line", async () => {
-  spyOn(readIndexModule, "readIndex").mockImplementation(((
-    read: (db: unknown) => unknown
-  ) =>
-    read({
-      query: () => ({
-        get: (id: string) =>
-          id === OBS ? { date: "2026-10-14", id, text: "Kit fixed it" } : null,
-      }),
-    })) as typeof readIndexModule.readIndex);
+  const db = new Database(":memory:");
+  db.run(
+    "create table observations (id text, date text, text text, channel text, ref text, speaker text, unit text, superseded_by text); create table observation_lines (id text, made_hash text);"
+  );
+  db.query("insert into observations (id, date, text) values (?, ?, ?)").run(
+    OBS,
+    "2026-10-14",
+    "Kit fixed it"
+  );
+  spyOn(readIndexModule, "readIndex").mockImplementation((read) => read(db));
   spyOn(readUnitsModule, "readUnit").mockImplementation((id) =>
     Promise.resolve(id === "unit_000000000001" ? unit() : undefined)
   );
@@ -230,17 +264,27 @@ it("a message by its id, whatever its age; a source that can't find one says so"
     since.toISOString() === event.at ? [event] : []
   );
   // He turned WhatsApp on, and Notes, whose store finds no message by id; Messages is off.
-  spyOn(sources, "enabledSources").mockReturnValue([
+  const mockedSources: Descriptor[] = [
     {
       kind: "chat",
       label: "WhatsApp",
       messageAt: (m: string) =>
         m === id ? { first: event.at, last: event.at } : undefined,
       name: "whatsapp",
+      onMap: false,
       read,
+      silentAfter: 1,
     },
-    { kind: "own_writing", label: "Notes", name: "notes", read: () => [] },
-  ] as unknown as Descriptor[]);
+    {
+      kind: "own_writing",
+      label: "Notes",
+      name: "notes",
+      onMap: false,
+      read: () => [],
+      silentAfter: 1,
+    },
+  ];
+  spyOn(sources, "enabledSources").mockReturnValue(mockedSources);
   expect(await found(`msg:whatsapp|${id}`)).toBe(true);
   expect(await found("msg:whatsapp|whatsapp:120@g.us/S9")).toBe(
     "no WhatsApp message whatsapp:120@g.us/S9"
@@ -483,12 +527,14 @@ it("bridged-sticker-deletable: a bridged sticker is found by its id through Mess
   const options = { archive, synapse: hs.synapse };
   const messaging = bridgedMessaging(line, options);
   const id = messaging.page(ROOM, {}, 5).find((m) => m.sticker)?.id ?? "";
-  const d = {
-    kind: "chat" as const,
+  const d: Descriptor = {
+    kind: "chat",
     label: "LINE",
     messageAt: (x: string) => readArchivedMessageAt("line", x, archive),
     messaging,
     name: "line",
+    onMap: false,
+    silentAfter: 1,
     read: (since: Date, before?: Date) =>
       readBridged(line, since, before, options),
   };
@@ -500,7 +546,7 @@ it("bridged-sticker-deletable: a bridged sticker is found by its id through Mess
     text: "a waving cat",
   });
   // No unit holds a sticker (`read` gives none): a deletion of it names none, so its day's facts stay (#2672).
-  spyOn(sources, "enabledSources").mockReturnValue([d as Descriptor]);
+  spyOn(sources, "enabledSources").mockReturnValue([d]);
   const [text] = readBridged(line, new Date(0), undefined, options);
   const targets = await Promise.all(
     [id, text?.id ?? ""].map((x) => readResolvedTarget(messageRefOf("line", x)))

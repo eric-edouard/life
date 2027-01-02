@@ -100,7 +100,10 @@ export async function matchesOfRule(
       prompt: RULE_MATCHES_PROMPT,
       reads: readsOf(open.map((m) => ({ source: "memory", unit: m.id }))),
     });
-    const list = (reply as { matters?: unknown } | null)?.matters;
+    const list =
+      typeof reply === "object" && reply !== null && "matters" in reply
+        ? reply.matters
+        : undefined;
     for (const key of Array.isArray(list) ? list : []) {
       const m = open[Number(CALL_ID.exec(String(key))?.[1]) - 1];
       if (m) {

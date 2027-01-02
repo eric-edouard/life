@@ -63,7 +63,8 @@ export const voidedBy = (
         ? [
             {
               answer: d.answer,
-              ...(outcome ?? { undone: l as AnswerWithdrawn }),
+              ...(outcome ??
+                (l.kind === "answer-withdrawn" ? { undone: l } : {})),
             },
           ]
         : []),

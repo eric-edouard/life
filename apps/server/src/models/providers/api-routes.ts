@@ -261,19 +261,39 @@ export async function askRoutes(call: ModelCall): Promise<Answer> {
         answer.failure === "not_json";
     } catch (e) {
       rethrowModelPause(e);
+      const err = e instanceof Error ? e : new Error(String(e));
       answer = {
-        failure: (e as Error).name,
-        refusal: (e as Error).message,
+        failure: err.name,
+        refusal: err.message,
         text: "",
       };
-      isForAnother = (e as { isForAnother?: boolean }).isForAnother === true;
+      isForAnother =
+        typeof e === "object" &&
+        e !== null &&
+        "isForAnother" in e &&
+        e.isForAnother === true;
     }
     const { costUsd, ...fields } = answer.fields ?? {};
-    const spent = fields.tokens as Tokens | undefined;
+    const rawTokens = fields.tokens;
+    const spent: Tokens | undefined =
+      typeof rawTokens === "object" &&
+      rawTokens !== null &&
+      "cached" in rawTokens &&
+      "input" in rawTokens &&
+      "output" in rawTokens &&
+      typeof rawTokens.cached === "number" &&
+      typeof rawTokens.input === "number" &&
+      typeof rawTokens.output === "number"
+        ? {
+            cached: rawTokens.cached,
+            input: rawTokens.input,
+            output: rawTokens.output,
+          }
+        : undefined;
     tokens = spent ? add(tokens ?? NONE, spent) : tokens;
     spentByRouter[router] = withTry(
       spentByRouter[router],
-      costUsd as number | undefined,
+      typeof costUsd === "number" ? costUsd : undefined,
       spent
     );
     answer = {

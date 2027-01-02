@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { copyFile, mkdir, readFile } from "node:fs/promises";
 import { dirname, join, relative } from "node:path";
 
+import { z } from "zod";
+
 import { clock, SECOND } from "../../core/clock";
 import { writeWhole } from "../../core/files";
 import { LIFE_STATE_DIR } from "../../core/paths";
@@ -40,20 +42,22 @@ const NOW_WORDS: Record<string, string> = {
 const isCodeEffect = (e: string): e is Effect =>
   (EFFECTS as readonly string[]).includes(e);
 
+const LineV1Schema = z.object({
+  alert: z.unknown().optional(),
+  at: z.string(),
+  effect: z.string().optional(),
+  id: z.string(),
+  replaces: z.string().optional(),
+  said: z.string(),
+  schemaVersion: z.literal(1),
+  scope: z.string(),
+  text: z.string(),
+  until: z.string().optional(),
+  via: z.literal("tap").optional(),
+});
+
 /** A v1 line as stored. */
-interface LineV1 {
-  alert?: unknown;
-  at: string;
-  effect?: string;
-  id: string;
-  replaces?: string;
-  said: string;
-  schemaVersion: 1;
-  scope: string;
-  text: string;
-  until?: string;
-  via?: "tap";
-}
+type LineV1 = z.infer<typeof LineV1Schema>;
 
 /** One v1 line as v2: a code effect keeps its subject key as `about`; any other effect becomes words in `text`. */
 export const convertedLineOf = (v1: LineV1): OwnerInstruction => {
@@ -91,15 +95,18 @@ export const convertedFileOf = (text: string) => {
     .filter((l) => l.trim() !== "");
   let changed = 0;
   const out = lines.map((raw, n) => {
-    const line = JSON.parse(raw) as { schemaVersion?: number };
-    if (line.schemaVersion === 2) {
-      return JSON.stringify(OwnerInstruction.parse(line));
+    const rawLine: unknown = JSON.parse(raw);
+    const version = z
+      .object({ schemaVersion: z.number().optional() })
+      .parse(rawLine).schemaVersion;
+    if (version === 2) {
+      return JSON.stringify(OwnerInstruction.parse(rawLine));
     }
-    if (line.schemaVersion !== 1) {
-      throw new Error(`line ${n + 1}: schemaVersion ${line.schemaVersion}`);
+    if (version !== 1) {
+      throw new Error(`line ${n + 1}: schemaVersion ${version}`);
     }
     changed += 1;
-    return JSON.stringify(convertedLineOf(line as LineV1));
+    return JSON.stringify(convertedLineOf(LineV1Schema.parse(rawLine)));
   });
   return {
     changed,

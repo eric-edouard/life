@@ -468,12 +468,15 @@ test("a not-sent that found a message carries it to the card: wrote, else null",
     via: "connector",
   });
   const [d] = agentQuestionsNow(later(3));
+  if (!d?.notSent) {
+    throw new Error("missing notSent card");
+  }
   // The app gets when, by whom and its words, never the read ids.
-  expect(notSentOf(d as SubmittedRequestForOwner)?.wrote).toEqual(wrote);
+  expect(notSentOf(d)?.wrote).toEqual(wrote);
   expect(
     notSentOf({
-      ...(d as SubmittedRequestForOwner),
-      notSent: { ...d?.notSent, wrote: undefined } as never,
+      ...d,
+      notSent: { ...d.notSent, wrote: undefined },
     })?.wrote
   ).toBeNull();
 });
@@ -575,9 +578,9 @@ test("a send that never ended (a crash) is told as such a minute past its path's
   expect(agentQuestionsNow(later(HOUR + 6 * MIN - 1))[0]?.send).toBeUndefined();
   const [d] = agentQuestionsNow(later(HOUR + 6 * MIN));
   limit.mockRestore();
-  expect(d?.send).toMatchObject({
-    error: expect.stringContaining("never ended"),
-  });
+  expect(d?.send && "error" in d.send ? d.send.error : "").toContain(
+    "never ended"
+  );
   expect(
     settledBetween(agentQuestionsNow(later(2 * HOUR)), NOW, later(2 * HOUR))
   ).toHaveLength(1);
@@ -602,17 +605,51 @@ test("a request is checked: deadline in the future, stored in UTC, options its i
   expect(agentQuestionsNow(NOW)).toHaveLength(2);
 });
 
+type BookMatter = Awaited<
+  ReturnType<(typeof import("../matters/matters"))["readMatterBook"]>
+>[number];
+
+const stubMatter = (
+  id: string,
+  steps: {
+    ending?: BookMatter["steps"][number]["ending"];
+    kind?: BookMatter["steps"][number]["kind"];
+    ref: string;
+  }[]
+): BookMatter => ({
+  areas: [],
+  hasOwnOpenStep: false,
+  id,
+  important: false,
+  lifecycle: "open",
+  name: id,
+  openSteps: [],
+  owedTo: [],
+  projects: [],
+  status: "moving",
+  steps: steps.map((s) => ({
+    at: NOW.toISOString(),
+    day: "2026-11-18",
+    ...(s.ending ? { ending: s.ending } : {}),
+    kind: s.kind ?? "to_do",
+    quote: "",
+    ref: s.ref,
+    text: "",
+  })),
+  waitingOn: [],
+  with: [],
+});
+
 test("a matter's id as the subject rides on its newest step", async () => {
   const book = spyOn(
     await import("../matters/matters"),
     "readMatterBook"
   ).mockResolvedValue([
-    {
-      id: "matter_aaaaaaaaaaaa",
-      lifecycle: "open",
-      steps: [{ ref: "obs_000000000001" }, { ref: "obs_000000000002" }],
-    },
-  ] as never);
+    stubMatter("matter_aaaaaaaaaaaa", [
+      { ref: "obs_000000000001" },
+      { ref: "obs_000000000002" },
+    ]),
+  ]);
   try {
     await submitOwnerRequest(
       "planner",
@@ -643,28 +680,24 @@ test("settled in a half-open window: an answer at a window's end comes in the ne
 });
 
 // 20 Nov 2026: "Done" on an agent's card ended nothing in Life; an option marked `ends` is his word that it is done.
-const UNFINISHED_MATTER = {
-  id: "matter_aaaaaaaaaaaa",
-  lifecycle: "open",
-  steps: [
-    { kind: "episode", ref: "ep_000000000001" },
-    { kind: "to_do", ref: "obs_000000000001" },
-    {
-      ending: { at: NOW.toISOString(), by: "record", why: "done" },
-      kind: "promise",
-      ref: "obs_000000000002",
-    },
-  ],
-};
+const UNFINISHED_MATTER = stubMatter("matter_aaaaaaaaaaaa", [
+  { kind: "episode", ref: "ep_000000000001" },
+  { kind: "to_do", ref: "obs_000000000001" },
+  {
+    ending: { at: NOW.toISOString(), by: "record", why: "done" },
+    kind: "promise",
+    ref: "obs_000000000002",
+  },
+]);
 const DONE = { ends: "step", id: "done", label: "Done" };
 const withMatter = async <T>(
   run: () => Promise<T>,
-  matters: object[] = [UNFINISHED_MATTER]
+  matters: BookMatter[] = [UNFINISHED_MATTER]
 ) => {
   const book = spyOn(
     await import("../matters/matters"),
     "readMatterBook"
-  ).mockResolvedValue(matters as never);
+  ).mockResolvedValue(matters);
   // The made-up steps a card links open nothing here: whether its links open is `find-refs.test.ts`'s.
   const refs = spyOn(
     await import("../lookups/find-refs"),
@@ -723,16 +756,36 @@ test("an `ends` option is checked when asked: on an open step or matter, never o
 // close-each-open-step (life#2087): paying for dinner did not prove the promised dress rental was paid.
 test("close-each-open-step: a done option ending a whole matter must link each open step in its context; a drop needs none", async () => {
   const birthday = {
+    areas: [],
+    hasOwnOpenStep: true,
     id: "matter_bbbbbbbbbbbb",
-    lifecycle: "open",
+    important: false,
+    lifecycle: "open" as const,
+    name: "Mira's birthday",
+    openSteps: [],
+    owedTo: [],
+    projects: [],
+    status: "moving" as const,
     steps: [
-      { kind: "promise", ref: "obs_00000000000c", text: "Pay for the dinner" },
       {
-        kind: "promise",
+        at: NOW.toISOString(),
+        day: "2026-10-20",
+        kind: "promise" as const,
+        quote: "Pay for the dinner",
+        ref: "obs_00000000000c",
+        text: "Pay for the dinner",
+      },
+      {
+        at: NOW.toISOString(),
+        day: "2026-10-20",
+        kind: "promise" as const,
+        quote: "Pay for Mira's dress rental",
         ref: "obs_00000000000d",
         text: "Pay for Mira's dress rental",
       },
     ],
+    waitingOn: [],
+    with: [],
   };
   const close = (context: string, icon?: string) =>
     withMatter(
@@ -823,12 +876,12 @@ test("the asker hears of an end once its outcome is in: a failure carries its er
   });
   // The outcome is stamped at the real clock, after `now`: a window to the far future holds it.
   const ever = new Date("2100-01-01T00:00:00.000Z");
-  expect(settledBetween(agentQuestionsNow(later(DAY)), NOW, ever)).toEqual([
-    expect.objectContaining({
-      end: expect.objectContaining({ error: "Not done: the list app is off." }),
-      id,
-    }),
-  ]);
+  const settled = settledBetween(agentQuestionsNow(later(DAY)), NOW, ever);
+  expect(settled).toHaveLength(1);
+  expect(settled[0]).toMatchObject({
+    end: { error: "Not done: the list app is off." },
+    id,
+  });
   rmSync(OWNER_REQUESTS, { force: true });
   const hung = await submitEndRequest();
   const never = answerSubmittedRequest(hung.id, ["done"], undefined, {

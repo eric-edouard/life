@@ -12,10 +12,14 @@ export interface CodeNode {
   [key: string]: unknown;
 }
 
+const isCodeNode = (value: unknown): value is CodeNode =>
+  typeof value === "object" &&
+  value !== null &&
+  "type" in value &&
+  typeof value.type === "string";
+
 export const nodeOf = (value: unknown): CodeNode | undefined =>
-  value && typeof value === "object" && "type" in value
-    ? (value as CodeNode)
-    : undefined;
+  isCodeNode(value) ? value : undefined;
 
 /** Code nodes only: comments and source locations never become calls or imports. */
 export function nodesOf(value: unknown): CodeNode[] {
@@ -52,7 +56,12 @@ export const parseCode = (source: string, file = "code.ts") =>
 
 export const codeNameOf = (value: unknown): string => {
   const node = nodeOf(value);
-  return String(node?.name ?? node?.value ?? "");
+  const raw = node?.name ?? node?.value;
+  return typeof raw === "string" ||
+    typeof raw === "number" ||
+    typeof raw === "boolean"
+    ? String(raw)
+    : "";
 };
 
 export const calledOf = (value: unknown): string => {

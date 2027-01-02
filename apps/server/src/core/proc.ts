@@ -8,6 +8,7 @@ import { delimiter, posix, win32 } from "node:path";
 import { cliEnv } from "./cli-env";
 import { MIN } from "./clock";
 import { WINDOWS } from "./platform";
+import { thrownErrorOf } from "./thrown-error";
 
 /** Ends `pid` and every process under it on Windows, where there are no process groups (`process.kill(-pid)` throws). */
 export function killTree(pid: number) {
@@ -82,7 +83,7 @@ export async function exec(
     return {
       code: -1,
       killed: null,
-      stderr: (e as Error).message,
+      stderr: thrownErrorOf(e).message,
       stdout: "",
       timedOut: false,
     };

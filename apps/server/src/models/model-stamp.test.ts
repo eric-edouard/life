@@ -9,6 +9,9 @@ import {
 } from "../test-data/architecture-gate";
 import { llmFor, stamp } from "./llm";
 
+const listOf = (value: unknown): unknown[] =>
+  Array.isArray(value) ? value : [];
+
 /** Zod shapes describe stored metadata; runtime objects must come from the canonical stamp. */
 const manualStampsOf = (source: string) => {
   const nodes = parseCode(source);
@@ -20,14 +23,14 @@ const manualStampsOf = (source: string) => {
           codeNameOf(nodeOf(node.callee)?.object) === "z" &&
           codeNameOf(nodeOf(node.callee)?.property) === "object"
       )
-      .map((node) => (node.arguments as unknown[])[0])
+      .map((node) => listOf(node.arguments)[0])
   );
   return nodes.filter((node) => {
     if (node.type !== "ObjectExpression" || shapes.has(node)) {
       return false;
     }
     const keys = new Set(
-      (node.properties as unknown[]).map((property) =>
+      listOf(node.properties).map((property) =>
         codeNameOf(nodeOf(property)?.key)
       )
     );

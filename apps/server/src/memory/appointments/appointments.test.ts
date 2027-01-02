@@ -27,22 +27,51 @@ const checkedAppointments = (
 ) => projectAppointments(appointmentReadingsOf(answer, inputs), inputs);
 
 const UNIT = "unit_000000000001";
-const fact = (id: string, over: Partial<Observation> = {}) =>
-  ({
-    date: "2026-11-08",
-    id,
-    madeBy: { run: "r1", unitHash: "h" },
-    modality: "plan",
-    unit: UNIT,
-    when: null,
-    ...over,
-  }) as Observation;
+const fact = (id: string, over: Partial<Observation> = {}): Observation => ({
+  area: null,
+  at: "2026-11-08T10:00:00.000Z",
+  confidence: 1,
+  date: "2026-11-08",
+  id,
+  importance: 2,
+  madeBy: {
+    engine: "codex",
+    model: "m",
+    prompt: "p",
+    run: "r1",
+    unitHash: "h",
+  },
+  modality: "plan",
+  quote: "q",
+  schemaVersion: 1,
+  source: { channel: "whatsapp", ref: `m:${id}` },
+  speaker: "person:me",
+  subjects: [],
+  text: "t",
+  type: "promise",
+  tz: "UTC",
+  unit: UNIT,
+  validFrom: null,
+  validTo: null,
+  when: null,
+  ...over,
+});
 const statusInputs = (retired: string[] = []): ObservationStatusInputs => ({
   corrections: [],
   live: new Set([UNIT]),
   retired: new Map(
-    retired.map((id) => [id, { by: "obs_ffffffffffff" }])
-  ) as ObservationStatusInputs["retired"],
+    retired.map((id) => [
+      id,
+      {
+        at: "2026-11-08T10:00:00.000Z",
+        by: "obs_ffffffffffff",
+        observation: id,
+        schemaVersion: 1 as const,
+        validTo: "2026-11-08",
+        why: null,
+      },
+    ])
+  ),
   standing: new Map(),
 });
 
@@ -128,9 +157,11 @@ test("case night-never-creates: a reply keeps only appointments on facts it was 
     ctx
   );
   expect(invalid).toBe(5);
-  expect(appointments).toEqual([
-    expect.objectContaining({ id: "apt_000000000001", timeGuessed: false }),
-  ]);
+  expect(appointments).toHaveLength(1);
+  expect(appointments[0]).toMatchObject({
+    id: "apt_000000000001",
+    timeGuessed: false,
+  });
   expect(
     checkedAppointments({ appointments: [reply({})] }, { ...ctx, held: [] })
       .appointments
@@ -174,9 +205,9 @@ test("a held appointment whose fact a newer one replaced keeps its id on a readi
     { appointments: [reply({ facts: ["obs_00000000000d"] })] },
     {
       ...ctx,
-      held: [
-        { ...ctx.held[0], observations: ["obs_00000000000c"] } as Appointment,
-      ],
+      held: ctx.held[0]
+        ? [{ ...ctx.held[0], observations: ["obs_00000000000c"] }]
+        : [],
       shown: new Set(["obs_00000000000d"]),
     }
   );
@@ -256,7 +287,10 @@ test("the night takes over an arrival's id when its facts cite the arrival's mes
 });
 
 test("a held arrival can change start on its own fact while another fact cites the same message", () => {
-  const held = ctx.held[0] as Appointment;
+  const held = ctx.held[0];
+  if (held === undefined) {
+    throw new Error("missing held appointment");
+  }
   const other = "obs_000000000002";
   const { appointments } = checkedAppointments(
     {
@@ -273,14 +307,20 @@ test("a held arrival can change start on its own fact while another fact cites t
       hasEvent: (id) => id === held.id,
     }
   );
-  expect(appointments).toEqual([
-    expect.objectContaining({ id: held.id, start: "2026-11-11 15:00" }),
-  ]);
+  expect(appointments).toHaveLength(1);
+  expect(appointments[0]).toMatchObject({
+    id: held.id,
+    start: "2026-11-11 15:00",
+  });
 });
 
 test("when a held arrival's facts split between readings, its start distinguishes them", () => {
-  const held = {
-    ...(ctx.held[0] as Appointment),
+  const firstHeld = ctx.held[0];
+  if (firstHeld === undefined) {
+    throw new Error("missing held appointment");
+  }
+  const held: Appointment = {
+    ...firstHeld,
     observations: ["obs_000000000001", "obs_000000000002"],
   };
   const { appointments } = checkedAppointments(

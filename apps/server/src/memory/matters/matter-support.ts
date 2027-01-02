@@ -2,12 +2,8 @@
 // passes (owner's ruling, prompts audit R1 and R2): it rests on at least one raw source, and states no long number its
 // sources don't hold.
 import { InstructionId } from "../../records/fields";
-import type {
-  MatterEvent,
-  MatterNow,
-  RawRef,
-} from "../../records/matter-event";
-import { sourcesOfMatter } from "../../records/matter-event";
+import type { MatterEvent, MatterNow } from "../../records/matter-event";
+import { RawRef, sourcesOfMatter } from "../../records/matter-event";
 import { sourceRefOf } from "../corrections/deletions";
 import { isDerivedRefOf } from "../refs/refs";
 import { isReplyMatterKeyOf } from "../replies/reply-matter";
@@ -184,10 +180,12 @@ export function withSendersOf<E extends Pick<MatterEvent, "by">>(
       (e.by === "model" ? kept.get(r.ref) : given) ?? messageSenderOf(r.ref);
     return typeof by === "string" && by !== "" ? { ...r, by } : r;
   };
+  const primary = "primary" in e ? RawRef.safeParse(e.primary) : undefined;
+  const refs = "refs" in e ? RawRef.array().safeParse(e.refs) : undefined;
   return {
     ...e,
-    ...("primary" in e && { primary: of(e.primary as RawRef) }),
-    ...("refs" in e && Array.isArray(e.refs) && { refs: e.refs.map(of) }),
+    ...(primary?.success === true ? { primary: of(primary.data) } : {}),
+    ...(refs?.success === true ? { refs: refs.data.map(of) } : {}),
   };
 }
 

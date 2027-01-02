@@ -194,3 +194,38 @@ test("a failed second page never returns the first as a snapshot", async () => {
   });
   await expect(pull(backend)).rejects.toThrow("offline");
 });
+
+test("Google Tasks accepts null nextPageToken and null optional task fields", async () => {
+  const { backend } = harness((args) =>
+    args[0] === "lists"
+      ? { nextPageToken: null, tasklists: [{ id: "l", title: "Home" }] }
+      : {
+          nextPageToken: null,
+          tasks: [
+            {
+              completed: null,
+              deleted: null,
+              due: null,
+              id: "t1",
+              notes: null,
+              parent: null,
+              status: null,
+              title: null,
+              updated: null,
+            },
+          ],
+        }
+  );
+  const { live } = await pull(backend);
+  expect(live).toEqual([
+    {
+      allDay: true,
+      completed: false,
+      dueDate: undefined,
+      id: "l/t1",
+      list: "Home",
+      notes: undefined,
+      title: "",
+    },
+  ]);
+});

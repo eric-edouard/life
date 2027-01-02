@@ -66,8 +66,12 @@ test("explicit rebuild is bounded, resumes its failed month, and never changes u
 
 test("rebuild checks uncertainty over expanded edge days and defers their whole natural run", async () => {
   const boundary = dayStart("2004-06-01").getTime();
+  const [sample] = all;
+  if (!sample) {
+    throw new Error("expected sample event");
+  }
   const events = [-1, 1].map((m, i): SourceEvent => ({
-    ...(all[0] as SourceEvent),
+    ...sample,
     at: new Date(boundary + m * 60_000).toISOString(),
     id: `deferred:${i}`,
   }));

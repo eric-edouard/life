@@ -194,7 +194,7 @@ const drop = (
 const jobRowsOf = (page: Page) => [
   ...page.jobs.map((j) => [
     j.id,
-    j.endedOnSilence ? 1 : 0,
+    j.endedOnSilence === true ? 1 : 0,
     j.state ?? null,
     j.sourceId ?? null,
     j.pages?.[0]?.[0] ?? null,
@@ -357,11 +357,13 @@ export const apply = (
 // Identity and the local timestamp must both survive. A count can match after one turn replaces another.
 const verifyReplay = (db: Database): void => {
   const missing = db
-    .query(`select 1 from refold_turn_seen s
+    .query<unknown, []>(
+      `select 1 from refold_turn_seen s
     left join turns t on t.job_id = s.job_id and t.turn_index = s.turn_index
-    where t.seen_at is not s.seen_at limit 1`)
+    where t.seen_at is not s.seen_at limit 1`
+    )
     .get();
-  if (missing) {
+  if (missing !== null) {
     throw new Error(
       "Incomplete voice replay: retained turn timestamps are missing"
     );

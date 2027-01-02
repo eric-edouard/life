@@ -105,7 +105,9 @@ function spentOf(events: LogEvent[], days: number) {
   });
   for (const [key, c] of byCall) {
     const [run = "", date = ""] = key.split("|");
-    const reads = Object.entries(c.reads) as [Row, number][];
+    const reads = Object.entries(c.reads).flatMap(([k, v]): [Row, number][] =>
+      v !== undefined ? [[k, v]] : []
+    );
     const total = reads.reduce((n, [, x]) => n + x, 0);
     const step = stepOf.get(run) ?? "unknown";
     for (const [source, n] of reads) {

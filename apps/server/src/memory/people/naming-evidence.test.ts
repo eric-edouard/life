@@ -293,7 +293,8 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
         mixed: new Set(mixed ? ["V1"] : []),
       }).voices[0];
     expect(stored("sure")?.confidence).toBe("sure");
-    expect((stored("sure") as { why?: string } | undefined)?.why).toBe(
+    const sure = stored("sure");
+    expect(sure && "why" in sure ? sure.why : undefined).toBe(
       "Planned that day: lunch"
     );
     expect(stored("sure", true)?.confidence).toBe("likely");
@@ -347,11 +348,27 @@ describe("checkedVoices with excerpted lines and non-person classifications", ()
 
 /** What code knows of voice `V1` against a calendar guest: `more` is what the sound gives. */
 const evidenceOnGuest = (more: object) => {
-  const part = {
+  const part: SpokenPart = {
+    at: "2026-10-10T10:00:00.000Z",
+    chars: 5,
     day: "2026-10-10",
     keys: ["job-1@2026-10-10T10:00:00.000Z"],
-    voices: [{ text: "hello" }],
-  } as unknown as SpokenPart;
+    lines: ["[0] 10:00 V1: hello"],
+    people: [],
+    ref: "job-1:0@2026-10-10T10:00:00.000Z",
+    units: [],
+    until: "2026-10-10T10:01:00.000Z",
+    voices: [
+      {
+        from: null,
+        label: "speaker_1",
+        name: null,
+        owner: false,
+        text: "hello",
+        time: "2026-10-10T10:00:00.000Z",
+      },
+    ],
+  };
   return evidenceOf(
     part,
     { lineTokens: ["V1"], members: new Map([["V1", new Map([["v", [0]]])]]) },
@@ -371,7 +388,7 @@ const evidenceOnGuest = (more: object) => {
       rows: new Map(),
       scheduled: new Map([["2026-10-10", new Map([["person:ana", "lunch"]])]]),
       ...more,
-    } as unknown as Parameters<typeof evidenceOf>[2]
+    }
   ).evidence.get("V1 person:ana");
 };
 

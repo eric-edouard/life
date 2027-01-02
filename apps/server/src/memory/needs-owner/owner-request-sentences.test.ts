@@ -13,6 +13,7 @@ import * as voiceSpeakers from "../../voice-server/voice-server-speakers";
 import { cutOf } from "../corrections/deletions";
 import { holdsName } from "../identity/unit-names";
 import type { People } from "../people/read-people";
+import { readPeople } from "../people/read-people";
 import { CORRECTIONS, EPISODES, UNITS } from "../store/memory-paths";
 import { localDate } from "../time/zone-store";
 import * as words from "../units/unit-lines";
@@ -21,21 +22,36 @@ import { requestsForOwnerOf } from "./owner-request-model";
 import type { NameRow } from "./owner-request-sentences";
 import { nameGroupsOf, readNameContexts } from "./owner-request-sentences";
 
-const people = {
+const basePeople = await readPeople();
+const people: People = {
+  ...basePeople,
   nameOf: (r: string) => r.replace("unknown:", ""),
   resolve: () => null,
-  truth: {},
-} as unknown as People;
+  truth: {
+    areas: [],
+    chats: [],
+    me: { text: "" },
+    organizations: [],
+    people: [],
+    projects: [],
+  },
+};
 
-const unit = (over: Partial<Unit> = {}) =>
-  ({
-    hash: "h1",
-    id: "unit_000000000001",
-    key: "chat-1",
-    source: "whatsapp",
-    title: "Kitchen crew",
-    ...over,
-  }) as Unit;
+const unit = (over: Partial<Unit> = {}): Unit => ({
+  date: "2026-11-01",
+  end: "2026-11-01T10:00:00.000Z",
+  hash: "h1",
+  id: "unit_000000000001",
+  key: "chat-1",
+  people: [],
+  refs: [],
+  schemaVersion: 1,
+  source: "whatsapp",
+  start: "2026-11-01T09:00:00.000Z",
+  stats: { chars: 0, fromMe: 0, items: 0 },
+  title: "Kitchen crew",
+  ...over,
+});
 
 const turnOf = (i: number, speaker: string, text: string) => ({
   at: `2026-11-01T09:0${i}:00.000Z`,
@@ -75,10 +91,10 @@ test("a name matches whole words, ignoring case and accents", () => {
 
 test("a name's sentence is the unit's own line holding it, who said it and where; a repeat read of an unchanged unit reads nothing", async () => {
   let held = [unit()];
-  const read = spyOn(words, "unitLines").mockResolvedValue({
-    built: {},
+  const read = spyOn(words, "unitLines").mockReturnValue({
+    built: { messages: [], text: "", unit: unit() },
     lines: chat,
-  } as never);
+  });
   try {
     const [context] = [
       ...(await readNameContexts(wanted, people, held)).values(),
@@ -398,10 +414,10 @@ test("a name's card shows a line that holds the name, never the newest line when
   // Without the unit read: the quote of the newest line that holds the name, not the newest line.
   const [plain] = requestsForOwnerOf(base);
   expect(plain).toMatchObject({
-    context: expect.stringContaining("> Bastien said he comes Thursday\n"),
     question: 'Who is "Bastien / bastien"?',
     said: { by: "Dana", text: "Bastien said he comes Thursday" },
   });
+  expect(plain?.context).toContain("> Bastien said he comes Thursday\n");
   expect(plain?.onMatters).toEqual([
     { id: "matter_aaaaaaaaaaaa", name: "Kitchen quote" },
   ]);
@@ -440,13 +456,13 @@ test("a name's card shows a line that holds the name, never the newest line when
 
 test("a name shows the observation's own sentence, not an earlier line that also names the person", async () => {
   const held = [unit({ hash: "h6" })];
-  const read = spyOn(words, "unitLines").mockResolvedValue({
-    built: {},
+  const read = spyOn(words, "unitLines").mockReturnValue({
+    built: { messages: [], text: "", unit: unit({ hash: "h6" }) },
     lines: [
       turnOf(0, "unknown:Dana", "Bastien called earlier."),
       ...chat.slice(1),
     ],
-  } as never);
+  });
   try {
     const [context] = [
       ...(await readNameContexts(wanted, people, held)).values(),

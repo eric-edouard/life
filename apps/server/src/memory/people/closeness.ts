@@ -309,7 +309,7 @@ export const closerOf = (l: {
       ClosenessLevel.options.indexOf(l.personal),
       ClosenessLevel.options.indexOf(l.work)
     )
-  ] as ClosenessLevel;
+  ] ?? l.personal;
 
 /** The levels that keep a page: the close, and the once close (their page stays as their history). */
 const PAGED = new Set<ClosenessLevel>(["inner", "regular", "faded"]);
@@ -363,7 +363,9 @@ export const personallyClose = (levels: ReturnType<typeof levelsNow>) =>
   );
 
 /** Who has a page now (`pagedBy` over the ledger and his corrections). */
-export async function pagedNow(people: Folds & Pick<People, "truth">) {
+export async function pagedNow(
+  people: Folds & { truth: Pick<Truth, "people"> }
+) {
   return pagedBy(levelsWith(people), await readWaiting(people));
 }
 

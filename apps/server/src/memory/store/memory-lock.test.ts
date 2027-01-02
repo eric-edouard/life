@@ -74,8 +74,11 @@ test("unlockedFor throws when the lock is never free again, the pass's error as 
         { everyMs: 5, waitMs: 20 }
       )
     ).catch((e: unknown) => e);
-    expect((failed as Error).message).toBe("memory lock not taken back");
-    expect(((failed as Error).cause as Error).message).toBe("sweep broke");
+    const err = failed instanceof Error ? failed : new Error(String(failed));
+    expect(err.message).toBe("memory lock not taken back");
+    const cause =
+      err.cause instanceof Error ? err.cause : new Error(String(err.cause));
+    expect(cause.message).toBe("sweep broke");
     expect(held(LOCK)?.note).toBe("watcher");
   } finally {
     releasePath(LOCK, state.other ?? undefined);

@@ -1,4 +1,5 @@
 import "./only-in-tests";
+import type { GogRunner } from "../core/gog";
 
 // A made-up Gmail for the copier's tests: messages as `gog gmail get` answers them, and a gog that answers searches by page.
 
@@ -9,7 +10,16 @@ export const HOUR_MS = 3600 * 1000;
 export const ME = "me@example.com";
 /** The live step's query (newer mail), as opposed to the backfill's. */
 export const LIVE_SEARCH = /^(newer_than|after:)/;
-export const ok = { code: 0, killed: null, stderr: "", stdout: "" };
+export const ok = {
+  code: 0,
+  killed: null,
+  stderr: "",
+  stdout: "",
+  timedOut: false,
+};
+
+const isAnswer = (value: unknown): value is Answer =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** One `gog gmail get` answer for a made-up message: its headers, its own words, and the reply it quotes under them. */
 export function got(id: string, over: Answer = {}) {
@@ -18,8 +28,13 @@ export function got(id: string, over: Answer = {}) {
     message_id: `<${id}.mid@mail.example.com>`,
     subject: "The invoice",
     to: ME,
-    ...(over.headers as Answer),
+    ...(isAnswer(over.headers) ? over.headers : {}),
   };
+  const internalDate =
+    typeof over.internalDate === "string" ||
+    typeof over.internalDate === "number"
+      ? String(over.internalDate)
+      : String(T0 - HOUR_MS);
   return {
     body:
       over.body ??
@@ -27,7 +42,7 @@ export function got(id: string, over: Answer = {}) {
     headers,
     message: {
       id,
-      internalDate: String(over.internalDate ?? T0 - HOUR_MS),
+      internalDate,
       labelIds: over.labelIds,
       payload: {
         headers: Object.entries(headers).map(([name, value]) => ({
@@ -55,7 +70,7 @@ export function fakeGog() {
   const messages = new Map<string, unknown>();
   const dangling = new Set<string>();
   const failing = new Set<string>();
-  const run = (cmd: string[]) => {
+  const run: GogRunner = (cmd) => {
     calls.push(cmd);
     const account = (cmd.find((a) => a.startsWith("--account=")) ?? "").slice(
       10
@@ -65,7 +80,7 @@ export function fakeGog() {
       return Promise.resolve({ ...ok, code: 1, stderr: "invalid_grant" });
     }
     if (args[0] === "get") {
-      const id = args[1] as string;
+      const id = args[1] ?? "";
       return Promise.resolve(
         dangling.has(id)
           ? { ...ok, code: 1, stderr: "not found" }
@@ -100,7 +115,7 @@ export function fakeGog() {
     livePages,
     messages,
     pages,
-    run: run as never,
+    run,
     searches: () => calls.filter((c) => c[2] === "messages"),
   };
 }

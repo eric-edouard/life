@@ -19,6 +19,7 @@ import type { LifeServiceName as Service } from "./life-processes";
 import { LIFE_STATE_DIR, real } from "./paths";
 import { MACHINE_DIR, runAheadOfOtherWork } from "./platform";
 import { readProcessStart } from "./process-start";
+import { errorCodeOf } from "./thrown-error";
 
 // Lock files: one process holds each, its pid on the first line, an optional note on the second, and its unique owner
 // token on the third. Memory's lock (`locked`, memory-lock.ts) and the services' (`hold`): one Life per Mac.
@@ -105,7 +106,7 @@ function tryLink(temp: string, target: string): "exists" | "error" | "linked" {
     linkSync(temp, target);
     return "linked";
   } catch (e) {
-    return (e as NodeJS.ErrnoException).code === "EEXIST" ? "exists" : "error";
+    return errorCodeOf(e) === "EEXIST" ? "exists" : "error";
   }
 }
 
@@ -154,7 +155,7 @@ function takeOverStale(temp: string, path: string, owner: string): boolean {
         renameSync(path, tomb);
         rmSync(tomb, { force: true });
       } catch (e) {
-        if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
+        if (errorCodeOf(e) !== "ENOENT") {
           return false;
         }
       }

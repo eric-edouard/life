@@ -87,7 +87,7 @@ export function voiceGuessesOf(line: ModelAnalysisResult): VoiceGuess[] {
             keys,
             person: e.person,
             prompt: line.madeBy.prompt,
-            voice: voiceOfKey(keys[0] as string),
+            voice: voiceOfKey(keys[0] ?? ""),
             ...(typeof e.why === "string" && e.why !== ""
               ? { why: e.why }
               : {}),
@@ -631,11 +631,13 @@ export function withConversations<I extends NamingQueueItem>(
       ),
     ];
     const sorted = days.toSorted();
+    const firstDay = sorted[0];
+    const lastDay = sorted.at(-1);
     const episodes = episodesNow(
-      sorted.length > 0
+      firstDay !== undefined && lastDay !== undefined
         ? readEpisodeLinesForWindow({
-            from: sorted[0] as string,
-            to: sorted.at(-1) as string,
+            from: firstDay,
+            to: lastDay,
           })
         : [],
       readCorrections()

@@ -25,8 +25,12 @@ import { lifeChat, reactionQuoteOf } from "./units";
 // The code rules on built units (`applyRules`), names, mail filtering, imports and device-days, apart from `units.test.ts`.
 
 test("names: aliases resolve, parentheses are ignored, a shared name resolves to nobody", () => {
-  const other = { ...people[1], aliases: [], id: "other", name: "Pops" };
-  const { resolve } = foldsOf([...people, other as Person], [], [], []);
+  const base = people[1];
+  if (!base) {
+    throw new Error("expected person fixture");
+  }
+  const other: Person = { ...base, aliases: [], id: "other", name: "Pops" };
+  const { resolve } = foldsOf([...people, other], [], [], []);
   expect(resolve("Jean (Me)")).toBe("person:me");
   expect(resolve("Jean Senior")).toBe("person:dad");
   expect(resolve("Pops")).toBeNull();
@@ -143,13 +147,13 @@ test("mail reaches memory unless automated (a no-reply sender, a bulk header, a 
         ),
         mail(
           "m4",
-          LIFE_MAIL.from as string,
+          LIFE_MAIL.from ?? "",
           "Bakery · 18 oct. — the shop slips again",
           "Two forward bookings are inactive."
         ),
         mail(
           "m6",
-          LIFE_MAIL.from as string,
+          LIFE_MAIL.from ?? "",
           "Life · 17 Oct · 108 new observations, 20 pages",
           "Facts: Jean must pay the cladding deposit."
         ),
@@ -221,7 +225,12 @@ test("his pruned messages are read; only the conversations the import kept becom
       at: "2026-10-21T00:00:00.000Z",
       conversation: "claude:c1",
       keep: true,
-      madeBy: { model: "m", prompt: "import-keep.v1", run: "r" } as never,
+      madeBy: {
+        engine: "claude",
+        model: "m",
+        prompt: "import-keep.v1",
+        run: "r",
+      },
       schemaVersion: 1,
       why: "His sister's move.",
     },

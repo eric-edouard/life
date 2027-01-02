@@ -44,7 +44,7 @@ const MONTH = "2031-08";
 const HASH_LEN = 16;
 const HEX_SUFFIX_LEN = 12;
 const HIGH_CONFIDENCE = 0.9;
-const NONE: null = Object.getPrototypeOf(Object.prototype);
+const NONE = null;
 const hashOfUnit = (id: string): string =>
   id.slice(-HEX_SUFFIX_LEN).padStart(HASH_LEN, "0");
 

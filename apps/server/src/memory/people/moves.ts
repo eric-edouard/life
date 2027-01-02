@@ -121,14 +121,15 @@ export function checkedMoves(
     missing: starts.length - entries.length,
     offLine: 0,
   };
-  const exchanges = entries.map((x) => {
-    const { dropped, moves, offLine } = movesOf(
-      x.moves,
-      spans.get(x.exchange) as Span
-    );
+  const exchanges = entries.flatMap((x) => {
+    const span = spans.get(x.exchange);
+    if (!span) {
+      return [];
+    }
+    const { dropped, moves, offLine } = movesOf(x.moves, span);
     counts.dropped += dropped;
     counts.offLine += offLine;
-    return { exchange: x.exchange, moves };
+    return [{ exchange: x.exchange, moves }];
   });
   return { ...counts, exchanges };
 }
@@ -151,7 +152,10 @@ export function checkedOf(
     if (messages.length === line.messages.length) {
       const checked = checkedMoves(line.reply, messages, line.starts);
       for (const x of checked.exchanges) {
-        out.set(line.messages[x.exchange] as string, { ...x, messages });
+        const messageId = line.messages[x.exchange];
+        if (messageId !== undefined) {
+          out.set(messageId, { ...x, messages });
+        }
       }
     }
   }

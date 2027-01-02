@@ -94,7 +94,7 @@ test("setSettings changes one part and keeps the others", () => {
 test("settings set with one bad part writes nothing", () => {
   const before = readSettings();
   expect(() =>
-    setSettings({ engine: "codex", sources: ["NOWHERE"] as never })
+    setSettings({ backfillFrom: "not-a-date", engine: "codex" })
   ).toThrow();
   expect(readSettings()).toEqual(before);
 });

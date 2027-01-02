@@ -96,7 +96,10 @@ function ensurePassageSchema(db: Database) {
 }
 
 const rowOf = (events: SourceEvent[]): Passage => {
-  const first = events[0] as SourceEvent;
+  const [first] = events;
+  if (!first) {
+    throw new Error("rowOf requires a non-empty event list");
+  }
   const text = events.map((e) => e.text).join("\n");
   return {
     end: events.at(-1)?.at ?? first.at,
@@ -166,7 +169,10 @@ function readEdges(
   const out = new Map(events.map((e) => [eventKey(e), e]));
   const chats = chatGroups(events.filter((e) => kindOf(e.source) === "chat"));
   for (const list of chats.values()) {
-    const first = list[0] as SourceEvent;
+    const [first] = list;
+    if (!first) {
+      continue;
+    }
     const read = readers[first.source];
     if (!read) {
       continue;
@@ -311,19 +317,23 @@ function publishPassageRows(
         ? searchableMail(list).flatMap((g) => g.map((e) => [e]))
         : passagesOf(list);
     for (const group of groups) {
+      const [first] = group;
+      if (!first) {
+        continue;
+      }
       const p = rowOf(group);
-      const run = bounds.get(p.id) as { start: string; end: string };
+      const run = bounds.get(p.id) ?? { end: p.end, start: p.start };
       insert.run(
         p.id,
         p.unit,
         p.source,
-        (group[0] as SourceEvent).chat,
+        first.chat,
         p.start,
         p.end,
         p.hash,
         p.text,
         JSON.stringify(p.events),
-        searchTextOf(p.source, group[0]?.chatName, p.text),
+        searchTextOf(p.source, first.chatName, p.text),
         run.start,
         run.end
       );
@@ -417,7 +427,10 @@ function preparePassages(
         }
         for (const list of chatGroups(expanded).values()) {
           const ordered = list.toSorted((a, b) => a.at.localeCompare(b.at));
-          const first = ordered[0] as SourceEvent;
+          const [first] = ordered;
+          if (!first) {
+            continue;
+          }
           db.query(
             "delete from passages where source = ? and chat = ? and end >= ? and start <= ?"
           ).run(

@@ -13,6 +13,7 @@ import type { Deletions } from "../corrections/deletions";
 import { isDeleted, isGone } from "../corrections/deletions";
 import type { PictureIndex } from "../identity/party";
 import { partyOf, pictureChoicesOf, readPictureIndex } from "../identity/party";
+import type { Truth } from "../identity/read-truth";
 import { directoryPartiesOf, loadTruth, OWNER } from "../identity/read-truth";
 import { namesOne, relationWordOf } from "../identity/relation-words";
 import type { Tie } from "../identity/ties";
@@ -378,11 +379,17 @@ export function aboutNow(
     const [first] = group;
     if (first && now.size === 1 && !now.has(first.was)) {
       const unit = key.slice(0, key.indexOf("|"));
-      moves.set(unit, (moves.get(unit) ?? new Map()).set(first.was, first.now));
+      moves.set(
+        unit,
+        (moves.get(unit) ?? new Map<string, string>()).set(first.was, first.now)
+      );
     }
   }
   return observations.map((o, k) => {
-    const a = authors[k] as (typeof authors)[number];
+    const a = authors[k];
+    if (!a) {
+      throw new Error(`missing author at index ${k}`);
+    }
     const moved = moves.get(o.unit) ?? new Map<string, string>();
     const resolvedNow = a.unknown && a.now !== a.was;
     const subjects = [
@@ -446,7 +453,9 @@ export function nameable({
   outsideDirectory,
   canon,
   truth,
-}: Pick<People, "outsideDirectory" | "canon" | "truth">) {
+}: Pick<People, "outsideDirectory" | "canon"> & {
+  truth: Pick<Truth, "organizations" | "people">;
+}) {
   return [
     ...directoryPartiesOf(truth),
     ...new Map(
@@ -465,7 +474,9 @@ export function nameable({
  */
 export function meant(
   name: string,
-  people: Pick<People, "outsideDirectory" | "canon" | "resolve" | "truth">
+  people: Pick<People, "outsideDirectory" | "canon" | "resolve"> & {
+    truth: Pick<Truth, "organizations" | "people">;
+  }
 ) {
   const all = nameable(people);
   // A person ref (`person:<id>`, as stored watches and filters write it) is that person, folded: never read as a name.

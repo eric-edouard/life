@@ -9,12 +9,7 @@ import { LIFE_PROCESSES } from "./life-processes";
 import { LOG_DIR, log, logFileOf } from "./log";
 import { errorOf, fromModel, setLogProcess } from "./log-line";
 
-const lastLine = () =>
-  JSON.parse(
-    linesOf(join(LOG_DIR, logFileOf(clock().toISOString()))).at(-1) ?? "{}"
-  );
-
-const lastLogRecord = () =>
+const lastLine = (): Record<string, unknown> =>
   z
     .record(z.string(), z.unknown())
     .parse(
@@ -22,6 +17,8 @@ const lastLogRecord = () =>
         linesOf(join(LOG_DIR, logFileOf(clock().toISOString()))).at(-1) ?? "{}"
       )
     );
+
+const lastLogRecord = lastLine;
 
 test("a line is LogTape's: time, level, category and template first, then its fields; content fields dropped at any depth", () => {
   log("agent-service.runtime", {

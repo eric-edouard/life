@@ -233,7 +233,7 @@ describe("developer reporting", (): void => {
 
   it("only PostHog privacy fields, a random ID, closed platform and fixed event categories cross the boundary", (): void => {
     const hostPlatform = process.platform === "win32" ? "windows" : "macos";
-    const common = Object.fromEntries([
+    const common = Object.fromEntries<unknown>([
       ["$app_version", "development"],
       ["distinct_id", id],
       ["$geoip_disable", true],
@@ -248,7 +248,7 @@ describe("developer reporting", (): void => {
     const diagnostic = captureOf(errors, "crash", start);
     expect(diagnostic?.event).toBe("$exception");
     expect(diagnostic?.properties).toStrictEqual(
-      Object.fromEntries([
+      Object.fromEntries<unknown>([
         ...Object.entries(common),
         ["$exception_fingerprint", "crash"],
         [
@@ -665,7 +665,7 @@ describe("the phone's onboarding and pendant pairing", (): void => {
   it("pass with their enums and seconds alone, under analytics", (): void => {
     expect(captureOf(usage, step, start)).toStrictEqual({
       event: "onboarding_step_done",
-      properties: Object.fromEntries([
+      properties: Object.fromEntries<unknown>([
         ["seconds", STEP_SECONDS],
         ["step", "pendant"],
         ["$app_version", "development"],
@@ -710,9 +710,20 @@ describe("the phone's onboarding and pendant pairing", (): void => {
   });
 });
 
-const readSender = async (
-  dir: string
-): Promise<typeof import("./developer-reporting")> => {
+interface BuiltSender {
+  drainReporting: typeof import("./developer-reporting").drainReporting;
+  reportToDeveloper: typeof import("./developer-reporting").reportToDeveloper;
+}
+
+const isBuiltSender = (value: unknown): value is BuiltSender =>
+  typeof value === "object" &&
+  value !== null &&
+  "drainReporting" in value &&
+  typeof value.drainReporting === "function" &&
+  "reportToDeveloper" in value &&
+  typeof value.reportToDeveloper === "function";
+
+const readSender = async (dir: string): Promise<BuiltSender> => {
   await Bun.build({
     entrypoints: [join(import.meta.dir, "developer-reporting.ts")],
     target: "bun",
@@ -724,7 +735,11 @@ const readSender = async (
       ["process.env.LIFE_REPLAY_CLOCK", '""'],
     ]),
   });
-  return await import(join(dir, "developer-reporting.js"));
+  const mod: unknown = await import(join(dir, "developer-reporting.js"));
+  if (!isBuiltSender(mod)) {
+    throw new Error("built developer-reporting missing exports");
+  }
+  return mod;
 };
 
 const reportAcrossRevocation = async (dir: string): Promise<void> => {

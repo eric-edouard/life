@@ -356,13 +356,14 @@ describe("codex-binary wrapper unwrapping", (): void => {
           systemDirs: [],
         });
         expect(candidates).toStrictEqual([fx.native]);
-        expect(rejections.map((r): CodexRejectionCode => r.code)).toStrictEqual(
-          expect.arrayContaining([
-            "project_bin",
-            "missing",
-            "wrapper_unresolved",
-          ])
-        );
+        const codes = rejections.map((r): CodexRejectionCode => r.code);
+        for (const expected of [
+          "project_bin",
+          "missing",
+          "wrapper_unresolved",
+        ] as const) {
+          expect(codes).toContain(expected);
+        }
       }
     );
   });

@@ -65,10 +65,8 @@ interface Row {
   valid: unknown;
 }
 
-const without = (line: object, key: string) => {
-  const { [key]: _gone, ...rest } = line as Record<string, unknown>;
-  return rest;
-};
+const without = (line: object, key: string) =>
+  Object.fromEntries(Object.entries(line).filter(([k]) => k !== key));
 
 const row = (
   name: string,

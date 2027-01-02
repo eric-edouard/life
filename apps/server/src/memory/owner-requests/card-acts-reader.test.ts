@@ -4,6 +4,7 @@ import { rmSync } from "node:fs";
 import { HOUR, MIN } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import type { Deletions } from "../corrections/deletions";
+import { NO_DELETIONS } from "../corrections/deletions";
 import { submitOwnerRequest } from "../needs-owner/submit-owner-request";
 import { readCardActs } from "./owner-request-actions";
 import {
@@ -17,9 +18,11 @@ import {
 
 const NOW = new Date("2026-11-18T09:00:00.000Z");
 const at = (ms: number) => new Date(NOW.getTime() + ms).toISOString();
-const NONE: Deletions = { refs: new Set() } as unknown as Deletions;
-const gone = (ids: string[]): Deletions =>
-  ({ refs: new Set(ids) }) as unknown as Deletions;
+const NONE: Deletions = NO_DELETIONS;
+const gone = (ids: string[]): Deletions => ({
+  ...NO_DELETIONS,
+  refs: new Set(ids),
+});
 
 const ask = (n: number) => ({
   context: `Quote ${n} came in.`,
@@ -99,7 +102,10 @@ test("card-acts-all-deleted-terminates: every candidate deleted reads none, once
 });
 
 test("card-acts-voided-row-deleted: an answer his Undo took back leaves no act", async () => {
-  const [id] = (await sentCards(1, () => at(HOUR))) as [string];
+  const [id] = await sentCards(1, () => at(HOUR));
+  if (id === undefined) {
+    throw new Error("missing card id");
+  }
   expect(readCardActs({ limit: 5 }, NONE, NOW).acts).toHaveLength(1);
   appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
     {

@@ -99,21 +99,26 @@ function verdictsOf(
     (id) => ctx.units.has(id)
   );
   return new Map(
-    entries.map(
-      ({ area, id, importance, topics, ...rest }): [string, Verdict] => {
-        const u = ctx.units.get(id) as Unit;
+    entries.flatMap(
+      ({ area, id, importance, topics, ...rest }): [string, Verdict][] => {
+        const u = ctx.units.get(id);
+        if (u === undefined) {
+          return [];
+        }
         return [
-          id,
-          {
-            ...rest,
-            area: areaOf(area, ctx.areas),
-            hash: u.hash,
-            importance: importanceOf(u, importance),
-            madeBy: ctx.madeBy,
-            schemaVersion: 1,
-            topics: normalizeTopics(topics),
-            unit: id,
-          },
+          [
+            id,
+            {
+              ...rest,
+              area: areaOf(area, ctx.areas),
+              hash: u.hash,
+              importance: importanceOf(u, importance),
+              madeBy: ctx.madeBy,
+              schemaVersion: 1,
+              topics: normalizeTopics(topics),
+              unit: id,
+            },
+          ],
         ];
       }
     )
@@ -193,8 +198,14 @@ export function parseDay(
   const minted = new Map<string, string>();
   for (const raw of said.episodes) {
     const r = Said.safeParse(raw);
-    const units = r.success ? r.data.units.filter((u) => ctx.units.has(u)) : [];
-    if (!(r.success && isLived(units.map((u) => ctx.units.get(u) as Unit)))) {
+    const unitRecords = r.success
+      ? r.data.units.flatMap((u) => {
+          const unit = ctx.units.get(u);
+          return unit === undefined ? [] : [unit];
+        })
+      : [];
+    const units = unitRecords.map((u) => u.id);
+    if (!(r.success && isLived(unitRecords))) {
       continue;
     }
     const m = r.data;
@@ -202,7 +213,11 @@ export function parseDay(
       const p = personOf(ref, ctx);
       return typeof p === "string" && p !== "" ? [{ ref: p, role }] : [];
     });
-    const key = [ctx.day, m.start ?? "", ...units.toSorted()];
+    const key = [
+      ctx.day,
+      m.start ?? "",
+      ...units.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0)),
+    ];
     const isReused = ctx.earlier.has(m.id);
     // Taken: by an episode of this reply, or, unless the model reused it, by one he hid (read again, it stands on the same units).
     const isTaken = (x: string) =>

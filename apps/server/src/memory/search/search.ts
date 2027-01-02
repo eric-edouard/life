@@ -6,6 +6,7 @@ import type { FileStamp } from "../../core/file-stamp";
 import { readFileStamp } from "../../core/file-stamp";
 import { fuse } from "../../core/fusion";
 import { redact } from "../../core/redact";
+import { thrownErrorOf } from "../../core/thrown-error";
 import { readOwnerName } from "../../models/prompt-parts";
 import { searchVoice } from "../../voice-server/voice-server-search";
 import { readStore, withStore } from "../../voice-server/voice-store";
@@ -367,7 +368,7 @@ async function voiceHits(
       readStore
     );
   } catch (error) {
-    return [`(voice search unavailable: ${(error as Error).message})`];
+    return [`(voice search unavailable: ${thrownErrorOf(error).message})`];
   }
 }
 

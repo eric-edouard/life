@@ -47,6 +47,7 @@ function maiChat(): Descriptor {
     kind: "chat",
     label: "WhatsApp",
     name: "whatsapp",
+    onMap: false,
     read: () => archived,
     send: {
       block: () => Promise.resolve(undefined),
@@ -85,10 +86,8 @@ function maiChat(): Descriptor {
         reply: true,
       }),
     },
-    onMap: false,
-    silentAfter: 0,
-    view: [],
-  } as unknown as Descriptor;
+    silentAfter: 1,
+  };
 }
 
 const freshen = () => {
@@ -112,8 +111,10 @@ const maiWrites = (text: string, alsoInSecond = false) => {
   }
 };
 
-const readChat = (d: MessageDraft) =>
-  Promise.resolve({ ...d, chat: CHAT, to: "Mai Tran" } as StoredDraft);
+const readChat = (d: MessageDraft): Promise<StoredDraft> => {
+  const { files: _files, ...rest } = d;
+  return Promise.resolve({ ...rest, chat: CHAT, to: "Mai Tran" });
+};
 
 /** His page as he starts typing: every message so far seen. */
 const seenNow = (now: Date) => ({
@@ -194,7 +195,7 @@ const all = () =>
   agentQuestionsNow(new Date(), { includeOwnerComposedMessages: true });
 const texts = () => [...archived, ...network].map((e) => e.text);
 
-let sources: ReturnType<typeof spyOn>;
+let sources: { mockRestore: () => void };
 beforeEach(() => {
   jest.useFakeTimers();
   rmSync(OWNER_REQUESTS, { force: true });
@@ -258,7 +259,11 @@ test("multi-bubble-stops-on-new-message: Mai writing on the network between bubb
     moreEventIds: ["whatsapp:166/11"],
     stopped: { of: 3, sent: 2, why: "Mai Tran wrote since" },
   });
-  expect((line as { error: string }).error).toStartWith(
+  expect(
+    typeof line === "object" && line !== null && "error" in line
+      ? line.error
+      : ""
+  ).toStartWith(
     "may have gone: 2 of its 3 parts were sent, the next was not sent"
   );
   expect(texts().filter((t) => BUBBLES.includes(t))).toEqual(
@@ -396,7 +401,11 @@ test("multi-bubble-remainder-never-resends: answering the remainder sends only t
     kind: "send-failed",
     stopped: { of: 2, sent: 1, why: "the network timed out" },
   });
-  expect((line as { eventId?: string }).eventId).toBeUndefined();
+  expect(
+    typeof line === "object" && line !== null && "eventId" in line
+      ? line.eventId
+      : undefined
+  ).toBeUndefined();
   expect(all().find((d) => d.remainderOf === other.id)).toBeUndefined();
   expect(all().find((d) => d.id === other.id)?.state).toBe("answered");
 });

@@ -9,6 +9,8 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import { clock, DAY } from "../../core/clock";
 import { appendJsonl } from "../../core/jsonl";
 import { OWNER_ASKER } from "../../core/life-names";
@@ -67,26 +69,37 @@ function chatMessage(chat: string, i: number, fromMe: boolean): ChatMessage {
     at: new Date(NOW.getTime() - (300 - i) * 60_000).toISOString(),
     call: null,
     chat,
+    deleted: null,
+    delivery: null,
+    edited: null,
+    files: [],
     fromMe,
     id: `whatsapp:${chat}/${i}`,
+    kind: "text",
+    link: null,
+    reactions: [],
+    replyTo: null,
     sender: fromMe ? "me" : "+66800000001",
+    senderName: null,
+    sticker: null,
     text: fromMe ? `ok ${i}` : `hello ${i}`,
-  } as ChatMessage;
+  };
 }
 const messaging: MessagingReads = {
+  changed: (from) => ({ chats: [], messages: [], to: from }),
   chatList: (_since, _before, o) =>
-    (o?.chats ?? []).map(
-      (chat) =>
-        ({
-          chat,
-          isGroup: chat === GROUP,
-          members:
-            chat === GROUP
-              ? ["+66800000001", "+66800000002"]
-              : ["+66800000001"],
-          name: chat === GROUP ? "Climbing group" : null,
-        }) as ChatSummary
-    ),
+    (o?.chats ?? []).map((chat): ChatSummary => ({
+      chat,
+      isGroup: chat === GROUP,
+      last: chatMessage(chat, 0, false),
+      lastIncoming: null,
+      members:
+        chat === GROUP ? ["+66800000001", "+66800000002"] : ["+66800000001"],
+      name: chat === GROUP ? "Climbing group" : null,
+      reactionsToHim: [],
+    })),
+  end: () => ({}),
+  fileOf: () => undefined,
   page: (chat, _at, limit) =>
     Array.from({ length: 200 + (his[chat] ?? 0) }, (_, i) =>
       chatMessage(chat, i, i >= 200)
@@ -94,19 +107,36 @@ const messaging: MessagingReads = {
       .toReversed()
       .slice(0, limit),
   readChatKeyOf: () => (chat) => chat,
-} as MessagingReads;
-const whatsapp = {
+  readThrough: () => new Map(),
+  versions: () => [],
+};
+const whatsapp: Descriptor = {
   kind: "chat",
   label: "WhatsApp",
   messaging,
   name: "whatsapp",
+  onMap: false,
   read: () => [],
   send: {
     block: () => Promise.resolve(undefined),
     holds: (chats: string[]) => chats,
-    takes: () => ({}),
+    limitMs: () => 1000,
+    people: () => 2,
+    refusal: () => Promise.resolve(undefined),
+    send: () => Promise.resolve([]),
+    takes: () => ({
+      edit: false,
+      file: false,
+      mentions: false,
+      reaction: false,
+      readReceipts: false,
+      reply: false,
+      typing: false,
+      unsend: false,
+    }),
   },
-} as unknown as Descriptor;
+  silentAfter: 0,
+};
 
 const noneSent = () => new Set<string>();
 const nobody = (): Promise<StylePeople> =>
@@ -116,7 +146,7 @@ const maiPaged = (): Promise<StylePeople> =>
 
 beforeEach(() => {
   his = {};
-  spyOn(sourcesModule, "enabledSources").mockReturnValue([whatsapp] as never);
+  spyOn(sourcesModule, "enabledSources").mockReturnValue([whatsapp]);
 });
 afterEach(() => {
   rmSync(STYLE_WANTS, { force: true });
@@ -155,8 +185,16 @@ const cardWith = (draft: Partial<MessageDraft>) => ({
   recommended: "send",
   title: "Reply about Friday",
 });
-const intoChat = (chat: string) => (asked: MessageDraft) =>
-  Promise.resolve({ ...asked, chat } as StoredDraft);
+const intoChat =
+  (chat: string) =>
+  (asked: MessageDraft): Promise<StoredDraft> => {
+    const { files: _files, ...rest } = asked;
+    return Promise.resolve({
+      ...rest,
+      channel: asked.channel ?? "whatsapp",
+      chat,
+    });
+  };
 
 test("drafts-always-styled: a group and an unpaged 1:1 take a chat style, a paged 1:1 the person's; a missing style with writing is wanted once and refused 'being made', then asked with its digest", async () => {
   // A group's style is the chat's even when every member has a person style; a 1:1 the person's when paged.
@@ -292,10 +330,15 @@ test("drafts-always-styled: a chat style is made from the chat's own sample with
     his[GROUP] = MIN_HIS_MESSAGES;
     expect(await makeCommunicationStyle(want, SENT, NOW)).toBe("made");
     expect(ask).toHaveBeenCalledTimes(1);
-    const call = ask.mock.calls[0]?.[0] as {
-      input: { chat: string; messages: { who: string }[] };
-      prompt: string;
-    };
+    const call = z
+      .object({
+        input: z.object({
+          chat: z.string(),
+          messages: z.array(z.object({ who: z.string() })),
+        }),
+        prompt: z.string(),
+      })
+      .parse(ask.mock.calls[0]?.[0]);
     expect(call.prompt).toBe("memory-chat-style.v1");
     expect(call.input.chat).toBe("Climbing group");
     expect(call.input.messages.filter((m) => m.who === "me")).toHaveLength(
@@ -369,10 +412,11 @@ test("styles-unchanged-inputs-no-call: a style made again from the same sample b
 
 test("mail-draft-carries-style: an unpaged mail recipient with writing gets a mail style of its own via readMailStyleNow", async () => {
   const sentTo: { at: string; id: string; subject: string }[] = [];
-  const mail = {
+  const mail: Descriptor = {
     kind: "mail",
     label: "Mail",
     name: "mail",
+    onMap: false,
     read: () =>
       sentTo.map((m) => ({
         at: m.at,
@@ -384,8 +428,9 @@ test("mail-draft-carries-style: an unpaged mail recipient with writing gets a ma
         text: `Dear Kit, ${m.subject}. Best, me`,
       })),
     readSentTo: () => sentTo,
-  } as unknown as Descriptor;
-  spyOn(sourcesModule, "enabledSources").mockReturnValue([mail] as never);
+    silentAfter: 0,
+  };
+  spyOn(sourcesModule, "enabledSources").mockReturnValue([mail]);
   expect(
     await readMailStyleNow("kit@example.com", noneSent, NOW, nobody)
   ).toEqual({
@@ -423,10 +468,9 @@ test("mail-draft-carries-style: an unpaged mail recipient with writing gets a ma
     expect(await makeCommunicationStyle({ ref, sample: ref }, SENT, NOW)).toBe(
       "made"
     );
-    expect(
-      (ask.mock.calls[0]?.[0] as unknown as { prompt: string } | undefined)
-        ?.prompt
-    ).toBe("memory-communication-style.v3");
+    expect(ask.mock.calls[0]?.[0]?.prompt).toBe(
+      "memory-communication-style.v3"
+    );
   } finally {
     ask.mockRestore();
   }
@@ -446,13 +490,29 @@ test("mail-draft-carries-style: an unpaged mail recipient with writing gets a ma
 /** A sent card as read, with what its send went into. */
 const sentCard = (
   over: Partial<SubmittedRequestForOwner>
-): SubmittedRequestForOwner =>
-  ({
-    id: `dec_${"0".repeat(11)}${Math.random().toString(16).slice(2, 3)}`,
-    send: { eventId: "$e" },
-    state: "answered",
-    ...over,
-  }) as unknown as SubmittedRequestForOwner;
+): SubmittedRequestForOwner => ({
+  asker: "test",
+  at: NOW.toISOString(),
+  context: "",
+  deadline: NOW.toISOString(),
+  id: `dec_${"0".repeat(11)}${Math.random().toString(16).slice(2, 3)}`,
+  kind: "asked",
+  links: [],
+  onSilence: null,
+  options: [{ id: "send", label: "Send" }],
+  question: "Send?",
+  schemaVersion: 3,
+  send: {
+    at: NOW.toISOString(),
+    eventId: "$e",
+    id: "dec_000000000000",
+    kind: "sent",
+    schemaVersion: 3,
+  },
+  state: "answered",
+  title: "Draft",
+  ...over,
+});
 const stored = (over: object) => ({
   channel: "whatsapp",
   chat: ONE,
@@ -623,9 +683,14 @@ test("a paged person's style made from a want or an event reads their own sample
       )
     ).toBe("made");
     const call = ask.mock.calls[0]?.[0];
-    const { input } = call as unknown as {
-      input: { chat: { text: string }[]; mail: { text: string }[] };
-    };
+    const { input } = z
+      .object({
+        input: z.object({
+          chat: z.array(z.object({ text: z.string() })),
+          mail: z.array(z.object({ text: z.string() })),
+        }),
+      })
+      .parse(call);
     expect(input.chat.map((m) => m.text)).toContain("imessage mine 0");
     expect(input.mail.map((m) => m.text)).toContain("mail mine 1");
     expect(input.chat.some((m) => m.text.startsWith("ok "))).toBe(false);
@@ -639,16 +704,20 @@ test("a paged person's style made from a want or an event reads their own sample
         periodDeps(["mail"])
       )
     ).toBe("made");
-    const fallback = ask.mock.calls[1]?.[0] as unknown as {
-      input: { chat: { text: string }[]; mail: unknown[] };
-    };
+    const fallback = z
+      .object({
+        input: z.object({
+          chat: z.array(z.object({ text: z.string() })),
+          mail: z.array(z.unknown()),
+        }),
+      })
+      .parse(ask.mock.calls[1]?.[0]);
     expect(fallback.input.chat.some((m) => m.text.startsWith("ok "))).toBe(
       true
     );
     expect(fallback.input.mail).toEqual([]);
-    expect(styleForChat(ana)).toMatchObject({
-      digest: expect.stringMatching(DIGEST),
-    });
+    const storedStyle = styleForChat(ana);
+    expect("digest" in storedStyle ? storedStyle.digest : "").toMatch(DIGEST);
   } finally {
     ask.mockRestore();
   }
