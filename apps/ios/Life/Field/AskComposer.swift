@@ -203,7 +203,12 @@ struct AskComposer<Plus: View>: View {
                     if showsPreview {
                         DictationPreview(
                             draft: run.keptCaret?.text ?? "", words: dictation.preview,
-                            isWriting: dictation.phase == .writing
+                            isWriting: dictation.phase == .writing,
+                            maximumLines: isStacked
+                                ? Composer.stackedLineRange.upperBound
+                                : (dynamicTypeSize.isAccessibilitySize
+                                    ? Composer.accessibilityLineRange.upperBound
+                                    : Composer.inlineLineRange.upperBound)
                         )
                         .id(dictation.runStarted)
                         .transition(.asymmetric(insertion: Motion.fade, removal: .identity))

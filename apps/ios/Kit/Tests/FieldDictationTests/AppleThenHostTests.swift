@@ -477,4 +477,32 @@ internal struct AppleThenHostTests {
         #expect(try await heard.words(Self.voice) == .init(text: "je voudrais réserver", isFromHost: true))
         #expect(await heard.trace.computer == .heard)
     }
+
+    /// An unsure computer answer never replaces fuller phone words or preempts a phone model that is still arriving.
+    @Test
+    internal func anUnsureComputerNeverReplacesFullerPhoneWordsOrPreemptsReadyModel() async throws {
+        let mildPhone = Heard(
+            text: "First sentence and second sentence here",
+            words: [
+                .init(start: 0, end: 1.5, confidence: 0.65),
+                .init(start: 1.5, end: 3.0, confidence: 0.65),
+            ])
+        let shorterUnsure = AppleThenHost(
+            host: Computer().host { .init(text: "second sentence", isUnsure: true) },
+            phone: .init(hear: { _ in mildPhone }))
+        let kept = try await shorterUnsure.words(Self.voice)
+        #expect(kept == .init(text: mildPhone.text, isUnsure: true))
+
+        // Strong doubt while a missing model arrives: an immediate unsure computer answer must not preempt the sure phone result.
+        let arriving = AppleThenHost(
+            host: Computer().host { .init(text: "garbled", isUnsure: true) },
+            phone: .init(
+                hearOnceReady: { _, _, _ in
+                    try await Task.sleep(for: .milliseconds(40))
+                    return Self.sure
+                },
+                prepare: { ["fr"] },
+                hear: { _ in Self.strong }))
+        #expect(try await arriving.words(Self.voice) == .init(text: Self.sure.text))
+    }
 }
