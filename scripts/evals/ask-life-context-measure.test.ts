@@ -38,12 +38,14 @@ describe("ask-life-context-measure", () => {
         {
           text:
             wrap("open_questions", "index") +
-            wrap("answered_question", "reply context"),
+            wrap("answered_question", "reply context") +
+            wrap("not_connected", "[]"),
         },
       ])
     );
     expect(report.sources.open_questions.chars).toBe(5);
     expect(report.sources.answered_question.chars).toBe(13);
+    expect(report.sources.not_connected.chars).toBe(2);
     expect(report.sources.other.chars).toBe(0);
   });
 
