@@ -763,20 +763,6 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
       expect(lost()).toEqual([
         ["live-voice.provider-lost", { code: 4001, how: "closed" }],
       ]);
-      if (provider === "openai") {
-        const refused = opened(provider);
-        await refused.session.start();
-        await refused.says({
-          error: { code: "session_expired", message: "private words" },
-          type: "error",
-        });
-        expect(lost().slice(1)).toEqual([
-          [
-            "live-voice.provider-lost",
-            { code: "session_expired", how: "error" },
-          ],
-        ]);
-      }
     } finally {
       lines.mockRestore();
     }
@@ -791,4 +777,23 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     expect(await starting).toBe("refused");
     expect(slow.ended()).toEqual([]);
   });
+});
+
+test("the log keeps a provider error's code, never its words", async () => {
+  const lines = spyOn(logs, "log");
+  try {
+    const live = opened("openai");
+    await live.session.start();
+    await live.says({
+      error: { code: "session_expired", message: "private words" },
+      type: "error",
+    });
+    expect(
+      lines.mock.calls.filter(([kind]) => kind === "live-voice.provider-lost")
+    ).toEqual([
+      ["live-voice.provider-lost", { code: "session_expired", how: "error" }],
+    ]);
+  } finally {
+    lines.mockRestore();
+  }
 });
