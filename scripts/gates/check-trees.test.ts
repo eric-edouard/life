@@ -57,7 +57,11 @@ test("a clean tree that passed is known to every worktree; a dirty one never is"
   gitOut(repo, ["add", "."]);
   gitOut(repo, ["commit", "-qm", "a"]);
 
-  const tree = readCleanTree(repo) as string;
+  const tree = readCleanTree(repo);
+  expect(tree).not.toBeNull();
+  if (tree === null) {
+    throw new Error("expected clean tree");
+  }
   expect(tree).toBe(gitOut(repo, ["rev-parse", "HEAD^{tree}"]));
   expect(hasPassed(repo, tree, false)).toBe(false);
   recordPassed(repo, tree, false);
@@ -93,7 +97,10 @@ test("has-passed-whole-needs-swift: macOS --full runs Swift unconditionally, and
   gitOut(repo, ["add", "."]);
   gitOut(repo, ["commit", "-qm", "a"]);
 
-  const tree = readCleanTree(repo) as string;
+  const tree = readCleanTree(repo);
+  if (tree === null) {
+    throw new Error("expected clean tree");
+  }
   const isSwift = (f: string): boolean => f.startsWith("apps/mac/");
 
   // On macOS, --full runs Swift even when no Swift files changed.
@@ -188,7 +195,10 @@ test("check-setup-only-inside-heavy-lane: landing pass without a Swift diff pick
   gitOut(repo, ["add", "."]);
   gitOut(repo, ["commit", "-qm", "a"]);
   gitOut(repo, ["update-ref", "refs/remotes/origin/main", "HEAD"]);
-  const tree = readCleanTree(repo) as string;
+  const tree = readCleanTree(repo);
+  if (tree === null) {
+    throw new Error("expected clean tree");
+  }
   recordPassed(repo, tree, {
     full: false,
     base: gitOut(repo, ["rev-parse", "HEAD"]),

@@ -43,11 +43,14 @@ export const OWNER_ONLY = 0o600;
 export const PUSH_HTTP = { gone: 410, notFound: 404, notSuccess: 300 };
 const PUSH_TIMEOUT_MS = 15_000;
 
-export const readJson = <T>(path: string, fallback: T): T => {
+export const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);
+
+export const readJson = (path: string): unknown => {
   try {
-    return JSON.parse(readFileSync(path, "utf8")) as T;
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch {
-    return fallback;
+    return undefined;
   }
 };
 
@@ -67,17 +70,22 @@ interface PushConfig {
   pushDir?: string;
 }
 
+const isVapidKeys = (v: unknown): v is VapidKeys =>
+  isRecord(v) && typeof v.publicKey === "string" && isRecord(v.privateJwk);
+
 export const readVapidKeys = async (path: string): Promise<VapidKeys> => {
-  const kept = readJson<VapidKeys | undefined>(path, undefined);
-  if (kept) {
+  const kept = readJson(path);
+  if (isVapidKeys(kept)) {
     return kept;
   }
   const made = await newVapidKeys();
   await writeOwnerOnly(path, made);
   return made;
 };
-export const readSubscriptions = (path: string): PushSubscriptionJson[] =>
-  readJson<PushSubscriptionJson[]>(path, []).filter(isPushSubscription);
+export const readSubscriptions = (path: string): PushSubscriptionJson[] => {
+  const raw = readJson(path);
+  return Array.isArray(raw) ? raw.filter(isPushSubscription) : [];
+};
 
 /** Sends one message to one subscription: sent, gone (its service answered 404 or 410) or failed. A push that could
  * not go is not retried: the page still shows the build. */
@@ -156,7 +164,11 @@ export const announceTo = async (
   if (!latest) {
     return 0;
   }
-  const last = readJson<{ build?: string }>(files.announced, {}).build;
+  const announced = readJson(files.announced);
+  const last =
+    isRecord(announced) && typeof announced.build === "string"
+      ? announced.build
+      : undefined;
   if (hostState !== "compatible") {
     // Remember that a build was held even on a fresh server so it announces once the host catches up (including across restarts).
     if (last === undefined) {

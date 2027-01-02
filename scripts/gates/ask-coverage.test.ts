@@ -2,6 +2,9 @@ import { expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 
+import { isObject } from "@life/server/src/core/settings";
+import { z } from "zod";
+
 import {
   ASK_KINDS,
   drawnAs,
@@ -14,7 +17,8 @@ import {
 // wrote, a Kit decode and a view that draws it: or a line in "fixtures/ask-coverage.json" saying why not
 // yet and where it is tracked. A kind drawn and decoded leaves the manifest (a stale line fails); a new kind fails
 // until it is in one place or the other (`docs/research/2026-11-26-ask-coverage.md`).
-const dir = (p: string) => readdirSync(p, { recursive: true }) as string[];
+const dir = (p: string) =>
+  readdirSync(p, { encoding: "utf8", recursive: true });
 const text = (root: string, ext: string) =>
   dir(root)
     .filter((f) => f.endsWith(ext))
@@ -41,8 +45,8 @@ const walk = (v: unknown): void => {
     for (const item of v) {
       walk(item);
     }
-  } else if (v !== null && typeof v === "object") {
-    const { draft } = v as Record<string, unknown>;
+  } else if (isObject(v)) {
+    const { draft } = v;
     if (draft !== null && typeof draft === "object" && "to" in draft) {
       for (const key of Object.keys(draft)) {
         cardDraftKeys.add(key);
@@ -99,9 +103,17 @@ interface Entry {
   lacks: string[];
   reason: string;
 }
-const manifest: Entry[] = JSON.parse(
-  readFileSync("fixtures/ask-coverage.json", "utf8")
-).notYetDrawn;
+const EntrySchema = z.object({
+  issue: z.number(),
+  kind: z.string(),
+  lacks: z.array(z.string()),
+  reason: z.string(),
+});
+const manifest: Entry[] = z
+  .object({ notYetDrawn: z.array(EntrySchema) })
+  .parse(
+    JSON.parse(readFileSync("fixtures/ask-coverage.json", "utf8"))
+  ).notYetDrawn;
 
 test("every ask kind is covered or listed in the manifest with its reason", () => {
   const missing: string[] = [];

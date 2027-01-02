@@ -8,10 +8,13 @@ import type { SyntaxNode } from "./gate-source.test";
 import {
   isInstructionsFile,
   nameOf,
+  nodeAt,
+  nodesAt,
   nodesIn,
   nodesOf,
   ROOT,
   readCode,
+  strAt,
   swiftCodeOf,
   TEST_FILE,
 } from "./gate-source.test";
@@ -142,26 +145,26 @@ function exportedAsyncNames(nodes: SyntaxNode[]) {
         (node) =>
           (node.type === "FunctionDeclaration" && node.async === true) ||
           (node.type === "VariableDeclarator" &&
-            (node.init as SyntaxNode | null)?.async === true)
+            nodeAt(node, "init")?.async === true)
       )
       .map((node) => nameOf(node.id))
   );
   const exported = nodes
     .filter((node) => node.type === "ExportNamedDeclaration")
     .flatMap((node) => {
-      const specifiers = (node.specifiers as SyntaxNode[])
+      const specifiers = nodesAt(node, "specifiers")
         .filter((specifier) => asyncLocals.has(nameOf(specifier.local)))
         .map((specifier) => nameOf(specifier.exported));
-      const declaration = node.declaration as SyntaxNode | null;
+      const declaration = nodeAt(node, "declaration");
       const declared =
         declaration?.type === "FunctionDeclaration" &&
         declaration.async === true
           ? [nameOf(declaration.id)]
           : [];
       const variables = (
-        (declaration?.declarations as SyntaxNode[] | undefined) ?? []
+        declaration ? nodesAt(declaration, "declarations") : []
       )
-        .filter((item) => (item.init as SyntaxNode | null)?.async === true)
+        .filter((item) => nodeAt(item, "init")?.async === true)
         .map((item) => nameOf(item.id));
       return [...specifiers, ...declared, ...variables]
         .filter((name) => (name ?? "").endsWith("Of"))
@@ -200,7 +203,7 @@ const IO_CALLS = new Set([
   "zoneNow",
   "clock",
 ]);
-const isFunction = (node: SyntaxNode | null | undefined) =>
+const isFunction = (node: SyntaxNode | null | undefined): node is SyntaxNode =>
   !!node &&
   [
     "FunctionDeclaration",
@@ -215,15 +218,18 @@ function ioNamesOf(file: string, nodes: SyntaxNode[]) {
   return nodes
     .filter((node) => node.type === "ExportNamedDeclaration")
     .flatMap((node) => {
-      const declaration = node.declaration as SyntaxNode | null;
-      const functions =
+      const declaration = nodeAt(node, "declaration");
+      const functions: readonly (readonly [string | undefined, SyntaxNode])[] =
         declaration?.type === "FunctionDeclaration"
           ? [[nameOf(declaration.id), declaration] as const]
-          : ((declaration?.declarations as SyntaxNode[] | undefined) ?? [])
-              .filter((item) => isFunction(item.init as SyntaxNode))
-              .map(
-                (item) => [nameOf(item.id), item.init as SyntaxNode] as const
-              );
+          : (declaration ? nodesAt(declaration, "declarations") : []).flatMap(
+              (item) => {
+                const init = nodeAt(item, "init");
+                return isFunction(init)
+                  ? [[nameOf(item.id), init] as const]
+                  : [];
+              }
+            );
       return functions
         .filter(
           ([name, fn]) => (name ?? "").endsWith("Of") && fn.async !== true
@@ -252,7 +258,7 @@ function callNamesOf(file: string, nodes: SyntaxNode[]) {
   return nodes
     .filter((node) => node.type === "CallExpression")
     .flatMap((node) => {
-      const [firstNode] = node.arguments as SyntaxNode[];
+      const [firstNode] = nodesAt(node, "arguments");
       const first = canonical(firstNode);
       if (
         canonical(node.callee) === "rowsOf" &&
@@ -278,22 +284,27 @@ function agentToolNamesOf(file: string, nodes: SyntaxNode[]) {
     return [];
   }
   return nodes
-    .filter(
-      (node) =>
+    .filter((node) => {
+      const operator = strAt(node, "operator");
+      return (
         node.type === "BinaryExpression" &&
-        ["===", "!=="].includes(node.operator as string)
-    )
-    .flatMap((node) =>
-      [
-        [node.left, node.right],
-        [node.right, node.left],
-      ].flatMap(([literal, other]) =>
-        (literal as SyntaxNode).type === "StringLiteral" &&
-        propertyOf(other as SyntaxNode) === "name"
-          ? [`agentToolName:${nameOf(literal)}`]
-          : []
-      )
-    );
+        operator !== undefined &&
+        ["===", "!=="].includes(operator)
+      );
+    })
+    .flatMap((node) => {
+      const left = nodeAt(node, "left");
+      const right = nodeAt(node, "right");
+      if (!(left && right)) {
+        return [];
+      }
+      return [[left, right] as const, [right, left] as const].flatMap(
+        ([literal, other]) =>
+          literal.type === "StringLiteral" && propertyOf(other) === "name"
+            ? [`agentToolName:${nameOf(literal)}`]
+            : []
+      );
+    });
 }
 function decisionNamesOf(file: string, text: string, nodes: SyntaxNode[]) {
   if (
@@ -309,17 +320,18 @@ function decisionNamesOf(file: string, text: string, nodes: SyntaxNode[]) {
           node.type
         )
       )
-      .map(
-        (node) => ((node.key ?? node.property) as SyntaxNode | undefined)?.start
-      )
+      .map((node) => (nodeAt(node, "key") ?? nodeAt(node, "property"))?.start)
   );
   return nodes
-    .filter(
-      (node) =>
+    .filter((node) => {
+      const name = strAt(node, "name");
+      return (
         node.type === "Identifier" &&
-        CHECK_NAME.test(node.name as string) &&
-        !HEALTH_CHECK.test(node.name as string)
-    )
+        name !== undefined &&
+        CHECK_NAME.test(name) &&
+        !HEALTH_CHECK.test(name)
+      );
+    })
     .filter(
       (node) =>
         !(

@@ -18,6 +18,7 @@ import {
   routingOf,
   readOpenRouterRoute,
 } from "@life/server/src/models/runtime-auth";
+import { z } from "zod";
 
 import { cliEnv } from "../../apps/server/src/core/cli-env";
 import { readJson, writeJson } from "../../apps/server/src/core/files";
@@ -25,7 +26,7 @@ import { appendJsonl } from "../../apps/server/src/core/jsonl";
 import { WakePointer } from "../../apps/server/src/core/replay-wake";
 import { parseScriptArgs } from "../shared/script-cli";
 import type { ReplayEvent } from "./replay";
-import { latestHermesSession } from "./replay-log";
+import { latestHermesSession, Row } from "./replay-log";
 
 /** The pass-through's model prefix, dropped before OpenRouter's path. */
 const V1 = /^\/v1(?=\/|$)/u;
@@ -204,7 +205,9 @@ export async function spentOf(key: string) {
   const r = await fetch(`${OPENROUTER}/key`, {
     headers: { authorization: `Bearer ${key}` },
   });
-  return ((await r.json()) as { data: { usage: number } }).data.usage;
+  return z
+    .object({ data: z.object({ usage: z.number() }) })
+    .parse(await r.json()).data.usage;
 }
 
 /** Hermes Agent, one-shot, its home in the copy (its own memory lasts the run), only the life tools: its session. */
@@ -256,11 +259,17 @@ async function runHermes(
  * first wake empties it, so each run starts fresh like Hermes') or `stop` (its running turn).
  */
 async function onRakazoChat(key: string, act: "clear" | "stop") {
-  const bots = (await (
-    await fetch(`${RAKAZO_URL}/api/v1/models`, {
-      headers: { authorization: `Bearer ${key}` },
+  const bots = z
+    .object({
+      data: z.array(z.object({ id: z.string(), name: z.string() })),
     })
-  ).json()) as { data: { id: string; name: string }[] };
+    .parse(
+      await (
+        await fetch(`${RAKAZO_URL}/api/v1/models`, {
+          headers: { authorization: `Bearer ${key}` },
+        })
+      ).json()
+    );
   const bot = bots.data.find((b) => b.name === RAKAZO_BOT);
   if (!bot) {
     throw new Error(`Rakazo has no bot ${RAKAZO_BOT}`);
@@ -397,7 +406,24 @@ if (import.meta.main) {
   ) {
     throw new Error("run by scripts/evals/replay.ts --run only");
   }
-  const event = JSON.parse(await Bun.stdin.text()) as ReplayEvent;
+  const ReplayEventSchema = z.discriminatedUnion("kind", [
+    z.object({
+      at: z.string(),
+      id: z.string(),
+      kind: z.literal("arrival"),
+      people: z.array(z.string()),
+      source: z.string(),
+    }),
+    z.object({
+      answers: z.array(Row.shape.answer.extend({ key: z.string() })),
+      at: z.string(),
+      kind: z.literal("answers"),
+    }),
+    z.object({ at: z.string(), kind: z.literal("end") }),
+  ]);
+  const event: ReplayEvent = ReplayEventSchema.parse(
+    JSON.parse(await Bun.stdin.text())
+  );
   const file = join(dir, `${name}.pending.json`);
   const { pending, wake } = wakeOf(
     readJson<Pending>(file) ?? { arrivals: [] },

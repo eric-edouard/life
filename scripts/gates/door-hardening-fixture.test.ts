@@ -11,6 +11,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { gitOut } from "@life/server/src/core/git";
+import { z } from "zod";
 
 import { recordPassed } from "./check-trees";
 
@@ -332,7 +333,7 @@ Bun.spawnSync = (cmd, options) => {
       readFileSync(join(f.dir, "calls.jsonl"), "utf8")
         .trim()
         .split("\n")
-        .map((l) => JSON.parse(l) as string[]);
+        .map((l) => z.array(z.string()).parse(JSON.parse(l)));
     return {
       ...f,
       calls,

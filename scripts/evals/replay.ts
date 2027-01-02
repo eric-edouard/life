@@ -30,6 +30,7 @@ import { clock, daysBefore } from "@life/server/src/core/clock";
 import { gitOut } from "@life/server/src/core/git";
 import { LIFE_STATE_DIR, OWNER_DATA_DIR } from "@life/server/src/core/paths";
 import { exec, execOk } from "@life/server/src/core/proc";
+import { isObject } from "@life/server/src/core/settings";
 import { copyDb } from "@life/server/src/core/sqlite";
 import { ARRIVAL_QUIET } from "@life/server/src/memory/intake/arrival-gate";
 import {
@@ -276,10 +277,13 @@ export async function unpackAt(
   });
   const copied = join(data, "memory", "corrections.jsonl");
   const kept = new Set(linesOf(copied));
-  const deletions = linesOf(CORRECTIONS).filter(
-    (l) =>
-      !kept.has(l) && (JSON.parse(l) as { kind?: string }).kind === "deleted"
-  );
+  const deletions = linesOf(CORRECTIONS).filter((l) => {
+    if (kept.has(l)) {
+      return false;
+    }
+    const parsed: unknown = JSON.parse(l);
+    return isObject(parsed) && parsed.kind === "deleted";
+  });
   if (deletions.length > 0) {
     mkdirSync(dirname(copied), { recursive: true });
     writeFileSync(copied, `${deletions.join("\n")}\n`, { flag: "a" });

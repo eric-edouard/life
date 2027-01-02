@@ -2,8 +2,7 @@ import { expect, test as it } from "bun:test";
 
 import { PROCESSING_STEPS } from "@life/server/src/host/night/processing-steps";
 
-import type { SyntaxNode } from "./gate-source.test";
-import { nameOf, nodesOf, readCode } from "./gate-source.test";
+import { nameOf, nodeAt, nodesAt, nodesOf, readCode } from "./gate-source.test";
 
 const SHARED_PRIMITIVES = new Set([
   "DAYS",
@@ -37,7 +36,7 @@ function stepImportsOf(source: string): string[] {
     if (!(spec !== undefined && spec !== "" && STEP_SOURCE.test(spec))) {
       continue;
     }
-    for (const item of (node.specifiers as SyntaxNode[] | undefined) ?? []) {
+    for (const item of nodesAt(node, "specifiers")) {
       if (item.type !== "ImportSpecifier" || item.importKind === "type") {
         continue;
       }
@@ -60,13 +59,13 @@ function nightStepNamesOf(source: string): string[] {
   const found: string[] = [];
   for (const node of nodesOf(source)) {
     if (node.type === "AssignmentExpression") {
-      const left = node.left as SyntaxNode;
-      const right = node.right as SyntaxNode;
+      const left = nodeAt(node, "left");
+      const right = nodeAt(node, "right");
       if (
-        left.type === "MemberExpression" &&
+        left?.type === "MemberExpression" &&
         nameOf(left.object) === "steps" &&
         nameOf(left.property) === "at" &&
-        right.type === "StringLiteral"
+        right?.type === "StringLiteral"
       ) {
         const value = nameOf(right);
         if (value !== undefined && value !== "") {
@@ -75,10 +74,10 @@ function nightStepNamesOf(source: string): string[] {
       }
     }
     if (node.type === "CallExpression") {
-      const callee = node.callee as SyntaxNode;
-      const [first] = (node.arguments as SyntaxNode[] | undefined) ?? [];
+      const callee = nodeAt(node, "callee");
+      const [first] = nodesAt(node, "arguments");
       if (
-        callee.type === "MemberExpression" &&
+        callee?.type === "MemberExpression" &&
         nameOf(callee.object) === "steps" &&
         nameOf(callee.property) === "step" &&
         first?.type === "StringLiteral"

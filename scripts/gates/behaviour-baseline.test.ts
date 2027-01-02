@@ -11,11 +11,23 @@ import { join } from "node:path";
 import { git, gitOut } from "@life/server/src/core/git";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
+import { z } from "zod";
 
 import namesByOldKey from "./behaviour-renames.json" with { type: "json" };
 import { isProductionFile } from "./check-scope";
 import type { SyntaxNode } from "./gate-source.test";
-import { isNode, nameOf, nodesOf, TEST_FILE } from "./gate-source.test";
+import {
+  arrayAt,
+  isNode,
+  nameOf,
+  nodeAt,
+  nodesAt,
+  nodesOf,
+  numAt,
+  quasiTextOf,
+  strAt,
+  TEST_FILE,
+} from "./gate-source.test";
 
 const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
 const APPROVED_DIR = join(LIFE_CODE_DIR, "scripts/gates/approved-drift");
@@ -53,12 +65,19 @@ export interface ApprovedDrift {
 const keptOf = (value: string) =>
   value.length > LONG ? `sha256:${sha256Hex(value).slice(0, 16)}` : value;
 
-const unwrapped = (node: SyntaxNode): SyntaxNode =>
-  ["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(
-    node.type
-  )
-    ? unwrapped(node.expression as SyntaxNode)
-    : node;
+const unwrapped = (node: SyntaxNode): SyntaxNode => {
+  if (
+    ["TSAsExpression", "TSSatisfiesExpression", "TSNonNullExpression"].includes(
+      node.type
+    )
+  ) {
+    const inner = nodeAt(node, "expression");
+    if (inner) {
+      return unwrapped(inner);
+    }
+  }
+  return node;
+};
 
 /** `-<number>`, or undefined. */
 function negativeLiteralOf(node: SyntaxNode) {
@@ -69,7 +88,7 @@ function negativeLiteralOf(node: SyntaxNode) {
 }
 
 function arrayLiteralOf(node: SyntaxNode) {
-  const items = (node.elements as unknown[]).map(literalOf);
+  const items = arrayAt(node, "elements").map(literalOf);
   return items.includes(undefined) ? undefined : items;
 }
 
@@ -77,7 +96,7 @@ function arrayLiteralOf(node: SyntaxNode) {
 function collectionLiteralOf(node: SyntaxNode) {
   return ["Set", "Map"].includes(nameOf(node.callee) ?? "")
     ? literalOf(
-        (node.arguments as unknown[])[0] ?? {
+        arrayAt(node, "arguments")[0] ?? {
           elements: [],
           type: "ArrayExpression",
         }
@@ -88,7 +107,7 @@ function collectionLiteralOf(node: SyntaxNode) {
 /** An object of literals, its keys sorted, or undefined when a key or value is computed. */
 function objectLiteralOf(node: SyntaxNode) {
   const entries: [string, unknown][] = [];
-  for (const prop of node.properties as SyntaxNode[]) {
+  for (const prop of nodesAt(node, "properties")) {
     const key = prop.computed === true ? undefined : nameOf(prop.key);
     const value =
       prop.type === "ObjectProperty" ? literalOf(prop.value) : undefined;
@@ -116,8 +135,8 @@ function literalOf(raw: unknown): unknown {
     case "RegExpLiteral":
       return `/${String(node.pattern)}/${String(node.flags)}`;
     case "TemplateLiteral":
-      return (node.expressions as unknown[]).length === 0
-        ? (node.quasis as { value: { cooked: string } }[])[0]?.value.cooked
+      return arrayAt(node, "expressions").length === 0
+        ? quasiTextOf(arrayAt(node, "quasis")[0])
         : undefined;
     case "UnaryExpression":
       return negativeLiteralOf(node);
@@ -139,36 +158,32 @@ function wordsOf(raw: unknown, text: string): string | undefined {
   }
   const node = unwrapped(raw);
   if (node.type === "StringLiteral") {
-    return node.value as string;
+    return strAt(node, "value");
   }
   if (node.type === "TemplateLiteral") {
-    const quasis = node.quasis as {
-      value: { cooked: string | null; raw: string };
-    }[];
-    const exprs = node.expressions as SyntaxNode[];
+    const quasis = arrayAt(node, "quasis");
+    const exprs = nodesAt(node, "expressions");
     return quasis
       .map((q, i) => {
         const e = exprs[i];
-        return `${q.value.cooked ?? q.value.raw}${e ? `\${${text.slice(e.start as number, e.end as number)}}` : ""}`;
+        return `${quasiTextOf(q)}${e ? `\${${text.slice(numAt(e, "start") ?? 0, numAt(e, "end") ?? 0)}}` : ""}`;
       })
       .join("");
   }
   if (node.type === "ArrayExpression") {
-    const parts = (node.elements as unknown[]).map((e) => wordsOf(e, text));
+    const parts = arrayAt(node, "elements").map((e) => wordsOf(e, text));
     return parts.includes(undefined) ? undefined : parts.join("\n");
   }
   if (node.type === "BinaryExpression" && node.operator === "+") {
     const [l, r] = [wordsOf(node.left, text), wordsOf(node.right, text)];
     return l === undefined || r === undefined ? undefined : l + r;
   }
-  if (
-    node.type === "CallExpression" &&
-    nameOf((node.callee as SyntaxNode).property) === "join"
-  ) {
-    return wordsOf((node.callee as SyntaxNode).object, text);
+  const callee = nodeAt(node, "callee");
+  if (node.type === "CallExpression" && nameOf(callee?.property) === "join") {
+    return wordsOf(callee?.object, text);
   }
   return text
-    .slice(node.start as number, node.end as number)
+    .slice(numAt(node, "start") ?? 0, numAt(node, "end") ?? 0)
     .replaceAll(/\s+/g, " ");
 }
 
@@ -176,16 +191,17 @@ type Add = (key: string, value: string) => void;
 
 /** `const SCREAMING = <literal>`, and the old CLI's `commands` table keys. */
 function scanDeclarator(node: SyntaxNode, file: string, add: Add) {
-  if (!(isNode(node.id) && node.id.type === "Identifier")) {
+  const id = nodeAt(node, "id");
+  const name = id?.type === "Identifier" ? strAt(id, "name") : undefined;
+  if (name === undefined) {
     return;
   }
-  const name = node.id.name as string;
   const value = SCREAMING.test(name) ? literalOf(node.init) : undefined;
   if (value !== undefined) {
     add(`const:${name}`, JSON.stringify(value));
   }
   if (file === CLI_FILE && name === "commands" && isNode(node.init)) {
-    for (const prop of unwrapped(node.init).properties as SyntaxNode[]) {
+    for (const prop of nodesAt(unwrapped(node.init), "properties")) {
       const key = nameOf(prop.key);
       if (key !== undefined && key !== "") {
         add(`cli:${key}`, "1");
@@ -196,7 +212,7 @@ function scanDeclarator(node: SyntaxNode, file: string, add: Add) {
 
 /** A connector tool's `says`, keyed by its snake_case name. */
 function scanTool(node: SyntaxNode, text: string, add: Add) {
-  const props = node.properties as SyntaxNode[];
+  const props = nodesAt(node, "properties");
   const prop = (k: string) => props.find((p) => nameOf(p.key) === k);
   const tool = literalOf(prop("name")?.value);
   const says = prop("says");
@@ -210,11 +226,15 @@ function scanTool(node: SyntaxNode, text: string, add: Add) {
  * helpers: `notDone(words)` / `notAsked(words)` (core/refused.ts) say "Not done: <words>" / "Not asked: <words>".
  */
 function scanCall(node: SyntaxNode, file: string, text: string, add: Add) {
-  const callee = node.callee as SyntaxNode;
+  const callee = nodeAt(node, "callee");
+  if (!callee) {
+    return;
+  }
+  const args = arrayAt(node, "arguments");
   const isLeaf =
     nameOf(callee) === "Command" || nameOf(callee.property) === "command";
   if ((isLeaf || nameOf(callee) === "addSub") && file.startsWith(HOST)) {
-    const name = literalOf((node.arguments as unknown[])[isLeaf ? 0 : 1]);
+    const name = literalOf(args[isLeaf ? 0 : 1]);
     if (typeof name === "string") {
       add(`cli:${name.split(" ")[0]}`, "1");
     }
@@ -224,9 +244,7 @@ function scanCall(node: SyntaxNode, file: string, text: string, add: Add) {
       ? REFUSAL_HELPERS[nameOf(callee) ?? ""]
       : undefined;
   const words =
-    helper !== undefined && helper !== ""
-      ? wordsOf((node.arguments as unknown[])[0], text)
-      : undefined;
+    helper !== undefined && helper !== "" ? wordsOf(args[0], text) : undefined;
   if (helper !== undefined && helper !== "" && words !== undefined) {
     add(`refusal:${helper}${words}`, "1");
   }
@@ -281,9 +299,9 @@ function scanDefaults(nodes: SyntaxNode[], add: Add) {
     }
     if (
       node.type === "CallExpression" &&
-      nameOf((node.callee as SyntaxNode).property) === "default"
+      nameOf(nodeAt(node, "callee")?.property) === "default"
     ) {
-      const value = literalOf((node.arguments as unknown[])[0]);
+      const value = literalOf(arrayAt(node, "arguments")[0]);
       if (value !== undefined && path.length > 0) {
         add(`setting:${path.join(".")}`, JSON.stringify(value));
       }
@@ -320,9 +338,11 @@ export function baselineOf(files: string[], read: (file: string) => string) {
         add(`copy:${stem}.${name}`, words ?? "");
       }
     } else if (file === OPENAPI) {
-      const { paths } = JSON.parse(read(file)) as {
-        paths: Record<string, object>;
-      };
+      const { paths } = z
+        .object({
+          paths: z.record(z.string(), z.record(z.string(), z.unknown())),
+        })
+        .parse(JSON.parse(read(file)));
       for (const [path, ops] of Object.entries(paths)) {
         for (const method of Object.keys(ops)) {
           add(`route:${method.toUpperCase()} ${path}`, "1");
@@ -451,22 +471,32 @@ export const mergeApprovedDriftShards = (
   return merged;
 };
 
+const ApprovedDriftSchema = z.object({
+  after: z.array(z.string()).nullable(),
+  before: z.array(z.string()),
+  key: z.string(),
+  ruling: z.string(),
+});
+const BaselineSchema = z.record(z.string(), z.array(z.string()));
+
 const readApprovedDrift = (dir: string = APPROVED_DIR): ApprovedDrift[] => {
   const names = readdirSync(dir)
     .filter((name) => name.endsWith(".json"))
     .toSorted((a, b) => a.localeCompare(b));
   return mergeApprovedDriftShards(
     names.map((name) => ({
-      entries: JSON.parse(
-        readFileSync(join(dir, name), "utf8")
-      ) as ApprovedDrift[],
+      entries: ApprovedDriftSchema.array().parse(
+        JSON.parse(readFileSync(join(dir, name), "utf8"))
+      ),
       name,
     }))
   );
 };
 
 test("behaviour-baseline-unapproved-drift-fails: HEAD keeps 0d69a96ff's behaviour, or approved-drift shards list the change", () => {
-  const before = JSON.parse(readFileSync(BASELINE, "utf8")) as Baseline;
+  const before: Baseline = BaselineSchema.parse(
+    JSON.parse(readFileSync(BASELINE, "utf8"))
+  );
   const approved = readApprovedDrift();
   const head = baselineOf(trackedFiles(), (f) =>
     readFileSync(join(LIFE_CODE_DIR, f), "utf8")

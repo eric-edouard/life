@@ -346,30 +346,31 @@ test("split Kit targets have compiler-enforced one-way responsibilities", () => 
     `${LIFE_CODE_DIR}/apps/ios/Kit/Package.swift`,
     "utf8"
   );
-  const graph = Object.fromEntries(
+  const graph: Record<string, string[]> = Object.fromEntries(
     [
       ...(
         manifest +
         readFileSync(`${LIFE_CODE_DIR}/apps/ios/LifeWire/Package.swift`, "utf8")
       ).matchAll(SWIFT_TARGET_DEFINITION),
-    ]
-      .filter(
-        ([, name]) =>
-          name !== undefined && name !== "" && name in APPLE_DEPENDENCIES
-      )
-      .map(([, name, body]) => [
-        name,
-        [
-          ...(body ?? "")
-            .replaceAll(
-              /\.product\(\s*name: "(\w+)",\s*package: "[\w-]+"\s*\)/g,
-              '"$1"'
-            )
-            .matchAll(SWIFT_DEPENDENCY_NAME),
-        ]
-          .map((m) => m[1] as string)
-          .sort(),
-      ])
+    ].flatMap(([, name, body]) =>
+      name !== undefined && name !== "" && name in APPLE_DEPENDENCIES
+        ? [
+            [
+              name,
+              [
+                ...(body ?? "")
+                  .replaceAll(
+                    /\.product\(\s*name: "(\w+)",\s*package: "[\w-]+"\s*\)/g,
+                    '"$1"'
+                  )
+                  .matchAll(SWIFT_DEPENDENCY_NAME),
+              ]
+                .flatMap((m) => (m[1] === undefined ? [] : [m[1]]))
+                .sort(),
+            ] as const,
+          ]
+        : []
+    )
   );
   graph.BackgroundWork = [];
   expect(graph).toEqual(APPLE_DEPENDENCIES);

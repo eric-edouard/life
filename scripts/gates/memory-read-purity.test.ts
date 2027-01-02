@@ -2,6 +2,7 @@ import { describe, expect, test as it } from "bun:test";
 import { readFile } from "node:fs/promises";
 
 import { repoFiles } from "@life/server/src/core/git";
+import { z } from "zod";
 
 import type { SyntaxNode } from "./gate-source.test";
 import {
@@ -22,8 +23,9 @@ interface Source {
 interface Writer {
   writers: string[];
 }
-const registry: Writer[] = JSON.parse(
-  await readFile("scripts/gates/memory-writers.json", "utf8")
+const WriterSchema = z.object({ writers: z.array(z.string()) });
+const registry: Writer[] = WriterSchema.array().parse(
+  JSON.parse(await readFile("scripts/gates/memory-writers.json", "utf8"))
 );
 const TS_FILE = /\.ts$/u;
 const moduleOf = (file: string): string => file.replace(TS_FILE, "");

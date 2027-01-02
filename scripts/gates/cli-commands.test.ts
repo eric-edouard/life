@@ -35,8 +35,10 @@ const helperProgram = () =>
       }),
   ]);
 
-const defaultSubOf = (cmd: Command) =>
-  (cmd as unknown as { _defaultCommandName?: string })._defaultCommandName;
+const defaultSubOf = (cmd: Command): string | undefined =>
+  "_defaultCommandName" in cmd && typeof cmd._defaultCommandName === "string"
+    ? cmd._defaultCommandName
+    : undefined;
 
 function treeViolationsOf(program: Command): string[] {
   const issues: string[] = [];

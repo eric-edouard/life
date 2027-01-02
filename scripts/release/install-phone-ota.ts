@@ -15,6 +15,7 @@ import {
   stopJob,
 } from "@life/server/src/host/platform/launchd-mac";
 import { VOICE_URL } from "@life/server/src/voice-server/voice-server-call";
+import { z } from "zod";
 
 import project from "../../apps/ios/project.yml";
 import { inHeavyLane } from "../gates/heavy-lane";
@@ -332,8 +333,15 @@ export const verifyOtaFeed = async (
     }
     return result.slice(0, -HTTP_OK.length);
   };
-  const served = JSON.parse(await read("/status.json")).latest;
-  if (served?.build !== expected.build || served?.commit !== expected.commit) {
+  const served = z
+    .object({
+      latest: z
+        .object({ build: z.string(), commit: z.string() })
+        .nullable()
+        .optional(),
+    })
+    .parse(JSON.parse(await read("/status.json"))).latest;
+  if (served?.build !== expected.build || served.commit !== expected.commit) {
     throw new Error("download verification failed: wrong build");
   }
   const ipa = `/${APP.ipaPrefix}-${expected.build}.ipa`;
@@ -349,9 +357,37 @@ export const verifyOtaFeed = async (
   }
 };
 
+const OtaBuildSchema = z.object({
+  build: z.string(),
+  builtAt: z.string(),
+  bytes: z.number(),
+  changes: z.array(
+    z.object({ at: z.string(), sha: z.string(), subject: z.string() })
+  ),
+  commit: z.string(),
+  earlier: z
+    .array(z.object({ build: z.string(), notes: z.string() }))
+    .optional(),
+  installUrl: z.string(),
+  notes: z.string().optional(),
+  requiredHostCommit: z.string().optional(),
+  tookMs: z.number().optional(),
+});
+
+const IosProjectSchema = z.object({
+  settings: z.object({
+    base: z.object({
+      DEVELOPMENT_TEAM: z.string(),
+      PHONE_BUNDLE_ID: z.string(),
+    }),
+  }),
+});
+
 const KEPT_NOTES = 30;
 const readServedBuild = async (path: string): Promise<OtaBuild | undefined> =>
-  (await Bun.file(path).exists()) ? await Bun.file(path).json() : undefined;
+  (await Bun.file(path).exists())
+    ? OtaBuildSchema.parse(await Bun.file(path).json())
+    : undefined;
 
 /** The served build's notes, then those it kept: what an iPhone several builds behind has missed. */
 const earlierNotesOf = (served: OtaBuild | undefined): PastNotes[] =>
@@ -402,7 +438,8 @@ const archiveLocalPhone = async (
 };
 
 async function main() {
-  const baseBundleId: string = project.settings.base.PHONE_BUNDLE_ID;
+  const projectBase = IosProjectSchema.parse(project).settings.base;
+  const baseBundleId = projectBase.PHONE_BUNDLE_ID;
   const opts = parseCliArgs(process.argv.slice(2));
   const command = compileCommandOf(
     opts.compileOnGitHub,
@@ -413,7 +450,7 @@ async function main() {
   }
   // After the marker: a job killed while queued for the lane is a wait too.
   await inHeavyLane("release");
-  const teamId: string = project.settings.base.DEVELOPMENT_TEAM;
+  const teamId = projectBase.DEVELOPMENT_TEAM;
   // The release this commit is past, as TestFlight's builds are named. It does not make iOS take this build over a
   // TestFlight copy: nothing does (`testFlightViewOf` in ota-view.ts).
   const marketingVersion = latestMergedVersionTagOf(ROOT);
@@ -661,9 +698,9 @@ async function main() {
     },
     async (isRestored) => {
       if (target) {
-        const expected: OtaBuild = await Bun.file(
-          join(publicDir, "build.json")
-        ).json();
+        const expected = OtaBuildSchema.parse(
+          await Bun.file(join(publicDir, "build.json")).json()
+        );
         if (
           !isRestored &&
           (expected.build !== build || expected.commit !== commit)

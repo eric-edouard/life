@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
 import { resticBinaryPath } from "@life/server/src/core/platform";
+import { z } from "zod";
 
 import { copyGoogleClient } from "./google-client";
 import { copyTelegramApp } from "./telegram-app";
@@ -288,12 +289,11 @@ test("the Windows speech package contains the offline check and locked software 
       "uv.lock",
       "version.json",
     ]);
-    expect(
-      JSON.parse(await readFile(join(at, "version.json"), "utf8"))
-    ).toEqual({
-      build: expect.stringMatching(/^[a-f0-9]{16}$/),
-      runtime: expect.stringMatching(/^[a-f0-9]{16}$/),
-    });
+    const version = z
+      .object({ build: z.string(), runtime: z.string() })
+      .parse(JSON.parse(await readFile(join(at, "version.json"), "utf8")));
+    expect(version.build).toMatch(/^[a-f0-9]{16}$/);
+    expect(version.runtime).toMatch(/^[a-f0-9]{16}$/);
     expect(
       (await readFile(join(at, "fixtures", "two-voices.ogg")))
         .subarray(0, 4)

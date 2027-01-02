@@ -4,6 +4,8 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import { isIPv4 } from "node:net";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { OtaTargetSpec } from "./ota-signing";
 import { SIGNING_CERT } from "./ota-signing";
 import type { PageBuild as OtaBuild } from "./ota-types";
@@ -235,10 +237,17 @@ export function otaInstallLink(manifestUrl: string): string {
 }
 
 export function parseOtaTarget(statusJson: string, port: number) {
-  const parsed = JSON.parse(statusJson) as {
-    BackendState?: string;
-    Self?: { DNSName?: string; TailscaleIPs?: string[] };
-  };
+  const parsed = z
+    .object({
+      BackendState: z.string().optional(),
+      Self: z
+        .object({
+          DNSName: z.string().optional(),
+          TailscaleIPs: z.array(z.string()).optional(),
+        })
+        .optional(),
+    })
+    .parse(JSON.parse(statusJson));
   if (parsed.BackendState !== "Running") {
     throw new Error(`Tailscale is ${parsed.BackendState}; start it first`);
   }

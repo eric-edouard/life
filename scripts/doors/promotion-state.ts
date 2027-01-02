@@ -3,6 +3,8 @@
 import { rename, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
+import { z } from "zod";
+
 import type { Io } from "./promotion-io";
 
 const SHORT_SHA = 12;
@@ -145,13 +147,110 @@ const statePathOf = (common: string): string =>
 const evidenceDirOf = (common: string): string =>
   join(common, "life-promotion");
 
+const PhaseSchema = z.enum([
+  "idle",
+  "approval",
+  "hosted",
+  "local",
+  "publishing",
+  "repairing",
+  "escalated",
+]);
+
+const RepairCauseSchema = z.object({
+  attempts: z.number(),
+  failed: z.number(),
+  hunks: z.record(z.string(), z.array(z.number())).optional(),
+  id: z.string(),
+  landed: z.array(z.string()).optional(),
+  paths: z.array(z.string()).optional(),
+  status: z.enum(["fixed", "unfixed"]),
+  workers: z.array(z.string()).optional(),
+});
+
+const PromotionStateSchema = z.object({
+  approval: z
+    .object({
+      candidate: z.string(),
+      launchedAt: z.number(),
+      launches: z.number(),
+      prior: z.string().optional(),
+      thread: z.string().optional(),
+      tokenHash: z.string(),
+    })
+    .optional(),
+  approved: z
+    .object({
+      base: z.string(),
+      candidate: z.string(),
+      tokenHash: z.string(),
+    })
+    .optional(),
+  autofixedFrom: z.string().optional(),
+  base: z.string().optional(),
+  branch: z.string().optional(),
+  candidate: z.string().optional(),
+  evidence: z.string().optional(),
+  flakeRetriedFor: z.string().optional(),
+  fromVersion: z.string().optional(),
+  infra: z.number().optional(),
+  lastGreen: z.string().optional(),
+  lastPromoted: z
+    .object({
+      at: z.string(),
+      base: z.string(),
+      head: z.string(),
+      run: z.number(),
+    })
+    .optional(),
+  lastStart: z.number().optional(),
+  localRetried: z.boolean().optional(),
+  note: z.string().optional(),
+  phase: PhaseSchema,
+  pinned: z.string().optional(),
+  priorRun: z.number().optional(),
+  publishRetries: z.number().optional(),
+  recheck: z.string().optional(),
+  repair: z
+    .object({
+      batch: z.string(),
+      causes: z.array(RepairCauseSchema),
+      claimedAt: z.number().optional(),
+      claimedBy: z.string().optional(),
+      evidence: z.string(),
+      launchedAt: z.number(),
+      launches: z.number(),
+      reported: z
+        .object({
+          by: z.string(),
+          digest: z.string(),
+          outcome: z.enum(["escalate", "repaired", "retry", "unrepaired"]),
+        })
+        .optional(),
+      rounds: z.number(),
+    })
+    .optional(),
+  reruns: z.number().optional(),
+  run: z.number().optional(),
+  swift: z
+    .object({ candidate: z.string(), requestedAt: z.number() })
+    .optional(),
+  title: z.string().optional(),
+  uncertain: z
+    .object({ isMailed: z.boolean(), key: z.string(), since: z.number() })
+    .optional(),
+  unreadableSince: z.number().optional(),
+  unsentMail: z.object({ subject: z.string(), text: z.string() }).optional(),
+  updatedAt: z.string().optional(),
+  version: z.string().optional(),
+});
+
 const readState = async (common: string): Promise<PromotionState> => {
   const file = Bun.file(statePathOf(common));
   if (!(await file.exists())) {
     return { phase: "idle" };
   }
-  const state: PromotionState = JSON.parse(await file.text());
-  return state;
+  return PromotionStateSchema.parse(JSON.parse(await file.text()));
 };
 
 const writeState = async (

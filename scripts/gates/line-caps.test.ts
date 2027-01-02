@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 import { Glob } from "bun";
+import { z } from "zod";
 
 import { LIFE_CODE_DIR } from "../../apps/server/src/core/paths";
 
@@ -30,9 +31,16 @@ test("line-caps: import declarations are not counted, a statement after them is"
 listedTest(
   "scripts/gates/line-caps.json ceilings hold for non-test production TypeScript files",
   () => {
-    const caps = JSON.parse(
-      readFileSync(join(LIFE_CODE_DIR, "scripts/gates/line-caps.json"), "utf8")
-    ) as Record<string, number>;
+    const caps = z
+      .record(z.string(), z.number())
+      .parse(
+        JSON.parse(
+          readFileSync(
+            join(LIFE_CODE_DIR, "scripts/gates/line-caps.json"),
+            "utf8"
+          )
+        )
+      );
     const files = [
       ...new Glob("{apps,scripts}/**/*.ts").scanSync(LIFE_CODE_DIR),
     ]

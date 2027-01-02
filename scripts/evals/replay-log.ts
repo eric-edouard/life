@@ -14,7 +14,7 @@ import {
   turnsOf,
 } from "@life/server/src/core/session-exchanges";
 import { episodesNow } from "@life/server/src/memory/corrections/status-folds";
-import type { Episode } from "@life/server/src/records/episode";
+import { Episode } from "@life/server/src/records/episode";
 import { z } from "zod";
 
 import type { Intent } from "../../apps/server/src/core/replay-intent";
@@ -71,7 +71,7 @@ export async function readEpisodeUnitsAt(sha: string, repo = OWNER_DATA_DIR) {
   const lines = text
     .split("\n")
     .filter(Boolean)
-    .map((l) => JSON.parse(l) as Episode);
+    .map((l) => Episode.parse(JSON.parse(l)));
   return new Map(episodesNow(lines, []).map((e) => [e.id, e.units]));
 }
 
@@ -116,11 +116,18 @@ export function readHermesSession(path: string, session: string): SessionRead {
         (r) => r.role === "assistant" && r.content !== null && r.content !== ""
       )?.content ?? ""
     ).trim();
+    const ToolCallsSchema = z.array(
+      z.object({
+        function: z.object({ name: z.string().optional() }).optional(),
+      })
+    );
     const calls = rows.flatMap((r) =>
       r.tool_calls !== null && r.tool_calls !== ""
-        ? (JSON.parse(r.tool_calls) as { function?: { name?: string } }[]).map(
-            (c) => ({ args: "", tool: c.function?.name ?? "?", why: answer })
-          )
+        ? ToolCallsSchema.parse(JSON.parse(r.tool_calls)).map((c) => ({
+            args: "",
+            tool: c.function?.name ?? "?",
+            why: answer,
+          }))
         : []
     );
     return { answer, calls };
@@ -150,6 +157,16 @@ const piReadOf = (lines: string[]): SessionRead => {
   };
 };
 
+const RakazoEntrySchema = z
+  .object({
+    message: z.object({ timestamp: z.number().optional() }).loose().optional(),
+  })
+  .loose();
+const RakazoLineSchema = z.union([
+  RakazoEntrySchema,
+  z.array(RakazoEntrySchema),
+]);
+
 /**
  * One Rakazo wake's pi session (`PI_SESSION_RECORDING`), read as pi's: Rakazo writes a line as one entry or an array
  * of them, each message's time inside it.
@@ -159,7 +176,7 @@ export function readRakazoSession(w: WakePointer): SessionRead {
     readFileSync(w.path, "utf8")
       .split("\n")
       .filter(Boolean)
-      .flatMap((l) => [JSON.parse(l) as RakazoEntry | RakazoEntry[]].flat())
+      .flatMap((l) => [RakazoLineSchema.parse(JSON.parse(l))].flat())
       .map((e) =>
         JSON.stringify({
           ...e,
@@ -167,11 +184,6 @@ export function readRakazoSession(w: WakePointer): SessionRead {
         })
       )
   );
-}
-
-/** A Rakazo session entry, as far as the log reads it. */
-interface RakazoEntry {
-  message?: { timestamp?: number };
 }
 
 /** Each outside agent's session reader, by its column: one per log format. */

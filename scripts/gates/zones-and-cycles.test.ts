@@ -11,6 +11,7 @@ import {
   parseCode,
   readGateCode,
 } from "@life/server/src/test-data/architecture-gate";
+import { z } from "zod";
 
 function importsOf(source: string, file: string) {
   return parseCode(source, file).flatMap((node) => {
@@ -30,9 +31,10 @@ function importsOf(source: string, file: string) {
     if (
       node.type === "CallExpression" &&
       (nodeOf(node.callee)?.type === "Import" ||
-        codeNameOf(node.callee) === "require")
+        codeNameOf(node.callee) === "require") &&
+      Array.isArray(node.arguments)
     ) {
-      return [codeNameOf((node.arguments as unknown[])[0])];
+      return [codeNameOf(node.arguments[0])];
     }
     return [];
   });
@@ -53,26 +55,25 @@ function cyclesOf(edges: Map<string, string[]>) {
     stack.push(file);
     active.add(file);
     for (const to of edges.get(file) ?? []) {
+      const currentLow = low.get(file) ?? index;
       if (!indices.has(to)) {
         visit(to);
-        low.set(file, Math.min(low.get(file) as number, low.get(to) as number));
+        low.set(file, Math.min(currentLow, low.get(to) ?? index));
       } else if (active.has(to)) {
-        low.set(
-          file,
-          Math.min(low.get(file) as number, indices.get(to) as number)
-        );
+        low.set(file, Math.min(currentLow, indices.get(to) ?? index));
       }
     }
     if (low.get(file) !== indices.get(file)) {
       return;
     }
     const component: string[] = [];
-    let member: string;
-    do {
-      member = stack.pop() as string;
+    for (let member = stack.pop(); member !== undefined; member = stack.pop()) {
       active.delete(member);
       component.push(member);
-    } while (member !== file);
+      if (member === file) {
+        break;
+      }
+    }
     if (component.length > 1 || edges.get(file)?.includes(file) === true) {
       const inComponent = new Set(component);
       cycles.push(
@@ -173,8 +174,7 @@ test("architecture-zone-cycle-ratchet: the voice server bundle never reaches hos
     const queue = all
       .filter((entry) => entry.file.startsWith("apps/voice-server/src/"))
       .map((entry) => entry.file);
-    while (queue.length > 0) {
-      const file = queue.pop() as string;
+    for (let file = queue.pop(); file !== undefined; file = queue.pop()) {
       if (seen.has(file)) {
         continue;
       }
@@ -268,8 +268,16 @@ test("voice-reader-route-contract: relative Life imports cannot bypass the voice
 });
 
 test("voice-zones-routes-thin: declared production voice zones form an acyclic order", async (): Promise<void> => {
-  const config = await Bun.file(".fallowrc.json").json();
-  const rules = config.boundaries.rules as { from: string; allow: string[] }[];
+  const config = z
+    .object({
+      boundaries: z.object({
+        rules: z.array(
+          z.object({ allow: z.array(z.string()), from: z.string() })
+        ),
+      }),
+    })
+    .parse(await Bun.file(".fallowrc.json").json());
+  const { rules } = config.boundaries;
   const edges = new Map(
     rules
       .filter(({ from }) => from.startsWith("voice-") && from !== "voice-tests")

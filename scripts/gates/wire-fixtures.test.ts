@@ -126,8 +126,8 @@ const APPLE_CLIENT_TOOLS = [
 const appleToolsOf = (text: string) =>
   [
     ...new Set(
-      [...text.matchAll(/(?:client\.call|readPages)\(\s*"([^"\n]+)"/g)].map(
-        (m) => m[1] as string
+      [...text.matchAll(/(?:client\.call|readPages)\(\s*"([^"\n]+)"/g)].flatMap(
+        (m) => (m[1] === undefined ? [] : [m[1]])
       )
     ),
   ].sort();

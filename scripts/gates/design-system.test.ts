@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { basename, join } from "node:path";
+import { types } from "node:util";
 
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
@@ -449,9 +450,11 @@ listedTest(
           "struct One: View {}\nprivate struct Detail: View {}",
       })
     ).toEqual([]);
-    expect("VStack(spacing: 13)".match(RULES.spacing as RegExp)).toEqual([
-      "spacing: 13",
-    ]);
+    const spacingRule = RULES.spacing;
+    if (!types.isRegExp(spacingRule)) {
+      throw new TypeError("expected RegExp for RULES.spacing");
+    }
+    expect("VStack(spacing: 13)".match(spacingRule)).toEqual(["spacing: 13"]);
   }
 );
 

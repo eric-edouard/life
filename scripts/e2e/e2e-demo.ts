@@ -347,7 +347,7 @@ try {
   }
 } catch (error) {
   failed = true;
-  say(`FAIL set up: ${(error as Error).message}`);
+  say(`FAIL set up: ${error instanceof Error ? error.message : String(error)}`);
   // What the phone showed when it stopped, when there is a phone.
   if (bootState.ownsBoot) {
     await screenshot(sim, "primary", join(shots, "00-set-up.png")).catch(

@@ -113,15 +113,16 @@ function wholeReadsOf(source: string, file = "code.ts") {
     (node) =>
       node.type === "NewExpression" &&
       codeNameOf(node.callee) === "Date" &&
-      (node.arguments as unknown[]).length === 1 &&
-      nodeOf((node.arguments as unknown[])[0])?.value === 0
+      Array.isArray(node.arguments) &&
+      node.arguments.length === 1 &&
+      nodeOf(node.arguments[0])?.value === 0
   ).length;
   for (const n of nodes) {
     if (n.type !== "CallExpression" && n.type !== "OptionalCallExpression") {
       continue;
     }
     const name = callNameOf(n.callee, aliases);
-    const args = n.arguments as unknown[];
+    const args = Array.isArray(n.arguments) ? n.arguments : [];
     if (isWholeCall(name, args, file)) {
       found.push(name);
     }

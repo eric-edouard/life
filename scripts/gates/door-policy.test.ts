@@ -6,8 +6,10 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import type { SyntaxNode as Node } from "./gate-source.test";
 import {
   isNode,
+  nodeAt,
   nodesOf,
   readCode,
+  strAt,
   TEST_FILE,
   textOf,
 } from "./gate-source.test";
@@ -35,27 +37,37 @@ const REFUSAL = /^Not (?:done|asked): /;
 /** The property a member read names, or the identifier itself. */
 const nameRead = (n: Node | undefined): string | undefined => {
   if (n?.type === "Identifier") {
-    return n.name as string;
+    return strAt(n, "name");
   }
   if (n?.type === "MemberExpression" && n.computed !== true) {
-    return (n.property as Node).name as string;
+    const property = nodeAt(n, "property");
+    return property ? strAt(property, "name") : undefined;
   }
   return undefined;
 };
 
 /** A tool's name compared by hand (`name === "finish_assignment"`): its policy is declared, never read off its name. */
 function nameComparedOf(n: Node) {
+  const operator = strAt(n, "operator");
   if (
     n.type !== "BinaryExpression" ||
-    !["===", "!=="].includes(n.operator as string)
+    operator === undefined ||
+    !["===", "!=="].includes(operator)
   ) {
     return [];
   }
-  const [a, b] = [n.left as Node, n.right as Node];
-  const literal = [a, b].find(
-    (x) => x.type === "StringLiteral" && TOOL_NAME.test(x.value as string)
-  );
-  const other = literal === a ? b : a;
+  const left = nodeAt(n, "left");
+  const right = nodeAt(n, "right");
+  if (!(left && right)) {
+    return [];
+  }
+  const literal = [left, right].find((x) => {
+    const value = strAt(x, "value");
+    return (
+      x.type === "StringLiteral" && value !== undefined && TOOL_NAME.test(value)
+    );
+  });
+  const other = literal === left ? right : left;
   return literal && nameRead(other) === "name"
     ? [`tool name compared: ${String(literal.value)}`]
     : [];
@@ -72,7 +84,7 @@ function surfaceReadOf(n: Node, isRoleTable = false) {
   ) {
     return [];
   }
-  const prop = (n.property as Node).name;
+  const prop = nodeAt(n, "property")?.name;
   const owner = isNode(n.object) ? nameRead(n.object) : undefined;
   const checks: [boolean, string][] = [
     [prop === "surface", "a caller's surface read"],
@@ -133,10 +145,14 @@ const refusalsThrownTwiceOf = (codes: Record<string, string>): string[] => {
 };
 
 /** `x as unknown as T`: a cast that erases a generic. */
-const isErasingCast = (n: Node) =>
-  n.type === "TSAsExpression" &&
-  (n.expression as Node).type === "TSAsExpression" &&
-  ((n.expression as Node).typeAnnotation as Node).type === "TSUnknownKeyword";
+const isErasingCast = (n: Node) => {
+  const inner = nodeAt(n, "expression");
+  return (
+    n.type === "TSAsExpression" &&
+    inner?.type === "TSAsExpression" &&
+    nodeAt(inner, "typeAnnotation")?.type === "TSUnknownKeyword"
+  );
+};
 
 /** What `code` breaks of the agent tool server's and connector's policy (`policy`: a tool family's file) or of its boundary. */
 export function breachesOf(code: string, policy: boolean, isRoleTable = false) {

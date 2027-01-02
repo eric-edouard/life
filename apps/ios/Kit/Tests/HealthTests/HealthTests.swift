@@ -200,8 +200,9 @@ private func keys(_ value: some Encodable) throws -> Set<String> {
     // CaptureStore.reportHealthNow() itself delegates to health.sendNow(...).
     let ios = URL(filePath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
         .deletingLastPathComponent().deletingLastPathComponent()
-    let syncStore = try String(contentsOf: ios.appending(path: "Life/Sync/SyncStore.swift"), encoding: .utf8)
-    let captureStore = try String(contentsOf: ios.appending(path: "Life/Pendant/CaptureStore.swift"), encoding: .utf8)
+    let syncStore = try String(contentsOf: ios.appending(path: "Life/Sync/SyncStore+Actions.swift"), encoding: .utf8)
+    let captureStore = try String(
+        contentsOf: ios.appending(path: "Life/Pendant/CaptureStore+Wiring.swift"), encoding: .utf8)
     let pairBody = try #require(
         syncStore.range(of: "func pair(_ pairing: Pairing").flatMap { start in
             syncStore.range(of: "func forgetPairing()", range: start.upperBound..<syncStore.endIndex).map { end in
