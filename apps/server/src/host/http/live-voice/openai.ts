@@ -201,6 +201,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   private heardItemId: string | undefined;
   private isResponding = false;
   private isResponseWanted = false;
+  private responseInput = this.input;
   private lastSample: number | undefined;
   private readonly transcripts = new Map<string, string>();
 
@@ -357,11 +358,14 @@ export class OpenAILiveSession extends LiveVoiceSession {
         this.committedItemId = itemId;
         this.heardItemId = itemId;
         this.currentHeard = this.transcripts.get(itemId) ?? "";
-        this.heardConsumedLen = 0;
+        this.beginSpeech();
+        this.input.words = this.currentHeard;
         this.sawVoiceSinceHeard = false;
         return;
       }
       case "input_audio_buffer.speech_started": {
+        this.beginSpeech();
+        this.committedItemId = undefined;
         this.goodbyeSpokenOver();
         this.cutIn();
         return;
@@ -381,6 +385,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
         return;
       }
       case "response.created": {
+        this.responseInput = this.input;
         this.isResponding = true;
         this.calls = [];
         return;
@@ -466,7 +471,7 @@ export class OpenAILiveSession extends LiveVoiceSession {
   }
 
   private heardMore(itemId: string | undefined, delta: string): void {
-    if (this.isOlder(itemId)) return;
+    if (this.input.typed || this.isOlder(itemId)) return;
     if (delta.trim().length > 0) this.takeGoodbyeBack(itemId);
     if (
       this.sawVoiceSinceHeard ||
@@ -475,7 +480,6 @@ export class OpenAILiveSession extends LiveVoiceSession {
         itemId !== this.heardItemId)
     ) {
       this.currentHeard = "";
-      this.heardConsumedLen = 0;
       this.sawVoiceSinceHeard = false;
     }
     this.heardItemId = itemId;
@@ -491,15 +495,16 @@ export class OpenAILiveSession extends LiveVoiceSession {
         this.transcripts.delete(oldest);
       }
     }
+    if (itemId !== undefined && itemId === this.committedItemId)
+      this.input.words = words;
     // An older turn's words, late: kept above, never over the newest.
-    if (this.isOlder(itemId)) return;
+    if (this.input.typed || this.isOlder(itemId)) return;
     this.takeGoodbyeBack(itemId);
     if (
       this.sawVoiceSinceHeard ||
       itemId === undefined ||
       itemId !== this.heardItemId
     ) {
-      this.heardConsumedLen = 0;
       this.sawVoiceSinceHeard = false;
     }
     this.heardItemId = itemId;
@@ -523,15 +528,15 @@ export class OpenAILiveSession extends LiveVoiceSession {
 
   private responseDone(response: Record<string, unknown>): void {
     this.tellUsage(LIVE_VOICE_MODELS.openai, response.usage);
-    const isCompleted = (response.status ?? "completed") === "completed";
+    const superseded = this.isResponding && this.responseInput !== this.input;
+    const isCompleted =
+      !superseded && (response.status ?? "completed") === "completed";
     const calls = this.calls.splice(0);
     const spoke = this.isModelSpeaking || this.currentSaid.trim().length > 0;
     if (isCompleted && calls.some((c) => c.name === "ask_life")) {
       this.turnAsked = true;
     }
     const heardItemId = this.committedItemId ?? this.heardItemId;
-    const fresh = this.currentHeard.slice(this.heardConsumedLen).trim();
-    const heard = fresh.length > 0 ? fresh : this.currentHeard.trim();
 
     this.isResponding = false;
     if (
@@ -544,11 +549,16 @@ export class OpenAILiveSession extends LiveVoiceSession {
       this.running(this.lookUpNames(calls));
       return;
     }
-    if (this.sawVoiceSinceHeard || this.turnAsked) {
+    if (
+      !superseded &&
+      (!isCompleted || this.sawVoiceSinceHeard || this.turnAsked)
+    ) {
+      if (!this.turnAsked) {
+        this.beginSpeech();
+        this.committedItemId = undefined;
+      }
       this.currentHeard = "";
-      this.committedItemId = undefined;
       this.heardItemId = undefined;
-      this.heardConsumedLen = 0;
       this.sawVoiceSinceHeard = false;
     }
     this.turnCompleted();
@@ -558,7 +568,13 @@ export class OpenAILiveSession extends LiveVoiceSession {
       if (lookUps.length > 0) this.running(this.lookUpNames(lookUps));
       for (const call of calls) {
         if (call.name === "ask_life") {
-          this.running(this.ask(call, heard, heardItemId));
+          this.running(
+            this.askLife(
+              call.callId,
+              stringOrEmpty(argOf(call.rawArgs, "words")).trim(),
+              this.input.words !== ""
+            )
+          );
         }
         if (call.name === "end_conversation") {
           this.goodbyeItemId = heardItemId;
@@ -586,23 +602,6 @@ export class OpenAILiveSession extends LiveVoiceSession {
       })
     );
     this.respond();
-  }
-
-  private async ask(
-    { callId, rawArgs }: Call,
-    heard: string,
-    heardItemId: string | undefined
-  ): Promise<void> {
-    const modelWords = stringOrEmpty(argOf(rawArgs, "words")).trim();
-    if (modelWords.length === 0) {
-      this.answerAsk(callId, { error: "Invalid arguments for ask_life." });
-      return;
-    }
-    await this.waitForHisWords();
-    if (this.closed) return;
-    const late =
-      heardItemId === undefined ? undefined : this.transcripts.get(heardItemId);
-    await this.askLife(callId, late ?? heard, modelWords);
   }
 
   private tellUsage(model: string, usage: unknown): void {
