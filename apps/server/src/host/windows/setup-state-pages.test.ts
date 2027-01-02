@@ -519,8 +519,12 @@ test("expired web address certificates never claim online or ready, never spin, 
   const fixedNow = Date.parse("2027-01-02T12:00:00Z");
   const address = "https://garden.hostedbyme.app";
   expect(webAddressStateOf(null, fixedNow)).toBe("absent");
-  expect(webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)).toBe("absent");
-  expect(webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)).toBe("pending");
+  expect(
+    webAddressStateOf({ address: null, name: "abc.hostedbyme.app" }, fixedNow)
+  ).toBe("absent");
+  expect(
+    webAddressStateOf({ address: null, pendingName: "garden" }, fixedNow)
+  ).toBe("pending");
   const statusOf = (expires: string | null) =>
     webAddressStateOf({ address, expires }, fixedNow);
   expect(statusOf(null)).toBe("pending");
