@@ -97,6 +97,7 @@ const CORE_USED_BY_VOICE_SCRIPTS = [
   "paths",
   "platform",
   "proc",
+  "thrown-error",
 ];
 const VOICE = ["apps/voice-server/", "packages/voice-db/", "scripts/voice/"];
 const SHARED = "apps/server/src/core/";
