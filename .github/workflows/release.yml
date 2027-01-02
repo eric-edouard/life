@@ -207,6 +207,7 @@ jobs:
       - id: keys
         name: Compute Mac window cache key
         run: |
+          set -o pipefail
           xcode_build=$(xcodebuild -version | tr -s '[:space:]' '-' | sed 's/-$//')
           prefix="release-mac-window-${xcode_build}-${{ hashFiles('apps/ios/Kit/Package.resolved', 'apps/ios/Life.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved', 'apps/ios/project.yml', 'scripts/packaging/catalyst.ts') }}"
           echo "prefix=$prefix" >> "$GITHUB_OUTPUT"

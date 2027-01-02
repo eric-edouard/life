@@ -463,8 +463,7 @@ describe("release-cache-boundary", () => {
       expect(pruneRun).toContain(prefix);
     }
   });
-  it("the release only restores release-* caches before signing/packaging, and saves nothing", () => {
-    expect(releaseWorkflow).not.toContain("actions/cache/save@");
+  it("the release only restores release-* caches before signing/packaging, and only the secret-free window job saves on production", () => {
     expect(releaseWorkflow).not.toMatch(/uses: actions\/cache@/u);
     const restore = release.steps.findIndex((s) => s.id === "build-cache");
     const keychain = release.steps.findIndex((s) =>
@@ -495,21 +494,41 @@ describe("release-cache-boundary", () => {
 
     const t3LookupKeyOutput = "$" + "{{ steps.key.outputs.value }}";
     const t3WindowsKeyRef = "$" + "{{ needs.t3-lookup.outputs.key }}";
+    const windowKeyOutput = "$" + "{{ steps.keys.outputs.key }}";
+    const windowPrefixOutput = "$" + "{{ steps.keys.outputs.prefix }}-";
     const assertReleaseCacheStep = (
       jobName: string,
       step: {
+        if?: string;
         uses?: string;
         with?: Record<string, unknown>;
       }
     ): void => {
+      if (stepUses(step.uses).startsWith("actions/cache/save@")) {
+        if (jobName !== "window") {
+          throw new Error(
+            `Unexpected cache save in signing/packaging job ${jobName}`
+          );
+        }
+        if (
+          step.with?.key !== windowKeyOutput ||
+          !(step.if ?? "").includes("github.ref == 'refs/heads/production'")
+        ) {
+          throw new Error(
+            "window cache save must use steps.keys.outputs.key on refs/heads/production only"
+          );
+        }
+        return;
+      }
       if (!stepUses(step.uses).startsWith("actions/cache/restore@")) {
         return;
       }
       const key = z.string().parse(step.with?.key);
-      const isWiredT3Key =
+      const isWiredKey =
         (jobName === "t3-lookup" && key === t3LookupKeyOutput) ||
-        (jobName === "windows" && key === t3WindowsKeyRef);
-      if (!key.startsWith("release-") && !isWiredT3Key) {
+        (jobName === "windows" && key === t3WindowsKeyRef) ||
+        (jobName === "window" && key === windowKeyOutput);
+      if (!key.startsWith("release-") && !isWiredKey) {
         throw new Error(`Non-release cache key in ${jobName}: ${key}`);
       }
       const restoreKeys = step.with?.["restore-keys"];
@@ -522,10 +541,10 @@ describe("release-cache-boundary", () => {
         .split("\n")
         .map((line) => line.trim())
         .filter(Boolean);
-      if (
-        prefixes.length === 0 ||
-        prefixes.some((prefix) => !prefix.startsWith("release-"))
-      ) {
+      const isAllowedPrefix = (prefix: string): boolean =>
+        prefix.startsWith("release-") ||
+        (jobName === "window" && prefix === windowPrefixOutput);
+      if (prefixes.length === 0 || prefixes.some((p) => !isAllowedPrefix(p))) {
         throw new Error(
           `Non-release restore-keys in ${jobName}: ${prefixes.join(", ")}`
         );
@@ -537,11 +556,13 @@ describe("release-cache-boundary", () => {
           jobs: z.record(
             z.string(),
             z.object({
+              environment: z.unknown().optional(),
               outputs: z.record(z.string(), z.string()).optional(),
               steps: z
                 .array(
                   z.object({
                     id: z.string().optional(),
+                    if: z.string().optional(),
                     run: z.string().optional(),
                     uses: z.string().optional(),
                     with: z.record(z.string(), z.unknown()).optional(),
@@ -552,6 +573,18 @@ describe("release-cache-boundary", () => {
           ),
         })
         .parse(YAML.parse(raw));
+      const windowJob = doc.jobs.window;
+      const windowKeyStep = windowJob?.steps?.find((s) => s.id === "keys");
+      const windowKeysRun = stepRun(windowKeyStep?.run);
+      if (
+        windowJob?.environment !== undefined ||
+        !windowKeysRun.includes('prefix="release-mac-window-') ||
+        !windowKeysRun.includes("key=${prefix}-$" + "{{ github.sha }}")
+      ) {
+        throw new Error(
+          "window job must have no environment and build a release-mac-window-* key"
+        );
+      }
       const lookupJob = doc.jobs["t3-lookup"];
       const lookupKeyStep = lookupJob?.steps?.find((s) => s.id === "key");
       const lookupRestore = lookupJob?.steps?.find((s) => s.id === "lookup");
@@ -585,6 +618,14 @@ describe("release-cache-boundary", () => {
     };
 
     assertReleaseCacheIsolation(releaseWorkflow);
+    expect(() =>
+      assertReleaseCacheIsolation(
+        releaseWorkflow.replace(
+          'prefix="release-mac-window-',
+          'prefix="swift-build-window-'
+        )
+      )
+    ).toThrow(/release-mac-window-/u);
     expect(() =>
       assertReleaseCacheIsolation(
         releaseWorkflow.replace(
