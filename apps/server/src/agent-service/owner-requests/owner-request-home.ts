@@ -87,7 +87,7 @@ function resolveGivenHome(
     (!v && own === s ? s : undefined);
   if (!home) {
     throw new Error(
-      `Not done: ${given} is not on a matter you hold: a card's subject is a matter you hold, last worked on, own through your project, or one nobody holds.`
+      `Not done: ${given} is not on a matter you hold: a card's subject is a matter you hold, last worked on, or own through your project (from your own assignment, also one nobody holds).`
     );
   }
   return { home, matter: v?.id, subject: given };
@@ -95,8 +95,8 @@ function resolveGivenHome(
 
 /**
  * Where agent `s.agent_id`'s card on `given` goes (his rule of 21 Nov 2026): its open assignment on the subject's
- * matter, else a matter it last worked on, owns through its project, or nobody holds (refused if another agent holds
- * it); none given, `s`, on its matter's id.
+ * matter, else a matter it last worked on, or owns through its project (from its own assignment, also one nobody holds),
+ * never one another agent holds; none given, `s`, on its matter's id.
  */
 export async function readOwnerRequestHome(
   db: AgentService["db"],

@@ -118,7 +118,7 @@ function registerRoleAgent(
 
 /**
  * Where work for `role` (or a new worker when `"worker"`) goes now (in the caller's transaction): for a standing role,
- * its agent's own open assignment (or a fresh one when `separate` is set), one opened for an active agent that holds
+ * its agent's own open assignment, one opened for an active agent that holds
  * none, or a new agent registered on `brief`; for `"worker"`, always a new worker (never an older worker's pool).
  * `blocked` (from `roleStartBlockOf`) or a full agent service stops registration; a stopped role agent holds work back.
  */
@@ -126,8 +126,7 @@ export function roleAssignmentOf(
   agentService: AgentService,
   role: AgentRole | "worker",
   brief: string | undefined,
-  blocked: string | undefined,
-  { separate = false }: { separate?: boolean } = {}
+  blocked: string | undefined
 ): { assignment: string } | { why: string } {
   const { db } = agentService;
   const a = role === "worker" ? undefined : standingAgentOf(db, role);
@@ -155,10 +154,9 @@ export function roleAssignmentOf(
     };
   }
   return {
-    assignment: separate
-      ? openAssignment(agentService, a.id, { openedBy: "owner" })
-      : (ownAssignmentOf(db, a.id) ??
-        openAssignment(agentService, a.id, { openedBy: "owner" })),
+    assignment:
+      ownAssignmentOf(db, a.id) ??
+      openAssignment(agentService, a.id, { openedBy: "owner" }),
   };
 }
 

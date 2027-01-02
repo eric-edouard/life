@@ -17,8 +17,7 @@ import { nameKey } from "../identity/unit-names";
 import { iconNow, readIconPicks } from "../ledger/icon-picks";
 import { readDraftShown } from "../lookups/draft-shown";
 import { rankContextOf, rankedMattersOf } from "../lookups/read-open-items";
-import type { AgentHold, StandingAgent } from "../matters/held-matters";
-import { selectWorkerOf } from "../matters/held-matters";
+import type { AgentHold } from "../matters/held-matters";
 import { matterOverridesNow } from "../matters/instructions";
 import { isAsleepUntil } from "../matters/matter-asleep";
 import { nextLookOfMatter, workLevelOf } from "../matters/matter-attention";
@@ -33,11 +32,6 @@ import {
   readMatterById,
   resolveMatterPeople,
 } from "../matters/matter-index-reads";
-import {
-  scopeOf,
-  scopeRecipientsOf,
-  scopeSelectionOf,
-} from "../matters/matter-scope";
 import type { MatterStepNow } from "../matters/matter-steps";
 import {
   isOpenAndNotDormant,
@@ -426,7 +420,7 @@ export type AutomaticAssignmentCandidate = Pick<
   steps: readonly { at: string; ref: string }[];
 };
 
-/** What `automaticAssignmentBlockOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it, `agentForMatterOf`). */
+/** What `automaticAssignmentBlockOf` reads besides the matter, all as data (by the matter's id, or `isHeld`: the hold that holds it, `isHeldOf`; `agentFor`: the agent that takes it). */
 export interface AutomaticAssignmentFacts {
   agentFor?: (v: AutomaticAssignmentCandidate) => string | undefined;
   dismissed: ReadonlySet<string>;
@@ -473,32 +467,6 @@ export function automaticAssignmentBlockOf(
   }
   return !f.agentFor || f.agentFor(v) ? null : "no_agent";
 }
-
-/** Select a worker choice for a matter: his pick, else its active last worker, else its single project owner, else a new worker on its scope's runtime. */
-export const agentForMatterOf = (
-  standing: readonly StandingAgent[],
-  truth: Pick<People["truth"], "projects">,
-  lastWorker?: (matterId: string) => string | undefined,
-  opts?: { atCap?: boolean; defaultRuntime?: string }
-) => {
-  const select = selectWorkerOf(standing);
-  const areaOf = (p: string) => truth.projects.find((q) => q.id === p)?.area;
-  return (
-    v: { areas?: string[]; id?: string; projects: string[] },
-    ownerPick?: string
-  ) => {
-    const scope = scopeOf(v, areaOf);
-    return select({
-      allowed: scopeRecipientsOf(scope),
-      atCap: opts?.atCap,
-      defaultRuntime: opts?.defaultRuntime,
-      lastWorker: v.id ? lastWorker?.(v.id) : undefined,
-      ownerPick,
-      projects: v.projects,
-      runsOn: scopeSelectionOf(scope)?.instanceId,
-    });
-  };
-};
 
 /** Rank indexed automatic assignment candidates and compute the shared gates; assignment holds remain the agent service's. A caller may supply an already-read book. */
 export async function readMattersForAutomaticAssignment(

@@ -4826,11 +4826,6 @@
       "count": 1
     }
   },
-  "apps/server/src/memory/matters/held-matters.test.ts": {
-    "typescript/no-unsafe-type-assertion": {
-      "count": 1
-    }
-  },
   "apps/server/src/memory/matters/held-matters.ts": {
     "typescript/strict-boolean-expressions": {
       "count": 2
@@ -5132,7 +5127,7 @@
       "count": 1
     },
     "typescript/strict-boolean-expressions": {
-      "count": 31
+      "count": 30
     }
   },
   "apps/server/src/memory/needs-owner/open-steps-asked.test.ts": {

@@ -57,8 +57,8 @@ import { sendThreadReceipt, startThreadPushRetries } from "./thread-pushes";
 // answer or its error (`askLife`). Its receipt is that entry (`ask_key`: the ask's id), so an ask is asked once;
 // it waits in the cursor until its entry is answered. One cut by a restart (its turn begun, held by no process) ends
 // with a line saying so, never asked again (`storedAnswerOf`): its acts would run twice. His words the main session handed to one agent
-// (`after.to`, `forward_owner_ask_to_agent`) go to that assignment, else its agent's open one, else (its agent ended) to the default
-// worker's, registered on the worker brief when none is active (`workerAssignmentOf`); these are the told asks, their receipt their `ask.told` event row, looked for across every agent. An assignment
+// (`after.to`, `forward_owner_ask_to_agent`) go to that assignment, else its agent's open one, else (its agent ended) to a new
+// worker's, registered on the worker brief (`roleAssignmentOf`); these are the told asks, their receipt their `ask.told` event row, looked for across every agent. An assignment
 // that closes gives back what it never handed (`giveBack`). From its own cursor, at most `ROWS_PER_TICK` new lines a
 // tick, plus the asks that wait; never dropped, no age limit.
 
@@ -67,7 +67,7 @@ const ROWS_PER_TICK = 1000;
 /**
  * Where his words told to assignment `to` go: there while it is open, else its agent's open assignment on the same
  * matter (or both off-matter) outside requests-only mode; no destination when there is none or its agent moved to
- * another matter (they go to the default worker, `workerAssignmentOf`).
+ * another matter (they go to a new worker, `roleAssignmentOf`).
  */
 function toldPlaceOf(
   db: AgentService["db"],
@@ -621,6 +621,8 @@ export async function receiveSpokenAndForwardedOwnerAsks(
           since === undefined
             ? roleAssignmentOf(agentService, "worker", undefined, blocked)
             : undefined;
+        // His words told to one ended assignment stay together: two workers would act on them at once.
+        const places = new Map<string, ReturnType<typeof roleAssignmentOf>>();
         queue(
           db,
           ASK_TOLD,
@@ -630,9 +632,9 @@ export async function receiveSpokenAndForwardedOwnerAsks(
             }
             const target =
               place ??
-              roleAssignmentOf(agentService, "worker", undefined, blocked, {
-                separate: true,
-              });
+              places.get(to) ??
+              roleAssignmentOf(agentService, "worker", undefined, blocked);
+            places.set(to, target);
             if ("assignment" in target) {
               moveHandedWork(db, a.id, target.assignment);
             }

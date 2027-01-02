@@ -354,26 +354,36 @@ function startNewWorker(
   cannotRun: CannotRun | undefined
 ): { error: string } | { id: string } {
   const runtime = runtimeOf(c);
-  const started = (id: string) => {
-    const own = ownAssignmentOf(agentService.db, id);
+  const started = (id: string, isNewWords = false) => {
     if (
-      (told?.entry !== undefined || told?.context !== undefined) &&
-      own !== undefined
+      told !== undefined &&
+      (told.entry !== undefined || told.context !== undefined || isNewWords)
     ) {
+      // A project's owner outlives its own first assignment: his words then open another.
+      const own =
+        ownAssignmentOf(agentService.db, id) ??
+        openAssignment(agentService, id, { openedBy: "owner" });
       tellStart(agentService, own, brief, told);
     }
     return { id };
   };
-  if (c.project !== undefined && c.project !== "") {
+  if (c.project !== undefined) {
     const existingOwner = activeProjectOwnerOf(agentService.db, c.project);
     if (existingOwner !== undefined) {
       if (cannotRun?.agent === existingOwner) {
         return { error: cannotRun.why };
       }
-      return started(existingOwner);
+      return started(
+        existingOwner,
+        agentOf(agentService.db, existingOwner)?.brief !== brief
+      );
     }
   }
-  const repeat = activeAgentIdForBrief(agentService.db, brief, told?.startedBy);
+  // One sentence of his may start owners for several projects: the same words are a repeat only without a project.
+  const repeat =
+    c.project === undefined
+      ? activeAgentIdForBrief(agentService.db, brief, told?.startedBy)
+      : undefined;
   if (repeat !== undefined && repeat !== "") {
     if (cannotRun?.agent === repeat) {
       return { error: cannotRun.why };
@@ -684,14 +694,16 @@ async function prepareAgentChange(
         ? await cannotRunOf(agentService, targetAgent, newRuntime)
         : undefined,
       matterStaffing,
+      taker: choice?.kind === "existing" ? choice.agent.id : undefined,
     };
   }
-  const repeat = isHandedOn
-    ? ((c.data.project !== undefined && c.data.project !== ""
-        ? activeProjectOwnerOf(agentService.db, c.data.project)
-        : undefined) ??
-      activeAgentIdForBrief(agentService.db, ask.quote, startedBy))
-    : undefined;
+  let repeat: string | undefined;
+  if (isHandedOn) {
+    repeat =
+      c.data.project === undefined
+        ? activeAgentIdForBrief(agentService.db, ask.quote, startedBy)
+        : activeProjectOwnerOf(agentService.db, c.data.project);
+  }
   return {
     blocked: await startBlockOf(agentService, c.data),
     cannotRun:

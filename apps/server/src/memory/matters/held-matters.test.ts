@@ -1,6 +1,5 @@
 import { expect, test } from "bun:test";
 
-import { agentForMatterOf } from "../needs-owner/matter-list";
 import type { AgentHold } from "./held-matters";
 import { isHeldOf, MATTER_OVER_OUTCOME, selectWorkerOf } from "./held-matters";
 
@@ -161,48 +160,4 @@ test("selectWorkerOf: ownerPick, active lastWorker, single project owner, else n
       defaultRuntime: "claudeAgent",
     })
   ).toEqual({ kind: "none", reason: "cap_reached" });
-});
-
-test("agentForMatterOf threads lastWorker, projects and defaultRuntime through selectWorkerOf", () => {
-  const standing = [
-    {
-      id: "agt_000000000001",
-      name: "Last",
-      role: null,
-      runtime: "claudeAgent",
-    },
-    {
-      id: "agt_000000000002",
-      name: "Shop owner",
-      project: "test-shop",
-      role: null,
-      runtime: "claudeAgent",
-    },
-  ];
-  const project = (id: string) =>
-    ({ id, repos: [], status: "active" }) as never;
-  const take = agentForMatterOf(
-    standing,
-    { projects: [project("test-shop"), project("test-farm")] },
-    (id) => (id === "matter_prev" ? "agt_000000000001" : undefined),
-    { defaultRuntime: "claudeAgent" }
-  );
-  expect(take({ id: "matter_prev", projects: [] })).toEqual({
-    agent: standing[0],
-    kind: "existing",
-  });
-  expect(take({ id: "matter_shop", projects: ["test-shop"] })).toEqual({
-    agent: standing[1],
-    kind: "existing",
-  });
-  expect(take({ id: "matter_new", projects: ["test-farm"] })).toEqual({
-    kind: "new",
-    runtime: "claudeAgent",
-  });
-  expect(take({ id: "matter_prev", projects: [] }, "agt_000000000002")).toEqual(
-    {
-      agent: standing[1],
-      kind: "existing",
-    }
-  );
 });

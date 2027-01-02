@@ -132,6 +132,7 @@ const M_STRANGER = "matter_000000000008";
 const M_HELD = "matter_000000000009";
 const M_PROJ = "matter_00000000000a";
 const M_OTHER = "matter_00000000000b";
+const M_FREE = "matter_00000000000c";
 
 describe("one-owner staffing: every input class and lifecycle rule", () => {
   test("two unrelated matters get separate workers whose turns overlap", () => {
@@ -409,6 +410,60 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
     ).toEqual({ agent: standing[1], kind: "existing" });
   });
 
+  test("one sentence starts an owner for each project it names, and new words reach an owner whose first assignment closed", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const words = "Keep one agent on the bakery and one on the orchard";
+    const start = (project: string, said: string, askId: string) => {
+      const r = startOnHisWords(
+        agentService,
+        { action: "start", project },
+        said,
+        {
+          askId,
+        }
+      );
+      return "id" in r ? r.id : r.error;
+    };
+    const bakery = start("bakery", words, "entry_0000000000a1");
+    const orchard = start("orchard", words, "entry_0000000000a2");
+    expect(orchard).not.toBe(bakery);
+    expect(activeProjectOwnerOf(db, "orchard")).toBe(orchard);
+
+    closeOpenAssignment(db, must(openAssignmentsOf(db, bakery)[0], "own").id, {
+      outcome: "ready",
+    });
+    expect(openAssignmentsOf(db, bakery)).toHaveLength(0);
+    expect(start("bakery", "Also order the flour", "entry_0000000000a3")).toBe(
+      bakery
+    );
+    expect(openAssignmentsOf(db, bakery)).toHaveLength(1);
+  });
+
+  test("a start whose chosen worker can't run is refused and opens nothing", () => {
+    const { agentService } = makeEnv();
+    const { db } = agentService;
+    const ownerId = register(agentService, {
+      brief: "Own bakery",
+      project: "bakery",
+      runtime: "fake",
+    });
+    const before = openAssignmentsOf(db, ownerId).length;
+    expect(
+      startOnHisWords(
+        agentService,
+        { action: "start", matter: M_B1 },
+        "Order flour",
+        {
+          cannotRun: { agent: ownerId, why: "signed out" },
+          matterStaffing: { projects: ["bakery"], scope: [] },
+          taker: ownerId,
+        }
+      )
+    ).toEqual({ error: "signed out" });
+    expect(openAssignmentsOf(db, ownerId)).toHaveLength(before);
+  });
+
   test("words told to an ended agent start a new worker, never the oldest active worker", () => {
     const { agentService } = makeEnv();
     const { db } = agentService;
@@ -615,17 +670,29 @@ describe("one-owner staffing: every input class and lifecycle rule", () => {
         toDo("obs_000000000001", "Bake bread"),
         toDo("obs_000000000002", "Buy yeast"),
         toDo("obs_000000000003", "Pay rent"),
+        toDo("obs_000000000004", "Water plants"),
       ],
       [
         { id: M_HELD, projects: ["bakery"], steps: ["obs_000000000001"] },
         { id: M_PROJ, projects: ["bakery"], steps: ["obs_000000000002"] },
         { id: M_OTHER, projects: [], steps: ["obs_000000000003"] },
+        { id: M_FREE, projects: [], steps: ["obs_000000000004"] },
       ],
       async () => {
         const s = must(assignmentOf(db, ownerAsg), "ownerAsg");
         // Project-owned unheld matter is allowed even from a sibling matter assignment.
         const projRes = await readOwnerRequestHome(db, s, M_PROJ);
         expect(projRes.matter).toBe(M_PROJ);
+        // One nobody holds: from the agent's own assignment, never from another matter's.
+        const own = must(
+          openAssignmentsOf(db, ownerId).find((a) => a.matter_id === null),
+          "own"
+        );
+        const free = await readOwnerRequestHome(db, own, M_FREE);
+        expect(free.matter).toBe(M_FREE);
+        await expect(readOwnerRequestHome(db, s, M_FREE)).rejects.toThrow(
+          "not on a matter you hold"
+        );
         // Matter held by another agent stays refused.
         await expect(readOwnerRequestHome(db, s, M_OTHER)).rejects.toThrow(
           "not on a matter you hold"
