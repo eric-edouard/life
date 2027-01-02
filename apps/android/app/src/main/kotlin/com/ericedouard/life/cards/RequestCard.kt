@@ -980,7 +980,7 @@ private const val SET_UP_UNLOCK = "Set up Unlock on this phone first. You type y
 private fun OptionEffect(card: RequestForOwner, option: Option, answers: Answers, now: Instant, clock: HisClock, isHidden: Boolean) {
     val needsSetUp = option.unlocksHost && answers.needsUnlockSetUp
     val beganWithoutPassword = remember(card.ref, option.id) { needsSetUp }
-    val effect = (if (beganWithoutPassword) SET_UP_UNLOCK else card.effect(option, now, clock)) ?: return
+    val effect = (if (needsSetUp || beganWithoutPassword) SET_UP_UNLOCK else card.effect(option, now, clock)) ?: return
     BasicText(
         effect,
         Modifier.keepsRoomOnly(beganWithoutPassword && !needsSetUp).alpha(if (isHidden) 0f else 1f),

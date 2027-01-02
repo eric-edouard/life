@@ -1336,10 +1336,7 @@ class Store(private val context: Context) {
             scope = scope,
             check = ownerPrompt,
             unlock = object : HostUnlock {
-                override suspend fun unlock() = unlockHost().also {
-                    // Something only the computer can allow first: its page shows it, over the card.
-                    if (unlockStore.gate != null) scope.launch { showUnlock?.invoke() }
-                }
+                override suspend fun unlock() = unlockHost()
                 override val needsSetUp get() = unlockStore.needsSetUp
             },
             submitTyped = { card, pairingId -> LifeAPI(client, pairingId).submitTypedMessage(card) },
@@ -1424,8 +1421,8 @@ class Store(private val context: Context) {
      * computer's password asks for it first, and goes on once it is kept. */
     suspend fun unlockHost(): HostUnlock.Outcome {
         if (settingsModel.view == null) settingsModel.refresh()
-        if (!answers.isOutOfReach.value && unlockStore.state(settingsModel.view).needsPassword) {
-            unlockStore.clearGate()
+        unlockStore.clearGate()
+        if (api() != null && !answers.isOutOfReach.value && unlockStore.state(settingsModel.view).needsPassword) {
             showUnlock?.invoke()
             if (!unlockStore.hasPassword) return HostUnlock.Outcome.Cancelled
         }
@@ -1434,7 +1431,10 @@ class Store(private val context: Context) {
             isOutOfReach = answers.isOutOfReach.value,
             state = unlockStore.state(settingsModel.view),
             onUnlocked = { settingsModel.refresh() },
-        )
+        ).also {
+            // Something only the computer can allow first: its page shows it, wherever Unlock was tapped.
+            if (unlockStore.gate != null) scope.launch { showUnlock?.invoke() }
+        }
     }
 
     /** Cancels delivered card, chat, and thread answer notifications (used after hiding an item in Life, #5468). */

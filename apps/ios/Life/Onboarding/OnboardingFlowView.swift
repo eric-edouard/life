@@ -134,15 +134,11 @@ struct OnboardingFlowView: View {
             pageView(page, walk).id(page)
         case .day:
             DayFinale(walk: walk, hasPlayed: $hasPlayedDay, setUp: setUp, finish: finish)
-                .onChange(of: walk.hasUnresolvedHostVoiceOrPendant) { wasUnresolved, isUnresolved in
-                    // The computer answered late while on the finale: advance to any newly opened pendant/voice/privacy step.
-                    if wasUnresolved, !isUnresolved, walk.next(after: visited.last, later: onboarding.later) != nil {
-                        advance(from: visited.last)
-                    }
-                }
-                // So does Unlock, once the computer says he uses it.
-                .onChange(of: walk.standing(.unlock)) { was, now in
-                    if was == .absent, now == .open, !isFromDay, !onboarding.later.contains(.unlock) {
+                // The computer answered late while on the finale: advance once to any newly opened step.
+                .onChange(of: [walk.hasUnresolvedHostVoiceOrPendant, walk.standing(.unlock) == .absent]) { was, now in
+                    if zip(was, now).contains(where: { $0 && !$1 }),
+                        walk.next(after: visited.last, later: onboarding.later) != nil
+                    {
                         advance(from: visited.last)
                     }
                 }
