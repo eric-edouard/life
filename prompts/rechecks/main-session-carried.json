@@ -1,9 +1,9 @@
 {
-  "codeSha256": "fafd4e05e7f1104a3392187e14c78ba303a1da5a80ec9492e44ca7c5f5163aa3",
-  "engine": "openrouter",
+  "codeSha256": "21bcc752303ed074bcc25a7ffebe558721e468748cda8837e30ae8733433ce32",
+  "engine": "claude",
   "file": "main-session-carried.v2.md",
   "mode": "live",
-  "model": "openrouter:deepseek/deepseek-v4.1-flash-1214@auto:balanced=high",
+  "model": "haiku",
   "outcomes": [
     {
       "id": "main-session-carried-slots-compose",
@@ -21,8 +21,7 @@
     }
   ],
   "outputs": "prompts/rechecks/main-session-carried.calls.json",
-  "outputsSha256": "b1b61570e9448e47798f22aab990afb9fd220bb412b626d0a9607a94a72610da",
+  "outputsSha256": "c8e68322b5853344ac6d866f0f1388002c7ce0cfa2805b26d0a69866917e4fd8",
   "promptSha256": "03ec3d1c7bd7da8ee1c659b73d1523357ce09819e56311584c931a5dd3c8e83c",
-  "realCalls": 2,
-  "routes": ["openrouter:pareto-inference/fp8"]
+  "realCalls": 2
 }

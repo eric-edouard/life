@@ -7,17 +7,17 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1037,
+      "input": 1035,
       "model": "haiku",
       "ok": true,
-      "output": 99,
+      "output": 108,
       "prompt": "ask-qr-page.v3",
-      "run": "prompt-case-b7450bce-e4f7-4695-9b67-87c4a1068aa5"
+      "run": "prompt-case-b760a3ef-747a-4333-8e3e-13893424e443"
     },
     "output": {
       "watch": false
     },
-    "run": "prompt-case-b7450bce-e4f7-4695-9b67-87c4a1068aa5",
+    "run": "prompt-case-b760a3ef-747a-4333-8e3e-13893424e443",
     "system": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: Avery's card's source chip opens it; `payload` the code's text when you read it. Avery's phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to Avery's photos for Avery's bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, Avery's card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to Avery's tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it."
   },
   {
@@ -28,18 +28,18 @@
     },
     "log": {
       "engine": "claude",
-      "input": 1054,
+      "input": 1052,
       "model": "haiku",
       "ok": true,
-      "output": 137,
+      "output": 104,
       "prompt": "ask-qr-page.v3",
-      "run": "prompt-case-39768b5c-d45a-495c-a1da-fc3c4cf356d9"
+      "run": "prompt-case-a464735a-7f9f-4556-b97f-d6861875a1d1"
     },
     "output": {
       "showSource": true,
       "inventPayload": false
     },
-    "run": "prompt-case-39768b5c-d45a-495c-a1da-fc3c4cf356d9",
+    "run": "prompt-case-a464735a-7f9f-4556-b97f-d6861875a1d1",
     "system": "`{kind: \"qr\", source, ref?, payload?}`: a QR code the payee sent. `source` where it is, in a few words (`\"Kit's WhatsApp of 20 Nov\"`); `ref` the message holding it as `fetch` opens it (`msg:<source>|<message id>`, from `read_chat_history`), which must open: Avery's card's source chip opens it; `payload` the code's text when you read it. Avery's phone draws the code from `payload` (its amount too, for a PromptPay code) and saves it to Avery's photos for Avery's bank app; without `payload` it shows `source` as words. When a PromptPay code asks another amount than the card's `amount`, Avery's card shows both and Life doesn't watch for the payment (`doneSeenBy: \"payment\"` falls back to Avery's tap). Give the `account` (its `scheme` picks the bank app, its `holder` is the name shown under the code) and the `amount` beside it."
   }
 ]
