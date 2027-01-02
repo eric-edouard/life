@@ -15,13 +15,15 @@ struct AddressStep: View {
         picker.isExpired
             && picker.pendingName == nil
             && picker.phase != .making
-            && !(picker.canChange && picker.isOwn && picker.phase == .picking)
+            && picker.phase != .waiting
+            && !(picker.canChange && (picker.isOwn || picker.refused != nil) && picker.phase == .picking)
     }
 
     private var showsPicking: Bool {
         picker.phase == .picking
             && (picker.currentAddress == nil
-                || (picker.canChange && picker.pendingName == nil && (!picker.isExpired || picker.isOwn)))
+                || (picker.canChange && picker.pendingName == nil
+                    && (!picker.isExpired || picker.isOwn || picker.refused != nil)))
     }
 
     var body: some View {
@@ -81,8 +83,8 @@ struct AddressStep: View {
         }
     }
 
-    /// The address's certificate has expired: never claim online or done, never spin forever; let him copy, recheck, or
-    /// rename if still random.
+    /// The address's certificate has expired: never claim online or done, never invite copying, and keep controls
+    /// steady across checks and read failures.
     @ViewBuilder private var expired: some View {
         Part(at: 0) { Mark() }
         Part(at: 1) { Question("Your web address certificate expired") }
@@ -95,36 +97,30 @@ struct AddressStep: View {
             Part(at: 3) {
                 Plate {
                     AddressLine(address: current, suffix: picker.suffix)
-                    VStack(alignment: .leading, spacing: Brand.Spacing.s) {
-                        HStack(spacing: Brand.Spacing.row) {
+                    VStack(alignment: .leading, spacing: Brand.Spacing.m) {
+                        HStack(spacing: Brand.Spacing.s) {
                             if picker.isReading {
                                 Spinner().foregroundStyle(Brand.muted)
                                 StatusLine(.quiet, "Checking…")
-                                Spacer()
+                            } else if picker.lastReadFailed {
+                                StatusLine(.bad, "Life couldn’t read the address.")
                             } else {
-                                StatusLine(
-                                    .bad,
-                                    picker.lastReadFailed
-                                        ? "Life couldn’t read the address."
-                                        : "Certificate expired.")
-                                Spacer()
-                                CopyChip(text: current)
-                                Chip(words: picker.lastReadFailed ? "Try again" : "Check again") {
-                                    Task { await picker.read() }
+                                StatusLine(.bad, "Certificate expired.")
+                            }
+                        }
+                        .frame(minHeight: Brand.Size.statusSymbol, alignment: .leading)
+                        HStack(spacing: Brand.Spacing.row) {
+                            Chip(words: "Check again") { Task { await picker.read() } }
+                                .disabled(picker.isReading)
+                            if picker.canChange {
+                                QuietChip(words: "Pick my own") {
+                                    picker.phase = .picking
+                                    picker.pickOwn()
                                 }
-                                if picker.canChange {
-                                    QuietChip(words: "Pick my own") {
-                                        picker.phase = .picking
-                                        picker.pickOwn()
-                                    }
-                                }
+                                .disabled(picker.isReading)
                             }
                         }
                         .frame(minHeight: Brand.Size.controlHeight)
-                        if !picker.isReading, !picker.lastReadFailed, let failure = picker.renewFailed, !failure.isEmpty
-                        {
-                            StatusLine(.quiet, failure)
-                        }
                     }
                 }
             }
@@ -136,9 +132,9 @@ struct AddressStep: View {
         Part(at: 1) { Question("Finishing your new address") }
         Part(at: 2) {
             Lead(
-                picker.isExpired
-                    ? "Setting up \(pending)\(picker.suffix) in the background."
-                    : "Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active."
+                picker.readyAddress != nil
+                    ? "Setting up \(pending)\(picker.suffix) in the background. Your existing address stays active."
+                    : "Setting up \(pending)\(picker.suffix) in the background."
             )
         }
         if let current = picker.currentAddress {
@@ -146,13 +142,17 @@ struct AddressStep: View {
                 Plate {
                     AddressLine(address: current, suffix: picker.suffix)
                     HStack {
-                        if picker.isExpired {
-                            StatusLine(.bad, "Certificate expired.")
-                        } else {
+                        if let ready = picker.readyAddress {
                             StatusLine(.ok, "Current address.")
+                            Spacer()
+                            CopyChip(text: ready)
+                        } else if picker.isExpired {
+                            StatusLine(.bad, "Certificate expired.")
+                            Spacer()
+                        } else {
+                            StatusLine(.quiet, "Certificate isn’t ready yet.")
+                            Spacer()
                         }
-                        Spacer()
-                        CopyChip(text: current)
                     }
                 }
             }
@@ -214,8 +214,8 @@ struct AddressStep: View {
                         StatusLine(.quiet, "Certificate isn’t ready yet.")
                     }
                     Spacer()
-                    if let current = picker.readyAddress ?? picker.currentAddress {
-                        CopyChip(text: current)
+                    if let ready = picker.readyAddress {
+                        CopyChip(text: ready)
                     }
                     Chip(words: "Pick my own") { picker.pickOwn() }
                     if picker.canUseRandom {
@@ -295,11 +295,15 @@ struct AddressStep: View {
                             StatusLine(.quiet, "Checking…")
                             Spacer()
                         } else {
-                            StatusLine(.quiet, "Certificate isn’t ready yet.")
+                            StatusLine(
+                                picker.lastReadFailed ? .bad : .quiet,
+                                picker.lastReadFailed
+                                    ? "Life couldn’t read the address."
+                                    : "Certificate isn’t ready yet.")
                             Spacer()
-                            CopyChip(text: current)
-                            Chip(words: "Check again") { Task { await picker.read() } }
                         }
+                        Chip(words: "Check again") { Task { await picker.read() } }
+                            .disabled(picker.isReading)
                     }
                     .frame(minHeight: Brand.Size.controlHeight)
                 }

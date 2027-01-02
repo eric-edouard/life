@@ -1,4 +1,5 @@
 import Foundation
+import Wire
 
 /// What the relay says of a name he typed (`POST /web-address` `{"op":"check"}`, `apps/server/src/host/http/web-address.ts`);
 /// a malformed one never leaves the Mac.
@@ -81,15 +82,13 @@ public struct WebAddressStatus: Decodable, Sendable {
     /// A one-time rename currently finishing on the relay/certificate.
     public let pendingName: String?
     public let refused: String?
-    /// The last certificate renewal failure, if any; cleared once a valid certificate is installed.
-    public let renewFailed: String?
 
     /// When the certificate ends, if `expires` is a valid ISO-8601 timestamp.
-    public var expiresAt: Date? { Self.parseExpires(expires) }
+    public var expiresAt: Date? { expires.flatMap(Date.init(wire:)) }
 
-    /// Whether the certificate's end time has passed at `now`.
+    /// Whether this address has a certificate whose end time has passed at `now`.
     public func isExpired(asOf now: Date = Date()) -> Bool {
-        guard let expiresAt else { return false }
+        guard let address, !address.isEmpty, let expiresAt else { return false }
         return expiresAt <= now
     }
 
@@ -97,19 +96,6 @@ public struct WebAddressStatus: Decodable, Sendable {
     public func readyAddress(asOf now: Date = Date()) -> String? {
         guard let address, !address.isEmpty, let expiresAt, expiresAt > now else { return nil }
         return address
-    }
-
-    /// The address once it has a valid, unexpired certificate, so it answers from outside; nil before or once expired.
-    public var readyAddress: String? { readyAddress(asOf: Date()) }
-
-    private static func parseExpires(_ value: String?) -> Date? {
-        guard let value, !value.isEmpty else { return nil }
-        let withFractional = ISO8601DateFormatter()
-        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        if let date = withFractional.date(from: value) { return date }
-        let plain = ISO8601DateFormatter()
-        plain.formatOptions = [.withInternetDateTime]
-        return plain.date(from: value)
     }
 }
 

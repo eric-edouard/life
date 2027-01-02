@@ -16,7 +16,6 @@ struct SetupReplayGateway: WebAddressGateway {
     var currentAddress: String?
     var readyAddress: String?
     var expires: String?
-    var renewFailed: String?
     var canChange = false
     var pendingName: String?
 
@@ -28,11 +27,10 @@ struct SetupReplayGateway: WebAddressGateway {
         let expires = expiresVal.map { #""\#($0)""# } ?? "null"
         let name = name.map { #""\#($0)""# } ?? "null"
         let pending = pendingName.map { #""\#($0)""# } ?? "null"
-        let renewFailed = renewFailed.map { #""\#($0)""# } ?? "null"
         return try? JSONDecoder().decode(
             WebAddressStatus.self,
             from: Data(
-                #"{"address":\#(address),"canChange":\#(canChange),"expires":\#(expires),"name":\#(name),"pendingName":\#(pending),"renewFailed":\#(renewFailed)}"#
+                #"{"address":\#(address),"canChange":\#(canChange),"expires":\#(expires),"name":\#(name),"pendingName":\#(pending)}"#
                     .utf8))
     }
 
@@ -45,6 +43,29 @@ struct SetupReplayGateway: WebAddressGateway {
     func changeWebAddress(_ name: String, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {
         for each in (changeLines ?? lines) { await line(each) }
     }
+}
+
+/// A gateway whose first `webAddress()` read waits on `stream` so tests can verify late reads are discarded.
+@MainActor
+private final class SlowFirstWebAddressGateway: WebAddressGateway {
+    var reads = 0
+    let stream: AsyncStream<WebAddressStatus?>
+    let second: WebAddressStatus
+
+    init(stream: AsyncStream<WebAddressStatus?>, second: WebAddressStatus) {
+        self.stream = stream
+        self.second = second
+    }
+
+    func webAddress() async -> WebAddressStatus? {
+        reads += 1
+        if reads > 1 { return second }
+        for await answer in stream { return answer }
+        return nil
+    }
+
+    func checkWebAddress(_ name: String) async -> WebAddressCheck? { nil }
+    func pickWebAddress(_ name: String?, _ line: @escaping @MainActor (WebAddressPickLine) -> Void) async {}
 }
 
 /// Setup on made-up ports: the helper answers what `replies` says (else nothing, exit 0), every run is kept, the window's
@@ -546,9 +567,10 @@ struct SetupReplayGateway: WebAddressGateway {
     }
 
     @Test(
-        "web-address-expired-certificate: expired cert never claims ready and recovers once renewed")
+        "web-address-expired-certificate: expired cert never claims ready, ignores late reads, and recovers once renewed"
+    )
     func addressPickerExpiredCertificateRecoversOnRecheck() async throws {
-        let fixedNow = try #require(ISO8601DateFormatter().date(from: "2027-01-02T12:00:00Z"))
+        let fixedNow = try #require(Date(wire: "2027-01-02T12:00:00Z"))
         let replay = try Replay(now: { fixedNow })
         await replay.supervisor.refresh()
         defer { replay.supervisor.stop() }
@@ -557,7 +579,6 @@ struct SetupReplayGateway: WebAddressGateway {
             name: nil,
             currentAddress: "https://sam-notes.hostedbyme.app",
             expires: "2027-01-01T00:00:00Z",
-            renewFailed: "acme timeout",
             canChange: false
         )
         let picker = WebAddressPicker(supervisor: replay.supervisor) { gateway }
@@ -565,7 +586,6 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(picker.currentAddress == "https://sam-notes.hostedbyme.app")
         #expect(picker.readyAddress == nil)
         #expect(picker.isExpired)
-        #expect(picker.renewFailed == "acme timeout")
         #expect(picker.phase == .picking)
 
         // Previously ready address whose cert later expires must leave `.ready`.
@@ -575,16 +595,16 @@ struct SetupReplayGateway: WebAddressGateway {
 
         // Once Life renews the certificate in the background, rechecking enters `.ready`.
         gateway.expires = "2027-03-09T00:00:00.000Z"
-        gateway.renewFailed = nil
         await picker.read()
         #expect(picker.readyAddress == "https://sam-notes.hostedbyme.app")
-        #expect(!picker.isExpired && picker.renewFailed == nil)
+        #expect(!picker.isExpired)
         #expect(picker.phase == .ready(address: "https://sam-notes.hostedbyme.app"))
 
-        // Random address with expired cert stays out of `.ready` on keep, and clears expiry on rename.
-        let randomGateway = SetupReplayGateway(
+        // Random address with expired cert stays out of `.ready` on keep or failed rename, honors waiting/refusal,
+        // and clears expiry on successful rename unless a subsequent fresh poll reports an expired cert.
+        var randomGateway = SetupReplayGateway(
             name: nil,
-            changeLines: [.done(address: "https://garden.hostedbyme.app")],
+            changeLines: [.error("gateway timeout")],
             currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
             expires: "2027-01-01T00:00:00Z",
             canChange: true
@@ -593,14 +613,61 @@ struct SetupReplayGateway: WebAddressGateway {
         await randomPicker.read()
         #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.canChange)
         await randomPicker.pick()
-        #expect(randomPicker.phase == .later)
+        #expect(randomPicker.phase == .later && randomPicker.readyAddress == nil)
         randomPicker.phase = .picking
         randomPicker.pickOwn()
         randomPicker.name = "garden"
         await randomPicker.pick()
+        #expect(randomPicker.phase == .later && randomPicker.isExpired && randomPicker.readyAddress == nil)
+
+        randomGateway.changeLines = [.waiting]
+        randomPicker.phase = .picking
+        randomPicker.pickOwn()
+        randomPicker.name = "garden"
+        await randomPicker.pick()
+        #expect(randomPicker.phase == .waiting)
+
+        randomGateway.changeLines = [.refused(why: "name not free")]
+        randomPicker.phase = .picking
+        randomPicker.pickOwn()
+        randomPicker.name = "garden"
+        await randomPicker.pick()
+        #expect(randomPicker.phase == .picking && randomPicker.refused == "name not free")
+
+        randomGateway.changeLines = [.done(address: "https://garden.hostedbyme.app")]
+        await randomPicker.pick()
         #expect(
             randomPicker.phase == .ready(address: "https://garden.hostedbyme.app")
                 && !randomPicker.isExpired && randomPicker.readyAddress == "https://garden.hostedbyme.app")
+
+        // A fresh poll returning an expired cert after `.done` leaves `.ready`.
+        randomGateway.currentAddress = "https://garden.hostedbyme.app"
+        randomGateway.canChange = false
+        randomGateway.expires = "2027-01-01T00:00:00Z"
+        await randomPicker.read()
+        #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.phase == .picking)
+
+        // A late read from an earlier request never overwrites a newer recovery read.
+        let (stream, gate) = AsyncStream<WebAddressStatus?>.makeStream()
+        defer { gate.finish() }
+        let expiredPayload = try JSONDecoder().decode(
+            WebAddressStatus.self,
+            from: Data(
+                #"{"address":"https://sam-notes.hostedbyme.app","expires":"2027-01-01T00:00:00Z","name":null}"#.utf8))
+        let renewedPayload = try JSONDecoder().decode(
+            WebAddressStatus.self,
+            from: Data(
+                #"{"address":"https://sam-notes.hostedbyme.app","expires":"2027-03-09T00:00:00Z","name":null}"#.utf8))
+        let slowGateway = SlowFirstWebAddressGateway(stream: stream, second: renewedPayload)
+        let racingPicker = WebAddressPicker(supervisor: replay.supervisor) { slowGateway }
+        let staleRead = Task { await racingPicker.read() }
+        try await eventually { slowGateway.reads == 1 }
+        await racingPicker.read()
+        gate.yield(expiredPayload)
+        await staleRead.value
+        #expect(
+            racingPicker.phase == .ready(address: "https://sam-notes.hostedbyme.app")
+                && !racingPicker.isExpired && !racingPicker.isReading)
     }
 
     @Test("d5-agents-off-never-claims-ready: disabled agent service stays notReady even with a signed-in Claude row")

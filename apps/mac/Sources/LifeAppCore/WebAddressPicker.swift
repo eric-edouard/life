@@ -39,8 +39,6 @@ public final class WebAddressPicker {
     public var readyAddress: String?
     /// Whether the assigned address has a certificate whose expiry has passed.
     public var isExpired = false
-    /// The gateway's last certificate renewal failure, if any.
-    public var renewFailed: String?
     /// Whether the current random address can still be renamed once via `changeWebAddress`.
     public var canChange = false
     /// His earlier pick, while it waits on the phone: Continue asks for it by its name, or a random one would replace it.
@@ -58,6 +56,8 @@ public final class WebAddressPicker {
     public var refused: String?
     /// Requested replacement URL while renaming an existing random address, so reading the old address never masquerades as success.
     private var requestedRenameAddress: String?
+    /// Monotonic counter so a late `read()` answer never overwrites a newer read or pick.
+    private var readGeneration = 0
     private var checking: Task<Void, Never>?
 
     public init(
@@ -93,14 +93,19 @@ public final class WebAddressPicker {
             isReading = false
             return true
         }
+        readGeneration += 1
+        let generation = readGeneration
         isReading = true
-        defer { isReading = false }
         guard let answer = await status?.webAddress() else {
+            guard generation == readGeneration else { return false }
+            isReading = false
             lastReadFailed = true
             hasReadOnce = true
             supervisor.report(.unreachable, for: .webAddress)
             return false
         }
+        guard generation == readGeneration else { return false }
+        isReading = false
         lastReadFailed = false
         hasReadOnce = true
         supervisor.report(nil, for: .webAddress)
@@ -108,8 +113,7 @@ public final class WebAddressPicker {
         let ready = answer.readyAddress(asOf: now)
         currentAddress = answer.address
         readyAddress = ready
-        isExpired = answer.address != nil && answer.isExpired(asOf: now)
-        renewFailed = answer.renewFailed
+        isExpired = answer.isExpired(asOf: now)
         canChange = answer.canChange == true
         pendingName = answer.pendingName
         customPick = answer.customPick
@@ -234,6 +238,8 @@ public final class WebAddressPicker {
     /// custom name calls `changeWebAddress` (`op: "change"`). Before registration, calls `pickWebAddress`.
     public func pick() async {
         stop()
+        readGeneration += 1
+        isReading = false
         if currentAddress != nil {
             if !isOwn || name.isEmpty {
                 requestedRenameAddress = nil
@@ -255,7 +261,6 @@ public final class WebAddressPicker {
                     currentAddress = address
                     readyAddress = address
                     isExpired = false
-                    renewFailed = nil
                     canChange = false
                     pendingName = nil
                     requestedRenameAddress = nil
@@ -299,7 +304,6 @@ public final class WebAddressPicker {
                 currentAddress = address
                 readyAddress = address
                 isExpired = false
-                renewFailed = nil
                 phase = .ready(address: address)
             case .waiting: phase = .waiting
             case .refused(let why):
