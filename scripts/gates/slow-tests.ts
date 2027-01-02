@@ -138,9 +138,12 @@ const secondsAlone = async (
     { maxMs: isVoice ? STALL_MS.voice : STALL_MS.other }
   );
   onStart?.(step.kill, noteDir);
-  const outcome = await step.result.finally(() =>
-    rm(noteDir, { force: true, recursive: true })
-  );
+  let outcome: Awaited<typeof step.result>;
+  try {
+    outcome = await step.result;
+  } finally {
+    await rm(noteDir, { force: true, recursive: true });
+  }
   if (outcome.code !== 0) {
     throw new Error(formatRerunFailure(file, outcome));
   }
@@ -356,8 +359,8 @@ const runSlowCheck = async (
   );
   const slow = measured.filter((t): boolean => t.alone > SLOW_SECONDS);
   for (const t of slow) {
-    console.error(
-      `  slow: ${t.file} took ${t.alone.toFixed(1)} s alone (over ${SLOW_SECONDS} s): inspect the timing and reproduce in isolation`
+    process.stderr.write(
+      `  slow: ${t.file} took ${t.alone.toFixed(1)} s alone (over ${SLOW_SECONDS} s): inspect the timing and reproduce in isolation\n`
     );
   }
   return slow.length > 0 ? 1 : 0;
@@ -370,13 +373,15 @@ if (import.meta.main) {
     options: {},
     usage,
   }).positionals;
-  if (!report) {
-    console.error(usage);
+  if (report === undefined || report === "") {
+    process.stderr.write(`${usage}\n`);
     process.exit(2);
   }
-  const ownTmp = Bun.env.LIFE_CHECK_RUN_TMP
-    ? undefined
-    : await mkdtemp(join(tmpdir(), "life-slow-"));
+  const ownTmp =
+    Bun.env.LIFE_CHECK_RUN_TMP !== undefined &&
+    Bun.env.LIFE_CHECK_RUN_TMP !== ""
+      ? undefined
+      : await mkdtemp(join(tmpdir(), "life-slow-"));
   if (ownTmp !== undefined) {
     Bun.env.TMPDIR = `${ownTmp}/`;
   }

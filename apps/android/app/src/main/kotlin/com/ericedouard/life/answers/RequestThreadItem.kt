@@ -56,7 +56,7 @@ data class RequestThreadItem(
         val onMatters: List<RequestForOwner.MatterRef> = emptyList(),
         val plugin: RequestForOwner.PluginCard? = null,
     ) {
-        @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList())
+        @Serializable data class Answer(val at: WireInstant? = null, val note: String? = null, val options: List<String> = emptyList(), val via: String? = null)
         @Serializable data class Rate(val mark: RatingMark? = null)
         @Serializable data class Sent(val at: WireInstant? = null)
         /** `line`: what the other side will see, when it deletes a sent message. */
@@ -90,6 +90,14 @@ data class RequestThreadItem(
     val ownMessageLine: String? get() = ownMessage?.let { own ->
         val name = (asked?.head?.name ?: asked?.draft?.to).orEmpty().trim()
         if (!own.isSent) "Your message may have gone" else if (name.isEmpty()) "You answered" else "You answered $name"
+    }
+
+    /** "Signed in to example.com for <task>" when Life signed in without asking (`via: "auto"`). */
+    val autoSignInLine: String? get() {
+        if (closed?.answer?.via != "auto") return null
+        val site = (asked ?: card)?.needs?.firstNotNullOfOrNull { it.signInSite } ?: return null
+        val task = title.orEmpty().trim()
+        return if (task.isEmpty()) "Signed in to $site" else "Signed in to $site for $task"
     }
 
     /** How it stands once closed, in the words Life's record says over a reply to it (`lineOf`, `reply-about.ts`); null while it is open. */

@@ -34,7 +34,7 @@ function stepImportsOf(source: string): string[] {
       continue;
     }
     const spec = nameOf(node.source);
-    if (!(spec && STEP_SOURCE.test(spec))) {
+    if (!(spec !== undefined && spec !== "" && STEP_SOURCE.test(spec))) {
       continue;
     }
     for (const item of (node.specifiers as SyntaxNode[] | undefined) ?? []) {
@@ -43,7 +43,8 @@ function stepImportsOf(source: string): string[] {
       }
       const imported = nameOf(item.imported);
       if (
-        imported &&
+        imported !== undefined &&
+        imported !== "" &&
         imported !== "ADD_ON_STEPS" &&
         !SHARED_PRIMITIVES.has(imported)
       ) {
@@ -68,7 +69,7 @@ function nightStepNamesOf(source: string): string[] {
         right.type === "StringLiteral"
       ) {
         const value = nameOf(right);
-        if (value) {
+        if (value !== undefined && value !== "") {
           found.push(value);
         }
       }
@@ -83,7 +84,7 @@ function nightStepNamesOf(source: string): string[] {
         first?.type === "StringLiteral"
       ) {
         const value = nameOf(first);
-        if (value) {
+        if (value !== undefined && value !== "") {
           found.push(value);
         }
       }

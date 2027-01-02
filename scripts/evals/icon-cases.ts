@@ -129,7 +129,7 @@ export const runIconCasesCli = async (
     },
     argv
   );
-  if (values.check) {
+  if (values.check === true) {
     for (const keys of [
       ...CASES.map((c) => c[2]),
       ...STEP_CASES.map((c) => c[1]),
@@ -149,7 +149,10 @@ export const runIconCasesCli = async (
   const views = CASES.map(
     ([name, goal], i) =>
       ({
-        goal: goal && { at: "", by: "life", text: goal },
+        goal:
+          goal !== undefined && goal !== ""
+            ? { at: "", by: "life", text: goal }
+            : undefined,
         id: `matter_case${i}`,
         name,
       }) as MatterView
@@ -159,21 +162,25 @@ export const runIconCasesCli = async (
     kind: "ask",
     words,
   }));
-  console.log(await pickIcons([...views.map(matterItemOf), ...steps]));
+  process.stdout.write(
+    `${Bun.inspect(await pickIcons([...views.map(matterItemOf), ...steps]))}\n`
+  );
   const picks = readIconPicks();
   const chosen = views.map((v) => iconNow(v, picks)?.key ?? null);
-  console.log(JSON.stringify(chosen));
-  console.log(gradeOf(chosen));
+  process.stdout.write(`${JSON.stringify(chosen)}\n`);
+  process.stdout.write(`${Bun.inspect(gradeOf(chosen))}\n`);
   const stepPicks = steps.map((s) => pickOf(s, picks));
-  console.log(
-    gradeOf(
-      stepPicks.map((p) => p?.icon),
-      STEP_CASES.map(([, right]) => right)
-    )
+  process.stdout.write(
+    `${Bun.inspect(
+      gradeOf(
+        stepPicks.map((p) => p?.icon),
+        STEP_CASES.map(([, right]) => right)
+      )
+    )}\n`
   );
   for (const [i, p] of stepPicks.entries()) {
-    console.log(
-      `${p?.icon ?? "-"}\t${p?.line ?? "(no line)"}\t← ${STEP_CASES[i]?.[0]}`
+    process.stdout.write(
+      `${p?.icon ?? "-"}\t${p?.line ?? "(no line)"}\t← ${STEP_CASES[i]?.[0]}\n`
     );
   }
   return undefined;
@@ -182,7 +189,7 @@ export const runIconCasesCli = async (
 if (import.meta.main) {
   const summary = await runIconCasesCli();
   if (summary !== undefined) {
-    console.log(summary);
+    process.stdout.write(`${summary}\n`);
     process.exit(0);
   }
 }

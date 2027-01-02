@@ -63,7 +63,7 @@ function metresTo(lat1: number, lon1: number, s: Stay | undefined) {
 
 /** Minutes between two edges when both are timed, else undefined. */
 const offBy = (a: string | null, b: string | null, x: number, y: number) =>
-  a?.includes(" ") && b?.includes(" ")
+  a?.includes(" ") === true && b?.includes(" ") === true
     ? Math.round(Math.abs(x - y) / MIN)
     : undefined;
 
@@ -209,17 +209,19 @@ if (import.meta.main) {
       json: { type: "boolean" },
     },
   });
-  if (!file) {
+  if (file === undefined || file === "") {
     throw new Error(
       "usage: bun scripts/evals/timeline.ts <truth.json> [--json]"
     );
   }
   const truth = TruthSet.parse(await Bun.file(file).json());
-  const [lines, people, stays] = await Promise.all([
-    readEpisodeLinesForWindow({ from: truth.from, to: truth.to }),
+  const lines = readEpisodeLinesForWindow({ from: truth.from, to: truth.to });
+  const [people, stays] = await Promise.all([
     readPeople(),
     visits(dayRange(truth.from, truth.to)),
   ]);
   const s = timelineScore(truth, episodesNow(lines, people.corrections), stays);
-  console.log(values.json ? JSON.stringify(s.counts) : timelineTable(s, truth));
+  process.stdout.write(
+    `${values.json === true ? JSON.stringify(s.counts) : timelineTable(s, truth)}\n`
+  );
 }

@@ -151,5 +151,7 @@ if (import.meta.main) {
     process.execPath,
     join(out, process.platform === "win32" ? "bun.exe" : "bun")
   );
-  console.log(`helper: ${join(out, "life")}, resources: ${resources}`);
+  process.stdout.write(
+    `helper: ${join(out, "life")}, resources: ${resources}\n`
+  );
 }

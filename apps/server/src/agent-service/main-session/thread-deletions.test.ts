@@ -31,8 +31,13 @@ import {
   instructionsNow,
 } from "../../memory/matters/instructions";
 import { CORRECTIONS } from "../../memory/store/memory-paths";
+import { voiceUnitId } from "../../memory/units/unit-ids";
 import * as push from "../../phone-push/voice-server-push";
 import { Correction } from "../../records/correction";
+import {
+  explainedOf,
+  queryProblemsOf,
+} from "../../test-data/query-plan-fixture";
 import {
   conversation,
   pageFixture,
@@ -43,6 +48,7 @@ import { voiceDbOf } from "../../test-data/voice-store-test-db";
 import { apply } from "../../voice-server/voice-server-feed";
 import { openStore, WATCH } from "../../voice-server/voice-store";
 import { turnRef } from "../../voice-server/voice-turns";
+import { readReminderPacket } from "../assignments/reminder-packet";
 import { openAgentServiceStore } from "../store/agent-service-writes";
 import { readOwedRemovals } from "../store/thread-push-queue";
 import {
@@ -54,6 +60,7 @@ import {
   setupWorker,
 } from "../test-support/test-agent-service";
 import { applyThreadDeletions, askAssignment } from "./main-questions";
+import { messageOf } from "./main-session-prompt";
 import { blankDeletedThreadEntries } from "./thread-deletions";
 import { startThreadPushRetries } from "./thread-pushes";
 
@@ -545,4 +552,162 @@ describe("a deletion takes its notification off his phones", () => {
       db.close();
     }
   });
+});
+
+test("P0-2: liveRecordingRefOf omits conversations covered by deleted voice units", () => {
+  const server = voiceServer({});
+  const store = openStore();
+  const wakeAt = "2026-10-14T09:05:00.000Z";
+  apply(
+    store,
+    pageFixture({
+      conversations: [
+        conversation("c-deleted-unit", {
+          endAt: "2026-10-14T09:04:00.000Z",
+          startAt: AT,
+        }),
+      ],
+      turns: [
+        {
+          ...turnFixture(0, AT, null, null),
+          conversationId: "c-deleted-unit",
+          jobId: "job-wake",
+        },
+      ],
+    })
+  );
+  voiceDbOf(store).run("update feed_state set refolding = 0 where id = 1");
+  store.close();
+  const db = openAgentServiceStore(AGENT_SERVICE_STORE);
+  try {
+    setSystemTime(new Date(wakeAt));
+    expect(
+      messageOf(db, { wakeStart: wakeAt, words: "What did we say?" }).text
+    ).toContain("c-deleted-unit");
+
+    deleted([voiceUnitId("c-deleted-unit", "2026-10-14")]);
+    expect(
+      messageOf(db, { wakeStart: wakeAt, words: "What did we say?" }).text
+    ).not.toContain("c-deleted-unit");
+  } finally {
+    setSystemTime();
+    db.close();
+    server.close();
+  }
+});
+
+test("P1-7: readReminderPacket omits deleted ref-linked lastTold text and blankDeletedThreadEntries blanks ref-linked entries", async () => {
+  const db = openAgentServiceStore(AGENT_SERVICE_STORE);
+  try {
+    setSystemTime(new Date("2026-10-14T10:00:00.000Z"));
+    seeding(db).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (10, ?, 'Remind me', 'Secret reminder note', ?)",
+      [AT, JSON.stringify(["obs_secret123456"])]
+    );
+    seeding(db).run(
+      `insert into reminder (id, said, title, line, schedule, zone, asked_entry, entry_id, last, created_at, state, revision)
+       values ('rem_every1', 'Every time watch this', 'Watch updates', null, ?, 'UTC', 10, 10, '2026-10-14T08:00:00+00:00[UTC]', ?, 'open', 1)`,
+      [
+        JSON.stringify({
+          everyTime: true,
+          on: [{ chat: "Test Ana", from_me: false }],
+          words: "Every time Ana writes",
+        }),
+        AT,
+      ]
+    );
+    const assignment: Parameters<typeof readReminderPacket>[1] = {
+      agent_id: "agt_rem",
+      closed_at: null,
+      id: "asg_rem1",
+      matter_id: null,
+      opened_at: AT,
+      opened_by: "agent_service",
+      outcome: null,
+      reminder_id: "rem_every1",
+      said: null,
+      wait_events: "[]",
+      wait_is_default: 0,
+      wait_reason: null,
+      wait_until: null,
+      why_not_started: null,
+    };
+
+    // Before deletion, lastTold includes the prior ring's answer.
+    const before = await readReminderPacket(db, assignment, []);
+    expect(before).toContain("Secret reminder note");
+
+    // Delete only the cited observation ref (not thread:10): readReminderPacket hides lastTold immediately.
+    deleted(["obs_secret123456"]);
+    const after = await readReminderPacket(db, assignment, []);
+    expect(after).not.toContain("Secret reminder note");
+
+    // blankDeletedThreadEntries blanks the ref-linked entry on tick, once.
+    expect(blankDeletedThreadEntries(db)).toBe(1);
+    expect(blankDeletedThreadEntries(db)).toBe(0);
+    expect(
+      db
+        .query(
+          "select words, answer, deleted_at is not null as gone from thread_entry where id = 10"
+        )
+        .get()
+    ).toEqual({ answer: "", gone: 1, words: "" });
+  } finally {
+    setSystemTime();
+    db.close();
+  }
+});
+
+test("blankDeletedThreadEntries skips thread_entry scans on idle ticks, isolates per-db watermarks, and re-scans on new entries or deletions", () => {
+  const db1 = openAgentServiceStore(AGENT_SERVICE_STORE);
+  const db2 = openAgentServiceStore(":memory:");
+  try {
+    seeding(db1).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (1, ?, 'First', 'Answer', ?)",
+      [AT, JSON.stringify(["obs_water1"])]
+    );
+    seeding(db2).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (1, ?, 'Other db', 'Answer', ?)",
+      [AT, JSON.stringify(["obs_water1"])]
+    );
+    deleted(["obs_water1"]);
+
+    // First sweep blanks db1 and advances db1's watermark only.
+    expect(blankDeletedThreadEntries(db1)).toBe(1);
+    // Idle tick on db1 performs zero full SCANs of thread_entry.
+    const idleQueries = explainedOf(
+      () => blankDeletedThreadEntries(db1),
+      "idleBlank"
+    );
+    expect(queryProblemsOf(idleQueries, ["thread_entry"])).toStrictEqual({});
+
+    // Separate DB instance is isolated in WeakMap and still blanks its own row.
+    expect(blankDeletedThreadEntries(db2)).toBe(1);
+
+    // Rolled-back transaction on a fresh entry does not poison the watermark.
+    seeding(db1).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (2, ?, 'Second', 'Answer 2', ?)",
+      [AT, JSON.stringify(["obs_water1"])]
+    );
+    expect(() =>
+      db1.transaction(() => {
+        expect(blankDeletedThreadEntries(db1)).toBe(1);
+        throw new Error("rollback");
+      })()
+    ).toThrow("rollback");
+    expect(blankDeletedThreadEntries(db1)).toBe(1);
+    expect(blankDeletedThreadEntries(db1)).toBe(0);
+
+    // A new deletion invalidates the watermark and blanks an existing entry.
+    seeding(db1).run(
+      "insert into thread_entry (id, asked_at, words, answer, refs) values (3, ?, 'Third', 'Answer 3', ?)",
+      [AT, JSON.stringify(["obs_water2"])]
+    );
+    expect(blankDeletedThreadEntries(db1)).toBe(0);
+    deleted(["obs_water2"]);
+    expect(blankDeletedThreadEntries(db1)).toBe(1);
+  } finally {
+    db1.close();
+    db2.close();
+  }
 });

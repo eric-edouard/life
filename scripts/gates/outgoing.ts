@@ -61,7 +61,10 @@ const requirePublisher = (
       : "Production moves only by the promoter (tools/promote.sh) or an emergency PR";
   const name =
     ref === MAIN ? "life-publication.json" : "life-publication-production.json";
-  if (!Bun.env.LIFE_PUSH_ATTEMPT) {
+  if (
+    Bun.env.LIFE_PUSH_ATTEMPT === undefined ||
+    Bun.env.LIFE_PUSH_ATTEMPT === ""
+  ) {
     throw new Error(usage);
   }
   const record = readRecord(commonFile(name));
@@ -526,7 +529,18 @@ const isMainWriteAdmitted = (
 
 const checkRef = async (line: string, mode: string): Promise<void> => {
   const [, oid, ref, from] = line.split(" ");
-  if (!(oid && ref && from && SHA.test(oid) && SHA.test(from))) {
+  if (
+    !(
+      oid !== undefined &&
+      oid !== "" &&
+      ref !== undefined &&
+      ref !== "" &&
+      from !== undefined &&
+      from !== "" &&
+      SHA.test(oid) &&
+      SHA.test(from)
+    )
+  ) {
     throw new Error("Invalid push");
   }
   const isMain = ref === MAIN;

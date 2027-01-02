@@ -86,7 +86,14 @@ const productImpact = (
     .filter(Boolean)
     .map((line) => {
       const [commit, parent] = line.split(" ");
-      if (!(commit && parent)) {
+      if (
+        !(
+          commit !== undefined &&
+          commit !== "" &&
+          parent !== undefined &&
+          parent !== ""
+        )
+      ) {
         throw new Error("Invalid first-parent history");
       }
       const paths = gitOut(root, [
@@ -136,7 +143,11 @@ if (import.meta.main) {
     options: {},
     usage,
   });
-  if (!positionals[0] || positionals.length > 2) {
+  if (
+    positionals[0] === undefined ||
+    positionals[0] === "" ||
+    positionals.length > 2
+  ) {
     throw new Error(usage);
   }
   stdout.write(

@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { BLOCKS } from "../../apps/server/src/wire/answer-blocks";
 import exceptions from "./gallery-exceptions.json" with { type: "json" };
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const ios = join(import.meta.dir, "../../apps/ios");
 const directory = join(ios, "Life/DesignSystem");

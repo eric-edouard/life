@@ -8,7 +8,7 @@ import { installTestColorGuard } from "./run-step";
 installTestColorGuard();
 
 const dir = process.env.LIFE_CHECK_TEST_FILES;
-if (dir) {
+if (dir !== undefined && dir !== "") {
   mkdirSync(dir, { recursive: true });
   writeFileSync(`${dir}/${process.pid}`, Bun.main);
 }

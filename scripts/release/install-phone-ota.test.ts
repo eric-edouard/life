@@ -64,11 +64,15 @@ it("otaTargetsOf covers every transitive target dependency of Life in project.ym
     }
     const rawId = spec.settings?.base?.PRODUCT_BUNDLE_IDENTIFIER;
     // A static framework is linked into its host's binary: no bundle of its own to sign.
-    if (rawId && spec.type !== "framework.static") {
+    if (
+      rawId !== undefined &&
+      rawId !== "" &&
+      spec.type !== "framework.static"
+    ) {
       expected.add(rawId.replace("$(PHONE_BUNDLE_ID)", baseBundleId));
     }
     for (const dep of spec.dependencies ?? []) {
-      if (dep.target) {
+      if (dep.target !== undefined && dep.target !== "") {
         visit(dep.target);
       }
     }
@@ -190,7 +194,9 @@ describe("private phone downloads", () => {
         [ok, manifest, "Content-Length: 11\n200"],
       ].map(async (responses): Promise<void> => {
         await expect(
-          verifyOtaFeed(target, build, async () => responses.shift() ?? "")
+          verifyOtaFeed(target, build, () =>
+            Promise.resolve(responses.shift() ?? "")
+          )
         ).rejects.toThrow();
       })
     );
@@ -368,7 +374,7 @@ describe("install-phone-ota 13", () => {
       await publishOtaFeed(
         publicDir,
         (stage) => write(stage, "old"),
-        async () => undefined
+        () => Promise.resolve()
       );
       await expect(
         publishOtaFeed(
@@ -385,7 +391,7 @@ describe("install-phone-ota 13", () => {
       await publishOtaFeed(
         publicDir,
         (stage) => write(stage, "good"),
-        async () => undefined
+        () => Promise.resolve()
       );
       expect(
         await Bun.file(join(`${publicDir}.previous`, "old.ipa")).text()

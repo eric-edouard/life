@@ -16,7 +16,10 @@ import {
   isOnEvent,
   zonedAt,
 } from "../../agent-service-reads/reminder-schedule";
-import { saidOnEntry } from "../../agent-service-reads/thread-reads";
+import {
+  saidOnEntry,
+  shownEntryOf,
+} from "../../agent-service-reads/thread-reads";
 import { clock } from "../../core/clock";
 import { asDataOf } from "../../core/data-tag";
 import { ownerMomentNow } from "../../host/owner-requests/owner-state";
@@ -87,7 +90,9 @@ export async function readReminderPacket(
       ? undefined
       : dueRingOf(schedule, r.last, here);
   const told =
-    isEveryTime(schedule) && r.entry_id !== null
+    isEveryTime(schedule) &&
+    r.entry_id !== null &&
+    shownEntryOf(db, r.entry_id) !== undefined
       ? saidOnEntry(db, r.entry_id)
       : null;
   const seenBefore = eventsOfLook(db, r.id);

@@ -1,10 +1,14 @@
 import { cached } from "../../core/cached";
+import type { GogRunner } from "../../core/gog";
 import {
   readAccountsShortOfGrant,
+  readAccountsShortOfGrantAfresh,
+  readGoogleAccountsAfresh,
   readGoogleAccountsResult,
   readGoogleConsentRevision,
 } from "../../core/gog";
 import { systemZone } from "../../core/platform";
+import { exec } from "../../core/proc";
 import { settings } from "../../core/settings";
 import { enabledSources, SOURCES } from "../../memory/units/sources";
 import type { Descriptor, Newest } from "../../sources/shared/contract";
@@ -103,10 +107,24 @@ export async function readNetworkIntegrationReads(
   };
 }
 
-/** What the integration facts read, each cached (the snapshot's reads hold the same, under the same cache keys). */
+/** An explicit check gets a short budget per command, like a destination check. */
+const checkGoogle: GogRunner = (cmd, options) =>
+  exec(cmd, { ...options, timeout: 2000 });
+
+const readAccountsForSetup = async (recheck: boolean) => {
+  if (recheck) {
+    // Don't contact Google for an agent when none of Life's sources or destinations uses it.
+    if (!isGoogleSet(new Set(settings().sources))) return undefined;
+    return readGoogleAccountsAfresh(checkGoogle);
+  }
+  const held = await readGoogleAccountsResult(undefined, { persist: false });
+  return held.failed ? undefined : held.accounts;
+};
+
 export async function readIntegrationReads(
   now: Date,
-  readBridges = latestBridgeChecks
+  readBridges = latestBridgeChecks,
+  recheckGoogle = false
 ) {
   const revision = readGoogleConsentRevision();
   const [network, life, turn, google] = await Promise.all([
@@ -114,19 +132,23 @@ export async function readIntegrationReads(
     cached("voice-server", 30_000, () => safe(readVoiceServerStatus)),
     cached("turn", 3000, () => safe(newestTurn)),
     // Never write `gog-accounts.json` from a read-only integrations probe.
-    readGoogleAccountsResult(undefined, { persist: false }),
+    readAccountsForSetup(recheckGoogle),
   ]);
-  // Only while Google is set: one cheap read per service per working account proves Google granted what gog asked for
-  // (his consent screen lets him untick any, #1667); its answers are dropped. Keep them 6 hours, unless the
-  // accounts, validity or consent revision change.
-  const accountsShortOfGrant = isGoogleSet(network.on)
-    ? await readAccountsShortOfGrant(google.accounts, revision)
-    : [];
+  // An account can keep working while a service loses access. Check only while Google is in use.
+  const accountsShortOfGrant =
+    google && isGoogleSet(network.on)
+      ? await (recheckGoogle
+          ? readAccountsShortOfGrantAfresh(google, checkGoogle)
+          : readAccountsShortOfGrant(google, revision))
+      : [];
+  // A concurrent sign-in or removal makes this answer inconclusive.
+  const unread =
+    google === undefined || revision !== readGoogleConsentRevision();
   return {
     ...network,
-    accountsShortOfGrant,
-    google: google.accounts,
-    ...(google.failed && { googleUnread: true as const }),
+    accountsShortOfGrant: unread ? [] : accountsShortOfGrant,
+    google: unread ? [] : google,
+    ...(unread && { googleUnread: true as const }),
     life,
     turn,
   };

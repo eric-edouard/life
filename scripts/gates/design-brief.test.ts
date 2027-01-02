@@ -27,22 +27,28 @@ const tokens = (s: string) =>
 
 test("every file and heading in the current brief resolves", () => {
   expect(brief).not.toMatch(NUMBERED_SOURCE);
+  const missingAnchors: string[] = [];
   for (const ref of tokens(brief).filter(
     (s) => fileName.test(s) && !s.includes("<")
   )) {
     const [path = "", anchor] = ref.split("#");
     const file = locations.map((dir) => join(root, dir, path)).find(existsSync);
     expect(file, ref).toBeDefined();
-    if (anchor && file) {
-      const titles = readFileSync(file, "utf8").match(/^#+ .+$/gm) ?? [];
-      expect(
-        titles.map((t) =>
-          t.replace(HEADING_PREFIX, "").toLowerCase().replaceAll(" ", "-")
-        ),
-        ref
-      ).toContain(anchor);
+    if (
+      anchor !== undefined &&
+      anchor !== "" &&
+      file !== undefined &&
+      file !== ""
+    ) {
+      const titles = (readFileSync(file, "utf8").match(/^#+ .+$/gm) ?? []).map(
+        (t) => t.replace(HEADING_PREFIX, "").toLowerCase().replaceAll(" ", "-")
+      );
+      if (!titles.includes(anchor)) {
+        missingAnchors.push(ref);
+      }
     }
   }
+  expect(missingAnchors).toEqual([]);
 });
 
 test("the brief's source lookups name declarations in those files", () => {

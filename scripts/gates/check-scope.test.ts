@@ -810,6 +810,15 @@ describe("release-clean-output-and-review", () => {
           : !isProductionFile(file)
       )
     ).toStrictEqual([]);
+    for (const file of [
+      "scripts/doors/promotion-steps.ts",
+      "scripts/doors/promotion-candidate-hunks.ts",
+      "scripts/doors/promotion-repair-report.ts",
+      "scripts/shared/diff-hunks.ts",
+    ]) {
+      expect(isStrictReleasePath(file), file).toBe(true);
+      expect(isProductionFile(file), file).toBe(true);
+    }
   });
 
   it("checks outgoing main history including intermediate edits and moves", async (): Promise<void> => {

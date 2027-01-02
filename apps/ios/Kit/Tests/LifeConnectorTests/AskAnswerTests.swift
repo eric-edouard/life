@@ -345,3 +345,33 @@ private func signInCard() throws -> RequestForOwner {
     #expect(presentation.done?.id == "paid")
     #expect(presentation.doneTitle == "Marked as paid")
 }
+
+@Test func signInWithoutAskingIsOffUnlessTheComputerSaysSoAndIsAskedByItsSwitch() throws {
+    func status(_ extra: String) throws -> VaultOnePassword.Status {
+        try JSONDecoder().decode(
+            VaultOnePassword.Status.self,
+            from: Data(#"{"connected":true,"opFound":true,"opSupported":true\#(extra)}"#.utf8))
+    }
+    #expect(try !status("").autoSignIn)
+    #expect(try status(#","autoSignIn":true"#).autoSignIn)
+    let sent = try JSONEncoder().encode(VaultOnePassword.AutoSignIn(enabled: true))
+    #expect(String(bytes: sent, encoding: .utf8) == #"{"enabled":true}"#)
+}
+
+@Test func aSignInLifeMadeByItselfSaysSo() throws {
+    func closed(via: String, title: String) throws -> RequestThreadItem {
+        let json = #"""
+            {"ref":"dec_1","isOpen":false,"state":"settled","requestForOwner":{"ref":"dec_1",
+            "cardVersion":"0000000000000000","group":"agent question","title":"\#(title)","question":"Sign in?",
+            "asker":"agent","needs":[{"kind":"signin","line":"Sign in","url":"https://example.com/login"}],
+            "options":[{"id":"signin","label":"Sign in","signsIn":true}],"clips":[],"likelyPeople":[],"links":[],
+            "answer":{"options":["signin"],"via":"\#(via)"}}}
+            """#
+        return try JSONDecoder.wire.decode(RequestThreadItem.self, from: Data(json.utf8))
+    }
+    #expect(
+        try closed(via: "auto", title: "November invoice").autoSignInLine
+            == "Signed in to example.com for November invoice")
+    #expect(try closed(via: "auto", title: "").autoSignInLine == "Signed in to example.com")
+    #expect(try closed(via: "connector", title: "November invoice").autoSignInLine == nil)
+}

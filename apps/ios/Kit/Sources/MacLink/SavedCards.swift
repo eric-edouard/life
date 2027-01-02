@@ -176,7 +176,11 @@ public struct SavedCard: Identifiable, Hashable, Sendable {
     // MARK: Items
 
     nonisolated static var listQuery: [String: Any] {
-        [
+        // Status and fill-bar reads run without user interaction. Only an explicit card read can prompt.
+        let context = LAContext()
+        context.interactionNotAllowed = true
+        return [
+            kSecUseAuthenticationContext as String: context,
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: service,
             kSecMatchLimit as String: kSecMatchLimitAll,

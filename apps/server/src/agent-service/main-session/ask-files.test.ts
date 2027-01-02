@@ -575,3 +575,65 @@ test("a kept-file card submitted and deleted after a 0-held-reviewFiles sweep pu
   expect(sweepAskFiles(db)).toBe(1);
   expect(existsSync(askFilePathOf(kept.id))).toBe(false);
 });
+
+test("a kept-file card hidden solely by deleting its matter purges its bytes immediately using the matter deletion timestamp", async () => {
+  const bytes = "%PDF-1.4\nmade-up matter proof\n";
+  const kept = await storeAskFile(bodyOf([bytes]));
+  expect("id" in kept).toBe(true);
+  if (!("id" in kept)) {
+    return;
+  }
+  recordKeptFileOwner(db, kept.id, { agent: "agt_0d0000000001" });
+  const uploadedMs = fs.statSync(askFilePathOf(kept.id)).mtimeMs;
+  const matter = "matter_00000000m0f9";
+  appendJsonl(OWNER_REQUESTS, SubmittedRequestEvent, [
+    {
+      agent: "agt_0d0000000001",
+      asker: "agent_service",
+      // Earlier than uploadedMs so fallback to card.at would NOT purge until 24h later.
+      at: new Date(uploadedMs - 5000).toISOString(),
+      context: "",
+      deadline: new Date(uploadedMs + DAY).toISOString(),
+      id: "dec_00000000c0fa",
+      kind: "asked",
+      links: [],
+      matter,
+      onSilence: null,
+      options: [
+        { id: "approve", label: "Approve" },
+        { id: "no", label: "No" },
+      ],
+      question: "Approve matter proof?",
+      reviewFiles: [
+        {
+          id: kept.id,
+          mime: "application/pdf",
+          name: "matter-proof.pdf",
+          sha256: kept.id.slice("file_".length),
+          size: kept.size,
+        },
+      ],
+      schemaVersion: OWNER_REQUESTS_VERSION,
+      subject: "obs_unrelated_step",
+      title: "Review matter proof",
+    },
+  ]);
+  expect(sweepAskFiles(db)).toBe(0);
+  expect(existsSync(askFilePathOf(kept.id))).toBe(true);
+
+  appendJsonl(CORRECTIONS, Correction, [
+    {
+      at: new Date(uploadedMs + 1000).toISOString(),
+      cuts: [],
+      kind: "deleted",
+      oldHashes: [],
+      refs: [matter],
+      said: "delete that matter",
+      schemaVersion: 1,
+      shown: [],
+      withSources: false,
+    },
+  ]);
+  expect(sweepAskFiles(db)).toBe(1);
+  expect(existsSync(askFilePathOf(kept.id))).toBe(false);
+});

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import process from "node:process";
 
 import { git as runGitProc } from "@life/server/src/core/git";
@@ -211,7 +212,7 @@ const fetchRemoteBase = (
 /** Fetches `origin/<baseRefName>` and verifies remote squash reachability, first parent, tree, subject and trace. */
 export const verifyRemoteSquash = (t: MergeTarget, sha: string): string[] => {
   if (!isFullSha(sha)) {
-    return [`remote squash SHA "${sha}" is not a 40-hex SHA`];
+    return [`remote squash SHA "${String(sha)}" is not a 40-hex SHA`];
   }
   const base = fetchRemoteBase(t.cwd ?? ".", t.baseRefName);
   if (typeof base === "string") {
@@ -549,6 +550,31 @@ const parsePrViewJson = (raw: string): PrViewData | undefined => {
   }
 };
 
+/** Reads the locked admitted base SHA recorded by `publication.py` under `flock`. */
+export const readLockedPublicationBase = (
+  recordPath: string | undefined,
+  pr: string,
+  baseRefName: string
+): string | undefined => {
+  if (recordPath === undefined || recordPath === "") {
+    return undefined;
+  }
+  try {
+    const raw = parseJson(readFileSync(recordPath, "utf8"));
+    if (
+      raw?.phase === "preparing" &&
+      String(raw.target) === pr &&
+      raw.branch === baseRefName &&
+      isFullSha(raw.base)
+    ) {
+      return raw.base.toLowerCase();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+};
+
 /** Static dispatch/wait is restricted strictly to `--prepare` (outside the publication lock); locked merges and `--check-only` are verify-only. */
 export const isStaticGateReadOnly = (
   prepare: boolean,
@@ -572,18 +598,40 @@ const main = (): void => {
   const closingIssues = (data.closingIssuesReferences ?? []).map(
     (i: { number: number }): string => String(i.number)
   );
-  if (!(data.number && data.headRefOid)) {
-    console.error(`gh pr view ${pr} returned no PR number or headRefOid`);
+  if (
+    !(
+      data.number !== undefined &&
+      data.number !== 0 &&
+      data.headRefOid !== undefined &&
+      data.headRefOid !== ""
+    )
+  ) {
+    process.stderr.write(
+      `gh pr view ${pr} returned no PR number or headRefOid\n`
+    );
     process.exit(1);
   }
   const repository = readRepository();
   const files = readPrFiles(data.number, repository);
   const body = data.body ?? "";
-  const baseRefName = data.baseRefName || "main";
+  const baseRefName =
+    data.baseRefName !== undefined && data.baseRefName !== ""
+      ? data.baseRefName
+      : "main";
   runOrExit(baseFetchOf(baseRefName, `refs/pull/${data.number}/head`));
   // FETCH_HEAD has one line per fetch: resolve the base explicitly, never depend on its order.
   const baseRef = `origin/${baseRefName}`;
-  const baseOid = runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
+  const lockedBaseOid =
+    checkOnly || prepare
+      ? undefined
+      : readLockedPublicationBase(
+          process.env.LIFE_PUBLICATION_RECORD,
+          String(data.number),
+          baseRefName
+        );
+  const baseOid =
+    lockedBaseOid ??
+    runOrExit(["git", "rev-parse", baseRef]).trim().toLowerCase();
   const readIssue = issueReaderOf(repository);
   const headRefOid = data.headRefOid.toLowerCase();
   const mergeBaseOid = runOrExit([
@@ -682,7 +730,8 @@ const main = (): void => {
       );
     }
   }
-  if (reportDoorResult("merge", data.url || pr, errors, checkOnly || prepare)) {
+  const prLabel = data.url !== undefined && data.url !== "" ? data.url : pr;
+  if (reportDoorResult("merge", prLabel, errors, checkOnly || prepare)) {
     if (
       checkOnly &&
       baseRefName === "main" &&
@@ -718,7 +767,7 @@ const main = (): void => {
     "base moved after retirement checks; check the new merged tree before merging";
   reportDoorResult(
     "merge",
-    data.url || pr,
+    prLabel,
     currentBase === baseOid ? [] : [moved],
     false
   );

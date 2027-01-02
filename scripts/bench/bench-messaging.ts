@@ -64,8 +64,8 @@ async function timed<T>(
   if (isOver) {
     missed.push(label);
   }
-  console.log(
-    `${isOver ? "MISS" : "ok  "} ${label}: cold ${first.toFixed(1)} ms${cold ? ` (≤ ${cold})` : ""}, p95 ${p.toFixed(1)} ms (≤ ${warm})`
+  process.stdout.write(
+    `${isOver ? "MISS" : "ok  "} ${label}: cold ${first.toFixed(1)} ms${cold !== undefined && cold !== 0 ? ` (≤ ${cold})` : ""}, p95 ${p.toFixed(1)} ms (≤ ${warm})\n`
   );
   return answer;
 }
@@ -75,8 +75,8 @@ function sized(label: string, answer: unknown, maxKb: number) {
   if (kb > maxKb) {
     missed.push(label);
   }
-  console.log(
-    `${kb > maxKb ? "MISS" : "ok  "} ${label}: ${kb.toFixed(1)} KB (≤ ${maxKb})`
+  process.stdout.write(
+    `${kb > maxKb ? "MISS" : "ok  "} ${label}: ${kb.toFixed(1)} KB (≤ ${maxKb})\n`
   );
 }
 
@@ -119,7 +119,7 @@ function tripleStore(file: string, run: (db: Database) => void) {
   } finally {
     db.close();
   }
-  console.log(`tripled ${file.slice(file.lastIndexOf("/") + 1)}`);
+  process.stdout.write(`tripled ${file.slice(file.lastIndexOf("/") + 1)}\n`);
 }
 
 const maxOf = (db: Database, sql: string) =>
@@ -149,7 +149,7 @@ const ownHome = async () => {
   ).stdout
     .replace("NFSHomeDirectory:", "")
     .trim();
-  if (!(name && home.startsWith("/"))) {
+  if (!(name !== undefined && name !== "" && home.startsWith("/"))) {
     throw new Error("--triple can't read this account's home: refusing");
   }
   return home;
@@ -203,7 +203,7 @@ async function tripleCopy() {
           "select 1 from pragma_table_info('messages') where name = 'eventId'"
         )
         .get();
-      if (!(isWhatsapp || isBridged)) {
+      if (!(isWhatsapp || Boolean(isBridged))) {
         return;
       }
       const n = maxOf(db, "select max(rowid) as n from messages");
@@ -233,7 +233,7 @@ async function tripleCopy() {
     // One slice per source per pass, until no cursor moves.
     ({ isDone } = indexChatsOnce(sources, deletionsNow()));
   }
-  console.log("search index filled");
+  process.stdout.write("search index filled\n");
 }
 
 if (values.triple) {
@@ -248,7 +248,7 @@ const tools = new Map(
     ...chatReadDepsNow,
     sync: (after, sources) => {
       const state = readSyncState(after, sources);
-      if (!movedChat) {
+      if (movedChat === undefined || movedChat === "") {
         return state;
       }
       seq += 1;
@@ -278,9 +278,9 @@ const list = await timed(
 sized("list page", list, 40);
 movedChat =
   (list.chats as { ref: string | null; source: string }[]).find(
-    (r) => r.source === "whatsapp" && r.ref
+    (r) => r.source === "whatsapp" && Boolean(r.ref)
   )?.ref ?? undefined;
-if (movedChat) {
+if (movedChat !== undefined && movedChat !== "") {
   await timed(
     "read_chat_list, one WhatsApp chat moved",
     () => call("read_chat_list", { limit: 50 }),
@@ -295,9 +295,9 @@ const rows = (list.chats ?? []) as {
   ref: string | null;
 }[];
 const [group] = rows
-  .filter((r) => r.isGroup && r.ref)
+  .filter((r) => r.isGroup && Boolean(r.ref))
   .sort((a, b) => b.members - a.members);
-const chat = group ?? rows.find((r) => r.ref);
+const chat = group ?? rows.find((r) => Boolean(r.ref));
 if (chat) {
   // Owner, 10 Dec 2026 acceptance: "2 ms chat page is OK".
   const page = await timed(
@@ -310,8 +310,8 @@ if (chat) {
 }
 const person = (
   merged.chats as { merged: unknown[] | null; person?: string }[]
-).find((r) => r.person && (r.merged?.length ?? 0) > 1)?.person;
-if (person) {
+).find((r) => Boolean(r.person) && (r.merged?.length ?? 0) > 1)?.person;
+if (person !== undefined && person !== "") {
   await timed(
     "merged person page",
     () => call("read_messaging_chat_page", { limit: 50, person }),
@@ -354,7 +354,7 @@ if (read) {
   );
 }
 
-console.log(
-  missed.length ? `Missed: ${missed.join(", ")}` : "Every budget held."
+process.stdout.write(
+  `${missed.length ? `Missed: ${missed.join(", ")}` : "Every budget held."}\n`
 );
 process.exit(missed.length ? 1 : 0);

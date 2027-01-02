@@ -706,8 +706,10 @@ describe("hosted workflow", () => {
     }
     expect(source).toContain("/Applications/Xcode_27.2.app/Contents/Developer");
     expect(
-      job.steps.some((step) =>
-        step.run?.includes('bun scripts/gates/hosted-check.ts "$GROUP"')
+      job.steps.some(
+        (step) =>
+          step.run?.includes('bun scripts/gates/hosted-check.ts "$GROUP"') ===
+          true
       )
     ).toBe(true);
   });
@@ -844,7 +846,9 @@ describe("hosted PR scoping", () => {
     const runGit = (args: string[]): string => {
       const res = git(dir.path, args);
       if (res.exitCode !== 0) {
-        throw new Error(`git ${args.join(" ")} failed: ${res.stderr}`);
+        throw new Error(
+          `git ${args.join(" ")} failed: ${res.stderr.toString()}`
+        );
       }
       return res.stdout.toString().trim();
     };

@@ -231,10 +231,7 @@ const SCOPE_PROBES: { args: string[]; kind: GogKind; scope: string }[] = [
   { args: ["list", "--max=1"], kind: "contacts", scope: CONTACTS_SCOPE },
 ];
 
-/** How gog words Google's 403 for a scope not granted: `insufficientPermissions`. */
-const INSUFFICIENT = /insufficient/i;
-
-/** The scopes Life reads that Google refused `address` (a probe answering "insufficient"); throws when a probe could not establish its grant. */
+/** Only a confirmed scope refusal counts. An inconclusive read throws, even when stderr mentions permissions. */
 export async function readRefusedScopes(
   address: string,
   run?: GogRunner
@@ -244,7 +241,7 @@ export async function readRefusedScopes(
       gogJson(p.kind, address, [...p.args, "--readonly"], run).then(
         () => [],
         (e: unknown) => {
-          if (INSUFFICIENT.test(e instanceof Error ? e.message : String(e))) {
+          if (e instanceof GoogleAccessRefused && e.reason === "google_scope") {
             return [p.scope];
           }
           throw new Error("Could not check Google permissions. Try again.", {
@@ -402,19 +399,26 @@ export function readAccountsShortOfGrant(
   return cached(
     "google grants",
     6 * HOUR,
-    () =>
-      Promise.all(
-        accounts
-          .filter((a) => a.valid)
-          .map(async (a) =>
-            (await readRefusedScopes(a.address, run)).length ? [a.address] : []
-          )
-      ).then(
-        (probes) => probes.flat(),
-        () => null
-      ),
+    () => readAccountsShortOfGrantAfresh(accounts, run),
     key,
     MIN
+  );
+}
+
+/** Read the grants without consulting or replacing the status cache. */
+export function readAccountsShortOfGrantAfresh(
+  accounts: GoogleAccount[],
+  run?: GogRunner
+) {
+  return Promise.all(
+    accounts
+      .filter((a) => a.valid)
+      .map(async (a) =>
+        (await readRefusedScopes(a.address, run)).length ? [a.address] : []
+      )
+  ).then(
+    (probes) => probes.flat(),
+    () => null
   );
 }
 

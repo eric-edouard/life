@@ -98,7 +98,7 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
         let on = (integrations?.all ?? []).filter { $0.state != .off }
         if let stop = aiStop(on, view, now) { alerts.append(.memoryAIStopped(stop)) }
         // Life already read something of it: the permission was there and went. Its own step says first that it is back.
-        if view?.macStep(fullDiskAccess)?.status != .done,
+        if view?.macStep(MacStep.fullDiskAccessID)?.status != .done,
             on.contains(where: { $0.needsFullDiskAccess && $0.holds != nil })
         {
             alerts.append(.accessGone)
@@ -139,8 +139,6 @@ public enum SettingsAlert: Hashable, Sendable, Identifiable {
             return !said.contains(id)
         }
     }
-
-    public static let fullDiskAccess = "permission:full_disk_access"
 
     /// Used up is read from its own account; the rest from what it still lacks, once it has worked before.
     private static func aiStop(_ on: [Integration], _ view: SettingsView?, _ now: Date) -> AIStop? {

@@ -164,8 +164,8 @@ const port = parentPort;
 if (port) {
   tendHeap("search-worker");
   runAheadOfOtherWork();
-  // Load owner-installed local plugins at worker boot so worker-backed search sees plugin sources.
-  const pluginsReady = loadPlugins();
+  // Load owner-installed local source plugins at worker boot so worker-backed search sees plugin sources.
+  const pluginsReady = loadPlugins({ capabilities: ["source"] });
   port.on("close", closePlugins);
   port.on(
     "message",
