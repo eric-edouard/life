@@ -36,6 +36,23 @@ public enum FailedAskSetupStep: Sendable, Equatable {
         guard let step else { return nil }
         self = step
     }
+
+    /// Whether why `ask` failed is known to be over. `hasRead`: the computer answered since it failed; what was held from
+    /// before proves nothing.
+    public static func isRepaired(_ ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Bool, hasRead: Bool)
+        -> Bool
+    {
+        hasRead && readiness == .ready && (wasMissing || ask.failureAction != .openAgentsSettings)
+    }
+
+    /// What he can do now, in place of why `ask` failed, once that is over.
+    public static func repairedWords(_ ask: ThreadEntry) -> String {
+        switch ask.failureAction {
+        case .setUpAI: "AI is set up now. You can ask again."
+        case .openAgentsSettings: "Ask Life has an AI account now. You can ask again."
+        default: "Automatic work is on now. You can ask again."
+        }
+    }
 }
 
 extension ThreadEntry {

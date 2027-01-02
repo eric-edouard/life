@@ -5,12 +5,11 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Under an ask that found Ask Life not set up, paused or with no account: the place that settles it, then the same ask
-/// again, on his tap alone.
+/// Under an ask that found Ask Life not set up, paused or with no account: why, or that it is over, and the place that
+/// settles it, then the same ask again, on his tap alone. Only the newest: it is read again on its first look and each
+/// time he comes back to the thread.
 struct SetupForFailedAsk: View {
     let entry: ThreadEntry
-    /// Only the newest offers a step, read again on its first look and each time he comes back to the thread.
-    let isLatestAsk: Bool
     /// The same ask, sent again.
     let askAgain: () -> Void
     @Environment(LifeSettingsActions.self) private var settingsActions
@@ -19,12 +18,15 @@ struct SetupForFailedAsk: View {
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.isTopLayer) private var isTopLayer
     @State private var wasMissing = false
+    /// The computer answered since this ask failed.
+    @State private var hasRead = false
 
     private var readiness: AskLifeReadiness { .init(settings?.value) }
     private var isRead: Bool { scenePhase == .active && isTopLayer }
 
     var body: some View {
-        if isLatestAsk {
+        VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
+            reason
             ZStack(alignment: .topLeading) {
                 // The tallest step holds the room, so a late read moves nothing.
                 if entry.failureAction == .setUpAI {
@@ -34,15 +36,29 @@ struct SetupForFailedAsk: View {
                 }
                 step
             }
-            .task(id: isRead) { if isRead { await settingsActions.refreshSettings() } }
-            .onChange(of: readiness, initial: true) { _, now in
-                if now == .needsSetup || now == .needsAccount { wasMissing = true }
-            }
+        }
+        .task(id: isRead) {
+            if isRead, await settingsActions.rereadSettings() { hasRead = true }
+        }
+        .onChange(of: readiness, initial: true) { _, now in
+            if now == .needsSetup || now == .needsAccount { wasMissing = true }
+        }
+    }
+
+    /// Both keep their room, so a late read moves nothing.
+    private var reason: some View {
+        let isRepaired = FailedAskSetupStep.isRepaired(
+            entry, readiness: readiness, wasMissing: wasMissing, hasRead: hasRead)
+        return ZStack(alignment: .topLeading) {
+            AnswerFailureWell(message: entry.failure)
+                .opacity(isRepaired ? 0 : 1).accessibilityHidden(isRepaired)
+            Text(FailedAskSetupStep.repairedWords(entry)).font(.threadSecondary).foregroundStyle(Palette.fg)
+                .opacity(isRepaired ? 1 : 0).accessibilityHidden(!isRepaired)
         }
     }
 
     @ViewBuilder private var step: some View {
-        switch FailedAskSetupStep(entry, readiness: readiness, wasMissing: wasMissing, isLatest: isLatestAsk) {
+        switch FailedAskSetupStep(entry, readiness: readiness, wasMissing: wasMissing, isLatest: true) {
         case .setUpAI: AISetupOnComputer()
         case .automation: AskLifeSettingsPill(area: .automation)
         case .aiUsage: AskLifeSettingsPill(area: .aiUsage)

@@ -317,7 +317,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   keeps its way to the computer. Nothing is sent by itself.
 - An ask made before any AI was set up offers **Set up AI on your computer**. One made while Automatic work is off opens
   Automation and changes nothing there. One with no account chosen opens AI usage. The newest ask offers **Try again**
-  once the computer confirms Ask Life can run. An empty chat says which of these it is. A computer that can't say, or
+  once the computer confirms Ask Life can run, and says so in place of why it stopped. An empty chat says which of these it is. A computer that can't say, or
   didn't answer, is never taken for a missing setup.
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or
   stops): a row per change with a green tick, folding past 3 behind "Show N more". An instruction or saved words show

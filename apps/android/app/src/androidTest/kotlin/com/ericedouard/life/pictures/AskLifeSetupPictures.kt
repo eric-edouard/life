@@ -28,10 +28,11 @@ class AskLifeSetupPictures : Pictures() {
     }
 
     @Test fun refusedSetUpSince() = picture(
-        "ask-life-refused-set-up-since", "Life", "Set up since: the same ask waits for his Try again.",
-        life = { life(NEEDED, "error" to "Set up AI to ask Life questions.", "failureAction" to "set_up_ai") },
+        "ask-life-refused-set-up-since", "Life", "Set up since: it says so in place of why, and the same ask waits for his Try again.", Light, LargeText,
+        life = { life(NEEDED, "error" to REFUSED, "failureAction" to "set_up_ai") },
     ) {
-        see("Set up AI on your computer")
+        see(REFUSED)
+        val step = topOf("Set up AI on your computer")
         askLife.set(READY)
         tapIcon("Settings")
         see("Settings")
@@ -39,6 +40,9 @@ class AskLifeSetupPictures : Pictures() {
         waitUntilUnsaid("Set up AI on your computer")
         back()
         see("Try again")
+        see("AI is set up now. You can ask again.")
+        seeNo(REFUSED)
+        check(topOf("Try again") == step) { "the button moved" }
         see(WORDS)
     }
 
@@ -70,6 +74,7 @@ class AskLifeSetupPictures : Pictures() {
     }
 
     private companion object {
+        const val REFUSED = "Set up AI to ask Life questions."
         const val WORDS = "What is left for the party?"
         const val NEEDED = """{"effective":"Off","setup":"needed"}"""
         const val PAUSED = """{"effective":"Off","setup":"paused"}"""

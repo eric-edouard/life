@@ -36,5 +36,17 @@ internal enum class FailedAskSetupStep {
                 else -> if (readiness == AskLifeReadiness.Paused) Automation else again
             }
         }
+
+        /** Whether why `ask` failed is known to be over. `hasRead`: the computer answered since it failed; what was held from
+         * before proves nothing. */
+        fun isRepaired(ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Boolean, hasRead: Boolean): Boolean =
+            hasRead && readiness == AskLifeReadiness.Ready && (wasMissing || ask.action != FailureAction.AGENTS_SETTINGS)
+
+        /** What he can do now, in place of why `ask` failed, once that is over. */
+        fun repairedWords(ask: ThreadEntry): String = when (ask.action) {
+            FailureAction.SET_UP_AI -> "AI is set up now. You can ask again."
+            FailureAction.AGENTS_SETTINGS -> "Ask Life has an AI account now. You can ask again."
+            else -> "Automatic work is on now. You can ask again."
+        }
     }
 }

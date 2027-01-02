@@ -110,6 +110,25 @@ private let every: [AskLifeReadiness] = [.needsSetup, .paused, .needsAccount, .r
     #expect(FailedAskSetupStep(ask, readiness: .ready, wasMissing: true, isLatest: false) == nil)
 }
 
+/// The cause is called over only on a read since the failure that says ready; anything else keeps Life's own words.
+@MainActor @Test func aCauseIsOverOnlyOnANewReadThatSaysReady() throws {
+    let asks = [
+        (try failedAsk("set_up_ai"), "AI is set up now. You can ask again."),
+        (try failedAsk("open_agents_settings"), "Ask Life has an AI account now. You can ask again."),
+        (try failedAsk(nil, code: .agentServiceOff), "Automatic work is on now. You can ask again."),
+    ]
+    for (ask, words) in asks {
+        func isOver(_ now: AskLifeReadiness, was: Bool = true, read: Bool = true) -> Bool {
+            FailedAskSetupStep.isRepaired(ask, readiness: now, wasMissing: was, hasRead: read)
+        }
+        #expect(every.filter { isOver($0) } == [.ready])
+        #expect(!isOver(.ready, read: false))
+        // Ready never proves that a missing choice was what stopped it.
+        #expect(isOver(.ready, was: false) == (ask.failureAction != .openAgentsSettings))
+        #expect(FailedAskSetupStep.repairedWords(ask) == words)
+    }
+}
+
 @MainActor @Test func anOutageOffersNoSetupAndNoGuess() throws {
     let unreachable = try failedAsk(nil, code: .agentServiceUnreachable)
     for now in every {

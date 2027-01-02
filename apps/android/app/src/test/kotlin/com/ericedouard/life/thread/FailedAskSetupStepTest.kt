@@ -76,6 +76,23 @@ class FailedAskSetupStepTest {
         assertNull(step(ask, AskLifeReadiness.Ready, isLatest = false))
     }
 
+    /** The cause is called over only on a read since the failure that says ready; anything else keeps Life's own words. */
+    @Test fun aCauseIsOverOnlyOnANewReadThatSaysReady() {
+        for ((ask, words) in listOf(
+            failedAsk(FailureAction.SET_UP_AI) to "AI is set up now. You can ask again.",
+            failedAsk(FailureAction.AGENTS_SETTINGS) to "Ask Life has an AI account now. You can ask again.",
+            failedAsk(null, code = AskCode.SERVICE_OFF) to "Automatic work is on now. You can ask again.",
+        )) {
+            fun isOver(now: AskLifeReadiness, wasMissing: Boolean = true, hasRead: Boolean = true) =
+                FailedAskSetupStep.isRepaired(ask, now, wasMissing, hasRead)
+            assertEquals(listOf(AskLifeReadiness.Ready), AskLifeReadiness.entries.filter { isOver(it) })
+            assertFalse(isOver(AskLifeReadiness.Ready, hasRead = false))
+            // Ready never proves that a missing choice was what stopped it.
+            assertEquals(ask.action != FailureAction.AGENTS_SETTINGS, isOver(AskLifeReadiness.Ready, wasMissing = false))
+            assertEquals(words, FailedAskSetupStep.repairedWords(ask))
+        }
+    }
+
     @Test fun anOutageOffersNoSetup() {
         for (now in AskLifeReadiness.entries) assertNull(step(failedAsk(null, code = AskCode.SERVICE_UNREACHABLE), now))
     }
