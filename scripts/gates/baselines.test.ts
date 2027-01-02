@@ -482,7 +482,7 @@ test("baselines: every registered table reads, and every ratchet-named table is 
   ).flatMap((file) =>
     [
       ...readFileSync(join(LIFE_CODE_DIR, file), "utf-8").matchAll(
-        /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*))\b/gm
+        /^(?:export )?const ([A-Z_]*(?:CAPS|BASELINE|EXEMPT\w*|EXCEPTIONS|KNOWN\w*|TARGET_LIMITS))\b/gm
       ),
     ]
       .map((m) => `${file} ${m[1]}`)
