@@ -579,6 +579,10 @@ test("read-only workers get the reads contract instead of full-power host and re
   const reads = rulesOf(worker, true, false, "reads");
   expect(full).toContain("push your own branch and open its pull request");
   expect(full).toContain("interactive `signin` card");
+  // A second Life's full worker finishes what the owner approved too.
+  expect(rulesOf(worker, false, false, "full")).toContain(
+    "interactive `signin` card"
+  );
   expect(reads).toContain("On a read-only turn, install nothing");
   expect(reads).not.toContain("push your own branch and open its pull request");
   expect(reads).not.toContain("interactive `signin` card");
