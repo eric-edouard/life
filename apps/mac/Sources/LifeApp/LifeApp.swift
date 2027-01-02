@@ -447,12 +447,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
             }
             let service = SMAppService.daemon(plistName: Self.unlockDaemonPlist)
-            let isStopped =
-                on && service.status == .enabled
-                && !FileManager.default.fileExists(atPath: UnlockDaemonConstants.socketPath)
+            let needsRepair = unlockDaemonRepair.isDue(
+                isEnabled: on && service.status == .enabled,
+                isRunning: FileManager.default.fileExists(atPath: UnlockDaemonConstants.socketPath))
             let needsApproval = await Self.syncUnlockDaemon(
                 enabled: on,
-                isRepairDue: unlockDaemonRepair.isDue(isStopped: isStopped),
+                isRepairDue: needsRepair,
                 isStillWanted: {
                     Self.shouldApplyHostSetting(on, role: self.role, desired: self.supervisor.info?.unlockFromPhone)
                 },
