@@ -27,7 +27,7 @@ import type {
   WinEfsOps,
 } from "../platform/storage-encryption-windows";
 import {
-  certificateFileOf,
+  certificateCopyPrefixOf,
   encryptNewInstall,
   exportEncryptionCertificate,
 } from "./encrypt-new-install";
@@ -50,6 +50,7 @@ afterEach(() => {
 const fakeWindows = () => {
   const steps: string[] = [];
   const encrypted = new Set<string>();
+  const inUse = { certificate: "A1" };
   const ops: WinEfsOps = {
     encrypt: (path) => {
       steps.push(path === machineDir ? "folder" : "file");
@@ -66,22 +67,23 @@ const fakeWindows = () => {
     setAttributes: () => true,
     supportsEncryption: () => true,
   };
-  const start = (hasOwner = false, copies = true) => {
+  const start = (isNew = true, copies = true) => {
     steps.length = 0;
     encryptNewInstall({
-      exportCertificate: (file, key) => {
+      exportCertificate: (prefix, key) => {
         steps.push(`copy ${key === readFileSync(SECRETS.backupKey, "utf8")}`);
         if (!copies) throw new Error("made-up refusal");
-        mkdirSync(dirname(file), { recursive: true });
-        writeFileSync(file, "made-up certificate");
+        mkdirSync(dirname(prefix), { recursive: true });
+        writeFileSync(`${prefix}${inUse.certificate}.pfx`, "made-up");
       },
-      hasOwner: () => hasOwner,
+      certificateInUse: () => inUse.certificate,
+      isNew: () => isNew,
       machineDir,
       ops,
     });
     return [...steps];
   };
-  return { encrypted, ops, start };
+  return { encrypted, inUse, start };
 };
 
 test("encrypt-new-install: the certificate is copied under the recovery key before the folder is encrypted", () => {
@@ -93,21 +95,35 @@ test("encrypt-new-install: the certificate is copied under the recovery key befo
       ?.status
   ).toEqual({ state: "on" });
   // Started again, set up since: nothing left to do.
-  expect(start(true)).toEqual([]);
+  expect(start(false)).toEqual([]);
 });
 
 test("encrypt-new-install: no copy, no encryption, and the next start tries again with the same key", () => {
   const { encrypted, start } = fakeWindows();
-  expect(start(false, false)).toEqual(["copy true"]);
+  expect(start(true, false)).toEqual(["copy true"]);
   expect(encrypted.size).toBe(0);
   const key = readFileSync(SECRETS.backupKey, "utf8");
   expect(start()).toEqual(["copy true", "folder"]);
   expect(readFileSync(SECRETS.backupKey, "utf8")).toBe(key);
 });
 
-test("encrypt-new-install: an install that has an owner is left to the backup gate, with no key made", () => {
+test("encrypt-new-install: an install that holds anything is left to the backup gate, with no key made", () => {
   const { start } = fakeWindows();
-  expect(start(true)).toEqual([]);
+  expect(start(false)).toEqual([]);
+  expect(existsSync(SECRETS.backupKey)).toBe(false);
+});
+
+test("encrypt-new-install: the owner's folder decides what is new: with anything in it, nothing is made", () => {
+  const { ops } = fakeWindows();
+  let copied = 0;
+  encryptNewInstall({
+    exportCertificate: () => {
+      copied += 1;
+    },
+    machineDir,
+    ops,
+  });
+  expect(copied).toBe(0);
   expect(existsSync(SECRETS.backupKey)).toBe(false);
 });
 
@@ -117,13 +133,18 @@ test("encrypt-new-install: a key that can't be read encrypts nothing and is not 
   expect(existsSync(KEY_UNSAVED)).toBe(false);
 });
 
-test("encrypt-new-install: another key, as a restore brings, gets its own copy", () => {
-  const { start } = fakeWindows();
+test("encrypt-new-install: another key, as a restore brings, a renewed certificate or an emptied copy gets its own", () => {
+  const { inUse, start } = fakeWindows();
+  const copies = join(root, "Life Storage");
   start();
   writeFileSync(SECRETS.backupKey, "made-up-restored-key");
-  expect(start(true)).toEqual(["copy true"]);
-  expect(readdirSync(join(root, "Life Storage"))).toHaveLength(2);
-  expect(start(true)).toEqual([]);
+  expect(start(false)).toEqual(["copy true"]);
+  inUse.certificate = "B2";
+  expect(start(false)).toEqual(["copy true"]);
+  expect(readdirSync(copies)).toHaveLength(3);
+  for (const name of readdirSync(copies)) writeFileSync(join(copies, name), "");
+  expect(start(false)).toEqual(["copy true"]);
+  expect(start(false)).toEqual([]);
 });
 
 describe.skipIf(!WINDOWS)("on a real Windows disk", () => {
@@ -142,27 +163,38 @@ describe.skipIf(!WINDOWS)("on a real Windows disk", () => {
 
   test("a file written after is encrypted, and only the recovery key opens the plain copy outside", () => {
     // Straight first: its refusal says why, where a start only logs it.
-    exportEncryptionCertificate(join(root, "first.pfx"), "made-up");
-    encryptNewInstall({ hasOwner: () => false, machineDir });
+    exportEncryptionCertificate(join(root, "first-"), "made-up");
+    encryptNewInstall({ isNew: () => true, machineDir });
     const key = readFileSync(SECRETS.backupKey, "utf8");
-    const copy = certificateFileOf(key, machineDir);
+    const copies = join(root, "Life Storage");
+    const [name = "", ...others] = readdirSync(copies);
+    const copy = join(copies, name);
+    expect(others).toEqual([]);
+    expect(copy).toStartWith(certificateCopyPrefixOf(key, machineDir));
     const later = join(machineDir, "state", "later.txt");
     mkdirSync(dirname(later));
     writeFileSync(later, "made up");
     expect(isEncrypted(later)).toBe(true);
     expect(isEncrypted(copy)).toBe(false);
-    expect(readdirSync(dirname(copy))).toHaveLength(1);
     expect(opens(copy, key)).toBe(true);
     expect(opens(copy, "another-key")).toBe(false);
+    // The next start finds the copy by the certificate Windows says it uses.
+    let copied = 0;
+    const exportCertificate = () => {
+      copied += 1;
+    };
+    encryptNewInstall({ exportCertificate, machineDir });
+    expect(copied).toBe(0);
+    rmSync(copy);
+    encryptNewInstall({ machineDir });
+    expect(readdirSync(copies)).toEqual([name]);
   }, 120_000);
 
-  test("a copy that can't be written throws and leaves nothing behind", () => {
-    const file = join(root, "taken", "encryption.pfx");
-    mkdirSync(join(root, "taken"));
-    mkdirSync(`${file}.probe`);
-    expect(() => exportEncryptionCertificate(file, "made-up")).toThrow(
-      "not copied"
-    );
-    expect(existsSync(file)).toBe(false);
+  test("a copy that can't be made throws and leaves nothing behind", () => {
+    const folder = join(root, "refused");
+    expect(() =>
+      exportEncryptionCertificate(join(folder, "encryption-"), "")
+    ).toThrow("not copied");
+    expect(readdirSync(folder)).toEqual([]);
   }, 120_000);
 });

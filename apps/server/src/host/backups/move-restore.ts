@@ -1,5 +1,5 @@
 import { unlinkSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { basename, join } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 
 import { clock, HOUR } from "../../core/clock";
@@ -12,6 +12,7 @@ import type { exec } from "../../core/proc";
 import { writePrivate } from "../../core/secret";
 import { ARCHIVE } from "../../sources/archive/archived";
 import { MOVE_STAGES } from "../../wire/settings/mac-step-catalog";
+import { KEY_UNSAVED } from "../platform/backup-target";
 import {
   encryptPathsIfWindowsEncrypted,
   hostPlatform,
@@ -509,6 +510,10 @@ export async function restoreFromMove(
     rmSync(restoreTmp, { force: true, recursive: true });
   }
 
+  // The key that opened this backup is kept somewhere already, whatever this computer's own first key still waited for.
+  whileBusy(() =>
+    rmSync(join(machineDir, basename(KEY_UNSAVED)), { force: true })
+  );
   // Post-commit: apply encrypted move-only handoff (non-phone OAuth grants, OpenRouter key, relay transfer voucher).
   applyHandoffAndKeepReceipt(handoff, {
     machineDir,

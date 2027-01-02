@@ -59,7 +59,7 @@ A new install encrypts its empty folder before setup opens, with no backup neede
 
 Windows may show its own notice to back up your file encryption key. Life already keeps a copy, locked with your recovery key, in `%LOCALAPPDATA%\Life Storage`.
 
-File and folder names remain readable, programs running as your Windows user can still read decrypted files, and resetting your Windows password as an administrator loses the EFS key. To open the files again, double-click the `.pfx` file in `Life Storage` and enter your recovery key as its password, or restore a backup. Without the recovery key or a backup, nothing can open them. EFS is not available on Windows Home or non-NTFS volumes.
+File and folder names remain readable, programs running as your Windows user can still read decrypted files, and resetting your Windows password as an administrator loses the EFS key. To open the files again, double-click the newest `.pfx` file in `Life Storage` and enter your recovery key as its password, or restore a backup. Without the recovery key or a backup, nothing can open them. EFS is not available on Windows Home or non-NTFS volumes.
 
 The memory's version history is a local Git repository. Life refuses to save new versions if someone adds a remote.
 

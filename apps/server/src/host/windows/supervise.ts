@@ -8,7 +8,12 @@ import {
 import { join } from "node:path";
 
 import { clock, MIN, realTime, SECOND } from "../../core/clock";
-import { held, SyncLockTimeout } from "../../core/lock";
+import {
+  held,
+  releasePath,
+  SyncLockTimeout,
+  waitToTake,
+} from "../../core/lock";
 import { log } from "../../core/log";
 import { errorOf } from "../../core/log-line";
 import {
@@ -742,13 +747,17 @@ export async function superviseCommand(): Promise<number> {
     );
     return 2;
   }
+  // One start at a time, until its page answers: a second one waits here, then finds it.
+  mkdirSync(LOGS, { recursive: true });
+  const startLock = join(LOGS, "start.lock");
+  const starting = await waitToTake(startLock, undefined, 250);
   // The page decides: a running supervisor's answers, so this start only opens it and leaves.
   if ((await activateExistingSupervisor()) !== "takeover") {
+    releasePath(startLock, starting);
     return 0;
   }
   // Never before the check above: a second start would overwrite the files the running tray reads.
   writeTrayFiles();
-  mkdirSync(LOGS, { recursive: true });
   // Before setup can write anything of his.
   encryptNewInstall();
   reporter = createSetupReporter();
@@ -775,6 +784,8 @@ export async function superviseCommand(): Promise<number> {
     page?.close();
     failedAt("page_served")(error);
     return 1;
+  } finally {
+    releasePath(startLock, starting);
   }
 
   // Open setup from minimal local state only after startup admission completes so unmigrated settings never fail reads.
