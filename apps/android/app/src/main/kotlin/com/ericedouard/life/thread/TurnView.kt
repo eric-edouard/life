@@ -828,24 +828,32 @@ private fun VoiceForFailedAsk(app: App, entry: ThreadEntry) {
     var wasMissing by rememberSaveable(entry.id) { mutableStateOf(false) }
     val canRecord = OwnerVoiceRecovery.canRecordMissingVoice(entry.isVoiceUnverified, status)
     LaunchedEffect(canRecord) { if (canRecord) wasMissing = true }
-    Box {
-        // Life's words and a step under them keep their room, so a late read moves nothing below. The step itself stands
-        // right under the words he sees.
-        Column(Modifier.keepsRoomOnly(true), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BasicText(entry.failure, style = body(Brand.current.ink))
-            Pill("Record your voice", primary = false) {}
+    VoiceStepRoom(entry.failure, OwnerVoiceRecovery.missingVoiceMessage(entry.isVoiceUnverified, status, wasMissing)) {
+        when {
+            canRecord -> Pill("Record your voice", primary = false) { app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, pairing)) }
+            // With a turn to confirm, "That was me" may still come in this place (`OwnerVoiceConfirmControl`).
+            status?.state == OwnerVoiceStatus.State.Ready && (wasMissing || entry.spokenTurn == null) -> AskAgain(app, entry)
         }
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            BasicText(
-                OwnerVoiceRecovery.missingVoiceMessage(entry.isVoiceUnverified, status, wasMissing) ?: entry.failure,
-                Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.ink),
-            )
-            when {
-                canRecord -> Pill("Record your voice", primary = false) { app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, pairing)) }
-                // With a turn to confirm, "That was me" may still come in this place (`OwnerVoiceConfirmControl`).
-                status?.state == OwnerVoiceStatus.State.Ready && (wasMissing || entry.spokenTurn == null) -> AskAgain(app, entry)
+    }
+}
+
+/**
+ * Why Life refused (`why`), or what he can do `now`, and the `step` right under those words. The tallest words that can stand
+ * here and a step under them keep their room, so a late read moves nothing below.
+ */
+@Composable
+internal fun VoiceStepRoom(why: String, now: String?, step: @Composable () -> Unit) = Box {
+    Column(Modifier.keepsRoomOnly(true), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Box {
+            for (words in listOf(why, OwnerVoiceRecovery.RECORD_MESSAGE, OwnerVoiceRecovery.KNOWN_MESSAGE)) {
+                BasicText(words, style = body(Brand.current.ink))
             }
         }
+        Pill("Record your voice", primary = false) {}
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(Brand.current.ink))
+        step()
     }
 }
 

@@ -116,10 +116,14 @@ struct VoiceForFailedAsk: View {
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            // Life's words and a step under them keep their room, so a late read moves nothing below. The step itself
-            // stands right under the words he sees.
+            // The tallest words that can stand here and a step under them keep their room, so a late read moves nothing
+            // below. The step itself stands right under the words he sees.
             VStack(alignment: .leading, spacing: Metrics.Spacing.s) {
-                line(entry.failure)
+                ZStack(alignment: .topLeading) {
+                    line(entry.failure)
+                    line(OwnerVoiceRecovery.recordMessage)
+                    line(OwnerVoiceRecovery.knownMessage)
+                }
                 pill("Record your voice") {}
             }
             .hidden()
