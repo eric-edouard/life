@@ -34,6 +34,9 @@ class AskLifeSetupPictures : Pictures() {
         see("Set up AI on your computer")
         askLife.set(READY)
         tapIcon("Settings")
+        see("Settings")
+        // The chat reads again only once it has left the screen.
+        waitUntilUnsaid("Set up AI on your computer")
         back()
         see("Try again")
         see(WORDS)
