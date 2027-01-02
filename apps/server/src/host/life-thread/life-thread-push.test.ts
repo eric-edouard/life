@@ -490,15 +490,24 @@ describe("a spoken ask's wake", (): void => {
           silentKey,
         ]
       );
+      const old =
+        "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone.";
+      db.run("update thread_entry set error = ? where ask_key = ?", [
+        old,
+        silentKey,
+      ]);
       const page = await readLifeConversation({ isHisPhone: true });
+      expect(JSON.stringify(page)).not.toContain("on iPhone.");
       expect(page).toMatchObject({
         items: [
           {
             id: 1,
+            isVoiceUnverified: true,
             spoken: { turn: { jobId: "job-refused-ord", turnIndex: 2 } },
           },
           {
             id: 2,
+            isVoiceUnverified: true,
             spoken: { turn: { jobId: "job-refused-silent", turnIndex: 1 } },
           },
         ],
@@ -506,6 +515,12 @@ describe("a spoken ask's wake", (): void => {
       // Non-phone reads omit `spoken` (including turn refs).
       expect(JSON.stringify(await readLifeConversation())).not.toContain(
         "job-refused-ord"
+      );
+      expect(await readLifeConversation({ isMacApp: true })).toMatchObject({
+        items: [{ isVoiceUnverified: true }, { isVoiceUnverified: true }],
+      });
+      expect(JSON.stringify(await readLifeConversation())).not.toContain(
+        "isVoiceUnverified"
       );
     } finally {
       cleanup();

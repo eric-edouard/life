@@ -13,13 +13,20 @@ class EncryptionPictures : Pictures() {
     @Test fun oldBackup() = show("old_backup", "Your last backup is too old.")
     @Test fun working() = show("encrypting", "Life comes back by itself")
     @Test fun original() = show("on", "Unencrypted original")
+    @Test fun asksAtRestart() = show("asks", "Stop asking")
+    @Test fun cannot() = show("cannot", "Your Mac needs macOS 26")
     @Test fun space() = show("space", "Free up")
 
     private fun show(state: String, words: String) = at("encryption-$state", "Encryption", words, "computer", life = {
         val settings = Json.parseToJsonElement(MadeUpLife.fixture("read_settings")!!).jsonObject
         val status = buildJsonObject {
             put("mac", true)
-            put("state", if (state == "space" || state == "old_backup") "off" else state)
+            put("state", when (state) { "space", "old_backup", "cannot" -> "off"; "asks" -> "on"; else -> state })
+            if (state == "asks") put("asksAtRestart", true)
+            if (state == "cannot") {
+                put("reason", "unsupported_os")
+                put("cannotEncrypt", "Your Mac needs macOS 26 or later to encrypt Life’s files.")
+            }
             put("canEncrypt", state == "off" || state == "space")
             if (state == "old_backup") put("reason", state)
             if (state == "on") {

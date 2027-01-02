@@ -50,6 +50,10 @@ data class StorageEncryption(
     val originalBytes: Long? = null,
     val swappedAt: Long? = null,
     val canEncrypt: Boolean = false,
+    /** Encrypted, but the Mac shows a password window after each restart until the phone approves once. */
+    val asksAtRestart: Boolean = false,
+    /** Why this computer can never encrypt, in the words to show. */
+    val cannotEncrypt: String? = null,
 ) {
     val color: Color? @Composable get() = when (state) {
         "on" -> Brand.current.ok
@@ -111,7 +115,7 @@ data class StorageEncryption(
                     if (swap == null) {
                         var reported = false
                         var wasUpdating = false
-                        val answer = runs.passwords.approve(typed, link, "Encrypt Life’s files", keepTyped = false) {
+                        val answer = runs.passwords.approve(typed, link, if (status.asksAtRestart) "Stop your computer asking for a password" else "Encrypt Life’s files", keepTyped = false) {
                             when (send(it).outcome) {
                                 "accepted" -> MacPassword.Verdict.Accepted
                                 "reported" -> {
@@ -148,11 +152,31 @@ data class StorageEncryption(
                 }
             }
         }
+        @Composable fun Approval(label: String) {
+            val kept = runs.isPasswordKept()
+            fun proceed() {
+                if (!status.canEncrypt && !status.asksAtRestart) refresh()
+                else if (kept || password.text.isNotEmpty()) submit(null)
+            }
+            Column(Modifier.inset.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if ((status.canEncrypt || status.asksAtRestart) && !kept) {
+                    OutOfRecents()
+                    OutOfPasswordManager(listOf(password))
+                    ComputerPasswordField(password, ::proceed)
+                }
+                Pill(label, true, Modifier.fillMaxWidth(), ::proceed)
+            }
+        }
         when (status.state) {
             "on" -> {
                 StoragePicture(true)
-                Said("Life’s files are encrypted. Restarts work as before, with nothing to type.", isLarge = true)
+                Said(if (status.asksAtRestart) "Life’s files are encrypted. After a restart, your computer may show a window asking for a password to open them. You can close it: Life opens them by itself."
+                    else "Life’s files are encrypted. Restarts work as before, with nothing to type.", isLarge = true)
                 PlainRow("Computer", "On", detailColor = status.color)
+                if (status.asksAtRestart) {
+                    Said("Approve once with your computer’s password, and it stops asking.")
+                    if (!busy) Approval("Stop asking")
+                }
                 status.originalBytes?.let {
                     PlainRow("Unencrypted original", "Still here, ${size(it)}", isFlagged = true)
                     Said("The original can still be read by anyone who copies it. Delete it once Life has restarted and made a new backup.")
@@ -177,27 +201,13 @@ data class StorageEncryption(
                             "key_not_saved" -> "Save your recovery key first."
                             "no_backup", "no_voice_backup", "key", "key_unreadable" -> "Turn on backup first."
                             "approval" -> "Not approved on your computer"
-                            "unsupported_os", "unsupported_filesystem" -> "Encryption isn’t available on this computer."
+                            "unsupported_os", "unsupported_filesystem" -> status.cannotEncrypt ?: "Encryption isn’t available on this computer."
                             "pending_restart" -> "Restart your computer first."
                             else -> "Life couldn’t copy its files."
                         }, isEmphasized = true)
                     }
                 }
-                if (status.mac && !busy) {
-                    Column(Modifier.inset.padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                        val kept = runs.isPasswordKept()
-                        fun proceed() {
-                            if (!status.canEncrypt) refresh()
-                            else if (kept || password.text.isNotEmpty()) submit(null)
-                        }
-                        if (status.canEncrypt && !kept) {
-                            OutOfRecents()
-                            OutOfPasswordManager(listOf(password))
-                            ComputerPasswordField(password, ::proceed)
-                        }
-                        Pill(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again", true, Modifier.fillMaxWidth(), ::proceed)
-                    }
-                }
+                if (status.mac && status.cannotEncrypt == null && !busy) Approval(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again")
             }
         }
         if (busy) Said("Confirming…")

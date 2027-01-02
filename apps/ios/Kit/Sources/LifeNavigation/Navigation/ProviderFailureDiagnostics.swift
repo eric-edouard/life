@@ -320,7 +320,7 @@ public enum ProviderFailureDiagnostics {
             )
         }
         switch context.failureAction {
-        case .signInOnComputer, .openAIAccounts:
+        case .signInOnComputer, .openAIAccounts, .setUpAI:
             return ProviderDiagnosis(
                 summary: context.failureAction == .signInOnComputer
                     ? "Your AI provider is signed out on your computer. Sign in again there, then ask again."
@@ -338,14 +338,6 @@ public enum ProviderFailureDiagnostics {
             )
         case .unknown, nil:
             break
-        }
-        if context.errorCode == .agentServiceOff || context.errorCode == .agentServiceUnreachable {
-            return ProviderDiagnosis(
-                summary: "Life’s agent service didn’t answer. Check your computer connection or AI provider settings.",
-                settingsSlug: "ai-usage/agents",
-                actionLabel: "Choose agent AI",
-                source: .fallback
-            )
         }
         return ProviderDiagnosis(
             summary: "The AI provider couldn’t complete this request. Check your AI usage and connection.",

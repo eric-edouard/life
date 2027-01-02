@@ -127,7 +127,6 @@ private func settingsViewWithAI(
         (ProviderFailureContext(errorMessage: "Monthly budget exceeded"), "ai-usage/spending-limit"),
         (ProviderFailureContext(errorMessage: "Rate limit hit", usedUpAccounts: ["Claude"]), "ai-usage"),
         (ProviderFailureContext(failureAction: .signInOnComputer), "computer/setup"),
-        (ProviderFailureContext(errorCode: .agentServiceOff), "ai-usage/agents"),
         (ProviderFailureContext(errorMessage: "API key rejected"), "ai-usage"),
     ]
 
