@@ -573,10 +573,14 @@ const signInOnCard = async (
       throw notDone(AUTO_OFF);
     }
     // Automatic sign-in never holds `approvalNeeded` (redirect or uncertain account): leave the card for the owner.
-    const canWait =
-      isWaitingOutcome(result.outcome) &&
-      !(isAuto && result.outcome === "approvalNeeded");
-    if (session === undefined || (result.outcome !== "signedIn" && !canWait)) {
+    const nextState: HeldSession["state"] | undefined =
+      result.outcome === "signedIn"
+        ? "signedIn"
+        : isWaitingOutcome(result.outcome) &&
+            !(isAuto && result.outcome === "approvalNeeded")
+          ? result.outcome
+          : undefined;
+    if (session === undefined || nextState === undefined) {
       await session?.close();
       await signOutOfCard(ref);
       return result;
@@ -600,7 +604,7 @@ const signInOnCard = async (
       keptIn: lease?.profile.id,
       onePasswordBinding,
       session,
-      state: result.outcome,
+      state: nextState,
       ...(isWaitingOutcome(result.outcome) ? { waitingWhy: result.why } : {}),
     };
     sessions.set(ref, held);

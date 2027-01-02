@@ -105,6 +105,14 @@ const AutoSignInCheckAnswer = z.union([
   z.object({ ok: z.literal(false), why: z.string().min(1) }),
 ]);
 
+const readJsonOrUndefined = async (response: Response): Promise<unknown> => {
+  try {
+    return await response.json();
+  } catch {
+    return undefined;
+  }
+};
+
 /**
  * Re-verifies live turn provenance with `agent-service` over loopback before automatic sign-in types a password.
  * Fails closed: any unreachable/invalid reply returns a refusal reason.
@@ -126,7 +134,7 @@ const checkAutoSignInTurn = async (
       return `live turn check refused (HTTP ${response.status}).`;
     }
     const parsed = AutoSignInCheckAnswer.safeParse(
-      await response.json().catch((): undefined => undefined)
+      await readJsonOrUndefined(response)
     );
     if (!parsed.success) {
       return "live turn check returned an unreadable answer.";
@@ -157,7 +165,7 @@ const callAutoSignIn = async (
     signal: AbortSignal.timeout(USE_MS),
   });
   const parsed = AutoSignInAnswer.safeParse(
-    await response.json().catch((): undefined => undefined)
+    await readJsonOrUndefined(response)
   );
   if (!parsed.success) {
     return {
@@ -183,9 +191,7 @@ const callSignedInSite = async (
     signal: AbortSignal.timeout(USE_MS),
   });
   // A refusal before the route (the local key, the port) answers in plain words, not JSON.
-  const answer = SiteUseAnswer.safeParse(
-    await response.json().catch((): undefined => undefined)
-  );
+  const answer = SiteUseAnswer.safeParse(await readJsonOrUndefined(response));
   if (!answer.success) {
     throw new Error(
       `the gateway refused the signed-in site's use (HTTP ${response.status}).`

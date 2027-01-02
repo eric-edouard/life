@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { rmSync } from "node:fs";
 
+import { z } from "zod";
+
 import { isHisOwn } from "../../agent-service-reads/wake-policy";
 import { SECRETS } from "../../core/secret";
-import { isAutoSignInOn, SETTINGS, writeSettings } from "../../core/settings";
+import { isAutoSignInOn } from "../../core/settings";
 import {
   ASK_TOLD,
   MESSAGE_RECEIVED,
@@ -23,6 +25,7 @@ import {
   signInAutomatically,
   signInWithOnePasswordByHisWord,
 } from "../../host/site-sign-in/sign-in-by-his-word";
+import type { SiteSession } from "../../host/site-sign-in/site-sign-in";
 import { answerRequestForOwner } from "../../memory/needs-owner/answer-owner-request";
 import { readAll } from "../../memory/owner-requests/submitted-request-state";
 import { trackActiveTurn, unwatchTurn } from "../agent-turns/active-turns";
@@ -44,7 +47,6 @@ import {
   vaultAdmittedApp as admittedApp,
   vaultAnswerOf as answerOf,
   vaultAskedSignIn as askedSignIn,
-  vaultClosed as closed,
   vaultReq as req,
   vaultTried as tried,
   vaultVersionOf as versionOf,
@@ -56,6 +58,28 @@ import {
 } from "./auto-sign-in-turn";
 
 const SITE = "https://accounts.example.com/login";
+const AutoSignInStatusSchema = z.object({ autoSignIn: z.boolean() });
+const MatchesWithWaitingSchema = z.object({
+  waiting: z.object({ outcome: z.string(), why: z.string() }).optional(),
+});
+
+const fakeSessionOf = (
+  overrides: {
+    close?: () => Promise<void>;
+    enterCode?: () => Promise<{ outcome: "refused" | "signedIn"; why: string }>;
+  } = {}
+): SiteSession => ({
+  approveRedirect: () => Promise.resolve({ outcome: "refused", why: "no" }),
+  close: overrides.close ?? (() => Promise.resolve()),
+  confirmAccount: () => Promise.resolve(false),
+  currentOrigin: () => Promise.resolve("https://accounts.example.com"),
+  enterCode:
+    overrides.enterCode ??
+    (() => Promise.resolve({ outcome: "refused", why: "no" })),
+  handleCaptcha: () => Promise.resolve({ outcome: "refused", why: "no" }),
+  origin: "https://accounts.example.com",
+  page: {} as SiteSession["page"],
+});
 
 afterEach(async () => {
   setVaultSiteHook(undefined);
@@ -73,8 +97,7 @@ describe("Sign in without asking: switch & route admission", () => {
       changeSetting(
         [{ key: "host.autoSignIn", value: true }],
         "turn it on",
-        "tap",
-        { isOwnersApp: true }
+        "tap"
       )
     ).toThrow();
 
@@ -90,7 +113,7 @@ describe("Sign in without asking: switch & route admission", () => {
       }
     );
     expect(on.status).toBe(OK);
-    expect((await on.json()).autoSignIn).toBe(true);
+    expect(AutoSignInStatusSchema.parse(await on.json()).autoSignIn).toBe(true);
     expect(isAutoSignInOn()).toBe(true);
 
     const off = await req(
@@ -103,7 +126,9 @@ describe("Sign in without asking: switch & route admission", () => {
       }
     );
     expect(off.status).toBe(OK);
-    expect((await off.json()).autoSignIn).toBe(false);
+    expect(AutoSignInStatusSchema.parse(await off.json()).autoSignIn).toBe(
+      false
+    );
     expect(isAutoSignInOn()).toBe(false);
   });
 });
@@ -129,7 +154,13 @@ describe("Sign in without asking: turn provenance (Decision 3)", () => {
       svc.db.run(
         `insert into turn (agent_id, assignment_id, cause, started_at, ended_at)
          values (?1, ?2, ?3, ?4, ?5)`,
-        [agentId, assignId, opts.cause ?? "event", now, opts.ended ? now : null]
+        [
+          agentId,
+          assignId,
+          opts.cause ?? "event",
+          now,
+          opts.ended === true ? now : null,
+        ]
       );
       return Number(
         svc.db
@@ -139,7 +170,9 @@ describe("Sign in without asking: turn provenance (Decision 3)", () => {
     });
     if (opts.tracked !== false) {
       trackActiveTurn(svc.db, turnId, {
-        ...(opts.steered ? { steeredFacts: new Set(["sibling-fact"]) } : {}),
+        ...(opts.steered === true
+          ? { steeredFacts: new Set(["sibling-fact"]) }
+          : {}),
       });
     }
     issueTurnCredential(svc.db, {
@@ -161,7 +194,10 @@ describe("Sign in without asking: turn provenance (Decision 3)", () => {
       >(
         "select id, agent_id, closed_at, matter_id, opened_by from assignment where id = ?"
       )
-      .get(assignId)!;
+      .get(assignId);
+    if (!assignment) {
+      throw new Error("assignment missing");
+    }
     const addEvent = (
       eventId: string,
       name: string,
@@ -492,27 +528,23 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     // 5. Redirect / approvalNeeded -> closes browser and leaves card open
     clearOnePasswordCache();
     let closedRedirect = false;
-    setVaultSiteHook(async () => ({
-      approval: {
-        kind: "redirect",
-        targetOrigin: "https://sso.other.example",
-        why: "Redirected",
-      },
-      outcome: "approvalNeeded",
-      session: {
-        approveRedirect: async () => ({ outcome: "refused", why: "no" }),
-        close: async () => {
-          closedRedirect = true;
+    setVaultSiteHook(() =>
+      Promise.resolve({
+        approval: {
+          kind: "redirect",
+          targetOrigin: "https://sso.other.example",
+          why: "Redirected",
         },
-        confirmAccount: async () => false,
-        currentOrigin: async () => "https://accounts.example.com",
-        enterCode: async () => ({ outcome: "refused", why: "no" }),
-        handleCaptcha: async () => ({ outcome: "refused", why: "no" }),
-        origin: "https://accounts.example.com",
-        page: {} as never,
-      },
-      why: "Redirected to another site.",
-    }));
+        outcome: "approvalNeeded",
+        session: fakeSessionOf({
+          close: () => {
+            closedRedirect = true;
+            return Promise.resolve();
+          },
+        }),
+        why: "Redirected to another site.",
+      })
+    );
     const idRedir = await askedSignIn("v4", SITE);
     const resRedir = await signInAutomatically(
       { cardVersion: await versionOf(idRedir), ref: idRedir },
@@ -549,22 +581,19 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     await setAutoSignInByHisWord(true, runner);
 
     const closedIds: string[] = [];
-    setVaultSiteHook(async (opts) => ({
-      outcome: "codeNeeded",
-      session: {
-        approveRedirect: async () => ({ outcome: "refused", why: "no" }),
-        close: async () => {
-          closedIds.push(opts.url);
-        },
-        confirmAccount: async () => false,
-        currentOrigin: async () => "https://accounts.example.com",
-        enterCode: async () => ({ outcome: "signedIn", why: "ok" }),
-        handleCaptcha: async () => ({ outcome: "refused", why: "no" }),
-        origin: "https://accounts.example.com",
-        page: {} as never,
-      },
-      why: "Enter the 6-digit code.",
-    }));
+    setVaultSiteHook((opts) =>
+      Promise.resolve({
+        outcome: "codeNeeded",
+        session: fakeSessionOf({
+          close: () => {
+            closedIds.push(opts.url);
+            return Promise.resolve();
+          },
+          enterCode: () => Promise.resolve({ outcome: "signedIn", why: "ok" }),
+        }),
+        why: "Enter the 6-digit code.",
+      })
+    );
 
     // Auto sign-in waits on code -> POST /sign-in/matches exposes waiting state for the phone/Mac app
     const idAuto = await askedSignIn("v6", SITE);
@@ -578,9 +607,7 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
       ref: idAuto,
     });
     expect(matchesRes.status).toBe(OK);
-    const matchesJson = (await matchesRes.json()) as {
-      waiting?: { outcome: string; why: string };
-    };
+    const matchesJson = MatchesWithWaitingSchema.parse(await matchesRes.json());
     expect(matchesJson.waiting?.outcome).toBe("codeNeeded");
 
     // Owner-tapped sign-in also waits on code
@@ -606,7 +633,9 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     const afterOffRes = await req(app, "POST", "/sign-in/matches", "phone", {
       ref: idAuto,
     });
-    const afterOffJson = (await afterOffRes.json()) as { waiting?: unknown };
+    const afterOffJson = MatchesWithWaitingSchema.parse(
+      await afterOffRes.json()
+    );
     expect(afterOffJson.waiting).toBeUndefined();
   });
 
@@ -649,20 +678,16 @@ describe("Sign in without asking: matching, one attempt, via:'auto', switch-off 
     });
     await setAutoSignInByHisWord(true, runner);
 
-    setVaultSiteHook(async () => ({
-      outcome: "codeNeeded",
-      session: {
-        approveRedirect: async () => ({ outcome: "refused", why: "no" }),
-        close: async () => undefined,
-        confirmAccount: async () => false,
-        currentOrigin: async () => "https://accounts.example.com",
-        enterCode: async () => ({ outcome: "signedIn", why: "Signed in" }),
-        handleCaptcha: async () => ({ outcome: "refused", why: "no" }),
-        origin: "https://accounts.example.com",
-        page: {} as never,
-      },
-      why: "Enter the 6-digit code.",
-    }));
+    setVaultSiteHook(() =>
+      Promise.resolve({
+        outcome: "codeNeeded",
+        session: fakeSessionOf({
+          enterCode: () =>
+            Promise.resolve({ outcome: "signedIn", why: "Signed in" }),
+        }),
+        why: "Enter the 6-digit code.",
+      })
+    );
 
     const id = await askedSignIn("v4", SITE);
     const autoRes = await signInAutomatically(

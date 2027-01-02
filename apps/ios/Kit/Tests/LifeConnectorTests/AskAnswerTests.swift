@@ -355,7 +355,7 @@ private func signInCard() throws -> RequestForOwner {
     #expect(try !status("").autoSignIn)
     #expect(try status(#","autoSignIn":true"#).autoSignIn)
     let sent = try JSONEncoder().encode(VaultOnePassword.AutoSignIn(enabled: true))
-    #expect(String(decoding: sent, as: UTF8.self) == #"{"enabled":true}"#)
+    #expect(String(bytes: sent, encoding: .utf8) == #"{"enabled":true}"#)
 }
 
 @Test func aSignInLifeMadeByItselfSaysSo() throws {

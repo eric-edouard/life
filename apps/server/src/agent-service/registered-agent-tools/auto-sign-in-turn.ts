@@ -6,7 +6,7 @@ import type {
 } from "../../agent-service-reads/agent-service-read";
 import {
   assignmentOf,
-  eventRefOf,
+  turnInputEventsOf,
   turnOf,
 } from "../../agent-service-reads/agent-service-read";
 import { readAssignmentPower } from "../../agent-service-reads/assignment-power";
@@ -16,8 +16,10 @@ import { text } from "../../host/connector/connector-http";
 import { callAutoSignIn } from "../../host/site-sign-in/signed-in-site-call";
 import { signInNeedOf } from "../../memory/asks/needs";
 import { agentQuestionVersionOf } from "../../memory/needs-owner/owner-request-model";
-import type { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
+import { OwnerRequestSubmission } from "../../memory/owner-requests/request-submission";
 import { readSubmittedRequestById } from "../../memory/owner-requests/submitted-requests";
+
+type AskSubmission = z.infer<typeof OwnerRequestSubmission>;
 import { activeTurnOf } from "../agent-turns/active-turns";
 import { admissionOf } from "../runtimes/agent-tool-port-requests";
 import { activeTurnCredentialOf } from "../runtimes/session-tool-credentials";
@@ -65,18 +67,7 @@ export async function autoSignInTurnProblemNow(
   if ((active.steeredFacts?.size ?? 0) > 0) {
     return "another assignment's wake was steered into this turn.";
   }
-  const rows = agentService.db
-    .query<
-      { name: string | null; payload: string | null; ref: string },
-      [string, number]
-    >(
-      `select i.ref, e.name, e.payload
-       from turn_input i
-       left join event e
-         on e.assignment_id = ?1 and ${eventRefOf("e")} = i.ref
-       where i.turn_id = ?2 and i.source = 'event'`
-    )
-    .all(s.id, turn.id);
+  const rows = turnInputEventsOf(agentService.db, s.id, turn.id);
   if (rows.length === 0) {
     if (liveTurn.cause !== "deadline") {
       return `a wake with no event may sign in automatically only on a deadline wake (this wake's cause is ${liveTurn.cause}).`;
@@ -98,7 +89,7 @@ export async function autoSignInTurnProblemNow(
 }
 
 /** Whether a worker's submitted request is a brand-new read-only `signin` card eligible for automatic sign-in. */
-export function isNewReadOnlySignInAsk(ask: OwnerRequestSubmission): boolean {
+export function isNewReadOnlySignInAsk(ask: AskSubmission): boolean {
   if ("keep" in ask || "withdraw" in ask || "typed" in ask) {
     return false;
   }
@@ -158,7 +149,7 @@ export async function maybeAutoSignInAfterSubmit(
   agentService: AgentService,
   s: AssignmentRow,
   turn: Pick<TurnRow, "id"> | null | undefined,
-  ask: OwnerRequestSubmission,
+  ask: AskSubmission,
   submitted: Record<string, unknown>,
   runAuto: typeof callAutoSignIn = callAutoSignIn
 ): Promise<Record<string, unknown>> {

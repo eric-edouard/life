@@ -436,7 +436,7 @@ const matchesForOrigin = (
       itemVersion: item.version,
       source: "1password",
       title: item.title,
-      ...(hint ? { username: hint } : {}),
+      ...(hint !== undefined && hint !== "" ? { username: hint } : {}),
       vaultId: item.vault.id,
     });
   }
@@ -524,10 +524,14 @@ const extractOnePasswordCredentials = (
     ?.value?.trim();
   const fallbackUser = cardAccount?.trim();
   if (options.requireItemUsername === true) {
-    if (!itemUser) {
+    if (itemUser === undefined || itemUser === "") {
       throw notDone("that 1Password login has no username.");
     }
-    if (fallbackUser && itemUser !== fallbackUser) {
+    if (
+      fallbackUser !== undefined &&
+      fallbackUser !== "" &&
+      itemUser !== fallbackUser
+    ) {
       throw notDone("that 1Password login is for a different account.");
     }
     return {
@@ -538,9 +542,9 @@ const extractOnePasswordCredentials = (
     };
   }
   const account =
-    itemUser && itemUser.length > 0
+    itemUser !== undefined && itemUser.length > 0
       ? itemUser
-      : fallbackUser && fallbackUser.length > 0
+      : fallbackUser !== undefined && fallbackUser.length > 0
         ? fallbackUser
         : undefined;
   if (account === undefined) {
