@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.cards.CardRow
 import com.ericedouard.life.onboarding.SetupRow
@@ -61,6 +62,8 @@ import com.ericedouard.life.settings.privacy.BACKUP
 import com.ericedouard.life.settings.privacy.BackupKeyRows
 import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.privacy.HistoryPage
+import com.ericedouard.life.settings.privacy.OtherSourcesPage
+import com.ericedouard.life.settings.networks.MessagingNetworkPage
 import com.ericedouard.life.settings.phone.ComputerAlertsPage
 import com.ericedouard.life.settings.phone.NotificationWordingPage
 import com.ericedouard.life.settings.phone.computerState
@@ -276,6 +279,8 @@ internal fun openSettingsHub(app: App, opening: SettingsOpening) {
                 SettingsPath.Area(SettingsArea.Pendant) -> PendantPage
                 SettingsPath.Value(SettingsMap.NOTIFICATION_WORDING) -> NotificationWordingPage
                 SettingsPath.Value(SettingsMap.NIGHTLY_REPORT) -> ComputerAlertsPage
+                is SettingsPath.MessagingNetwork -> MessagingNetworkPage(it.source, NetworkName.of(it.source))
+                SettingsPath.OtherSources -> OtherSourcesPage
                 is SettingsPath.Value ->
                     if (it.key == "backfillFrom") HistoryPage
                     else SettingDetailPage(app.store.settingsModel.view?.setting(it.key)?.label.orEmpty(), listOf(it.key))

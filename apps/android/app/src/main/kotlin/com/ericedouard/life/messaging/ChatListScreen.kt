@@ -162,7 +162,12 @@ internal fun ChatListScreen(
                             if (list.problem != null) Pill("Try again", primary = false, onClick = refresh)
                         }
                     }
-                    newest.networks.isEmpty() -> item("empty") { Empty("Connect your chats", "Add WhatsApp, Telegram and others in Life on your computer or iPhone.", line) }
+                    newest.networks.isEmpty() -> item("empty") {
+                        Column(line, horizontalAlignment = Alignment.CenterHorizontally) {
+                            Empty("Connect your chats", "Read and answer them here", Modifier)
+                            Pill("Choose an app", primary = true) { app.openSettings(SettingsOpening(listOf(SettingsPath.MessagingNetworks))) }
+                        }
+                    }
                     rows.isEmpty() && !list.isShapeRead -> item("nothing read") { Box(line.padding(vertical = 12.dp)) { QuietNote("Reading your chats…") } }
                     rows.isEmpty() && list.isArchived -> item("empty") { Empty("Nothing archived", "Chats you archive in Life show here", line) }
                     rows.isEmpty() && app.chats.sources?.size == 1 -> item("empty") {
