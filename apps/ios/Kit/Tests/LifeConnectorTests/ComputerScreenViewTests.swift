@@ -650,6 +650,54 @@ private func picture(_ seq: UInt32, isKey: Bool = false) -> ComputerScreen.Heard
         #expect(!look.view.canFillCard)
     }
 
+    /// An older computer's answer leads to Updates and is asked once; any other failure never names a version.
+    @Test func onlyAProvenOlderComputerEndsInUpdates() async {
+        let old = "Update Life on your computer to see it from here."
+        for (error, phase) in [
+            (MCPError.needsUpdate(old), ComputerScreenView.Phase.needsUpdate(old)),
+            (.failed(old), .lost(old)), (.refused(old), .lost(old)),
+        ] {
+            let look = Look()
+            look.computer.failViews([error, error])
+            look.view.open()
+            await look.until { look.view.phase != .connecting }
+            #expect(look.view.phase == phase)
+            #expect(look.computer.viewCount == 1)
+            look.view.open()
+            await look.until { look.view.phase != .connecting }
+            #expect(look.computer.viewCount == 2, "only his tap asks again")
+        }
+    }
+
+    @Test func clipboardAndCardKeepTheWayToUpdatesOnlyWhileItIsProven() async throws {
+        let look = Look()
+        try await look.live()
+        let number = ComputerScreen.CardPart(part: .number, value: "4242424242424242")
+
+        look.computer.setClipboardRead(.failure(.needsUpdate("old clipboard")))
+        #expect(await look.view.copyFromComputer() == .needsUpdate)
+        #expect(look.view.updateNeeded == "old clipboard")
+        look.computer.setClipboardWriteError(.needsUpdate("old clipboard"))
+        #expect(await look.view.pasteToComputer("hello") == .needsUpdate)
+        #expect(look.computer.clipboardWrites.count == 1 && look.computer.batches.allSatisfy { $0["inputs"] == nil })
+
+        // Another failure says nothing of the version, and an uncertain one stays what it was.
+        look.computer.setClipboardWriteError(.timedOut)
+        #expect(await look.view.pasteToComputer("hello") == .failed(MCPError.timedOut.reason))
+        #expect(look.view.updateNeeded == nil)
+
+        look.computer.answerCards([.failure(.needsUpdate("old card")), .success([.number])])
+        #expect(await look.view.fillCard([number], isTapped: false) == .needsUpdate)
+        #expect(look.view.updateNeeded == "old card" && look.computer.cardWrites.count == 1)
+        #expect(look.view.phase == .live)
+        #expect(await look.view.fillCard([number], isTapped: false) == .filled([.number]))
+        #expect(look.view.updateNeeded == nil)
+
+        #expect(await look.view.copyFromComputer() == .needsUpdate)
+        await look.view.close()
+        #expect(look.view.updateNeeded == nil)
+    }
+
     @Test func readComputerClipboardSendsViewAsQueryItemOnActualURLRequest() async throws {
         let host = newHost()
         let urlSession = Stub.session(host: host) { _ in .json("{}") }

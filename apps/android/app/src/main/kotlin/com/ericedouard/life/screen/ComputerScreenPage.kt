@@ -50,6 +50,8 @@ import com.ericedouard.life.settings.OnComputer
 import com.ericedouard.life.settings.PairPage
 import com.ericedouard.life.settings.SettingSave
 import com.ericedouard.life.settings.SettingsMap
+import com.ericedouard.life.settings.SettingsPath
+import com.ericedouard.life.settings.SettingsPathPage
 import com.ericedouard.life.settings.phone.ComputerStepSheet
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.signin.OutOfRecents
@@ -178,6 +180,9 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
             }
         }
 
+        // Back from it, this page opens the screen once more; what he tapped is his to tap again.
+        fun openUpdates() = app.pages.open(SettingsPathPage(SettingsPath.Updates))
+
         fun postClipboardToast(title: String, isDone: Boolean) {
             app.toasts.post(
                 Toast(title, tone = if (isDone) Toast.Tone.Done else Toast.Tone.Quiet),
@@ -204,6 +209,8 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                     ComputerScreenView.ClipboardPasteOutcome.CopiedOnly -> postClipboardToast("Copied to computer", isDone = true)
                     ComputerScreenView.ClipboardPasteOutcome.Empty -> postClipboardToast("Phone clipboard is empty", isDone = false)
                     ComputerScreenView.ClipboardPasteOutcome.TooLarge -> postClipboardToast("Clipboard text is too large (64 KB max)", isDone = false)
+                    // Said over the keys, with Open Updates.
+                    ComputerScreenView.ClipboardPasteOutcome.NeedsUpdate -> Unit
                     is ComputerScreenView.ClipboardPasteOutcome.Failed -> postClipboardToast(outcome.why, isDone = false)
                 }
             }
@@ -223,6 +230,8 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                     ComputerScreenView.ClipboardCopyOutcome.Empty -> postClipboardToast("Computer clipboard is empty", isDone = false)
                     ComputerScreenView.ClipboardCopyOutcome.Image -> postClipboardToast("Computer clipboard has an image, not text", isDone = false)
                     ComputerScreenView.ClipboardCopyOutcome.TooLarge -> postClipboardToast("Computer clipboard is too large (64 KB max)", isDone = false)
+                    // Said over the keys, with Open Updates.
+                    ComputerScreenView.ClipboardCopyOutcome.NeedsUpdate -> Unit
                     is ComputerScreenView.ClipboardCopyOutcome.Failed -> postClipboardToast(outcome.why, isDone = false)
                 }
             }
@@ -355,6 +364,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                             onOpen = view::open,
                             // Back from it, this page opens the screen once more.
                             onPair = { app.pages.open(PairPage) },
+                            onOpenUpdates = ::openUpdates,
                             computerStepButton = { stepId ->
                                 OnComputer(app, stepId, "Set up on your computer", isPrimary = true)
                             },
@@ -425,6 +435,7 @@ data class ComputerScreenPage(val launch: ComputerScreenLaunch? = null) : Page {
                                 screen = shownScreen,
                                 onPasteFromPhone = ::pasteFromPhone,
                                 onCopyFromComputer = ::copyFromComputer,
+                                onOpenUpdates = ::openUpdates,
                                 card = card,
                                 fillCard = if (view.canFillCard && !hands.isTyping) {
                                     { ComputerScreenFillCard(cardFill, app.store.savedLogins, scope, ::sayOfCard) }
