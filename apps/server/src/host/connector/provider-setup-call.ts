@@ -1,4 +1,7 @@
-import { isAgentServiceEnabled, isAgentServicePaused } from "../../core/outputs";
+import {
+  isAgentServiceEnabled,
+  isAgentServicePaused,
+} from "../../core/outputs";
 import { settings } from "../../core/settings";
 import { errorCodeOf } from "../../core/thrown-error";
 import { AGENT_TOOL_PORT, PROVIDER_SETUP_PATH } from "./connector-http";
