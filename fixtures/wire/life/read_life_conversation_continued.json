@@ -1,0 +1,124 @@
+{
+  "earlier": null,
+  "items": [
+    {
+      "at": "2026-11-18T10:00:00.000Z",
+      "isOpen": false,
+      "kind": "ask",
+      "later": null,
+      "ref": "dec_000000000001",
+      "requestForOwner": {
+        "said": null,
+        "since": null,
+        "about": [],
+        "agent": null,
+        "asker": "life",
+        "at": "2026-11-18T10:00:00.000Z",
+        "blockedBy": null,
+        "cardVersion": "0000000000000001",
+        "clips": [],
+        "context": "List project files",
+        "deadline": "2026-11-18T10:00:00.000Z",
+        "draft": null,
+        "goal": null,
+        "group": "agent question",
+        "isPlan": false,
+        "kind": "agent question",
+        "likelyPeople": [],
+        "links": [],
+        "onMatters": [],
+        "onSilence": "deny",
+        "ask": null,
+        "changed": null,
+        "doneSeen": null,
+        "doneSeenBy": "tap",
+        "edits": null,
+        "gathered": null,
+        "needs": [],
+        "notSent": null,
+        "options": [
+          {
+            "id": "allow",
+            "label": "Allow",
+            "takes": null
+          },
+          {
+            "id": "deny",
+            "label": "Not now",
+            "takes": null,
+            "role": "put-off"
+          },
+          {
+            "icon": "drop",
+            "id": "drop",
+            "label": "Drop",
+            "plainNo": true,
+            "takes": null
+          }
+        ],
+        "plan": null,
+        "runtimeApproval": {
+          "requestId": "req-1",
+          "requestKind": "command",
+          "source": "worker",
+          "threadId": "worker-1",
+          "turnId": 42
+        },
+        "continuedAt": "2026-11-18T10:00:00.000Z",
+        "recommended": null,
+        "replaces": null,
+        "revised": null,
+        "revision": null,
+        "visual": null,
+        "question": "Allow command?",
+        "ref": "dec_000000000001",
+        "ridesOn": {
+          "matterIds": [],
+          "matters": 0,
+          "observations": 0,
+          "pages": 0
+        },
+        "subject": null,
+        "title": "Allow command?",
+        "confirm": [],
+        "networkIdentity": null,
+        "lifeLinks": [],
+        "added": null,
+        "ran": null,
+        "answer": null,
+        "rate": null,
+        "sent": null,
+        "undo": null,
+        "withdrawn": {
+          "replacedBy": null,
+          "why": "The computer restarted"
+        }
+      },
+      "state": "outdated",
+      "timeZone": "Africa/Lagos"
+    }
+  ],
+  "openQuestions": [],
+  "setupTurnedOff": [
+    "fix:signed-out/instagram",
+    "fix:broken/source/instagram",
+    "fix:signed-out/messenger",
+    "fix:broken/source/messenger",
+    "fix:signed-out/telegram",
+    "fix:broken/source/telegram",
+    "fix:signed-out/linkedin",
+    "fix:broken/source/linkedin",
+    "fix:broken/computer_screen",
+    "fix:broken/google"
+  ],
+  "mainSession": {
+    "cache": {
+      "state": "new"
+    },
+    "compacting": false,
+    "providerName": "Claude",
+    "working": false
+  },
+  "askJoinGapMs": 15000,
+  "version": "fixed"
+}

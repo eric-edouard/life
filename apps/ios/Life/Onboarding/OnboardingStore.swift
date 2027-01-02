@@ -1,4 +1,5 @@
 import Incidents
+import LifeTransport
 import LifeUI
 import LifeOnboarding
 import LifeWire
@@ -54,6 +55,20 @@ final class OnboardingStore {
             self.reportedPendant?.forgetLocalConnection(pairing: self.life.pairedLife)
             self.syncPendantState()
         }
+    }
+
+    var pairedLife: PairedLife? { life.pairedLife }
+
+    /// Check for sealed records without opening them or asking for Face ID.
+    private var pairingWithCopies: PairedLife?
+    var hasComputerCopies: Bool { pairingWithCopies != nil && pairingWithCopies == pairedLife }
+
+    func readComputerCopies() async {
+        pairingWithCopies = nil
+        guard let pairing = pairedLife else { return }
+        let items = try? await life.api.readVaultItems(for: pairing.target)
+        guard !Task.isCancelled, pairedLife == pairing, items?.records.isEmpty == false else { return }
+        pairingWithCopies = pairing
     }
 
     func change(_ change: (inout Onboarding) -> Void) {
