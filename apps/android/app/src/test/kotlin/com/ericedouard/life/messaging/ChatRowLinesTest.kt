@@ -5,6 +5,8 @@ import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.MacStep
+import com.ericedouard.life.settings.SettingsView
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -115,15 +117,51 @@ class ChatRowLinesTest {
             requirements = listOf(Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)),
         )
 
-        assertEquals(NetworkAction.Reconnect("whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = null))
-        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = "fix:signed-out/whatsapp"))
-        assertEquals(NetworkAction.NeedsAccess("WhatsApp"), signedOut.reconnectAction(listOf(needsFda), pinCardRef = "fix:signed-out/whatsapp"))
+        assertEquals(NetworkAction.Reconnect("whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = null, view = null))
+        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(listOf(reconnectable), pinCardRef = "fix:signed-out/whatsapp", view = null))
+        // A permission comes before the PIN, and nothing opens before the settings are read.
+        assertNull(signedOut.reconnectAction(listOf(needsFda), pinCardRef = "fix:signed-out/whatsapp", view = null))
         assertEquals("WhatsApp needs access", signedOut.noticeFor(listOf(needsFda))?.first)
-        assertNull(signedOut.reconnectAction(listOf(notFromPhone), pinCardRef = null))
-        assertNull(signedOut.reconnectAction(integrations = null, pinCardRef = null))
+        assertNull(signedOut.reconnectAction(listOf(notFromPhone), pinCardRef = null, view = null))
+        assertNull(signedOut.reconnectAction(integrations = null, pinCardRef = null, view = null))
         // Existing PIN card still shows even before integrations have loaded.
-        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(integrations = null, pinCardRef = "fix:signed-out/whatsapp"))
-        assertNull(down.reconnectAction(listOf(reconnectable), pinCardRef = null))
+        assertEquals(NetworkAction.ShowPin("fix:signed-out/whatsapp", "WhatsApp"), signedOut.reconnectAction(integrations = null, pinCardRef = "fix:signed-out/whatsapp", view = null))
+        assertNull(down.reconnectAction(listOf(reconnectable), pinCardRef = null, view = null))
+    }
+
+    @Test fun aStoppedNetworkOffersTheStepOnlyItsComputerCanDo() {
+        val access = "permission:full_disk_access"
+        fun view(vararg steps: Pair<String, MacStep.Status>) = SettingsView(
+            sections = emptyList(), settings = emptyList(),
+            macSteps = steps.map { (id, status) -> MacStep(id, id, section = "host", status = status, canOpen = false) },
+        )
+        fun stepOf(network: ListedNetwork, held: Integration, view: SettingsView?, pin: String? = null) =
+            (network.reconnectAction(listOf(held), pin, view) as? NetworkAction.ComputerStep)?.let { it.step.id to it.isAccess }
+
+        // iMessage is no bridge: its integration is `source:imessage`.
+        val imessage = ListedNetwork("imessage", "iMessage", state = "signed_out")
+        val noAccess = Integration(
+            id = "source:imessage", name = "iMessage", group = "messaging", state = Integration.State.Unknown,
+            requirements = listOf(Integration.Requirement(kind = "permission", check = "full_disk_access", done = false)),
+        )
+        for (status in listOf(MacStep.Status.Needed, MacStep.Status.Broken, MacStep.Status.Waiting)) {
+            assertEquals(access to true, stepOf(imessage, noAccess, view(access to status)))
+        }
+        for (status in listOf(MacStep.Status.Done, MacStep.Status.Unknown)) assertNull(stepOf(imessage, noAccess, view(access to status)))
+        assertEquals("iMessage needs access", imessage.noticeFor(listOf(noAccess))?.first)
+        assertNull("Windows has no such step", stepOf(imessage, noAccess, view()))
+        val absent = noAccess.copy(storeAbsent = true)
+        assertNull("no Messages library there: no permission reads it", stepOf(imessage, absent, view(access to MacStep.Status.Needed)))
+        assertEquals("iMessage is signed out", imessage.noticeFor(listOf(absent))?.first)
+
+        // A network the phone can't sign in to has its own step there; a PIN and Reconnect keep their place.
+        val line = ListedNetwork("line", "LINE", state = "signed_out")
+        val keys = Integration(id = "network:line", name = "LINE", group = "messaging", setup = Integration.Setup.NeedsKeys)
+        val both = view(access to MacStep.Status.Needed, "network:line" to MacStep.Status.Needed)
+        assertEquals("network:line" to false, stepOf(line, keys, both))
+        assertEquals(NetworkAction.ShowPin("fix:signed-out/line", "LINE"), line.reconnectAction(listOf(keys), "fix:signed-out/line", both))
+        assertEquals(NetworkAction.Reconnect("line", "LINE"), line.reconnectAction(listOf(keys.copy(canReconnectFromPhone = true)), null, both))
+        for (state in listOf("ready", "connecting", "down", "unknown")) assertNull(stepOf(imessage.copy(state = state), noAccess, both))
     }
 
     @Test fun chatInfoNetworksUsesFresherPageReachOverStaleHealthyList() {

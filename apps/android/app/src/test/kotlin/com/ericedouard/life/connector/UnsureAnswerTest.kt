@@ -72,6 +72,14 @@ class UnsureAnswerTest {
         assertEquals(1, life.bodies.indices.map { life.meta(it)["life/answerKey"]!!.jsonPrimitive.content }.toSet().size)
     }
 
+    /** Closed before a byte of an answer, or a proxy's page: the computer had the request, so it may have gone. */
+    @Test fun anAnswerLostBeforeItsFirstByteMayHaveGone() {
+        val lost = send { exchange, _ -> exchange.close() }
+        assertEquals("dropped", lost.kind)
+        val proxied = send { exchange, _ -> with(FakeLife) { exchange.answer(502) } }
+        assertTrue(lost.mayBeLost && proxied.mayBeLost)
+    }
+
     /** A read runs nothing: silence is his computer out of reach, as ever. */
     @Test fun aReadIsNeverUnsure() = runBlocking {
         val held = life.pair()

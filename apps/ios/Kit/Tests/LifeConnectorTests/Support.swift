@@ -87,7 +87,10 @@ final class Stub: URLProtocol, @unchecked Sendable {
                 url: url, statusCode: reply.status, httpVersion: "HTTP/1.1", headerFields: headers)
         else { return }
         // Answered as a plain 302: a stub cannot make URLSession ask its delegate (`NoRedirect` is tested apart).
-        client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        // A bare failure comes before any answer: no status line, as a connection refused or lost gives none.
+        if reply.failure == nil || !reply.headers.isEmpty || !reply.chunks.isEmpty {
+            client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
+        }
         for chunk in reply.chunks { client?.urlProtocol(self, didLoad: chunk) }
         if let failure = reply.failure {
             client?.urlProtocol(self, didFailWithError: URLError(failure))
