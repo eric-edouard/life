@@ -120,7 +120,7 @@ func withoutLifesTypedWordAddStaysAdd(missing: String) throws {
     cards.setDraftEditWords("Ask the coach first")
     cards.choosesCalendar("dec_row", cardVersion: "v1")
     for card in [other, chosen] {
-        let version = try #require(card.cardVersion)
+        let version = card.cardVersion
         cards.cardVersionChanged("dec_row", cardVersion: version, hasCalendar: card.hasCalendar)
         cards.beginDraftEdit(edit(version))
         #expect(cards.draftEditWords().isEmpty)
