@@ -207,7 +207,7 @@ data class StorageEncryption(
                         }, isEmphasized = true)
                     }
                 }
-                if (status.mac && !busy) Approval(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again")
+                if (status.mac && status.cannotEncrypt == null && !busy) Approval(if (status.reason == null && note == null) "Encrypt Life’s files" else "Try again")
             }
         }
         if (busy) Said("Confirming…")

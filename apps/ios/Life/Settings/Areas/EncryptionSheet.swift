@@ -125,7 +125,9 @@ struct EncryptionSheet: View {
                     }
                     if PhoneServices.canUnlockComputer, state.canEncrypt == true {
                         approval(state.problem == nil && note == nil ? "Encrypt Life’s files" : "Try again")
-                    } else if window == .local, state.mac == true, state.canEncrypt != true {
+                    } else if window == .local, state.mac == true, state.canEncrypt != true,
+                        state.cannotEncrypt == nil
+                    {
                         Button("Try again", action: refresh).buttonStyle(.pill(.filled))
                     }
                 }
