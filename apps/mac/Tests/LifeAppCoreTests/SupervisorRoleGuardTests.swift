@@ -409,6 +409,12 @@ import Testing
         #expect(loginCalls == [true])
         #expect(unlockCalls == [true])
 
+        // While unlock is on, each read looks at its helper again; the login item is left alone.
+        await supervisor.refresh()
+        #expect(loginCalls == [true])
+        #expect(unlockCalls == [true, true])
+        unlockCalls = [true]
+
         // 2. Mac parks -> both turn OFF and stale info is cleared.
         try writeMarker("move-parked.json", under: root)
         await supervisor.refresh()

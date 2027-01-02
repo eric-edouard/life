@@ -1,5 +1,7 @@
 package com.ericedouard.life.messaging
 
+import com.ericedouard.life.connector.ChatPicture
+
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftReader
 import com.ericedouard.life.answers.InstantReader

@@ -1,3 +1,4 @@
+import LifeSettingsMeta
 import Foundation
 import LifeNavigation
 import LifeWire

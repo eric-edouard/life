@@ -10,7 +10,6 @@ import com.ericedouard.life.settings.SettingsModel
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.shell.TabbedPages
-import com.ericedouard.life.thread.ThreadModel
 import kotlinx.coroutines.Job
 
 /** The setting an event card is missing, opened over the card: Back returns to it. */
@@ -23,7 +22,7 @@ fun RechecksCalendar(
     card: RequestForOwner,
     pages: TabbedPages,
     settings: SettingsModel,
-    thread: ThreadModel,
+    hasCardInThread: (String) -> Boolean,
     matters: Matters,
     refreshThread: () -> Job,
 ) {
@@ -33,6 +32,6 @@ fun RechecksCalendar(
     LaunchedEffect(card.ref, isChoosing, calendar) {
         if (isChoosing || !card.isMissingCalendar) return@LaunchedEffect
         refreshThread().join()
-        if (thread.page?.card(card.ref) == null) card.matter?.let { matters.read(it.id) }
+        if (!hasCardInThread(card.ref)) card.matter?.let { matters.read(it.id) }
     }
 }

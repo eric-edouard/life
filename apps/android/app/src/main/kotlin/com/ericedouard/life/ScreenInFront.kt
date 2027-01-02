@@ -6,7 +6,7 @@ import com.ericedouard.life.messaging.ChatPage
 import com.ericedouard.life.people.PersonPage
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabbedPages
-import com.ericedouard.life.thread.AskedFrom
+import com.ericedouard.life.connector.AskedFrom
 import com.ericedouard.life.thread.THREAD_TAB
 
 /** The page on `top` as his spoken ask names it: by its ref (a card by the one that replaced it, `latestCard`, as its page

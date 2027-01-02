@@ -107,6 +107,7 @@ export const WINDOWS_HOST: HostPlatform = {
   keepAppsOpen: () => Promise.resolve(),
   launchd: {
     ...MAC_JOBS,
+    bootoutJobSync: () => undefined,
     isLoaded: () => Promise.resolve(false),
     // The bridges are the one job kept this way here: the supervisor keeps everything else of Life's itself.
     keepRunning: (_job, _dir, _args, signal) => restartBridgeRunner({ signal }),

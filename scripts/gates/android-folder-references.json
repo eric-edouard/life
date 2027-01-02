@@ -1,18 +1,15 @@
 {
-  "answers": ["connector", "messaging"],
+  "answers": ["connector"],
   "blocks": [
     "answers",
     "cards",
     "evidence",
     "files",
-    "matters",
     "people",
     "sealedpage",
     "settings",
     "shell",
-    "thread",
-    "ui",
-    "voice"
+    "ui"
   ],
   "browserturn": ["connector", "ui"],
   "cards": [
@@ -24,7 +21,6 @@
     "evidence",
     "files",
     "matters",
-    "messaging",
     "pairing",
     "pendant",
     "people",
@@ -33,19 +29,26 @@
     "settings",
     "shell",
     "signin",
+    "ui"
+  ],
+  "connection": [
+    "answers",
+    "connector",
+    "maclink",
+    "pairing",
+    "settings",
     "thread",
     "ui"
   ],
-  "connection": ["answers", "connector", "pairing", "settings", "thread", "ui"],
   "connector": ["maclink"],
-  "dictation": ["connector", "shell", "ui"],
+  "dictation": ["connector", "maclink", "ui"],
   "evidence": ["blocks", "connector", "shell", "ui", "voice"],
   "files": ["answers", "connector", "pluginchat", "shell", "toasts", "ui"],
-  "health": ["onboarding", "settings", "ui"],
-  "heylife": ["connector", "spokenask"],
+  "health": ["maclink", "onboarding", "ui"],
+  "heylife": ["connector", "maclink", "spokenask"],
   "home": ["answers", "connector", "settings", "shell", "thread"],
-  "livevoice": ["connector", "settings", "shell", "thread", "ui", "voice"],
-  "location": ["onboarding", "pendant", "ui"],
+  "livevoice": ["connector", "settings", "shell", "ui", "voice"],
+  "location": ["maclink"],
   "matters": [
     "answers",
     "blocks",
@@ -80,7 +83,6 @@
     "connector",
     "health",
     "location",
-    "messaging",
     "pendant",
     "settings",
     "shell",
@@ -111,10 +113,10 @@
     "connection",
     "connector",
     "location",
+    "maclink",
     "onboarding",
     "pairing",
     "press",
-    "settings",
     "shell",
     "ui",
     "voice"
@@ -142,11 +144,12 @@
     "thread",
     "ui"
   ],
-  "press": ["connector", "pendant", "spokenask", "thread"],
+  "press": ["connector", "maclink", "spokenask", "thread"],
   "push": [
     "answers",
     "cards",
     "connector",
+    "maclink",
     "pairing",
     "pendant",
     "press",
@@ -193,7 +196,7 @@
     "unlock",
     "update",
     "voice",
-    "watch"
+    "watchrelay"
   ],
   "screen": [
     "answers",
@@ -274,6 +277,7 @@
     "answers",
     "browserturn",
     "connector",
+    "messaging",
     "settings",
     "shell",
     "toasts",
@@ -313,6 +317,7 @@
     "cards",
     "connector",
     "heylife",
+    "maclink",
     "messaging",
     "settings",
     "shell",
@@ -321,6 +326,6 @@
     "ui",
     "wake"
   ],
-  "wake": ["connector"],
-  "watch": ["answers", "home", "pendant", "push", "settings", "thread"]
+  "wake": ["connector", "maclink"],
+  "watchrelay": ["answers", "home", "pendant", "push", "settings", "thread"]
 }

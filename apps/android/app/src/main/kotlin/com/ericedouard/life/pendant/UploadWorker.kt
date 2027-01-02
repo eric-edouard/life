@@ -13,7 +13,7 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.ericedouard.life.Store
 import com.ericedouard.life.pairing.Half
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneReport
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock

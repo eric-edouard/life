@@ -11,7 +11,6 @@ import android.view.View
 import android.widget.RemoteViews
 import com.ericedouard.life.R
 import com.ericedouard.life.Store
-import com.ericedouard.life.settings.phone.PhoneSettings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
@@ -61,7 +60,7 @@ class PendantWidget : AppWidgetProvider() {
             }
         }
 
-        private fun glance(context: Context, status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, settings: PhoneSettings): PendantGlance {
+        private fun glance(context: Context, status: PendantStatus, hasPendant: Boolean, isSyncOn: Boolean, settings: PendantThresholds): PendantGlance {
             val isAllowed = SyncService.mayRun(isSyncOn = true) { context.checkSelfPermission(it) == PERMISSION_GRANTED }
             val now = System.currentTimeMillis()
             val reading = PendantReading.of(status, hasPendant, isSyncOn, if (isAllowed) NearbyAccess.Allowed else NearbyAccess.NotAsked, settings, now)

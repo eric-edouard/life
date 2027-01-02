@@ -158,7 +158,7 @@ struct ComplicationView: View {
     private func remote(_ glance: RecordingGlance) -> some View {
         AccessoryWidgetGroup {
             HStack(spacing: Metrics.Spacing.xs) {
-                StatusDot(state: glance.dot(now: now), size: 8)
+                StatusDot(state: glance.dot(now: now), size: 8, liveColor: Palette.flag)
                     .widgetAccentable()
                 Text(note?.text ?? glance.headline(now: now))
                     .lineLimit(1)

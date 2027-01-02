@@ -1391,7 +1391,8 @@ Mac only, never through Ask Life or a phone field (exceptions: a card's site sig
   (`com.ericedouard.life.unlock`, running `Contents/MacOS/Life --unlock-daemon`, grouped under Life in Login
   Items and sharing `app.life.mac`'s own TCC identity) that accepts only two fixed actions (`reveal` and `return`, never text or passwords) over `/var/run/life-unlock/unlock.sock`
   from a validly signed `life-unlock` process owned by the active non-root console user, and only while that user's
-  console screen is locked. The helper types the password into the lock screen's own
+  console screen is locked. When macOS calls that daemon enabled but it has not run for 30 seconds, Life.app registers it
+  again, only while the switch is on, and not a second time until it has run. The helper types the password into the lock screen's own
   field, submits once and exits, within 30 seconds. Nothing on the Mac stores the password, a key or a hash: only the
   switch, one `owner-changes.jsonl` line per try and a log line in fixed words. Only his paired phone app (the `phone`
   claim) over the link (`isOverMacLink`) reaches its two routes: no agent, main session, connected app, tool, command or

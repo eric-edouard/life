@@ -20,9 +20,11 @@ import android.location.LocationRequest
 import android.os.CancellationSignal
 import android.os.PowerManager
 import android.os.SystemClock
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.Store
-import com.ericedouard.life.pendant.attempt
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -33,6 +35,9 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+
+private suspend inline fun <T> attempt(block: () -> T): Result<T> =
+    runCatching(block).onFailure { if (it is CancellationException) currentCoroutineContext().ensureActive() }
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.Request

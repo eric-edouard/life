@@ -1,9 +1,9 @@
 package com.ericedouard.life.thread
 
 import com.ericedouard.life.connector.LifeAPI
-import com.ericedouard.life.settings.SettingsPage
+import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.settings.SettingsView
-import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.AiOverview
 import com.ericedouard.life.shell.Tab
 import com.ericedouard.life.shell.TabReselectAction
 import com.ericedouard.life.shell.TabbedPages

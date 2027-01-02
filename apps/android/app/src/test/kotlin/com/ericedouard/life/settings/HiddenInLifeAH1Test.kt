@@ -1,5 +1,8 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.messaging.hiddenInLifeAction
+import com.ericedouard.life.messaging.hiddenInLifeActions
+
 import com.ericedouard.life.ReadCache
 import com.ericedouard.life.answers.wireJson
 import com.ericedouard.life.connector.FakeLife
@@ -8,13 +11,13 @@ import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.matters.Matters
 import com.ericedouard.life.messaging.ChatListModel
 import com.ericedouard.life.messaging.ChatListShape
-import com.ericedouard.life.messaging.ChatMarksChange
-import com.ericedouard.life.messaging.ChatMarksResult
+import com.ericedouard.life.connector.ChatMarksChange
+import com.ericedouard.life.connector.ChatMarksResult
 import com.ericedouard.life.messaging.ChatRow
 import com.ericedouard.life.messaging.ChatTarget
 import com.ericedouard.life.messaging.PageChat
-import com.ericedouard.life.messaging.ReadTo
-import com.ericedouard.life.messaging.changeHiddenInLife
+import com.ericedouard.life.connector.ReadTo
+import com.ericedouard.life.connector.changeHiddenInLife
 import com.ericedouard.life.messaging.readChatList
 import com.ericedouard.life.messaging.readChatPage
 import com.ericedouard.life.people.readPeople

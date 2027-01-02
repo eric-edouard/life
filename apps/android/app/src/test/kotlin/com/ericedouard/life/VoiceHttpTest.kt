@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.maclink.Pairing
+
 import com.ericedouard.life.connector.FakeLife
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.FakeLife.Companion.answer

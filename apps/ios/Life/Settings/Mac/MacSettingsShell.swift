@@ -1,6 +1,7 @@
 import CaptureTypes
 import LifeActions
 import LifeNavigation
+import LifeSettingsMeta
 import LifeReadState
 import LifeThreadState
 import LifeUI

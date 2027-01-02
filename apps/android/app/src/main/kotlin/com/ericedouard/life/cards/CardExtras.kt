@@ -33,10 +33,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
-import com.ericedouard.life.messaging.heldSendOf
-import com.ericedouard.life.messaging.openRecovery
-import com.ericedouard.life.thread.AskedFrom
-import com.ericedouard.life.thread.AskField
+import com.ericedouard.life.connector.AskedFrom
+import com.ericedouard.life.heldSendLineOf
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.CardWalk
@@ -58,7 +56,7 @@ import com.ericedouard.life.screen.BrowserTurnPage
 import com.ericedouard.life.screen.ComputerScreenPage
 import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.SettingsPath
-import com.ericedouard.life.settings.openSettings
+import com.ericedouard.life.shell.LocalAskField
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -413,7 +411,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
 
         PageFrame(app, current.counter, field = {
             if (app.draftEdits.answer?.ref == activeRef) {
-                AskField(app, AskedFrom(open = activeRef))
+                LocalAskField.current(app, AskedFrom(open = activeRef), "Ask Life anything", false, null, {})
             }
         }) { padding ->
             ScrollingColumn(padding) {
@@ -427,8 +425,7 @@ data class PeopleWalkPage(val initialRefs: List<String>) : Page {
                         discard = { option -> ask.card?.let { app.discard(option, it) } },
                         signIns = app.store.signIns,
                         refresh = app::refresh,
-                        held = app.heldSendOf(ask.card),
-                        onRecover = app::openRecovery,
+                        heldSendLine = app.heldSendLineOf(ask.card),
                         onSkip = ::advance,
                         onDone = ::advance,
                         everyone = peopleDirectory,

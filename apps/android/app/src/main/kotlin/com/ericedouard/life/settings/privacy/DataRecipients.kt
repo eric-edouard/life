@@ -2,9 +2,9 @@ package com.ericedouard.life.settings.privacy
 
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
-import com.ericedouard.life.settings.ai.AccountShare
+import com.ericedouard.life.settings.AccountShare
 import com.ericedouard.life.settings.ai.AiCatalog
-import com.ericedouard.life.settings.ai.AiOverview
+import com.ericedouard.life.settings.AiOverview
 import com.ericedouard.life.settings.agents.RegisteredAgents
 import com.ericedouard.life.settings.OpenRouterRetention
 import com.ericedouard.life.settings.Setting

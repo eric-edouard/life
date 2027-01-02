@@ -195,7 +195,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   // ConnectionToast wraps the tabs to post its toast and draws none of its own.
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
-    "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
+    "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine(state: state)) }",
     "Root/RootView.swift: .overlay(alignment: .bottom) {",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     // The Mac's: the count on a sidebar tab.
@@ -207,7 +207,7 @@ test("the views holding the thread layer only its fixed frame", () => {
   ).map((block) => block.slice(0, -1).trim());
   expect(rootOverlayBodies).toEqual([
     "CompactTabs()",
-    "DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() }",
+    "DictationBar(dictations: state.dictations, isAway: isAwayFromLife) { toThread() }",
   ]);
 });
 
@@ -340,7 +340,9 @@ test("external deep links close open modals before opening the target (deep-link
   expect(root).toContain(
     "open(ref, origin: origin, client: client, kind: kind, replaceAll: true)"
   );
-  expect(root).toContain("if replaceAll { door.replace(with: destination) }");
+  expect(root).toContain(
+    "if replaceAll { state.door.replace(with: destination) }"
+  );
   expect(root).not.toMatch(MANUAL_REPLACE);
   const door = code("Root/OutsideThread.swift").join("\n");
   expect(door).toContain(

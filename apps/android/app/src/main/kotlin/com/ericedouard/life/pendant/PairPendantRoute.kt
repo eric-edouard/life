@@ -24,7 +24,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.pendant.PendantPairing.Reason
-import com.ericedouard.life.settings.MacStep
+import com.ericedouard.life.remainingPendantComputerSteps
 import com.ericedouard.life.shell.Page
 import com.ericedouard.life.shell.PageFrame
 import com.ericedouard.life.shell.ScrollingColumn
@@ -204,7 +204,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
         if (lastPairingState != pairingState) {
             lastPairingState = pairingState
             app.store.reportProgress(
-                com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                com.ericedouard.life.connector.PhoneReport.pendant(
                     event = "pendant_pairing_state",
                     kind = kindName,
                     seconds = seconds,
@@ -222,7 +222,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
                     else -> "nothing_answered"
                 }
                 app.store.reportProgress(
-                    com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                    com.ericedouard.life.connector.PhoneReport.pendant(
                         event = "pendant_pairing_failed",
                         kind = kindName,
                         seconds = seconds,
@@ -234,7 +234,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
                 app.store.uiFailures.clear("pendant_pair")
                 status.omi.firmware?.let { revision ->
                     app.store.reportProgress(
-                        com.ericedouard.life.settings.phone.PhoneReport.pendantFirmware(
+                        com.ericedouard.life.connector.PhoneReport.pendantFirmware(
                             kind = kindName,
                             revision = revision,
                             seconds = seconds,
@@ -242,7 +242,7 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
                     )
                 }
                 app.store.reportProgress(
-                    com.ericedouard.life.settings.phone.PhoneReport.pendant(
+                    com.ericedouard.life.connector.PhoneReport.pendant(
                         event = "pendant_paired",
                         kind = kindName,
                         seconds = seconds,
@@ -281,26 +281,17 @@ fun PairPendant(app: App, worn: PendantKind?, leave: () -> Unit) {
             pickedKind = null
             isFreeing = true
         },
-        stepsLeft = if (phase == PendantPairing.Paired) stepsLeft(app) else emptyList(),
+        stepsLeft = if (phase == PendantPairing.Paired) app.remainingPendantComputerSteps() else emptyList(),
     )
 }
 
 private const val SCAN_MILLIS = 30_000L
 private const val LISTENS_MILLIS = 2_000L
 
-/** What his computer still needs before it can transcribe, read as he pairs. */
-@Composable
-private fun stepsLeft(app: App): List<MacStep> {
-    val steps by produceState(emptyList<MacStep>()) {
-        value = app.store.settingsModel.refresh()?.macSteps.orEmpty().filter { it.section == "pendant" && it.needsHim }
-    }
-    return steps
-}
-
 @Composable
 fun PairPendantSheet(
     phase: PendantPairing, kind: PendantKind?, allow: () -> Unit, pick: (HeardPendant) -> Unit, scanAgain: () -> Unit, notThisOne: () -> Unit,
-    cancel: () -> Unit, done: () -> Unit, fix: (PendantFix) -> Unit, stepsLeft: List<MacStep>,
+    cancel: () -> Unit, done: () -> Unit, fix: (PendantFix) -> Unit, stepsLeft: List<String>,
     noPendant: (() -> Unit)? = null,
     /** Frees it from another phone first. */
     free: () -> Unit = {},
@@ -357,7 +348,7 @@ fun PairPendantSheet(
             if (stepsLeft.isNotEmpty()) {
                 Panel {
                     BasicText("To finish on your computer", style = heading(brand.ink))
-                    for (step in stepsLeft) BasicText(listOfNotNull(step.label, step.caption).joinToString("\n"), style = body(brand.muted))
+                    for (step in stepsLeft) BasicText(step, style = body(brand.muted))
                 }
             }
             Wide("Done", primary = true, done)

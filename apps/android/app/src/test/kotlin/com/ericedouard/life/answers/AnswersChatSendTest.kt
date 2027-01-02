@@ -12,7 +12,6 @@ import com.ericedouard.life.messaging.ComposerBubble
 import com.ericedouard.life.messaging.MessageRef
 import com.ericedouard.life.messaging.MessagingReach
 import com.ericedouard.life.messaging.OwnerComposedMessage
-import com.ericedouard.life.messaging.OwnerMessageSubmission
 import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope

@@ -426,8 +426,8 @@ test("his settings have one writer: setSettings is imported by the gate and the 
   expect(
     importers(["changeSetting", "changeSettingOf"], "settings-gate").toSorted()
   ).toEqual([
-    "apps/server/src/host/cli.ts",
     "apps/server/src/host/commands/memory-command.ts",
+    "apps/server/src/host/commands/root-commands.ts",
     "apps/server/src/host/commands/settings-command.ts",
     "apps/server/src/host/http/live-voice-routes.ts",
     "apps/server/src/host/http/mac-overview-routes.ts",

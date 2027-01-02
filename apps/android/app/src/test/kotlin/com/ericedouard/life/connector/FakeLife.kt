@@ -1,6 +1,6 @@
 package com.ericedouard.life.connector
 
-import com.ericedouard.life.LifePairing
+import com.ericedouard.life.maclink.LifePairing
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.serialization.json.Json

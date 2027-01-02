@@ -360,14 +360,14 @@ test("upgrading ultra to a new pinned revision ignores old weights for progress,
   }
 });
 
-test("PARAKEET_FOLDERS stays in sync with apps/voice-identity/app.py PARAKEET_ONNX pins", () => {
-  const appPy = readFileSync(
-    join(import.meta.dir, "../../../../voice-identity/app.py"),
+test("PARAKEET_FOLDERS stays in sync with apps/voice-identity/state.py PARAKEET_ONNX pins", () => {
+  const statePy = readFileSync(
+    join(import.meta.dir, "../../../../voice-identity/state.py"),
     "utf8"
   );
   for (const [choice, folder] of Object.entries(PARAKEET_FOLDERS)) {
     const rev = folder.replace(`parakeet-${choice}-`, "");
-    expect(appPy).toContain(`"${choice}":`);
-    expect(appPy).toContain(`"${rev}"`);
+    expect(statePy).toContain(`"${choice}":`);
+    expect(statePy).toContain(`"${rev}"`);
   }
 });

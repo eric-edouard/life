@@ -1,10 +1,12 @@
 package com.ericedouard.life.settings
 
+import com.ericedouard.life.settings.hub.Found
+
 import android.app.ApplicationExitInfo
 import com.ericedouard.life.FakePreferences
-import com.ericedouard.life.LifePairing
-import com.ericedouard.life.PairLink
-import com.ericedouard.life.Pairing
+import com.ericedouard.life.maclink.LifePairing
+import com.ericedouard.life.maclink.PairLink
+import com.ericedouard.life.maclink.Pairing
 import com.ericedouard.life.voiceHttp
 import com.ericedouard.life.connection.ConnectionCheck
 import com.ericedouard.life.connector.FakeLife
@@ -34,8 +36,8 @@ import com.ericedouard.life.settings.phone.HeartbeatBuild
 import com.ericedouard.life.settings.phone.HeartbeatPhone
 import com.ericedouard.life.settings.phone.HeartbeatReason
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
-import com.ericedouard.life.settings.phone.PhoneProgressReporter
-import com.ericedouard.life.settings.phone.PhoneReport
+import com.ericedouard.life.connector.PhoneProgressReporter
+import com.ericedouard.life.connector.PhoneReport
 import com.ericedouard.life.settings.phone.VoiceReportAPI
 import com.sun.net.httpserver.HttpServer
 import java.io.File
