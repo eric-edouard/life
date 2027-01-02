@@ -4,12 +4,6 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { events, ownerVoice, people } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import {
-  addQuietRange,
-  loadRecordingChoices,
-  setSwitches,
-} from "../store/index";
 import {
   fakeMai,
   fakeSpeechService,
@@ -18,7 +12,13 @@ import {
   speechServices,
   spokenWord,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import {
+  addQuietRange,
+  loadRecordingChoices,
+  setSwitches,
+} from "../store/index";
 
 const SECONDS = 6;
 const FROM = "2026-01-05T10:00:00.000Z";

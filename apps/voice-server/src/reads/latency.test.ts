@@ -3,10 +3,10 @@ import { randomUUID } from "node:crypto";
 
 import { heartbeats, sources } from "@voice/db/schema";
 
+import { testDb } from "../../test-support/testing";
 import { phoneNudger } from "../push/apns";
-import { storePushToken } from "../store/push-tokens";
-import { setSwitches } from "../store/switches";
-import { testDb } from "../test-support/testing";
+import { storePushToken } from "../store/housekeeping/push-tokens";
+import { setSwitches } from "../store/housekeeping/switches";
 import { askForUploads } from "./latency";
 
 let env: Awaited<ReturnType<typeof testDb>>;

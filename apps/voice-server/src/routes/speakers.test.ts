@@ -11,13 +11,6 @@ import {
 } from "@voice/db/schema";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { PROMPT_VERSION } from "../intelligence/voices-call";
-import { services } from "../services";
-import { rankPeople } from "../speakers/decide";
-import { readProfiles } from "../speakers/profiles";
-import { strangerRows } from "../store/profiles";
-import { addQuietRange } from "../store/quiet-ranges";
 import {
   OWNER_TOKEN,
   seedConversation,
@@ -25,7 +18,14 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { PROMPT_VERSION } from "../intelligence/voices-call";
+import { services } from "../services";
+import { rankPeople } from "../speakers/decide";
+import { readProfiles } from "../speakers/profiles";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { strangerRows } from "../store/people/profiles";
 import { loadTurns } from "../transcribe/transcript";
 
 let env: ReturnType<typeof testDb>;

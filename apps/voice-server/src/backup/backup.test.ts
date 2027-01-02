@@ -23,18 +23,18 @@ import {
 import { Glob } from "bun";
 import { eq } from "drizzle-orm";
 
-import { createApp, LISTENER } from "../app";
-import { services } from "../services";
-import { archiveFile, rowsIn } from "../store/archive";
-import { diskAudioStore, memoryAudioStore } from "../store/audio-store";
-import { loadRecordingChoices } from "../store/recording-choices";
 import {
   mapJob,
   OWNER_TOKEN,
   oggOpus,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp, LISTENER } from "../app";
+import { services } from "../services";
+import { diskAudioStore, memoryAudioStore } from "../store/audio/audio-store";
+import { loadRecordingChoices } from "../store/audio/recording-choices";
+import { archiveFile, rowsIn } from "../store/housekeeping/archive";
 import { ARCHIVE_COPY_WORKER_URL } from "../worker-urls";
 import { copyArchive } from "./archive-copy";
 import { backupStatus, snapshotArchive } from "./backup";

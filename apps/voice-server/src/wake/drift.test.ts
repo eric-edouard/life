@@ -14,9 +14,10 @@ import {
   turns,
 } from "@voice/db/schema";
 
+import { testDb } from "../../test-support/testing";
 import { storeAppEvent } from "../store/index";
-import { testDb } from "../test-support/testing";
-import { assessWakeDrift, poissonLower90, wilsonUpper90 } from "./drift";
+import { assessWakeDrift } from "./drift";
+import { poissonLower90, wilsonUpper90 } from "./drift-stats";
 
 const dir = mkdtempSync(join(tmpdir(), "wake-drift-test-"));
 const modelBytes = new Uint8Array([0x08, 0x09, 0x0a, 0x0b, 0xde, 0xad]);

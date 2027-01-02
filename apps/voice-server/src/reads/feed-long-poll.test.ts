@@ -1,11 +1,11 @@
 import { expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
-import { latestSeq } from "../store/change-log";
-import { addQuietRange } from "../store/quiet-ranges";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { latestSeq } from "../store/housekeeping/change-log";
 
 test("a long poll answers as soon as something is written, and empty at its timeout", async () => {
   const env = testDb();

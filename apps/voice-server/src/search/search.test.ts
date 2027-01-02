@@ -18,17 +18,17 @@ import {
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { addQuietRange } from "../store/quiet-ranges";
-import { setSwitches } from "../store/switches";
 import {
   mapJob,
   OWNER_TOKEN,
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { setSwitches } from "../store/housekeeping/switches";
 import type { LoadedTurn } from "../transcribe/transcript";
 import { cutPassages, searchFor } from "./search";
 

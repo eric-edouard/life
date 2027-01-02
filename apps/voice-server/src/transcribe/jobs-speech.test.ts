@@ -12,11 +12,11 @@ import {
 import type { JobMap } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
+import { jobBench } from "../../test-support/job-bench";
 import { oggOpusSeconds } from "../cut/index";
 import { feed } from "../reads/index";
+import { setSwitches } from "../store/housekeeping/switches";
 import { coversWake, latestSeq } from "../store/index";
-import { setSwitches } from "../store/switches";
-import { jobBench } from "../test-support/job-bench";
 import { withDictationPriority } from "./speech-service";
 import { wakeClipOf } from "./transcript";
 

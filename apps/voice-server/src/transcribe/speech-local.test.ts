@@ -1,7 +1,7 @@
 import { describe, expect, test as it } from "bun:test";
 
-import { setSwitches } from "../store/switches";
-import { jobBench } from "../test-support/job-bench";
+import { jobBench } from "../../test-support/job-bench";
+import { setSwitches } from "../store/housekeeping/switches";
 import { hearFirst } from "./hear-routed";
 
 const {

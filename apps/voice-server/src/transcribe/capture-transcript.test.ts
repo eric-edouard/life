@@ -9,12 +9,12 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
+import { jobBench } from "../../test-support/job-bench";
+import { seedConversation, seedTranscript } from "../../test-support/testing";
 import { loadInput } from "../intelligence/voices-input";
 import { feed } from "../reads/feed";
-import { latestSeq } from "../store/change-log";
-import { addQuietRange } from "../store/quiet-ranges";
-import { jobBench } from "../test-support/job-bench";
-import { seedConversation, seedTranscript } from "../test-support/testing";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { latestSeq } from "../store/housekeeping/change-log";
 import { rebuildTurns } from "./turns";
 
 const { appWith, auth, env, T0 } = jobBench();

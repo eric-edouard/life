@@ -10,12 +10,12 @@ import {
 } from "@voice/db/schema";
 import { and, eq, sql } from "drizzle-orm";
 
-import { memoryAudioStore } from "../store/audio-store";
-import { settleInterruptedSends } from "../store/job-lifecycle";
-import { getJob } from "../store/jobs";
-import { addQuietRange } from "../store/quiet-ranges";
-import { loadSwitches, setSwitches } from "../store/switches";
-import { jobBench } from "../test-support/job-bench";
+import { jobBench } from "../../test-support/job-bench";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { addQuietRange } from "../store/audio/quiet-ranges";
+import { loadSwitches, setSwitches } from "../store/housekeeping/switches";
+import { settleInterruptedSends } from "../store/jobs/job-lifecycle";
+import { getJob } from "../store/jobs/jobs";
 
 const {
   admitFragment,

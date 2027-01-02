@@ -4,8 +4,6 @@ import { randomUUID } from "node:crypto";
 import type { Turn } from "@voice/db/schema";
 import { intelligenceRuns } from "@voice/db/schema";
 
-import { createApp } from "../app";
-import { services } from "../services";
 import {
   fakeModel,
   OWNER_TOKEN,
@@ -14,7 +12,9 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
 import { LAST_SUMMARY_VERSION } from "./voices-call";
 
 let env: Awaited<ReturnType<typeof testDb>>;

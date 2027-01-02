@@ -2,8 +2,6 @@ import { describe, expect, it } from "bun:test";
 
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { addQuietRange, setSwitches } from "../store/index";
 import {
   fakeMai,
   fakeSpeechService,
@@ -12,7 +10,9 @@ import {
   speechServices,
   spokenWord,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { addQuietRange, setSwitches } from "../store/index";
 import {
   embedRanges,
   withDictationPriority,

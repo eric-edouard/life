@@ -16,14 +16,6 @@ import {
 import { asc, eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { setOwnerTitle } from "../intelligence/titles";
-import type { Inputs } from "../reads/conversation-state";
-import { conversationStates } from "../reads/conversation-state";
-import { feed } from "../reads/feed";
-import { services } from "../services";
-import { markDirty } from "../store/sources";
-import { setSwitches } from "../store/switches";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -31,7 +23,15 @@ import {
   storeEdit,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { setOwnerTitle } from "../intelligence/titles";
+import type { Inputs } from "../reads/conversation-state";
+import { conversationStates } from "../reads/conversation-state";
+import { feed } from "../reads/feed";
+import { services } from "../services";
+import { markDirty } from "../store/audio/sources";
+import { setSwitches } from "../store/housekeeping/switches";
 import type { Edit, GroupingInput, Range } from "./grouping";
 import {
   anchorId,

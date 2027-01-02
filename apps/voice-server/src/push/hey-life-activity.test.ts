@@ -16,6 +16,7 @@ import {
   transcriptionJobs,
 } from "@voice/db/schema";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
 import {
@@ -26,7 +27,6 @@ import {
   pruneHeyLifeAsks,
   readHeyLifeAsk,
 } from "../store/index";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
 import { heyLifeActivities } from "./hey-life-activity";
 import { keptStateOf } from "./life-activity";
 import type { ClientPairStatus } from "./life-activity";

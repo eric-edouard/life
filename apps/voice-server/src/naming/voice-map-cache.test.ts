@@ -11,15 +11,15 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { logChange } from "../store/change-log";
 import {
   OWNER_TOKEN,
   seedConversation,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { logChange } from "../store/housekeeping/change-log";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { queueCache } from "./naming-cache";
 

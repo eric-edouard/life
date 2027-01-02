@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 
-import { pageProcessingBench } from "../test-support/page-processing-bench";
+import { pageProcessingBench } from "../../test-support/page-processing-bench";
 import { PACKET_MS } from "./page-rules";
 
 const { expected, setup, store, pieces, watching, quiet } =

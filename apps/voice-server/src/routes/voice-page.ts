@@ -1,10 +1,10 @@
 // Static, data-free assets bundled beside `index.js` (`scripts/build-server.ts`) or read directly in dev.
 import { isAbsolute, resolve } from "node:path";
 
+import plotly from "../../assets/plotly-4.0.0.min.js" with { type: "file" };
 import cloud from "../voices/cloud.js" with { type: "file" };
 import page from "../voices/index.html" with { type: "file" };
 import script from "../voices/page.js" with { type: "file" };
-import plotly from "../voices/plotly-4.0.0.min.js" with { type: "file" };
 import { router } from "./common";
 
 // `bun build --target=bun` emits relative `./<hash>` paths for `type: "file"` imports; resolve against

@@ -4,16 +4,16 @@ import { sha256Hex } from "@life/server/src/core/hash";
 import { transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
-import { setSwitches } from "../store/switches";
 import {
   fakeMai,
   OWNER_TOKEN,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { setSwitches } from "../store/housekeeping/switches";
 import { jobWorker } from "../transcribe/jobs";
 import { oggOpusSeconds } from "./audio";
 import { blockFrom } from "./cutter";

@@ -19,6 +19,7 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
+import { seedConversation, testDb } from "../../test-support/testing";
 import { assign } from "../speakers/owner-actions";
 import { readSpeakerProfiles } from "../speakers/profiles";
 import { recognize } from "../speakers/recognize";
@@ -27,9 +28,8 @@ import {
   latestSeqOf,
   logChange,
   VOICE_CHANGE_KINDS,
-} from "../store/change-log";
-import { keepServerSamples } from "../store/samples";
-import { seedConversation, testDb } from "../test-support/testing";
+} from "../store/housekeeping/change-log";
+import { keepServerSamples } from "../store/people/samples";
 import { VOICE_MAP_WORKER_URL } from "../worker-urls";
 import { MAP_RETRY_DELAY, queueCache } from "./naming-cache";
 import type { NamingCard } from "./naming-card";

@@ -3,7 +3,6 @@ import { expect, test } from "bun:test";
 import { transcriptionJobs } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { memoryAudioStore } from "../store/audio-store";
 import {
   enroll,
   env,
@@ -12,14 +11,15 @@ import {
   transcript,
   turn,
   v,
-} from "../test-support/recognize-fixture";
+} from "../../test-support/recognize-fixture";
 import {
   fakeSpeechService,
   mapJob,
   oggOpus,
   seedTranscript,
   testConfig,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
 import { excerptSampler } from "./excerpts";
 
 setUpRecognizeDb();

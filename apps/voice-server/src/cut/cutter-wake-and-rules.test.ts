@@ -4,8 +4,6 @@ import { events } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 
-import { askIdOfWake, readHeyLifeAsk } from "../store/hey-life-asks";
-import { setSwitches } from "../store/switches";
 import {
   CUTTER_AUTH,
   CUTTER_SOURCE,
@@ -13,7 +11,12 @@ import {
   lastEndOf,
   pieceA,
   pieceB,
-} from "../test-support/cutter-harness";
+} from "../../test-support/cutter-harness";
+import {
+  askIdOfWake,
+  readHeyLifeAsk,
+} from "../store/conversations/hey-life-asks";
+import { setSwitches } from "../store/housekeeping/switches";
 import type { Span } from "./cutter";
 import { blockFrom } from "./cutter";
 

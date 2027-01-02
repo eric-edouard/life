@@ -15,12 +15,6 @@ import {
 } from "@voice/db/schema";
 import { eq as is } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { PROMPT_VERSION } from "../intelligence/voices-call";
-import { services } from "../services";
-import { assign } from "../speakers/owner-actions";
-import { sweep } from "../speakers/upkeep";
-import { setOwnerTimeZone } from "../store/owner-clock";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -28,7 +22,13 @@ import {
   storedResult,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { PROMPT_VERSION } from "../intelligence/voices-call";
+import { services } from "../services";
+import { assign } from "../speakers/owner-actions";
+import { sweep } from "../speakers/upkeep";
+import { setOwnerTimeZone } from "../store/housekeeping/owner-clock";
 import { cardClips } from "./naming-clips";
 import { answerVoices, namingQueue } from "./naming-queue";
 

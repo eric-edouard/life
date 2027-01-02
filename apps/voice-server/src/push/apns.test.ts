@@ -23,14 +23,14 @@ import type { Push } from "@life/push-relay/push";
 import { RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
 
+import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
 import { services } from "../services";
 import {
   latestPushToken,
   listPushTokens,
   storePushToken,
-} from "../store/push-tokens";
-import { OWNER_TOKEN, testConfig, testDb } from "../test-support/testing";
+} from "../store/housekeeping/push-tokens";
 import { phoneNotice, phoneNudger, pusherFor } from "./apns";
 
 const PUSH_TOKEN = "ab".repeat(80);

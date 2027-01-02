@@ -3,9 +3,9 @@ import { expect, test } from "bun:test";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { sources, speechFragments, transcriptionJobs } from "@voice/db/schema";
 
-import { memoryAudioStore } from "../store/audio-store";
-import { sourcePages } from "../store/jobs";
-import { testDb } from "../test-support/testing";
+import { testDb } from "../../test-support/testing";
+import { memoryAudioStore } from "../store/audio/audio-store";
+import { sourcePages } from "../store/jobs/jobs";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { cut, storeFragment } from "./cutter";
 

@@ -16,12 +16,12 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { STRANDED_NAMES_SQL } from "../store/archive";
 import {
   seedConversation,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { STRANDED_NAMES_SQL } from "../store/housekeeping/archive";
 import { ARCHIVE_HEALTH_WORKER_URL } from "../worker-urls";
 import { archiveHealth, healthWatch, overlappingPairs } from "./archive-health";
 

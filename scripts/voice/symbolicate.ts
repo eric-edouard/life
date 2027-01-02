@@ -11,7 +11,7 @@ import {
   Diagnostic,
   frameLabel,
   problemLines,
-} from "../../apps/voice-server/src/store/diagnostics";
+} from "../../apps/voice-server/src/store/housekeeping/diagnostics";
 import { findDwarfs } from "../release/dsyms";
 import { parseScriptArgs } from "../shared/script-cli";
 import { serverFetch } from "./server";

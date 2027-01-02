@@ -3,8 +3,6 @@ import { describe, expect, it } from "bun:test";
 import { sha256Hex } from "@life/server/src/core/hash";
 import { z } from "zod";
 
-import { createApp } from "../app";
-import { setSwitches } from "../store/index";
 import {
   fakeMai,
   fakeSpeechService,
@@ -13,7 +11,9 @@ import {
   speechServices,
   spokenWord,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { setSwitches } from "../store/index";
 import { heldRecordings } from "../transcribe/index";
 
 const Said = z.object({ held: z.number().optional() });

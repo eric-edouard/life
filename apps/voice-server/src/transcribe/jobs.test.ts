@@ -15,21 +15,21 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { latency, spread } from "../reads/latency";
-import {
-  claimDueJobs,
-  claimDueJobsQuery,
-  coversWake,
-} from "../store/job-claim";
-import { admit, bought, getJob } from "../store/jobs";
-import { setSwitches } from "../store/switches";
-import { blockKeyterms } from "../store/vocabulary";
-import { jobBench } from "../test-support/job-bench";
+import { jobBench } from "../../test-support/job-bench";
 import {
   providerTranscript,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { latency, spread } from "../reads/latency";
+import { setSwitches } from "../store/housekeeping/switches";
+import {
+  claimDueJobs,
+  claimDueJobsQuery,
+  coversWake,
+} from "../store/jobs/job-claim";
+import { admit, bought, getJob } from "../store/jobs/jobs";
+import { blockKeyterms } from "../store/people/vocabulary";
 import { priceAdmission } from "./mai-pricing";
 import { PARSER_VERSION } from "./provider-transcript";
 import { wakeClipOf } from "./transcript";

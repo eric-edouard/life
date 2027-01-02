@@ -12,22 +12,22 @@ import {
 } from "@voice/db/schema";
 import { sql } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { storeDiagnostic } from "../store/diagnostics";
-import { storeServerError } from "../store/error-reporting";
-import { record } from "../store/events";
-import { storeHeartbeat } from "../store/heartbeats";
-import type { Job } from "../store/jobs";
-import { completedJobTimes } from "../store/jobs";
-import { LATEST_VALID_SUMMARY_SQL } from "../store/runs";
-import { setSwitches } from "../store/switches";
 import {
   OWNER_TOKEN,
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { storeDiagnostic } from "../store/housekeeping/diagnostics";
+import { storeServerError } from "../store/housekeeping/error-reporting";
+import { record } from "../store/housekeeping/events";
+import { storeHeartbeat } from "../store/housekeeping/heartbeats";
+import { LATEST_VALID_SUMMARY_SQL } from "../store/housekeeping/runs";
+import { setSwitches } from "../store/housekeeping/switches";
+import type { Job } from "../store/jobs/jobs";
+import { completedJobTimes } from "../store/jobs/jobs";
 
 let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {

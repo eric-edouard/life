@@ -13,9 +13,6 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "../app";
-import { services } from "../services";
-import { memoryAudioStore } from "../store/audio-store";
 import {
   fakeSpeechService,
   mapJob,
@@ -24,7 +21,10 @@ import {
   seedTranscript,
   testConfig,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { createApp } from "../app";
+import { services } from "../services";
+import { memoryAudioStore } from "../store/audio/audio-store";
 import { excerptSampler } from "./excerpts";
 
 const speech = fakeSpeechService();

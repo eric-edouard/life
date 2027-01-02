@@ -6,9 +6,9 @@ import { countRows } from "@voice/db";
 import { transcriptionJobs, turns } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
-import { setSwitches } from "../store/switches";
-import { jobBench } from "../test-support/job-bench";
-import { storeTranscript } from "../test-support/testing";
+import { jobBench } from "../../test-support/job-bench";
+import { storeTranscript } from "../../test-support/testing";
+import { setSwitches } from "../store/housekeeping/switches";
 import { reconcile, SPEECH_CUT_OFF_MS } from "./job-results";
 
 const {

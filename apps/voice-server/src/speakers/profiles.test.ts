@@ -11,14 +11,14 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { logChange } from "../store/change-log";
-import { inTransaction } from "../store/index";
-import * as profileStore from "../store/profiles";
 import {
   seedConversation,
   seedTranscript,
   testDb,
-} from "../test-support/testing";
+} from "../../test-support/testing";
+import { logChange } from "../store/housekeeping/change-log";
+import { inTransaction } from "../store/index";
+import * as profileStore from "../store/people/profiles";
 import { readProfiles, speakerVoice, weighProfiles } from "./profiles";
 
 const vec = (axis: number) =>

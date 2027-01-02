@@ -458,7 +458,7 @@
           "apps/voice-server/**/*.test.ts",
           "packages/voice-db/**/*.test.ts",
           "apps/voice-server/**/fixtures/**",
-          "apps/voice-server/src/test-support/**"
+          "apps/voice-server/test-support/**"
         ]
       },
       {
@@ -550,7 +550,10 @@
       },
       {
         "name": "voice-voices",
-        "patterns": ["apps/voice-server/src/voices/**"]
+        "patterns": [
+          "apps/voice-server/src/voices/**",
+          "apps/voice-server/assets/**"
+        ]
       },
       {
         "name": "design",

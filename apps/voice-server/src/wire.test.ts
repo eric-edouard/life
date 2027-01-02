@@ -28,14 +28,6 @@ import {
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { createApp } from "./app";
-import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
-import { storeHistory } from "./phone/location";
-import { sealActivity } from "./push/protected-activity";
-import { services } from "./services";
-import { memoryAudioStore } from "./store/audio-store";
-import { logChange } from "./store/change-log";
-import { addQuietRange } from "./store/quiet-ranges";
 import {
   mapJob,
   OWNER_TOKEN,
@@ -44,7 +36,15 @@ import {
   storeEdit,
   testConfig,
   testDb,
-} from "./test-support/testing";
+} from "../test-support/testing";
+import { createApp } from "./app";
+import { LAST_SUMMARY_VERSION } from "./intelligence/voices-call";
+import { storeHistory } from "./phone/location";
+import { sealActivity } from "./push/protected-activity";
+import { services } from "./services";
+import { memoryAudioStore } from "./store/audio/audio-store";
+import { addQuietRange } from "./store/audio/quiet-ranges";
+import { logChange } from "./store/housekeeping/change-log";
 import { PARSER_VERSION } from "./transcribe/provider-transcript";
 
 let env: Awaited<ReturnType<typeof testDb>>;

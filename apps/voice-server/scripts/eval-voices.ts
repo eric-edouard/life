@@ -24,8 +24,8 @@ import { recheckOf } from "../src/naming/sounds-like";
 import { likeness, profilesWithout } from "../src/speakers/decide";
 import type { ProfilesByModel } from "../src/speakers/profiles";
 import { match, weighProfiles } from "../src/speakers/profiles";
-import { speakerOf, voiceId } from "../src/store/assignments";
-import { evidenceRows, strangerRows } from "../src/store/profiles";
+import { speakerOf, voiceId } from "../src/store/people/assignments";
+import { evidenceRows, strangerRows } from "../src/store/people/profiles";
 
 export type Export = ReturnType<typeof exportVoices>;
 type Sample = Export["samples"][number];

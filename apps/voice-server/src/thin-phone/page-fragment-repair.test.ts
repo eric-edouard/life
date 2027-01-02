@@ -7,11 +7,11 @@ import {
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
 
+import { pageProcessingBench } from "../../test-support/page-processing-bench";
+import { storeTranscript } from "../../test-support/testing";
 import { cut } from "../cut/cutter";
-import { withdrawRows } from "../store/jobs";
-import { markDirty } from "../store/sources";
-import { pageProcessingBench } from "../test-support/page-processing-bench";
-import { storeTranscript } from "../test-support/testing";
+import { markDirty } from "../store/audio/sources";
+import { withdrawRows } from "../store/jobs/jobs";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { loadTurns } from "../transcribe/transcript";
 import { rebuildTurns } from "../transcribe/turns";

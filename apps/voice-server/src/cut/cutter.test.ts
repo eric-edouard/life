@@ -13,8 +13,6 @@ import {
 import type { PageRanges } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { admit, QUIET_RANGES_FROM } from "../store/jobs";
-import { quietIn, touchesQuiet } from "../store/quiet-ranges";
 import {
   CUTTER_AUTH as auth,
   CUTTER_SOURCE as SOURCE,
@@ -25,8 +23,10 @@ import {
   pieceA as a,
   pieceB as b,
   pieceC as c,
-} from "../test-support/cutter-harness";
-import type { FragmentPiece as Piece } from "../test-support/cutter-harness";
+} from "../../test-support/cutter-harness";
+import type { FragmentPiece as Piece } from "../../test-support/cutter-harness";
+import { quietIn, touchesQuiet } from "../store/audio/quiet-ranges";
+import { admit, QUIET_RANGES_FROM } from "../store/jobs/jobs";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 import { cut } from "./cutter";

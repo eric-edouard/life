@@ -7,11 +7,11 @@ import type { Db } from "@voice/db";
 import { conversations, sources } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
 
-import { logChange } from "../store/change-log";
+import { mapJob, seedTranscript, testDb } from "../../test-support/testing";
+import { logChange } from "../store/housekeeping/change-log";
+import * as runs from "../store/housekeeping/runs";
+import { setSwitches } from "../store/housekeeping/switches";
 import { CONVERSATION_FACTS_PAGE, readConversationFacts } from "../store/index";
-import * as runs from "../store/runs";
-import { setSwitches } from "../store/switches";
-import { mapJob, seedTranscript, testDb } from "../test-support/testing";
 import type { Facts, World } from "./conversation-state";
 import { conversationStates, stateOf, waitingOf } from "./conversation-state";
 

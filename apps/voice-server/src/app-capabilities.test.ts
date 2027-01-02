@@ -8,9 +8,9 @@ import {
   voiceRoutePattern,
 } from "@life/server/src/voice-server/voice-server-call";
 
+import { testConfig, testDb } from "../test-support/testing";
 import { createApp, DEVICE } from "./app";
 import { services } from "./services";
-import { testConfig, testDb } from "./test-support/testing";
 
 const template = (s: string) => s.replaceAll(/\{[^}]+\}/g, "{}");
 const missingRights = (routes: readonly string[], calls: string[]) =>
