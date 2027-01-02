@@ -95,12 +95,9 @@ struct PluginChatPage: View {
             )
             .toolbar(.visible, for: .navigationBar)
             .navigationBarTitleDisplayMode(.inline)
-            .navigationBarBackButtonHidden(session.asksBeforeLeaving)
+            .interceptingBack(session.asksBeforeLeaving, action: back)
             .interceptEdgeSwipeBack(when: session.asksBeforeLeaving, action: back)
             .toolbar {
-                if session.asksBeforeLeaving {
-                    ToolbarBackItem(action: back)
-                }
                 ToolbarItem(placement: .principal) {
                     headerPill
                 }
@@ -242,51 +239,47 @@ struct PluginChatPage: View {
     }
 
     @ViewBuilder private var budgetPill: some View {
-        if let budget {
+        if let budget, door.isPluginChatPillOpen {
             @Bindable var door = door
-            let isOpen = door.isPluginChatPillOpen
             ZStack(alignment: .top) {
                 OpeningPillDismissal(isExpanded: $door.isPluginChatPillOpen, label: "Dismiss budget details")
-                VStack(spacing: isOpen ? Metrics.Spacing.m : Metrics.Spacing.zero) {
+                VStack(spacing: Metrics.Spacing.m) {
                     Button {
                         Haptics.play(.selection)
-                        Motion.animate(Motion.toast) { door.isPluginChatPillOpen.toggle() }
+                        Motion.animate(Motion.toast) { door.isPluginChatPillOpen = false }
                     } label: {
-                        closedPill.frame(maxWidth: isOpen ? .infinity : nil).contentShape(.rect)
+                        closedPill.frame(maxWidth: .infinity).contentShape(.rect)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(chat.model.voiceOverLabel)
-                    .accessibilityHint(isOpen ? "Closes these details" : "Shows your budget and Change model")
+                    .accessibilityHint("Closes these details")
                     .accessibilityIdentifier("plugin-chat-model-pill")
 
-                    if isOpen {
-                        VStack(spacing: Metrics.Spacing.m) {
-                            BudgetRow(budget: budget)
-                            Menu {
-                                modelChoices
-                            } label: {
-                                HStack(spacing: Metrics.Spacing.s) {
-                                    Glyph(.switchModel, size: 15)
-                                    Text("Change model").font(.lineStrong)
-                                }
-                                .foregroundStyle(Palette.fg)
-                                .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
-                                .pillFill(Palette.tint)
-                                .contentShape(.capsule)
+                    VStack(spacing: Metrics.Spacing.m) {
+                        BudgetRow(budget: budget)
+                        Menu {
+                            modelChoices
+                        } label: {
+                            HStack(spacing: Metrics.Spacing.s) {
+                                Glyph(.switchModel, size: 15)
+                                Text("Change model").font(.lineStrong)
                             }
-                            // The system dims a menu that is off.
-                            .buttonStyle(.plain)
-                            .disabled(!canChangeModel)
-                            .accessibilityIdentifier("plugin-chat-change-model")
+                            .foregroundStyle(Palette.fg)
+                            .frame(maxWidth: .infinity, minHeight: Metrics.tapTarget)
+                            .pillFill(Palette.tint)
+                            .contentShape(.capsule)
                         }
-                        .padding(.horizontal, Metrics.Spacing.l)
-                        .padding(.bottom, Metrics.Spacing.l)
-                        .appears(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
+                        // The system dims a menu that is off.
+                        .buttonStyle(.plain)
+                        .disabled(!canChangeModel)
+                        .accessibilityIdentifier("plugin-chat-change-model")
                     }
+                    .padding(.horizontal, Metrics.Spacing.l)
+                    .padding(.bottom, Metrics.Spacing.l)
+                    .appears(.opacity.combined(with: .scale(scale: 0.96, anchor: .top)))
                 }
-                .padding(.top, isOpen ? Metrics.Spacing.s : Metrics.Spacing.zero)
-                .openingPillGlass(isExpanded: isOpen, roomWidth: pageWidth)
-                // One slot, as tall as Back beside it: closed, the pill is centred in it.
+                .padding(.top, Metrics.Spacing.s)
+                .openingPillGlass(isExpanded: true, roomWidth: pageWidth)
                 .frame(minHeight: Metrics.tapTarget)
                 .padding(.top, Metrics.Spacing.s)
             }
@@ -357,8 +350,19 @@ struct PluginChatPage: View {
             .accessibilityValue(chat.model.voiceOverLabel)
             .accessibilityIdentifier("plugin-chat-model-pill")
             .disabled(!canChangeModel)
+        } else if !door.isPluginChatPillOpen {
+            Button {
+                Haptics.play(.selection)
+                Motion.animate(Motion.toast) { door.isPluginChatPillOpen = true }
+            } label: {
+                closedPill.glassEffect(.bar.interactive(), in: .capsule)
+                    .frame(minHeight: Metrics.tapTarget)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(chat.model.voiceOverLabel)
+            .accessibilityHint("Shows your budget and Change model")
+            .accessibilityIdentifier("plugin-chat-model-pill")
         } else {
-            // `budgetPill` lies here; this keeps its room in the bar.
             closedPill.hidden()
         }
     }

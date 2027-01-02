@@ -174,6 +174,7 @@ import XCTest
             chromaSum += max(r, max(g, b)) - min(r, min(g, b))
             fgCount += 1
         }
+        XCTAssertGreaterThan(fgCount, 0, "No chevron pixels detected in Back crop: \(what)")
         let chroma = fgCount > 0 ? chromaSum / Double(fgCount) : 0
         return Look(frame: button.frame, mask: mask, chroma: chroma)
     }

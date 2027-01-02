@@ -67,6 +67,7 @@ struct OnboardingFlowView: View {
             if !isResuming, case .page(let page) = flow.stage, canLeave(page, walk) {
                 ToolbarItem(placement: .topBarTrailing) {
                     QuietChip(title: UICopy.later) { leave(page, .later) }
+                        .disabled(flow.isTransitioning)
                         .accessibilityIdentifier(AID.dayLater)
                         .transition(Motion.fade)
                 }
@@ -235,6 +236,7 @@ struct OnboardingFlowView: View {
     }
 
     private func goBack() {
+        guard !flow.isTransitioning else { return }
         guard !canClose else {
             onboarding.isAgain = false
             return
@@ -243,6 +245,7 @@ struct OnboardingFlowView: View {
             backToDay(-1)
             return
         }
+        guard visited.count > 1 else { return }
         visited.removeLast()
         guard let page = visited.last else { return }
         onboarding.stands(on: page)

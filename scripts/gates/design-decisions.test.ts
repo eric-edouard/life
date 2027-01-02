@@ -1080,7 +1080,9 @@ describe("composer", () => {
 
     const pluginChat = app("Thread/PluginChatPage");
     expect(pluginChat).toContain(".toolbar(.visible, for: .navigationBar)");
-    expect(pluginChat).toContain("ToolbarBackItem(action: back)");
+    expect(pluginChat).toContain(
+      ".interceptingBack(session.asksBeforeLeaving, action: back)"
+    );
     expect(pluginChat).not.toContain("private var hasTrailingSideBar: Bool");
 
     const onboarding = app("Onboarding/OnboardingFlowView");
@@ -1113,12 +1115,13 @@ describe("composer", () => {
       "Life/DesignSystem/NavigationChrome.swift",
       "Life/DesignSystem/Sheets.swift",
       "Life/Root/Mac/MacShell.swift",
-      "Life/Thread/PluginChatPage.swift",
     ]);
     const allowedBackGlyph = new Set([
       "Life/Blocks/QuestionsBlock.swift",
       "Life/Items/VoiceClipPager.swift",
     ]);
+    const retiredBackHelpers =
+      /\b(?:InlineBackButton|RailBackItem|customHeaderBackNavigation)\b/u;
 
     const violations: string[] = [];
     for (const file of readdirSync(join(root, ios, "Life"), {
@@ -1136,6 +1139,11 @@ describe("composer", () => {
       if (!allowedBackGlyph.has(rel) && /Glyph\(\.back\b/u.test(code)) {
         violations.push(
           `${rel}: draws Glyph(.back) directly instead of using the native navigation bar / ToolbarBackItem`
+        );
+      }
+      if (retiredBackHelpers.test(code)) {
+        violations.push(
+          `${rel}: references retired Back helper instead of native navigation bar / ToolbarBackItem`
         );
       }
     }

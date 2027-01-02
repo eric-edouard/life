@@ -113,7 +113,6 @@ struct CheckoutWebViewPage: View {
 
     @Environment(ThreadRequests.self) private var cards
     @Environment(OutsideThreadDoor.self) private var door
-    @Environment(\.hasTrailingSideBar) private var hasTrailingSideBar
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
@@ -142,11 +141,23 @@ struct CheckoutWebViewPage: View {
         .motion(Motion.leave, value: outcome)
         .task { await loadHandoff() }
         .onDisappear { controller.tearDown() }
-        .toolbar(hasTrailingSideBar && showsRailControls ? .visible : .hidden, for: .navigationBar)
+        .toolbar(showsRailControls ? .visible : .hidden, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if hasTrailingSideBar, showsRailControls {
+            if showsRailControls {
                 if controller.canNavigateBack {
-                    RailBackItem(label: "Back", accessibilityID: AID.browserTurnBack, action: { controller.goBack() })
+                    ToolbarBackItem(
+                        label: "Back", accessibilityID: AID.browserTurnBack, action: { controller.goBack() })
+                }
+                ToolbarItem(placement: .principal) {
+                    address
+                }
+                .sharedBackgroundVisibility(.hidden)
+                if !dynamicTypeSize.isAccessibilitySize {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        openInSafariButton
+                    }
+                    .sharedBackgroundVisibility(.hidden)
                 }
                 CloseItem(accessibilityID: AID.browserTurnClose, close: close)
             }
@@ -161,7 +172,11 @@ struct CheckoutWebViewPage: View {
             let isSide = room.size.width >= Metrics.duoSplitMinWidth && room.size.height < Self.lowest
             let layout = isSide ? AnyLayout(HStackLayout(spacing: 0)) : AnyLayout(VStackLayout(spacing: 0))
             VStack(spacing: 0) {
-                top
+                if dynamicTypeSize.isAccessibilitySize {
+                    openInSafariButton
+                        .padding(.horizontal, Metrics.Spacing.m)
+                        .padding(.vertical, Metrics.Spacing.xs)
+                }
                 layout {
                     webStage.frame(maxWidth: .infinity, maxHeight: .infinity)
                     controls(isSide: isSide).frame(width: isSide ? Self.sideWidth : nil)
@@ -169,45 +184,6 @@ struct CheckoutWebViewPage: View {
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
-    }
-
-    private var top: some View {
-        let canGoBack = controller.canNavigateBack
-        let stacksSafari = dynamicTypeSize.isAccessibilitySize
-        return VStack(spacing: Metrics.Spacing.xs) {
-            HStack(spacing: Metrics.Spacing.s) {
-                if !hasTrailingSideBar {
-                    InlineBackButton(
-                        label: "Back",
-                        markSize: Metrics.CompactTab.icon,
-                        action: { controller.goBack() }
-                    )
-                    .opacity(canGoBack ? 1 : 0)
-                    .disabled(!canGoBack)
-                    .accessibilityHidden(!canGoBack)
-                    .accessibilityIdentifier(AID.browserTurnBack)
-                    .stands(as: "checkout.back")
-                }
-                address.frame(maxWidth: .infinity)
-                if !stacksSafari {
-                    openInSafariButton
-                }
-                if !hasTrailingSideBar {
-                    ComputerScreenKey(label: GlanceCopy.close, action: close) {
-                        Glyph(.close, size: Metrics.CompactTab.icon)
-                    }
-                    .accessibilityIdentifier(AID.browserTurnClose)
-                    .stands(as: "checkout.close")
-                }
-            }
-            if stacksSafari {
-                openInSafariButton
-            }
-        }
-        .padding(.horizontal, Metrics.Spacing.m)
-        .padding(.vertical, Metrics.Spacing.s)
-        .motion(Motion.standard, value: canGoBack)
-        .motion(Motion.standard, value: controller.hasPopup)
     }
 
     private var address: some View {

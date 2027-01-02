@@ -180,7 +180,7 @@ import XCTest
         }
     }
 
-    /// ChatPage: shared customHeaderBackNavigation keeps Back on right sidebar on Duo rail and top-left off-rail.
+    /// ChatPage: native navigation bar keeps Back on right sidebar on Duo rail and top-left off-rail.
     internal func testChatPageBackInEachPose() {
         executionTimeAllowance = 300
         let encodedBen =
