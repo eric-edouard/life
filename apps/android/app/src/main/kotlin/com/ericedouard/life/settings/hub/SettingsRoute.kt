@@ -259,6 +259,7 @@ private fun isAskBeside(app: App): Boolean =
 
 /** One setting, or a few read as one, on a page of their own. */
 data class SettingDetailPage(val title: String, val keys: List<String>) : SettingsPlace {
+    override val isDetail: Boolean get() = true
     @Composable override fun Content(app: App) = SettingsFrame(app, title, ask = askOf(app.store.settingsModel.view)) { view ->
         val settings = keys.mapNotNull(view::setting)
         settings.forEach { SettingEditorOf(app, view, it, isNamed = settings.size > 1) }

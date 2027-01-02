@@ -4,7 +4,6 @@ import com.ericedouard.life.settings.ChoiceSelector
 import com.ericedouard.life.settings.HeroCard
 import com.ericedouard.life.settings.LiveVoiceProvider
 import com.ericedouard.life.settings.PlainRow
-import com.ericedouard.life.settings.RowsCard
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingsMap

@@ -3,9 +3,11 @@ package com.ericedouard.life
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
+import com.ericedouard.life.connector.HeldReports
 import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.PhoneProgressReporter
 import com.ericedouard.life.connector.PhoneReport
+import com.ericedouard.life.connector.UiFailureTracker
 import com.ericedouard.life.dictation.DictationTrace
 import com.ericedouard.life.pendant.CopyFailure
 import com.ericedouard.life.pendant.PendantLink
@@ -18,8 +20,6 @@ import com.ericedouard.life.settings.phone.CrashOutbox
 import com.ericedouard.life.settings.phone.DiagnosticConsent
 import com.ericedouard.life.settings.phone.HeartbeatReason
 import com.ericedouard.life.settings.phone.HeartbeatSchedule
-import com.ericedouard.life.settings.phone.HeldReports
-import com.ericedouard.life.settings.phone.UiFailureTracker
 import com.ericedouard.life.settings.phone.VoiceReportAPI
 import java.io.File
 import java.time.ZoneId

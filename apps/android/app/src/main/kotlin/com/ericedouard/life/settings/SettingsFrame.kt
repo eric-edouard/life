@@ -44,7 +44,9 @@ import com.ericedouard.life.ui.body
 import com.ericedouard.life.ui.small
 
 /** A page of Settings: "Are you sure?" shows over these alone. */
-interface SettingsPlace : Page
+interface SettingsPlace : Page {
+    val isDetail: Boolean get() = false
+}
 
 /** One page of Settings: its title and question, then `content` once Life's settings were read, read again each time the
  * page comes to the front. `lead` needs no read, so it stands over all that one changes. `lost` is why
