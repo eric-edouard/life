@@ -419,7 +419,7 @@ test("voice's settings go to the voice server first, settings.json after; a voic
   Bun.env.OPENROUTER_API_KEY = "sk-or-test";
   try {
     await expect(set("voice.transcriber", "mai")).rejects.toThrow(
-      "voice server"
+      `Not done: ${VOICE_SERVER_NOT_READY}`
     );
     expect(readSettings()).toStrictEqual(now);
   } finally {
