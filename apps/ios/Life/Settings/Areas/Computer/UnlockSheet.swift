@@ -80,7 +80,7 @@ struct UnlockSheet: View {
         switch stage {
         case .setup, .change: entry(isChange: stage == .change, state: state)
         case .saving:
-            UnlockKeyPicture(teeth: UnlockKeyPicture.longest)
+            UnlockKeyPicture(usesTouchID: vault.status?.biometry.sensor == .touch, teeth: UnlockKeyPicture.longest)
             words("Confirm with \(biometryName)")
         case .saved:
             let isOpen = state.isOpen || settings.value?.hostUnlock?.isLocked == false
@@ -91,7 +91,8 @@ struct UnlockSheet: View {
                     "Your iPhone has the key. Next time your computer is locked, tap Unlock.")
                 Button("Done", action: close).buttonStyle(.pill(.filled))
             } else {
-                UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
+                UnlockKeyPicture(
+                    usesTouchID: vault.status?.biometry.sensor == .touch, teeth: UnlockKeyPicture.longest, isKept: true)
                 words("Your iPhone has the key", "Not tried yet. The first unlock shows if the password is right.")
                 Button("Unlock") {
                     Task { _ = await life.unlockHostOutcome() }
@@ -107,7 +108,8 @@ struct UnlockSheet: View {
                     (state.isUntried ? "Not tried yet. " : "")
                         + "Your computer’s password stays on this iPhone, behind \(biometryName).")
             } else {
-                UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
+                UnlockKeyPicture(
+                    usesTouchID: vault.status?.biometry.sensor == .touch, teeth: UnlockKeyPicture.longest, isKept: true)
                 words(
                     "Unlock is on",
                     (state.isUntried ? "Not tried yet. " : "")
@@ -122,7 +124,8 @@ struct UnlockSheet: View {
             turnOffChoice(state)
             moreInfo
         case .confirmOff:
-            UnlockKeyPicture(teeth: UnlockKeyPicture.longest, isKept: true)
+            UnlockKeyPicture(
+                usesTouchID: vault.status?.biometry.sensor == .touch, teeth: UnlockKeyPicture.longest, isKept: true)
             words("Turn off Unlock?", "This iPhone forgets the password. You can type it again any time.")
             HStack(spacing: Metrics.Spacing.s) {
                 Button("Cancel") { picked = nil }.buttonStyle(.pill(.quiet))
@@ -157,7 +160,7 @@ struct UnlockSheet: View {
 
     @ViewBuilder private func entry(isChange: Bool, state: UnlockState) -> some View {
         let again: UnlockMemory.Again? = if case .noPassword(let why) = state { why } else { nil }
-        UnlockKeyPicture(teeth: password.count)
+        UnlockKeyPicture(usesTouchID: vault.status?.biometry.sensor == .touch, teeth: password.count)
         words(
             isChange ? "Change the password" : again == nil ? "Give this iPhone the key" : "Type it again",
             isChange ? "The new one replaces the old one here." : lead(again),

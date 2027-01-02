@@ -5,7 +5,7 @@ import SwiftUI
 
 /// The key and the iPhone: each letter he types cuts a tooth, and once kept the key sits in the phone's Unlock button.
 struct UnlockKeyPicture: View {
-    @Environment(VaultStore.self) private var vault
+    let usesTouchID: Bool
     static let longest = 6
     private static let box = CGSize(width: 337, height: 156)
     private static let cuts = [15.0, 8, 19, 11, 17, 9]
@@ -43,7 +43,7 @@ struct UnlockKeyPicture: View {
         .overlay {
             GeometryReader { space in
                 let unit = space.size.width / Self.box.width
-                Glyph(vault.status?.biometry.sensor == .touch ? .touchID : .faceID, size: 36 * unit)
+                Glyph(usesTouchID ? .touchID : .faceID, size: 36 * unit)
                     .foregroundStyle(isKept ? Palette.ok : Palette.fg)
                     .position(x: (isKept ? 168 : 251) * unit, y: 44 * unit)
             }
