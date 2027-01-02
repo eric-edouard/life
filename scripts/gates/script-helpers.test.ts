@@ -1024,7 +1024,7 @@ describe("script-helpers 3", () => {
       )
     );
     const docs = new Glob(
-      "{docs/*.md,.claude/skills/**/SKILL.md,package.json,.github/workflows/release.yml}"
+      "{docs/*.md,docs/{glossary,product,security}/*.md,.claude/skills/**/SKILL.md,package.json,.github/workflows/release.yml}"
     ).scanSync(LIFE_CODE_DIR);
     expect(
       [...docs].flatMap((path) =>

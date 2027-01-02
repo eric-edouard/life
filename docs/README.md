@@ -17,7 +17,7 @@ Use Life:
 - [The email report, and settings with no screen yet](use/settings.md): code, older months, add-ons, past AI chats.
 - [Back up and restore](use/backup.md), [move to a new computer](use/move.md),
   [use your own Google client](use/google.md).
-- [What leaves your computer](SECURITY.md#what-leaves-the-mac), and how to report a vulnerability.
+- [Privacy and security](SECURITY.md): [what leaves your computer](security/what-leaves.md#what-leaves-the-mac), and how to report a vulnerability.
 - [What comes next](roadmap.md).
 
 How Life works:
