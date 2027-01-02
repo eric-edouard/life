@@ -252,7 +252,9 @@ struct RootView: View {
                 .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }
                 // His dictation for Life, going on while he is away from its field: never over the thread.
                 .onPreferenceChange(BottomRoomKey.self) { if let room = $0 { dictations.bottomRoom = room } }
-                .overlay(alignment: .bottom) { DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() } }
+                .overlay(alignment: .bottom) {
+                    DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() }
+                }
                 .environment(\.dictationBarRoom, isAwayFromLife && dictations.hasBar ? DictationBar.room : 0)
                 .environment(\.toastLeadingInset, toastLeadingInset)
                 .environment(\.isToastHostCovered, !door.modals.isEmpty)
