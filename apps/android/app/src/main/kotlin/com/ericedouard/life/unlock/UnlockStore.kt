@@ -228,12 +228,13 @@ class UnlockStore(
     }
 
     /** Forgets the kept password (Turn off in Unlock sheet, or Delete in Saved logins). */
-    fun forget() {
+    fun forget(expected: String? = link): Boolean {
+        if (expected == null || expected != link || !passwords.forget(expected)) return false
         saveRevision++
         isSwitchConfirmed = false
-        link?.let(passwords::forget)
         updateMemory(memory.forgot(null))
         if (trouble == UnlockTrouble.Wrong || trouble == UnlockTrouble.BiometryChanged) trouble = null
+        return true
     }
 
     /** Called by `AdminRuns` when macOS refused the shared password on `POST /admin/run`. */

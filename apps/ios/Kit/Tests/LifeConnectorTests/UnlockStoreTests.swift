@@ -16,6 +16,7 @@ private let link = "linkofthepairedcomputer0000000000"
 /// A keychain that holds what is added until it is deleted.
 private final class Keychain: SavedLoginItems, Sendable {
     private let held = Mutex<[String: Data]>([:])
+    let blocksDeletion = Mutex(false)
     let blocksMetadata = Mutex(false)
     private let addStatus: OSStatus
 
@@ -33,8 +34,9 @@ private final class Keychain: SavedLoginItems, Sendable {
     func update(_: [String: Any], with _: [String: Any]) -> OSStatus { errSecUnimplemented }
     func delete(_ query: [String: Any]) -> OSStatus {
         let account = query[kSecAttrAccount as String] as? String
-        held.withLock { rows in _ = account.map { rows.removeValue(forKey: $0) } }
-        return errSecSuccess
+        if blocksDeletion.withLock({ $0 }) { return errSecInteractionNotAllowed }
+        guard let account else { return errSecParam }
+        return held.withLock { $0.removeValue(forKey: account) == nil ? errSecItemNotFound : errSecSuccess }
     }
     func copyMatching(_ query: [String: Any]) -> (OSStatus, AnyObject?) {
         held.withLock { rows in
@@ -269,12 +271,27 @@ private func view(isOn: Bool = true, isLocked: Bool? = true) throws -> SettingsV
     #expect(store.state(open) == .noPassword(again: nil))
 }
 
+@MainActor @Test func vaultPasswordDeletionRequiresTheConfirmedLinkAndKeychainResult() async {
+    let items = Keychain()
+    let (store, _) = phone(items)
+    #expect(await store.save("first") { nil } == .kept)
+    #expect(!store.forget(for: "different"))
+    items.blocksDeletion.withLock { $0 = true }
+    items.blocksMetadata.withLock { $0 = true }
+    #expect(!store.forget(for: link))
+    #expect(store.memory.hasPassword && items.password == "first")
+    items.blocksDeletion.withLock { $0 = false }
+    #expect(store.forget(for: link))
+    #expect(!store.memory.hasPassword && items.password == nil)
+    #expect(store.forget(for: link))
+}
+
 @MainActor @Test func turningOffDuringAPasswordChangeWinsOverTheOlderSave() async {
     let items = Keychain()
     let (store, _) = phone(items)
     #expect(await store.save("first") { nil } == .kept)
     let result = await store.save("second") {
-        store.forget()
+        #expect(store.forget(for: link))
         return nil
     }
     #expect(result == .cancelled)

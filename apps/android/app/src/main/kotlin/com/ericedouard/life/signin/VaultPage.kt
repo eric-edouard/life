@@ -63,33 +63,39 @@ internal fun VaultPage(app: App) = PageFrame(app, "Your Vault", field = { AskFor
 /** The paired computer's password kept behind strong biometrics for Run once (and Unlock): one row to delete it. */
 @Composable
 private fun ComputerPasswordPart(app: App, onKeptChanged: (Boolean) -> Unit) {
-    var isKept by remember { mutableStateOf(false) }
-    var confirmDelete by remember { mutableStateOf(false) }
+    var keptLink by remember { mutableStateOf<String?>(null) }
+    var confirmDelete by remember { mutableStateOf<String?>(null) }
+    var deleteFailed by remember { mutableStateOf(false) }
 
     fun refreshKept() {
-        val kept = app.store.macPassword.isKept(app.store.pairedMacLink())
-        isKept = kept
-        onKeptChanged(kept)
+        val next = app.store.pairedMacLink()?.takeIf { app.store.macPassword.isKept(it) }
+        if (next != keptLink) {
+            deleteFailed = false
+            confirmDelete = null
+        }
+        keptLink = next
+        onKeptChanged(next != null)
     }
 
     WhileInFront { refreshKept() }
-    if (!isKept) return
+    val link = keptLink ?: return
     PlainRow(
         "Computer password",
         "Kept on this phone for Unlock and Run once",
-        trailing = { RowButton("Delete", "Delete the computer password") { confirmDelete = true } },
+        trailing = { RowButton("Delete", "Delete the computer password") { confirmDelete = link } },
     )
-    if (confirmDelete) {
+    if (deleteFailed) Said("Couldn’t delete the computer password. Try again.", isProblem = true)
+    confirmDelete?.let { expected ->
         AreYouSure(
             "Delete the computer password?",
             "You type it again the next time you unlock or run something.",
             "Delete",
             isDestructive = true,
         ) { isYes ->
-            confirmDelete = false
+            confirmDelete = null
             if (isYes) {
-                app.store.unlockStore.forget()
-                refreshKept()
+                deleteFailed = app.store.pairedMacLink() != expected || !app.store.unlockStore.forget(expected)
+                if (!deleteFailed) refreshKept()
             }
         }
     }

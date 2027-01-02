@@ -74,6 +74,10 @@ import com.ericedouard.life.settings.phone.ComputerSleep
     /** One of them, with the sounds to choose from. */
     @Serializable data class NotificationSound(val place: SoundPlace) : SettingsPath
     @Serializable data object MessagingNetworks : SettingsPath
+    /** One network's own page: opening it only shows it, unlike `ReconnectNetwork`. */
+    @Serializable data class MessagingNetwork(val source: String) : SettingsPath
+    /** What Life could read and doesn't. */
+    @Serializable data object OtherSources : SettingsPath
     /** The code that pairs a new phone, shown on this one. */
     @Serializable data object NewPhone : SettingsPath
     @Serializable data object OwnerVoice : SettingsPath

@@ -77,6 +77,7 @@ async function readConsentedStep(
       response: { action: "accept", type: "browser" },
     })
   );
+  if (accepted.flowId !== state.flowId) return { phase: "cancelled" };
   return accepted.url === undefined && step.url !== undefined
     ? { ...accepted, url: step.url }
     : accepted;
@@ -303,12 +304,14 @@ async function performSetup(
         instanceId: ask.instanceId,
       });
       return await rows();
-    case "sign-in-state":
-      return await readConsentedStep(
-        client,
-        ask.instanceId,
-        await readAuthState(client, ask.instanceId)
-      );
+    case "sign-in-state": {
+      const state = await readAuthState(client, ask.instanceId);
+      // Reading the page can also accept a browser interaction. Check before doing either.
+      if (ask.flowId !== undefined && state.flowId !== ask.flowId) {
+        return { phase: "cancelled" };
+      }
+      return await readConsentedStep(client, ask.instanceId, state);
+    }
     case "sign-in": {
       // `server`: T3 on loopback catches the provider's callback itself, as T3's app asks of a local server.
       // T3 answers `starting`; the page or code comes on its auth stream, which the pages read every 3 s

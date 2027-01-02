@@ -78,10 +78,12 @@ import Security
     public var canKeep: Bool { hasBiometry() }
 
     /// Whether this phone keeps the password of the computer with this link id: attributes alone, no Face ID.
-    public func isKept(for link: String) -> Bool { links()?.contains(link) == true }
+    public func presence(for link: String) -> Bool? { links()?.contains(link) }
+
+    public func isKept(for link: String) -> Bool { presence(for: link) == true }
 
     /// A blocked metadata read says nothing about whether an already saved password was removed.
-    public func isMissing(for link: String) -> Bool { links()?.contains(link) == false }
+    public func isMissing(for link: String) -> Bool { presence(for: link) == false }
 
     /// His tap on Run once. `typed` is what he just typed, nil for the kept one. Face ID comes first every time; `send`
     /// hands the password to the computer once. It is kept only on `accepted`, and a `refused` one is forgotten. When
@@ -89,6 +91,7 @@ import Security
     public func approve(
         typed: String?, link: String, reason: String, keepTyped: Bool = true, send: (String) async throws -> Verdict
     ) async rethrows -> Approval {
+        let pairing = sweeps
         let password: String
         if let typed {
             guard await authenticate(reason) else { return .notSent }
@@ -97,7 +100,6 @@ import Security
             guard case .read(let kept) = await kept(for: link, reason: reason) else { return .notSent }
             password = kept
         }
-        let pairing = sweeps
         let verdict = try await send(password)
         switch verdict {
         case .accepted: if keepTyped, typed != nil, pairing == sweeps { _ = keep(password, for: link) }
@@ -112,7 +114,12 @@ import Security
         await Self.read(items, link: link, reason: reason, faces: faces)
     }
 
-    public func forget(_ link: String) { _ = items.delete(Self.query(link)) }
+    @discardableResult public func forget(_ link: String) -> Bool {
+        let status = items.delete(Self.query(link))
+        guard status == errSecSuccess || status == errSecItemNotFound else { return false }
+        sweeps += 1
+        return true
+    }
 
     /// Unpaired, or paired with another computer: every password not named by `link` goes.
     public func sweep(keeping link: String?) {

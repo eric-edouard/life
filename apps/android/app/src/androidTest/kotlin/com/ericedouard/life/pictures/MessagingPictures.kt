@@ -75,9 +75,37 @@ class MessagingPictures : Pictures() {
         see("Padel on Sundays")
     }
 
-    @Test fun noNetwork() = picture("chats-no-network", "Messaging", "No network connected yet.", life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!) }) {
+    @Test fun noNetwork() = picture("chats-no-network", "Messaging", "No network connected yet.", Light, Dark, LargeText, life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!) }) {
         tap("Messaging")
-        see("Connect your chats")
+        see("Choose an app")
+    }
+
+    @Test fun connectFirst() = picture(
+        "chats-connect-first", "Messaging, connecting the first app", "From the empty list to the app's own page: what Connect does and how long it takes, said above it.", Light, Dark, LargeText,
+        life = { life(MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED) },
+    ) {
+        tap("Messaging")
+        tap("Choose an app")
+        tap("LINE")
+        see("Life can then read your LINE chats, and send what you approve. Your computer installs what messaging needs first.")
+        see("Connect")
+    }
+
+    @Test fun connectStarting() = picture(
+        "chats-connect-starting", "Messaging, the first app starting", "The install line stays while the computer gets ready.", Light, LargeText,
+        life = {
+            MadeUpLife(
+                mapOf("read_life_conversation" to MadeUpDay.thread, "read_chat_list" to MadeUpLife.fixture("read_chat_list_no_source")!!, "read_integrations" to OFFERED),
+                onTool = { tool, _ -> if (tool == "reconnect_messaging_network") SystemClock.sleep(MadeUpLife.OLDER_MILLIS); null },
+            )
+        },
+    ) {
+        tap("Messaging")
+        tap("Choose an app")
+        tap("LINE")
+        tap("Connect")
+        see("Starting LINE sign-in")
+        see("Your computer installs what messaging needs first.")
     }
 
     @Test fun outOfReach() = picture("chats-out-of-reach", "Messaging", "The computer went out of reach: the chats read last stay.", life = ::withChats) {
@@ -347,6 +375,8 @@ class MessagingPictures : Pictures() {
 }
 
 private const val PAGE = "read_messaging_chat_page"
+private const val OFFERED =
+    """[{"id":"network:line","name":"LINE","group":"messaging","requirements":[],"state":"off","setup":"offered","canAddFromPhone":true}]"""
 
 /** Nobody here exists. */
 internal object MadeUpChats {

@@ -821,7 +821,9 @@ describe("live-voice routes and conversation manager", () => {
       expect(instructions).toContain(
         `Asked: What should I buy?\nAnswered: ${long}`
       );
-      expect(instructions).toContain("Asked: Bye now\nAnswered: You too!");
+      expect(instructions).toContain(
+        "Heard by voice alone: Bye now\nVoice replied (not verified or performed by Life): You too!"
+      );
       expect(instructions).not.toContain("Old 1");
       expect(instructions).toContain("Old 2");
       expect(situation).not.toHaveBeenCalled();
@@ -829,6 +831,92 @@ describe("live-voice routes and conversation manager", () => {
     } finally {
       situation.mockRestore();
       sleep.mockRestore();
+      thread.mockRestore();
+    }
+  });
+
+  test("restarting a live voice keeps a voice-only claim distinct from a real Life answer and never sends hidden history", async () => {
+    const voice = new FakeVoice();
+    const openFake = voice.deps.openSession;
+    if (openFake === undefined) throw new Error("expected openSession");
+    const seenInstructions: string[] = [];
+    const readFiltered = (opts?: { isForProvider?: boolean }) =>
+      Promise.resolve({
+        items: [
+          {
+            ...entryOf(1, null, "Sure, I sent the draft to Nora."),
+            voiceExchange: { heard: "Did you send the draft?" },
+          },
+          entryOf(
+            2,
+            "Did you send the draft?",
+            'No, [Nora](life:person:nora)\'s draft is still waiting for your approval.\n\n```life:visual\n{"title":"Draft"}\n```'
+          ),
+          ...(opts?.isForProvider === true
+            ? []
+            : [entryOf(3, "Hidden note", "Secret garden note")]),
+        ],
+      });
+    const thread = spyOn(lifeThread, "readLifeConversation").mockResolvedValue({
+      earlier: null,
+      items: [],
+      matchedEntryId: null,
+      opening: undefined,
+      version: "1",
+    });
+    const { app } = makeApp({
+      ...voice.deps,
+      openSession: (provider, params) => {
+        seenInstructions.push(params.instructions);
+        return openFake(provider, params);
+      },
+      readContext: () =>
+        readLiveVoiceContext(() => readFiltered({ isForProvider: true })),
+    });
+    try {
+      await readThreadForVoice();
+      expect(thread).toHaveBeenCalledWith({ isForProvider: true });
+
+      // First conversation starts and ends, then a restart opens a fresh session with history.
+      const firstReady = (
+        await readNdjsonEvents(
+          await app.request("/live-voice/conversation"),
+          (e) => e.some((x) => x.kind === "ready")
+        )
+      ).find((e) => e.kind === "ready");
+      if (firstReady?.kind !== "ready") throw new Error("expected ready");
+      await app.request("/live-voice/end", {
+        body: JSON.stringify({ conversation: firstReady.conversation }),
+        method: "POST",
+      });
+
+      const restartReady = (
+        await readNdjsonEvents(
+          await app.request("/live-voice/conversation"),
+          (e) => e.some((x) => x.kind === "ready")
+        )
+      ).find((e) => e.kind === "ready");
+      if (restartReady?.kind !== "ready") throw new Error("expected ready");
+      await app.request("/live-voice/end", {
+        body: JSON.stringify({ conversation: restartReady.conversation }),
+        method: "POST",
+      });
+
+      expect(seenInstructions).toHaveLength(2);
+      const restarted = seenInstructions[1] ?? "";
+      expect(restarted).toContain(
+        "Heard by voice alone: Did you send the draft?\nVoice replied (not verified or performed by Life): Sure, I sent the draft to Nora."
+      );
+      expect(restarted).toContain(
+        "Asked: Did you send the draft?\nAnswered: No, Nora's draft is still waiting for your approval."
+      );
+      expect(restarted).not.toContain(
+        "Asked: Did you send the draft?\nAnswered: Sure, I sent the draft to Nora."
+      );
+      expect(restarted).not.toContain("life:visual");
+      expect(restarted).not.toContain("Secret garden note");
+      expect(restarted).not.toContain("Hidden note");
+    } finally {
       thread.mockRestore();
     }
   });

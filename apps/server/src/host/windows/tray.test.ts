@@ -325,14 +325,55 @@ test("a row Life's window can't fix opens nothing, nor does one that works", () 
   expect(opens(health)).toBeUndefined();
   expect(opens(phoneSilent)).toBeUndefined();
   expect(fixInWindow("voice", [phoneSilent])).toBeUndefined();
-  // Google for the calendar alone: the window shows Google only on its Gmail.
-  expect(opens(needing("google", "waiting_on_user"), gmail("off"))).toBe(
-    undefined
-  );
   expect(opens(whatsapp("working"))).toBeUndefined();
   expect(opens(needing("ai", "connecting"))).toBeUndefined();
   const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
   expect(script).toContain("elseif (Prop $row 'opensLife')");
+});
+
+test("Google without Gmail opens setup's sources page, only for a sign-in a check proved missing", () => {
+  const rowOf = (
+    state: IntegrationState,
+    requirement: { done?: boolean; isUnread?: true },
+    mail: IntegrationState = "off"
+  ) =>
+    trayRowsOf([
+      needing("google", state, {
+        requirements: [
+          { done: false, kind: "sign_in", with: "google", ...requirement },
+        ],
+      }),
+      gmail(mail),
+    ]).find((r) => r.text === "google");
+  // Signed out, then one account of several short of a grant (the sign-in itself is done).
+  for (const requirement of [{}, { done: true }]) {
+    const row = rowOf("waiting_on_user", requirement);
+    expect(row?.connectsGoogle).toBe(true);
+    expect(row?.opensLife).toBeUndefined();
+  }
+  // With Gmail on, Life's window still holds the fix.
+  const withMail = rowOf("waiting_on_user", {}, "working");
+  expect([withMail?.opensLife, withMail?.connectsGoogle]).toEqual([
+    true,
+    undefined,
+  ]);
+  // Not checked, unread, working: nothing to click. Off: no row.
+  for (const row of [
+    rowOf("connecting", { done: true }),
+    rowOf("waiting_on_user", { isUnread: true }),
+    rowOf("working", { done: true }),
+  ]) {
+    expect(row).toBeDefined();
+    expect([row?.opensLife, row?.connectsGoogle]).toEqual([
+      undefined,
+      undefined,
+    ]);
+  }
+  expect(rowOf("off", {})).toBeUndefined();
+  expect(clickOf('{"click":"connect-google"}')).toBe("connect-google");
+  const script = readFileSync(join(import.meta.dir, "tray.ps1"), "utf-8");
+  expect(script).toContain("elseif (Prop $row 'connectsGoogle')");
+  expect(script).toContain("Click 'connect-google'");
 });
 
 test("messaging rows that need sign-in open Messaging sign-in directly, while signed-in ones do not", () => {
