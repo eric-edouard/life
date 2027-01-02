@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 
 import { setupPageUrlOf } from "../../apps/server/src/host/platform/children";
 import { hostPlatformFor } from "../../apps/server/src/host/platform/host-platform";
-import { isSetupCursor } from "../../apps/server/src/host/windows/setup-cursor";
+import { isSetupCursor } from "../../apps/server/src/host/setup/setup-cursor";
 import {
   FIRST_RUN_STEPS,
   MAC_ONLY,

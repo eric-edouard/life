@@ -36,6 +36,11 @@ import {
 } from "../platform/children";
 import { WINDOWS_HOST } from "../platform/host-platform-windows";
 import { hasPhoneLink } from "../platform/phone-link";
+import {
+  isSetupCursor,
+  readSetupCursor,
+  writeSetupCursor,
+} from "../setup/setup-cursor";
 import type { SetupReporter } from "../setup/setup-reporting";
 import { createSetupReporter } from "../setup/setup-reporting";
 import { appAnswer } from "../status/app-answer";
@@ -44,11 +49,6 @@ import {
   overviewFileOf,
   overviewRoutes,
 } from "../status/overview/overview-page";
-import {
-  isSetupCursor,
-  readSetupCursor,
-  writeSetupCursor,
-} from "./setup-cursor";
 import type { NetworkSignInHost } from "./setup-network-sign-in";
 import {
   NETWORK_SIGN_IN_HOST,

@@ -28,7 +28,7 @@ import {
   isUpdateDownloadsAllowed,
 } from "../health/update-checks-policy";
 import { runningImport } from "../integrations/unfinished-imports";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
+import { isKeyWaitingForPairing } from "../platform/backup-target";
 import { setupLanguageNamesOf } from "../platform/computer";
 import { speechModeOf } from "../platform/computer-facts";
 import { hostPlatform } from "../platform/host-platform";
@@ -54,6 +54,7 @@ import { readAIAccountsOverview } from "../settings/ai-accounts-overview";
 import { reportingPeriodsOf } from "../settings/settings-gate";
 import { isSetUp } from "../setup/init";
 import { transcriptionStepStatus } from "../setup/mac-steps";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import { isLiveVoiceRunning } from "./live-voice-running";
 
 // `life app`'s answer, one object: the Mac app reads it as the helper's JSON, the Windows host calls it in process.
@@ -157,7 +158,9 @@ export function appAnswer() {
       words: hostPlatform.words,
     }),
     // Whether, never the key: setup alone fetches it (`backup unsaved-key`).
-    backupKeyUnsaved: isBackupKeyUnsaved(),
+    backupKeyUnsaved: mustSetupShowKey(),
+    // Made in this setup, for the phone it pairs next: shown only if he leaves pairing for later.
+    backupKeyWaitsForPhone: isKeyWaitingForPairing(),
     connectorAddress:
       connectorAddressOf(connectorOrigin()).connectorAddress ?? null,
     fullDiskAccess: readFullDiskAccessBootstrap(),

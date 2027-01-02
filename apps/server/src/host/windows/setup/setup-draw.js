@@ -379,8 +379,8 @@ export function createSetupDrawer(ctx) {
     }
   }
 
-  /** @param {{ finish: () => void, go: (by: number) => void }} handlers */
-  function wireDocumentClicks({ finish, go }) {
+  /** @param {{ go: (by: number) => void, leavePairing: () => Promise<void> }} handlers */
+  function wireDocumentClicks({ go, leavePairing }) {
     document.addEventListener("click", (event) => {
       const button =
         event.target instanceof Element ? event.target.closest("button") : null;
@@ -403,7 +403,7 @@ export function createSetupDrawer(ctx) {
           go(-1);
         }
       } else if (button.dataset.pairLater !== undefined) {
-        finish();
+        void leavePairing();
       } else if (button.id === "skip") {
         if (shownStep() === "computer_screen") {
           void computerScreen.notNow();

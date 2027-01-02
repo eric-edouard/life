@@ -69,6 +69,9 @@ extension Setup {
         resolvePage()
         reconcileFirstRunCursorAfterRead()
         settleFailedAI()
+        if let info = supervisor.info, Self.isKeyLeftBehind(info, in: host.defaults), !isBackupInFlight {
+            await showWaitingKey()
+        }
         await readUnsavedKey()
         reconcilePendingKey()
         holdUpdates()

@@ -34,7 +34,6 @@ import {
   BRAND_INLINE_ASSETS,
   BRAND_STATIC_ASSETS,
 } from "../../design/web-brand-assets";
-import { isBackupKeyUnsaved } from "../../platform/backup-target";
 import { hostPlatform } from "../../platform/host-platform";
 import type {
   HostPlatform,
@@ -44,6 +43,7 @@ import {
   applySatelliteCollect,
   disconnectSatelliteOnPrimary,
 } from "../../settings/satellite-disconnect";
+import { mustSetupShowKey } from "../../setup/setup-key-page";
 import { exportUploads } from "./export-upload";
 import { overviewActions } from "./overview-actions";
 import activityJs from "./overview-activity.js" with { type: "file" };
@@ -181,7 +181,7 @@ async function readBody(req: Request): Promise<unknown> {
 /** The overview's routes. The host server has checked the key and the `Host`; `isOwnPage` checks a POST's origin. */
 export function overviewRoutes({
   host: {
-    isKeyUnsaved = isBackupKeyUnsaved,
+    isKeyUnsaved = () => mustSetupShowKey(),
     open,
     platform = hostPlatform,
     read = readGateway,

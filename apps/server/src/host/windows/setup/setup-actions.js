@@ -374,6 +374,17 @@ export function createSetupActions(rawCtx) {
     }
   }
 
+  /** He left pairing for later: asking for the key is what makes Life show it from now on. */
+  async function stopWaitingForPhone() {
+    await command(
+      ["backup", "unsaved-key"],
+      undefined,
+      undefined,
+      AbortSignal.timeout(KEY_READ_LIMIT_MS)
+    );
+    await readApp();
+  }
+
   /** "I saved it": Life never shows the key again. The key stays on the page until that is written. */
   async function savedKey() {
     const saved = await command(
@@ -398,7 +409,8 @@ export function createSetupActions(rawCtx) {
   /** "Stop waiting", while a copy is being made: it goes on without the page. */
   const stopBackup = () => backupWait.abort();
 
-  /** "Back up here": the helper mints the key; that key is the page's whole body until he saved it. */
+  /** "Back up here": the helper mints the key. The phone paired next keeps it; with none to come, that key is the
+   * page's whole body until he saved it. */
   async function startBackup() {
     if (S.folder === null) {
       return;
@@ -409,16 +421,23 @@ export function createSetupActions(rawCtx) {
       AbortSignal.timeout(WAIT_LIMIT_MS),
     ]);
     const made = await command(
-      ["backup", "start", S.folder.path],
+      [
+        "backup",
+        "start",
+        S.folder.path,
+        ...(S.explicitStep === "" && S.app?.phonePaired !== true
+          ? ["--until-paired"]
+          : []),
+      ],
       undefined,
       undefined,
       limit
     );
     if (made.code === 0) {
       S.saveWhy = "";
-      S.backupKey = made.out.trim();
+      S.backupKey = made.out.trim() || null;
       // Recheck authoritative pending status after start so a missed transition cannot clear the key early.
-      await readApp();
+      await (S.backupKey === null ? readState(true) : readApp());
     } else {
       S.saveWhy = limit.aborted
         ? "Stopped waiting. Backup setup continues in the background, and Life will show your recovery key if it finishes."
@@ -503,6 +522,7 @@ export function createSetupActions(rawCtx) {
     saveOrigin,
     startBackup,
     stopBackup,
+    stopWaitingForPhone,
     typeWebName,
     webTap,
     writeSetting,

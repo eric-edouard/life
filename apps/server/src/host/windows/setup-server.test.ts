@@ -100,6 +100,7 @@ test("the app's answer and the settings come back as JSON, with the key", async 
     "aiOverview",
     "analyticsSince",
     "backupKeyUnsaved",
+    "backupKeyWaitsForPhone",
     "connectorAddress",
     "diagnosticsSince",
     "fullDiskAccess",

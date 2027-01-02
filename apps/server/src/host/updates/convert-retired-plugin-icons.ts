@@ -10,7 +10,7 @@ import { writePrivate } from "../../core/secret";
 import { isObject } from "../../core/settings-schema";
 import { SubmittedRequestEvent } from "../../memory/owner-requests/submitted-request-events";
 import { commitMemory, memoryLockPath } from "../../memory/store/memory-lock";
-import { ownerRequestsPath } from "../../memory/store/memory-paths";
+import { OWNER_REQUESTS } from "../../memory/store/memory-paths";
 
 // One-time (his yes of 2 Jan 2027): the approval cards of the two live voice plugins were stored with a `microphone`
 // icon, which the strict record refuses since 31 Dec 2026, and one refused line makes the whole log unreadable from its
@@ -18,6 +18,8 @@ import { ownerRequestsPath } from "../../memory/store/memory-paths";
 
 const RETIRED = "microphone";
 
+const fileOf = (dataDir: string) =>
+  join(dataDir, "memory", basename(OWNER_REQUESTS));
 /** `line` with the icon replaced; the same string when it holds none, or can't be read. */
 function convertedLineOf(line: string): string {
   if (!line.includes(RETIRED)) return line;
@@ -51,7 +53,7 @@ function convertedLogOf(text: string) {
 }
 
 export function needsPluginIconConversion(dataDir: string): boolean {
-  const file = ownerRequestsPath(dataDir);
+  const file = fileOf(dataDir);
   return (
     existsSync(file) && convertedLogOf(readFileSync(file, "utf8")).changed > 0
   );
@@ -83,7 +85,7 @@ export async function convertRetiredPluginIcons(o: {
   if (isPathInAppState(o.stateDir) || isPathInAppMachineDir(o.dataDir)) {
     throw new Error("a checkout never converts Life.app's live memory");
   }
-  const file = ownerRequestsPath(o.dataDir);
+  const file = fileOf(o.dataDir);
   const requestsLock = join(o.stateDir, "owner-requests.lock");
   return await holding(memoryLockPath(o.dataDir), async () => {
     const changed = await holding(requestsLock, () => {

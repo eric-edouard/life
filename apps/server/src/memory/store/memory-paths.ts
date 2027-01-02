@@ -12,9 +12,7 @@ export const EXTRACTED = join(MEMORY, "extracted.jsonl");
 export const SUPERSESSIONS = join(MEMORY, "supersessions.jsonl");
 export const LEDGER = join(MEMORY, "ledger.jsonl");
 export const LEARNED_SKILLS = join(MEMORY, "learned-skills.jsonl");
-export const ownerRequestsPath = (dataDir = OWNER_DATA_DIR) =>
-  join(dataDir, "memory", "requests-for-owner.jsonl");
-export const OWNER_REQUESTS = ownerRequestsPath();
+export const OWNER_REQUESTS = join(MEMORY, "requests-for-owner.jsonl");
 
 /** Runs and the search index: generated, rebuildable, not in git. */
 export const OUT = join(LIFE_STATE_DIR, "memory");

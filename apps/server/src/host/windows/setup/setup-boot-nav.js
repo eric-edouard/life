@@ -111,6 +111,12 @@ export function createSetupBootNav(ctx) {
         : (sessionStorage.getItem("afterKey") ?? "");
     S.recoveryReturn = "";
     sessionStorage.removeItem("afterKey");
+    if (S.endsAfterKey) {
+      S.endsAfterKey = false;
+      S.explicitStep = "";
+      finish();
+      return;
+    }
     if (!wasRecovering && S.explicitStep === "backup") {
       finish();
       return;

@@ -14,6 +14,7 @@ import { z } from "zod";
 import { clock, MIN } from "../../core/clock";
 import { digest, sha256Hasher } from "../../core/hash";
 import { same } from "../../core/secret";
+import { stopWaitingForPairing } from "../platform/backup-target";
 import { HEADERS, text } from "./connector-http";
 import {
   deletePendingOAuthClient,
@@ -193,6 +194,7 @@ function spendPairing(
         ...(macApp ? { macApp: true, macAppIds: ids } : {}),
         ...(satellite ? { satellite: true } : {}),
       };
+    if (phone) stopWaitingForPairing();
     if (phone && ids.length)
       state.phoneIds = [...new Set([...(state.phoneIds ?? []), ...ids])];
     return {

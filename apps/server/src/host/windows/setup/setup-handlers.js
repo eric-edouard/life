@@ -570,9 +570,6 @@ export function createSetupHandlers(rawCtx) {
     handleActionButtonTap(data, el);
   }
 
-  /** Submits an input's primary action on plain Enter without double-submit.
-   * @param {HTMLInputElement} input
-   * @param {string} buttonSelector */
   const wireHandlers = createWireAndAnswerHandlers({
     S,
     actions,

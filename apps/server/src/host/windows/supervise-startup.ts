@@ -9,7 +9,6 @@ import { settings, usesLocalSpeech } from "../../core/settings";
 import { readComputerHandoff } from "../../memory/asks/computer-handoff";
 import { hasParkedMarker } from "../backups/move-lease";
 import { hasPairedPhone } from "../connector/oauth-store";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
 import { openInBrowser, setupPageUrlOf } from "../platform/children";
 import {
   acknowledgeComputerHandoffs,
@@ -19,8 +18,9 @@ import { windowHelperOnWindows } from "../platform/screen-windows";
 import { speechToRecheck } from "../platform/speech-windows";
 import { isSetUp } from "../setup/init";
 import { openComputerHandoffAction } from "../setup/open-computer-handoff";
-import type { SetupCursor } from "./setup-cursor";
-import { readSetupCursor } from "./setup-cursor";
+import type { SetupCursor } from "../setup/setup-cursor";
+import { readSetupCursor } from "../setup/setup-cursor";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import type {
   RecordingsPick,
   TrayClick,
@@ -84,7 +84,7 @@ export function readStartupSetupState(
     usesLocalSpeech(settings().voice?.transcriber) &&
     speechToRecheck() !== undefined;
   return {
-    isBackupKeyUnsaved: isBackupKeyUnsaved(),
+    isBackupKeyUnsaved: mustSetupShowKey(),
     moveParked: hasParkedMarker(machineDir),
     needsSpeechRecheck,
     phonePaired,

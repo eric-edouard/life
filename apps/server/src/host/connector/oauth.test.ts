@@ -42,10 +42,15 @@ import { admittedPort, ownerTokens } from "../http/auth";
 import { hostUpdateRoutes } from "../http/host-update-routes";
 import { createMcp } from "../http/mcp";
 import { requestOwnerFaceId } from "../owner-requests/face-id-check";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
+import {
+  isBackupKeyUnsaved,
+  isKeyWaitingForPairing,
+} from "../platform/backup-target";
 import { pairLinkOf } from "../processes/voice";
 import { isSetUp } from "../setup/init";
 import * as macSteps from "../setup/mac-steps";
+import { writeSetupCursor } from "../setup/setup-cursor";
+import { mustSetupShowKey } from "../setup/setup-key-page";
 import {
   createIssuer,
   mintMacAppLink,
@@ -61,10 +66,12 @@ import {
   isPairedOwnersApp,
   isPairedToken,
   isPairedPhone,
+  isPhoneDueRecoveryKey,
   readPairedApps,
   readConnectedApps,
   readOAuthState,
   readPairingCodeEnds,
+  recordRecoveryKeyKept,
   revokePairedApp,
   updateOAuthState,
 } from "./oauth-store";
@@ -1185,6 +1192,44 @@ const rotate = (client_id: string, refresh_token: string) =>
     "/auth/oauth2/token",
     form({ client_id, refresh_token, grant_type: "refresh_token" })
   );
+
+test("a backup's key waits for the phone setup pairs, then for that phone to keep it, and shows when none will", async () => {
+  const settingsBefore = readSettings();
+  const folder = mkdtempSync(join(LIFE_STATE_DIR, "backup-test-"));
+  onTestFinished(() => {
+    saidKeySaved();
+    rmSync(SECRETS.backupKey, { force: true });
+    rmSync(folder, { recursive: true, force: true });
+    writeSettings(SETTINGS, settingsBefore);
+  });
+  // No phone of another test's still waits for a key.
+  updateOAuthState((state) => ({ ...state, clients: {}, refresh: {} }));
+  setSettings({ backup: null });
+  startBackup(folder, "terminal", true);
+  expect(isKeyWaitingForPairing()).toBe(true);
+  expect(mustSetupShowKey()).toBe(false);
+  // Setup already ended on Windows, "Pair later": this backup landed after, and no phone is coming.
+  writeSetupCursor("done", folder);
+  expect(mustSetupShowKey(folder)).toBe(true);
+
+  // Another app paired meanwhile keeps nothing.
+  const other = await registered("Ordinary");
+  await signIn(other, pair(), CALLBACK);
+  expect(isKeyWaitingForPairing()).toBe(true);
+
+  const phone = await registered("Phone");
+  const code = pair(undefined, undefined, PHONE_PROOF);
+  await signIn(phone, code, CALLBACK, PHONE_PROOF);
+  expect(isKeyWaitingForPairing()).toBe(false);
+  expect(isPhoneDueRecoveryKey()).toBe(true);
+  expect(mustSetupShowKey()).toBe(false);
+
+  // A phone that will never take it, as one paired before phones kept it.
+  recordRecoveryKeyKept(phone);
+  expect(mustSetupShowKey()).toBe(true);
+  saidKeySaved();
+  expect(mustSetupShowKey()).toBe(false);
+});
 
 test("Mac proof is distinct, never brings voice or a phone, replaces only its own client and stays out of moves", async () => {
   const phone = await registered("Phone");

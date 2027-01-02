@@ -15,6 +15,8 @@ public struct Info: Decodable, Sendable {
     public let started: Bool
     /// His backup's key was made and he hasn't said he saved it: setup shows it until he does. Never the key itself.
     public let backupKeyUnsaved: Bool?
+    /// That key waits for the phone setup pairs next, which keeps it by itself: shown only if he pairs later.
+    public let backupKeyWaitsForPhone: Bool?
     /// The owner's persisted name, email and phone from truth/people.yaml once started.
     public let owner: Owner?
     /// Whether a phone is paired.

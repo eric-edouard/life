@@ -85,6 +85,7 @@ export const S = {
   // `start` entered the page's step: until then nothing ends the setup by itself. Read from the page, not a literal,
   // so the linter does not fold it to a constant.
   started: Boolean(globalThis.document?.body?.dataset.started),
+  endsAfterKey: false,
   drawn: "",
   email: "",
   explicitStep: "",

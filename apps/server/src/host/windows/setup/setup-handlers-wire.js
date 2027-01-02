@@ -371,6 +371,10 @@ export function createWireAndAnswerHandlers(ctx) {
         return;
       }
       await busy("Setting up the copy…", actions.startBackup);
+      // No key to save: a phone keeps it.
+      if (stepNow() === "backup" && isBackupSet(S)) {
+        go(1);
+      }
     },
     computer: async () => {
       const lookup = ctx.waitForDiscovery();

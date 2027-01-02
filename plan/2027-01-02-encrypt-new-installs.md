@@ -79,8 +79,9 @@ Two questions are one today and must be split, or "Start backup" would answer th
 
 - *Has a phone kept the key?* The mark alone, with or without a backup: `readUnsavedKey`, `storage-encryption-gate.ts`.
   `GET /backup` keeps the other question until the handoff: both phones would say "Save recovery key" over a button that starts a backup.
-- *Must setup show the key page?* Only with a backup on, the mark still there and no phone paired: `app-answer.ts` (the Mac's and Windows'
-  setup), `shared-setup-facts.ts`, `overview-page.ts`.
+- *Must setup show the key page?* (`mustSetupShowKey`) Only with a backup on, the mark still there and no phone about to keep the key: not
+  while setup still has one to pair (`backup start --until-paired`), nor while a paired one is due it. A phone paired before phones kept
+  the key never takes it, so for that person the page stays.
 
 `startFromPhone` starts a backup whenever none is set. `foldersToOffer` keeps asking first whether one is set.
 
@@ -126,8 +127,7 @@ iCloud Keychain as Life's own item, so it survives nothing more. It adds a promp
 Windows, a recent update. WhatsApp itself says a lost passkey can't open the backup. **Why not 1Password by default:** few people have it, and no app can write
 to it silently. It stays a good place for the fallback.
 
-**Waiting on the owner:** the automatic copy to iCloud Keychain and to each newly paired phone. His yes of 23 Dec covers it only when the person
-chooses to start or recover a backup. If it is a no, the phone asks with one tap.
+**The owner's yes, 2 Jan 2027:** automatic copies to iCloud Keychain and to each newly paired phone.
 
 Rules to replace in the same PR: `docs/SECURITY.md` ("No automatic phone handoff on pairing", "then never again"), `.claude/rules/acts-and-sends.md` (backup from the phone), `docs/glossary.md`, the public docs.
 
@@ -187,11 +187,11 @@ macOS), not an administrator, Windows Home, a disk that isn't NTFS. Setup goes o
 
 - [x] Plan review · Third round on 2 Jan: pass with two changes, both folded in.
 - [x] The owner's answer on the recovery key · 2 Jan: nobody should handle one
-- [ ] The owner's yes to the automatic copies
+- [x] The owner's yes to the automatic copies · 2 Jan: Automatic
 - [ ] Trials
-- [ ] The key: made once, reused by the backup, given to each paired phone by itself
+- [x] The key: made once, reused by the backup, given to each paired phone by itself · #6967; setup hides it then
 - [ ] Life.app's own copy in iCloud Keychain, after its trial
-- [ ] Windows
+- [x] Windows · #6969
 - [ ] Mac
 - [ ] The phone hands the key to a new computer (own PR)
 - [ ] Setup and Settings words, on iPhone, Mac, Android and Windows

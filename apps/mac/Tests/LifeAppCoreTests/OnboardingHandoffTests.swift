@@ -18,6 +18,7 @@ import Wire
         paired: Bool = false,
         fullDiskAccess: Bool? = true,
         backupKeyUnsaved: Bool = false,
+        backupKeyWaitsForPhone: Bool = false,
         aiOverview: [String: Any]? = nil
     ) throws -> Info {
         let file = URL(filePath: #filePath).deletingLastPathComponent()
@@ -32,6 +33,7 @@ import Wire
             obj["fullDiskAccess"] = NSNull()
         }
         obj["backupKeyUnsaved"] = backupKeyUnsaved
+        obj["backupKeyWaitsForPhone"] = backupKeyWaitsForPhone
         obj["supervised"] = []
         obj["status"] = ["url": "http://invalid.test/", "key": "made-up"]
         if let aiOverview {
@@ -381,7 +383,7 @@ import Wire
         pending.info = try Self.handoffInfo(started: true, paired: false, backupKeyUnsaved: false)
         pending.defaults.set("backup", forKey: Setup.keptStep)
         pending.replies["backup folders"] = (0, #"[{"name":"iCloud Drive","path":"/fake/icloud"}]"#, "")
-        pending.replies["backup start /fake/icloud"] = (0, "FRESH-KEY-123\n", "")
+        pending.replies["backup start /fake/icloud --until-paired"] = (0, "FRESH-KEY-123\n", "")
         let r3 = pending.setup()
         defer { r3.pause() }
         await r3.refresh()
@@ -399,6 +401,86 @@ import Wire
         pending.info = try Self.handoffInfo(started: true, paired: false, backupKeyUnsaved: false)
         await r3.refresh()
         #expect(r3.backupKey == nil && !pending.supervisor.isRecoveryKeyWaiting && r3.step == .pair)
+    }
+
+    @Test(
+        "handoff-key-waits-for-phone: a first-run backup goes on to Pair with no key page; Pair later shows it, then ends"
+    )
+    func keyWaitsForThePhone() async throws {
+        func started() async throws -> (Replay, Setup) {
+            let replay = try Replay(started: true, paired: false)
+            replay.info = try Self.handoffInfo(started: true, paired: false)
+            replay.defaults.set("backup", forKey: Setup.keptStep)
+            replay.replies["backup folders"] = (0, #"[{"name":"iCloud Drive","path":"/fake/icloud"}]"#, "")
+            replay.replies["backup start /fake/icloud --until-paired"] = (0, "\n", "")
+            let setup = replay.setup()
+            await setup.refresh()
+            await setup.readFolders()
+            setup.select(folder: try #require(setup.folders.first))
+            await setup.startBackup()
+            #expect(setup.step == .pair && setup.backupKey == nil && !setup.isRecoveringKey)
+            replay.info = try Self.handoffInfo(started: true, paired: false, backupKeyWaitsForPhone: true)
+            await setup.refresh()
+            #expect(setup.step == .pair && !replay.ran.contains(["backup", "unsaved-key"]))
+            return (replay, setup)
+        }
+
+        // A key that can't be read keeps him on Pair, told so; then it shows, and saving it ends setup.
+        let (later, s1) = try await started()
+        defer { later.supervisor.stop(); s1.pause() }
+        later.replies["backup unsaved-key"] = (1, "", "made-up failure")
+        s1.pairLater()
+        try await eventually { s1.pairCheckNote != nil }
+        #expect(s1.step == .pair && s1.closingState == nil)
+        later.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        s1.pairLater()
+        try await eventually { s1.backupKey == "MADE-UP-KEY" }
+        #expect(s1.step == .backup && s1.closingState == nil)
+        await s1.savedKey()
+        #expect(s1.closingState == .pairLater && s1.backupKey == nil)
+
+        // His phone pairs: no key page at all.
+        let (paired, s2) = try await started()
+        defer { paired.supervisor.stop(); s2.pause() }
+        s2.enterPair()
+        paired.info = try Self.handoffInfo(started: true, paired: true)
+        await s2.refresh()
+        #expect(s2.backupKey == nil && !s2.isRecoveringKey && !paired.ran.contains(["backup", "unsaved-key"]))
+
+        // His phone pairs while the key is being read: that phone keeps it, and no page opens over the next step.
+        let (during, s3) = try await started()
+        defer { during.supervisor.stop(); s3.pause() }
+        s3.enterPair()
+        during.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        let (gate, open) = AsyncStream<Void>.makeStream()
+        var reads = 0
+        during.holdRun = { args in
+            guard args == ["backup", "unsaved-key"] else { return }
+            reads += 1
+            for await _ in gate { break }
+        }
+        s3.pairLater()
+        try await eventually { reads == 1 }
+        during.info = try Self.handoffInfo(started: true, paired: true)
+        await s3.refresh()
+        let next = s3.step
+        open.yield()
+        try await eventually { !s3.readingUnsavedKey }
+        #expect(s3.backupKey == nil && !s3.isRecoveringKey && s3.step == next)
+
+        // He stopped waiting, paired later and quit; the backup landed after: the next launch opens setup on its key.
+        let left = try Replay(started: true, paired: false)
+        defer { left.supervisor.stop() }
+        left.info = try Self.handoffInfo(started: true, paired: false, backupKeyWaitsForPhone: true)
+        #expect(!Setup.isKeyLeftBehind(left.info, in: left.defaults))
+        left.defaults.set(true, forKey: Setup.reachedEnd)
+        #expect(Setup.needsSetup(left.info, in: left.defaults))
+        left.replies["backup unsaved-key"] = (0, "MADE-UP-KEY\n", "")
+        let s4 = left.setup()
+        defer { s4.pause() }
+        s4.openPage(nil)
+        await s4.refresh()
+        #expect(s4.step == .backup && s4.backupKey == "MADE-UP-KEY")
     }
 
     @Test(

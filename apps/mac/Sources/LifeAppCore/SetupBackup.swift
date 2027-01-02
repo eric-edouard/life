@@ -69,6 +69,35 @@ extension Setup {
         if closingState != nil || step == .voice || step != .backup { openKeyRecovery() }
     }
 
+    /// A key made in this setup for the phone it pairs next, while none has paired.
+    var isKeyWaitingForPhone: Bool {
+        madeKeyForPhone || supervisor.info?.backupKeyWaitsForPhone == true
+    }
+
+    /// "Pair later" with a backup on: no phone keeps its key now, so he sees it, and setup ends once he saved it.
+    /// Asking the helper for it is what makes Life show it from now on, after a restart too.
+    func showWaitingKey() async {
+        guard !readingUnsavedKey, backupKey == nil else { return }
+        readingUnsavedKey = true
+        defer { readingUnsavedKey = false }
+        let kept = await host.within(Self.keyReadLimit) { [host] in await host.run(["backup", "unsaved-key"]) }
+        // Paired meanwhile: that phone keeps it, and setup goes on.
+        guard !paired, supervisor.info?.phonePaired != true else { return }
+        let key = kept.flatMap { $0.code == 0 ? $0.out.trimmed : nil } ?? ""
+        guard !key.isEmpty else {
+            pairCheckNote = "Life couldn’t show your recovery key. Try again."
+            return
+        }
+        madeKeyForPhone = false
+        endsAfterKey = true
+        saidKeySaved = false
+        backupWhy = nil
+        keyPendingState = .awaitingFreshRead
+        backupKey = key
+        openKeyRecovery()
+        onBackupKey?()
+    }
+
     /// Releases the displayed key and update hold only after an observed `pending -> cleared` transition on an
     /// authoritative host read, never from a cached false, missing or failed status.
     func reconcilePendingKey() {
@@ -109,17 +138,25 @@ extension Setup {
         backupCancelled = false
         backupWhy = nil
         let targetPath = folder.path
+        // First run pairs a phone next, which keeps the key by itself.
+        let isPhoneNext = explicit == nil && supervisor.info?.phonePaired != true && isFirstRunUnfinished
         let task = Task { @MainActor [weak self] in
             guard let self else { return }
-            let made = await self.host.run(["backup", "start", targetPath])
+            let made = await self.host.run(
+                ["backup", "start", targetPath] + (isPhoneNext ? ["--until-paired"] : []))
             self.backupInFlightTask = nil
             self.startingBackup = false
             if made.code == 0 {
                 self.backupCancelled = false
                 self.backupWhy = nil
+                let key = made.out.trimmed
+                guard !key.isEmpty else {
+                    await self.goOnWithoutKey(isPhoneNext: isPhoneNext)
+                    return
+                }
                 self.saidKeySaved = false
                 self.keyPendingState = .awaitingFreshRead
-                self.backupKey = made.out.trimmed
+                self.backupKey = key
                 if self.step != .backup || self.closingState != nil { self.openKeyRecovery() }
                 self.onBackupKey?()
                 await self.readSettings(refreshVoice: false)
@@ -135,6 +172,18 @@ extension Setup {
         }
         backupInFlightTask = task
         await task.value
+    }
+
+    /// A backup was made and a phone keeps its key: on to the next step, or its key now if he already left pairing for later.
+    private func goOnWithoutKey(isPhoneNext: Bool) async {
+        madeKeyForPhone = isPhoneNext
+        await readSettings(refreshVoice: false)
+        await refreshVoiceConfiguration()
+        if isPhoneNext, closingState == .pairLater {
+            await showWaitingKey()
+        } else if step == .backup, closingState == nil {
+            advance()
+        }
     }
 
     /// Unblocks the Backup footer if a cloud mount stalls while still preserving any late recovery key on success.
@@ -169,6 +218,11 @@ extension Setup {
     /// After confirming a recovery key, continue unfinished first run at its saved destination (Backup advances to Pair),
     /// otherwise return to the interrupted visit or close. Never marks recovery explicit.
     private func finishKeyRecovery() {
+        if endsAfterKey {
+            endsAfterKey = false
+            end()
+            return
+        }
         if let opened = afterKey {
             afterKey = nil
             jump(to: opened)

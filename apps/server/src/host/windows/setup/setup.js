@@ -178,6 +178,10 @@ async function readState(quick = false) {
       }),
   ]);
   boot.settleFailedAi();
+  // A backup that landed after he left pairing for later: no phone is coming for its key.
+  if (S.done === true && S.app?.backupKeyWaitsForPhone === true) {
+    await actions.stopWaitingForPhone();
+  }
   await actions.readUnsavedKey();
   if (
     S.app?.started === true &&
@@ -560,6 +564,25 @@ function watchPhone() {
   }
 }
 
+/** "Pair later": a backup made in this setup has its key shown first, since no phone keeps it now. */
+async function leavePairing() {
+  if (S.app?.backupKeyWaitsForPhone !== true) {
+    finish();
+    return;
+  }
+  await busy("Getting your recovery key…", actions.stopWaitingForPhone);
+  // Paired meanwhile: that phone keeps the key, and the next look ends setup.
+  if (S.app.phonePaired === true) return;
+  if (S.app.backupKeyUnsaved !== true) {
+    S.pairCheckNote = "Life couldn’t show your recovery key. Try again.";
+    draw();
+    return;
+  }
+  S.endsAfterKey = true;
+  await readState(true);
+  draw();
+}
+
 /** Setup is over (his phone paired, or he chose to pair later): the closing screen, reported as the `done` step. */
 function finish() {
   if (boot.returnToMoveList() || boot.returnToVoice()) {
@@ -714,7 +737,7 @@ const handlers = createSetupHandlers({
   startVoice,
 });
 
-drawer.wireDocumentClicks({ finish, go });
+drawer.wireDocumentClicks({ go, leavePairing });
 
 // A browser can reuse this tab for a link whose fragment alone changed.
 addEventListener("hashchange", () => {
