@@ -209,7 +209,8 @@ struct CardFullScreenView: View {
                 }
                 .onChange(of: ask?.requestForOwner?.cardVersion) { old, new in
                     if let ref = ask?.ref, old != new {
-                        cards.cardVersionChanged(ref, cardVersion: new)
+                        cards.cardVersionChanged(
+                            ref, cardVersion: new, hasCalendar: ask?.requestForOwner?.hasCalendar == true)
                     }
                     guard old != nil, old != new else { return }
                     let isRunning = ask.map { life.state(of: .answer(ref: $0.ref)).isRunning } ?? false

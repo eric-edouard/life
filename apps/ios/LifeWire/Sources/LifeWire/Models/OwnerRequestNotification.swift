@@ -242,6 +242,8 @@ public struct OwnerRequestNotification: Sendable, Equatable {
             && requestForOwner.group != .voice && option.takes == nil && option.outgoing != true && option.ends == nil
             // A sign-in's Sign in is its form in the app: only the site, signed in, answers it.
             && option.signsIn != true
+            // With no calendar yet, the app opens the setting.
+            && !requestForOwner.needsCalendar(option)
             // An admin command is approved in the app, with Face ID and the password.
             && option.runsAdmin != true
             // A Face ID check runs in the app via LocalAuthentication: never a notification one-tap.

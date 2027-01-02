@@ -410,6 +410,9 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   its own after a second. Each bubble of a multi-message draft turns solid only when that message is confirmed sent, and
   confirmed bubbles stay solid however the send ends. A failure returns the buttons with Life's reason on one line under
   them, never goes away on its own, and a send or calendar add that may have gone is never offered again.
+  An event card with no calendar set offers "Choose calendar", which opens that setting over the card and adds nothing
+  (Life's `missingCalendar`). Back on the card Life reads it again, his typed words kept, and only a new tap on Add adds
+  the event. Android also requires the current card version and a live connection. It never queues an Add.
   A send that did not go says "Not sent" and why on its row too, before its due day, and on its card with Try again, on
   every device and after the app starts again.
   A draft with a future `sendAt` approves into state `scheduled` (`scheduledFor`), leaving open requests, the badge and
