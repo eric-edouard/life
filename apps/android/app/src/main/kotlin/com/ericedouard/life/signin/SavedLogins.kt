@@ -2,7 +2,6 @@ package com.ericedouard.life.signin
 
 import android.content.SharedPreferences
 import com.ericedouard.life.answers.OwnerCheck.Outcome
-import com.ericedouard.life.cards.OwnerPrompt
 import com.ericedouard.life.toasts.Toast
 import com.ericedouard.life.toasts.Toasts
 import java.security.SecureRandom
@@ -574,8 +573,8 @@ class SavedLogins(
         private const val WERE_LOST = "savedLoginsLost"
 
         private fun refusalOf(outcome: Outcome.NotPassed): VaultRefusal? = when {
-            outcome == OwnerPrompt.cancelled -> VaultRefusal.Cancelled
-            outcome == OwnerPrompt.noScreenLock -> VaultRefusal.NoScreenLock
+            outcome == Outcome.NotPassed.cancelled -> VaultRefusal.Cancelled
+            outcome == Outcome.NotPassed.noScreenLock -> VaultRefusal.NoScreenLock
             outcome.isLockout -> VaultRefusal.TooManyTries
             else -> null
         }

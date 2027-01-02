@@ -48,7 +48,7 @@ class LoginImportReviewTest {
     @Test fun aCancelKeepsWhatHePickedAndSaysNothing() {
         show()
         rule.onNodeWithText("one.example.test").performClick()
-        outcome = OwnerPrompt.cancelled
+        outcome = Outcome.NotPassed.cancelled
         rule.onNodeWithText("Save 1 login").performClick()
         rule.waitUntil(5_000) { asked == 1 }
         comes("Save 1 login")

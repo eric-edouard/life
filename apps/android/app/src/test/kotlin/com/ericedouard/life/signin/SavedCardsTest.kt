@@ -80,8 +80,8 @@ class SavedCardsTest {
         vault.importBatch(emptyList(), listOf(visa))
         val other = PaymentCard.of("5555555555554444", "Sam", "2031-04", null, now)!!
         for ((ended, refusal) in listOf(
-            OwnerPrompt.cancelled to VaultRefusal.Cancelled,
-            OwnerPrompt.noScreenLock to VaultRefusal.NoScreenLock,
+            Outcome.NotPassed.cancelled to VaultRefusal.Cancelled,
+            Outcome.NotPassed.noScreenLock to VaultRefusal.NoScreenLock,
             OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_LOCKOUT) to VaultRefusal.TooManyTries,
             OwnerPrompt.stopped to null,
             OwnerPrompt.failed(BiometricPrompt.BIOMETRIC_ERROR_HW_UNAVAILABLE) to null,
