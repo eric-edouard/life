@@ -112,7 +112,7 @@ export function readSpeakerVoices(db: Db, from: Date, to: Date) {
         basis,
         jobId,
         likeness,
-        mixed: Boolean(row?.mixed || row?.candidates),
+        mixed: row?.mixed === true || Boolean(row?.candidates),
         personId: row?.personId ?? null,
         speakerLabel: label,
         status: row?.status ?? null,
@@ -150,7 +150,9 @@ function basisOf(row: { personId: string | null; source: string } | undefined) {
   if (row?.source === "owner") {
     return "owner" as const;
   }
-  return row?.source === "recognized" && row.personId
+  return row?.source === "recognized" &&
+    row.personId !== null &&
+    row.personId !== ""
     ? ("recognized" as const)
     : null;
 }

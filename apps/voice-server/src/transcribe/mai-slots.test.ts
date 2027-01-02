@@ -99,7 +99,7 @@ test("a wait ends at its bound or its abort; an abort, a refusal or a throw befo
   ).toEqual({
     unsent: "moved",
   });
-  expect(
+  await expect(
     slots.send(
       "claim throws",
       now,
@@ -110,7 +110,7 @@ test("a wait ends at its bound or its abort; an abort, a refusal or a throw befo
     )
   ).rejects.toThrow("claim");
   await Bun.sleep(1);
-  expect(
+  await expect(
     slots.send("post throws", now, go, () => Promise.reject(new Error("post")))
   ).rejects.toThrow("post");
   await Bun.sleep(1);

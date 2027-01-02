@@ -72,7 +72,7 @@ export function timelineRoutes({
   // In the background after it: the voices read of what is still going on, and waiting reasons.
   const regroup = (sourceIds: string[]) => {
     regroupAfterCommit(db, sourceIds);
-    rolling.drain();
+    void rolling.drain();
     states.refresh();
   };
 

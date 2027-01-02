@@ -3,6 +3,7 @@ import { expect, test } from "bun:test";
 import { dotOf } from "@life/server/src/core/embedder";
 import { exec } from "@life/server/src/core/proc";
 import { speakerAssignments, voiceSamples } from "@voice/db/schema";
+import { z } from "zod";
 
 import { seedTranscript, testDb } from "../../test-support/testing";
 import type { Vector } from "../shared/voice-vectors";
@@ -94,7 +95,13 @@ test("a large linkage scan yields and uses less than a dense matrix's memory", a
        memoryKB: process.resourceUsage().maxRSS - before}));`,
   ]);
   expect(result.code).toBe(0);
-  const measured = JSON.parse(result.stdout);
+  const measured = z
+    .object({
+      groups: z.number(),
+      memoryKB: z.number(),
+      ticks: z.number(),
+    })
+    .parse(JSON.parse(result.stdout));
   expect(measured.groups).toBe(6000);
   expect(measured.ticks).toBeGreaterThan(0);
   // A 6000² matrix alone needs 275 MiB of doubles, before row-array overhead.

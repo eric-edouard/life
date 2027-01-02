@@ -38,7 +38,7 @@ afterEach(async () => {
 async function until<T>(read: () => T | null | undefined) {
   for (let i = 0; i < 1000; i += 1) {
     const value = read();
-    if (value) {
+    if (value !== null && value !== undefined) {
       return value;
     }
     await Bun.sleep(5);
@@ -48,7 +48,7 @@ async function until<T>(read: () => T | null | undefined) {
 const ready = () =>
   until(() => {
     const map = queue.map();
-    return map && !map.building ? map : null;
+    return map !== null && map.building !== true ? map : null;
   });
 const headers = {
   Authorization: "Bearer made-up-map-token",

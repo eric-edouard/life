@@ -12,6 +12,7 @@ import {
 } from "@voice/db/schema";
 import type { PageRanges } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import {
   CUTTER_AUTH as auth,
@@ -30,6 +31,9 @@ import { admit, QUIET_RANGES_FROM } from "../store/jobs/jobs";
 import { priceAdmission } from "../transcribe/mai-pricing";
 import { joinOggOpus, oggOpusSeconds } from "./audio";
 import { cut } from "./cutter";
+
+const ErrorBody = z.object({ error: z.string() });
+const FeedRemoved = z.looseObject({ removed: z.array(z.unknown()) });
 
 const h = createCutterHarness();
 const {
@@ -137,7 +141,7 @@ test("paid once: a page is in one fragment and one job", async () => {
   for (const pages of [[[35, 40]], [[8, 12]]] as [number, number][][]) {
     const answer = await putFragment(app, c, pages);
     expect(answer.status).toBe(409);
-    expect((await answer.json()).error).toBe("held");
+    expect(ErrorBody.parse(await answer.json()).error).toBe("held");
   }
   expect(app.audio.writes).toBe(writes);
   // What the server holds, jobs and open fragments: the phone renders around it.
@@ -183,7 +187,7 @@ test("concurrent admissions never double-book a page", async () => {
     [[30, 40]],
   ];
   const answers = await Promise.all(
-    wanted.map((pages) => putFragment(app, a, pages))
+    wanted.map(async (pages) => await putFragment(app, a, pages))
   );
   const statuses = answers.map((r) => r.status);
   expect(statuses.every((s) => s === 200 || s === 409)).toBe(true);
@@ -248,10 +252,10 @@ test("a fragment's duration is measured from its Ogg Opus audio, not trusted fro
     [notOgg, 1],
   ] as const) {
     const refused = await putFragment(app, piece, piece.pages, declared);
-    expect([refused.status, (await refused.json()).error]).toEqual([
-      400,
-      "invalid_audio",
-    ]);
+    expect([
+      refused.status,
+      ErrorBody.parse(await refused.json()).error,
+    ]).toEqual([400, "invalid_audio"]);
   }
   // A rounding difference is tolerated.
   expect((await putFragment(app, a, a.pages, seconds + 0.4)).status).toBe(200);
@@ -359,9 +363,9 @@ test("a block that fails is recorded, the next one still closes, and its third f
   await cut(env.db, app.audio, Date.now(), priceAdmission);
   await cut(env.db, app.audio, Date.now(), priceAdmission);
   expect(fragments().map((f) => f.pages)).toEqual([[[21, 30]]]);
-  const feed = await (
-    await app.request("/changes?since=0", { headers: auth })
-  ).json();
+  const feed = FeedRemoved.parse(
+    await (await app.request("/changes?since=0", { headers: auth })).json()
+  );
   expect(feed.removed).toContainEqual(
     expect.objectContaining({ firstPage: 1, kind: "job" })
   );
@@ -398,9 +402,9 @@ test("a fragment a quiet range touches is withdrawn, never sent, and the rest go
   expect(uploads()).toHaveLength(1);
   expect(fragments().map((f) => f.id)).not.toContain(bId);
   expect(stored(app)).toEqual([job?.objectKey]);
-  const feed = await (
-    await app.request("/changes?since=0", { headers: auth })
-  ).json();
+  const feed = FeedRemoved.parse(
+    await (await app.request("/changes?since=0", { headers: auth })).json()
+  );
   // Removed with its first page: the phone sends its pages again with no memory of its id.
   const removed = { firstPage: 11, kind: "job", ref: bId, sourceId: SOURCE };
   expect(feed.removed).toContainEqual(removed);
@@ -437,9 +441,9 @@ test("a range that comes after the block closed withdraws its job in the worker,
   expect(jobs()).toHaveLength(0);
   expect(fragments()).toHaveLength(0);
   expect(app.audio.objects.size).toBe(0);
-  const feed = await (
-    await app.request("/changes?since=0", { headers: auth })
-  ).json();
+  const feed = FeedRemoved.parse(
+    await (await app.request("/changes?since=0", { headers: auth })).json()
+  );
   const withdrawn = { firstPage: 1, kind: "job", sourceId: SOURCE };
   expect(feed.removed).toContainEqual({ ...withdrawn, ref: job?.id });
   expect(feed.removed).toContainEqual({ ...withdrawn, ref: fragment?.id });

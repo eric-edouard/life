@@ -12,9 +12,14 @@ import {
   updateTitle,
 } from "../store/index";
 
+// Drizzle's `.update().returning().get()` omits `| undefined` from its static return type.
+const hasRow = (row: unknown): boolean => row !== undefined && row !== null;
+
 // When an edit counts as made: its own time, never later than now.
 const editTime = (editedAt: string | null | undefined, now = clock()) =>
-  editedAt ? new Date(Math.min(Date.parse(editedAt), now.getTime())) : now;
+  editedAt !== undefined && editedAt !== null && editedAt !== ""
+    ? new Date(Math.min(Date.parse(editedAt), now.getTime()))
+    : now;
 
 // The owner's title, set (or cleared, with null) unless a later edit is already stored. Two
 // edits in the same millisecond: the one that arrives last wins.
@@ -28,7 +33,7 @@ export function setOwnerTitle(
   const at = editTime(editedAt);
   return inTransaction(db, (tx) => {
     const row = updateTitle(tx, id, title, at);
-    if (row) {
+    if (hasRow(row)) {
       logChange(tx, "conversation", id);
       return row;
     }

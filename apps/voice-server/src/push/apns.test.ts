@@ -10,7 +10,6 @@ import {
 import { generateKeyPairSync, randomUUID } from "node:crypto";
 import type { ServerHttp2Stream } from "node:http2";
 import { createServer } from "node:http2";
-import type { AddressInfo } from "node:net";
 
 import type { Pusher, PushRequest } from "@life/push-relay/apns-request";
 import {
@@ -22,6 +21,7 @@ import {
 import type { Push } from "@life/push-relay/push";
 import { RelayPush } from "@life/push-relay/push";
 import { sha256Hex } from "@life/server/src/core/hash";
+import { z } from "zod";
 
 import { OWNER_TOKEN, testConfig, testDb } from "../../test-support/testing";
 import { createApp } from "../app";
@@ -72,17 +72,25 @@ const appWith = (apns: Pusher) =>
  * A stand-in for the push relay on a port of its own, speaking its wire (`apps/push-relay/WIRE.md`): exactly
  * `{token, push}` with `push` a `Push`, answered as Apple answered `send`.
  */
+const RelayRequest = z.strictObject({
+  push: z.unknown(),
+  token: z.string(),
+});
+const EventRow = z.object({
+  fields: z.record(z.string(), z.unknown()),
+  name: z.string(),
+});
+
 const serveRelay = (send: Pusher) =>
   Bun.serve({
     fetch: async (request) => {
-      const { push, token, ...rest } = (await request.json()) as {
-        push: unknown;
-        token: string;
-      };
-      expect(rest).toEqual({});
+      const { push, token } = RelayRequest.parse(await request.json());
       const answer = await send(token, RelayPush.parse(push));
       return new Response(answer.body, {
-        headers: answer.apnsId?.length ? { "apns-id": answer.apnsId } : {},
+        headers:
+          answer.apnsId !== undefined && answer.apnsId.length > 0
+            ? { "apns-id": answer.apnsId }
+            : {},
         status: answer.status,
       });
     },
@@ -124,7 +132,8 @@ const post = (app: ReturnType<typeof createApp>, push: unknown) =>
     method: "POST",
   });
 
-const sentBody = (index = -1) => JSON.parse(sent.at(index)?.request.body ?? "");
+const sentBody = (index = -1): unknown =>
+  JSON.parse(sent.at(index)?.request.body ?? "");
 
 test("the provider token is an ES256 JWT Apple can verify", async () => {
   storePushToken(env.db, PUSH_TOKEN);
@@ -132,13 +141,14 @@ test("the provider token is an ES256 JWT Apple can verify", async () => {
   expect(sent[0]?.origin).toBe("https://api.sandbox.push.apple.com");
   const auth = sent[0]?.request.headers.authorization ?? "";
   const [header, claims, signature] = auth.replace("bearer ", "").split(".");
-  const decode = (part = "") =>
+  const decode = (part = ""): unknown =>
     JSON.parse(Buffer.from(part, "base64url").toString());
   expect(decode(header)).toEqual({ alg: "ES256", kid: "KEY1234567" });
-  expect(decode(claims).iss).toBe("TEAM123456");
-  expect(Math.abs(decode(claims).iat - Date.now() / 1000)).toBeLessThanOrEqual(
-    2
-  );
+  const parsedClaims = z
+    .object({ iat: z.number(), iss: z.string() })
+    .parse(decode(claims));
+  expect(parsedClaims.iss).toBe("TEAM123456");
+  expect(Math.abs(parsedClaims.iat - Date.now() / 1000)).toBeLessThanOrEqual(2);
   // WebCrypto checks the raw r‖s signature the way APNs does.
   const key = await crypto.subtle.importKey(
     "jwk",
@@ -167,7 +177,7 @@ test("a token APNs calls dead is dropped, so pushes wait for the phone's next on
     `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
     { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
   );
-  const seen = (await res.json()) as { fields: object; name: string }[];
+  const seen = z.array(EventRow).parse(await res.json());
   expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
     about: "processing",
     apnsId: "apns-1",
@@ -194,7 +204,7 @@ test("a notice's APNs answer is recorded with Life's push id", async () => {
     `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
     { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
   );
-  const seen = (await res.json()) as { fields: object; name: string }[];
+  const seen = z.array(EventRow).parse(await res.json());
   expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
     about: "notice",
     kind: "requestForOwner.new",
@@ -229,7 +239,7 @@ test("an install without the app's own key sends through the push relay, and rec
   );
   storePushToken(env.db, PUSH_TOKEN);
   await phoneNudger(env.db, viaRelay)("summary", { job: "j1" });
-  server.stop(true);
+  await server.stop(true);
   expect(forwarded).toEqual([
     { push: { kind: "voice.ready" }, token: PUSH_TOKEN },
   ]);
@@ -237,7 +247,7 @@ test("an install without the app's own key sends through the push relay, and rec
     `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
     { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
   );
-  const seen = (await res.json()) as { fields: object; name: string }[];
+  const seen = z.array(EventRow).parse(await res.json());
   expect(seen.find((e) => e.name === "apns.sent")?.fields).toMatchObject({
     about: "processing",
     apnsId: "apns-relay-1",
@@ -262,13 +272,16 @@ test("an install without the app's own key sends through the push relay, and rec
       })
     )
   )("summary");
-  dead.stop(true);
+  await dead.stop(true);
   expect(latestPushToken(env.db)).toBeNull();
   const after = await appWith(viaRelay).request(
     `/events?since=${new Date(Date.now() - 60_000).toISOString()}`,
     { headers: { Authorization: `Bearer ${OWNER_TOKEN}` } }
   );
-  const names = ((await after.json()) as { name: string }[]).map((e) => e.name);
+  const names = z
+    .array(z.looseObject({ name: z.string() }))
+    .parse(await after.json())
+    .map((e) => e.name);
   expect(names).toContain("apns.token_dropped");
 });
 
@@ -417,7 +430,8 @@ test("a ready transcript is a silent push to the app, which the phone recognizes
 });
 
 test("every kind's push: the words, the category, and no id or word of ours beside it", () => {
-  const payload = (push: Push) => JSON.parse(apnsRequestOf(push, TOPIC).body);
+  const payload = (push: Push): unknown =>
+    JSON.parse(apnsRequestOf(push, TOPIC).body);
   const headers = (push: Push) => apnsRequestOf(push, TOPIC).headers;
   // A card names its id, can be rewritten by the phone, and joins Life's thread.
   expect(
@@ -723,8 +737,14 @@ test("http2Post reuses one HTTP/2 session across pushes and reconnects after ses
     stream.respond({ ":status": 200, "apns-id": `id-${sessionsOpened}` });
     stream.end("");
   });
-  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address() as AddressInfo;
+  await new Promise<void>((resolve) => {
+    server.listen(0, "127.0.0.1", resolve);
+  });
+  const addr = server.address();
+  if (addr === null || typeof addr === "string") {
+    throw new Error("expected tcp address");
+  }
+  const { port } = addr;
   const origin = `http://127.0.0.1:${port}`;
   try {
     const req: PushRequest = {
@@ -815,9 +835,18 @@ describe("thread notification replacement", (): void => {
     expect(heard.headers["apns-collapse-id"]).toBe(PUSH_ID);
     expect(answered.headers["apns-collapse-id"]).toBe(PUSH_ID);
     expect(failed.headers["apns-collapse-id"]).toBe(PUSH_ID);
-    expect(JSON.parse(heard.body).aps["thread-id"]).toBe("life-thread");
-    expect(JSON.parse(answered.body).aps["thread-id"]).toBe("life-thread");
-    expect(JSON.parse(failed.body).aps["thread-id"]).toBe("life-thread");
+    const ApsThread = z.object({
+      aps: z.object({ "thread-id": z.string() }),
+    });
+    expect(ApsThread.parse(JSON.parse(heard.body)).aps["thread-id"]).toBe(
+      "life-thread"
+    );
+    expect(ApsThread.parse(JSON.parse(answered.body)).aps["thread-id"]).toBe(
+      "life-thread"
+    );
+    expect(ApsThread.parse(JSON.parse(failed.body)).aps["thread-id"]).toBe(
+      "life-thread"
+    );
   });
 });
 

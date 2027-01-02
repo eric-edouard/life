@@ -180,7 +180,8 @@ export function backupRoutes({ audio, config, db }: Services) {
           // Sequential reads: an imported recording has a few jobs.
           for (const job of storedJobAudioOfSource(db, sourceId)) {
             if (
-              job.key &&
+              job.key !== null &&
+              job.key !== "" &&
               job.map &&
               (await audio.matches(job.key, job.sha256))
             ) {

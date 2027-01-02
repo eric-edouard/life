@@ -11,8 +11,9 @@ import {
   voiceSamples,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
-import type { Person, Row } from "../../test-support/recognize-fixture";
+import type { Row } from "../../test-support/recognize-fixture";
 import {
   app,
   assignSpeaker,
@@ -38,6 +39,12 @@ import { centroid } from "./decide";
 import { assign as answerSpeaker, merge } from "./owner-actions";
 import { weighProfiles } from "./profiles";
 import { regroup, sweep, voiceUpkeep } from "./upkeep";
+
+const personSchema = z.object({
+  aliases: z.array(z.string()),
+  id: z.string(),
+  name: z.string(),
+});
 
 setUpRecognizeDb();
 
@@ -70,7 +77,7 @@ test("renaming keeps the evidence and refuses blank names and strangers", async 
     });
   const res = await rename(a.personId, "  Alicia ");
   expect(res.status).toBe(200);
-  const renamed = (await res.json()) as Person;
+  const renamed = personSchema.parse(await res.json());
   expect(renamed.name).toBe("Alicia");
   expect(people()[0]?.evidence).toHaveLength(2);
   expect((await rename(a.personId, "   ")).status).toBe(400);
@@ -83,9 +90,12 @@ test("renaming keeps the evidence and refuses blank names and strangers", async 
     headers: { ...auth, "Content-Type": "application/json" },
     method: "PATCH",
   });
-  expect(((await called.json()) as Person).aliases).toEqual(["Ali", "Lissy"]);
+  expect(personSchema.parse(await called.json()).aliases).toEqual([
+    "Ali",
+    "Lissy",
+  ]);
   expect(
-    ((await (await rename(a.personId, "Clara")).json()) as Person).aliases
+    personSchema.parse(await (await rename(a.personId, "Clara")).json()).aliases
   ).toEqual(["Ali", "Lissy"]);
 });
 

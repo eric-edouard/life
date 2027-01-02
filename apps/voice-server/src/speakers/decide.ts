@@ -121,13 +121,19 @@ export function soundsLikeOf(
   }
   const others = vectors.flatMap((v) => {
     const personId = rankPeople(v, profiles)[0]?.personId;
-    return personId && personId !== namedPersonId ? [personId] : [];
+    return personId !== undefined &&
+      personId !== "" &&
+      personId !== namedPersonId
+      ? [personId]
+      : [];
   });
   const share = others.length / vectors.length;
   const [personId] = [...Map.groupBy(others, (id) => id)]
     .sort((a, b) => b[1].length - a[1].length)
     .map(([id]) => id);
-  return personId && share >= RECOGNITION.recheckShare
+  return personId !== undefined &&
+    personId !== "" &&
+    share >= RECOGNITION.recheckShare
     ? { personId, share }
     : null;
 }
@@ -268,7 +274,7 @@ export function ownerTurnOf(
   // people's thin profiles; against it his short turns would need 0.6, not their measured 0.5.
   const isOwnerAlone = profiles.length === 1 && profiles[0]?.isOwner === true;
   const t = nearest(embedding, profiles);
-  return t?.isOwner &&
+  return t?.isOwner === true &&
     (t.score >= RECOGNITION.ownerTurn ||
       (seconds < RECOGNITION.shortTurnSeconds &&
         t.score >= RECOGNITION.ownerShortTurn &&
@@ -323,7 +329,7 @@ function decisionOf(
     (p) => candidates?.people.includes(p.personId) ?? true
   );
   const closed =
-    !candidates?.unknown && among.length === candidates?.people.length;
+    candidates?.unknown !== true && among.length === candidates?.people.length;
   const least = closed ? RECOGNITION.closedSetTurn : 1;
   const takes = (t: NonNullable<ReturnType<typeof nearest>>) =>
     t.margin >= RECOGNITION.margin &&

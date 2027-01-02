@@ -7,12 +7,12 @@ import { connect } from "@voice/db";
 import { archiveHealth } from "../src/backup/archive-health";
 
 const url = process.env.DATABASE_PATH;
-if (!url) {
+if (url === undefined || url === "") {
   throw new Error("DATABASE_PATH is not set");
 }
 // Read-only: the file is the live archive.
 const db = connect(url, { readonly: true });
 const health = archiveHealth(db);
 db.$client.close();
-console.log(JSON.stringify(health, null, 2));
+process.stdout.write(`${JSON.stringify(health, null, 2)}\n`);
 process.exit(Object.values(health).some((n) => n > 0) ? 1 : 0);

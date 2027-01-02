@@ -136,7 +136,11 @@ export async function openVoices({
   ]);
   const addresses = sockets.split("\n").filter((line) => line.startsWith("n"));
   const [address] = addresses;
-  if (addresses.length !== 1 || !address || !LOOPBACK.test(address)) {
+  if (
+    addresses.length !== 1 ||
+    address === undefined ||
+    !LOOPBACK.test(address)
+  ) {
     throw new Error(
       "The voice server must listen on one loopback address; nothing changed."
     );
@@ -146,7 +150,12 @@ export async function openVoices({
   const page = await request(`${base}/voices`, {
     signal: AbortSignal.timeout(2000),
   });
-  if (!(page.ok && page.headers.get("Content-Type")?.startsWith("text/html"))) {
+  if (
+    !(
+      page.ok &&
+      page.headers.get("Content-Type")?.startsWith("text/html") === true
+    )
+  ) {
     throw new Error(
       "The installed voice server has no map yet. Build and install this version first."
     );
@@ -178,7 +187,7 @@ if (import.meta.main) {
     throw new Error("bun run voices opens the voice map on the Mac.");
   }
   await openVoices();
-  console.log(
-    "Opened the voice map. The link's token opens only its data, clips and naming answers."
+  process.stdout.write(
+    "Opened the voice map. The link's token opens only its data, clips and naming answers.\n"
   );
 }

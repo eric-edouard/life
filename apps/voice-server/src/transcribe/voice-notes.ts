@@ -89,7 +89,7 @@ export function voiceNoteHearing({
     claimed: Hearing | undefined
   ): VoiceNoteHearing | undefined => {
     if (!claimed) {
-      return;
+      return undefined;
     }
     if (claimed.doneAt) {
       return {

@@ -60,7 +60,7 @@ const twoMinutes = (from: number): [number, number][] => [
 
 function transcribed(sha?: string) {
   const jobId = seedTranscript(env.db, spoken, words);
-  if (sha) {
+  if (sha !== undefined && sha !== "") {
     env.db
       .update(transcriptionJobs)
       .set({ audioSha256: sha })

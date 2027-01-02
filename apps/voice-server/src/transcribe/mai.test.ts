@@ -146,7 +146,7 @@ function endpoint(scope: "mai" | "hybrid") {
     fake,
     send: () => submit(config, { settings }, audio),
     [Symbol.dispose]() {
-      server.stop(true);
+      void server.stop(true);
       env.drop();
     },
   };

@@ -8,6 +8,8 @@ import {
   test,
 } from "bun:test";
 
+import { z } from "zod";
+
 import {
   fakeMai,
   fakeSpeechService,
@@ -31,10 +33,10 @@ let env: Awaited<ReturnType<typeof testDb>>;
 beforeAll(() => {
   env = testDb();
 });
-afterAll(() => {
+afterAll(async () => {
   env.drop();
-  mai.server.stop(true);
-  speech.server.stop(true);
+  await mai.server.stop(true);
+  await speech.server.stop(true);
 });
 beforeEach(() => {
   env.reset();
@@ -80,17 +82,30 @@ const dictate = (
   });
 const sends = () =>
   mai.calls.filter((c) => c.path.endsWith("/audio/transcriptions"));
+const TextBody = z.object({ text: z.string() });
+const ErrorBody = z.object({ error: z.string() });
+
 // Whatever the route touched, no table holds the dictation's words.
 const keptIn = (words: string) =>
   env.db.$client
-    .query("select name from sqlite_master where type = 'table'")
+    .query<{ name: string }, []>(
+      "select name from sqlite_master where type = 'table'"
+    )
     .all()
-    .map((row) => (row as { name: string }).name)
+    .map((row) => row.name)
     .filter((table) =>
       JSON.stringify(
         env.db.$client.query(`select * from "${table}"`).all()
       ).includes(words)
     );
+
+const heardEvents = (): unknown[] =>
+  env.db.$client
+    .query<{ fields: string }, []>(
+      `select fields from events where name = 'dictation.heard'`
+    )
+    .all()
+    .map((row): unknown => JSON.parse(row.fields));
 
 test("English is heard on the Mac alone, ahead of other work, and nothing of it is kept", async () => {
   speech.heard = {
@@ -106,15 +121,14 @@ test("English is heard on the Mac alone, ahead of other work, and nothing of it 
   expect(speech.priorities).toEqual(["interactive"]);
   expect(sends()).toHaveLength(0);
   expect(keptIn("Morning")).toEqual([]);
-  const heard = env.db.$client
-    .query(`select fields from events where name = 'dictation.heard'`)
-    .all()
-    .map((row) => JSON.parse((row as { fields: string }).fields));
-  expect(heard.at(-1)).toMatchObject({
-    route: "local",
-    speechMs: expect.any(Number),
-    totalMs: expect.any(Number),
-  });
+  const lastHeard = z
+    .looseObject({
+      route: z.string(),
+      speechMs: z.number(),
+      totalMs: z.number(),
+    })
+    .parse(heardEvents().at(-1));
+  expect(lastHeard.route).toBe("local");
 });
 
 test("a Thai turn waits for the held slot, then goes to MAI once, ahead of an older ordinary waiter", async () => {
@@ -123,9 +137,10 @@ test("a Thai turn waits for the held slot, then goes to MAI once, ahead of an ol
   const s = hybridServices({ MAI_SLOTS: "1" });
   const order: string[] = [];
   let free: () => void = () => undefined;
+  let heldSend: Promise<unknown> = Promise.resolve();
   // The one slot is held, and an ordinary send waits for it.
   await new Promise<void>((holding) => {
-    s.worker.paidSend(
+    heldSend = s.worker.paidSend(
       "a block",
       { priority: "ordinary", waitMs: LONG },
       () => null,
@@ -162,9 +177,9 @@ test("a Thai turn waits for the held slot, then goes to MAI once, ahead of an ol
   expect(sends()).toHaveLength(0);
   free();
   const res = await asked;
-  await older;
+  await Promise.all([heldSend, older]);
   expect(res.status).toBe(200);
-  expect((await res.json()).text).toBe("Hello สวัสดี Salut");
+  expect(TextBody.parse(await res.json()).text).toBe("Hello สวัสดี Salut");
   expect(order).toEqual(["dictation", "ordinary"]);
   expect(sends()).toHaveLength(1);
 });
@@ -180,7 +195,7 @@ test("MAI answering no words for a Thai turn: the field says it again, never the
     });
   const res = await dictate();
   expect(res.status).toBe(502);
-  expect((await res.json()).error).toBe("transcription_failed");
+  expect(ErrorBody.parse(await res.json()).error).toBe("transcription_failed");
 });
 
 test("hybrid mode keeps local turns local even when most of the recording is nonlocal", async () => {
@@ -203,7 +218,7 @@ test("hybrid mode keeps local turns local even when most of the recording is non
     });
   const res = await dictate();
   expect(res.status).toBe(200);
-  expect((await res.json()).text).toBe("สวัสดี Hello No");
+  expect(TextBody.parse(await res.json()).text).toBe("สวัสดี Hello No");
   expect(sends()).toHaveLength(1);
 });
 
@@ -212,7 +227,7 @@ test("MAI failing after it may have billed: 502; refusing with 429: 503", async 
   mai.respond = () => new Response("boom", { status: 500 });
   const res = await dictate();
   expect(res.status).toBe(502);
-  expect((await res.json()).error).toBe("transcription_failed");
+  expect(ErrorBody.parse(await res.json()).error).toBe("transcription_failed");
   mai.respond = () => new Response("slow down", { status: 429 });
   expect((await dictate()).status).toBe(503);
   expect(sends()).toHaveLength(2);
@@ -237,12 +252,6 @@ test("the speech service busy or its answer cut off: 503; not Ogg Opus: 400", as
   expect(sends()).toHaveLength(0);
 });
 
-const heardEvents = () =>
-  env.db.$client
-    .query(`select fields from events where name = 'dictation.heard'`)
-    .all()
-    .map((row) => JSON.parse((row as { fields: string }).fields));
-
 test("with explicit mai mode and matching grant, all of the dictation goes to MAI once", async () => {
   mai.respond = maiThai;
   const audio = pendantOgg(5);
@@ -253,9 +262,11 @@ test("with explicit mai mode and matching grant, all of the dictation goes to MA
   expect(sends()).toHaveLength(1);
   // One excerpt, all of it: the payload MAI was sent is the whole recording.
   const sentBase64 = sends()[0]?.body?.input_audio?.data;
-  expect(sentBase64 ? Buffer.from(sentBase64, "base64").byteLength : 0).toBe(
-    audio.byteLength
-  );
+  expect(
+    sentBase64 !== undefined && sentBase64 !== ""
+      ? Buffer.from(sentBase64, "base64").byteLength
+      : 0
+  ).toBe(audio.byteLength);
   expect(heardEvents().at(-1)).toMatchObject({ route: "mai", seconds: 5 });
 });
 
@@ -294,7 +305,7 @@ test("with explicit mai mode, MAI failing after it may have billed: 502", async 
   mai.respond = () => new Response("boom", { status: 500 });
   const res = await dictate(createApp(maiOnlyServices()), pendantOgg(5));
   expect(res.status).toBe(502);
-  expect((await res.json()).error).toBe("transcription_failed");
+  expect(ErrorBody.parse(await res.json()).error).toBe("transcription_failed");
   expect(speech.blocks).toBe(0);
   expect(sends()).toHaveLength(1);
 });
@@ -306,7 +317,7 @@ test("with explicit mai mode, transcription off: 503 and nothing sent", async ()
   try {
     const res = await dictate(app, pendantOgg(5));
     expect(res.status).toBe(503);
-    expect((await res.json()).error).toBe("identity_busy");
+    expect(ErrorBody.parse(await res.json()).error).toBe("identity_busy");
   } finally {
     setSwitches(env.db, { transcription: true });
   }

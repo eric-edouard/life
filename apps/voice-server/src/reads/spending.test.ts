@@ -130,7 +130,13 @@ test("a span's spending: settled jobs keep exact transcribers (historical and MA
     new Date("2026-11-20T00:00:00.000Z"),
     new Date("2026-11-21T00:00:00.000Z")
   );
-  expect(s.jobs.map((j) => [j.transcriber, j.outcome]).toSorted()).toEqual([
+  expect(
+    s.jobs
+      .map((j) => [j.transcriber, j.outcome] as const)
+      .toSorted(
+        ([a1, a2], [b1, b2]) => a1.localeCompare(b1) || a2.localeCompare(b2)
+      )
+  ).toEqual([
     ["mai", "billed"],
     ["scribe", "billed"],
     ["scribe", "maybe_billed"],

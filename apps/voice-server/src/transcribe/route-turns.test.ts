@@ -21,7 +21,8 @@ const turn = (
 ) => ({
   end,
   language,
-  scores: language ? (SCORES[language] ?? null) : null,
+  scores:
+    language !== null && language !== "" ? (SCORES[language] ?? null) : null,
   speaker,
   start,
 });

@@ -156,7 +156,7 @@ function voice(personId: string | null, vectors: number[][]) {
       turnIndex,
     }))
   );
-  if (personId) {
+  if (personId !== null && personId !== "") {
     assign(env.db, {
       jobId: held.jobId,
       speakerLabel: "voice",

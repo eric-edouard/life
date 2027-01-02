@@ -27,6 +27,7 @@ import {
   transcripts,
 } from "@voice/db/schema";
 import { eq } from "drizzle-orm";
+import { z } from "zod";
 
 import {
   mapJob,
@@ -71,14 +72,18 @@ const WIRE = `${import.meta.dir}/../../../fixtures/wire`;
 
 async function expectWire(name: string, value: unknown) {
   const file = Bun.file(`${WIRE}/${name}.json`);
-  if (process.env.WRITE_WIRE) {
+  if (process.env.WRITE_WIRE !== undefined && process.env.WRITE_WIRE !== "") {
     await Bun.write(file, `${JSON.stringify(value, null, 2)}\n`);
     return;
   }
   expect(value).toEqual(await file.json());
 }
 
-const send = async (method: string, path: string, body?: unknown) => {
+const send = async (
+  method: string,
+  path: string,
+  body?: unknown
+): Promise<unknown> => {
   const res = await app.request(path, {
     body: body === undefined ? null : JSON.stringify(body),
     headers: {
@@ -88,7 +93,8 @@ const send = async (method: string, path: string, body?: unknown) => {
     method,
   });
   expect(res.status).toBe(200);
-  return await res.json();
+  const parsed: unknown = await res.json();
+  return parsed;
 };
 
 const T = Date.parse("2026-10-14T10:00:00Z");
@@ -298,7 +304,9 @@ it("GET /changes: a page with each kind and every field, a retired conversation 
     .where(eq(conversations.id, LIVE))
     .run();
 
-  const page = await send("GET", "/changes?since=0");
+  const page = z
+    .looseObject({ removed: z.unknown() })
+    .parse(await send("GET", "/changes?since=0"));
   expect(page.removed).toEqual([
     { firstPage: 200, kind: "job", ref: id(9), sourceId: "pendant-1" },
     { kind: "person", ref: GONE },
@@ -359,9 +367,9 @@ it("PUT /sources/{id}/speech and GET /sources/{id}/blocks", async () => {
     method: "PUT",
   });
   expect(put.status).toBe(200);
-  const answer = await put.json();
+  const answer = z.looseObject({ id: z.string() }).parse(await put.json());
   // The new fragment's id is the database's: a fixed one stands in for it.
-  const fixed = (value: unknown) =>
+  const fixed = (value: unknown): unknown =>
     JSON.parse(JSON.stringify(value).replaceAll(answer.id, id(9)));
   await expectWire("speech-put", fixed(answer));
   await expectWire(
@@ -498,9 +506,10 @@ it("a replayed answer naming a new person makes one person, and a replayed merge
       target: { id: personId, kind: "new", name },
     });
     expect(res.status).toBe(200);
-    return ((await res.json()) as { personId: string | null }[]).map(
-      (a) => a.personId
-    );
+    return z
+      .array(z.object({ personId: z.string().nullable() }))
+      .parse(await res.json())
+      .map((a) => a.personId);
   };
   expect(await answer(id(10))).toEqual(await answer(id(10)));
   expect(countRows(env.db, people)).toBe(1);

@@ -12,6 +12,7 @@ import {
   speakerAssignments,
 } from "@voice/db/schema";
 import { eq, sql } from "drizzle-orm";
+import { z } from "zod";
 
 import {
   fakeAnswer,
@@ -116,8 +117,12 @@ function conversation(
 }
 
 // The roll a due conversation gets from the app's rolling.
-const post = (_app: ReturnType<typeof appWith>, id: string) =>
-  roll(env.db, rolling as Rolling, id);
+const post = (_app: ReturnType<typeof appWith>, id: string) => {
+  if (!rolling) {
+    throw new Error("rolling not initialized");
+  }
+  return roll(env.db, rolling, id);
+};
 
 // The job whose turns the conversation holds.
 const jobOf = (id: string) =>
@@ -129,21 +134,18 @@ const jobOf = (id: string) =>
 
 // Runs execute in the background: the conversation's runs, newest first, once the app's rolls
 // settled.
-interface RunView {
-  raw: unknown[];
-  result: Record<string, unknown> | null;
-  state: string;
-  turns: { jobId: string; turnIndex: number }[];
-  validationErrors: string[];
-}
-async function settled(id: string): Promise<RunView[]> {
+async function settled(id: string) {
   await rolling?.idle();
   return env.db.query.intelligenceRuns
     .findMany({
       orderBy: (r, { desc }) => desc(r.createdAt),
       where: (r, { eq: is }) => is(r.conversationId, id),
     })
-    .sync() as RunView[];
+    .sync()
+    .map((r) => ({
+      ...r,
+      result: r.result === null ? null : Result.parse(r.result),
+    }));
 }
 
 test("the owner's title is given to the model and wins; a run writes no chapter and no edit", async () => {
@@ -172,7 +174,7 @@ test("the owner's title is given to the model and wins; a run writes no chapter 
   expect(env.db.select().from(chapters).all()).toEqual([]);
   expect(env.db.select().from(ownerEdits).all()).toEqual([]);
 
-  const view = await (
+  const view: unknown = await (
     await app.request(`/conversations/${id}`, { headers: auth })
   ).json();
   expect(view).toMatchObject({
@@ -186,11 +188,14 @@ test("the owner's title is given to the model and wins; a run writes no chapter 
     headers: auth,
     method: "PUT",
   });
-  const cleared = await (
+  const cleared: unknown = await (
     await app.request(`/conversations/${id}`, { headers: auth })
   ).json();
   expect(cleared).toMatchObject({ title: null, titleSource: "none" });
 });
+
+const isRecord = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null;
 
 test("the call's schema is strict: every key required, no other key", async () => {
   const model = fakeModel();
@@ -198,23 +203,24 @@ test("the call's schema is strict: every key required, no other key", async () =
   await rollNow(env.db, model, id);
   // Every object node, at any depth.
   const objects = (node: unknown): Record<string, unknown>[] => {
-    if (typeof node !== "object" || node === null) {
+    if (!isRecord(node)) {
       return [];
     }
-    const own = (node as { type?: unknown }).type === "object" ? [node] : [];
-    return [
-      ...(own as Record<string, unknown>[]),
-      ...Object.values(node).flatMap(objects),
-    ];
+    const own = node.type === "object" ? [node] : [];
+    return [...own, ...Object.values(node).flatMap(objects)];
   };
   const [schema] = model.calls.map((c) => c.schema);
   expect(model.calls).toHaveLength(1);
-  expect(Object.keys(schema?.properties as object)).toEqual(["speakers"]);
+  expect(
+    isRecord(schema?.properties) ? Object.keys(schema.properties) : []
+  ).toEqual(["speakers"]);
   expect(schema?.$schema).toBeUndefined();
   expect(JSON.stringify(schema)).not.toContain("minimum");
   for (const o of objects(schema)) {
     expect(o.additionalProperties).toBe(false);
-    expect(o.required).toEqual(Object.keys(o.properties as object));
+    expect(o.required).toEqual(
+      isRecord(o.properties) ? Object.keys(o.properties) : []
+    );
   }
 });
 
@@ -356,12 +362,13 @@ test("speaker kinds map back to unnamed speakers; confirmed media leaves the inp
         ["speaker_0", { id: randomUUID(), kind: "new", name: "Ploy" }],
         ["speaker_1", { kind: "media" }],
       ] as const
-    ).map(([label, target]) =>
-      app.request(`/transcripts/${otherJob}/speakers/${label}`, {
-        body: JSON.stringify({ target }),
-        headers: auth,
-        method: "PUT",
-      })
+    ).map(
+      async ([label, target]) =>
+        await app.request(`/transcripts/${otherJob}/speakers/${label}`, {
+          body: JSON.stringify({ target }),
+          headers: auth,
+          method: "PUT",
+        })
     )
   );
   await post(app, other);
@@ -450,9 +457,7 @@ test("the call says who unnamed speakers are, grounded in their turns", async ()
   const id = conversation(app, 4);
   await post(app, id);
   const [run] = await settled(id);
-  const identities = (run?.result?.speakerIdentities ?? []) as {
-    jobId: string;
-  }[];
+  const identities = run?.result?.speakerIdentities ?? [];
   expect(identities.map(({ jobId: _, ...rest }) => rest)).toEqual([
     {
       evidenceTurnIds: [2],
@@ -513,9 +518,19 @@ test("a piece with a version-11 run and a newer voices run keeps its summary and
   // The voices come from the new run: the old one's turns were never taken for read.
   expect(latestValid(env.db, id)?.promptVersion).toBe(PROMPT_VERSION);
   expect(model.calls[0] && rangeOf(model.calls[0])).toEqual([0, 3]);
-  const view = await (
-    await app.request(`/conversations/${id}`, { headers: auth })
-  ).json();
+  const view = z
+    .looseObject({
+      latestRun: z.looseObject({
+        result: z.looseObject({
+          speakerIdentities: z.array(z.unknown()),
+        }),
+      }),
+    })
+    .parse(
+      await (
+        await app.request(`/conversations/${id}`, { headers: auth })
+      ).json()
+    );
   // The feed's title stays the old summary's; the route's latest run is the new one.
   expect(view).toMatchObject({
     latestRun: { promptVersion: PROMPT_VERSION },
@@ -540,7 +555,7 @@ test("runs stored before speaker kinds and boundary causes still parse", async (
     boundarySuggestions: [
       {
         evidenceTurnIds: [1],
-        kind: "split_at_turn",
+        kind: "split_at_turn" as const,
         reason: "An old suggestion",
         turnId: 1,
       },
@@ -561,7 +576,7 @@ test("runs stored before speaker kinds and boundary causes still parse", async (
   const [run] = await settled(id);
   expect(run?.result?.title).toEqual(old.title);
   expect(run?.result?.boundarySuggestions).toEqual(old.boundarySuggestions);
-  const view = await (
+  const view: unknown = await (
     await app.request(`/conversations/${id}`, { headers: auth })
   ).json();
   expect(view).toMatchObject({ title: "Turns 0-1" });

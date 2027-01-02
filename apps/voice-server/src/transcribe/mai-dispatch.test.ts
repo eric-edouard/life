@@ -110,7 +110,12 @@ test("a block at the speech service holds no slot: dictation gets it at once", a
   };
   const jobId = await admitFragment(app, speechAudio(10), 1);
   await app.s.worker.work();
-  expect(await within(500, dictation?.posted ?? Promise.reject())).toBe(true);
+  expect(
+    await within(
+      500,
+      dictation?.posted ?? Promise.reject(new Error("dictation did not start"))
+    )
+  ).toBe(true);
   dictation?.free();
   expect(jobRow(jobId).state).toBe("completed");
 });
@@ -183,7 +188,13 @@ test("a routed excerpt holds the slot until its words are stored, then dictation
       state: "completed",
       transcriber: "speech-mai",
     });
-    expect(await within(500, dictation?.posted ?? Promise.reject())).toBe(true);
+    expect(
+      await within(
+        500,
+        dictation?.posted ??
+          Promise.reject(new Error("dictation did not start"))
+      )
+    ).toBe(true);
   } finally {
     dictation?.free();
   }
@@ -342,11 +353,10 @@ const quietEnd = 13_000;
 const watchPreparation = (
   jobId: string
 ): Disposable & { changed: () => boolean } => {
-  const read = Blob.prototype.arrayBuffer;
   let hasChanged = false;
   const prepare = spyOn(Blob.prototype, "arrayBuffer").mockImplementation(
     async function readPayload(this: Blob) {
-      const data = await read.call(this);
+      const data = await new Response(this).arrayBuffer();
       if (!hasChanged && jobRow(jobId).maybeBilled) {
         hasChanged = true;
         addQuietRange(env.db, {
@@ -563,8 +573,10 @@ test("local mode never falls back to MAI when the speech service fails repeatedl
     transcriber: "speech",
   });
   const failedEvents = env.db.$client
-    .query("select fields from events where name = 'speech.local_failed'")
-    .all() as { fields: string }[];
+    .query<{ fields: string }, []>(
+      "select fields from events where name = 'speech.local_failed'"
+    )
+    .all();
   expect(failedEvents).toHaveLength(1);
   expect(JSON.parse(failedEvents[0]?.fields ?? "{}")).toMatchObject({
     error: "identity_unavailable",

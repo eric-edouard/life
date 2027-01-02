@@ -240,7 +240,7 @@ test("a stranger's clips: the turns he said aren't anyone he knows, never severa
   expect(
     strangerRows(env.db)
       .map((r) => r.embedding.indexOf(1))
-      .sort()
+      .sort((a, b) => a - b)
   ).toEqual([72, 73]);
 });
 

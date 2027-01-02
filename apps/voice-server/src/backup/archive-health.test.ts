@@ -104,11 +104,14 @@ test("the archive check counts each break, and only a count that rose alerts", (
     })
     .run();
   // Pages two jobs of a source hold (a failed one may share them), and two fragments.
-  const holding = (pages: [number, number][], state = "completed") => {
+  const holding = (
+    pages: [number, number][],
+    state: typeof transcriptionJobs.$inferInsert.state = "completed"
+  ) => {
     const id = seedTranscript(env.db, turns);
     env.db
       .update(transcriptionJobs)
-      .set({ pages, sourceId: "dev1", state: state as "completed" })
+      .set({ pages, sourceId: "dev1", state })
       .where(eq(transcriptionJobs.id, id))
       .run();
   };

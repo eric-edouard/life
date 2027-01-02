@@ -59,8 +59,8 @@ const seedHeartbeat = (
 
 test("the phone is asked for its blocks while the Pendant records and heard-through lags 5 minutes", async () => {
   const asked: unknown[] = [];
-  const nudge = (ready: string, fields?: unknown) => {
-    asked.push({ ready, ...(fields as object) });
+  const nudge = (ready: string, fields?: Record<string, unknown>) => {
+    asked.push({ ready, ...fields });
     return Promise.resolve();
   };
   const now = new Date(T0);

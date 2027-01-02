@@ -59,6 +59,29 @@ export interface Labels {
   probabilities: Float32Array;
 }
 
+type VadReply =
+  | { error: string; id: number; labels?: undefined }
+  | { error?: undefined; id: number; labels: Labels | null };
+
+function isUnrefable(value: unknown): value is { unref: () => void } {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "unref" in value &&
+    typeof value.unref === "function"
+  );
+}
+
+function isVadReply(value: unknown): value is VadReply {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "id" in value &&
+    typeof value.id === "number" &&
+    (("error" in value && typeof value.error === "string") || "labels" in value)
+  );
+}
+
 // The VAD worker (services.ts holds the one), started on first use; it holds no process open. `life` counts the
 // workers that ended: a piece left open in one is gone, and is labeled again from its first page.
 export function vadWorker(workerUrl: string) {
@@ -77,14 +100,19 @@ export function vadWorker(workerUrl: string) {
     }
     const w = new Worker(workerUrl);
     // Bun's Worker has `unref`; the DOM types it is declared with don't.
-    (w as unknown as { unref: () => void }).unref();
-    w.onmessage = ({ data }) => {
-      const call = waiting.get(data.id);
-      waiting.delete(data.id);
-      if (data.error) {
-        call?.reject(new Error(data.error));
+    if (isUnrefable(w)) {
+      w.unref();
+    }
+    w.onmessage = (event: MessageEvent<unknown>) => {
+      if (!isVadReply(event.data)) {
+        return;
+      }
+      const call = waiting.get(event.data.id);
+      waiting.delete(event.data.id);
+      if (event.data.error !== undefined) {
+        call?.reject(new Error(event.data.error));
       } else {
-        call?.resolve(data.labels);
+        call?.resolve(event.data.labels);
       }
     };
     w.onerror = (event) => ended(w, event.message);
@@ -121,10 +149,10 @@ export function vadWorker(workerUrl: string) {
             const id = nextId;
             nextId += 1;
             waiting.set(id, { reject, resolve });
-            started().postMessage({ ...req, id, packets });
+            started().postMessage({ ...req, id, packets }, []);
           })
       );
-      chain = run.catch(() => undefined);
+      chain = Promise.allSettled([run]);
       return run;
     },
     life: () => lives,

@@ -34,6 +34,6 @@ self.onmessage = ({ data }: MessageEvent<WorkerInit | null>) => {
     }
     return kind === "items" ? queue.items() : queue.projection();
   });
-  self.postMessage(result);
+  self.postMessage(result, []);
 };
 process.on("exit", () => closeArchive(db));

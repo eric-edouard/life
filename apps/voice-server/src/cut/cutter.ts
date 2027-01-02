@@ -441,6 +441,9 @@ const close = async (
   return undefined;
 };
 
+// Drizzle's `.get()` omits `| undefined` from its static return type even when SQLite returns no row.
+const hasRow = (row: unknown): boolean => row !== undefined && row !== null;
+
 // The block's fragments with their audio. Those bought already are covered and those a quiet range
 // touches, or whose audio the audio store lost, withdrawn: none is read.
 const readable = async (
@@ -453,18 +456,12 @@ const readable = async (
     if (bought(db, fragment.map, fragment.sourceId)) {
       await cover(db, audio, fragment);
     } else {
-      const bytes =
-        !touchesQuiet(db, fragment.map, fragment.sourceId) &&
-        (await audio.get(fragment.objectKey ?? ""));
-      if (bytes) {
+      const quiet = touchesQuiet(db, fragment.map, fragment.sourceId);
+      const bytes = quiet ? null : await audio.get(fragment.objectKey ?? "");
+      if (bytes !== null) {
         parts.push({ audio: bytes, fragment, map: fragment.map });
       } else {
-        await withdraw(
-          db,
-          audio,
-          fragment,
-          bytes === false ? "quiet" : "no_audio"
-        );
+        await withdraw(db, audio, fragment, quiet ? "quiet" : "no_audio");
       }
     }
   }
@@ -488,7 +485,7 @@ const cover = async (
   fragment: Fragment
 ): Promise<void> => {
   const row = coverFragment(db, fragment);
-  if (row !== undefined) {
+  if (hasRow(row)) {
     await dropAudio(db, audio, fragment);
     record(db, "fragment.covered", { fragment: fragment.id });
   }
@@ -574,14 +571,14 @@ const takeIn = async (
         return holder;
       }
       const row = insertFragment(tx, upload, range, key);
-      if (row === undefined) {
+      if (!hasRow(row)) {
         throw new Error("fragment write lost");
       }
       return row;
     });
   } finally {
     const owned = fragmentWithObject(db, key);
-    if (owned === undefined) {
+    if (!hasRow(owned)) {
       await audio
         .delete(key)
         .catch((error: unknown) => reportError(db, "orphan fragment", error));

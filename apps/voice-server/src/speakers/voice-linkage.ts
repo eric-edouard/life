@@ -49,7 +49,11 @@ function* linkage(vectors: Vector[], threshold: number) {
   return groups.filter((g): g is number[] => !!g);
 }
 
-function nextMerge(best: Best[], groups: unknown[], threshold: number) {
+function nextMerge(
+  best: Best[],
+  groups: (number[] | null)[],
+  threshold: number
+) {
   let pick = -1;
   let score = threshold;
   for (const [a, { b, score: alike }] of best.entries()) {
@@ -64,7 +68,7 @@ function nextMerge(best: Best[], groups: unknown[], threshold: number) {
 // Only rows whose best changed need rescanning; earlier rows may now prefer the merged sum.
 function* afterMerge(
   best: Best[],
-  groups: unknown[],
+  groups: (number[] | null)[],
   average: (a: number, b: number) => number,
   bestOf: (a: number) => Generator<void, Best>,
   [a, b]: [number, number]
@@ -89,7 +93,7 @@ function* afterMerge(
 export function averageLinkageSync(vectors: Vector[], threshold: number) {
   const steps = linkage(vectors, threshold);
   let step = steps.next();
-  while (!step.done) {
+  while (step.done !== true) {
     step = steps.next();
   }
   return step.value;
@@ -101,9 +105,11 @@ export async function averageLinkage(vectors: Vector[], threshold: number) {
   // Even a short regroup must let a correction invalidate its snapshot before it writes.
   await Promise.resolve();
   let step = steps.next();
-  while (!step.done) {
+  while (step.done !== true) {
     if (performance.now() - yieldedAt >= 16) {
-      await new Promise<void>((resolve) => setTimeout(resolve, 0));
+      await new Promise<void>((resolve) => {
+        setTimeout(resolve, 0);
+      });
       yieldedAt = performance.now();
     }
     step = steps.next();

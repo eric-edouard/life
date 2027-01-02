@@ -37,7 +37,7 @@ const ExpectedPiece = z.object({
   speech: z.array(NumberPair),
   start: z.number(),
 });
-const ExpectedPages = z.object({
+export const expectedPagesSchema = z.object({
   fragments: z.tuple([ExpectedFragment]).rest(ExpectedFragment),
   heardThrough: z.number(),
   kept: z.array(NumberPair),
@@ -64,7 +64,7 @@ export async function pageProcessingBench() {
   const bin = new Uint8Array(
     await Bun.file(new URL("omi.bin", dir)).arrayBuffer()
   );
-  const expected = ExpectedPages.parse(
+  const expected = expectedPagesSchema.parse(
     await Bun.file(new URL("expected.json", dir)).json()
   );
   const [kit] = expected.fragments;

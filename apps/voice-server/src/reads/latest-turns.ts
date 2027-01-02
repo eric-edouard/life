@@ -228,14 +228,16 @@ export function latestPassages(
   const isOpen = (row: Assignment | undefined, label: string | null) =>
     label !== null &&
     typeof row?.turnIndex !== "number" &&
-    !row?.personId &&
+    (row?.personId ?? "") === "" &&
     row?.source !== "owner" &&
     row?.status !== "stranger" &&
-    !row?.mixed;
+    row?.mixed !== true;
   const isAsked = passages.some((p) =>
     p.turns.some(
       ({ row, turn }) =>
-        listened.get(turn.jobId) && isOpen(row, turn.speakerLabel)
+        listened.get(turn.jobId) !== null &&
+        listened.get(turn.jobId) !== undefined &&
+        isOpen(row, turn.speakerLabel)
     )
   );
   const likes = new Map(

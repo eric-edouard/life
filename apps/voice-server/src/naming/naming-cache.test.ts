@@ -61,7 +61,7 @@ afterEach(async () => {
 async function ready(queue: ReturnType<typeof queueCache>) {
   for (let i = 0; i < 1000; i += 1) {
     const map = queue.map();
-    if (map && !map.building) {
+    if (map && map.building !== true) {
       return map;
     }
     await Bun.sleep(5);
@@ -128,9 +128,6 @@ test("the map is read-only and cached per queue build, then follows logged chang
     .values({ name: "Guest" })
     .returning()
     .get();
-  if (!person) {
-    throw new Error("missing person");
-  }
   logChange(env.db, "person", person.id);
   const renamed = await ready(queue);
   expect(renamed).not.toBe(first);
@@ -221,137 +218,206 @@ test("one queue reader decodes a voice once and deduplicates repeated conversati
   expect(reader.rank([voice, voice], null)).toHaveLength(2);
 });
 
-for (const retry of ["revision", "backoff", "write during build"] as const) {
-  test(`failed rebuild rejects stale items and retries only after ${retry}`, async () => {
-    seed();
-    const workers: Worker[] = [];
-    const originalWorker = globalThis.Worker;
-    const spawn = mock(() => {
-      const worker = Object.assign(new EventTarget(), {
-        postMessage: mock(),
-        terminate: mock(),
-        unref: mock(),
-      }) as unknown as Worker;
-      workers.push(worker);
-      return worker;
-    });
-    globalThis.Worker = spawn;
-    const now = clock().getTime();
-    setSystemTime(now);
-    try {
-      const queue = cache();
-      expect(queue.map()).toBeNull();
-      const [mapWorker] = workers;
-      if (!mapWorker) {
-        throw new Error("missing map worker");
-      }
-      const snapshot = namingQueue(env.db).projection();
-      mapWorker.onmessage?.(
-        new MessageEvent("message", {
-          data: { seen: latestSeq(env.db), value: snapshot },
-        })
-      );
-      const displayed = queue.map();
-      expect(displayed).toEqual({ ...snapshot, building: false });
-      expect(displayed).not.toBe(snapshot);
+class FakeWorker extends EventTarget implements Worker {
+  kind: string | undefined;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onmessageerror: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  threadId = 0;
+  readonly postCalls: unknown[] = [];
+  referenced = true;
+  terminated = false;
 
-      // Items runs on its own independent worker and is not starved by a stalled map build.
-      const itemsPromise = queue.items();
-      const [, itemsWorker] = workers;
-      if (!itemsWorker) {
-        throw new Error("missing items worker");
-      }
-      const initialItems = namingQueue(env.db).items();
-      itemsWorker.onmessage?.(
-        new MessageEvent("message", {
-          data: { seen: latestSeq(env.db), value: initialItems },
-        })
-      );
-      expect(await itemsPromise).toEqual(initialItems);
+  terminate(): void {
+    this.terminated = true;
+  }
 
-      logChange(env.db, "person", "changed");
-      const items = queue.items();
-      expect(queue.map()?.building).toBe(true);
-      expect(displayed?.building).toBe(false);
-      expect(snapshot).not.toHaveProperty("building");
-      if (retry === "write during build") {
-        logChange(env.db, "person", "newer");
-      }
-      mapWorker.onerror?.(
-        new ErrorEvent("error", { message: "failed map rebuild" })
-      );
-      itemsWorker.onerror?.(
-        new ErrorEvent("error", { message: "failed items rebuild" })
-      );
-      await expect(items).rejects.toThrow("could not build");
-      if (retry !== "write during build") {
-        for (let i = 0; i < 3; i += 1) {
-          expect(queue.map()?.building).toBe(false);
-        }
-        await expect(queue.items()).rejects.toThrow("could not build");
-        expect(spawn).toHaveBeenCalledTimes(2);
-        setSystemTime(now + MAP_RETRY_DELAY - 1);
-        queue.map();
-        expect(spawn).toHaveBeenCalledTimes(2);
-        if (retry === "revision") {
-          logChange(env.db, "person", "newer");
-        } else {
-          setSystemTime(now + MAP_RETRY_DELAY);
-        }
-      }
-      expect(queue.map()?.building).toBe(true);
-      expect(spawn).toHaveBeenCalledTimes(3);
-      const retryItems = queue.items();
-      expect(spawn).toHaveBeenCalledTimes(4);
-      const nextItemsWorker = workers[3];
-      if (!nextItemsWorker) {
-        throw new Error("missing replacement items worker");
-      }
-      nextItemsWorker.onerror?.(
-        new ErrorEvent("error", { message: "failed again" })
-      );
-      await expect(retryItems).rejects.toThrow("could not build");
-      expect(spawn).toHaveBeenCalledTimes(4);
-    } finally {
-      globalThis.Worker = originalWorker;
-      setSystemTime();
+  ref(): void {
+    this.referenced = true;
+  }
+
+  unref(): void {
+    this.referenced = false;
+  }
+
+  postMessage(message: unknown) {
+    this.postCalls.push(message);
+    if (
+      typeof message === "object" &&
+      message !== null &&
+      "kind" in message &&
+      typeof message.kind === "string" &&
+      message.kind !== ""
+    ) {
+      this.kind = message.kind;
     }
-  });
+  }
 }
+
+async function runFailedRebuildTest(
+  retry: "revision" | "backoff" | "write during build"
+) {
+  seed();
+  const workers: FakeWorker[] = [];
+  const originalWorker = globalThis.Worker;
+  const spawn = mock(() => {
+    const worker = new FakeWorker();
+    workers.push(worker);
+    return worker;
+  });
+  Object.defineProperty(globalThis, "Worker", {
+    configurable: true,
+    value: spawn,
+    writable: true,
+  });
+  const now = clock().getTime();
+  setSystemTime(now);
+  try {
+    const queue = cache();
+    expect(queue.map()).toBeNull();
+    const [mapWorker] = workers;
+    if (!mapWorker) {
+      throw new Error("missing map worker");
+    }
+    const snapshot = namingQueue(env.db).projection();
+    mapWorker.onmessage?.(
+      new MessageEvent("message", {
+        data: { seen: latestSeq(env.db), value: snapshot },
+      })
+    );
+    const displayed = queue.map();
+    expect(displayed).toEqual({ ...snapshot, building: false });
+    expect(displayed).not.toBe(snapshot);
+
+    // Items runs on its own independent worker and is not starved by a stalled map build.
+    const itemsPromise = queue.items();
+    const [, itemsWorker] = workers;
+    if (!itemsWorker) {
+      throw new Error("missing items worker");
+    }
+    const initialItems = namingQueue(env.db).items();
+    itemsWorker.onmessage?.(
+      new MessageEvent("message", {
+        data: { seen: latestSeq(env.db), value: initialItems },
+      })
+    );
+    expect(await itemsPromise).toEqual(initialItems);
+
+    logChange(env.db, "person", "changed");
+    const items = queue.items();
+    expect(queue.map()?.building).toBe(true);
+    expect(displayed?.building).toBe(false);
+    expect(snapshot).not.toHaveProperty("building");
+    if (retry === "write during build") {
+      logChange(env.db, "person", "newer");
+    }
+    mapWorker.onerror?.(
+      new ErrorEvent("error", { message: "failed map rebuild" })
+    );
+    itemsWorker.onerror?.(
+      new ErrorEvent("error", { message: "failed items rebuild" })
+    );
+    await expect(items).rejects.toThrow("could not build");
+    return { now, queue, spawn, workers };
+  } catch (error) {
+    Object.defineProperty(globalThis, "Worker", {
+      configurable: true,
+      value: originalWorker,
+      writable: true,
+    });
+    setSystemTime();
+    throw error;
+  }
+}
+
+async function finishRetryVerification(
+  queue: ReturnType<typeof cache>,
+  spawn: ReturnType<typeof mock>,
+  workers: FakeWorker[],
+  originalWorker: typeof Worker
+) {
+  try {
+    expect(queue.map()?.building).toBe(true);
+    expect(spawn).toHaveBeenCalledTimes(3);
+    const retryItems = queue.items();
+    expect(spawn).toHaveBeenCalledTimes(4);
+    const nextItemsWorker = workers[3];
+    if (!nextItemsWorker) {
+      throw new Error("missing replacement items worker");
+    }
+    nextItemsWorker.onerror?.(
+      new ErrorEvent("error", { message: "failed again" })
+    );
+    await expect(retryItems).rejects.toThrow("could not build");
+    expect(spawn).toHaveBeenCalledTimes(4);
+  } finally {
+    Object.defineProperty(globalThis, "Worker", {
+      configurable: true,
+      value: originalWorker,
+      writable: true,
+    });
+    setSystemTime();
+  }
+}
+
+test.each(["revision", "backoff"] as const)(
+  "failed rebuild rejects stale items and retries only after %s",
+  async (retry) => {
+    const originalWorker = globalThis.Worker;
+    const { now, queue, spawn, workers } = await runFailedRebuildTest(retry);
+    try {
+      for (let i = 0; i < 3; i += 1) {
+        expect(queue.map()?.building).toBe(false);
+      }
+      await expect(queue.items()).rejects.toThrow("could not build");
+      expect(spawn).toHaveBeenCalledTimes(2);
+      setSystemTime(now + MAP_RETRY_DELAY - 1);
+      queue.map();
+      expect(spawn).toHaveBeenCalledTimes(2);
+      if (retry === "revision") {
+        logChange(env.db, "person", "newer");
+      } else {
+        setSystemTime(now + MAP_RETRY_DELAY);
+      }
+    } finally {
+      await finishRetryVerification(queue, spawn, workers, originalWorker);
+    }
+  }
+);
+
+test("failed rebuild rejects stale items and retries only after write during build", async () => {
+  const originalWorker = globalThis.Worker;
+  const { queue, spawn, workers } =
+    await runFailedRebuildTest("write during build");
+  expect(workers).toHaveLength(2);
+  await finishRetryVerification(queue, spawn, workers, originalWorker);
+});
 
 // A write and a reader during the items build wait for it: no second worker, no second build posted.
 const readDuringBuild = (
   queue: ReturnType<typeof cache>,
   workers: unknown[],
-  posts: { mock: { calls: unknown[] } }
+  postCalls: unknown[]
 ): { started: number[]; waiting: Promise<NamingCard[]> } => {
   logChange(env.db, "person", "during");
   const waiting = Promise.resolve(queue.items());
-  return { started: [workers.length, posts.mock.calls.length], waiting };
+  return { started: [workers.length, postCalls.length], waiting };
 };
 
 test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switches) do not invalidate cached items or map, a slow map never blocks items, and readers during a build start no second one", async () => {
   seed();
-  const workers: { kind?: string; worker: Worker }[] = [];
+  const workers: FakeWorker[] = [];
   const originalWorker = globalThis.Worker;
   const spawn = mock(() => {
-    const entry: { kind?: string; worker: Worker } = {
-      worker: undefined as unknown as Worker,
-    };
-    const worker = Object.assign(new EventTarget(), {
-      postMessage: mock((msg: { kind?: string } | null) => {
-        if (msg?.kind) {
-          entry.kind = msg.kind;
-        }
-      }),
-      terminate: mock(),
-      unref: mock(),
-    }) as unknown as Worker;
-    entry.worker = worker;
-    workers.push(entry);
+    const worker = new FakeWorker();
+    workers.push(worker);
     return worker;
   });
-  globalThis.Worker = spawn;
+  Object.defineProperty(globalThis, "Worker", {
+    configurable: true,
+    value: spawn,
+    writable: true,
+  });
   try {
     const queue = cache();
     // Start a map build and never finish it (simulating slow 3D PCA).
@@ -362,16 +428,15 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     // Naming queue completes on its own worker while map is still building.
     const itemsPromise = queue.items();
     expect(workers).toHaveLength(2);
-    const [, itemsEntry] = workers;
-    expect(itemsEntry?.kind).toBe("items");
-    if (!itemsEntry) {
+    const [, itemsWorker] = workers;
+    expect(itemsWorker?.kind).toBe("items");
+    if (!itemsWorker) {
       throw new Error("missing items worker");
     }
-    const post = itemsEntry.worker.postMessage as ReturnType<typeof mock>;
-    const during = readDuringBuild(queue, workers, post);
+    const during = readDuringBuild(queue, workers, itemsWorker.postCalls);
     expect(during.started).toStrictEqual([2, 1]);
     const expected = namingQueue(env.db).items();
-    itemsEntry.worker.onmessage?.(
+    itemsWorker.onmessage?.(
       new MessageEvent("message", {
         data: { seen: latestSeq(env.db), value: expected },
       })
@@ -380,18 +445,18 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     expect(await during.waiting).toBe(await itemsPromise);
 
     // Unrelated change-log kinds do not trigger a rebuild of items.
-    const beforeCalls = post.mock.calls.length;
+    const beforeCalls = itemsWorker.postCalls.length;
     logChange(env.db, "mac", "mac");
     logChange(env.db, "switches", "switches");
     logChange(env.db, "vocabulary", "vocabulary");
     expect(await queue.items()).toEqual(expected);
-    expect(post.mock.calls.length).toBe(beforeCalls);
+    expect(itemsWorker.postCalls.length).toBe(beforeCalls);
 
     // A relevant change makes `itemsStale()` return the warm snapshot immediately while triggering a background rebuild.
     logChange(env.db, "job", "job-dirty");
     const staleResult = await queue.itemsStale();
     expect(staleResult).toEqual(expected);
-    expect(post.mock.calls.length).toBe(beforeCalls + 1);
+    expect(itemsWorker.postCalls.length).toBe(beforeCalls + 1);
 
     // After an owner answer (`invalidateStale`), `itemsStale()` must NOT return the pre-answer snapshot;
     // it waits for a rebuild covering the answer seq.
@@ -405,7 +470,7 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     await Promise.resolve();
     expect(resolvedEarly).toBe(false);
     // Completing the stale in-flight build (pre-answer seq) must still wait for the post-answer rebuild.
-    itemsEntry.worker.onmessage?.(
+    itemsWorker.onmessage?.(
       new MessageEvent("message", {
         data: { seen: latestSeq(env.db) - 1, value: [...expected] },
       })
@@ -413,14 +478,18 @@ test("voice-naming-one-build-in-flight: unrelated change-log writes (mac, switch
     await Promise.resolve();
     expect(resolvedEarly).toBe(false);
     // Completing the post-answer rebuild resolves `itemsStale()` with the updated snapshot.
-    itemsEntry.worker.onmessage?.(
+    itemsWorker.onmessage?.(
       new MessageEvent("message", {
         data: { seen: latestSeq(env.db), value: [] },
       })
     );
     expect(await afterAnswerPromise).toEqual([]);
   } finally {
-    globalThis.Worker = originalWorker;
+    Object.defineProperty(globalThis, "Worker", {
+      configurable: true,
+      value: originalWorker,
+      writable: true,
+    });
   }
 });
 
@@ -475,7 +544,7 @@ test("a voice with no samples comes after the ones with names to offer", () => {
 
 test("whom a new voice sounds like is worked out off the request, and follows a correction", async () => {
   const person = (name: string) =>
-    env.db.insert(people).values({ name }).returning().get()?.id ?? "";
+    env.db.insert(people).values({ name }).returning().get().id;
   const known = seed();
   assign(env.db, {
     jobId: known.jobId,

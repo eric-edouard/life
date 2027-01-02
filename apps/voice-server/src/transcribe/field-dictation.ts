@@ -137,13 +137,15 @@ function oncePerRecording(hear: Hearing): Hearing {
     const forget = (): void => {
       hearings.delete(key);
     };
-    hearing.then(
-      (said) =>
-        "text" in said && said.text.trim().length > 0
-          ? setTimeout(forget, ANSWER_KEPT_MS).unref()
-          : forget(),
-      forget
-    );
+    void hearing
+      .then((said) => {
+        if ("text" in said && said.text.trim().length > 0) {
+          setTimeout(forget, ANSWER_KEPT_MS).unref();
+        } else {
+          forget();
+        }
+      })
+      .catch(forget);
     return hearing;
   };
 }

@@ -16,12 +16,12 @@ describe("heartbeat connection states", () => {
       "utf8"
     );
     const body = swift.slice(swift.indexOf("var caseName"));
-    const sent = [...body.matchAll(/: "([a-z_]+)"/g)].map((m) => m[1]);
+    const sent = [...body.matchAll(/: "([a-z_]+)"/g)].flatMap((m) =>
+      m[1] === undefined ? [] : [m[1]]
+    );
     expect(sent.length).toBeGreaterThan(5);
     expect(
-      sent.filter(
-        (s) => !(connectionStates as readonly string[]).includes(s as string)
-      )
+      sent.filter((s) => !(connectionStates as readonly string[]).includes(s))
     ).toEqual([]);
   });
 });

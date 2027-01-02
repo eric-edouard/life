@@ -15,7 +15,9 @@ appendFileSync(
 );
 if (args[0] === "cat" && !there("inited")) {
   if (there("old")) {
-    console.error("Fatal: unable to open config file: stat: no such file");
+    process.stderr.write(
+      "Fatal: unable to open config file: stat: no such file\n"
+    );
   }
   process.exit(there("old") ? 1 : 10);
 }
@@ -51,12 +53,12 @@ if (args[0] === "backup") {
     await Bun.sleep(10_000);
   }
   if (there("fail")) {
-    console.error("Fatal: repository is locked");
+    process.stderr.write("Fatal: repository is locked\n");
     process.exit(1);
   }
-  console.log('{"message_type":"status"}');
-  console.log(
-    '{"message_type":"summary","data_added":1234,"snapshot_id":"5f2d0e1c9a"}'
+  process.stdout.write('{"message_type":"status"}\n');
+  process.stdout.write(
+    '{"message_type":"summary","data_added":1234,"snapshot_id":"5f2d0e1c9a"}\n'
   );
   process.exit(there("partial") ? 3 : 0);
 }
