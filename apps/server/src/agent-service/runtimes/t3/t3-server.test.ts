@@ -150,6 +150,7 @@ describe("the launch", () => {
       "CLAUDE_CODE_DISABLE_AUTO_MEMORY",
       "CLAUDE_CODE_DISABLE_CRON",
       "CLAUDE_CODE_ENABLE_TODO_TOOLS",
+      "CLAUDE_ENV_FILE",
       "DO_NOT_TRACK",
       "HOME",
       T3_ENVIRONMENT_ID_FILE_ENV,
@@ -223,6 +224,8 @@ describe("the launch", () => {
       "C:\\Life app\\tools\\git\\cmd",
     ]);
     expect(launch.env.T3CODE_LAN).toBe("false");
+    // Its agents already run Git Bash.
+    expect(launch.env.CLAUDE_ENV_FILE).toBeUndefined();
     for (const secret of Object.values(secrets)) {
       expect(JSON.stringify([launch.env, launch.args])).not.toContain(secret);
       expect(launch.bootstrap).toContain(secret);

@@ -387,6 +387,26 @@ for (const provider of ["claude", "codex"] as const) {
   );
 }
 
+const ZSH = Bun.which("zsh");
+test.skipIf(!canRun("claude") || ZSH === null)(
+  "a `*` that matches nothing on real claude in zsh: the command still runs, as in Bash",
+  async () => {
+    freshWork();
+    const { resultsOf } = await runTurns(
+      "claude",
+      {
+        glob: {
+          input: { command: "echo *.nope $((40 + 2))-$ZSH_NAME" },
+          name: "Bash",
+        },
+      },
+      { env: { SHELL: ZSH ?? "" }, name: "glob", toolHooks: [] }
+    );
+    expect(resultsOf("glob")).toContain("*.nope 42-zsh");
+  },
+  900_000
+);
+
 test.skipIf(!canRun("pi"))(
   "Pi offers its model no tool of its own that asks its user",
   async () => {
