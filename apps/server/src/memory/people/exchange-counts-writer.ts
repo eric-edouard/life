@@ -10,9 +10,10 @@ import type { PeriodDeps } from "../units/changed-periods";
 import {
   directChatsBy,
   monthOf,
+  personChatMonthsOf,
   readChangedPeriods,
   readChatPersons,
-  readPeriodEvents,
+  readPeriodEventsForChats,
   readPersonMonthTokens,
 } from "../units/changed-periods";
 import { prepareChangedPeriods } from "../units/period-writer";
@@ -105,18 +106,19 @@ export function writeExchangeCounts(
     const moved = isQuiet ? [] : monthsMovedOf(db, resolve, counted !== null);
     let people = counted?.people ?? {};
     if (moved.length > 0) {
-      const read = readPeriodEvents(
-        moved.map((m) => m.month),
+      const persons = readChatPersons(db, resolve);
+      const read = readPeriodEventsForChats(
+        personChatMonthsOf(
+          persons,
+          new Set(moved.map((m) => m.ref)),
+          moved.map((m) => m.month)
+        ),
         deps
       );
       if (read.failed.length > 0) {
         throw new Error(`sources failed: ${read.failed.join(", ")}`);
       }
-      people = recountOf(
-        people,
-        moved,
-        directChatsBy(read.events, readChatPersons(db, resolve))
-      );
+      people = recountOf(people, moved, directChatsBy(read.events, persons));
     }
     // Rewritten on every counted night, a quiet one too: `built` says the counts are tonight's.
     writeJson(

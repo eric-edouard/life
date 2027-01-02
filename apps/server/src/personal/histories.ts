@@ -42,9 +42,10 @@ import type { PeriodDeps } from "../memory/units/changed-periods";
 import {
   directChatsBy,
   monthOf,
+  personChatMonthsOf,
   readChangedPeriods,
   readChatPersons,
-  readPeriodEvents,
+  readPeriodEventsForChats,
   readPersonMonthTokens,
 } from "../memory/units/changed-periods";
 import {
@@ -461,18 +462,20 @@ async function buildMonthCalls(
   if (missing.length === 0) {
     return true;
   }
-  const read = readPeriodEvents(
-    missing.map((w) => w.month),
+  const persons = readChatPersons(ctx.db, ctx.people.resolve);
+  const read = readPeriodEventsForChats(
+    personChatMonthsOf(
+      persons,
+      new Set(missing.map((w) => w.ref)),
+      missing.map((w) => w.month)
+    ),
     ctx.deps
   );
   if (read.failed.length > 0) {
     return false;
   }
   ctx.inPerson ??= inPersonOf(await ctx.readSummaries(), ctx.people);
-  const direct = directChatsBy(
-    read.events,
-    readChatPersons(ctx.db, ctx.people.resolve)
-  );
+  const direct = directChatsBy(read.events, persons);
   for (const { month, ref } of missing) {
     const got = monthCallsOf(
       direct.get(ref) ?? [],

@@ -322,22 +322,31 @@ export function readChangedPeriods(
   };
 }
 
-/** The with-people events of `months` (each run read once, a day of slack either side), as `readWithPeople` keeps them. */
-export function readPeriodEvents(
+/**
+ * Hands `visit` the with-people events of `months` (a day of slack either side of each run), as `readWithPeople` keeps
+ * them, one source's month at a time: his whole history at once took 4 to 8 GB, so a visitor keeps only what it counts.
+ * Returns the sources that could not be read.
+ */
+export function visitPeriodEvents(
   months: Iterable<string>,
+  visit: (events: SourceEvent[]) => void,
   deps: PeriodDeps = livePeriodDeps()
-) {
+): string[] {
   const failed: string[] = [];
-  const ranges = monthRangesOf(months);
-  const events = deps.sources().flatMap((s) => {
-    try {
-      return ranges.flatMap((r) => deps.read(s.name, r.since, r.before));
-    } catch {
-      failed.push(s.name);
-      return [];
+  const slices = monthSlicesOf(months);
+  for (const s of deps.sources()) {
+    for (const { before, since } of slices) {
+      let events: SourceEvent[];
+      try {
+        events = deps.read(s.name, since, before);
+      } catch {
+        failed.push(s.name);
+        break;
+      }
+      visit(events.filter(isPeopleEvent));
     }
-  });
-  return { events: events.filter(isPeopleEvent), failed };
+  }
+  return failed;
 }
 
 function groupMonthsBySource(
@@ -437,6 +446,18 @@ export function readChatDirectory(
 }
 export type ChatDirectory = ReturnType<typeof readChatDirectory>;
 
+/** Each 1:1 chat (`persons`) of one of `refs`, with all of `months`: what `readPeriodEventsForChats` reads of them. */
+export const personChatMonthsOf = (
+  persons: ReadonlyMap<string, string>,
+  refs: ReadonlySet<string>,
+  months: readonly string[]
+) =>
+  new Map(
+    [...persons].flatMap(([chat, ref]) =>
+      refs.has(ref) ? [[chat, months] as const] : []
+    )
+  );
+
 /** Each person's 1:1 messages in `events`, by the person each chat's whole history makes it (`readChatPersons`), never a slice's. */
 export function directChatsBy(
   events: SourceEvent[],
@@ -456,11 +477,51 @@ export function directChatsBy(
   return out;
 }
 
+/** Before this month a whole read takes everything at once: no chat or mail store of his holds much that old. */
+const FIRST_MONTH = "2000-01";
+
+/** One read of a source, and the local months it is read for (its slack holds its neighbours' messages too). */
+export interface PeriodRead {
+  before?: Date;
+  holds: (month: string) => boolean;
+  since: Date;
+}
+
+/** Each of `months` as a read of its own. */
+export const periodReadsOf = (months: Iterable<string>): PeriodRead[] =>
+  [...new Set(months)].flatMap((m) =>
+    monthRangesOf([m]).map((r) => ({ ...r, holds: (x) => x === m }))
+  );
+
 /**
- * Where a whole read of a source starts: its store's earliest message when it keeps one (`holding`), else the epoch: a
- * store read in place (Messages, Mail) tells no earliest. Read once per source (a first run, a rebuild, a deletion).
+ * A whole read of a source, in reads of a month: from its store's earliest message when it keeps one (`holding`), else
+ * the epoch (a store read in place, Messages or Mail, tells no earliest), to the last one, whatever its date. Read once
+ * per source (a first run, a rebuild, a deletion).
  */
-export const coldFloorOf = (s: PeriodSource): Date => {
+export function wholeReadsOf(s: PeriodSource, now: Date): PeriodRead[] {
   const earliest = s.holding?.()?.earliest;
-  return earliest ? new Date(earliest) : new Date(0);
-};
+  const floor = earliest ? new Date(earliest) : new Date(0);
+  const last = monthOf(now.toISOString());
+  const months: string[] = [];
+  const from = prevMonthOf(monthOf(floor.toISOString()));
+  for (
+    let m = from > FIRST_MONTH ? from : FIRST_MONTH;
+    m <= last;
+    m = nextMonthOf(m)
+  ) {
+    months.push(m);
+  }
+  const first = months[0] ?? last;
+  return [
+    {
+      before: new Date(monthStart(first).getTime() + DAY),
+      holds: (m) => m < first,
+      since: floor,
+    },
+    ...periodReadsOf(months),
+    {
+      holds: (m) => m > last,
+      since: new Date(monthStart(nextMonthOf(last)).getTime() - DAY),
+    },
+  ];
+}

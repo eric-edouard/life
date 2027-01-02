@@ -5,6 +5,7 @@ import { rm } from "node:fs/promises";
 import { clock } from "../../core/clock";
 import type { SourceEvent } from "../../records/source";
 import { periodWorld } from "../../test-data/period-world";
+import { OWNER } from "../identity/read-truth";
 import { sentDraftsOf } from "../owner-requests/sent-drafts";
 import { directChats } from "../people/closeness";
 import { chatLinesOf } from "../search/chat-hits";
@@ -19,17 +20,30 @@ import {
 } from "./communication-style-read";
 import {
   communicationStyles,
-  communicationStyleTargetsOf,
   dueStylesOf,
   inputOf,
   styleLines,
 } from "./communication-styles";
 import { readNightStyleSamples, sentKeysOf } from "./night-style-samples";
-import { styleSampleOf } from "./style-samples";
+import { hasWritingOf, styleSampleOf } from "./style-samples";
 import { STYLE_WANTS } from "./style-wants";
 
 /** A style's head, under its digest. */
 const BO_HEAD = /^With Test Bo \(styleDigest: [0-9a-f]{12}\):$/;
+
+/** Each paged person's sample from every message at once: what the month-by-month reads must equal. */
+const communicationStyleTargetsOf = (
+  paged: Set<string>,
+  direct: Map<string, SourceEvent[]>,
+  sent: ReadonlySet<string> = new Set()
+) =>
+  [...paged].flatMap((ref) => {
+    const sample = styleSampleOf(
+      ref === OWNER ? [] : (direct.get(ref) ?? []),
+      sent
+    );
+    return hasWritingOf(sample) ? [{ ref, sample }] : [];
+  });
 
 const msg = (
   i: number,
