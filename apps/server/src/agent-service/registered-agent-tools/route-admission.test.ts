@@ -154,6 +154,7 @@ const HIS_DATA = [
   "/vault/1password/disconnect",
   "/reporting/phone",
   "/host-update",
+  "/requests/x/continue",
 ];
 const NOT_FOUND = 404;
 
