@@ -196,10 +196,18 @@ test("the views holding the thread layer only its fixed frame", () => {
   expect(layered).toEqual([
     "Root/RootView.swift: .overlay(alignment: .bottom) { CompactTabs() }",
     "Root/RootView.swift: .overlay(alignment: .top) { ToastHost(setupLine: visibleSetupLine) }",
-    "Root/RootView.swift: .overlay(alignment: .bottom) { DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() } }",
+    "Root/RootView.swift: .overlay(alignment: .bottom) {",
     "Root/RootView.swift: .safeAreaBar(edge: .bottom, spacing: Metrics.Spacing.zero) { bottomBar() }",
     // The Mac's: the count on a sidebar tab.
     "Root/Mac/MacShell.swift: .overlay(alignment: .topTrailing) {",
+  ]);
+  const rootOverlayBodies = blocksOf(
+    code("Root/RootView.swift").join("\n"),
+    /\.overlay\(alignment: \.bottom\)\s*\{/g
+  ).map((block) => block.slice(0, -1).trim());
+  expect(rootOverlayBodies).toEqual([
+    "CompactTabs()",
+    "DictationBar(dictations: dictations, isAway: isAwayFromLife) { toThread() }",
   ]);
 });
 

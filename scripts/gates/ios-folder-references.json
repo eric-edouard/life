@@ -174,5 +174,5 @@
     "Sync",
     "Toasts"
   ],
-  "Toasts": ["Root"]
+  "Toasts": ["Dictation", "Root"]
 }
