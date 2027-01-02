@@ -1,10 +1,9 @@
-import { cachedNonBlockingState } from "../core/cached";
-import { clock, MIN } from "../core/clock";
+import { clock } from "../core/clock";
 import { asDataOf } from "../core/data-tag";
 import { isOwnLife } from "../core/platform";
 import type { Settings } from "../core/settings";
 import { settings } from "../core/settings";
-import { integrationsNow } from "../host/integrations/integrations";
+import { readAgentIntegrations } from "../host/integrations/integrations";
 import type { Integration } from "../host/integrations/integrations";
 import { hostPlatform } from "../host/platform/host-platform";
 import { readAccessNow } from "../host/platform/mac-access";
@@ -15,42 +14,35 @@ import { settingDefinitionOf } from "../wire/settings/setting-definitions";
 // What works on the owner's computer as a full turn starts (`AgentService.computerNow`): the screen, the connections that
 // don't work, and the permissions and computer features that are off. Facts only; `prompts/host-access.vN.md` says how to read them.
 
-/** How long a turn waits for the screen's state and the permissions, read side by side. */
+/** How long a turn waits for the screen, permissions and connections, read side by side. */
 const READ_WAIT_MS = 1000;
-
-/** The connections that don't work, with when they were read: kept 5 minutes, a failed read 10 seconds, and never waited for. */
-const connectionsNow = (read: () => Promise<Integration[]>) =>
-  cachedNonBlockingState({
-    fallback: null,
-    key: "computer-now.connections",
-    ms: 5 * MIN,
-    read: async () => ({
-      at: clock().toISOString(),
-      notWorking: (await read())
-        .filter(
-          (i) =>
-            i.isUnread === true ||
-            i.state === "broken" ||
-            i.state === "waiting_on_user"
-        )
-        .map(({ canReconnectFromPhone, name, state, why }) => ({
-          name,
-          state,
-          why,
-          // Setup on the computer refuses these (`openMacSetupStep`): they reconnect in his app.
-          ...(canReconnectFromPhone === true
-            ? { fixAt: "life://open?screen=settings/phone/messaging-networks" }
-            : {}),
-        })),
-    }),
-    retryNullAfter: 10_000,
-  }).value;
 
 const inTime = async <T>(read: () => Promise<T>): Promise<T | null> =>
   await Promise.race([
     read().catch(() => null),
     Bun.sleep(READ_WAIT_MS).then(() => null),
   ]);
+
+/** Bound a fresh read to this turn. A late answer never becomes another turn's setup advice. */
+const connectionsNow = (read: () => Promise<Integration[]>) =>
+  inTime(async () => ({
+    at: clock().toISOString(),
+    notWorking: (await read())
+      .filter(
+        (i) =>
+          (i.id === "ai" && i.openStep === "ai") ||
+          i.isUnread === true ||
+          i.state === "broken" ||
+          i.state === "waiting_on_user"
+      )
+      .map(({ fixAt, name, openStep, state, why }) => ({
+        fixAt,
+        name,
+        openStep,
+        state,
+        why,
+      })),
+  }));
 
 /** The macOS permissions Life uses that are off; Photos and Contacts are never asked for (Full Disk Access covers them). Pure. */
 const permissionsOffOf = ({ statuses }: AccessStatuses) => [
@@ -64,7 +56,14 @@ const permissionsOffOf = ({ statuses }: AccessStatuses) => [
       return [];
     }
     const status = statuses[permission] ?? "unknown";
-    return [{ gives: caption, name: label, openStep: id, status }];
+    return [
+      {
+        gives: caption,
+        name: label,
+        ...((status === "missing" || status === "refused") && { openStep: id }),
+        status,
+      },
+    ];
   }),
   // No step opens it. macOS also says `missing` while Messages is closed, so only a refusal is known.
   ...(statuses.automation === "done"
@@ -107,7 +106,7 @@ export async function readComputerNow({
   isOwn = isOwnLife(),
   platform = hostPlatform,
   readAccess = readAccessNow,
-  readIntegrations = () => integrationsNow(),
+  readIntegrations = readAgentIntegrations,
   readSettings = settings,
 }: {
   isOwn?: boolean;
@@ -122,10 +121,10 @@ export async function readComputerNow({
   if (!isOwn) {
     return undefined;
   }
-  const connections = connectionsNow(readIntegrations);
-  const [screen, access] = await Promise.all([
+  const [screen, access, connections] = await Promise.all([
     screenNow(platform.readIsLocked),
     platform.asksFullDiskAccess ? inTime(readAccess) : undefined,
+    connectionsNow(readIntegrations),
   ]);
   return asDataOf(
     "computer_now",
