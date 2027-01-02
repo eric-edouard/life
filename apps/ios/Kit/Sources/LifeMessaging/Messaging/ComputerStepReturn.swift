@@ -22,6 +22,7 @@ public final class ComputerStepReturn {
     }
 
     /// Cut short (he left, or Life went out of reach), it stays due for when he is back.
+    @preconcurrency
     public func refreshOnceDone(in settings: SettingsView?, _ refresh: @MainActor () async -> Void) async {
         guard isDone(in: settings) else { return }
         await refresh()
