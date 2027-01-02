@@ -61,6 +61,10 @@ const sensitivePaths = [
   "tools/merge-pr.sh",
   "tools/push-main.sh",
   "scripts/doors/merge-pr.ts",
+  "scripts/doors/promotion-steps.ts",
+  "scripts/doors/promotion-candidate-hunks.ts",
+  "scripts/doors/promotion-repair-report.ts",
+  "scripts/shared/diff-hunks.ts",
   "scripts/doors/publication.py",
   ".work-on-code.json",
   "scripts/gates/outgoing.ts",
@@ -695,6 +699,12 @@ describe("check-scope 13", () => {
         (file) => isStrictReleasePath(file) && !isMatch(mirror.strict, file)
       )
     ).toStrictEqual([]);
+    expect(
+      isMatch(
+        mirror.strict,
+        "apps/server/src/memory/needs-owner/answer-submitted-request-validation.ts"
+      )
+    ).toBe(true);
     const missingApp = mirror.production.filter((p) => p !== "apps/**");
     expect(isMatch(missingApp, "apps/future/new.ts")).toBe(false);
   });
