@@ -211,16 +211,7 @@ public enum SiteSignIn {
             host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
 
-        /// Parsed date of `lastUsedAt` (supports ISO-8601 with and without fractional seconds).
-        public var lastUsedDate: Date? {
-            guard let lastUsedAt, !lastUsedAt.isEmpty else { return nil }
-            for fractional in [true, false] {
-                do {
-                    return try Date.ISO8601FormatStyle(includingFractionalSeconds: fractional).parse(lastUsedAt)
-                } catch { continue }
-            }
-            return nil
-        }
+        public var lastUsedDate: Date? { lastUsedAt.flatMap(Date.init(wire:)) }
 
         public init(id: String, origin: String, account: String, state: String, lastUsedAt: String? = nil) {
             (self.id, self.origin, self.account, self.state, self.lastUsedAt) = (
