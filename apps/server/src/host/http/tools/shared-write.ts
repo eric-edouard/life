@@ -176,6 +176,8 @@ export interface SharedWrite<S extends z.ZodObject> extends Omit<
   allowedAgentRoles: readonly AgentToolRole[];
   connector?: SurfaceInput;
   isLoadedAtStartForMain?: boolean;
+  /** Extra input fields omitted for specific agent roles (e.g. `withdraw` on `reader`). */
+  omitForRole?: Partial<Record<AgentToolRole, readonly string[]>>;
   run: (args: z.infer<S>, caller: WriteCaller) => ReturnType<Tool<S>>;
   turnRules?: TurnRules;
 }

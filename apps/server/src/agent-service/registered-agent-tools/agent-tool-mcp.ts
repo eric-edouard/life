@@ -183,9 +183,9 @@ const AGENT_TOOL_INPUTS = new Map<string, z.ZodObject>();
  * Registered agent tool `name`'s input, cached on its first server and reused (`compiledToolOf` then compiles it once):
  * the agent tool server's definitions are built per request, while each tool's input shape is fixed by its name.
  */
-const agentToolInputOf = (name: string, input: z.ZodObject): z.ZodObject => {
-  const known = AGENT_TOOL_INPUTS.get(name) ?? input;
-  AGENT_TOOL_INPUTS.set(name, known);
+const agentToolInputOf = (key: string, input: z.ZodObject): z.ZodObject => {
+  const known = AGENT_TOOL_INPUTS.get(key) ?? input;
+  AGENT_TOOL_INPUTS.set(key, known);
   return known;
 };
 
@@ -225,7 +225,7 @@ export function registeredAgentToolServer(
       says: hasReads
         ? def.says
         : wholeTextOf(saysOf(def.says)[0], saysOf(def.says)[1]),
-      input: agentToolInputOf(def.name, def.input),
+      input: agentToolInputOf(`${role}:${def.name}`, def.input),
       run: async (args, call) => {
         const a = agentOf(agentService.db, id);
         if (!turnRules.whileInactive && a?.status !== "active") {
@@ -248,7 +248,15 @@ export function registeredAgentToolServer(
    * with no reads there, its whole text.
    */
   const sharedWithAgentTools = (w: SharedWrite<z.ZodObject>) => {
-    const input = inputAt(w.input, w.agentTool);
+    const roleOmit = w.omitForRole?.[role];
+    const surface =
+      roleOmit && roleOmit.length > 0
+        ? {
+            ...w.agentTool,
+            omit: [...(w.agentTool?.omit ?? []), ...roleOmit],
+          }
+        : w.agentTool;
+    const input = inputAt(w.input, surface);
     const roleLine = roleLineOf(w.allowedAgentRoles, role, input.shape.said);
     const [line, page] = saysOf(w.says);
     return agentTool({
