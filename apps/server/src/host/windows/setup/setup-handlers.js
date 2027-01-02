@@ -307,6 +307,7 @@ export function createSetupHandlers(rawCtx) {
         .readWebStatus()
         .then(draw)
         .catch(() => draw());
+      draw();
       return;
     }
     if (data.stopBackup !== undefined) {

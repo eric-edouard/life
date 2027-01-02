@@ -284,7 +284,7 @@ declare module "*/setup-address.js" {
     leave: () => void;
   }): {
     answerAddress: () => Promise<void>;
-    readWebStatus: () => Promise<void>;
+    readWebStatus: (background?: boolean) => Promise<void>;
   };
   const path: string;
   export default path;

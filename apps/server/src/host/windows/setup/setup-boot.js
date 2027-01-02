@@ -336,7 +336,7 @@ export function createSetupBoot(ctx) {
       }
       if (shownStep() === "address" && isWebAddressSettling(S)) {
         void actions
-          .readWebStatus()
+          .readWebStatus(true)
           .then(draw)
           .catch(() => undefined);
       }
@@ -346,7 +346,7 @@ export function createSetupBoot(ctx) {
         webAddressStateOf(S.web) !== "ready"
       ) {
         void actions
-          .readWebStatus()
+          .readWebStatus(true)
           .then(draw)
           .catch(() => undefined);
       }

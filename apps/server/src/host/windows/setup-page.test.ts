@@ -1400,7 +1400,8 @@ test.skipIf(!browser)(
       answer = { refused: "too many requests" };
       await page.goto("about:blank");
       await page.goto(setupPageUrlOf(setup.url, "address"));
-      await says("Certificate expired.");
+      await says("Certificate expired");
+      await says("Pick my own");
       expect(await page.locator("[data-copy-text]").count()).toBe(0);
       await captureOf(page, "windows-address-expired");
       status = { ...status, expires: new Date(Date.now() + 86_400_000).toISOString() };

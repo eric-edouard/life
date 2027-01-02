@@ -1,6 +1,6 @@
 // Done, sources, and identity step HTML renderers for the Windows setup page (`setup-steps.js`).
 
-import { webAddressStateOf } from "./setup-address.js";
+import { expiredAddressHtml, webAddressStateOf } from "./setup-address.js";
 import { aiReadinessOf, esc, mark, whyLine } from "./setup-agents.js";
 import { invalidPhone } from "./setup-state.js";
 import { srcState } from "./setup-steps-helpers.js";
@@ -53,8 +53,7 @@ export function doneStepHtml({ S, aiIntegration, hasEnabledSources }) {
     webRow =
       '<div class="kv"><span>Web address</span><span class="web-val">Setting up…</span></div>';
   } else if (webExpired) {
-    webRow =
-      '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Certificate expired</span><button type="button" class="chip sm" data-retry-web>Check again</button></span></div>';
+    webRow = `<div class="kv"><span>Web address</span><span class="web-val">${expiredAddressHtml(state.webState)}</span></div>`;
   } else if (webStatus === "unknown" || state.webState === "failed") {
     webRow =
       '<div class="kv"><span>Web address</span><span class="web-val"><span class="flag">Couldn’t check</span><button type="button" class="chip sm" data-retry-web>Retry</button></span></div>';

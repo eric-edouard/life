@@ -530,7 +530,7 @@ test("expired web address certificates never claim online or ready, never spin, 
   expect(statusOf("not-a-date")).toBe("unknown");
   const unread = openAddress({ address, expires: "not-a-date" });
   expect(unread).toContain("Life couldn’t read the address.");
-  expect(unread).not.toContain("Certificate expired.");
+  expect(unread).not.toContain("Certificate expired");
   expect(unread).not.toContain("data-copy-text");
   const awaiting = openAddress({ address, expires: null, canChange: true });
   expect(awaiting).not.toContain("data-copy-text");
@@ -544,7 +544,7 @@ test("expired web address certificates never claim online or ready, never spin, 
     renewFailed: "ACME server unreachable",
   });
   expect(expiredFixed).toContain("Web address stopped");
-  expect(expiredFixed).toContain("Certificate expired.");
+  expect(expiredFixed).toContain("Certificate expired");
   expect(expiredFixed).not.toContain("ACME server unreachable");
   expect(expiredFixed).toContain("data-retry-web");
   expect(expiredFixed).not.toContain("Your Life is online");
@@ -561,7 +561,8 @@ test("expired web address certificates never claim online or ready, never spin, 
     expires: expiredAt,
   });
   expect(expiredRandom).toContain("Web address stopped");
-  expect(expiredRandom).toContain("Certificate expired.");
+  expect(expiredRandom).toContain("Certificate expired");
+  expect(expiredRandom).toContain("Pick my own");
   expect(expiredRandom).toContain("data-retry-web");
   expect(expiredRandom).not.toContain("Current address. Nothing to do.");
   expect(expiredRandom).not.toContain("Your Life is online");
@@ -600,25 +601,39 @@ test("expired web address certificates never claim online or ready, never spin, 
   expect(doneExpired).not.toContain("data-copy-text");
   expect(doneExpired).not.toContain("Choose a custom web address");
 
-  // Once Life renews automatically, recheck returns both pages to their live online state.
-  const renewedAt = futureExpiry();
+  // A slow poll started before renewal. Its result must not undo the newer check.
+  const poll = Promise.withResolvers<{ code: number; out: string }>();
+  const stale = JSON.stringify(S.web);
+  const responses = [
+    poll.promise,
+    Promise.resolve({ code: 1, out: "" }),
+    Promise.resolve({
+      code: 0,
+      out: JSON.stringify({ address, expires: futureExpiry() }),
+    }),
+  ];
   const { readWebStatus } = createAddressActions({
     S,
-    command: () =>
-      Promise.resolve({
-        code: 0,
-        out: JSON.stringify({
-          address: "https://garden.hostedbyme.app",
-          canChange: false,
-          expires: renewedAt,
-          renewFailed: null,
-        }),
-      }),
+    command: () => {
+      const next = responses.shift();
+      if (!next) throw new Error("Unexpected address read");
+      return next;
+    },
     draw: () => undefined,
     json: (text: string): unknown => JSON.parse(text),
     leave: () => undefined,
   });
+  const slow = readWebStatus(true);
+  const ui = createStepsUI({ S, hasEnabledSources: () => true });
+  const recheck = readWebStatus();
+  expect(ui.address()).toContain("data-retry-web disabled");
+  expect(ui.done()).toContain("data-retry-web disabled");
+  await recheck;
+  expect(ui.address()).toContain("Couldn’t check again");
+  expect(ui.done()).toContain("Couldn’t check again");
   await readWebStatus();
+  poll.resolve({ code: 0, out: stale });
+  await slow;
   const doneRenewed = createStepsUI({
     S,
     hasEnabledSources: () => true,
