@@ -13,6 +13,8 @@ const WINDOW = "apps/ios/Kit/Sources/LifeSettingsMeta/Setup/FinishWindow.swift";
 const [onMac = "", onWindows = ""] = swiftCodeOf(
   readFileSync(join(LIFE_CODE_DIR, WINDOW), "utf8")
 ).split("private static func onWindows");
+/** What the phone calls the page's "Add French": it isn't told which language. */
+const ADD_LANGUAGE = "Add your language";
 const drawnWords = (code: string) => [
   ...code.matchAll(
     /case \.(?<step>\w+)(?: where [^:]+)?:\s*FinishWindow\(title: (?<title>"[^"]+"), button: (?<button>"[^"]+")\)/g
@@ -65,10 +67,13 @@ test("the page the phone draws for Windows has its setup page's own words", () =
   const windows = [
     ...onWindows.matchAll(/title: "([^"]+)", button: "([^"]+)"/g),
   ];
-  expect(windows).toHaveLength(2);
+  // Two for a backup, and the one that adds text reading.
+  expect(windows).toHaveLength(3);
+  const backups = windows.filter((window) => window[2] !== ADD_LANGUAGE);
+  expect(backups).toHaveLength(2);
   const answers =
     /const backupAnswerOf = [\s\S]*?\n\};/.exec(helpers)?.[0] ?? "";
-  for (const [, title, button] of windows) {
+  for (const [, title, button] of backups) {
     expect(steps).toContain(`<h2 class="q">${title}</h2>`);
     expect(answers).toContain(`return "${button}";`);
   }
@@ -77,8 +82,28 @@ test("the page the phone draws for Windows has its setup page's own words", () =
   );
 });
 
+test("the page the phone draws for text reading is the one Windows shows while his language is missing", () => {
+  const page = readFileSync(
+    join(
+      LIFE_CODE_DIR,
+      "apps/server/src/host/windows/setup/setup-computer-screen.js"
+    ),
+    "utf8"
+  );
+  const drawn = [
+    ...onWindows.matchAll(/title: "([^"]+)", button: "([^"]+)"/g),
+  ].find((window) => window[2] === ADD_LANGUAGE);
+  const find = /^ {2}find: \{[\s\S]*?^ {2}\},/m.exec(page)?.[0] ?? "";
+  expect(find).toContain(`title: "${drawn?.[1]}"`);
+  const unread =
+    /if \(isUnread\(\)\) \{\s*return \{[\s\S]*?\}\[S\.screenAdding\]/.exec(
+      page
+    )?.[0] ?? "";
+  expect(unread).toMatch(/go: `Add \$\{languageName\(\)\}`/);
+});
+
 test("Windows opens none of the steps the phone draws no window for", () => {
-  // Never sleep has no page there, and its screen needs no permission, so its step is always done.
+  // Never sleep has no page there. The screen has one: remembering it can miss its text reading.
   const platform = readFileSync(
     join(
       LIFE_CODE_DIR,
@@ -89,6 +114,7 @@ test("Windows opens none of the steps the phone draws no window for", () => {
   const pages =
     /WINDOWS_PAGES = new Set\(\[([^\]]+)\]/.exec(platform)?.[1] ?? "";
   expect(pages).toContain('"backup"');
+  expect(pages).toContain('"computer_screen"');
   expect(pages).not.toMatch(/"power"/);
   expect(platform).toContain("asksFullDiskAccess: false");
 });

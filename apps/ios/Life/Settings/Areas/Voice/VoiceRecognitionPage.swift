@@ -11,11 +11,17 @@ import SwiftUI
 
 extension SyncStore {
     /// Whether Life knows his voice, kept for every screen that says so; nil when his computer didn't answer.
-    @discardableResult func readVoice() async -> OwnerVoiceStatus? {
+    /// `older` hears that it is from before voice setup.
+    @discardableResult func readVoice(older: () -> Void = { /* only its own page says so */  }) async
+        -> OwnerVoiceStatus?
+    {
         guard let client, let server = pairedServerID else { return nil }
         let ticket = voiceChecks.begin()
         let status: OwnerVoiceStatus
-        do { status = try await client.readOwnerVoice() } catch { return nil }
+        do { status = try await client.readOwnerVoice() } catch {
+            if (error as? ServerClient.ClientError)?.lacksVoiceSetup == true { older() }
+            return nil
+        }
         guard !Task.isCancelled, pairedServerID == server else { return nil }
         keepVoice(status, ticket)
         return status
@@ -40,12 +46,14 @@ struct VoiceRecognitionPage: View {
     @State private var clips = VoiceClips()
     @State private var clipPlay = ClipPlay()
     @State private var isReading = true
+    /// His computer, as last read, is from before voice setup.
+    @State private var isComputerOlder = false
     @State private var canPractice = false
 
     var body: some View {
         VoiceRecognitionContent(
             status: standing.status, isReading: isReading, isAway: life.isOutOfReach, canPractice: canPractice,
-            clips: clips, clipPlay: clipPlay,
+            isComputerOlder: isComputerOlder, clips: clips, clipPlay: clipPlay,
             actions: VoiceActions(answer: answer, record: record, readAgain: readAgain)
         )
         // Read again once his computer is back.
@@ -82,8 +90,10 @@ struct VoiceRecognitionPage: View {
     private func read() async {
         isReading = standing.status == nil
         let ticket = standing.ask()
-        let now = await sync.readVoice()
+        var isOlder = false
+        let now = await sync.readVoice { isOlder = true }
         guard !Task.isCancelled else { return }
+        isComputerOlder = isOlder
         standing.take(now, asked: ticket)
         isReading = false
         async let found = readClips()
@@ -189,6 +199,7 @@ private struct VoiceRecognitionContent: View {
     let isReading: Bool
     let isAway: Bool
     let canPractice: Bool
+    var isComputerOlder = false
     let clips: VoiceClips
     let clipPlay: ClipPlay
     let actions: VoiceActions
@@ -198,13 +209,19 @@ private struct VoiceRecognitionContent: View {
             title: "Voice recognition", subtitle: VoiceRecognitionWords.subtitle(status, isReading: isReading)
         ) {
             VoicePicture(
-                status: status, isReading: isReading, isAway: isAway, clips: clips, clipPlay: clipPlay,
+                status: status, isReading: isReading, isAway: isAway, needsUpdate: needsUpdate, clips: clips,
+                clipPlay: clipPlay,
                 actions: actions)
         } choices: {
             VoiceChoices(
-                status: status, isReading: isReading, isAway: isAway, canPractice: canPractice,
-                actions: actions)
+                status: status, isReading: isReading, isAway: isAway, needsUpdate: needsUpdate,
+                canPractice: canPractice, actions: actions)
         }
+    }
+
+    /// Which side is proven too old for it, in words.
+    private var needsUpdate: String? {
+        isComputerOlder ? OwnerVoiceStatus.olderComputerLine : status?.state == .unknown ? status?.unknownLine : nil
     }
 }
 
@@ -214,6 +231,7 @@ private struct VoicePicture: View {
     let isReading: Bool
     /// His computer is out of reach.
     let isAway: Bool
+    let needsUpdate: String?
     let clips: VoiceClips
     let clipPlay: ClipPlay
     let actions: VoiceActions
@@ -272,7 +290,7 @@ private struct VoicePicture: View {
         }
     }
 
-    private var canRecord: Bool { !isAway && status?.canRecord != false }
+    private var canRecord: Bool { !isAway && needsUpdate == nil && status?.canRecord != false }
 
     private func hear(_ clip: OwnerVoiceCandidate) {
         guard let source = clip.source, !clipPlay.isLoading else { return }
@@ -294,7 +312,7 @@ private struct VoicePicture: View {
             } else {
                 let standing = VoiceRecognitionWords.standing(status, hasLooked: clips.hasLooked)
                 VoiceWords(title: standing.title) {
-                    if let detail = standing.detail { Text(detail) }
+                    if let detail = needsUpdate ?? standing.detail { Text(detail) }
                 }
             }
         }
@@ -413,6 +431,7 @@ private struct VoiceChoices: View {
     let status: OwnerVoiceStatus?
     let isReading: Bool
     let isAway: Bool
+    let needsUpdate: String?
     let canPractice: Bool
     let actions: VoiceActions
     @Environment(CaptureStore.self) private var pendant
@@ -445,9 +464,12 @@ private struct VoiceChoices: View {
         }
     }
 
-    private var canRecord: Bool { status?.canRecord != false }
+    private var canRecord: Bool { needsUpdate == nil && status?.canRecord != false }
 
     @ViewBuilder private var action: some View {
+        if needsUpdate != nil {
+            Button(PhoneCopy.openUpdates) { door.openUpdates() }.buttonStyle(.pill(.filled))
+        }
         if canRecord {
             let isFirst = (status?.samples ?? 0) == 0
             Button(isFirst ? "Record your voice" : "Record another sample", action: actions.record)

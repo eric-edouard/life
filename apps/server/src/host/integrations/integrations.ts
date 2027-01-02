@@ -137,6 +137,10 @@ export function turnedOffSetupOf(): string[] {
     ...(on.some(needsAccess) ? [] : ["fix:broken/access"]),
     ...(isOn("backup") ? [] : ["fix:broken/backup"]),
     ...(isOn("todoList") ? [] : ["fix:broken/todo-list"]),
+    ...(settings().screen?.remembersWords === true &&
+    settings().screen?.source !== "satellite"
+      ? []
+      : ["fix:broken/computer_screen"]),
     ...(isGoogleSet(new Set(on.map((d) => d.name)))
       ? []
       : ["fix:broken/google"]),

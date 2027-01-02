@@ -5,6 +5,8 @@ import SwiftUI
 extension OutsideThread: TabbedPage {
     var modalNavigation: ModalNavigation? {
         switch self {
+        // A network's sign-in alone has no stack to open a page of Settings in.
+        case .settings(.some(.reconnectNetwork)): nil
         case .settings(.some): .settings
         case .forward: .forward
         default: nil

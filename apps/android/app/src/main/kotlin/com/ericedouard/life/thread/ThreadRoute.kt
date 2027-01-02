@@ -46,7 +46,6 @@ import androidx.lifecycle.compose.currentStateAsState
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.answers.RequestForOwner
-import com.ericedouard.life.cards.CardPage
 import com.ericedouard.life.connection.HostMovePausedBar
 import com.ericedouard.life.onboarding.INTERVIEW_TAB
 import com.ericedouard.life.onboarding.Interview
@@ -55,7 +54,6 @@ import com.ericedouard.life.pairing.Half
 import com.ericedouard.life.pluginchat.PluginChatRoute
 import com.ericedouard.life.settings.agents.AgentWorkList
 import com.ericedouard.life.settings.AiPage
-import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.settings.PhonePage
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.SettingsOpening
@@ -326,11 +324,7 @@ internal fun SetupLineNotice(app: App) {
     shown?.let { line ->
         SetupLineRow(line) {
             when (line) {
-                is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
-                    is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
-                    SetupFix.Backup -> app.pages.open(BackupPage)
-                    SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
-                }
+                is SetupLine.Problem -> app.openFix(line.request)
                 is SetupLine.Several -> app.openSettingsHome()
                 is SetupLine.Fixed -> {}
             }

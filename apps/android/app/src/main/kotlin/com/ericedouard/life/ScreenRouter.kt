@@ -1,5 +1,7 @@
 package com.ericedouard.life
 
+import com.ericedouard.life.answers.RequestForOwner
+import com.ericedouard.life.answers.isBrokenSetup
 import com.ericedouard.life.blocks.AnswerPart
 import com.ericedouard.life.blocks.LifeBlock
 import com.ericedouard.life.cards.AppointmentPage
@@ -36,6 +38,7 @@ import com.ericedouard.life.settings.SettingsOpening
 import com.ericedouard.life.settings.hub.SettingsPage
 import com.ericedouard.life.settings.SettingsPath
 import com.ericedouard.life.settings.hub.SettingsPathPage
+import com.ericedouard.life.settings.privacy.BackupPage
 import com.ericedouard.life.shell.LifeRef
 import com.ericedouard.life.shell.LinkAction
 import com.ericedouard.life.shell.Page
@@ -45,6 +48,7 @@ import com.ericedouard.life.shell.TabbedPages
 import com.ericedouard.life.thread.EntryToShow
 import com.ericedouard.life.thread.Jump
 import com.ericedouard.life.thread.PluginChatPage
+import com.ericedouard.life.thread.SetupFix
 import com.ericedouard.life.thread.ThreadEntry
 import com.ericedouard.life.voice.RecordVoicePage
 import com.ericedouard.life.voice.VoicesPage
@@ -144,8 +148,19 @@ internal fun App.routeOpenLink(link: String) {
 
 /** A `life:` ref tapped in Life's words, or linked. */
 internal fun App.routeOpenRef(ref: String) {
+    // A broken setup's notification opens its fix, as its line in the thread does.
+    thread.knownPage?.card(ref)?.card?.takeIf { it.isBrokenSetup }?.let { return routeOpenFix(it) }
     val page = pageOf(ref)
     pages.open(if (page is CardPage) cardPage(page.ref) else page)
+}
+
+/** A broken setup's fix, from its line, its notification or Settings; any other request opens its card (the iPhone's `openFix`). */
+internal fun App.routeOpenFix(request: RequestForOwner) {
+    when (val fix = SetupFix.of(request)) {
+        is SetupFix.Page -> openSettings(SettingsOpening(listOf(fix.path)))
+        SetupFix.Backup -> pages.open(BackupPage)
+        SetupFix.Card, null -> pages.open(CardPage(request.ref))
+    }
 }
 
 internal fun App.openScreen(screen: ScreenLink) {

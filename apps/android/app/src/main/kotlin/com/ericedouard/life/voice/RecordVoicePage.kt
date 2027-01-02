@@ -53,6 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.ericedouard.life.App
 import com.ericedouard.life.R
 import com.ericedouard.life.connector.LifeError
+import com.ericedouard.life.settings.OpenUpdates
 import com.ericedouard.life.settings.SettingsMap
 import com.ericedouard.life.settings.isOn
 import com.ericedouard.life.shell.Page
@@ -403,7 +404,7 @@ data class RecordVoicePage(
                     if (mode == VoiceSampleMode.Phrase) {
                         val reply = api.teach(sound)
                         if (session.onPhraseSaved(runId, reply, app.store.currentVoicePairingId())) {
-                            if (reply.state == OwnerVoiceStatus.State.Ready) {
+                            if (reply.state == OwnerVoiceStatus.State.Ready || reply.state == OwnerVoiceStatus.State.Unknown) {
                                 app.voice.updateStatus(reply)
                             }
                             syncUi()
@@ -504,6 +505,8 @@ data class RecordVoicePage(
         val isPlayingSample = playback.playingID == playbackId && playback.isPlaying
         val isListening = session.phase is VoiceSampleSession.Phase.Listening
         val knownSamples = app.voice.status?.samples ?: 0
+        // Kept with his voice's status, so it still stands when he comes back from Updates.
+        val needsUpdate = app.voice.status?.takeIf { mode == VoiceSampleMode.Phrase && it.state == OwnerVoiceStatus.State.Unknown }?.unknownLine
         val titleText = if (mode == VoiceSampleMode.WakeSeed) "Practice “Hey Life”" else "Your voice"
 
         PageFrame(app, titleText) { padding ->
@@ -531,7 +534,11 @@ data class RecordVoicePage(
                     )
 
                     when (val phase = session.phase) {
-                        VoiceSampleSession.Phase.Idle -> {
+                        VoiceSampleSession.Phase.Idle -> if (needsUpdate != null) {
+                            BasicText("Update Life first", style = heading(brand.ink).copy(textAlign = TextAlign.Center))
+                            BasicText(needsUpdate, style = body(brand.muted).copy(textAlign = TextAlign.Center))
+                            OpenUpdates(app, primary = true, Modifier.fillMaxWidth())
+                        } else {
                             if (mode == VoiceSampleMode.WakeSeed) {
                                 val target = latestSeeds?.target?.coerceAtLeast(1) ?: 3
                                 val count = latestSeeds?.count?.coerceIn(0, target) ?: 0

@@ -348,7 +348,10 @@ struct ComputerRows: View {
             zooming: { door.openSettings(.updates, zoom: .from($0)) }
         )
         if let remembers = view?.setting(SettingsMap.remembersScreen) {
-            RememberedScreenRow(setting: remembers, screen: RememberedScreen(view, windows: screenWindows))
+            RememberedScreenRow(
+                setting: remembers,
+                screen: RememberedScreen(
+                    view, windows: screenWindows, system: ComputerSystem(hostUpdates.platform)))
         }
         if let transcriber = view?.setting(SettingsMap.transcriber) {
             SettingsRowButton(

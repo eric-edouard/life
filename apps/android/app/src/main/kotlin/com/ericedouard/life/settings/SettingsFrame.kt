@@ -102,6 +102,17 @@ private fun NotRead(app: App, retry: () -> Unit) {
 fun TryAgain(app: App, words: String, retry: () -> Unit = app::refreshSettings) =
     Pill(words, primary = false, Modifier.inset.padding(vertical = 4.dp), onClick = retry)
 
+/** Why it can't be done until one side is updated, and the way to it. */
+@Composable
+internal fun UpdateNeeded(app: App, words: String, primary: Boolean = false) {
+    Said(words, isProblem = true)
+    OpenUpdates(app, primary, Modifier.inset.padding(vertical = 4.dp))
+}
+
+@Composable
+internal fun OpenUpdates(app: App, primary: Boolean, modifier: Modifier) =
+    Pill("Open Updates", primary, modifier) { app.pages.open(SettingsPathPage(SettingsPath.Updates)) }
+
 /** A line of a page: quiet, or in `flag` when something needs him. */
 @Composable
 fun Said(words: String, isProblem: Boolean = false, isLarge: Boolean = false, isEmphasized: Boolean = false) {

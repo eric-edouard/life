@@ -25,6 +25,12 @@ import Wire
     #expect(try line("needed", 3) == "Needs Screen Recording")
     #expect(try line("waiting", 3) == "Waiting for your computer")
     #expect(try line(isOn: false, "needed", 3) == "Find anything you saw on it")
+    let view = try screenView(on: ["screen.remembersWords"], "needed")
+    #expect(RememberedScreen(view, windows: 3, system: .windows).line == "Needs text reading")
+    #expect(RememberedScreen(view, windows: 3, system: .windows).fix == "Add")
+    #expect(RememberedScreen(view, windows: 3, system: .mac).fix == "Allow")
+    #expect(FinishStage(.screen, view: view, isOutOfReach: false, system: .windows).title == "Add text reading")
+    #expect(FinishStage(.screen, view: view, isOutOfReach: false, system: .mac).title == "Allow Screen Recording")
 }
 
 @Test func theScreensWindowIsAboutTheFirstUseThatIsOn() throws {

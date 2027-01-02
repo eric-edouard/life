@@ -295,20 +295,23 @@ fun VoicePage(
             WhileInFront { app.voice.readStatus() }
             val status = app.voice.status
             val isReady = isLit || status?.state == OwnerVoiceStatus.State.Ready
+            val needsUpdate = app.voice.needsUpdate.takeIf { !isReady }
             val isUnavailable = status?.state == OwnerVoiceStatus.State.Unavailable ||
                 status?.state == OwnerVoiceStatus.State.Busy ||
                 status?.canRecord == false
-            val needsPairing = !isReady && !isUnavailable && activeVoicePairingId == null
-            val canRecord = !isReady && !isUnavailable && activeVoicePairingId != null
+            val needsPairing = !isReady && !isUnavailable && needsUpdate == null && activeVoicePairingId == null
+            val canRecord = !isReady && !isUnavailable && needsUpdate == null && activeVoicePairingId != null
             DayPage(
                 heading = when {
                     isReady -> "Life knows your voice"
+                    needsUpdate != null -> "Update Life first"
                     isUnavailable -> "Voice setup isn’t available"
                     needsPairing -> "Pair again for voice"
                     else -> "Teach Life your voice"
                 },
                 lead = when {
                     isReady -> "Your pendant knows when you speak."
+                    needsUpdate != null -> needsUpdate
                     isUnavailable -> status?.unknownLine ?: "Try again in a moment."
                     needsPairing -> "This phone needs to pair with your computer again for this."
                     else -> "Read a few lines aloud.\nIt takes 20 seconds, somewhere quiet."
@@ -320,6 +323,11 @@ fun VoicePage(
                             Pill("Record your voice", primary = true, Modifier.fillMaxWidth()) {
                                 app.pages.open(RecordVoicePage(VoiceSampleMode.Phrase, activeVoicePairingId))
                             }
+                            Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
+                                leave(DayLeave.Later)
+                            }
+                        } else if (needsUpdate != null) {
+                            OpenUpdates(app, primary = true, Modifier.fillMaxWidth())
                             Pill("Continue", primary = false, Modifier.fillMaxWidth()) {
                                 leave(DayLeave.Later)
                             }

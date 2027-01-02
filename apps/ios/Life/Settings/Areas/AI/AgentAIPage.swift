@@ -18,6 +18,8 @@ struct AgentAIPage: View {
     @State private var isTurningOn = false
     /// Why OpenRouter isn't an account after "Turn on".
     @State private var openRouterFailure: String?
+    /// Its computer is too old to turn it on from here.
+    @State private var openRouterUpdate: String?
     /// What he last tapped, shown while it saves.
     @State private var tapped: SettingValue?
 
@@ -74,6 +76,7 @@ struct AgentAIPage: View {
             .accessibilityIdentifier(AID.settingsRow(setting.key))
             AISwitchResult(change: change)
             SettingsFailure(text: openRouterFailure)
+            if let openRouterUpdate { SettingsUpdateNeeded(text: openRouterUpdate) { door.openUpdates() } }
         }
         if !accounts.isEmpty, pick.instanceId != nil {
             model(pick, value: value, choices: choices, in: view)
@@ -92,11 +95,12 @@ struct AgentAIPage: View {
     }
 
     private func turnOnOpenRouter() async {
-        (isTurningOn, openRouterFailure) = (true, nil)
+        (isTurningOn, openRouterFailure, openRouterUpdate) = (true, nil, nil)
         let result = await life.turnOnOpenRouter()
         isTurningOn = false
         switch result {
         case .failed(let why), .unsure(let why): openRouterFailure = why
+        case .needsUpdate(let why): openRouterUpdate = why
         case .done:
             let choices = settings.value?.setting(SettingsMap.agentAI)?.choices ?? []
             let isListed = AgentMenu(choices: choices, value: .null).accounts.compactMap(\.agent)

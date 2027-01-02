@@ -166,7 +166,9 @@ private fun Home(app: App) {
             }
             // The rest of what is broken, each opening its fix, and setup left to finish: the thread's one line leads here.
             Column(Modifier.inset, Arrangement.spacedBy(8.dp)) {
-                broken.forEach { CardRow(it, app.store.answers) { app.pages.open(CardPage(it.ref)) } }
+                broken.forEach { item ->
+                    CardRow(item, app.store.answers) { item.card?.let(app::openFix) ?: app.pages.open(CardPage(item.ref)) }
+                }
                 SetupRow(app.setup, needsUnlockPassword = app.store.unlockStore.state(view) is UnlockState.NoPassword)
             }
             val marked = needs.alerts.firstOrNull()?.thing

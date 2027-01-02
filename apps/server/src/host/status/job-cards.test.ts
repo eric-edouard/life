@@ -104,6 +104,31 @@ describe("status job-cards failures", (): void => {
   });
 });
 
+it("screen-words-missing-setup: a job waiting for his permission is no stopping task, and hides none that is", () => {
+  const job = (name: string, over: object = {}) => ({
+    consecutiveFailures: JOB_FAILURE_LOOP,
+    every: MIN,
+    name,
+    pid: 123,
+    state: "failed" as const,
+    timeout: MIN,
+    ...over,
+  });
+  const waiting = job("screen-words", { missingSetup: "screen_recording" });
+  const headlines = (...jobs: ReturnType<typeof job>[]) =>
+    jobCards({ backup: null, jobs }, 0)
+      .filter((c) => c.id === "background-tasks")
+      .map((c) => c.headline);
+  expect(headlines(waiting)).toEqual([]);
+  expect(headlines(waiting, job("watch.poll"))).toEqual([
+    "A background task keeps stopping.",
+  ]);
+  // The same job failing otherwise is a real failure.
+  expect(headlines(job("screen-words"))).toEqual([
+    "A background task keeps stopping.",
+  ]);
+});
+
 const nightSnapshotFixture = async () => {
   const now = new Date("2026-12-10T10:31:00Z");
   const retiredFailures = 10;

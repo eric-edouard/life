@@ -50,6 +50,7 @@ private func read(_ fixes: [String], state: String = "needs_you") throws -> Thre
     #expect(try at("fix:broken/ai") == .page(.ai(.memory)))
     #expect(try at("fix:broken/report") == .page(.value(SettingsMap.nightlyReport)))
     #expect(try at("fix:broken/backup") == .backup)
+    #expect(try at("fix:broken/computer_screen") == .page(.rememberedScreen))
     for ref in ["access", "google"] {
         #expect(try at("fix:broken/\(ref)") == .page(.computerSetup))
     }

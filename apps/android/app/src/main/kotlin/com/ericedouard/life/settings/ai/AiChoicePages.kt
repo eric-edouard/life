@@ -275,7 +275,7 @@ private fun AgentChoice(app: App, view: SettingsView) {
             Said(it, isProblem = true)
             TryAgain(app, "Check again")
         }
-        acts.refusal(AiAccountAct.OPEN_ROUTER)?.let { Said(it, isProblem = true) }
+        ActRefusal(app, acts.refusal(AiAccountAct.OPEN_ROUTER))
         openRouterNotice?.let { Said(it, isProblem = true) }
 
         if (askOpenRouter) {

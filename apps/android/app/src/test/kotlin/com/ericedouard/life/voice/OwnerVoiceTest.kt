@@ -43,6 +43,7 @@ class OwnerVoiceTest {
             when {
                 it.requestHeaders.getFirst("authorization") != "Bearer $TOKEN" -> it.answer(401)
                 isDown -> it.answer(502)
+                status != 200 -> it.answer(status)
                 it.requestURI.path.endsWith("/candidates") -> it.answer(200, """{"candidates":[${clip(3, "Call me", " back ")},${clip(4)},${clip(5, "Bread")}]}""")
                 it.requestURI.path.endsWith("/clip") -> it.answer(200, """{"wav":"${Base64.getEncoder().encodeToString(byteArrayOf(1, 2, 3))}"}""")
                 refuses && it.requestURI.path.endsWith("/confirm") -> it.answer(200, """{"state":"refused","reason":"model_unavailable"}""")
@@ -117,6 +118,20 @@ class OwnerVoiceTest {
         voice.answer(voice.clips!![0], isHim = false)
         assertEquals("a no still puts it away", 1, voice.clips!!.size)
         assertNull(voice.problem)
+    }
+
+    /** Only a missing route proves his computer older, and only a state this app doesn't know proves this app older. */
+    @Test fun onlyAProvenOlderSideNeedsAnUpdate() = runBlocking<Unit> {
+        val voice = voice()
+        for ((answered, isOlder) in listOf(404 to true, 403 to false, 500 to false, 200 to false)) {
+            status = answered
+            voice.readStatus()
+            assertEquals("$answered", if (isOlder) "Update Life on your computer to set up your voice." else null, voice.needsUpdate)
+        }
+        voice.updateStatus(OwnerVoiceStatus(state = OwnerVoiceStatus.State.Unknown))
+        assertEquals("Update Life on this phone to set up your voice.", voice.needsUpdate)
+        voice.updateStatus(OwnerVoiceStatus(state = OwnerVoiceStatus.State.Busy))
+        assertNull(voice.needsUpdate)
     }
 
     @Test fun clipsThatCannotBeReadAreNeverSaidToBeNone() = runBlocking<Unit> {

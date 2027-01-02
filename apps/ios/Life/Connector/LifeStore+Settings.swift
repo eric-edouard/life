@@ -224,7 +224,8 @@ extension LifeStore {
             let answer = try await api.changeAIAccount(request)
             result = answer.result == .done ? .done : .unsure(answer.note ?? request.unsure.note ?? "")
         } catch {
-            result = .failed(MCPError.of(error).reason)
+            let why = MCPError.of(error)
+            if case .needsUpdate(let words) = why { result = .needsUpdate(words) } else { result = .failed(why.reason) }
         }
         await refreshSettings()
         return result

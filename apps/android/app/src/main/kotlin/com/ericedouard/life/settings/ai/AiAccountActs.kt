@@ -57,7 +57,7 @@ class AiAccountActs(
     private data class Unsure(val words: String, val at: Instant)
 
     private val unsures = mutableStateMapOf<String, Unsure>()
-    private val refusals = mutableStateMapOf<String, String>()
+    private val refusals = mutableStateMapOf<String, LifeError>()
     private var pairingId: String? = null
 
     private fun current(): LifeAPI? {
@@ -82,7 +82,7 @@ class AiAccountActs(
         unsures[instanceId].takeIf { isCurrent }?.takeIf { checkedAt?.isAfter(it.at) != true }?.words
 
     /** Why his last act on it was not done, until his next one. */
-    fun refusal(id: String): String? = refusals[id].takeIf { isCurrent }
+    fun refusal(id: String): LifeError? = refusals[id].takeIf { isCurrent }
 
     /** `account` as he saw it, `readFrom` the pairing it was read from. */
     fun act(account: AiAccount, act: AiAccountAct, readFrom: String?) {
@@ -107,7 +107,7 @@ class AiAccountActs(
         refusals.remove(id)
         unsures.remove(id)
         scope.launch {
-            var refusal: String? = null
+            var refusal: LifeError? = null
             var isDone = false
             val doubt = try {
                 val answer = api.changeAiAccount(id, act)
@@ -118,7 +118,7 @@ class AiAccountActs(
                     answer.note ?: act.unsure
                 }
             } catch (e: LifeError) {
-                if (e.isLost) act.unsure else null.also { refusal = e.reason }
+                if (e.isLost) act.unsure else null.also { refusal = e }
             }
             if (current()?.pairingId != api.pairingId) return@launch
             // Refresh before recording `Unsure.at`, so this automatic refresh keeps the warning visible

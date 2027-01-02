@@ -284,15 +284,9 @@ class App(application: Application) : AndroidViewModel(application) {
         reportProgress = store::reportProgress,
     ).resetWith { resetWalk() }
 
-    /** Setup fills the screen; chat sign-in (`ReconnectNetwork`), voice teaching (`RecordVoicePage`), re-pairing (`PairPage`) and the computer's password (`UnlockPage`) punch through. */
-    fun isInSetup(pairedWith: PairingStatus): Boolean {
-        val top = pages.top.page
-        val allowsOverSetup = (top is SettingsPathPage && top.path is SettingsPath.ReconnectNetwork) ||
-            top is RecordVoicePage ||
-            top is PairPage ||
-            top is UnlockPage
-        return pairedWith.life != null && setup.isShowing && pairing.offer == null && !allowsOverSetup
-    }
+    /** Setup fills the screen, but for the pages that open over it (`opensOverSetup`). */
+    fun isInSetup(pairedWith: PairingStatus): Boolean =
+        pairedWith.life != null && setup.isShowing && pairing.offer == null && !opensOverSetup(pages.top.page)
 
     private val fields = FieldWords(store.askRecords).resetWith { clear() }
 
@@ -737,6 +731,9 @@ class App(application: Application) : AndroidViewModel(application) {
     /** A `life:` ref tapped in Life's words, or linked. */
     fun openRef(ref: String) = routeOpenRef(ref)
 
+    /** A broken setup's fix, from its line, its notification or Settings; any other request opens its card (the iPhone's `openFix`). */
+    fun openFix(request: RequestForOwner) = routeOpenFix(request)
+
     private var pendingLiveVoiceEntryId: Int? = null
 
     /** Starts live voice with `greets = true` if the tapped answer notification's entry has `startsLiveVoice: true`
@@ -765,4 +762,12 @@ class App(application: Application) : AndroidViewModel(application) {
         const val FULL_BYTES = 1L shl 20
         const val ADDING = "adding"
     }
+}
+
+/** What a step of setup opens over it, Back returning to that step: chat sign-in, voice teaching, pairing again, the
+ * computer's password, and Updates where one side is too old. */
+internal fun opensOverSetup(page: Page?): Boolean = when (page) {
+    is RecordVoicePage, is PairPage, is UnlockPage -> true
+    is SettingsPathPage -> page.path is SettingsPath.ReconnectNetwork || page.path == SettingsPath.Updates
+    else -> false
 }

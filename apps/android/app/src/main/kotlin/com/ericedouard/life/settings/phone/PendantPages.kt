@@ -96,6 +96,7 @@ import com.ericedouard.life.settings.LiveVoiceRow
 import com.ericedouard.life.settings.MacStep
 import com.ericedouard.life.settings.PlainRow
 import com.ericedouard.life.settings.RemindAgain
+import com.ericedouard.life.settings.OpenUpdates
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.Setting
 import com.ericedouard.life.settings.SettingEditorOf
@@ -464,7 +465,8 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
     val openVoices = remember(app.thread.page?.cards, queuedRefs) {
         openVoiceRefs(app.thread.page?.cards.orEmpty(), queuedRefs)
     }
-    val canRecord = status?.canRecord != false && activeVoicePairingId != null
+    val needsUpdate = voice.needsUpdate
+    val canRecord = needsUpdate == null && status?.canRecord != false && activeVoicePairingId != null
     val sampleCount = status?.samples ?: 0
     val clipsLearned = status?.exemplars?.takeIf { status.isConfirmed != null }
     if (openVoices.isNotEmpty()) {
@@ -492,6 +494,10 @@ internal fun VoiceRecognitionRows(app: App, view: SettingsView) {
         },
         status.unknownLine ?: clipsLearned?.let { if (it == 1) "1 training clip" else "$it training clips" },
     )
+    if (needsUpdate != null) {
+        if (status == null) Said(needsUpdate, isProblem = true)
+        OpenUpdates(app, primary = true, Modifier.inset.padding(vertical = 4.dp))
+    }
     if (canRecord) {
         Pill(
             if (sampleCount == 0) "Record your voice" else "Record another sample",

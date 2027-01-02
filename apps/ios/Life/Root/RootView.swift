@@ -255,8 +255,9 @@ struct RootView: View {
         .onChange(of: fieldOwner(state: state)) { old, new in
             handleComposerOwnerChange(from: old, to: new, state: state)
         }
-        .onChange(of: showsDedicatedOnboarding) { _, shown in
-            if shown { state.dictations.stop() }
+        .onChange(of: showsDedicatedOnboarding, initial: true) { was, shown in
+            state.door.isInSetup = shown
+            if shown, !was { state.dictations.stop() }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in

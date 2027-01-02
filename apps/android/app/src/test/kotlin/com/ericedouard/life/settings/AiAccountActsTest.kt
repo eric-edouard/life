@@ -21,6 +21,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import com.ericedouard.life.settings.ai.AiAccountAct
 import com.ericedouard.life.settings.ai.AiAccountActs
@@ -32,6 +33,7 @@ class AiAccountActsTest {
     private val sent: MutableList<JsonObject> = Collections.synchronizedList(mutableListOf())
     @Volatile private var answer: String? = fixture("change_ai_account")
     @Volatile private var isRefused = false
+    @Volatile private var rpcError: String? = null
     @Volatile private var checkedAt = "2026-12-22T10:00:00Z"
     private var now = Instant.parse("2026-12-22T10:05:00Z")
 
@@ -48,7 +50,9 @@ class AiAccountActsTest {
                 """{"sections":[],"settings":[{"key":"k","label":"","section":"ai","control":{"kind":"pills"},"default":null,"value":null,"isChanged":false,"rules":[]}],
                     "aiOverview":{"memory":{"provider":"OpenRouter"},"askLife":{"effective":"Work"},"agents":{"effective":"Work"},
                     "accounts":[{"instanceId":"work","driver":"claudeAgent","label":"Work","checkedAt":"$checkedAt","savedResets":{"count":2}}]}}"""
-            if (text == null) exchange.answer(502)
+            val error = rpcError.takeIf { isAct }
+            if (error != null) exchange.answer(200, """{"jsonrpc":"2.0","id":1,"error":{"code":-32602,"message":"$error"}}""")
+            else if (text == null) exchange.answer(502)
             else exchange.answer(200, """{"jsonrpc":"2.0","id":1,"result":{"isError":${isAct && isRefused},"content":[{"type":"text","text":${Json.encodeToString(text)}}]}}""")
         }
     }
@@ -106,7 +110,7 @@ class AiAccountActsTest {
         isRefused = true
         acts.act(settings.account, use, settings.readFrom)
         settled()
-        assertEquals(answer, acts.refusal("work"))
+        assertEquals(answer, acts.refusal("work")?.reason)
         assertNull(acts.unsure(settings.account))
         isRefused = false
         answer = fixture("change_ai_account")
@@ -114,6 +118,23 @@ class AiAccountActsTest {
         settled()
         assertNull(acts.refusal("work"))
         assertEquals(json("""{"act":"allow_usage_access","instanceId":"work","confirmed":true}"""), sent.last())
+    }
+
+    /** The iPhone's `anOlderLifeSaysToUpdateAndABrokenAnswerIsUnsure`. */
+    @Test fun anOlderLifeSaysToUpdateAndABrokenAnswerIsUnsure() = runBlocking<Unit> {
+        val (settings, acts) = models()
+        rpcError = "Tool change_ai_account not found"
+        acts.act(settings.account, use, settings.readFrom)
+        settled()
+        val refusal = acts.refusal("work") as LifeError.Failed
+        assertTrue(refusal.needsUpdate)
+        assertEquals("Update Life on your computer to do this from here.", refusal.reason)
+        assertNull("nothing was asked", acts.unsure(settings.account))
+        rpcError = "Internal error"
+        acts.act(settings.account, use, settings.readFrom)
+        settled()
+        assertNull(acts.refusal("work"))
+        assertNotNull(acts.unsure(settings.account))
     }
 
     @Test fun anAccountOfAnotherPairingIsNeverActedOn() = runBlocking<Unit> {
