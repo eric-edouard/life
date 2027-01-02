@@ -10,7 +10,10 @@ import {
   startBackup,
 } from "../backups/backup";
 import { HEADERS, text } from "../connector/connector-http";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
+import {
+  isBackupKeyUnsaved,
+  isRecoveryKeyUnconfirmed,
+} from "../platform/backup-target";
 import type { Admitted } from "./auth";
 import { requireOwnerRoute } from "./auth";
 import {
@@ -64,7 +67,7 @@ export const backupRoutes = (
         Response.json(
           {
             folders: foldersToOffer(readFolders()),
-            isKeyUnsaved: isBackupKeyUnsaved(),
+            isKeyUnsaved: isRecoveryKeyUnconfirmed(),
           },
           { headers: HEADERS }
         )

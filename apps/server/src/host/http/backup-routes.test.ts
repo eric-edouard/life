@@ -21,6 +21,7 @@ import { expectWire } from "../../test-data/connector/wire-fixture";
 import { saidKeySaved } from "../backups/backup";
 import * as macLink from "../connector/mac-link";
 import { OWNER_CHANGES } from "../health/owner-changes";
+import { isBackupKeyUnsaved, KEY_UNSAVED } from "../platform/backup-target";
 import { readBackupStep } from "../setup/shared-setup-facts";
 import type { Admitted } from "./auth";
 import { backupRoutes } from "./backup-routes";
@@ -130,6 +131,33 @@ test("backup-routes-key: a lost answer is told again, the same; once saved, neve
   const changes = readFileSync(OWNER_CHANGES, "utf8");
   expect(changes).toContain("his tap in his app");
   expect(changes).not.toContain(key);
+});
+
+test("backup-routes-key-before-backup: a key made before any backup waits for the phone, asks nothing of setup, and becomes the backup's", async () => {
+  const key = "made-up-recovery-key";
+  writeFileSync(SECRETS.backupKey, key);
+  writeFileSync(KEY_UNSAVED, "");
+  expect(await (await call(PHONE, "/backup")).json()).toEqual({
+    folders: [{ free: "80 GB free", name: "iCloud Drive", path: folder }],
+    isKeyUnsaved: true,
+  });
+  expect(isBackupKeyUnsaved()).toBe(false);
+  // Starting it really starts it, with the key that was there.
+  const started = await call(PHONE, START, { folder });
+  expect(await started.json()).toEqual({ key });
+  expect(settings().backup?.repository).toBe(
+    join(folder, "Life backup", "restic")
+  );
+  expect(readFileSync(SECRETS.backupKey, "utf8")).toBe(key);
+  expect(isBackupKeyUnsaved()).toBe(true);
+});
+
+test("backup-routes-key-empty: an empty key file is no key, so a backup mints one", async () => {
+  writeFileSync(SECRETS.backupKey, "\n");
+  const { key } = z
+    .object({ key: z.string().min(43) })
+    .parse(await (await call(PHONE, START, { folder })).json());
+  expect(readFileSync(SECRETS.backupKey, "utf8")).toBe(key);
 });
 
 test("backup-routes refuses confirmation of an empty or missing key", async () => {

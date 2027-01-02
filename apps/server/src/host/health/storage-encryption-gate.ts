@@ -10,7 +10,7 @@ import { SECRETS } from "../../core/secret";
 import { settings } from "../../core/settings";
 import { readStore, storeFiles } from "../../voice-server/voice-store";
 import { conversationsHeldIn } from "../../voice-server/voice-turns";
-import { isBackupKeyUnsaved } from "../platform/backup-target";
+import { isRecoveryKeyUnconfirmed } from "../platform/backup-target";
 import type { StorageEncryptionEligibilityInput } from "../platform/host-platform";
 import { readBackup } from "./backup-status";
 
@@ -177,6 +177,6 @@ export function readStorageEncryptionEligibility(
       options.after
     ),
     hasVoiceRecordings,
-    isKeyUnsaved: isBackupKeyUnsaved(),
+    isKeyUnsaved: isRecoveryKeyUnconfirmed(),
   };
 }
