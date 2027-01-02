@@ -265,6 +265,7 @@ import Observation
                 key = parsed
             }
             guard let key else {
+                reviewedSnapshot = host
                 needsKey = true
                 hasRememberedKey = host.flatMap { keyStore.presence(for: paired.target, vault: $0.vault) } == true
                 recovery = host == nil ? VaultItemsKey(version: .v2).recovery : nil
@@ -338,6 +339,7 @@ import Observation
                     try await api.replaceVaultItems(
                         .init(expected: host, replacement: replacement), for: paired.target)
                 } catch {
+                    try check()
                     pendingWrite = write
                     oldRecovery = key.recovery
                     pendingResolution = .checking
@@ -354,7 +356,7 @@ import Observation
             present(try Entry.reconcile(after, supported(updatedLive)), snapshot: updated)
         } catch {
             guard active === context else { return }
-            if current() != paired { close() }
+            if current() != paired { close(); return }
             switch error {
             case VaultSyncError.key:
                 key = nil
@@ -415,11 +417,13 @@ import Observation
             do {
                 try await api.replaceVaultItems(.init(expected: host, replacement: replacement), for: paired.target)
             } catch {
+                guard active === context, current() == paired, !Task.isCancelled else { return }
                 pendingWrite = write
                 pendingResolution = .checking
                 failure = "Couldn’t confirm the key rotation. Keep both keys and check status."
                 return
             }
+            guard active === context, current() == paired, !Task.isCancelled else { return }
             finishWrite(write, paired: paired)
             let updated = try await api.readVaultItems(for: paired.target)
             let updatedLive = try targetKey.open(updated)
@@ -431,6 +435,7 @@ import Observation
                 if case .card = entry.item, cards == nil { return nil }
                 return (entry.record.id, entry.item)
             }
+            guard active === context, current() == paired, !Task.isCancelled else { return }
             present(try Entry.reconcile(local, filtered), snapshot: updated)
         } catch VaultSyncError.authentication {
             failure = "Unlock your device to rotate the key. Try again."
@@ -474,11 +479,13 @@ import Observation
                 try await api.replaceVaultItems(
                     .init(expected: expected, replacement: replacement), for: paired.target)
             } catch {
+                guard active === context, current() == paired, !Task.isCancelled else { return }
                 pendingWrite = write
                 pendingResolution = .checking
                 failure = "Couldn’t confirm the reset. Keep both keys and check status."
                 return
             }
+            guard active === context, current() == paired, !Task.isCancelled else { return }
             finishWrite(write, paired: paired)
             let updated = try await api.readVaultItems(for: paired.target)
             let updatedLive = try targetKey.open(updated)
@@ -490,6 +497,7 @@ import Observation
                 if case .card = entry.item, cards == nil { return nil }
                 return (entry.record.id, entry.item)
             }
+            guard active === context, current() == paired, !Task.isCancelled else { return }
             present(try Entry.reconcile(local, filtered), snapshot: updated)
         } catch VaultSyncError.authentication {
             failure = "Unlock your device to reset your computer’s copies. Try again."
@@ -524,6 +532,7 @@ import Observation
             if latestHost == write.replacement {
                 let winningKey = write.nextKey ?? write.key
                 let live = try winningKey.open(latestHost)
+                guard active === context, current() == paired, !Task.isCancelled else { return }
                 finishWrite(write, paired: paired)
                 context.interactionNotAllowed = true
                 let local = try await Self.readLocal(logins, cards, context) {
@@ -535,6 +544,7 @@ import Observation
                     if case .card = entry.item, cards == nil { return nil }
                     return (entry.record.id, entry.item)
                 }
+                guard active === context, current() == paired, !Task.isCancelled else { return }
                 present(try Entry.reconcile(local, filtered), snapshot: latestHost)
                 return
             }
@@ -544,11 +554,13 @@ import Observation
                         try await api.replaceVaultItems(
                             .init(expected: write.expected, replacement: write.replacement), for: paired.target)
                     } catch {
+                        guard active === context, current() == paired, !Task.isCancelled else { return }
                         pendingResolution = .checking
                         failure = "Still couldn’t confirm the change. Keep both keys and check status again."
                         return
                     }
                     let winningKey = write.nextKey ?? write.key
+                    guard active === context, current() == paired, !Task.isCancelled else { return }
                     finishWrite(write, paired: paired)
                     let updated = try await api.readVaultItems(for: paired.target)
                     let live = try winningKey.open(updated)
@@ -562,6 +574,7 @@ import Observation
                         if case .card = entry.item, cards == nil { return nil }
                         return (entry.record.id, entry.item)
                     }
+                    guard active === context, current() == paired, !Task.isCancelled else { return }
                     present(try Entry.reconcile(local, filtered), snapshot: updated)
                 } else {
                     pendingResolution = .retryable
@@ -574,6 +587,7 @@ import Observation
         } catch VaultSyncError.authentication {
             failure = "Unlock your device to check status. Try again."
         } catch {
+            guard active === context, current() == paired, pendingWrite != nil else { return }
             pendingResolution = .needsReload
             failure = "Couldn’t verify your computer’s Vault. Keep both keys and try checking status again."
         }
@@ -585,6 +599,8 @@ import Observation
             keyStore.forget(for: paired.target, vault: oldVault)
         }
         key = winningKey
+        needsKey = false
+        recovery = nil
         keyVersion = winningKey.version == .v2 ? "v2" : "v1"
         hasComputerCopy = true
         pendingWrite = nil

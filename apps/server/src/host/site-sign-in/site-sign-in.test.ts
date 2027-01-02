@@ -307,6 +307,7 @@ test("a submitted form needs positive session and account evidence", () => {
   expect(
     confirmedSession({ ...active, text: `${account}.evil` }, account).outcome
   ).toBe("unknown");
+  expect(isAccountTokenInText("+a@example.test", account)).toBe(false);
   expect(isAccountTokenInText("Welcome, a@example.test!", account)).toBe(true);
   expect(isAccountTokenInText("Welcome, ba@example.test!", account)).toBe(
     false

@@ -1,4 +1,4 @@
-# Vault lifecycle and reliable sign-in [DRAFTING]
+# Vault lifecycle and reliable sign-in [IMPLEMENTING]
 
 Created: 2027-01-02
 Updated: 2027-01-02
@@ -16,7 +16,7 @@ Resolve the independent Vault audit across all apps and the host. Use synthetic 
 
 ## Outcome
 
-Next action is independent review of these decisions and verification coverage.
+Independent plan review cleared the revised lifecycle, device and sign-in contracts. Snapshot, restore, sign-in and device changes are integrated for verification. The host threat boundary is separate from route authorization.
 
 ## Review corrections
 

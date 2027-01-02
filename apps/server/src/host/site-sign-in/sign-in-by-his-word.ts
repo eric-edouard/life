@@ -862,6 +862,19 @@ const approveSignInByHisWord = (
         );
       }
       if (pending.kind === "uncertainAccount") {
+        const confirmed = await held.session
+          .confirmAccount()
+          .catch(() => false);
+        if (
+          !confirmed ||
+          sessions.get(input.ref) !== held ||
+          isDisconnectedSince(held.connectionGeneration)
+        ) {
+          await closeSignInSession(input.ref, { signOut: true });
+          throw notDone(
+            "The session changed. Check the site before starting again."
+          );
+        }
         const signedIn: HeldSession = {
           ...held,
           approval: undefined,

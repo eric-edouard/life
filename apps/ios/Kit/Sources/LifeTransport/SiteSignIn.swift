@@ -53,7 +53,7 @@ public enum SiteSignIn {
     }
 
     /// What explicit one-attempt approval the sign-in pauses for.
-    public enum ApprovalKind: String, UnknownTolerant, Sendable {
+    public enum ApprovalKind: String, UnknownTolerant, Encodable, Sendable {
         case redirect, uncertainAccount
         case unknown
     }

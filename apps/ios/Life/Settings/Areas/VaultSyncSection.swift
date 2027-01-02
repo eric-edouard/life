@@ -75,6 +75,7 @@ struct VaultSyncSection: View {
         }
         SecureField("Recovery key", text: $entry).autocorrectionDisabled().textInputAutocapitalization(.never)
         Button("Review items") { run(entry: entry) }.buttonStyle(.pill(.filled)).disabled(entry.isEmpty)
+        resetButton
     }
 
     @ViewBuilder private func rowsView(_ rows: [VaultSync.Row]) -> some View {
@@ -117,6 +118,10 @@ struct VaultSyncSection: View {
             }
             .accessibilityIdentifier("vault.sync.rotate")
         }
+        resetButton
+    }
+
+    @ViewBuilder private var resetButton: some View {
         if sync.canReset {
             Button("Reset computer copies", role: .destructive) {
                 entry = ""

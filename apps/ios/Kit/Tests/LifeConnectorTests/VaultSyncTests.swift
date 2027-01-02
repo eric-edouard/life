@@ -122,14 +122,17 @@ private final class LoginItems: SavedLoginItems {
 }
 
 private final class FakeKeyItems: SavedLoginItems {
-    let stored = Mutex<[String: [String: Any]]>([:])
+    let stored = Mutex<[String: (data: Data, faces: Data?)]>([:])
+    let faces = Mutex<Data?>(Data([1, 2, 3]))
     let readStatus = Mutex<OSStatus?>(nil)
     let deletes = Mutex<[String]>([])
 
     func add(_ item: [String: Any]) -> OSStatus {
         guard let account = item[kSecAttrAccount as String] as? String else { return errSecParam }
+        guard let data = item[kSecValueData as String] as? Data else { return errSecParam }
+        let digest = item[kSecAttrGeneric as String] as? Data
         return stored.withLock { map in
-            map[account] = item
+            map[account] = (data, digest)
             return errSecSuccess
         }
     }
@@ -139,7 +142,7 @@ private final class FakeKeyItems: SavedLoginItems {
     func delete(_ query: [String: Any]) -> OSStatus {
         if let account = query[kSecAttrAccount as String] as? String {
             deletes.withLock { $0.append(account) }
-            stored.withLock { $0.removeValue(forKey: account) }
+            _ = stored.withLock { $0.removeValue(forKey: account) }
         } else {
             stored.withLock { $0.removeAll() }
         }
@@ -150,11 +153,15 @@ private final class FakeKeyItems: SavedLoginItems {
         if query[kSecReturnData as String] as? Bool == true {
             if let override = readStatus.withLock({ $0 }) { return (override, nil) }
             guard let account = query[kSecAttrAccount as String] as? String,
-                let data = stored.withLock({ $0[account]?[kSecValueData as String] as? Data })
+                let data = stored.withLock({ $0[account]?.data })
             else { return (errSecItemNotFound, nil) }
             return (errSecSuccess, data as NSData)
         }
-        let rows = stored.withLock { Array($0.values) }
+        let rows = stored.withLock { $0 }.map { account, record in
+            var attributes: [String: Any] = [kSecAttrAccount as String: account]
+            attributes[kSecAttrGeneric as String] = record.faces
+            return attributes
+        }
         return rows.isEmpty ? (errSecItemNotFound, nil) : (errSecSuccess, rows as NSArray)
     }
 }
@@ -163,16 +170,15 @@ private final class FakeKeyItems: SavedLoginItems {
     let api = FakeLife()
     let items = LoginItems()
     let keyItems = FakeKeyItems()
-    let faces = Mutex<Data?>(Data([1, 2, 3]))
     let keyStore: VaultSyncKeyStore
     let sync: VaultSync
     nonisolated let host = Mutex<CodeSaves?>(nil)
     var generation = 1
 
     init() {
-        let facesRef = faces
+        let facesRef = keyItems
         keyStore = VaultSyncKeyStore(
-            items: keyItems, hasBiometry: { true }, faces: { facesRef.withLock { $0 } })
+            items: keyItems, hasBiometry: { true }, faces: { facesRef.faces.withLock { $0 } })
         sync = VaultSync(keyStore: keyStore, authenticate: { _ in true })
         api.itemRead = { [weak self] in
             guard let self else { throw CancellationError() }
@@ -359,7 +365,8 @@ private final class FakeKeyItems: SavedLoginItems {
     let visit = Visit()
     let original = try sharedVault()
     visit.host.withLock { $0 = original }
-    await visit.run(entry: recoveryV1, cards: nil)
+    await visit.run()
+    #expect(visit.sync.needsKey && visit.sync.canReset)
     visit.sync.beginReset()
     let newCode = try #require(visit.sync.nextRecovery)
     // Stale snapshot blocks reset.
@@ -392,7 +399,7 @@ private final class FakeKeyItems: SavedLoginItems {
     guard case .cancelled = cancelled else { Issue.record("Expected cancelled"); return }
     #expect(visit.keyStore.presence(for: visit.paired.target, vault: v2.vault) == true)
     // Biometry change invalidates and deletes ONLY the remembered key.
-    visit.faces.withLock { $0 = Data([9, 9, 9]) }
+    visit.keyItems.faces.withLock { $0 = Data([9, 9, 9]) }
     let gone = await visit.keyStore.read(for: visit.paired.target, vault: v2.vault, reason: "Open")
     guard case .gone = gone else { Issue.record("Expected gone"); return }
     #expect(visit.keyStore.presence(for: visit.paired.target, vault: v2.vault) == false)

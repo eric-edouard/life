@@ -1,8 +1,17 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { WINDOWS } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";
 import type { OpListItem, OpRunner, SignInMatch } from "./one-password-op";
@@ -85,11 +94,28 @@ const storeOnePasswordCache = (entry: MatchCache): void => {
 const readOnePasswordConnection = (
   path = SECRETS.onePassword
 ): OnePasswordConnection | undefined => {
-  if (!existsSync(path)) {
-    return undefined;
-  }
   try {
-    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (!lstatSync(path).isFile()) return undefined;
+    const fd = openSync(
+      path,
+      WINDOWS
+        ? "r"
+        : constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK
+    );
+    let raw: unknown;
+    try {
+      const file = fstatSync(fd);
+      if (
+        !file.isFile() ||
+        file.nlink !== 1 ||
+        (!WINDOWS &&
+          (file.uid !== process.getuid?.() || (file.mode & 0o077) !== 0))
+      )
+        return undefined;
+      raw = JSON.parse(readFileSync(fd, "utf8"));
+    } finally {
+      closeSync(fd);
+    }
     const parsed = ConnectionSchema.safeParse(raw);
     if (
       !parsed.success ||

@@ -61,6 +61,7 @@ interface SiteSignInResult {
 /** A live sign-in: its browser, held for a CAPTCHA, a code step, an explicit approval and the task's work, closed by its owner or its deadline. */
 interface SiteSession {
   /** One-attempt top-level GET navigation to an owner-approved HTTPS origin; never sends credentials there. */
+  confirmAccount: () => Promise<boolean>;
   approveRedirect: (targetOrigin: string) => Promise<SiteSignInResult>;
   close: () => Promise<void>;
   /** The live top-frame origin of the active page (never mutated from the card's credential origin). */
@@ -320,7 +321,7 @@ export const isAccountTokenInText = (
     .split(/\s+/u)
     .some(
       (token): boolean =>
-        token.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "") === name
+        token === name || token.replace(/^[("“]+|[)"”!,.;]+$/gu, "") === name
     );
 };
 
@@ -356,23 +357,8 @@ export function confirmedSession(
       };
 }
 
-/** Opens at most one closed account/profile menu toggle so hidden sign-out controls and account text can be verified safely. */
-const REVEAL_ACCOUNT_MENU = `(() => {
-  const labelOf = (e) => [e.getAttribute("aria-label"), e.textContent, e.getAttribute("title")].filter(Boolean).join(" ").trim();
-  const isAccountMenu = (e) => {
-    const label = labelOf(e);
-    if (/log ?out|sign ?out|delete|remove|pay|submit|déconnexion/i.test(label)) return false;
-    return /account|profile|avatar|user|menu|compte|profil/i.test(label) || e.getAttribute("aria-haspopup") === "menu";
-  };
-  const shown = (e) => { const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(e).visibility !== "hidden" && !e.disabled && e.getAttribute("aria-disabled") !== "true"; };
-  const toggle = [...document.querySelectorAll('button[aria-expanded="false"], [role="button"][aria-expanded="false"]')].find((e) => shown(e) && isAccountMenu(e));
-  if (toggle) { toggle.click(); return true; }
-  const details = [...document.querySelectorAll("details:not([open]) > summary")].find((e) => shown(e) && isAccountMenu(e));
-  if (details) { details.click(); return true; }
-  return false;
-})()`;
-
-/** Verifies session evidence on `origin`, probing one closed account menu before offering uncertain handoff. */
+// A menu button can submit a form or run arbitrary site code. Never click it
+// to prove a sign-in. Ask only when the page itself shows the expected account.
 const confirmSessionOnOrigin = async (
   b: SiteBrowser,
   origin: string,
@@ -387,30 +373,30 @@ const confirmSessionOnOrigin = async (
     };
   }
   const direct = confirmedSession(shown, account);
-  if (direct.outcome === "signedIn") {
-    return direct;
-  }
-  const opened = Focused.safeParse(
-    await b.send(
-      "Runtime.evaluate",
-      { expression: REVEAL_ACCOUNT_MENU, returnByValue: true },
-      b.session
+  if (
+    direct.outcome === "signedIn" ||
+    !shown.ready ||
+    !account?.trim() ||
+    !isAccountTokenInText(shown.text, account) ||
+    !shown.elements?.some(
+      (e) =>
+        !e.disabled &&
+        (e.tag === "button" || e.role === "button") &&
+        /^(?:my account|account|account menu|profile|profile menu|mon compte|profil)$/iu.test(
+          e.label.trim()
+        )
     )
-  );
-  if (opened.success && opened.data.result.value) {
-    await sleep(POLL_MS);
-    const revealed = await readNow({ ...b, origin }, true).catch(
-      (): undefined => undefined
-    );
-    if (
-      revealed !== undefined &&
-      revealed.url === expectedUrl &&
-      confirmedSession(revealed, account).outcome === "signedIn"
-    ) {
-      return { outcome: "signedIn", why: "the site shows an active session" };
-    }
-  }
-  return direct;
+  )
+    return direct;
+  return {
+    approval: {
+      kind: "uncertainAccount",
+      targetHost: new URL(origin).host,
+      targetOrigin: origin,
+    },
+    outcome: "approvalNeeded",
+    why: "The page shows the account and its menu. Confirm before sharing this session.",
+  };
 };
 
 /** What the page shows once it settles after a submit. */
@@ -498,19 +484,7 @@ const settleOutcome = async (
       why: "the site shows its password form again",
     };
   }
-  const checked = await confirmSessionOnOrigin(b, origin, account, state.url);
-  if (checked.outcome === "signedIn") {
-    return checked;
-  }
-  return {
-    approval: {
-      kind: "uncertainAccount",
-      targetHost: new URL(origin).host,
-      targetOrigin: origin,
-    },
-    outcome: "approvalNeeded",
-    why: checked.why,
-  };
+  return await confirmSessionOnOrigin(b, origin, account, state.url);
 };
 
 /** Opens `url` and waits for its page to load. */
@@ -684,7 +658,10 @@ const signInOnSite = async ({
       if (result.outcome === "captchaNeeded") {
         await shapeForCaptcha(b);
         await markBefore(b);
-      } else if (result.outcome === "signedIn") {
+      } else if (
+        result.outcome === "signedIn" ||
+        result.outcome === "approvalNeeded"
+      ) {
         b.guard.allowsCaptcha = false;
       }
       return result;
@@ -790,7 +767,10 @@ const signInOnSite = async ({
           return checked;
         }
         await b.close();
-        return checked;
+        return {
+          outcome: "unknown",
+          why: "The approved site did not confirm the account.",
+        };
       } catch (error: unknown) {
         await b.close();
         return { outcome: "unknown", why: wordsOf(error, "") };
@@ -802,6 +782,26 @@ const signInOnSite = async ({
       ...result,
       session: {
         approveRedirect,
+        confirmAccount: async () => {
+          const state = await readPage(b);
+          if (
+            !state.ready ||
+            state.password ||
+            state.code ||
+            originOf(state.url) !== origin
+          )
+            return false;
+          const checked = await confirmSessionOnOrigin(
+            b,
+            origin,
+            account,
+            state.url
+          );
+          return (
+            checked.outcome === "signedIn" ||
+            checked.approval?.kind === "uncertainAccount"
+          );
+        },
         close: b.close,
         currentOrigin,
         enterCode,
