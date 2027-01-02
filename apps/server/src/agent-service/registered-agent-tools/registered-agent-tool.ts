@@ -20,7 +20,10 @@ import type {
 /** No turn rule: the main session's turn check alone. */
 export const ANY_TURN: TurnRules = {};
 /** Parks the turn (`set_assignment_wake_conditions`). */
-export const PARKS_TURN: TurnRules = { waitsForQuestion: true };
+export const PARKS_TURN: TurnRules = {
+  waitsForQuestion: true,
+  waitsForSteeredWords: true,
+};
 /** Ends the work, an act on his words (`finish_assignment`). */
 export const ENDS_WORK: TurnRules = {
   isActOf: () => true,
