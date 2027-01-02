@@ -8,6 +8,7 @@ import { Hono } from "hono";
 import { decodeJwt, importJWK, SignJWT } from "jose";
 import { z } from "zod";
 
+import { setSettings, settings } from "../../core/settings";
 import { pairedAccessTokenOf } from "../../test-data/connector/paired-token";
 import { VOICE_URL } from "../../voice-server/voice-server-call";
 import { readOAuthState, revokePairedApp } from "../connector/oauth-store";
@@ -92,6 +93,7 @@ const voice = Bun.serve({
     }
     if (pathname === "/refused")
       return new Response("fixture-proxy", { status: 401 });
+    if (pathname === "/missing") return new Response(null, { status: 404 });
     if (pathname === "/gzip") {
       return new Response(gzipSync("made-up words"), {
         headers: {
@@ -350,9 +352,29 @@ it("legitimate percent-encoded voice paths still forward intact", async () => {
   ).toEqual(cases.map(([, expected]) => expected).toSorted());
 });
 
-it("with no voice server set, Life has no /voice", async () => {
-  const res = await publicPortRoutes("").request("/voice/health", { headers });
-  expect(res.status).toBe(404);
+it("a demo without voice reports unavailable, while a missing upstream route stays 404", async () => {
+  expect((await call("/voice/missing", { headers })).status).toBe(404);
+  const desktop = bearer(await pairedAccessTokenOf(call, "macApp"));
+  const previous = settings().voice;
+  const sent = spyOn(globalThis, "fetch").mockRejectedValue(
+    new Error("a demo must never reach the host's voice server")
+  );
+  try {
+    setSettings({ voice: null });
+    const app = publicPortRoutes();
+    const path = "/voice/owner-voice";
+    expect((await app.request(path)).status).toBe(401);
+    expect((await app.request(path, { headers: desktop })).status).toBe(403);
+    for (const route of [path, "/voice/health"]) {
+      const res = await app.request(route, { headers });
+      expect(res.status, route).toBe(503);
+      expect(await res.text()).toBe("Voice unavailable");
+    }
+    expect(sent).not.toHaveBeenCalled();
+  } finally {
+    sent.mockRestore();
+    setSettings({ voice: previous ?? null });
+  }
 });
 
 it("/voice forwards to the setting, else voice's own address on his own Life only", () => {

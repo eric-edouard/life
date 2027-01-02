@@ -406,7 +406,7 @@ describe("live-voice routes and conversation manager", () => {
       message: "Could not start the voice conversation.",
       reason: "off",
       setup: "missing_key",
-    };
+    } as const;
     try {
       setSettings({ liveVoice: null });
       rmSync(SECRETS.liveVoiceKeys, { force: true });
@@ -1310,7 +1310,7 @@ describe("live-voice routes and conversation manager", () => {
     });
     const live = await voice.openReady();
     removed = true;
-    const end = { kind: "ended", reason: "off" };
+    const end = { kind: "ended", reason: "off" } as const;
     expect(
       (await readNdjsonEvents(live.res, (e) => e.length > 0)).at(-1)
     ).toEqual(end);
@@ -1324,7 +1324,7 @@ describe("live-voice routes and conversation manager", () => {
       provider: "openai",
       reason: "failed",
       setup: "refused_key",
-    };
+    } as const;
     const working = heldVoice({ provenMs: 0 });
     working.voice.mode = "refused-key";
     expect((await working.open()).first).toEqual(refused);

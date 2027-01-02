@@ -106,6 +106,7 @@ struct LifeApp: App {
             // A fallback cycle while in the foreground only; background sync follows the Pendant's events.
             .task(id: scenePhase == .active) {
                 guard scenePhase == .active else { return }
+                appDelegate.life.unlock.retryPasswordCleanup()
                 // What the notification extension recorded since (`AppGroup.keep`) goes as the app's own events.
                 for kept in AppGroup.takeKeptEvents() {
                     appEvent(kept.name, kept.fields, at: kept.at)

@@ -316,6 +316,8 @@ public struct HeyLifeRequestEndReply: Codable, Equatable, Sendable {
 public enum MainSessionFailureAction: String, Codable, Sendable, UnknownTolerant {
     case openAgentsSettings = "open_agents_settings"
     case openAIAccounts = "open_ai_accounts"
+    /// No AI was ever set up for Ask Life. Never a pause, an outage or a sign-out.
+    case setUpAI = "set_up_ai"
     case signInOnComputer = "sign_in_on_computer"
     case unknown
 }

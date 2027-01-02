@@ -7,6 +7,8 @@ import VisionKit
 /// VisionKit's scanner runs while `isActive` and the view is on screen; a device without it shows a plain note.
 struct InlineQRPreview: UIViewControllerRepresentable {
     static let isAvailable = true
+    /// Whether this phone has what scanning needs, whatever he allowed.
+    static var isSupported: Bool { DataScannerViewController.isSupported }
     let isActive: Bool
     let onCode: (String) -> Void
     var accepts: ((String) -> Bool)? = nil

@@ -532,6 +532,43 @@ test("the computer's screen asks for the Mac only when it is on and can show not
   }
 });
 
+test("screen-words-missing-setup: Windows without text reading needs the computer's screen step only while it remembers the screen here", async () => {
+  const steps = macStepsOf().filter((step) => step.id === "computer_screen");
+  const statusWith = async (screen: object, ok: boolean) =>
+    (
+      await readMacStepStatuses(
+        steps,
+        Date.parse("2027-01-02T10:00:00Z"),
+        Settings.parse({ screen }),
+        undefined,
+        undefined,
+        undefined,
+        () => Promise.resolve({ language: "de-DE", ok })
+      )
+    ).get("computer_screen");
+  mkdirSync(HOME, { recursive: true });
+  const helper = join(LIFE_STATE_DIR, "fake-eventkit-text");
+  writeFileSync(
+    helper,
+    `#!/bin/sh\necho '${JSON.stringify({ accessibility: "done", automation: "done", calendars: "done", contacts: "done", photos: "done", screen_recording: "done" })}'\n`
+  );
+  chmodSync(helper, 0o755);
+  rmSync(ACCESS_STATUSES, { force: true });
+  process.env.LIFE_EVENTKIT = helper;
+  try {
+    expect(await statusWith({ remembersWords: true }, false)).toBe("needed");
+    expect(await statusWith({ remembersWords: true }, true)).toBe("done");
+    expect(await statusWith({ remembersWords: false }, false)).toBe("done");
+    expect(
+      await statusWith({ remembersWords: true, source: "satellite" }, false)
+    ).toBe("done");
+  } finally {
+    delete process.env.LIFE_EVENTKIT;
+    rmSync(helper, { force: true });
+    rmSync(ACCESS_STATUSES, { force: true });
+  }
+});
+
 test("unlock Mac step is done when off or Accessibility is granted, and needed when on without Accessibility", async () => {
   const steps = macStepsOf().filter((step) => step.id === "unlock");
   const helper = join(LIFE_STATE_DIR, "fake-eventkit-unlock");

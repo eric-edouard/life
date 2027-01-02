@@ -6,17 +6,54 @@ import {
   renameSync,
   rmSync,
   symlinkSync,
+  writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import conversion from "../../../../../fixtures/storage-conversion.json";
-import { canMountUnattended } from "../platform/mac-storage";
 import {
+  asksAtRestart,
+  canMountUnattended,
+  storageMountLineOf,
+} from "../platform/mac-storage";
+import {
+  cannotEncryptOf,
   originalMatches,
   storageFailureOf,
   conversionProgressOf,
 } from "./storage-encryption";
+
+test("only a computer that can never encrypt says so, each with what it needs", () => {
+  expect(cannotEncryptOf("unsupported_os", "Mac")).toContain("macOS 26");
+  expect(cannotEncryptOf("unsupported_os", "PC")).toContain("Windows Pro");
+  expect(cannotEncryptOf("unsupported_filesystem", "PC")).toContain("NTFS");
+  for (const reason of [undefined, "no_backup", "failed", "space"])
+    expect(cannotEncryptOf(reason, "PC")).toBeUndefined();
+});
+
+test("macOS asks at a restart until Life’s whole line for this volume is in fstab", () => {
+  const home = mkdtempSync(join(tmpdir(), "storage-line-"));
+  const fstab = join(home, "fstab");
+  const uuid = crypto.randomUUID();
+  const line = storageMountLineOf(uuid) ?? "";
+  try {
+    expect(asksAtRestart(uuid, fstab)).toBe(true);
+    for (const other of [
+      `# ${line}`,
+      `${line},ro`,
+      storageMountLineOf(crypto.randomUUID()),
+    ]) {
+      writeFileSync(fstab, `${other}\n`);
+      expect(asksAtRestart(uuid, fstab)).toBe(true);
+    }
+    writeFileSync(fstab, `LABEL=Other none apfs ro\n${line}\n`);
+    expect(asksAtRestart(uuid, fstab)).toBe(false);
+    expect(asksAtRestart("unknown", fstab)).toBe(false);
+  } finally {
+    rmSync(home, { force: true, recursive: true });
+  }
+});
 
 test("the server offers only the recorded original on this later boot and mounted device, outside updates", () => {
   const home = mkdtempSync(join(tmpdir(), "storage-original-"));

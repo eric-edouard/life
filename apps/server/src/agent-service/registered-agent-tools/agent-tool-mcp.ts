@@ -113,6 +113,14 @@ export function readsServerOf(
   ].filter(
     (t) => t.allowedAgentRoles.includes(role) && t.isOffered?.() !== false
   );
+  if (!allowed.some((tool) => tool.name === "read_signed_in_site")) {
+    server.pages.set(
+      "signin",
+      role === "main"
+        ? "Only a worker with website sign-in tools can ask for a sign-in. Use `forward_owner_ask_to_agent` to hand the task to a worker. Never ask for a password or recovery key."
+        : "Website sign-in is unavailable in this role or on this computer. Report the missing access. Never ask for a password or recovery key."
+    );
+  }
   for (const t of allowed) {
     const [, page] = saysOf(t.says);
     if (page !== undefined && page.length > 0) {

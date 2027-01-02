@@ -44,6 +44,8 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var why: String?
     public var code: MainSessionErrorCode?
     public var failureAction: MainSessionFailureAction?
+    /// Life refused it for his voice (`ThreadWireEntry.isVoiceUnverified`).
+    public var isVoiceUnverified: Bool?
     /// Life replied that it does not take this ask, so its key is spent (his other phone answered that question first).
     public var isRefused: Bool?
     /// A try under its key may have reached Life, which has not said how it ended: set before a call leaves and on
@@ -74,7 +76,7 @@ public struct ThreadEntry: Identifiable, Equatable, Sendable, Codable {
     public var screen: MainSessionScreen?
     public var failure: String {
         switch code {
-        case .agentServiceOff: return "Life’s agents are off, so nothing can answer yet."
+        case .agentServiceOff: return "Automatic work is off, so Life can’t answer."
         case .agentServiceUnreachable: return "Life’s agents did not answer. Try again in a moment."
         case .interrupted, .blocked, .questionClosed, .wakeAlreadyAsked, .wakeDismissed, .unknown, nil:
             return why.flatMap { $0.isEmpty ? nil : $0 } ?? "I couldn’t answer that."
@@ -1350,12 +1352,14 @@ public final class LifeThread {
             // Keep its local identity and never turn it into a fresh send.
             if pending[index].phase == .failed, let error = record.error,
                 record.isBlocked == true || record.canContinue == true || record.failureAction != nil
+                    || record.isVoiceUnverified == true
             {
                 pending[index].entry = record.id
                 pending[index].why = error
                 pending[index].code =
                     record.isBlocked == true ? .blocked : record.canContinue == true ? .interrupted : nil
                 pending[index].failureAction = record.failureAction
+                pending[index].isVoiceUnverified = record.isVoiceUnverified
             }
             pending[index].handed = record.handed
             if let receipt = record.memoryReceipt { pending[index].memoryReceipt = receipt }
@@ -1426,8 +1430,8 @@ public final class LifeThread {
             lifeReaction: w.reactions.last { $0.by == "life" }?.with,
             ownerReaction: reacted[w.id] ?? Self.ownerReaction(w), input: rowInputs[w.id], why: w.error,
             code: w.canContinue == true ? .interrupted : w.isBlocked == true ? .blocked : nil,
-            failureAction: w.failureAction, wakeStart: w.wakeStart, follows: w.follows,
-            handed: w.handed,
+            failureAction: w.failureAction, isVoiceUnverified: w.isVoiceUnverified,
+            wakeStart: w.wakeStart, follows: w.follows, handed: w.handed,
             reactions: w.reactions, progress: w.progress, reminder: w.reminder,
             reminders: w.reminders?.compactMap { $0.row(at: now()) },
             about: w.about, peerDirect: w.peerDirect,
@@ -2213,9 +2217,10 @@ public final class LifeThread {
             && QuestionReply.isTap(pending[at].key)
         let key = (pending[at].mayHaveGone == true || isUntakenTap) ? pending[at].key : keyAgain(for: pending[at])
         (pending[at].entry, pending[at].replyEntry, pending[at].memoryReceipt) = (nil, nil, nil)
-        pending[at].isRefused = nil
+        (pending[at].isRefused, pending[at].isVoiceUnverified) = (nil, nil)
         askedKey = key
         (pending[at].phase, pending[at].key, pending[at].why) = (.sending, key, nil)
+        (pending[at].code, pending[at].failureAction) = (nil, nil)
         traces[pending[at].key] = AskTrace(began: now())
         asksSent += 1
         // An answer to a question stays where he reads it.
@@ -2791,7 +2796,7 @@ public final class LifeThread {
                     "Life couldn’t accept this message. Check the text and attachments, then try again."
                 } else { failure.reason }
             update(id) {
-                ($0.phase, $0.why, $0.code) = (.failed, why, nil)
+                ($0.phase, $0.why, $0.code, $0.failureAction) = (.failed, why, nil, nil)
                 $0.mayHaveGone = mayHaveLeft ? true : nil
             }
         }

@@ -529,7 +529,7 @@ class ThreadModel(
                         answersLanded++
                     }
                 }
-                ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null) ->
+                ask.phase == Phase.Failed && record.error != null && (record.isBlocked || record.canContinue || record.failureAction != null || record.isVoiceUnverified) ->
                     update(ask.id) { ThreadEntry.of(record, it.id).copy(at = it.at, key = it.key, screen = it.screen, matter = it.matter, continues = it.continues, memoryReceipt = adoptedReceipt) }
                 else -> update(ask.id) { it.copy(handed = record.handed, memoryReceipt = adoptedReceipt) }
             }
@@ -1030,7 +1030,7 @@ class ThreadModel(
         update(row) {
             it.copy(
                 phase = Phase.Sending, key = if (it.mayHaveGone || isUntaken) it.key else AskKey.again(it.key), entry = null, replyEntry = null,
-                why = null, code = null, action = null, isSpent = false,
+                why = null, code = null, action = null, isVoiceUnverified = false, isSpent = false,
             )
         }
         send(api, row)

@@ -195,7 +195,7 @@ public enum SettingsColumnRow: String, CaseIterable, Hashable, Sendable, Identif
 /// `PhoneOnlyPage`).
 public enum MacSettingsAvailability {
     public static let phoneOnlyPaths: Set<SettingsPath> = [
-        .more(.pendant), .phone(.phoneBackup), .phone(.permissions),
+        .more(.pendant), .phone(.phoneBackup),
         .ownerVoice, .ownerVoiceRecording, .ownerVoicePractice, .recordingPrivacy, .newVoices, .pendantChange,
     ]
 

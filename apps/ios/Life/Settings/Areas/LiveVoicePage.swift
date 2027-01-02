@@ -37,7 +37,7 @@ struct LiveVoicePage: View {
             VStack(alignment: .leading, spacing: Metrics.Spacing.m) {
                 SettingsFailure(text: failure)
                 if providers.isEmpty {
-                    ReadWait(state: settings[""])
+                    ReadWait(state: settings[""]) { door.openUpdates() }
                 } else if !providers.contains(where: \.hasKey) {
                     firstKey
                 } else {

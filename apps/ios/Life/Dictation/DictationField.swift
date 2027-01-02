@@ -1,6 +1,7 @@
 import AVFAudio
 import Accessibility
 import FieldDictation
+import LifeOnboarding
 import LifeUI
 import ServerAPI
 import SwiftUI
@@ -244,7 +245,7 @@ struct DictationField: View {
 
     func fix(_ problem: Dictation.Problem, text: String, isFocused: Bool) {
         if problem == .notWritten { keepCaret(text: text, isFocused: isFocused) }  // Speak again starts a run
-        dictation.fix(openSettings: openAppSettings)
+        dictation.fix(openSettings: { openAppSettings(at: .microphone) })
     }
 }
 

@@ -57,6 +57,7 @@ import com.ericedouard.life.ui.title
 import com.ericedouard.life.settings.Said
 import com.ericedouard.life.settings.SettingsColumn
 import com.ericedouard.life.settings.WhileInFront
+import com.ericedouard.life.settings.UpdateNeeded
 import com.ericedouard.life.settings.fieldColors
 import com.ericedouard.life.settings.inset
 import com.ericedouard.life.settings.text
@@ -90,7 +91,7 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
             // A turned screen draws the page anew: that is not leaving it.
             if (activity?.isChangingConfigurations != true) model.stop(visit)
             // Another page of it may have opened before this one closed.
-            activity?.setRecentsScreenshotEnabled(model.phase == NetworkSignIn.Phase.Idle)
+            activity?.setRecentsScreenshotEnabled(model.phase == NetworkSignIn.Phase.Idle || model.phase is NetworkSignIn.Phase.NeedsUpdate)
         }
     }
     val isOutOfReach by app.store.answers.isOutOfReach.collectAsStateWithLifecycle()
@@ -154,6 +155,10 @@ internal fun NetworkSignInContent(app: App, network: String, name: String) {
                 is NetworkSignIn.Phase.Failed -> {
                     Said(phase.why, isProblem = true)
                     Pill("Try again", primary = true, Modifier.inset.padding(vertical = 8.dp), onClick = model::tryAgain)
+                }
+                is NetworkSignIn.Phase.NeedsUpdate -> {
+                    UpdateNeeded(app, phase.why, primary = true)
+                    Pill("Try again", primary = false, Modifier.inset, onClick = model::tryAgain)
                 }
             }
         }

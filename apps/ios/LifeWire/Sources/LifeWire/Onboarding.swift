@@ -113,10 +113,10 @@ public enum PhoneAccess: String, Codable, CaseIterable, Sendable {
         return status == .off
     }
 
-    /// What Interruptions says while iOS keeps Life from notifying him at all; nil while it can.
-    public static func notificationsOff(_ status: Status) -> String? {
+    /// What Interruptions says while the system keeps Life from notifying him at all; nil while it can.
+    public static func notificationsOff(_ status: Status, in settings: String) -> String? {
         switch status {
-        case .off: "Off in iPhone Settings, so Life can’t notify you"
+        case .off: "Off in \(settings), so Life can’t notify you"
         case .notAsked: "Not allowed yet, so Life can’t notify you"
         case .half, .allowed, .asked, .skipped, .limited: nil
         }

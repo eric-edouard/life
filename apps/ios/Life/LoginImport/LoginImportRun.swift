@@ -3,20 +3,6 @@ import LifeUI
 import MacLink
 import SwiftUI
 
-/// Masks an account identifier for review lists while keeping enough context to recognize it.
-func maskImportAccount(_ account: String) -> String {
-    let trimmed = account.trimmingCharacters(in: .whitespacesAndNewlines)
-    guard !trimmed.isEmpty else { return "" }
-    if let at = trimmed.firstIndex(of: "@") {
-        let local = trimmed[..<at]
-        let domain = trimmed[at...]
-        guard let first = local.first else { return String(domain) }
-        return "\(first)•••\(domain)"
-    }
-    guard let first = trimmed.first, let last = trimmed.last else { return trimmed }
-    return trimmed.count <= 2 ? "\(first)•••" : "\(first)•••\(last)"
-}
-
 /// Reads at most `maxBytes + 1` bytes from a user-selected file URL so oversized files never fill memory.
 nonisolated func readBoundedImportFile(at url: URL) throws -> Data {
     let didAccess = url.startAccessingSecurityScopedResource()

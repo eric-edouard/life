@@ -258,6 +258,7 @@ export const PUBLIC_PORT_ROUTES: Readonly<
     "/notifications-test",
     "/notification-sounds/:id",
     "/code-saves",
+    "/vault/items",
     "/backup",
     "/backup/start",
     "/backup/key-saved",

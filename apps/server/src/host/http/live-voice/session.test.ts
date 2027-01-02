@@ -712,7 +712,9 @@ describe.each(PROVIDERS)("a %s conversation", (provider) => {
     const refused = frame(
       provider === "openai" ? "invalid_api_key" : "API_KEY_INVALID"
     );
-    const ended = [{ kind: "ended", reason: "failed", setup: "refused_key" }];
+    const ended = [
+      { kind: "ended", reason: "failed", setup: "refused_key" } as const,
+    ];
     const starting = opened(provider, { setupReply: refused });
     await expect(starting.session.start()).rejects.toThrow("refused_key");
     expect(starting.ended()).toEqual(ended);

@@ -256,6 +256,13 @@ internal fun ChatPageSends(
                             activeLoadedReviewIDs,
                             outOfReachReason = app.thread.outOfReachReason,
                         )
+                        // The composer's own notice offers Pair again; whatever else holds this draft is said first.
+                        val held = app.heldSendNow(draftChannel, draftNetworks)?.takeIf {
+                            it.blocker == SendBlocker.SIGNED_OUT && draft.whyNotSend(
+                                DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere = true, networks = null,
+                                failedReviewFileIDs, activeLoadedReviewIDs,
+                            ) == null
+                        }
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
                         val appLink = draftChannel?.let { ch ->
                             chat?.merged?.firstOrNull { sourceOf(it.ref) == ch }?.open ?: chat?.open
@@ -411,6 +418,8 @@ internal fun ChatPageSends(
                                     barState = barState,
                                     notice = changedLine?.takeIf { it.first == draft.cardVersion }?.second,
                                     whyNotSend = whyNotSend,
+                                    held = held,
+                                    onRecover = app::openRecovery,
                                     isBusy = isBusy,
                                     isSavingEdit = isSavingEdit,
                                     isEditing = activeEdit != null || app.draftEdits.changingRef == ref,
@@ -698,6 +707,9 @@ internal fun DraftControlRow(
     /** What changed since his Send was refused: this draft is the one that goes now. */
     notice: String? = null,
     whyNotSend: String?,
+    /** What holds Send that he can lift from here. */
+    held: HeldSend? = null,
+    onRecover: (SendRecovery) -> Unit = {},
     isBusy: Boolean,
     isSavingEdit: Boolean,
     isEditing: Boolean,
@@ -747,8 +759,10 @@ internal fun DraftControlRow(
     SideEffect { if (!isHeld) stood = barState to line }
     // Just scheduled: when it goes shows at once, over the tick.
     val keepsStood = isHeld && !isTicking
+    val holdsSend = barState is DraftBarState.Open || barState is DraftBarState.Busy || barState is DraftBarState.NotSent
     (if (keepsStood) stood?.second else line)?.let { (words, isTrouble) ->
-        BasicText(
+        if (held != null && holdsSend && !isHeld && !isFaded) HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
+        else BasicText(
             words,
             Modifier.fillMaxWidth().keepsRoomOnly(isFaded || keepsStood),
             style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),

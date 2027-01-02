@@ -80,6 +80,7 @@ await test(
     const files = [
       "state/activity-bindings/device",
       "state/vault/saves.json",
+      "state/vault/items.json",
       "state/config",
       ".pi/agent/auth.json",
     ].map((name) => {
