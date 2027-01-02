@@ -25,8 +25,11 @@ internal enum class FailedAskSetupStep {
 
         /** `wasMissing`: a read since this ask failed showed its account missing. Ready alone proves no repair of a missing
          * choice, which may have failed for something else; `SET_UP_AI` itself says setup was missing. Null: nothing to offer. */
-        fun of(ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Boolean, isLatest: Boolean): FailedAskSetupStep? {
+        fun of(
+            ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Boolean, hasRead: Boolean, isLatest: Boolean,
+        ): FailedAskSetupStep? {
             if (!isLatest || !isFor(ask, isLatest)) return null
+            if (isPausedSince(ask, readiness, hasRead)) return Automation
             val again = Again.takeIf { ask.again != null }
             val isReady = readiness == AskLifeReadiness.Ready
             return when (ask.action) {
@@ -41,6 +44,13 @@ internal enum class FailedAskSetupStep {
          * before proves nothing. */
         fun isRepaired(ask: ThreadEntry, readiness: AskLifeReadiness, wasMissing: Boolean, hasRead: Boolean): Boolean =
             hasRead && readiness == AskLifeReadiness.Ready && (wasMissing || ask.action != FailureAction.AGENTS_SETTINGS)
+
+        /** Whether `ask` failed for something else, and he is known to have turned Automatic work off since: what it lacked is
+         * no longer what stops Life. `hasRead` as in `isRepaired`. */
+        fun isPausedSince(ask: ThreadEntry, readiness: AskLifeReadiness, hasRead: Boolean): Boolean =
+            hasRead && readiness == AskLifeReadiness.Paused && ask.action != null
+
+        const val PAUSED_WORDS = "Automatic work is off, so Life can’t answer."
 
         /** What he can do now, in place of why `ask` failed, once that is over. */
         fun repairedWords(ask: ThreadEntry): String = when (ask.action) {

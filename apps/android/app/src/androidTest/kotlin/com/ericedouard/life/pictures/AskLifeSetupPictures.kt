@@ -46,6 +46,31 @@ class AskLifeSetupPictures : Pictures() {
         see(WORDS)
     }
 
+    @Test fun refusedPausedSince() = picture(
+        "ask-life-refused-paused-since", "Life", "Set up, then paused: the pause in place of both, and Automation.", Light, LargeText,
+        life = { life(NEEDED, "error" to REFUSED, "failureAction" to "set_up_ai") },
+    ) {
+        see(REFUSED)
+        val step = topOf("Set up AI on your computer")
+        for ((now, before, after) in listOf(
+            Triple(READY, "Set up AI on your computer", "Try again"), Triple(PAUSED, "Try again", "Settings › Automation"),
+        )) {
+            askLife.set(now)
+            tapIcon("Settings")
+            see("Settings")
+            // The chat reads again only once it has left the screen.
+            waitUntilUnsaid(before)
+            back()
+            see(after)
+            check(topOf(after) == step) { "the button moved" }
+        }
+        see("Automatic work is off, so Life can’t answer.")
+        seeNo("AI is set up now. You can ask again.")
+        seeNo(REFUSED)
+        seeNo("Try again")
+        see(WORDS)
+    }
+
     @Test fun refusedNoAccount() = picture(
         "ask-life-refused-no-account", "Life", "On, with no account chosen: AI usage.", Light, LargeText,
         life = { life(NO_ACCOUNT, "error" to "Choose an AI account for Ask Life.", "failureAction" to "open_agents_settings") },

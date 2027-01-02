@@ -870,11 +870,11 @@ private fun AskAgain(app: App, entry: ThreadEntry) {
     }
 }
 
-/** What he can do now in place of why Life refused (`why`). Its room and that of the `longest` words to come are kept: a
+/** What he can do now in place of why Life refused (`why`). Its room and that of any words to come `later` are kept: a
  * late read moves nothing. */
 @Composable
-internal fun StepWords(now: String?, why: String, color: Color, longest: String = why) = Box {
-    for (words in setOf(why, longest)) BasicText(words, Modifier.keepsRoomOnly(true), style = body(color))
+internal fun StepWords(now: String?, why: String, color: Color, later: Set<String> = emptySet()) = Box {
+    for (words in later + why) BasicText(words, Modifier.keepsRoomOnly(true), style = body(color))
     BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(color))
 }
 

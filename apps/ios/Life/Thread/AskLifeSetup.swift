@@ -5,9 +5,9 @@ import LifeUI
 import LifeWire
 import SwiftUI
 
-/// Under an ask that found Ask Life not set up, paused or with no account: why, or that it is over, and the place that
-/// settles it, then the same ask again, on his tap alone. Only the newest: it is read again on its first look and each
-/// time he comes back to the thread.
+/// Under an ask that found Ask Life not set up, paused or with no account: why, as the last read has it, and the place
+/// that settles it, then the same ask again, on his tap alone. Only the newest: it is read again on its first look and
+/// each time he comes back to the thread.
 struct SetupForFailedAsk: View {
     let entry: ThreadEntry
     /// The same ask, sent again.
@@ -45,20 +45,28 @@ struct SetupForFailedAsk: View {
         }
     }
 
-    /// Both keep their room, so a late read moves nothing.
+    /// All keep their room, so a late read moves nothing.
     private var reason: some View {
         let isRepaired = FailedAskSetupStep.isRepaired(
             entry, readiness: readiness, wasMissing: wasMissing, hasRead: hasRead)
+        let isPaused = FailedAskSetupStep.isPausedSince(entry, readiness: readiness, hasRead: hasRead)
         return ZStack(alignment: .topLeading) {
             AnswerFailureWell(message: entry.failure)
-                .opacity(isRepaired ? 0 : 1).accessibilityHidden(isRepaired)
-            Text(FailedAskSetupStep.repairedWords(entry)).font(.threadSecondary).foregroundStyle(Palette.fg)
-                .opacity(isRepaired ? 1 : 0).accessibilityHidden(!isRepaired)
+                .opacity(isRepaired || isPaused ? 0 : 1).accessibilityHidden(isRepaired || isPaused)
+            words(FailedAskSetupStep.repairedWords(entry), isShown: isRepaired)
+            words(FailedAskSetupStep.pausedWords, isShown: isPaused)
         }
     }
 
+    private func words(_ words: String, isShown: Bool) -> some View {
+        Text(words).font(.threadSecondary).foregroundStyle(Palette.fg)
+            .opacity(isShown ? 1 : 0).accessibilityHidden(!isShown)
+    }
+
     @ViewBuilder private var step: some View {
-        switch FailedAskSetupStep(entry, readiness: readiness, wasMissing: wasMissing, isLatest: true) {
+        switch FailedAskSetupStep(
+            entry, readiness: readiness, wasMissing: wasMissing, hasRead: hasRead, isLatest: true)
+        {
         case .setUpAI: AISetupOnComputer()
         case .automation: AskLifeSettingsPill(area: .automation)
         case .aiUsage: AskLifeSettingsPill(area: .aiUsage)
@@ -79,7 +87,7 @@ struct SetupBeforeFirstAsk: View {
             line("Set up AI to ask Life questions.")
             AISetupOnComputer(alignment: .center)
         case .paused:
-            line("Automatic work is off, so Life can’t answer.")
+            line(FailedAskSetupStep.pausedWords)
             AskLifeSettingsPill(area: .automation)
         case .needsAccount:
             line("Choose an AI account for Ask Life.")
