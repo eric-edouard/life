@@ -10,7 +10,7 @@ code:
   - apps/server/src/sources/contacts/**
 ---
 
-Life matches phone numbers, emails, chat handles, names and voices to one person in a fixed trust order. Your corrections come first, then your directory, then your contacts, then Life's guesses.
+Life combines phone numbers, emails, chat handles, names, and voices into one person using a fixed trust order. Your corrections always win, followed by your directory, your address books, and Life's guesses.
 
 ## How Life resolves a person
 
@@ -21,27 +21,37 @@ Life matches phone numbers, emails, chat handles, names and voices to one person
 | 3 | Contacts | Apple Contacts on Mac, and Google Contacts when Gmail is on |
 | 4 | Life's guesses | Matches inferred from conversations |
 
-Life uses its own guess without asking. It asks who a guessed person is only while an open matter depends on the answer.
+Life uses its own guesses right away without interrupting you. It asks who a guessed person is only while an open matter depends on the answer.
 
-Phone numbers match by their last 9 digits, so country codes do not create duplicates. A shorter national number written two ways can miss a match.
+Two matching rules prevent accidental merges:
 
-Life reads your address books to match people to names, phone numbers and emails. On Mac, Apple Contacts also adds birthdays and profile details. On Windows, Google Contacts supplies saved names, primary emails and primary phones while Gmail is connected.
+- **Phone numbers**: Life matches on the last 9 digits so country codes do not create duplicates. A shorter national number written two different ways can miss a match.
+- **Conflicting contact cards**: If a contact card points to two different people in your directory, Life leaves it unmerged for you to decide.
 
-On Mac, a phone number or email you give Life for a person is also saved in Apple Contacts, and iCloud can bring it to your iPhone. Life adds it to their card or makes a new one. It never edits or deletes what a card holds. On Windows, it stays in Life.
+### Address books on Mac and Windows
 
-If a contact card points to two different people in your directory, Life leaves it unmerged for you to decide.
+- **Mac**: Apple Contacts provides names, phone numbers, emails, birthdays, and profile details. When you give Life a phone number or email for someone, Life also adds it to their Apple Contacts card (or creates a new card), and iCloud can sync it to your iPhone. Life never edits or deletes existing fields on a card.
+- **Windows**: Google Contacts supplies saved names, primary emails, and primary phones while Gmail is connected. Phone numbers or emails you give Life stay in Life.
 
-## A person's page
+## View a person's page
 
-In the iPhone and Android apps, a person's page shows the ways to reach them, open requests and matters, where things stand, their details from your directory and contacts (such as birthday, work and family), and how Life handles them. Life also builds a [writing style profile](../messaging/writing-style-and-translation.md) from your messages with them, used for drafts.
+In the iPhone and Android apps, opening a person's page shows:
+
+- Ways to reach them
+- Open requests and matters
+- Their current situation
+- Details from your directory and contacts, such as birthday, work, and family
+- How Life handles them
+
+Life also builds a [writing style profile](../messaging/writing-style-and-translation.md) from your messages with them to match your tone in reply drafts.
 
 ## Organizations and closeness
 
-Organizations are kept separately from people in your directory.
+Organizations stay separate from people in your directory.
 
-Life scores personal and work closeness separately. Code counts your 1:1 chats, emails, calls and recordings over the last 3 years, then your AI model picks a level from those counts. Your own correction overrides it. Closeness decides who gets a summary page.
+Life scores personal and work closeness separately. Code counts your 1:1 chats, emails, calls, and recordings over the last 3 years, and your AI model chooses a closeness level from those counts. Closeness determines who gets a summary page, and your own correction always overrides the score.
 
-Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about who someone is.
+> **Tip:** Tell Ask Life to merge duplicates, reassign a handle, or dismiss a question about who someone is.
 
 ## Privacy and security
 
@@ -52,6 +62,7 @@ Tell Ask Life to merge duplicates, reassign a handle or dismiss a question about
 - Turn it off: Remove Contacts permission on Mac to stop reading and saving, or turn off Gmail to stop reading Google Contacts.
 - Limits: Life's guesses can split or merge people wrongly until corrected. Third-party spoken claims carry lower confidence.
 
-How it works: [Identity matching](../how-its-built/memory/who-is-who.md).
+## Next steps
 
-Next: [Areas, projects and add-ons](areas-projects-and-add-ons.md).
+- [Areas, projects and add-ons](areas-projects-and-add-ons.md): see how summary pages, current situations, and optional add-ons work
+- [Identity matching](../how-its-built/memory/who-is-who.md): read how Life resolves handles, voices, and contact records under the hood

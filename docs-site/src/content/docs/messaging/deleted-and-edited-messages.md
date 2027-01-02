@@ -10,13 +10,13 @@ code:
   - apps/server/src/sources/mail/gmail-copy.ts
 ---
 
-Life keeps edited and deleted messages from linked messaging networks once it copies them into its archive on your computer. It misses anything deleted before that copy runs, and does not archive iMessage or Apple Mail.
+Life keeps edited and deleted messages from linked messaging networks and Gmail once it copies them into its archive on your computer. It misses anything deleted before that copy runs, and does not archive iMessage or Apple Mail.
 
-## Archiving edits and deletions
+## How archiving works
 
-- Life copies events from linked bridges about every 5 seconds, and faster when new chat activity wakes it.
-- Each edit or deletion is stored as a new version in Life's local archive, keeping earlier versions readable in Life.
-- Gmail is polled about once a minute; messages already copied stay in the archive even if later deleted in Gmail.
+- **Linked bridges**: Life copies events from linked bridges about every 5 seconds, and faster when new chat activity wakes it.
+- **Version history**: Each edit or deletion is stored as a new version in Life's local archive, keeping earlier versions readable in Life.
+- **Gmail**: Life polls Gmail about once a minute. Messages already copied stay in the archive even if later deleted in Gmail.
 
 ## Unarchived messages
 
@@ -30,13 +30,15 @@ Life keeps edited and deleted messages from linked messaging networks once it co
 
 ## Privacy and security
 
-- Reads: Messages, edits and deletions from linked bridges and Gmail.
+- Reads: Messages, edits, and deletions from linked bridges and Gmail.
 - Stored: Every version, in archive files on your computer. See [Storage and encryption](../privacy-and-security/storage-and-encryption.md).
 - Leaves your computer: Archiving sends nothing out. Later, memory processing sends redacted text to your AI provider.
 - Who approves: You choose which networks and accounts to connect.
-- Turn it off: Turn off a source in **Settings**, **Privacy**, **Data sources**, or remove the network. Existing archive copies stay on your computer.
+- Turn it off: Turn off a source in **Settings → Privacy → Data sources**, or remove the network. Existing archive copies stay on your computer.
 - Limits: Deleting something from memory hides it in Life. It stays in the archive. See [Deletion and retention](../privacy-and-security/deletion-and-retention.md).
 
-How it works: [Message version history](../how-its-built/privacy/every-version-of-a-message.md).
+## Next steps
 
-Next: [Set up a pendant](../voice-and-recordings/set-up-a-pendant.md).
+- [Message version history](../how-its-built/privacy/every-version-of-a-message.md): how Life records edits and deletions in its local archive
+- [Deletion and retention](../privacy-and-security/deletion-and-retention.md): how deleting from memory differs from the local archive
+- [Set up a pendant](../voice-and-recordings/set-up-a-pendant.md): capture spoken conversations alongside your messages

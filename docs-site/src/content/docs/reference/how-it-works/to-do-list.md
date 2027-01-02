@@ -21,102 +21,73 @@ code:
   - scripts/gates/todo-list-writers.test.ts
 ---
 
-Syncs to-do items with Apple Reminders or Google Tasks and attributes each change to Life or the owner.
+To-do sync keeps Apple Reminders or Google Tasks aligned with Life so items Life adds appear in the owner's list app and items the owner checks off there close automatically in Life.
 
-The owner continues using Apple Reminders or Google Tasks. An item that Life adds appears there, and an item that the owner ticks there is also done in Life. Nothing has to be entered twice.
+Because external list apps expose only current state—and can respond slowly or drop responses—attributing each change is the central design problem. If Life mistook its own write for an owner edit, it could close unfinished work. Life avoids this by logging its intent to a local ledger before calling the list app; any state difference absent from that ledger came from the owner.
 
-The hard part is to know who changed what. A list app shows only the current state, answers late and sometimes not at all. If Life took its own change for the owner's, it could close something that nobody finished. So Life writes down what it is going to do before it does it. A difference that is not in this record comes from the owner.
+To-do sync is off until the owner picks a backend (connecting a Google account during setup selects Google Tasks if no backend was chosen). Apple Reminders is Mac-only, using Life.app's bundled EventKit helper against Reminders' local store. Life uses one backend at a time and modifies the list only on the owner's words or tap. Automatic adding is a separate permission that is off by default.
 
-The to-do list is off until the owner chooses an app. Connecting a Google account in setup chooses Google Tasks if nothing was chosen before. Apple Reminders works only on a Mac, through Life.app's bundled EventKit helper and Reminders' local store. Life uses one of the two at a time.
+## Backend capabilities
 
-Life changes the list only on the owner's words or tap. Automatic adding is a separate permission and is off by default.
+| Feature | Apple Reminders (macOS) | Google Tasks |
+| --- | --- | --- |
+| Due date | Yes | Yes (day only) |
+| Timed alarm | Yes | No |
+| Recurrence | Yes | No |
+| Sections and list moves | Yes | No |
+| Restore removed item | Yes | No |
+| Poll interval | Local file watch (5s check, 3s debounce) + hourly full read | Every 1 minute |
+| Shared lists | Skipped (unknown status treated as shared) | No sharing metadata available |
 
 ## Steps
 
-1. **Owner request** (You): The owner asks for a change in words, or marks a matter as done, dropped or open again.
+1. **Owner request** (Owner): The owner asks for a list change in words, or marks a matter done, dropped, or open again.
 
-   Life can add, change, tick, untick, remove and restore an item. Each change is stored with the owner's own words that asked for it.
+   Life supports adding, editing, ticking, unticking, removing, and restoring items, storing the owner's words with every change. Ask Life, registered agents working on owner-assigned work (quoting the owner's words), and connected apps (including ones paired as agents) can pass along the owner's request. Items linked to a matter move with it: marking a matter done ticks its items, and dropping it removes them. See [Matter tracking](matters.md).
 
-   Ask Life and registered agents the owner gave work to (quoting the owner's words from that work) can pass on the owner's request to change the list. A connected app, including one paired as an agent, can also pass along the owner's words. An item that belongs to a matter is changed together with it: marking the matter as done ticks its items, and dropping it removes them. See [Matter tracking](matters.md).
+2. **Backend capability check** (Computer): Rejects any change the chosen backend cannot store before writing anything.
 
-2. **Backend capability check** (Computer): Refuses a change that the chosen app cannot store, before anything is written.
+   Life never silently drops unsupported fields: an item set for "tomorrow at 15:00" is refused on Google Tasks rather than saved without its alarm, allowing the agent to offer an alternative. Nonexistent calendar dates and hours skipped or duplicated by daylight-saving transitions are also refused.
 
-   Apple Reminders can set an alarm at a time, repeat an item, sort it into a section, move it to another list and bring back a removed one. Google Tasks keeps a day without a time, and has none of these.
+3. **Duplicate check** (Computer): Skips adding an item if an open item with the same title already exists or if an earlier write attempt is still unconfirmed.
 
-   Life does not leave out the part that is missing. An item “tomorrow at 15:00” is refused for Google Tasks, because an item without its alarm would look like a success. The agent can then offer another way.
+   Titles are compared case-insensitively and without Latin accents, keeping letters and digits across all scripts, against Life's own ledger rather than the external app (which can lag by seconds). A single lock serializes writes across all Life processes, and an automated test enforces that only one function writes to the list—preventing a past concurrency bug that created 147 duplicate items.
 
-   A date that does not exist is refused too, and so is an hour that is skipped or happens twice when the clocks change.
+4. **Pre-write intent log** (Stored locally): Appends an intent line to Life's ledger before calling the list app.
 
-3. **Duplicate check** (Computer): Adds nothing if an open item with the same title exists, or if an earlier try was never answered.
+   If the computer stops mid-write, the ledger records that a write was attempted with an unknown outcome, preventing Life from later mistaking the resulting item for an owner edit. Values Life attempted to write count as Life's own until the app confirms actual state.
 
-   Titles are compared without regard to capital letters and Latin accents, keeping letters and digits of every script. Life compares with its own record of the list and not with the app, because the app can be a few seconds behind.
+5. **Backend write** (Computer): Executes the change in Reminders or Google Tasks through a helper and records the before/after state or error.
 
-   All programs of Life share one lock, so only one change is made at a time. This rule has a history: two parts of Life once wrote at the same time and made 147 copies of the same items. Today a single function may change the list, and an automatic test checks that.
+   For Reminders, Life stores a second persistent identifier because moving an item to another list can change its primary ID. Multi-part updates can return "partly saved" (for example, if item creation succeeded but section assignment failed). After any dated write, Life reads the item back and reports the exact date and alarm stored.
 
-4. **Pre-write intent log** (Stored on your computer): Adds one line to Life's record: this change is about to be made. Only then is the app called.
+6. **External to-do app** (Outside service): Holds the items in Apple Reminders or Google Tasks across the owner's devices.
 
-   If the computer stops in the middle, the record shows that a change was tried and that its end is unknown. Without this line, Life would later find an item it does not remember, and take it for the owner's.
+   The external app is the owner's surface and sync target, not the sole source of truth: Life's ledger retains the full item state even when list sync is turned off. Google Tasks stores titles at Google; Reminders stores them wherever the owner's Reminders sync.
 
-   The same line answers the question of who did it. Any value that Life tried to write counts as Life's own until the app has shown what is really there.
+7. **List polling** (Computer): Reads Reminders within seconds of local store changes and polls Google Tasks every minute, skipping shared lists.
 
-5. **Backend write** (Computer): Sends the change to Reminders or Google Tasks through a small program, and stores the result.
+   On macOS, Life checks Reminders' local files every 5 seconds, waits 3 seconds after a change, and reads—plus a full read every hour to catch anything missed. Shared Reminders lists (or lists whose sharing status cannot be determined) are skipped so another person's items are never read. Google Tasks is polled every minute.
 
-   Life records the item's state before and after, or the error. For Reminders it also keeps a second, lasting identifier: an item moved to another list can get a new number, and would otherwise look like a new item.
+8. **Change attribution** (Computer): Compares each item against Life's last recorded write; any unexplained difference is attributed to the owner.
 
-   Some changes have several parts. If the item was created but its section failed, the result is “partly saved”. After a change with a date, Life reads the item once more and tells the owner which date and alarm it really found.
+   Items Life modified within the past 30 seconds are skipped temporarily because Reminders surfaces changes roughly 2 seconds late, then checked once that window passes. Values from an unconfirmed write are accepted as-is rather than attributed to the owner. Ticked or deleted items count as closed by the owner; items that vanished without being ticked or deleted (such as moving to a shared list) close nothing. The first read baselines the entire list so existing items are not treated as new changes.
 
-6. **External to-do app** (Outside service): Holds the items in Apple Reminders or Google Tasks, on all devices where the owner uses that app.
+9. **Append-only ledger** (Stored locally): Appends every change to one ledger file—Life's changes with the owner's quoted words, direct owner edits without.
 
-   The app is where the owner sees and changes items. For Life it is a way to write and to read back, not the only truth: Life's own record is enough to know every item, even when the list is turned off.
+   Omitting quoted words from app-originated edits ensures a to-do item can never be mistaken for an instruction or request. Life computes the current list from this ledger so agents and the daily overview read it immediately without waiting on the external app.
 
-   With Google Tasks the titles are stored at Google. With Reminders they go where the owner's Reminders are kept.
+10. **Matter step update** (Computer): Immediately closes the matching matter step when an item is ticked (done) or removed (dropped).
 
-7. **List polling** (Computer): Reads Reminders within seconds after a change, and Google Tasks every minute. Shared lists are never read.
-
-   Reminders stores its items in files on the Mac. Every 5 seconds Life looks whether these files changed. It then waits 3 seconds and reads. A full reading every hour covers a change that was missed. Google Tasks has no such file, so Life asks each minute.
-
-   A Reminders list that is shared with somebody is skipped, because its items are also another person's. If Life cannot tell whether a list is shared, it counts as shared. For Google Tasks no sharing is known.
-
-8. **Change attribution** (Computer): Compares each item with what Life last wrote. A difference is the owner's, unless Life itself tried to write that value.
-
-   An item that Life changed in the last 30 seconds is left alone, because Reminders shows a change about 2 seconds late. Life looks again when this time is over. A value from an unconfirmed try is accepted as it is now, and is not counted as the owner's act.
-
-   An item that is ticked, or that is among the deleted ones, was closed by the owner. An item that is in neither place has only vanished: perhaps it was moved to a shared list. That ends nothing.
-
-   The first reading takes the whole list over as the starting point. Otherwise every old item would count as a change made today.
-
-9. **Append-only ledger** (Stored on your computer): Stores every change in one file to which lines are only added: Life's with the owner's words, the owner's without.
-
-   A change read from the app has no quoted words. This difference is deliberate: a request always needs the words that asked for it, so no line from the list can ever be taken for a request.
-
-   Life calculates the current list from this file. Agents and the daily overview read it from there, without waiting for the app.
-
-10. **Matter step update** (Computer): When an item is ticked or removed, ends the step it stands for. The last one can close the matter.
-
-   A ticked item ends its step as done, and a removed one as dropped. This happens at once and not in the nightly run. No AI model is needed, because the owner's act is the evidence.
-
-   If another step is still open, the matter stays open. If the list only lost the item, the step stays. See [Matter tracking](matters.md).
+    This runs immediately without waiting for the nightly run and requires no AI model because the owner's action is direct evidence. If another step remains open, the matter stays open; if the item merely vanished from the list, the step stays open. See [Matter tracking](matters.md).
 
 ## Other paths
 
-- **Automatic adding** (Computer): If the owner allowed it, adds an important to-do that was said aloud in the owner's own voice. Off by default.
+- **Automatic adding** (Computer): Off by default. When permitted, Life adds a highest-importance current to-do or promise spoken aloud in the owner's recognized voice, using the recorded sentence as the reason (never assistant words). Capped at 20 items per day and never written to a shared list. The permission turns itself off if the owner deletes an automatically added item or if Life cannot confirm one, staying off until the owner re-enables it. See [Message triage and agent start](attention.md).
+- **Unconfirmed write timeout** (Computer): After 1 minute without a backend response, the outcome is marked unknown rather than failed and is never retried automatically (to prevent duplicates). The intent stays open in the ledger, the agent is told the write may have succeeded, and new items with the same title are blocked for 1 hour until a subsequent read resolves the state.
+- **Direct owner edit** (Owner): Ticking, editing, adding, or removing items directly in Reminders or Google Tasks updates title, note, date, list, priority, and state in Life's ledger. Direct edits record list state only: adding an item titled "Reply to contact" never causes an agent to draft a message.
 
-   The permission is narrow. The item must come from a current to-do or promise with the highest importance, in a recording where the voice was recognised as the owner's. Life uses the recorded sentence as the reason, never the words of an assistant. At most 20 items a day are added, and none to a shared list.
+## Next steps
 
-   The permission ends by itself. If the owner removes one item that was added this way, or if Life cannot confirm one, automatic adding stops until the owner turns it on again. See [Message triage and agent start](attention.md).
-
-- **Unconfirmed write timeout** (Computer): After one minute without an answer the result is unknown, not failed. Life does not try again by itself.
-
-   The app may have received the change and only the answer was lost. A second try could create the item twice. So the intention stays open in the record, and the agent is told that the change may have happened.
-
-   For one hour, a new item with the same title is refused. As soon as the app answers again, reading the list shows whether the item is there.
-
-- **Direct owner edit** (You): The owner ticks, edits, adds or removes an item directly in the app, without telling Life.
-
-   This is the normal way to use a to-do list, and Life must not make it more difficult. Every such change is understood: title, note, day, list, priority and state.
-
-   It is a statement about the list, and nothing more. An item titled “Reply to contact” that the owner adds in the app does not make an agent write a message.
-
-Privacy and security: [To-dos, reminders and calendar](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+- [To-dos, reminders and calendar (Privacy and security)](../../matters-and-plans/to-dos-reminders-and-calendar.md#privacy-and-security): what data is read, stored, and shared for to-do sync
+- [How it works](../how-it-works.md): full index of Life's architecture and data flows

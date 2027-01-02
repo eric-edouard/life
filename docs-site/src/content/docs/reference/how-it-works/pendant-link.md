@@ -34,132 +34,83 @@ code:
   - apps/ios/Life/Pendant/Phone/OmiFirmwareUpdater.swift
 ---
 
-Connects the iPhone to a Limitless or Omi pendant over Bluetooth, drains stored audio safely, and recovers stalled links.
+The iPhone app connects to a Limitless Pendant or Omi over Bluetooth to drain and stream recorded audio continuously in the background while the pendant records independently.
 
-The iPhone app connects to a Limitless Pendant or Omi over Bluetooth to collect recorded audio continuously in the background while the pendant records independently.
+Three constraints shape the protocol: iOS suspends background apps, so Life delegates reconnection waiting to CoreBluetooth; Bluetooth links can stall silently, so Life monitors inactivity; and draining ends by erasing pages on the pendant, so Life tracks device identity and page series before confirming any erasure.
 
-Three constraints shape the protocol: iOS suspends background apps, so Life delegates reconnection waiting to CoreBluetooth; a Bluetooth link can stall silently, so Life monitors inactivity; and draining ends by erasing pages on the pendant, so Life tracks device identity and page series before confirming erasures.
-
-Recording does not depend on an active connection. Disconnections delay transfer rather than losing audio, except when pendant storage fills up or on Omi firmware 3.0.21 to 3.0.23, which erases audio immediately upon Bluetooth delivery.
-
-This page describes the iPhone app. The Android app uses separate connection code for the same two pendants.
+> **Note:** Recording does not depend on an active Bluetooth connection—disconnections delay transfer rather than losing audio, except when pendant storage fills up or on Omi firmware `3.0.21` to `3.0.23`, which erases audio immediately upon Bluetooth delivery. This page describes the iPhone app; the Android app uses separate connection code for the same two pendants.
 
 ## Steps
 
-1. **Initial pendant scan** (Phone): Scans for nearby pendants for up to 30 seconds only on owner request, prompting if multiple pendants respond.
+1. **Initial pendant scan** (Phone): Scans nearby pendants for up to 30 seconds only when the owner initiates pairing, prompting if multiple pendants respond.
 
-   Starting the app never starts a search. Otherwise a new installation could take a pendant that another app is using.
+   Launching the app never starts a scan, preventing a fresh install from grabbing a pendant used by another app. Once the first pendant answers, the iPhone listens for 1.5 more seconds: if only one responded, it connects; if several responded, it lists them strongest signal first and waits for the owner to pick. Because draining erases pages on the pendant, auto-connecting to a neighbor's Omi would copy and erase their audio.
 
-   After the first pendant answers, the iPhone listens for another 1.5 seconds. If it heard only one, it connects. If it heard several, it shows them with the strongest signal first and connects to none until the owner chooses.
+2. **Background reconnect request** (Phone): Registers a non-expiring CoreBluetooth connection request for the saved pendant ID so iOS reconnects automatically.
 
-   The reason is the erase at the end of a copy: connecting to a neighbour's Omi would copy that person's sound and then delete it there.
+   For a known pendant, Life never rescans. The app initializes its Bluetooth stack at the start of every launch so iOS can wake the app in the background when the pendant returns and hand back the connection. Every unexpected disconnect immediately re-registers the same request.
 
-2. **Background reconnect request** (Phone): Registers a non-expiring CoreBluetooth connection request for the known pendant so iOS reconnects automatically.
+3. **Handshake and firmware check** (Phone): Requires a Limitless response within 4 seconds or a supported Omi firmware version within 10 seconds before draining.
 
-   The app remembers the pendant's Bluetooth id. For a known pendant it never searches. It leaves a connection request with iOS, and this request does not expire.
+   For an Omi, Life sends no drain or clock command until it reads the firmware version; versions before `3.0.20` lack the commands Life uses, so an older version or a 10-second timeout closes the link. After the version check, Omi gets 10 seconds for its first response because `3.0.21` can take 5 seconds to open storage. Limitless has no version check.
 
-   The app does not need to run meanwhile. iOS keeps the request, starts the app in the background when the pendant returns, and hands back the connection. For this, the app creates its Bluetooth part at the very beginning of every start.
+   Each accepted connection receives a generation number so work started on an older connection can never confirm an erasure on a newer one.
 
-   After each unexpected loss of the connection, the same request is made again at once.
+4. **Clock sync and page series** (Phone): Sets the pendant clock and tracks page number series so reused numbers never erase newer audio.
 
-3. **Handshake and firmware check** (Phone): Requires a Limitless answer within 4 seconds or a supported Omi firmware version within 10 seconds before draining.
+   After a memory reset, a pendant reuses page numbers from the beginning. To ensure an old “page 12 saved” confirmation can never erase a new page 12, Life starts a new page series whenever the serial number, reset mark, or Omi storage ID changes, when Omi page numbers drop below already-stored ones, or when a known page number returns with a different recording timestamp.
 
-   Before an Omi has given its firmware version, Life sends it no copy command and does not set its clock. Versions before 3.0.20 do not know the commands Life uses. An older version, or none within 10 seconds, ends the connection.
-
-   After that check, an Omi gets 10 seconds for its first answer, because version 3.0.21 can need 5 seconds to open its storage. A Limitless Pendant has no version check.
-
-   Each accepted connection gets a number. Work that began on an earlier connection sees that its number is old and cannot confirm an erase on the new one.
-
-4. **Clock sync and page series** (Phone): Sets the pendant clock and tracks page number series so reused numbers never erase new audio.
-
-   Sound is stored in numbered pages. After its memory is cleared, a pendant can use the same numbers for new sound. An old “page 12 is stored” must then never allow the new page 12 to be erased.
-
-   Life therefore keeps a separate series of numbers for each life of the memory. A new series starts when the serial number, a reset mark or the Omi's storage id changes. It also starts when an Omi's numbers fall below those already stored, or when a known number returns with another recording time.
-
-   The clock is set on each connection and before each copy. Without it, a pendant that was reset may not record again.
+   Life sets the clock on every connection and before every drain, since a reset pendant may not record until its clock is set.
 
 5. **Stored audio drain** (Phone): Copies stored audio pages oldest first and confirms erasure only for unbroken, locally saved runs.
 
-   The pendant says which pages it holds, and the iPhone asks for them. It confirms about every 25 pages, and only an unbroken run. If a page is missing, confirmation stops before it.
-
-   If 64 pages wait to be written, the iPhone pauses the copy, and continues when 16 are left. A download without a new page for 5 seconds counts as ended.
-
-   While the app is open it also checks every 5 minutes, in case a signal from the pendant was missed. See [Recording transcription](transcription.md).
+   The iPhone confirms erasure roughly every 25 pages and stops before any missing page. If 64 pages are queued for disk write, downloading pauses until the queue drops to 16. Five seconds without a new page ends the drain. While open in the foreground, the app also polls every 5 minutes in case a pendant notification was missed. See [Recording transcription](transcription.md).
 
 6. **Live page streaming** (Phone): Keeps the connection open after draining to receive new audio pages as the pendant records.
 
-   A Limitless Pendant sends each finished page by itself, about every 1.5 seconds while it stores sound. Each message also wakes the app, so no timer is needed in the background.
+   A Limitless Pendant sends each finished page every ~1.5 seconds while capturing sound, waking the iPhone app without timers. An Omi chooses its mode by firmware: newer firmware continues writing to flash while streaming a fast live copy, whereas `3.0.20` to `3.0.22` does not guarantee flash writes during streaming, so the iPhone persists the live audio first. If live streaming fails on an Omi, the iPhone disconnects (older firmware writes to flash only while disconnected) and reconnects later to drain. See [Hey Life](hey-life.md).
 
-   An Omi has two modes, chosen by what its firmware offers. Newer firmware goes on writing to its own memory, and the live sound is only a fast extra copy. Firmware 3.0.20 to 3.0.22 does not promise this, so the iPhone stores the live sound itself before anything else uses it.
+7. **Disconnected recording** (Pendant): Continues recording to pendant memory while disconnected until the phone returns or storage fills.
 
-   If live sound fails on an Omi, the iPhone ends the connection. Older firmware records to its own memory only when no phone is connected. Life then connects again for later copies. See [Hey Life](hey-life.md).
+   In-flight pages that arrived before a disconnect are still written to disk, and unconfirmed pages stay on the pendant to be resent and deduplicated on reconnect. By default, Life warns when less than 10% storage remains; when full, a Limitless Pendant stops recording.
 
-7. **Disconnected recording** (Pendant): Continues recording to pendant storage while disconnected until the phone returns or storage fills.
+8. **Connection alerts** (Owner): Notifies the owner once after 10 minutes disconnected or 1 day without contact, suppressing brief drops.
 
-   Nothing has to be decided when the connection breaks. The pages stay on the pendant, and the iPhone already has a new open request with iOS.
+   Because iOS may suspend the app before a threshold passes, Life schedules alerts with iOS in advance and withdraws them if the pendant reconnects in time. After a longer outage, a reconnect alert reports that the pendant is back and how much audio remains to drain. The 10-minute alert is skipped while the pendant is paused.
 
-   Pages that had arrived but were not yet written are still stored. They are not confirmed on the broken connection, so the pendant normally sends them again and Life recognises them.
-
-   The limit is the pendant's memory. By default, Life warns when less than 10% is free. When it is full, a Limitless Pendant stops recording.
-
-8. **Connection alerts** (You): Notifies the owner once after 10 minutes disconnected or 1 day without contact, suppressing brief drops.
-
-   The app may be suspended when a deadline passes. So Life gives iOS the notification in advance and withdraws it when the pendant returns in time. After a longer absence, a second notice says that it is back and how much is still to copy. If the pendant was paused, the 10-minute notice is not sent.
-
-   Each problem is notified once. It is cleared only by proof that this problem is over, never because nothing is known. After a restart of the app, Life still knows what it has already said.
-
-   Battery and memory warnings need 10 percentage points of recovery before they can come again. The battery warning is set to 20% by default.
+   Each condition notifies once, persists across app restarts, and clears only on proof that it resolved. Battery (20% default) and storage warnings require 10 percentage points of recovery before firing again.
 
 ## Other paths
 
-- **Unresponsive pendant hold** (Phone): Drops a silent connection without auto-retrying so two phones do not compete for the same pendant.
+- **Unresponsive pendant hold** (Phone): Drops a silent connection without auto-retrying so two phones do not fight over one pendant.
 
-   A pendant that is paired with another phone can accept the connection and then ignore every command. Life cannot see the reason. It only sees silence, so it says that the pendant did not answer in time.
+  A pendant paired to another phone can accept a connection and ignore every command. Life reports that the pendant did not answer in time, cancels the 1-day alert, and waits until the owner taps **Try again**, toggles Bluetooth, or relaunches the app.
 
-   Life then stays away, so that two phones do not compete for one pendant. It connects again when the owner taps Try again, when Bluetooth is turned off and on, or when the app starts anew.
+- **Omi firmware update** (Phone): Flashes bundled Omi firmware `3.0.26` offline on owner request when battery is at least 30% (read within 10 minutes) or charging.
 
-   The warning about a day without contact is cancelled in this state.
+  Offered for Omi CV 1 on versions `3.0.6`–`3.0.19` and `3.0.22`–`3.0.25`. The update cannot be rolled back, and upgrading from `3.0.19` or older makes audio still on the Omi unreadable.
 
-- **Omi firmware update** (Phone): Flashes bundled Omi firmware 3.0.26 on owner request when battery is at least 30% or charging, with no download.
+  > **Warning:** Versions `3.0.20` and `3.0.21` are never offered updates because some units ship a bootloader that erases the new firmware instead of installing it, and the phone cannot identify affected units.
 
-   The app offers it to an Omi CV 1 on versions 3.0.6 to 3.0.19 and 3.0.22 to 3.0.25. It needs a battery reading of at least 30% from the last 10 minutes, or a charger. The new firmware overwrites the old one, so there is no way back. After an update from 3.0.19 or older, sound still on the Omi can no longer be read.
+  Life closes its own connection during the upload (up to 5 minutes for upload and 3 minutes for restart) and marks the update installed only after reading the new version on a fresh connection.
 
-   Versions 3.0.20 and 3.0.21 are never updated. Some of these devices have a start program that erases the new firmware instead of installing it, and the phone cannot tell which ones.
+- **Unreadable page quarantine** (Phone): Preserves raw bytes of unreadable or conflicting pages locally so one bad page never stalls draining.
 
-   Life ends its own connection during the upload. It calls the update installed only after it has read the new version on a fresh connection. The upload may take 5 minutes, and the restart 3.
+  If the pendant flags a page as damaged, Life logs a gap; if a received page fails to parse, its raw bytes are quarantined and draining continues. If a page arrives twice with different bytes, Life keeps the first copy active and saves the second as evidence—pausing erasure confirmation if the first copy is damaged until a matching copy arrives. Encrypted audio (enabled by another app) triggers an owner notice and clears for new recordings after a pendant restart.
 
-- **Unreadable page quarantine** (Phone): Preserves raw bytes of unreadable or conflicting pages locally so one bad page does not block draining.
+- **Recording state detection** (Phone): Separates owner pauses, quiet rooms, and unexpected stops using secondary state signals.
 
-   If the pendant itself reports a page as damaged, Life records a gap. If a page arrives but Life cannot read it, its bytes stay on the iPhone and copying goes on.
+  Because a Limitless Pendant reports “not recording” both when paused and during silence, Life requires a second signal—an app request, a long button press, or the mode recorded in the newest pages—before treating it as paused; otherwise it stays “recording” or unknown, and an unexpected stop raises an alert. An app pause request fails after 10 seconds without pendant confirmation. Omi reports no pause state and cannot be paused from the app.
 
-   A page can come twice with different content. The first copy stays in use, and the second is kept as evidence. If the first copy turns out to be damaged on the iPhone, confirmation stops there until a matching copy arrives.
+- **Stalled link reset** (Phone): Closes a connection that delivers nothing for 6 minutes and requests a fresh link from iOS.
 
-   Only encrypted sound is shown to the owner. Another app has turned on encryption on the pendant, and a restart of the pendant ends it for new recordings.
-
-- **Recording state detection** (Phone): Distinguishes owner pauses, quiet rooms and unexpected stops using secondary state signals.
-
-   A Limitless Pendant reports “not recording” in two cases: when it is paused, and each time its sound detector hears nothing. This report alone therefore never counts as a pause.
-
-   Life looks for a second sign: a request from the app, a long press on the button, or the mode written in the newest pages. Without one, it stays with “recording” or says that it does not know. A stop without such a cause raises an alert.
-
-   A pause requested in the app counts only when the pendant reports it. After 10 seconds without that report, the request is shown as failed. An Omi gives no report about a pause, and the app cannot pause it.
-
-- **Stalled link reset** (Phone): Closes a connection that delivers nothing for 6 minutes and requests a fresh connection from iOS.
-
-   A connected Limitless Pendant says something at least about every 2 minutes, even when paused. Six minutes of silence therefore mean that the connection no longer works. On an Omi, live sound counts as a sign of life only while no question to its storage is unanswered.
-
-   Ending the connection also releases a command that was still waiting for an answer. The new connection starts again at the oldest page that is not confirmed.
-
-   This check exists because of a real case: the connection stayed open for 10 hours while the app handled nothing.
+  A connected Limitless Pendant sends traffic at least every ~2 minutes even when paused; on an Omi, live audio counts as activity only when no storage command is unanswered. Closing the link releases stuck commands and resumes from the oldest unconfirmed page, preventing multi-hour silent stalls.
 
 - **Watchdog crash recovery** (Phone): Exits the app if recording code freezes for 2 minutes of active runtime so iOS relaunches it and restores Bluetooth.
 
-   The check for silence is part of the same code, so it can freeze too. This happened: the pendant sent sound for 3 hours, iOS kept waking the app, and nothing in it ran.
+  Because the stall timer runs inside the same code, the recording pipeline writes a heartbeat every 30 seconds while a separate lightweight timer checks it every 15 seconds. Four missed heartbeats terminate the app (time suspended by iOS is excluded, so an idle phone in a pocket never triggers it). iOS relaunches the app and restores the Bluetooth connection; unconfirmed pages remain on the pendant (except on Omi firmware `3.0.21`–`3.0.23`), and the crash report shows where execution froze.
 
-   The recording code therefore leaves a time mark every 30 seconds. A separate, very simple timer reads it every 15 seconds. Four missed marks end the app. Time in which iOS had suspended the app does not count, so a quiet iPhone in a pocket does not trigger it.
+## Next steps
 
-   iOS starts an app again after such a crash and returns its Bluetooth connection. Pages that were not stored are not confirmed, so the pendant still has them. The exception is Omi firmware 3.0.21 to 3.0.23. The crash report shows the developer where the code stood still.
-
-Privacy and security: [Set up a pendant](../../voice-and-recordings/set-up-a-pendant.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+- [Set up a pendant](../../voice-and-recordings/set-up-a-pendant.md#privacy-and-security): privacy and security details for pendant capture
+- [How it works](../how-it-works.md): overview of every subsystem in Life

@@ -13,29 +13,31 @@ code:
   - apps/voice-server/src/transcribe/route-turns.ts
 ---
 
-By default, Life transcribes recordings and recognizes speakers on your computer. You can opt in to cloud transcription for other languages or all recordings.
+By default, Life transcribes recordings and recognizes speakers locally on your computer. You can opt in to cloud transcription for additional languages or all recordings, add custom words, and enroll voiceprints so Life matches speakers across recordings.
 
-## Transcription modes
+## Choose a transcription mode
 
-Open **Settings**, **Pendant**, **Voices and words** and choose a mode:
+Open **Settings → Pendant → Voices and words** and pick a mode:
 
 | Mode | What runs where |
 | --- | --- |
-| **On your computer** (default) | All transcription runs locally. Supports English, French, German, Spanish, Italian and Portuguese |
+| **On your computer** (default) | All transcription runs locally. Supports English, French, German, Spanish, Italian, and Portuguese |
 | **Cloud for some languages** | Local for those 6 languages; speech of at least 1 second in other languages goes to Microsoft through OpenRouter |
 | **Cloud** | Whole recordings go to Microsoft through OpenRouter |
 
 Life does not silently switch to cloud transcription if local setup or an API key is missing. Cloud transcription is billed per use on your OpenRouter account.
 
-Add hard-to-spell names under **Custom words** in **Settings**, **Pendant**, **Voices and words**.
+Add hard-to-spell names under **Settings → Pendant → Voices and words → Custom words**.
 
-## Speaker recognition
+> **Note:** [OpenRouter’s privacy settings](https://openrouter.ai/docs/guides/features/zdr#allowing-or-excluding-safety-retention) can allow a provider to store audio for abuse checks even when Life requests zero retention. Choose **ZDR only** for both model groups to exclude those providers.
 
-Your computer builds local voiceprints to match speakers across recordings. It attempts a match once a speaker has at least 8 seconds of clean speech, and leaves ambiguous voices unnamed.
+## Enroll and name speakers
 
-1. Open **Settings**, **Pendant**, **Voices and words**, **Voice recognition** to enroll your voice with your phone's microphone or existing clips. On iPhone you can also choose **Record with your pendant**.
-2. Open **Speaker names** to name unknown voices. It is under **Voices and words**.
-3. Optional: tap **Practice “Hey Life”** to save three short clips for wake training.
+Your computer builds local voiceprints to match speakers across recordings. It attempts a match once a speaker has at least 8 seconds of clean speech and leaves ambiguous voices unnamed.
+
+1. Open **Settings → Pendant → Voices and words → Voice recognition** to enroll your voice with your phone's microphone or existing clips. On iPhone, you can also choose **Record with your pendant**.
+2. Open **Settings → Pendant → Voices and words → Speaker names** to name unknown voices.
+3. Optional: Tap **Practice “Hey Life”** to save three short clips for wake training.
 
 ## Privacy and security
 
@@ -46,8 +48,8 @@ Your computer builds local voiceprints to match speakers across recordings. It a
 - Turn it off: Set **Speech to text** and **“Hey Life” questions** to **On your computer**.
 - Limits: Speaker recognition can misattribute a turn in noisy rooms or short clips. Voiceprints are encrypted only when folder encryption is on.
 
-[OpenRouter’s privacy settings](https://openrouter.ai/docs/guides/features/zdr#allowing-or-excluding-safety-retention) can allow a provider to store audio for abuse checks even when Life requests zero retention. Choose **ZDR only** for both model groups to exclude those providers.
+## Next steps
 
-How it works: [Recording transcription](../how-its-built/voice/recording-to-transcript.md) and [Speaker identification](../how-its-built/voice/voices-and-names.md).
-
-Next: [Choose sources](../sources/choose-sources.md).
+- [Choose sources](../sources/choose-sources.md): select which messaging apps, email accounts, and notes Life reads
+- [Recording transcription](../how-its-built/voice/recording-to-transcript.md): see how recordings become transcripts
+- [Speaker identification](../how-its-built/voice/voices-and-names.md): learn how local voiceprints match speakers across recordings

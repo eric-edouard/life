@@ -1,61 +1,56 @@
 # Writing Life's docs
 
-Reference: the rules every page in this repository follows. Read them before you write or edit one.
+Reference: the writing style guide for every doc page in this repository and on the public site (`hostedbyme.app/docs`, built from `docs-site/`). Modelled on the editorial craft of Claude documentation (`claude.com/docs`) and T3 Code documentation (`docs/user/`), while preserving Life's accuracy, terminology, and privacy invariants.
 
-1. Each page has one job, and its first line names it: tutorial, how-to, reference or explanation. User how-tos live
-   in `docs/use/`; everything else in `docs/` is reference or explanation for developers.
-2. In the README and `docs/`, user docs speak to the reader as "you" and reference docs say "the owner"; no page says
-   "he". AGENTS.md and `.claude/rules/` are exempt.
-3. Show before telling. A command, a screenshot or a short transcript comes first; the sentence about it after.
-4. Say what is optional, and what it costs in money, time or access, where you first mention it.
-5. Internal terms (unit, episode, status snapshot, observation) belong in reference docs. A user page says what the reader sees.
-6. Lists are for parallel items: steps, options, files. Explanations go in prose, with sentences of different lengths.
-7. No bolded lead-in on every bullet, no emoji in headings, no "Features" list of adjectives. Bold is for the names of
-   buttons, menus and settings the reader sees on screen, always and only.
-8. Avoid seamless, robust, powerful, effortless, and "not just X but Y". Say what the thing does.
-9. State a limit plainly, once, where it applies. Don't apologise for it and don't repeat it.
-10. No closing paragraph that restates the section. End on the next step or a link.
-11. One fact, one place. When a fact moves, delete the old copy and link to the new one. The README links to how-tos;
-    it does not repeat their steps.
+## Voice and tone
 
-The public site (`hostedbyme.app/docs`) is `docs-site/`: Markdown pages in `src/content/docs/`, their order in
-`sidebar.json`. These rules hold there too, and every page about a feature ends with a **Privacy and security** card.
-The pages are the one description of how Life works: edit them directly. Only `reference/mcp-tools.md` and
-`reference/plugin-api.md` are generated, by `bun scripts/generate-reference.ts` from the code.
-After a change lands on main, `docs-site/publish.sh` builds main and puts it online.
+- **Speak directly to the reader.** User docs (`docs-site/` outside `reference/how-it-works/`, `docs/use/`, `README.md`) address the reader as **you**. Internal reference and step-by-step architecture docs (`docs-site/src/content/docs/reference/`, `docs/` developer pages) use **the owner**. Never use "he" or a gendered pronoun for the user.
+- **Warm competence, zero fluff.** Write like a clear, candid engineer walking a smart user through a real tool. Avoid stiff or telegraphic fragments ("Setup asks for permissions, each one yours to skip"), and avoid marketing copy, wordplay, teasers, riddles, metaphors, or dramatic one-liners.
+- **Active voice with named actors.** Name what performs the action: "The voice server deletes the audio", not "The audio goes away". "Life checks your permissions before starting", not "Permissions are checked".
+- **No filler or hype.** Cut *seamless, robust, powerful, effortless, simply, just, easily, unlock, leverage, magic, smart, brain, heart, engine, journey*, and *"not just X, but Y"*. Say what the thing actually does.
+- **State limits plainly, once, where they apply.** Don't apologize for a limit and don't repeat it across sections. State real numbers, defaults, timeouts, and platform differences right where the reader meets them.
+- **Say what the code does today.** Check every claim against the code before writing it. Never describe a plan or an unshipped feature.
 
-Each page lists the code it describes under `code:` in its front matter (paths or globs; only the Markdown version of the page shows them).
-`bun docs-site/scripts/docs-drift.ts <commit>` lists the pages whose code changed since that commit, the changed files no
-page lists, and the listed files that no longer exist. A nightly job uses it to correct the pages.
+## Page structure
 
-## Wording on the public site
+Every page has one clear job (getting started, how-to, concept/architecture, or reference) and guides the reader in the order they meet decisions or steps.
 
-The owner's rules of 28 December 2026, for every page and diagram:
+1. **Frontmatter (`docs-site/`):** Keep `title` (1–5 words, naming the feature or process), `description` (one plain sentence stating what the page covers — never a question), and `code:` (the exact repo paths or globs this page describes).
+2. **Opening orientation (1–2 short paragraphs):** Immediately tell the reader what this feature or mechanism does, what goes in and what comes out, and who it's for or what it requires. Never open with a cryptic fragment or jump straight into step 1 without context.
+3. **Decision-oriented headings:** Name sections with concrete actions or nouns in the order the reader needs them (`## Requirements`, `## Install`, `## Choose where ...`, `## Manage or revoke access`, `## Limits and edge cases`, `## Troubleshooting`). Keep headings crisp and scannable; no emoji in headings.
+4. **Short paragraphs with natural rhythm:** Keep paragraphs to 2–4 sentences, one idea per paragraph, with varied sentence lengths.
+5. **Show before telling:** Put a command, UI path, or concrete example first, followed by the short sentence explaining what it does.
+6. **One fact, one place:** When a topic belongs to another page, state the one-sentence summary and link to that page instead of repeating its steps.
+7. **Privacy and security card (feature pages on `docs-site/`):** Every user-facing feature page ends its body with `## Privacy and security` using the exact 6-field unbolded list required by `docs-site/src/life-markdown.ts` (see [Blume and site invariants](#blume-and-site-invariants)).
+8. **Purposeful `## Next steps`:** End user and how-to pages with a compact `## Next steps` bullet list (2–4 links, each followed by `: short description of what you'll do or learn there`), matching Claude docs. Never add a closing paragraph that merely restates the page.
 
-1. Straight to the point. Nothing written to sound smart: no wordplay, teaser, riddle, story, metaphor or dramatic short line.
-2. A title names the feature or the process, in 1 to 5 words.
-3. A description is a plain statement of what the page covers, never a question.
-4. The first sentence says what goes in, what happens and what comes out.
-5. A label names a component, a step or a type of data.
-6. Say what kind of data it is (request, plan, promise, information, noise) instead of following a made-up person's evening. An example
-   appears only where the rule is unclear without it: one line, no characters.
-7. A technical term is right when it is the most accurate word. Explain it once if a reader may not know it.
-8. Say what the code does today, with its real number, default and limit. Never describe a plan. Check each claim in the code first.
-9. Name the thing that acts: "The voice server deletes the audio", not "The audio goes away".
+## Scannability and formatting
 
-| Write | Not |
+Mirror the visual rhythm of Claude docs and T3 Code docs so readers can scan a page in five seconds and still read every detail comfortably:
+
+- **UI paths use `→` in bold:** Write **Settings → Privacy → Data sources** and **Settings → AI usage → Agent AI**, never comma-separated **Settings**, **Privacy**, **Data sources**. Bold is for UI labels, buttons, menus, and settings — plus scannable lead-in labels on option/behavior lists.
+- **Bold lead-in labels on option and behavior lists:** Use `- **Label**: explanation` when listing parallel choices, modes, platforms, or edge cases where the reader scans for their specific case (for example, `- **Desktop host**: ...`, `- **Token refresh**: ...`, `- **Editing a message**: ...`). Do **not** force bold lead-ins onto plain narrative bullets or simple flat inventories.
+- **Tables for matrices and comparisons:** Use compact Markdown tables (2–4 columns) for permissions, limits, modes, platform differences, event types, and command cheat sheets. Keep cell text short and parallel.
+- **Numbered lists for sequential procedures:** Use `1.`, `2.`, `3.` whenever order matters. Keep each step to one clear action and its immediate result.
+- **Blockquote callouts for prerequisites and caveats:** In `.md` pages, use plain blockquotes with a bold prefix — `> **Note:** ...`, `> **Tip:** ...`, or `> **Warning:** ...` — to highlight prerequisites, side-paths, or sharp caveats without cluttering the main flow. Never use GitHub alert syntax (`> [!NOTE]`) or `:::` directives in `.md` files (Blume `--strict` rejects them in `.md`).
+- **Examples:** Use a concrete one-line example only where a rule would otherwise be unclear. Never invent recurring fictional characters ("Mia asks Tom...") or use real personal data.
+
+## Before and after examples
+
+| Avoid | Write |
 | --- | --- |
-| Speaker identification | Voices get names |
-| Transcription fast track | Live path |
-| Transcripts from voice | What was said |
-| Converts one day of messages and recordings into stored facts. | How does a day become memory? |
-| A request with a time becomes a matter. | Mia asks Tom to bring the keys at eight. |
-| Removes a message that arrived twice. | Handles messages. |
-| runs, is stored in, calls, checks, controls | lives in, talks to, keeps an eye on, in charge of, asleep, brain, heart, journey |
+| Open **Settings**, **Privacy**, **Data sources** and turn off a source. | Open **Settings → Privacy → Data sources** and turn off the source. |
+| Setup asks for the macOS permissions Life uses, each one yours to skip. | Setup walks you through each macOS permission Life can use. Every permission is optional: if you skip one, only the features that depend on it stay off. |
+| Voices get names | Speaker identification |
+| How does a day become memory? | Converts one day of messages and recordings into stored facts. |
+| Mia asks Tom to bring the keys at eight. | A request with a time becomes a matter. |
+| Handles messages. | Removes a message that arrived twice. |
+| lives in, talks to, keeps an eye on, in charge of, asleep, brain, heart, journey | runs, is stored in, calls, checks, controls |
+| Next: [Install on iPhone](install-on-iphone.md) or [Install on Android](install-on-android.md). | `## Next steps` with `- [Install on iPhone](install-on-iphone.md): pair your iPhone and enable notifications` |
 
-### One word per concept
+## One word per concept
 
-[The glossary](glossary.md) holds every concept. These are the ones most often mixed up in the public docs:
+[The glossary](glossary.md) holds every concept. Use these exact terms consistently across public and internal docs:
 
 | Write | Meaning | Not |
 | --- | --- | --- |
@@ -79,4 +74,32 @@ The owner's rules of 28 December 2026, for every page and diagram:
 | tool | a named operation that the host offers | endpoint, API |
 | bridge | a program that connects one messaging network | connector |
 
-Next: the [docs index](README.md).
+Internal terms (`unit`, `episode`, `status snapshot`, `observation`) belong in reference and `how-its-built/` docs. User how-to pages describe what the reader sees on screen.
+
+## Blume and site invariants
+
+The public site (`hostedbyme.app/docs`) is built from `docs-site/` with `bun run build` (`bun scripts/generate-reference.ts --check && blume validate --strict && blume build && bun src/life-markdown.ts`).
+
+- **Generated reference pages:** Only `reference/mcp-tools.md` and `reference/plugin-api.md` are generated by `bun scripts/generate-reference.ts`. Edit every other page directly.
+- **Privacy and security card parser:** `docs-site/src/life-markdown.ts` converts `## Privacy and security` into `<dl class="privacy-card">` and asserts **exact 6 unbolded `Label: body` bullets**:
+  ```markdown
+  ## Privacy and security
+
+  - Reads: ...
+  - Stored: ...
+  - Leaves your computer: ...
+  - Who approves: ...
+  - Turn it off: ...
+  - Limits: ...
+  ```
+  Never bold the 6 field labels (`Reads:`, `Stored:`, etc.) and never add or remove a bullet under `## Privacy and security`.
+- **Visual markers:** Preserve `<!-- visual: <name> -->` comments verbatim; `life-markdown.ts` expands them into figures and accessible text.
+- **Code tracking:** Preserve and maintain the `code:` frontmatter list on every page (except `index.md`, `reference/mcp-tools.md`, and `reference/plugin-api.md`). `bun docs-site/scripts/docs-drift.ts <commit>` uses it for nightly drift detection.
+- **No personal traces:** Never include real names, emails, phone numbers, local paths, or secrets; `docs-site/scripts/scan-site.ts` blocks publishing if any appear.
+- **Style judging:** Use [DOCS_STYLE_JUDGE.md](DOCS_STYLE_JUDGE.md) for independent review of new or substantially updated pages.
+
+## Next steps
+
+- [Docs style judge prompt](DOCS_STYLE_JUDGE.md): independent rubric for grading pages against this guide and the Claude/T3 docs bar
+- [Glossary](glossary.md): canonical definitions for every Life concept
+- [Docs index](README.md): map of internal developer docs in `docs/`

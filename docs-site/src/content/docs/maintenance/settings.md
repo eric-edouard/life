@@ -11,13 +11,13 @@ code:
   - apps/android/app/src/main/kotlin/com/ericedouard/life/settings/**
 ---
 
-Settings are grouped into nine areas in the app. Most changes apply right away; settings that send data outside your computer ask you to confirm first. You can also ask Life to change a setting.
+Life groups its settings into nine areas in the app. Most changes apply right away, while settings that send data outside your computer ask you to confirm first. You can also ask Life to change a setting.
 
 ## Keeping your computer awake
 
-Open **Settings**, **Computer**, **Computer sleep** to choose when your computer may sleep:
+Open **Settings → Computer → Computer sleep** to choose when your computer may sleep:
 
-- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep, until it has power or more than 20%. It can also sleep while it reports that it is too hot (on Mac, and on Windows where hardware thermal sensors are exposed).
+- **Never**: holds your computer awake, even with the lid closed, so your phone can reach Life. On Mac, this needs a one-time setup step. At 10% battery or less Life lets it sleep until it has power or more than 20%. It can also sleep while it reports that it is too hot (on Mac, and on Windows where hardware thermal sensors are exposed).
 - **When no agent works**: keeps the computer awake while an agent is running.
 - **System default**: follows your computer's normal sleep settings.
 
@@ -43,7 +43,7 @@ One page shows the pendant's state, what to do next and its settings. Your voice
 
 ## Phone
 
-More controls live under **Text and messaging**.
+Additional controls live under **Text and messaging**.
 
 | Setting | What it changes |
 | --- | --- |
@@ -55,7 +55,7 @@ More controls live under **Text and messaging**.
 
 ## Computer
 
-More controls live under **Connection and setup**.
+Additional controls live under **Connection and setup**.
 
 | Setting | What it changes |
 | --- | --- |
@@ -77,7 +77,7 @@ More controls live under **Connection and setup**.
 
 ## Interruptions
 
-More controls live under **Alerts and wording**.
+Additional controls live under **Alerts and wording**.
 
 | Setting | What it changes |
 | --- | --- |
@@ -93,7 +93,7 @@ More controls live under **Alerts and wording**.
 
 ## Automation
 
-More controls live under **Agents and apps**.
+Additional controls live under **Agents and apps**.
 
 | Setting | What it changes |
 | --- | --- |
@@ -111,7 +111,7 @@ More controls live under **Agents and apps**.
 
 ## AI usage
 
-More controls live under **Accounts and models**.
+Additional controls live under **Accounts and models**.
 
 | Setting | What it changes |
 | --- | --- |
@@ -140,17 +140,17 @@ More controls live under **Accounts and models**.
 | --- | --- |
 | **How Life behaves** | Plain-text preferences for tone, formatting and when agents ask you first |
 | **Learned skills** | Skills Life saved from your feedback |
-| **Developer mode** | Reveals the **Developer** page under **Settings**, **Computer**, **Connection and setup** |
+| **Developer mode** | Reveals the **Developer** page under **Settings → Computer → Connection and setup** |
 
 ## Privacy
 
-More controls live under **People and services**.
+Additional controls live under **People and services**.
 
 | Setting | What it changes |
 | --- | --- |
 | **Recent AI activity** | Shows up to 50 direct AI requests Life tried to send or blocked on your computer |
 | **Data sources** | Sets each source to **In memory**, **Hidden from memory**, or **Off** |
-| **Google accounts** | Lists each Google account and what Life does with it, adds another, signs in again or removes one. In **Data sources** |
+| **Google accounts** | Lists each Google account and what Life does with it, adds another, signs in again or removes one (inside **Data sources**) |
 | **History** | How far back Life reads when importing history |
 | **Photo descriptions** | Date from which Life generates local photo descriptions |
 | **Device names** | Friendly names for your devices |
@@ -167,11 +167,9 @@ More controls live under **People and services**.
 | **Feature use** | Sends feature counts to PostHog, in the EU, under random IDs |
 | **Setup progress** | Sends setup step events to PostHog, in the EU, under random IDs |
 
-All three reporting switches start off. Earlier versions turned them on automatically. Your existing settings stay as they were.
+> **Note:** All three reporting switches (**Error reports**, **Feature use**, and **Setup progress**) start off on new installs. Earlier versions turned them on automatically, and existing settings stay as they were. **Share setup progress** covers setup from **Start** until your phone pairs. At the end of setup, you can choose separately whether to share feature usage and error reports; leave both off and tap **Open Life** to decline. Your first answer applies to your phones and computer, and you can change it anytime in **Settings → Privacy → Usage and diagnostics**.
 
-**Share setup progress** covers setup from **Start** until your phone pairs. At the end of setup, you can choose separately whether to share feature usage and error reports. Leave both off and tap **Open Life** to decline. The first answer applies to your phones and computer. You can change it in **Privacy**, **Usage and diagnostics**.
-
-**Recent AI activity** starts over when Life restarts on your computer. **Attempted** means Life tried to send the request. It cannot confirm delivery. **Blocked** means Life stopped before sending. The list leaves out agents, speech and AI subscriptions. An empty list cannot tell you whether any requests were made.
+**Recent AI activity** resets when Life restarts on your computer. **Attempted** means Life tried to send the request and cannot confirm delivery; **Blocked** means Life stopped before sending. The list excludes agents, speech and AI subscriptions, so an empty list cannot confirm whether any requests were made.
 
 ## Security
 
@@ -184,4 +182,8 @@ All three reporting switches start off. Earlier versions turned them on automati
 | **Plugins** | Lists local plugins, lets you review and turn them on or off, and sets allowed chats and plugin fields |
 | **Connected apps** | Lists and revokes paired phones, Macs, satellites and assistants |
 
-Next: [Overview](../privacy-and-security/overview.md).
+## Next steps
+
+- [Overview](../privacy-and-security/overview.md): review how Life protects your data and privacy
+- [Troubleshooting](troubleshooting.md): diagnose offline status, stuck helpers and missing data
+- [Back up and restore](back-up-and-restore.md): configure nightly encrypted backups

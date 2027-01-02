@@ -40,90 +40,46 @@ code:
   - prompts/host-access.v*.md
 ---
 
-Runs agent work in separate turns. Between turns no model runs; code waits for an event, a date or the owner.
+When the owner assigns work to a registered agent, the agent reads what it needs, reports progress, and can resume days later when a message arrives or a date passes. Rather than keeping a model running continuously—which would be slow, expensive, and fragile across restarts—Life splits agent work into discrete turns. At the end of each turn, the agent either finishes or states what it is waiting for, and host code watches for those conditions at no model cost.
 
-The owner can assign work to a registered agent. The agent reads what it needs, reports progress, and resumes days later when an event arrives or a date is reached.
+Life does not run AI models directly. It bundles its own copy of the T3 server, which launches Claude Code, Codex, or Pi using the owner's own accounts. The agent service stays off until setup turns it on. Each agent runs one turn at a time, and the host starts at most 3 turns per poll every 5 seconds.
 
-Keeping a model running for days would be slow and expensive, and a restart would lose the work. So work is cut into turns. At the end of a turn the agent finishes, or states what it waits for. Code stores this and checks for it at no model cost.
+## Lifecycle of an assignment
 
-Life does not run the models itself. It includes its own copy of the T3 server, which starts Claude Code, Codex or Pi with the owner's own accounts. The agent service is off until setup turns it on. An agent has one turn at a time, and Life starts at most 3 turns in each check, every 5 seconds.
+1. **Receive work in the Ask Life session.** The Ask Life session answers the owner in one continuing conversation and delegates longer work to a registered agent. It starts a turn on the owner's words or on a request passed to Ask Life by a connected assistant in the owner's name. After a clean turn, the session stays loaded for 20 minutes so the next question starts faster, provided nothing in it can still act on its own; reloading it later takes longer. A fresh session starts if the previous one is lost, full, or may contain words the owner deleted, receiving the last 12 exchanges and open work. Full-power worker turns that end cleanly also stay loaded for about 2 minutes under the same checks, while read-only turns, turns that delegated a task, and any failed, stopped, or non-quiet turn are always unloaded. See [Question answering](answer.md).
+2. **Create and route the assignment.** The host stores the assignment on the computer with the assigned agent and the words that started it. Each registered agent has a name, AI provider, model, and short role description, and can hold several assignments. Code picks the agent in order: the one the owner named, a coding agent for a code project, the last agent that worked on the matter, or the first available agent. Any provider excluded for a project is skipped.
+3. **Reserve the turn.** Before the agent starts, the host records the turn and its incoming events in a single write. This prevents two turns of the same agent from overlapping and tracks which events were delivered if the host crashes. Priority goes to the owner's answers first, then new assignments, then work due longest. Access is evaluated fresh for each turn. See [Agent permissions](agent-limits.md).
+4. **Build turn context.** The host gives the agent the current matter (goal, next step, people, earlier owner requests, and working notes), the owner's words, and what happened since the last turn. The owner's standing instructions are sent again on every turn. Incoming news is passed as facts—who wrote, when, and in which chat—never as an instruction; the agent opens message text itself as data.
+5. **Run the turn on the T3 server.** Life's local T3 server (reachable only from the same computer) runs the agent program while the model answers from the chosen provider. The agent can search memory, read chats, write notes, submit an owner request, and delegate subtasks to helper agents; the turn stays open until every helper answers. News arriving mid-turn is injected into the running turn, and if the owner writes, the agent must read those words before finishing. When **Access for new agent work** is set to **Isolated**, supported OpenRouter Pi turns run in a fresh OS-sandboxed worker with approved Life lookups only and no delegation. See [Agent permissions](agent-limits.md).
+6. **Check turn completion.** When the turn ends, the host verifies that the agent either finished or stated what it is waiting for, reminding it once if not. If the agent still does not answer, work without a matter waits 24 hours, and work on a matter is released while the matter stays open with its own waiting conditions. Waiting for the owner's answer to a request is also a valid end.
+7. **Store waiting conditions.** The host stores up to 20 events to wait for, a required end date within one year (so no work waits forever), and the reason. An agent can wait for a message from a person or chat, the end of a call, words in a recorded conversation, a payment, an arrival at a place, or another agent's result. Payments and places work only when those sources are connected, and Life can wait for an arrival but not a departure.
+8. **Match events and dates without a model.** Host code compares incoming events against stored conditions to decide when the next turn is due:
+   - **Immediate wake**: The owner's answer, words, or requested change, and a reply from another Life, make a turn due immediately.
+   - **Batched wake**: Other events wait until nothing new arrives for 60 seconds (10 minutes at most) and normally leave 10 minutes after the last turn, so a burst of messages triggers one turn.
+   - **Owner-handled matters**: If the owner is handling the matter, only the owner's words (or a request passed by a connected assistant) start a turn.
 
-## Steps
+## Bundled host tools
 
-1. **Ask Life session** (Computer): Answers the owner in one continuing conversation, and gives longer work to a registered agent.
+During a full-access turn on Mac or Windows, Life provides its own copies of common local tools alongside Life's memory and chat tools:
 
-   This session starts a turn on the owner's words, or on a request passed to Ask Life by a connected assistant in the owner's name. After a turn that ended well, it stays loaded for 20 minutes, so that the next question starts faster. It stays loaded only if nothing in it could still act by itself. Later, the same conversation is loaded again, which takes longer.
+| Category | Tools provided | Notes |
+| --- | --- | --- |
+| Projects | Node, Bun, npm, pnpm | Bundled with Life |
+| Desktop apps | `agent-desktop` | Controls desktop apps |
+| Files and media | `uv`, `ffmpeg`, Poppler (`pdftotext`, `pdftoppm`, `pdfinfo`), ImageMagick (`magick`) | `magick` is restricted to JPEG, PNG, WebP, GIF, BMP, and ICO with network addresses blocked |
+| Public web | `life browser` | Launches Stagehand with Life's self-signed Chrome for Testing over a private CDP pipe when installed; isolated with no sign-in; closes after 5 minutes idle |
 
-   A new session starts when the old one is lost, full, or may contain words the owner deleted. It then receives the last 12 exchanges and the open work.
+- **CAPTCHA handoff**: If a page in `life browser` shows a CAPTCHA, the agent can ask the owner to solve it. The owner's app displays the image, and the agent resumes reading once solved.
+- **Checkout handoff (Mac)**: On a Mac, an agent can fill a shopping cart in `life browser` and hand the browser to the owner to pay from the phone. Once handed over, the agent can no longer read or use that browser.
 
-   Full-power worker turns that end cleanly also stay loaded for about 2 minutes under the same checks, so a quick follow-up or card answer resumes faster. Read-only turns, turns that delegated a task, and any failed, stopped or non-quiet turn are always unloaded. See [Question answering](answer.md).
+## Other paths and recovery
 
-2. **Assignment** (Stored on your computer): Stores one piece of work, the agent that has it, and the words that started it.
+- **Matter updates**: When a matter opens or changes, the host offers work to an agent if the owner's settings allow it. A tool-free model has already judged the news, and code has checked whether an agent may start. See [Message triage and agent start](attention.md).
+- **Moving work to another agent**: On the owner's word, Life can reassign a matter to another agent or change an agent's AI provider. A running turn gets 10 minutes to finish before being stopped. The new session receives a summary of what moved and where the files are, not the old session's full history. If the first turn does not begin within 30 minutes, the move is undone. Life never moves an agent's work to another provider on its own; only the Ask Life session can switch to a backup account at a usage limit if the owner confirmed one.
+- **Failures and restarts**: A turn that fails to begin within 5 minutes is stopped. Failed turns retry after 5, 10, and 20 minutes, and any single event is delivered to at most 4 turns that began so a bad event cannot loop forever. After a host restart, an interrupted turn does not count as a failure and its events remain waiting. An interrupted Ask Life request is never repeated automatically because part of it may already be done; Life notifies the owner, who can tap **Continue**.
+- **Reporting results**: Finished results appear once in the conversation with a single notification, or return to the agent that requested the work. Finishing closes the assignment and starts no further turns.
 
-   An agent is a name, an AI provider, a model and a short description of its role. It can have several assignments.
+## Next steps
 
-   Code chooses the agent: the one the owner named, a coding agent for a code project, the last agent that worked on the matter, or else the first available. If the owner excluded a provider for a project, that provider is not used.
-
-3. **Turn reserved** (Stored on your computer): Records the turn and the events given to it in one write, before the agent starts.
-
-   This record prevents two turns of the same agent at once. After a crash, it also shows which events the agent had received.
-
-   The owner's answers go first, then new assignments, then the work due longest. Access is decided again for each turn. See [Agent permissions](agent-limits.md).
-
-4. **Turn context** (Computer): Gives the agent the matter as it is now, the owner's words, its notes, and what happened since.
-
-   The agent receives the goal, next step, people, earlier requests to the owner and its working notes. The owner's standing instructions are sent again at each turn.
-
-   News is given as facts: who wrote, when, and in which chat. The words of a message are not passed on as an instruction. The agent opens them itself, as data.
-
-5. **Turn on the T3 server** (Computer): Runs the agent on the owner's computer, with the owner's own AI account and Life's tools.
-
-   Life starts its own T3 server, reachable only from the same computer. The agent program runs there, while the model answers from the chosen provider.
-
-   The agent can search memory, read chats, write notes, submit a request to the owner, and give part of the work to helper agents. Life includes its own copies of tools for projects (Node, Bun, npm, pnpm), desktop apps (agent-desktop), and files (`uv`, `ffmpeg`, Poppler's `pdftotext`, `pdftoppm` and `pdfinfo`, and ImageMagick's `magick` restricted to JPEG, PNG, WebP, GIF, BMP and ICO with network addresses blocked, on both Mac and Windows). It also provides `life browser` (launching Stagehand with Life's self-signed Chrome for Testing over a private CDP pipe when installed) to read and use public websites in an isolated browser with no sign-in, closing after 5 minutes idle. If a page shows a CAPTCHA, the agent can ask the owner to solve it. The owner's app shows the picture, and the agent goes on reading once it is solved. On a Mac, an agent can fill a cart there and hand the browser to the owner, who pays in it from the phone; the agent can no longer read or use that browser. The turn stays open until every helper has answered. When **Access for new agent work** is set to **Isolated**, supported OpenRouter Pi turns run in a fresh OS-sandboxed worker with approved Life lookups only and no delegation.
-
-   News that arrives meanwhile is added to the running turn. If the owner writes, the agent must read those words before it can finish. See [Agent permissions](agent-limits.md).
-
-6. **Turn completion** (Computer): Checks that the agent either finished or said what it waits for, and reminds it once if not.
-
-   Without an answer to the reminder, work that has no matter waits 24 hours. Work on a matter is released: the matter stays open and keeps its own waiting conditions.
-
-   Waiting for the owner's answer to a request is also a valid end.
-
-7. **Waiting conditions** (Stored on your computer): Stores up to 20 events to wait for, an end date within a year, and the reason.
-
-   An agent can wait for a message from a person or chat, the end of a call, words in a recorded conversation, a payment, an arrival at a place, or another agent's result. The end date is required, so no work waits forever.
-
-   Payments and places work only when the owner has connected those sources. Life can wait for an arrival, not for a departure.
-
-8. **Event or date** (Computer): Compares new events with the conditions, without a model, and decides when the next turn is due.
-
-   The owner's answer, words or requested change make a turn due immediately, and a reply from another Life wakes the agent that asked for it. For other events, code waits until nothing new came for 60 seconds, 10 minutes at most, and normally leaves 10 minutes after the last turn. Several messages then cause one turn.
-
-   If the owner is handling the matter, only the owner's words (or a request passed by a connected assistant) start a turn.
-
-## Other paths
-
-- **Matter update** (Computer): Offers new work to an agent when a matter opens or changes, if the owner's settings allow it.
-
-   A model has already judged the news, and code has checked whether an agent may start. See [Message triage and agent start](attention.md).
-
-- **Move to another agent** (You): Gives a matter to another agent, or changes the AI provider of an agent, on the owner's word.
-
-   A running turn has 10 minutes to finish, then it is stopped. The new session is told what was moved and where the files are. The full history of the old session is not copied.
-
-   If the first turn does not begin within 30 minutes, the change is undone. Life never moves an agent's work to another provider by itself. Only the Ask Life session can use a backup account at a usage limit, if the owner confirmed one.
-
-- **Failure and restart** (Computer): Closes a turn that was cut, keeps its events, and tries again without starting twice.
-
-   A turn that does not begin within 5 minutes is stopped. A failed turn is tried again after 5, 10 and 20 minutes. An event is given to at most 4 turns that began, so a bad event cannot repeat forever.
-
-   After a restart, a cut turn does not count as a failure and its events are still waiting. An interrupted Ask Life request is not repeated by itself, because part of it may already be done. The owner is told and can tap Continue.
-
-- **Result reported** (Phone): Shows the result once in the conversation, with one notification, or returns it to the agent that asked.
-
-   The result belongs to the assignment. When the agent finishes, the assignment closes and starts no further turn.
-
-Privacy and security: [Agents](../../agents-and-ai/agents.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+- [Agents](../../agents-and-ai/agents.md#privacy-and-security): privacy and security summary for registered agents
+- [How it works](../how-it-works.md): full map of Life's internal mechanisms

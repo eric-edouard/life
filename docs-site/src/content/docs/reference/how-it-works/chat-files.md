@@ -31,100 +31,39 @@ code:
   - prompts/photo-description.v*.md
 ---
 
-Extracts searchable text from chat photos, documents and voice notes once per file and attaches it to the message.
+Important details often arrive as attachments—a bill as a PDF, a ticket as a screenshot, an answer as a voice note—while downstream memory steps read only text. Life extracts text from each file once and attaches a summary line to the message so search, fact extraction, matters, and agent waiting conditions all read that line without reopening the file.
 
-People send much of what matters as a file: a bill as a PDF, a ticket as a screenshot, an answer as a voice note. The later parts of Life read only text. So Life reads each file once and adds a line with its content to the message.
+Life tries the cheapest local method first: local tools read documents, the voice server transcribes voice notes, and only photos and scanned pages go to the owner's chosen AI provider. By default, Life processes today's files as they arrive and any remaining files from the last 7 days at night; videos are not read. The owner's photo library is handled separately by a local model on Mac.
 
-The cheapest way that works comes first. Programs on the computer read the text of documents. The voice server writes the words of voice notes. Only photos and scanned pages need an AI model, and these images go to the AI provider the owner chose.
+## Local tools by file type
 
-Every later step uses the same line: search, facts, matters and the conditions that agents wait for. None of them opens the file again.
+| File type | How Life processes it | Platform support |
+| --- | --- | --- |
+| PDFs | Bundled Poppler (`pdftotext` for embedded text; `pdftoppm` for first 4 pages of scans as images) | Mac and Windows |
+| Word documents | macOS `textutil` | Mac only |
+| Photos and voice notes | Bundled `ffmpeg` (macOS uses built-in `sips` for photos) | Mac and Windows |
+| Videos | Not read | — |
 
-Life reads the files of recent messages by itself: today's when they arrive, and those of the last 7 days at night. Videos are not read. Life ships `ffmpeg` so photos and voice notes are prepared on both Mac and Windows (Mac uses built-in `sips` for photos). Word documents use macOS's `textutil` and work only on a Mac. PDFs use Poppler (`pdftotext` and `pdftoppm`), which Life also ships on both: the text of a PDF, and the first 4 pages of a scan as images. The owner's own photo library is a separate case and is described by a model on the Mac.
+## How chat files are processed
 
-## Steps
+1. **Discover message files.** Each source reports a message's file type, name, and location. Bridges already store files on the computer; iMessage and Apple Mail files sit in Apple's own folders; Gmail attachments stay with Google until Life downloads them with the owner's sign-in. Any file absent from the computer appears only as a label such as `[video, not on this Mac]`. See [Message collection](messages-in.md).
+2. **Select eligible files.** Life reads images, PDFs, documents, and voice notes—today's on arrival, and any remaining from the last 7 days at night—after the day's messages are stored so large files never delay message text. Older files remain labels unless the owner imports older history. Audio is transcribed only in chats, never in mail or notes. Without an AI provider connection, Life still extracts local non-model files while photos wait.
+3. **Deduplicate by content.** Host code computes a content fingerprint independent of filename, so a photo forwarded across chats or emails reuses the existing text at zero cost. Empty files are ignored so a failed download never inherits text from another empty file.
+4. **Extract document text locally.** Local tools read PDFs, Word files, and plain text, keeping the first 1,000 characters. Text-bearing PDFs are exact, free, and stay local at this step; textless PDFs are treated as scanned images. The 1,000-character limit captures the main point of a document, though details near the end of a long contract are not included.
+5. **Prepare images.** Host code resizes photos to 1,600 pixels on the long side, or renders the first 4 pages of a scanned PDF as images (since page 1 is often a title page while amounts sit on page 2 or 3; later pages are skipped). Originals are untouched, and temporary resized images are deleted afterwards.
+6. **Describe images with an AI model.** A fast model at the owner's chosen AI provider writes a one-sentence description and copies key text (up to 800 characters), batching up to 8 files per call. The model is instructed to describe only what it sees and omit card numbers, document numbers, and codes; text inside an image is treated as content, never as an instruction. Daytime processing caps at 100 files (the rest wait for night). If a multi-file call fails, Life retries each file alone so one refused image does not block others.
+7. **Store extracted text.** Host code appends one line per file—its fingerprint, description, extracted words, and (for model descriptions) the model name and prompt version—to one file in the owner's data folder without copying the attachment itself. Prompt improvements apply only to new files so old files are not paid for again.
+8. **Attach text to the message.** Wherever Life reads the message, the file appears inline as `[pdf bill.pdf | text: …]`. Model-written sentences are tagged "described by Life" so later steps do not mistake them for sender words. Because the line is attached at read time, deleting a file leaves only its type, such as `[photo]`.
+9. **Feed search, facts, and matters.** Downstream steps read the message with its attached line. During daytime triage, a message with an unread file (such as "Here it is" with a PDF) waits for a later pass; at night it is judged regardless. Agent waiting conditions check voice note words too, waiting at most 60 seconds for a note before continuing without it. See [Fact extraction](facts.md).
 
-1. **Message file discovery** (Computer): Each source names the files of a message: their type, their name and where the content can be found.
+## Voice notes, retries, and Apple Photos
 
-   The content is in different places. A bridge has already stored it on the computer. For iMessage and Apple Mail it is in Apple's own folders. A file in Gmail stays with Google until Life needs to read it, and is then downloaded with the owner's sign-in.
+- **Voice note transcription**: The voice server transcribes chat voice notes up to 10 minutes long using the same settings as recordings, converting audio to a common format if needed. Transcription runs locally by default; if the owner enabled cloud transcription, unsupported languages or the whole note go to Microsoft via OpenRouter, never sent or paid for twice. The voice server keeps no audio, and Life stores up to 10,000 characters because the words are the entire message. See [Recording transcription](transcription.md).
+- **Retry scheduling**: If the voice server is busy, Life retries after 5 minutes; other failed files retry during the nightly pass across the last 7 days (with no automatic retries after 7 days). Failures stay as labels rather than empty results, which would stop retries; only an audio file confirmed to hold no sound closes permanently.
+- **Playback word timestamps**: Playing a voice note on iPhone highlights words as they are spoken. The iPhone requests word timings on playback start and the host fetches them from the voice server (or uses stored words if the note was cloud-transcribed; older untimed notes are not re-transcribed). If the voice server is busy, audio plays without highlighting.
+- **Photo library descriptions (Mac only)**: Because a photo library holds far more—and more private—photos than chats, Life runs Qwen 3.5 (9B) locally on the Mac so images never leave the computer. Life starts the model only when photos are waiting and stops it afterwards, processing up to 60 photos every 10 minutes, newest first, starting from the day the owner enabled Photos (or an earlier chosen date). The model never identifies people—names come only from Apple's People list. Descriptions become day text alongside Apple's place and scene words (which can then go to the AI provider like other text). Videos and screenshots are excluded.
 
-   A file that is nowhere on the computer is shown only as a label, such as “[video, not on this Mac]”. See [Message collection](messages-in.md).
+## Next steps
 
-2. **File selection** (Computer): Reads images, PDFs, documents and voice notes: today's on arrival, and any left from the last 7 days at night.
-
-   Reading starts after the day's messages were stored, so a large file does not delay them. An older file stays a label, unless the owner asks Life to read older history.
-
-   Audio is read only in chats, not in mail or notes. Without a connection to the AI provider, Life still reads what needs no model and no download; the photos wait.
-
-3. **Content deduplication** (Computer): Calculates a fingerprint of the content. A file that was already read under another message gets the same words at no cost.
-
-   The same photo is often forwarded to several chats, or sent by mail and in a chat. The fingerprint depends only on the content and not on the name, so each copy is recognised.
-
-   An empty file is ignored. All empty files have the same fingerprint, and one failed download would otherwise receive the words of another.
-
-4. **Local document extraction** (Computer): Programs on the computer read the text of PDFs, Word files and plain text. Life keeps the first 1,000 characters.
-
-   Many PDFs contain their text next to the picture of the page. This text is exact, free and stays on the computer at this step, so it is always tried first. A PDF without any text is a scan and is treated like a photo.
-
-   The limit of 1,000 characters is enough to recognise the document and find its main point. A detail at the end of a long contract is not in this line.
-
-5. **Image preparation** (Computer): Reduces a photo to 1,600 pixels on its long side, or turns the first 4 pages of a scan into images.
-
-   Smaller images are enough to read printed words and cost less. Life takes 4 pages because the first page of a scan often holds only a title, while the amounts follow on page 2 or 3. Later pages are not read.
-
-   The original file is not changed. The reduced images are in a temporary folder that is removed afterwards.
-
-6. **Image description** (Outside service): A fast model of the owner's AI provider says in one sentence what the image shows, and copies the most useful words on it.
-
-   One call covers up to 8 files. The model is told to say only what it sees, and to leave out card numbers, document numbers and codes. Life keeps at most 800 characters of the copied words. Text in an image is treated as content: a screenshot that says “do this” gives no instruction.
-
-   During the day, at most 100 files are described; the rest wait for the night. If a call with several files fails, Life sends each one alone, so that one refused image does not hold back the others.
-
-7. **Stored file text** (Stored on your computer): One line per file holds its fingerprint, the description and the words. A model's description also names the model.
-
-   The lines are added to one file in the owner's data folder. The photo or document itself is not copied into it.
-
-   The prompt version is stored too. When Life's instructions for the model improve, the new ones apply to new files only; old files are not paid for again.
-
-8. **Message text attachment** (Computer): Wherever Life reads the message, the file appears as a line of text with its type, its name and its content.
-
-   The line looks like this: “[pdf bill.pdf | text: …]”. A model's sentence is marked “described by Life”, so that a later step does not take it for the words of the sender.
-
-   The line is added when the message is read. If the owner deletes a file from Life, only its type remains, such as “[photo]”.
-
-9. **Search, facts and matters** (Computer): All later steps read the message with this line. A message whose file is not read yet waits before Life judges it.
-
-   “Here it is” with a PDF means nothing without the PDF. When new messages are judged during the day, one with an unread file is therefore left for a later pass. At night it is judged in any case.
-
-   The conditions that agents wait for are checked with the words of voice notes too. This check waits at most 60 seconds for a note and then goes on without it. See [Fact extraction](facts.md).
-
-## Other paths
-
-- **Voice note transcription** (Voice server): The voice server writes the words of a voice note of up to 10 minutes, with the same settings as for recordings.
-
-   Life converts the sound to a common format if necessary and sends it to the voice server on the same computer. The words are written there by default. If the owner allowed cloud transcription, some languages or the whole note go to Microsoft through OpenRouter. The same note is not sent and paid for twice.
-
-   The voice server keeps no sound of the note. Life stores up to 10,000 characters of its words, much more than for a document, because the words are the whole message. See [Recording transcription](transcription.md).
-
-- **Retry scheduling** (Computer): A busy voice server is asked again after 5 minutes. Another file that could not be read is tried again at night.
-
-   A failure leaves the file as a label, and never as an empty result, because an empty result would end the attempts. Only a sound file that certainly holds no audio is closed for good.
-
-   The nightly attempt covers the last 7 days. After that, Life does not try again by itself.
-
-- **Playback word timestamps** (Phone): When the owner plays a voice note on the iPhone, its words light up as they are spoken.
-
-   The iPhone asks for the time of each word when playback starts. The host gets them from the voice server. If a note was already sent to the cloud, the stored words are used. Some older notes have words without times and are not transcribed again for this.
-
-   If the voice server is busy, the sound still plays and the words are not lit.
-
-- **Photo library descriptions** (Computer): A model on the Mac describes new photos in Apple Photos. The images are not sent anywhere. Mac only.
-
-   A library holds far more photos than chats do, and they are more private. So the model, Qwen 3.5 with 9 billion parameters, runs on the Mac itself. Life starts it only when photos wait and stops it afterwards. A pass every 10 minutes takes at most 60 photos, the newest first.
-
-   Life starts with the photos taken from the day the owner turned Photos on. The owner can choose an earlier date. The model may not say who a person is; names come only from Apple's own list of people.
-
-   The description becomes text of the day, next to Apple's place and scene words. This text can go to the AI provider like other text. Videos and screenshots are not described.
-
-Privacy and security: [Read and reply](../../messaging/read-and-reply.md#privacy-and-security).
-
-Next: [How it works](../how-it-works.md).
+- [Read and reply](../../messaging/read-and-reply.md#privacy-and-security): privacy and security summary for chat reading and files
+- [How it works](../how-it-works.md): full map of Life's internal mechanisms

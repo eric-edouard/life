@@ -51,120 +51,95 @@ code:
   - apps/server/src/host/owner-requests/face-id-check.ts
 ---
 
-Where the owner's data is stored, every kind of path out of the computer, and the protection on each path.
+Life stores the owner's memory on the owner's own Mac or Windows PC in local files the owner can open and copy. There is no Life account and no Life server holding a copy of the memory.
 
-Life stores the owner's memory on the owner's own Mac or Windows PC, in files the owner can open and copy. There is no Life account and no Life server that stores the memory.
+Some data must leave the computer: an AI model reads text, a phone receives notifications, and an approved message reaches its recipient. Each outbound path has a specific protection enforced in code wherever possible—no Git remote, tool-free memory model calls, end-to-end encryption, ID-only push notifications, single-use send approval, and encrypted backups.
 
-Some data has to leave: a model must read text, a phone must receive a notification, a message must reach a person. Each path has its own protection, enforced in code where possible: no Git remote, model calls without tools, end-to-end encryption, notifications that carry only ids, one approval for one send, encrypted backups.
+> **Warning:** Four limits apply by design:
+> - The chosen AI provider reads the text sent to it under its own terms.
+> - A full-power agent runs with the owner's computer account access; Life's tool guard protects Life itself and does not stop an agent from sending through its own tools.
+> - The computer encrypts Live Activity text for each iPhone, and the phone can display it on the Lock Screen.
+> - Folder encryption applies on new installs before setup opens on macOS 26 or later and with Windows EFS on supported Windows editions and NTFS volumes (excluding `Logs` and `tray`); existing installs encrypt once backups are verified and the recovery key is saved (automatically on Windows, and after owner approval on macOS 26 or later). Otherwise, Life does not encrypt working files at rest, and on either OS anyone with access to the owner's computer account can read them.
 
-The limits are stated in public. The chosen AI provider reads the text it receives. An agent working at full power has the owner's access to the computer; the tool check only protects Life itself and does not block an agent from sending with its own tools. The computer encrypts Live Activity text for each iPhone. The phone can show it on the Lock Screen. A new install encrypts Life's folder before setup opens on macOS 26 or later and with Windows EFS on supported Windows editions and NTFS volumes (excluding `Logs` and `tray`); an existing install encrypts once backups are verified and the recovery key is saved (automatically on Windows, and after the owner approves on macOS 26 or later). Otherwise Life does not encrypt its working files itself. On either system, anyone who can use the owner's computer account can read those files.
-
-[Privacy and security](https://github.com/eric-edouard/life/blob/main/docs/SECURITY.md) lists what leaves, who receives it and how to turn it off. It also shows how to verify downloads and inspect the relay code.
+For the complete inventory of outbound hosts, recipients, opt-outs, download verification, and relay source inspection, see [Privacy and security](https://github.com/eric-edouard/life/blob/main/docs/SECURITY.md).
 
 ## Steps
 
-1. **Messaging networks** (Outside service): Deliver messages and receive approved sends, chat actions and any read receipts or typing signals the owner enabled.
+1. **Messaging networks** (Outside service): Deliver incoming messages and carry approved sends, chat actions, and any read receipts or typing indicators the owner enabled.
 
-   WhatsApp, iMessage, mail and the other networks hold their own copy of each message and apply their own rules. Life reads the networks that the owner connected.
+   WhatsApp, iMessage, mail, and other connected networks keep their own copies under their own policies. Any incoming message can contain text disguised as an instruction; later steps control what it is allowed to trigger.
 
-   A message from another person can contain anything, including text that looks like an order. The later steps decide what such a message may cause.
+2. **Host on the owner's computer** (Computer): Reads connected sources, builds memory locally, and gates every inbound and outbound path.
 
-2. **Host on the owner's computer** (Computer): Reads the sources, builds the memory and controls every path in and out.
+   Only the owner's Mac or Windows PC builds memory, so no Life service holds a copy. Every connecting device or assistant requires its own pairing (which the owner can revoke), and the local agent server listens only on the computer itself.
 
-   Life runs on the owner's Mac or Windows PC. Only that computer builds the memory, so no Life service holds a copy.
+3. **Local data files** (Stored locally): Store memory and owner entries in a local Git repository that refuses to commit if a remote is configured.
 
-   Each device or assistant that connects needs its own pairing, and the owner can remove one. The local agent server listens only on the computer itself.
+   Before every commit, code inspects the repository's remotes and aborts if any exist so data cannot be pushed elsewhere. Deleted messages and old note versions are stored in a separate local archive. Deleting an item hides it across all Life reads, though the original can still exist in the source app, archive, Git history, or older backups. See [Deletion and correction](deletion.md).
 
-3. **Local data files** (Stored on your computer): Store the memory in a folder on the computer. Life refuses to commit it if its Git repository has a remote.
+4. **Keys and sign-ins** (Stored locally): Keep computer secrets in private files excluded from daily backups, and iPhone secrets in Keychain.
 
-   The memory and the owner's own entries are files in a local Git repository. Before each commit, the code lists the repository's remotes and stops if there is one, because a remote could send the data elsewhere.
+   One central list in code names every secret file and folder: sign-in keys, the phone link key, web address keys, and the backup password. On macOS, each file is readable only by the owner's account. Daily backups exclude them; a planned computer move creates a separate encrypted transfer copy containing the address transfer, non-phone assistant grants, OpenRouter key, and live voice keys.
 
-   Deleted messages and old note versions are kept in a separate archive on the same computer. When the owner deletes something from memory, Life hides it wherever it reads. The original can remain in its source app, the archive, the Git history and older backups. See [Deletion and correction](deletion.md).
+   On iPhone, the pairing secret, saved website logins, and any saved computer password are stored in Keychain. The computer password requires Face ID or Touch ID on every read, never syncs, and becomes unreadable if enrolled faces or fingerprints change.
 
-4. **Keys and sign-ins** (Stored on your computer): Store the computer's secrets in private files outside backups, and the iPhone's secrets in its Keychain.
+5. **Chosen AI provider** (Outside service): Receives text for model calls under the owner's own account and cannot access Life's files directly.
 
-   On the computer, one list in the code names every secret file and folder: the sign-in keys, the phone connection key, the web address keys and the backup password. On a Mac each file is readable only by the owner's account. Daily backups leave them out. A planned move creates a separate encrypted copy carrying the address transfer, non-phone assistant grants, OpenRouter key and live voice keys.
+   The owner selects the provider—a Claude or ChatGPT subscription, or an API-key service—making the largest outbound path always the owner's choice. Before memory calls, Life strips lines matching passwords, codes, key blocks, bank accounts, and card numbers (pattern-based, so it can miss unlabeled secrets). Memory calls receive no tools, and code verifies returned quotes against the source.
 
-   On the iPhone, the pairing secret and saved website logins are in the Keychain. When the owner keeps the computer's password on the iPhone, it is in the Keychain too. Each read needs Face ID or Touch ID, it is never synced, and changing the enrolled faces or fingers makes it unreadable.
+   On OpenRouter, Life selects zero-retention hosts whenever a model has one. Models that may retain data are flagged and receive nothing until the owner explicitly picks them. See [AI accounts and models](ai-models.md).
 
-5. **Chosen AI provider** (Outside service): Receives the text to read, on the owner's own account. It cannot open Life's files by itself.
+6. **Work origin check** (Computer): Treats incoming messages as data and restricts work started solely by an unknown person's words to read-only access.
 
-   The owner chooses the provider: a Claude or ChatGPT subscription, or a service used with the owner's own key. The provider receives the text of each call and applies its own terms. This is the largest path out, so its recipient is always the owner's choice.
+   Code recomputes agent power on every turn from who initiated the work. A turn gets full power when the owner started it or it involves someone the owner knows. If only an unknown person's words triggered it, the agent can read through Life's tools but cannot use a shell, open files, or write. Because models can be misled by untrusted text, downstream limits do not rely on model judgment alone. See [Agent permissions](agent-limits.md).
 
-   Before a memory call, Life removes lines that look like passwords and codes, key blocks, bank account numbers and card numbers. The filter works by pattern and can miss a secret. The model gets no tools, and code checks the quotes in its reply against the source.
+7. **Agents held to drafts** (Computer): Instructs agents to hand outgoing replies over as drafts rather than sending directly.
 
-   With OpenRouter, Life uses hosts listed as having no routine storage when the model has one. A model that may keep a copy is marked, and receives nothing until the owner chooses it in the app. See [AI accounts and models](ai-models.md).
+   No code prevents a full-power agent from sending through its own tools—Life's pre-tool check protects Life itself—because a full-power agent runs with the owner's computer access. Read-only turns (for stranger-triggered work) cannot send at all. See [Agent permissions](agent-limits.md).
 
-6. **Work origin check** (Computer): Treats messages as data. Work started only by an unknown person's words runs read-only.
+8. **Owner approval** (Owner): Authorizes one exact draft to one specific chat, once; silence never sends.
 
-   A message is material to read, never an instruction to Life. Code decides the power of each agent turn from who started the work, and decides it again for every turn.
+   The owner reviews the recipient and exact text before tapping **Send**. Life verifies the draft is unchanged immediately before sending, and if the outcome is uncertain, reports that it may have gone without retrying. A paired assistant can also approve an ordinary draft.
 
-   The turn has full power when the owner opened the work or it involves someone the owner knows. If only an unknown person's words started it, the agent can read through Life's own tools but cannot use a shell, open files or write.
+   In one shorter path, an explicit request from the owner (or forwarded through a paired assistant to Ask Life) to send a message counts as approval unless the owner enabled ask-before-send or the recipient is uncertain. See [Draft approval and sending](approved-send.md).
 
-   A model can still be misled by a text it reads. That is why the limits after this step do not depend on the model's judgment alone. See [Agent permissions](agent-limits.md).
+   The owner can also instruct Life (for example via a standing instruction) to verify their identity before answering or acting. Life then sends a card confirmed in a Life app with Face ID, Touch ID, fingerprint, screen lock, or Mac password; no identity check runs unless requested.
 
-7. **Agents held to drafts** (Computer): Prepare work and drafts. Their instructions say to send nothing without approval.
+9. **Push relay and Apple** (Outside service): Deliver ID-only push notifications to iPhone and Android, plus encrypted snapshots for iPhone Live Activities.
 
-   An agent is told to hand a reply over as a draft. No code stops it from sending by its own tools: the check before each tool call only protects Life itself.
+   Ordinary notifications carry only the phone token, a fixed-list type, a priority level, and a coded ID through the push relay and Apple or Google. The phone fetches the actual text from the computer over the encrypted link, falling back to fixed wording such as "Life needs your answer" if unreachable.
 
-   A full-power agent runs with the owner's access to the computer. A read-only turn, for work a stranger started, cannot send at all. See [Agent permissions](agent-limits.md).
+   For iPhone Live Activities, the computer compresses the snapshot (request, current step, first line of the answer, and up to 3 working agents) and encrypts it with AES-256-GCM under a per-iPhone key. The push relay and Apple see only ciphertext, delivery metadata, and a fixed start alert. The key stays with the pairing on the computer and in the iPhone Keychain (plus a non-backed-up copy so the widget can render after first unlock). Turning off Live Activities in iPhone Settings clears those tokens on the computer. Android builds its ongoing notification locally and never sends its text through the relay or Google. See [Notification privacy](notification-privacy.md).
 
-8. **Owner approval** (You): Allows one exact draft to go to one chat, once. Silence never sends.
+10. **Owner's phone** (Phone): Pairs by QR code to read from the computer and return the owner's answers.
 
-   The owner sees the recipient and the exact text, then chooses Send. Life checks that the draft is still the same just before sending. If a send ends without a clear result, Life says that it may have gone and does not send again. Life can also accept a connected assistant's answer to an ordinary draft.
+    The QR code carries the computer's identity and a code valid for 5 minutes. After pairing, the host remembers the phone's keys and rejects unknown devices. The first page of the chat list is stored encrypted on iPhone. Removing a lost phone in Settings revokes its access and clears its Apple, relay, and Android push tokens. See [Encrypted phone connection](private-connection.md).
 
-   There is one shorter form. When the owner explicitly asks Life (or passes the request through a connected assistant to Ask Life) to send something, that request can count as the approval, unless the owner set Life to always ask or the recipient is not certain. See [Draft approval and sending](approved-send.md).
+11. **Encrypted phone connection** (Outside service): Connects phone and computer directly or through a public iroh relay that cannot read the traffic.
 
-   The owner can also ask Life, for example in a standing instruction, to check their identity before it answers or acts. Life then sends a card that is confirmed in a Life app with Face ID, Touch ID, fingerprint, screen lock or Mac password. No such check runs unless the owner asked for it.
+    Both devices encrypt traffic with their own keys; when a direct path is unavailable, the iroh relay forwards encrypted bytes. The iroh relay sees both IP addresses, device IDs, timestamps, and data volume. The Android app uses the same connection. See [Encrypted phone connection](private-connection.md).
 
-9. **Push relay and Apple** (Outside service): Carry a notification's token, type, priority and id to iPhone or Android, and encrypted snapshots for iPhone Live Activities.
+12. **Web address and assistants** (Outside service): Lets a paired assistant such as Claude or ChatGPT reach Life through a zero-knowledge web relay.
 
-   A normal notification carries the phone token, a type from a fixed list, a priority level and a coded id through the relay and Apple or Google. The phone then fetches the real text from the computer over an encrypted connection. If it cannot, the owner sees fixed words such as "Life needs your answer".
+    The web relay reads only the requested hostname and forwards encrypted bytes; only the owner's computer holds the TLS key. Assistants can read and submit owner answers only after pairing, and anything they read goes to that assistant's provider. Published web pages are served from the same address to anyone with the link. See [Assistant access](assistant-access.md).
 
-   On iPhone, a Live Activity shows a request's progress on the Lock Screen. Before sending, the computer compresses the snapshot (request, current step, first line of the answer, and up to three working agents) and encrypts it with AES-256-GCM under a separate key per paired iPhone. The push relay and Apple see only ciphertext, delivery metadata and a fixed start alert. The computer keeps the key with the pairing. The iPhone stores it in the Keychain and keeps a copy outside backups so the widget can draw the activity after the first unlock. Turning off Live Activities in iPhone Settings clears the phone's Live Activity tokens on the computer so updates stop leaving (Android builds its ongoing notification locally and never sends its text through the relay or Google). See [Notification privacy](notification-privacy.md).
+13. **Encrypted backup** (Outside service): Uploads an encrypted backup to a cloud folder chosen by the owner (off by default).
 
-10. **Owner's phone** (Phone): Reads from the owner's computer and sends the owner's answers to it, after pairing by QR code.
+    The computer encrypts data before writing to the folder, so the cloud provider holds unreadable bytes. Life generates the backup key on the computer; each paired phone saves its own copy, and setup displays the key only when backup is on and no phone will store it. The key is never stored inside the backup—if both the computer and saved key are lost, the backup cannot be opened. See [Encrypted backups and restore](backups.md).
 
-   The QR code gives the iPhone the computer's identity and a code that is valid for five minutes. The computer then remembers the iPhone's keys and refuses devices it does not know.
+14. **Reports to the developer** (Outside service): Sends fixed error and usage categories with no personal content, off by default with independent switches (existing installs keep their settings).
 
-   The chat list's first page is stored encrypted on the iPhone. Removing a lost phone in Settings ends its access to the computer and clears its notification push tokens (Apple, relay, and Android). See [Encrypted phone connection](private-connection.md).
+    Separate switches govern error reports, feature usage, and setup progress (which stops after setup). Each uses a random ID that rotates whenever toggled off and on. Code accepts only fixed-list names and values—no messages, names, accounts, or error text. The EU reporting provider sees IP address and timestamp; builds without a project token send nothing.
 
-11. **Encrypted phone connection** (Outside service): Joins phone and computer directly or through a public relay, which cannot read the content.
+15. **Public list of what leaves** (GitHub): Documents every outbound host in `docs/SECURITY.md` and enforces it with an automated test.
 
-   The two devices encrypt the traffic with their own keys. When they cannot reach each other directly, a public relay passes on the encrypted bytes.
+    Each entry states what leaves, who receives it, and how to turn it off. The test scans code, scripts, and config for hostnames and fails on any unlisted host (hosts that receive no data are listed separately with a reason). Because the test catches missing hosts but cannot judge descriptions, a fresh agent independently audits every release commit and must return `"safe"` before publication.
 
-   The relay does see both internet addresses, the device ids, the times and the amount of data. The Android app uses the same connection. See [Encrypted phone connection](private-connection.md).
+16. **Signed releases** (GitHub): Let macOS reject tampered updates and let anyone verify the source commit behind a GitHub build.
 
-12. **Web address and assistants** (Outside service): Let a paired assistant such as Claude or ChatGPT use Life through a relay that cannot read the traffic.
+    The Mac app and updates are signed and notarized by Apple, and GitHub workflow builds carry public provenance attestations. Windows packages are unsigned, so the Windows app verifies update checksums against the release feed. A separate workflow (`.github/workflows/relay-proof.yml`) compares the public relay source against running Fly images and signs matching verification receipts. See [Signed, verifiable releases](releases.md).
 
-   The computer gets a web address. The web relay reads only which address was requested and passes the encrypted bytes on. The computer alone holds the key that opens them.
+## Next steps
 
-   An assistant can read and report the owner's answers only after the owner pairs it. What it reads then goes to that assistant's company. A web page that the owner asked Life to publish is served at the same address, to anyone who has its link. See [Assistant access](assistant-access.md).
-
-13. **Encrypted backup** (Outside service): Stores an encrypted copy in a cloud folder the owner picks. Off until the owner picks one.
-
-   The computer encrypts the backup before it writes to the folder. The cloud company holds bytes it cannot read.
-
-   Life creates the backup key on the computer. Each phone the owner pairs keeps a copy by itself, and setup shows the key only when backup is on and no phone will keep it. The key is not in the backup. If both the computer and the saved key are lost, nobody can open the backup. See [Encrypted backups and restore](backups.md).
-
-14. **Reports to the developer** (Outside service): Send fixed error and usage categories without personal content. Off by default, with a switch for each. Existing installations keep their settings.
-
-   Two switches cover error reports and feature usage. A third covers setup progress and ends with setup. Each has its own random id, which changes when the switch is turned off and on.
-
-   The code accepts only names and values from fixed lists. No message, name, account or error text is included. The reporting company in the EU sees the internet address and the time of each request. A build without a project token sends nothing.
-
-15. **Public list of what leaves** (GitHub): Names each host in docs/SECURITY.md. A test fails when the code names a host that is missing.
-
-   For each path, the list says what leaves, who receives it and how to turn it off. The test searches the program's code, scripts and configuration for host names and compares them with the list. Names that receive nothing are in a separate list with a reason.
-
-   The test finds missing hosts. It cannot judge whether a description is right. A fresh agent audits the release commit independently. Only a “safe” verdict permits release.
-
-16. **Signed releases** (GitHub): Let the Mac refuse a changed update and let anyone check which code a GitHub build came from.
-
-   The Mac app and its updates are signed, and Apple checks the app for known malware. Files built and published by the GitHub workflow also have a public record of their source commit.
-
-   Windows packages are not signed. The Windows app compares each update with the checksum in the release feed. A separate GitHub workflow (`.github/workflows/relay-proof.yml`) also compares the public relay source against the running Fly images and signs matching verification receipts. See [Signed, verifiable releases](releases.md).
-
-Privacy and security: [Overview](../../privacy-and-security/overview.md).
-
-Next: [How it works](../how-it-works.md).
+- [Privacy and security overview](../../privacy-and-security/overview.md): user-facing guide to Life's privacy controls and guarantees
+- [How it works](../how-it-works.md): full index of Life's architecture and data flows
