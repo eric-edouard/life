@@ -84,7 +84,7 @@ import Wire
     var entry = ThreadEntry(id: UUID(), at: Date(), words: "Hi", key: "", phase: .failed)
     #expect(entry.failure == "I couldn’t answer that.")
     (entry.why, entry.code) = ("Run agents is off (settings: agentService)", .agentServiceOff)
-    #expect(entry.failure == "Life’s agents are off, so nothing can answer yet.")
+    #expect(entry.failure == "Automatic work is off, so Life can’t answer.")
     (entry.why, entry.code) = ("The Mac is asleep.", nil)
     #expect(entry.failure == "The Mac is asleep.")
 }
@@ -671,7 +671,7 @@ func wireEntry(
     let answers = [
         (
             #"{"kind":"error","what":"Run agents is off (settings: agentService)","code":"agent_service_off"}"#,
-            "Life’s agents are off, so nothing can answer yet."
+            "Automatic work is off, so Life can’t answer."
         ),
         (
             #"{"kind":"error","what":"Life’s agent service refused: 502","code":"agent_service_unreachable"}"#,

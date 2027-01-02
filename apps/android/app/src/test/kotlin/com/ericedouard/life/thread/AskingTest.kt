@@ -362,7 +362,7 @@ class AskingTest {
         until("the answer") { thread.phases == listOf(Phase.Answered) }
         // Nothing ran, twice: new asks. A proxy's error, then a refusal of the repeat: still the ask Life may hold, until its own word.
         assertEquals(listOf(0, 1, 2, 2, 2, 3), keys.map { keys.distinct().indexOf(it) })
-        assertEquals("Life’s agents are off, so nothing can answer yet.", failures[0])
+        assertEquals("Automatic work is off, so Life can’t answer.", failures[0])
         assertEquals("Life couldn’t accept this message. Check the text and attachments, then try again.", failures[1])
     }
 

@@ -214,7 +214,7 @@ data class MainSessionPillPresentation(
         /** What stands in place of a model while Ask Life is known to be off; null otherwise. */
         fun offTitle(settings: SettingsView?): String? = when {
             needsAISetup(settings) -> "AI not set up"
-            AskLifeReadiness.of(settings) == AskLifeReadiness.Paused -> "Ask Life is paused"
+            AskLifeReadiness.of(settings) == AskLifeReadiness.Paused -> "Automatic work is off"
             else -> null
         }
 
