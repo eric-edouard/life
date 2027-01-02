@@ -378,7 +378,7 @@ export async function bundleBridges(
   const present = await Promise.all(
     plans.map((p) => Bun.file(p.cachedBin).exists())
   );
-  const uncached = plans.filter((_, i) => !present[i]);
+  const uncached = plans.filter((_, i) => present[i] !== true);
   if (uncached.length > 0) {
     await buildUncachedBridges(uncached, binCache, target);
   }
@@ -732,7 +732,7 @@ if (import.meta.main) {
   const {
     positionals: [dest],
   } = parseScriptArgs({ allowPositionals: true });
-  if (!dest) {
+  if (dest === undefined || dest === "") {
     throw new Error(
       "usage: bun scripts/packaging/bundled-tools.ts <folder for the bridges and Synapse>"
     );

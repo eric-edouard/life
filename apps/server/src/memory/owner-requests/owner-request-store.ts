@@ -366,7 +366,7 @@ export function readUnsettledRequestIds<T>(
   }, indexPath);
 }
 
-/** Returns IDs of request cards matching any ref in `refs` (by id, subject, or `owner_request_refs` context links). */
+/** Returns IDs of request cards matching any ref in `refs` (by id, subject, matter, or `owner_request_refs` context links). */
 export function readSubmittedRequestIdsForRefs<T>(
   refs: readonly string[],
   fold: SubmittedRequestFold<T>,
@@ -391,6 +391,11 @@ export function readSubmittedRequestIdsForRefs<T>(
         "select id from owner_request_cards where subject in (select value from json_each(?))"
       )
       .all(rawJson);
+    const byMatter = db
+      .query<{ id: string }, [string]>(
+        "select id from owner_request_cards where matter in (select value from json_each(?))"
+      )
+      .all(rawJson);
     const byRef = db
       .query<{ card: string }, [string]>(
         "select distinct card from owner_request_refs where ref in (select value from json_each(?))"
@@ -400,6 +405,7 @@ export function readSubmittedRequestIdsForRefs<T>(
       ...new Set([
         ...byCard.map((r) => r.id),
         ...bySubj.map((r) => r.id),
+        ...byMatter.map((r) => r.id),
         ...byRef.map((r) => r.card),
       ]),
     ];

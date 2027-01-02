@@ -89,7 +89,7 @@ const buildIndexes = async (shouldReuseIndexes = false): Promise<string[]> => {
     )
   );
   const missingPackages = SWIFT_PACKAGES.filter(
-    (_, index: number): boolean => !checks[index]
+    (_, index: number): boolean => checks[index] !== true
   );
   if (missingPackages.length > 0) {
     await Promise.all(

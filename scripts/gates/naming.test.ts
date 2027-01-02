@@ -5,7 +5,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { readCode } from "./gate-source.test";
 
-const listedTest = it.skipIf(!process.env.LIFE_LISTED);
+const listedTest = it.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const RETIRED =
   /\b(?:answerCheck|answer_check|read_checks|request_check)\b|\b(?:ask|request)[-_ ](?:card|decision)[-_ ]for[-_ ]owner\b/giu;

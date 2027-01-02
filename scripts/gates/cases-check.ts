@@ -83,7 +83,7 @@ const gitCheckedIn = (repoRoot: string, args: string[]): GitResult => {
     cwd: repoRoot,
     timeout: GIT_TIMEOUT_MS,
   });
-  return { ok: res.code === 0 && !res.killed, stdout: res.stdout };
+  return { ok: res.code === 0 && res.killed === undefined, stdout: res.stdout };
 };
 
 type GitRunner = (args: string[]) => GitResult;

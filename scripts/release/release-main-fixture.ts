@@ -420,7 +420,7 @@ case "$*" in releases*) echo '[{"Status":"complete","ImageRef":"registry.fly.io/
   );
   const jq = Bun.which("jq");
   const timeout = Bun.which("timeout");
-  if (!(jq && timeout)) {
+  if (!(jq !== null && jq !== "" && timeout !== null && timeout !== "")) {
     throw new Error("release fixtures need jq and timeout");
   }
   await Promise.all([

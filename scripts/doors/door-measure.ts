@@ -765,10 +765,14 @@ const runCli = async (): Promise<void> => {
   if (!(target && sha)) {
     throw new Error("Both --target and --sha are required");
   }
+  const trimOrUndefined = (value: string | undefined): string | undefined => {
+    const trimmed = value?.trim();
+    return trimmed !== undefined && trimmed !== "" ? trimmed : undefined;
+  };
   const record = await runDoorMeasure({
-    base: values.base?.trim() || undefined,
-    commonDir: values["common-dir"]?.trim() || undefined,
-    logPath: values.log?.trim() || undefined,
+    base: trimOrUndefined(values.base),
+    commonDir: trimOrUndefined(values["common-dir"]),
+    logPath: trimOrUndefined(values.log),
     pr: parseTarget(target),
     sha,
   });

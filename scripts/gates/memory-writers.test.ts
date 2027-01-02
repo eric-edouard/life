@@ -127,8 +127,11 @@ const lineOf = (n: SyntaxNode) =>
 
 /** Records a top-level declaration of `mod`; its name, the first one a `const` list names. */
 function declare(mod: Module, node: SyntaxNode, exported: boolean) {
-  const add = (name: string | undefined, isFunction: boolean) =>
-    name && mod.decls.set(name, { exported, isFunction });
+  const add = (name: string | undefined, isFunction: boolean) => {
+    if (name !== undefined && name !== "") {
+      mod.decls.set(name, { exported, isFunction });
+    }
+  };
   if (node.type !== "VariableDeclaration") {
     add(nameOf(node.id), FUNCTION_DECL.has(node.type));
     return nameOf(node.id);
@@ -145,7 +148,11 @@ function bind(mod: Module, s: SyntaxNode, target: string | undefined) {
     const local = nameOf(sp.local) ?? "";
     if (sp.type === "ImportSpecifier" && sp.importKind !== "type") {
       mod.imports.set(local, `${target}:${nameOf(sp.imported)}`);
-    } else if (sp.type === "ExportSpecifier" && target) {
+    } else if (
+      sp.type === "ExportSpecifier" &&
+      target !== undefined &&
+      target !== ""
+    ) {
       mod.imports.set(nameOf(sp.exported) ?? local, `${target}:${local}`);
     } else if (sp.type === "ExportSpecifier") {
       const decl = mod.decls.get(local);
@@ -172,7 +179,13 @@ function moduleOf({ file, text }: Source): Module {
     if (s.type === "ImportDeclaration" || s.type === "ExportNamedDeclaration") {
       name = declaration && declare(mod, declaration, true);
       if (s.importKind !== "type") {
-        bind(mod, s, source && targetOf(file, source));
+        bind(
+          mod,
+          s,
+          source !== undefined && source !== ""
+            ? targetOf(file, source)
+            : undefined
+        );
       }
     } else {
       name = declare(mod, s, false);
@@ -187,7 +200,7 @@ function parseSources(sources: Source[]) {
   const mods = sources.map(moduleOf);
   const byKey = new Map(mods.map((m) => [m.key, m]));
   const canonical = (key: string | undefined, seen = 0): string | undefined => {
-    if (!key || seen > 8) {
+    if (key === undefined || key === "" || seen > 8) {
       return key;
     }
     const at = key.lastIndexOf(":");
@@ -195,11 +208,11 @@ function parseSources(sources: Source[]) {
     const name = key.slice(at + 1);
     const next =
       mod && !mod.decls.has(name) ? mod.imports.get(name) : undefined;
-    return next ? canonical(next, seen + 1) : key;
+    return next !== undefined && next !== "" ? canonical(next, seen + 1) : key;
   };
   const resolve = (mod: Module, name: string | undefined) => {
     if (name === undefined) {
-      return;
+      return undefined;
     }
     return canonical(
       mod.decls.has(name) ? `${mod.key}:${name}` : mod.imports.get(name)
@@ -235,9 +248,10 @@ function storedOf(
   const of = (x: SyntaxNode | undefined) =>
     storedOf({ fns, values }, resolve, mod, x);
   if (n?.type === "Identifier") {
+    const idName = String(n.name);
     return (
-      values.get(`${mod.key}:${n.name}`) ??
-      values.get(resolve(mod, n.name as string) ?? "")
+      values.get(`${mod.key}:${idName}`) ??
+      values.get(resolve(mod, idName) ?? "")
     );
   }
   if (n?.type === "ConditionalExpression") {
@@ -249,7 +263,7 @@ function storedOf(
     return base === undefined ? undefined : `${base}/*`;
   }
   if (n?.type !== "CallExpression") {
-    return;
+    return undefined;
   }
   const [first, ...rest] = list(n, "arguments");
   if (nameOf(n.callee) !== "join") {
@@ -339,12 +353,13 @@ function memoryWritesOf(code: Code): MemoryWrite[] {
       callsIn(node).flatMap((call) => {
         const write = writeCallOf(call);
         const args = list(call, "arguments");
-        const stored = write
+        const hasWrite = write !== undefined && write !== "";
+        const stored = hasWrite
           ? [args[0], args[1]]
               .map((a) => pathOf(mod, a))
               .find((s) => s !== undefined)
           : undefined;
-        return write && stored !== undefined
+        return hasWrite && stored !== undefined
           ? [
               {
                 call: write,
@@ -409,7 +424,7 @@ const propertyNamesIn = (nodes: SyntaxNode[]) =>
     nodes
       .filter(
         (n) =>
-          !n.computed &&
+          n.computed !== true &&
           (n.type === "MemberExpression" ||
             n.type.endsWith("Property") ||
             n.type.endsWith("Method"))
@@ -421,7 +436,7 @@ const propertyNamesIn = (nodes: SyntaxNode[]) =>
 function callersOf({ mods, resolve }: Code) {
   const callers = new Map<string, Ref[]>();
   const refer = (to: string | undefined, ref: Ref) => {
-    if (to && to !== ref.from) {
+    if (to !== undefined && to !== "" && to !== ref.from) {
       const refs = callers.get(to) ?? [];
       refs.push(ref);
       callers.set(to, refs);
@@ -429,7 +444,11 @@ function callersOf({ mods, resolve }: Code) {
   };
   for (const mod of mods) {
     const code = mod.top.filter(
-      (t) => !(t.node.type === "ImportDeclaration" || t.node.source)
+      (t) =>
+        !(
+          t.node.type === "ImportDeclaration" ||
+          (t.node.source !== null && t.node.source !== undefined)
+        )
     );
     for (const { name, node } of code) {
       const nodes = valueNodesIn(node);
@@ -493,7 +512,7 @@ function writerProblemsOf(code: IndexedCode, rows: WriterRow[]) {
   const byStored = new Map(rows.map((r) => [r.stored, r]));
   const problems = writes.flatMap((w) => {
     const row = byStored.get(w.stored);
-    if (!row?.writers.includes(w.writer)) {
+    if (row?.writers.includes(w.writer) !== true) {
       return [
         `${w.writer}:${w.line} writes ${w.stored} and is not its named writer`,
       ];
@@ -513,7 +532,7 @@ function writerProblemsOf(code: IndexedCode, rows: WriterRow[]) {
         .filter(
           (w) =>
             byStored.get(w.stored)?.locked === "always" &&
-            byStored.get(w.stored)?.writers.includes(w.writer)
+            byStored.get(w.stored)?.writers.includes(w.writer) === true
         )
         .map((w) => `${w.writer} writes ${w.stored}`)
     ),
@@ -659,9 +678,9 @@ test("every memory write comes from its named writer, under the lock or as singl
   expect(
     named.filter(
       (k) =>
-        !c.byKey
+        c.byKey
           .get(`${ROOT}${k.slice(0, k.lastIndexOf(":"))}`)
-          ?.decls.has(k.slice(k.lastIndexOf(":") + 1))
+          ?.decls.has(k.slice(k.lastIndexOf(":") + 1)) !== true
     )
   ).toEqual([]);
 });
@@ -680,7 +699,9 @@ test(".claude/rules/memory.md's writer table is WRITERS", () => {
 
 /** A made-up tree's G1 problems: the good one, plus `file` holding `text`. */
 const g1 = (file?: string, text = "") =>
-  problemsOf(file ? [...GOOD, fixture(file, text)] : GOOD);
+  problemsOf(
+    file !== undefined && file !== "" ? [...GOOD, fixture(file, text)] : GOOD
+  );
 
 test("G1 rejects a bypass, a second writer, an unlocked always-writer, a rewrite of a single-line file, a deleted correction outside the door and a stale doc", () => {
   expect(g1()).toEqual([]);

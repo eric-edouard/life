@@ -99,14 +99,15 @@ const binaryProblems = (
   urlOf: (version: string, host: T3BuildHost) => string
 ): string[] =>
   HOSTS.flatMap((h) => {
+    if (!Object.hasOwn(binaries, h)) {
+      return [`${what} ${h}: missing`];
+    }
     const b = binaries[h];
     const url = urlOf(version, h);
-    return b
-      ? failed([
-          [HEX64.test(b.sha256), `${what} ${h}: sha256 malformed`],
-          [b.url === url, `${what} ${h}: url is not ${url}`],
-        ])
-      : [`${what} ${h}: missing`];
+    return failed([
+      [HEX64.test(b.sha256), `${what} ${h}: sha256 malformed`],
+      [b.url === url, `${what} ${h}: url is not ${url}`],
+    ]);
   });
 
 /** The number a patch file leads with, or NaN when it is not named `NNNN-<name>.patch`. */

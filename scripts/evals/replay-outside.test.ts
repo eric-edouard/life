@@ -247,7 +247,7 @@ test("the pass-through adds the key on /v1, the token on /mcp, whatever the agen
       }
     );
   } finally {
-    upstream.stop(true);
+    await upstream.stop(true);
   }
 });
 
@@ -258,7 +258,7 @@ test("a connector call that fails answers 502 and leaves the pass-through servin
     port: 0,
   });
   const mcpUrl = `http://127.0.0.1:${gone.port}/mcp`;
-  gone.stop(true);
+  await gone.stop(true);
   await throughPass(
     { at: "2026-03-02T08:00:00.000Z", key: "k", mcpToken: "t", mcpUrl },
     async (pass) => {

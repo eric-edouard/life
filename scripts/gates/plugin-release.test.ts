@@ -148,13 +148,14 @@ it("every add-on belongs to the single personal/personal-add-ons.ts inventory an
     )
   );
   expect(callsOf(layout, "on").every((s) => pageSections.has(s))).toBe(true);
-  for (const [key, spec] of ADD_ON_ENTRIES) {
-    if ("sections" in spec) {
-      expect([
-        key,
-        spec.sections.some((s) => callsOf(layout, "on").includes(s)),
-      ]).toEqual([key, true]);
-    }
+  const sectionEntries = ADD_ON_ENTRIES.flatMap(([key, spec]) =>
+    "sections" in spec ? [[key, spec.sections] as const] : []
+  );
+  for (const [key, sections] of sectionEntries) {
+    expect([
+      key,
+      sections.some((s) => callsOf(layout, "on").includes(s)),
+    ]).toEqual([key, true]);
   }
   const pagesPrompt = repoFiles(LIFE_CODE_DIR, ["prompts"], [".md"]).filter(
     (file) => PAGES_PROMPT.test(file)

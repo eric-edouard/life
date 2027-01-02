@@ -6,18 +6,27 @@ import type { SourceEvent } from "../../records/source";
 import type { Unit } from "../../records/unit";
 import type { Descriptor } from "../../sources/shared/contract";
 import { openStore, withStore } from "../../voice-server/voice-store";
-import { hasLiveConversation, turnPlace } from "../../voice-server/voice-turns";
+import {
+  hasLiveConversation,
+  turnPlace,
+  turnsBetween,
+} from "../../voice-server/voice-turns";
 import type { VisualBody } from "../../wire/answer-blocks";
 import type { RequestNeed } from "../asks/needs";
 import { needRefsOf } from "../asks/needs";
 import { deletionsNow } from "../corrections/corrections";
-import { isDeleted } from "../corrections/deletions";
+import { isDeleted, isGone } from "../corrections/deletions";
 import {
   hiddenRecordWordsOf,
   isSourceHidden,
 } from "../corrections/hidden-sources";
 import { readEpisode } from "../episodes/person-episodes";
 import { withoutHiddenEpisodes } from "../index/hidden-source-reads";
+import {
+  isVoiceConversationDeleted,
+  isVoiceTurnDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";
 import { visibleMatterBookOf } from "../matters/matter-hidden-sources";
 import { matterOfSteps } from "../matters/matter-steps";
 import { readMatterBook } from "../matters/matters";
@@ -201,10 +210,59 @@ export async function findTurn(
   if (isSourceHidden("voice")) {
     return miss(hiddenRecordWordsOf(id));
   }
-  const place = await withStore(
-    (store) => turnPlace(store, t.jobId, t.turnIndex),
-    open
-  );
+  const d = deletionsNow();
+  const scope = voiceDeletionScopeOf(d);
+  const place = await withStore((store) => {
+    const p = turnPlace(store, t.jobId, t.turnIndex);
+    if (!p) {
+      return null;
+    }
+    if (
+      isGone(p.conversation, d) ||
+      isVoiceTurnDeleted(
+        {
+          allowCuts: true,
+          at: p.at,
+          conversationId: p.conversation,
+          jobId: t.jobId,
+          turnIndex: t.turnIndex,
+        },
+        d,
+        scope
+      )
+    ) {
+      return "deleted" as const;
+    }
+    if (d.refs.size === 0) {
+      return p;
+    }
+    const visibleBefore = turnsBetween(
+      store,
+      p.conversation,
+      undefined,
+      undefined,
+      new Map()
+    )
+      .slice(0, p.offset)
+      .filter(
+        (x) =>
+          !isVoiceTurnDeleted(
+            {
+              allowCuts: true,
+              at: x.at,
+              conversationId: p.conversation,
+              jobId: x.jobId,
+              turnIndex: x.turnIndex,
+            },
+            d,
+            scope
+          )
+      ).length;
+    return { ...p, offset: visibleBefore };
+  }, open);
+  if (place === "deleted") {
+    return miss(`no turn ${id}`);
+  }
   return place
     ? hit({ kind: "turn", place })
     : miss(`no turn ${id}: the voice server no longer has it`);
@@ -382,7 +440,13 @@ async function findConversation(id: string, open = openStore) {
   if (isSourceHidden("voice")) {
     return miss(hiddenRecordWordsOf(id));
   }
-  return (await withStore((store) => hasLiveConversation(store, id), open))
+  const d = deletionsNow();
+  return (await withStore(
+    (store) =>
+      hasLiveConversation(store, id) &&
+      !isVoiceConversationDeleted(store, { id }, d),
+    open
+  ))
     ? hit({ kind: "conversation" })
     : miss(`no conversation ${id}`);
 }
@@ -487,10 +551,11 @@ export function findIndexedObservation(id: string) {
           superseded_by: string | null;
           text: string;
           unit: string | null;
+          unitHash: string | null;
         },
         [string]
       >(
-        "select id, date, text, channel, ref, speaker, unit, superseded_by from observations where id = ?"
+        "select o.id, o.date, o.text, o.channel, o.ref, o.speaker, o.unit, o.superseded_by, l.made_hash as unitHash from observations o left join observation_lines l on l.id = o.id where o.id = ?"
       )
       .get(id)
   );
@@ -501,6 +566,7 @@ export function findIndexedObservation(id: string) {
         id: observation.id,
         ref: observation.ref ?? "",
         unit: observation.unit ?? undefined,
+        unitHash: observation.unitHash ?? undefined,
       },
       deletionsNow()
     )
@@ -572,3 +638,7 @@ export async function readRefsProblem(
 export { readObservationSource } from "./read-appointments";
 
 export { readDraftShown } from "./draft-shown";
+export {
+  isVoiceConversationDeleted,
+  voiceDeletionScopeOf,
+} from "../index/voice-deletion-scope";

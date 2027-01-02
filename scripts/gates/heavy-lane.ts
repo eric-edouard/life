@@ -30,7 +30,7 @@ async function inHeavyLane(
   stalePassLane?: "" | "land",
   options?: { priority?: boolean }
 ) {
-  if (process.env.HEAVY_HELD) {
+  if (process.env.HEAVY_HELD !== undefined && process.env.HEAVY_HELD !== "") {
     return;
   }
   const isPriority = options?.priority === true;

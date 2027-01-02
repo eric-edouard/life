@@ -84,7 +84,8 @@ export const liveVoiceRoutes = (
         ) {
           return text("invalid pcm", BAD_REQUEST);
         }
-        const taken = manager.input(c.get("auth").clientId, parsed.data);
+        const { clientId, expiresAt } = c.get("auth");
+        const taken = manager.input({ clientId, expiresAt }, parsed.data);
         if (taken === "ended") {
           return text("conversation ended", CONFLICT);
         }

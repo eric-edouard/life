@@ -16,7 +16,14 @@ const result = execSyncResult([
   ...tests.map((name) => `./scripts/gates/${name}.test.ts`),
 ]);
 if (result.code !== 0) {
-  for (const line of result.stderr.split("\n").filter((entry) => entry.trim()))
-    console.error(`scripts/gates/structural-check.ts:1: ${line}`);
+  for (const line of result.stderr
+    .split("\n")
+    .filter((entry) => entry.trim())) {
+    process.stderr.write(`scripts/gates/structural-check.ts:1: ${line}\n`);
+  }
   process.exitCode = result.code;
-} else console.log(`Semantic gate fixtures passed (${tests.length} files)`);
+} else {
+  process.stdout.write(
+    `Semantic gate fixtures passed (${tests.length} files)\n`
+  );
+}

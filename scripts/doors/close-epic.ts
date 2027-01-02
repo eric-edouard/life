@@ -42,7 +42,7 @@ export function checkEpicForClose({
     }
     const pat = patternOf(e.args);
     const { error, matches } = search(e.args);
-    if (error) {
+    if (error !== undefined && error !== "") {
       errors.push(`retiring search \`${pat}\` errored: ${error}`);
     } else if (matches.length > 0) {
       errors.push(
@@ -73,20 +73,21 @@ function main() {
     extra.length > 0 ||
     (comment !== undefined && (!comment || comment.startsWith("--")))
   ) {
-    console.error(usage);
+    process.stderr.write(`${usage}\n`);
     process.exit(2);
   }
   runOrExit(baseFetchOf("main"));
   const { body = "", url } = JSON.parse(
     runOrExit(["gh", "issue", "view", issue, "--json", "body,url"])
   ) as { body?: string; url?: string };
+  const issueLabel = url !== undefined && url !== "" ? url : `#${issue}`;
   let retiringEntries: RetiringEntry[];
   try {
     retiringEntries = parseRetiringList(readRetiringAt("origin/main"));
   } catch (error) {
     reportDoorResult(
       "close",
-      url || `#${issue}`,
+      issueLabel,
       [error instanceof Error ? error.message : String(error)],
       false
     );
@@ -103,7 +104,7 @@ function main() {
       search: (args) => runGitGrep(args, { ref: "origin/main" }),
     }),
   ];
-  if (reportDoorResult("close", url || `#${issue}`, errors, checkOnly)) {
+  if (reportDoorResult("close", issueLabel, errors, checkOnly)) {
     return;
   }
   const closeArgs = [
@@ -114,7 +115,9 @@ function main() {
     "--comment",
     [evidence.comment, comment].filter(Boolean).join("\n\n"),
   ];
-  console.log(runOrExit(closeArgs).trim() || `Closed #${issue}`);
+  process.stdout.write(
+    `${runOrExit(closeArgs).trim() || `Closed #${issue}`}\n`
+  );
 }
 
 if (import.meta.main) {

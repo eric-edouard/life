@@ -25,7 +25,7 @@ function fixture(state?: string): {
 } {
   const commands: string[][] = [];
   const devices = [interactive];
-  if (state) {
+  if (state !== undefined && state !== "") {
     devices.push({ ...interactive, name: "e2e-1", state, udid: "reserved" });
   }
   const run = (cmd: string[]): Promise<string> => {

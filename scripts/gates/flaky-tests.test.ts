@@ -55,7 +55,9 @@ test("flaky-rerun-waits-for-other-steps: no failing file reruns before the other
   const excused = confirmFlaky(
     output,
     new Set(),
-    (): number => events.push("rerun"),
+    (): void => {
+      events.push("rerun");
+    },
     othersDone,
     report.replaceAll("scripts/a.test.ts", "scripts/made-up-missing.test.ts")
   );

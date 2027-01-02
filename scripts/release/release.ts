@@ -33,11 +33,13 @@ import { sparklePublicKey } from "./sparkle-signature";
  * child process (the app's build, Swift) inherits it.
  */
 async function secret(name: string, ref: string) {
+  const fromEnv = process.env[name];
   const value =
-    process.env[name] ||
-    (await execOk(["op", "read", "-n", `op://Agents/${ref}`]).catch(() => {
-      throw new Error(`missing secret ${name}`);
-    }));
+    fromEnv !== undefined && fromEnv !== ""
+      ? fromEnv
+      : await execOk(["op", "read", "-n", `op://Agents/${ref}`]).catch(() => {
+          throw new Error(`missing secret ${name}`);
+        });
   Reflect.deleteProperty(process.env, name);
   return value;
 }
@@ -54,7 +56,14 @@ if (step !== "build") {
 }
 const version = process.env.LIFE_VERSION;
 const repo = process.env.LIFE_RELEASES_REPO;
-if (!(version && repo)) {
+if (
+  !(
+    version !== undefined &&
+    version !== "" &&
+    repo !== undefined &&
+    repo !== ""
+  )
+) {
   throw new Error("a release needs LIFE_RELEASES_REPO and LIFE_VERSION");
 }
 const zip = join(out, `Life-${version}.zip`);
@@ -220,6 +229,6 @@ if (previousZip !== "") {
     })
   );
 }
-console.log(
-  `built, nothing published: ${zip} ${hasDmg ? dmg : "(no DMG)"} ${updates}/appcast.xml`
+process.stdout.write(
+  `built, nothing published: ${zip} ${hasDmg ? dmg : "(no DMG)"} ${updates}/appcast.xml\n`
 );

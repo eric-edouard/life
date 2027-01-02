@@ -284,7 +284,7 @@ export const reusablePreflightOf = (
   preflightTree: string | undefined,
   checked: string | undefined
 ): string[] =>
-  tree !== undefined && tree === preflightTree
+  tree !== null && tree === preflightTree
     ? (checked ?? "").split(",").filter(Boolean)
     : [];
 

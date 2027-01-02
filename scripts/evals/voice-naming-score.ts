@@ -124,7 +124,7 @@ function byGroupOf(kept: Guessed[]) {
   // Each voice in the part of its newest guess.
   const groups = [
     ...Map.groupBy(
-      newestPerVoice(kept.filter((g) => g.answer)),
+      newestPerVoice(kept.filter((g) => g.answer !== null && g.answer !== "")),
       (g) => `${g.part} ${g.answer}`
     ).values(),
   ];
@@ -135,7 +135,8 @@ function byGroupOf(kept: Guessed[]) {
     }));
     const consensus = voiceGroupConsensusOf(newestValues, voices);
     return consensus.kind === "person" &&
-      consensus.person &&
+      consensus.person !== undefined &&
+      consensus.person !== "" &&
       consensus.confidence
       ? [
           {
@@ -173,10 +174,14 @@ export function scoreOf(all: Guessed[]) {
     all.filter((g) => g.apart),
     all.filter((g) => !g.apart),
   ];
-  const persons = kept.filter((g) => g.answer && !NO_ONE.has(g.answer));
+  const persons = kept.filter(
+    (g) => g.answer !== null && g.answer !== "" && !NO_ONE.has(g.answer)
+  );
   const wrong = (g: Guessed) => g.person !== g.answer;
   const byVoice = newestPerVoice(persons);
-  const allAnswered = newestPerVoice(kept.filter((g) => g.answer));
+  const allAnswered = newestPerVoice(
+    kept.filter((g) => g.answer !== null && g.answer !== "")
+  );
   const levels = (
     list: Guessed[],
     keep: (g: Guessed) => boolean = () => true
@@ -190,7 +195,9 @@ export function scoreOf(all: Guessed[]) {
         ),
       ])
     );
-  const doubted = newestPerVoice(kept.filter((g) => g.recognized));
+  const doubted = newestPerVoice(
+    kept.filter((g) => g.recognized !== null && g.recognized !== "")
+  );
   const own = byVoice.filter((g) => g.answer === "me");
   const notRelevantVoices = newestPerVoice(
     kept.filter((g) => g.answer === "not_relevant")
@@ -336,7 +343,7 @@ export function prepareTrial(folder: string, data = OWNER_DATA_DIR) {
   const made = mkdirSync(resolve(folder), { recursive: true });
   const found = realpathSync(resolve(folder));
   if (inside(found, real(data))) {
-    if (made) {
+    if (made !== undefined && made !== "") {
       rmSync(made, { force: true, recursive: true });
     }
     throw refused;
@@ -453,10 +460,14 @@ async function gather(lines: ModelAnalysisResult[], isSound = false) {
     openStore
   );
   const person = (id: string | null) =>
-    voicePersonOf(people.resolve, id, id ? names.get(id) : null);
+    voicePersonOf(
+      people.resolve,
+      id,
+      id !== null && id !== "" ? names.get(id) : null
+    );
   const recognizedOf = (row?: VoiceRow) => {
     const ref = row?.basis === "recognized" ? person(row.personId) : null;
-    return ref ? people.refOf(ref) : null;
+    return ref !== null && ref !== "" ? people.refOf(ref) : null;
   };
   const unplaced = new Set<string>();
   const answerOf = (row?: VoiceRow) => {
@@ -475,21 +486,25 @@ async function gather(lines: ModelAnalysisResult[], isSound = false) {
   };
   const jobs = [
     ...new Set(
-      per.flatMap(({ g, row }) =>
-        answerOf(row)
+      per.flatMap(({ g, row }) => {
+        const answer = answerOf(row);
+        return answer !== null && answer !== ""
           ? g.keys.map((k) => parseTurnRef(turnRefOf(k))?.jobId ?? "")
-          : []
-      )
+          : [];
+      })
     ),
   ];
   const words = await transcripts(jobs.map((jobId) => ({ jobId })));
   const guessed = per.map(({ g, part, row }) => {
     const answer = answerOf(row);
-    if (!answer && ownAnswerOf(row)?.kind === "person") {
+    if (
+      (answer === null || answer === "") &&
+      ownAnswerOf(row)?.kind === "person"
+    ) {
       unplaced.add(g.voice);
     }
     let apart: Guessed["apart"];
-    if (row?.mixed) {
+    if (row?.mixed === true) {
       apart = "mixed";
     } else if (!isSound && store.has(g.voice)) {
       apart = "turn";
@@ -515,8 +530,9 @@ async function gather(lines: ModelAnalysisResult[], isSound = false) {
         const t = parseTurnRef(turnRefOf(k));
         return (
           n +
-          ((t && words.get(t.jobId)?.[t.turnIndex]?.text.match(WORD)?.length) ||
-            0)
+          (t
+            ? (words.get(t.jobId)?.[t.turnIndex]?.text.match(WORD)?.length ?? 0)
+            : 0)
         );
       }, 0),
     };
@@ -608,8 +624,8 @@ if (import.meta.main) {
   }
   let where =
     values.trial === undefined ? READ_REPLIES : prepareTrial(values.trial);
-  if (values.hidden) {
-    if (!values.trial) {
+  if (values.hidden === true) {
+    if (values.trial === undefined || values.trial === "") {
       throw new Error(
         "usage: bun scripts/evals/voice-naming-score.ts [--hidden --trial <folder> [--from YYYY-MM-DD] [--run]]"
       );
@@ -634,18 +650,22 @@ if (import.meta.main) {
           })
         : await read(hideAnswered);
     const voices = work.asked.reduce((n, a) => n + inputOf(a).voices.length, 0);
-    console.table([
-      { calls: work.counts.calls, parts: work.counts.parts, voices },
-    ]);
-    if (values.run) {
+    process.stdout.write(
+      Bun.inspect.table([
+        { calls: work.counts.calls, parts: work.counts.parts, voices },
+      ])
+    );
+    if (values.run === true) {
       // The trial's own step name, apart from the night's in Life's run log, and the pilot's guard on the Codex reserve.
       await spendGuard(llmFor("main").engine);
       const step = await begin("voice-naming-trial", "main", {
         prompts: [READS.voice_naming.prompt],
       });
-      console.table([
-        await voiceNaming(work, Number.POSITIVE_INFINITY, where, step),
-      ]);
+      process.stdout.write(
+        Bun.inspect.table([
+          await voiceNaming(work, Number.POSITIVE_INFINITY, where, step),
+        ])
+      );
     } else {
       process.exit(0);
     }
@@ -659,11 +679,11 @@ if (import.meta.main) {
         isPromptVersion(l.madeBy.prompt, READS.voice_naming.prompt)
     );
   const { guessed, unplaced } = await gather(lines, values["by-sound"]);
-  console.log(
-    [
+  process.stdout.write(
+    `${[
       ...reportOf(scoreOf(guessed)),
       `answered voices whose voice person Life cannot place: ${unplaced}`,
       LIMITS,
-    ].join("\n")
+    ].join("\n")}\n`
   );
 }

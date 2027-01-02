@@ -38,7 +38,7 @@ export function parseRetiringList(
 ) {
   const parsed: unknown = JSON.parse(raw);
   if (!Array.isArray(parsed)) {
-    throw new Error(`${src}: expected a JSON array`);
+    throw new TypeError(`${src}: expected a JSON array`);
   }
   const entries = parsed.map((item, i): RetiringEntry => {
     const { args, issue, max } = (item ?? {}) as Record<string, unknown>;
@@ -89,7 +89,7 @@ export function runGitGrep(
 ): GrepResult {
   const i = args.findIndex((a) => !a.startsWith("-"));
   const pat = i !== -1 ? args[i] : undefined;
-  if (!pat) {
+  if (pat === undefined || pat === "") {
     return { error: "retiring entry has no pattern", matches: [] };
   }
   const proc = git(cwd, [
@@ -99,7 +99,7 @@ export function runGitGrep(
     ...args.slice(0, i),
     "-e",
     pat,
-    ...(ref ? [ref] : []),
+    ...(ref !== undefined && ref !== "" ? [ref] : []),
     "--",
     ...args.slice(i + 1),
     ":!scripts/gates/retiring.json",
@@ -126,7 +126,7 @@ export function checkRetiring(
     const pat = patternOf(args);
     const label = retiringLabelOf({ args, issue });
     const { error, matches } = run(args);
-    if (error) {
+    if (error !== undefined && error !== "") {
       errors.push(`${label}: git grep errored: ${error}`);
     } else if (matches.length > max) {
       errors.push(
@@ -235,7 +235,10 @@ function checkRetiringDrop(
   const before = search(args, "base");
   const after = search(args, "head");
   const prefix = old.issue !== undefined ? `#${old.issue}` : "retiring.json";
-  if (before.error || after.error) {
+  if (
+    (before.error !== undefined && before.error !== "") ||
+    (after.error !== undefined && after.error !== "")
+  ) {
     return [
       `${prefix}: broad retirement search failed: ${before.error ?? after.error}`,
     ];

@@ -694,15 +694,19 @@ describe("receiptCodeDigest fixtures and omitted shared files", (): void => {
 test("the actual case runner's injected replay cannot emit an accepted live receipt", async () => {
   const marker = join(OWNER_DATA_DIR, "fabricated-prompt-cases.json");
   writeFileSync(marker, "{}");
-  const receipt = await evaluateStage("ask-access-page", async () => ({
-    check: "screen_recording",
-    doneSeenBy: "access",
-    granted: false,
-    manualDone: false,
-  }));
+  const receipt = await evaluateStage("ask-access-page", () =>
+    Promise.resolve({
+      check: "screen_recording",
+      doneSeenBy: "access",
+      granted: false,
+      manualDone: false,
+    })
+  );
   expect(receipt.mode).toBe("replay");
   expect(receipt.realCalls).toBe(0);
-  expect(receipt.outcomes.every((outcome) => outcome.passed)).toBe(true);
+  expect(
+    receipt.outcomes.every((outcome) => Object.is(outcome.passed, true))
+  ).toBe(true);
 });
 
 test("named-cases-run-to-the-end: each asked case is reported, one failing stops no other, an unknown one runs none", async () => {
@@ -837,7 +841,8 @@ const liveStages = new Set(
 );
 for (const [stage, fixture] of Object.entries(STAGES).filter(
   ([name, value]) =>
-    liveStages.has(name) || value.cases.every((item) => item.checks?.length)
+    liveStages.has(name) ||
+    value.cases.every((item) => (item.checks?.length ?? 0) > 0)
 )) {
   test(`replay of actual ${stage} composition: ${fixture.cases.map((item) => item.id).join(" / ")}`, async () => {
     writeFileSync(join(OWNER_DATA_DIR, "fabricated-prompt-cases.json"), "{}");
@@ -911,7 +916,7 @@ for (const [stage, fixture] of Object.entries(STAGES).filter(
           continue;
         }
         const key = parts.pop();
-        if (!key) {
+        if (key === undefined || key === "") {
           throw new Error("empty check path");
         }
         for (const part of parts) {

@@ -425,8 +425,8 @@ if (import.meta.main) {
     }
     if (named === undefined) {
       const receipt = await evaluateStage(values.stage);
-      console.log(
-        `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model}${receipt.routes ? ` on ${receipt.routes.join(", ")}` : ""})`
+      process.stdout.write(
+        `${values.stage}: ${receipt.realCalls} live calls, ${receipt.outcomes.length} cases passed (${receipt.engine}/${receipt.model}${receipt.routes ? ` on ${receipt.routes.join(", ")}` : ""})\n`
       );
     } else {
       const results = await evaluateNamedCases(values.stage, named);

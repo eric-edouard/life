@@ -142,7 +142,7 @@ const readShownWords = (
       const own = calls.filter((c) => c.name === name);
       const isUsing = own.flatMap((c) => {
         const { bound } = c;
-        if (!bound) {
+        if (bound === undefined || bound === "") {
           return [];
         }
         return CONSTANT.test(bound)
@@ -193,7 +193,7 @@ export const readCodeNames = (): CodeNames => {
       ),
     nightSteps: new Set([
       ...[...nightly.matchAll(NIGHT_STEP)].map((m) => m[1] as string),
-      ...PROCESSING_STEPS.filter((s) => s.inNight).map(
+      ...PROCESSING_STEPS.filter((s) => s.inNight === true).map(
         (s) => s.nightName ?? s.name
       ),
     ]),
@@ -372,10 +372,12 @@ export const promptsDoc = (
     "|---|---|",
     `| File | ${link(`prompts/${p.latest.file}`)}, v${p.latest.version}${p.older.length ? ` (older on disk: ${p.older.map((o) => `v${o.version}`).join(", ")})` : ""} |`,
     `| Used when | ${cell(p.when)} |`,
-    `| Re-checked | ${cell(p.recorded?.rechecked ?? "not recorded")}${p.suite ? ` (cases: ${link(p.suite)})` : ""} |`,
+    `| Re-checked | ${cell(p.recorded?.rechecked ?? "not recorded")}${p.suite !== undefined && p.suite !== "" ? ` (cases: ${link(p.suite)})` : ""} |`,
     `| Called from | ${p.calledFrom.map((f) => link(f)).join(", ")} |`,
     `| Frame | [${FRAMES[p.frame].title.split(" (")[0]}](#${p.frame}-frame) |`,
-    ...(p.input ? [`| Shown | ${cell(p.input)} |`] : []),
+    ...(p.input !== undefined && p.input !== ""
+      ? [`| Shown | ${cell(p.input)} |`]
+      : []),
     `| Parts | ${p.parts.length ? p.parts.map((x) => `\`${x}\``).join(", ") : "none"} |`,
     `| Params | ${p.params.length ? p.params.map((x) => `\`{{${x}}}\``).join(", ") : "none"} |`,
     "",

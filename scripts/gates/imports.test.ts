@@ -8,7 +8,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
 import { takesFrom, TEST_FILE } from "./gate-source.test";
 
-const listedTest = test.skipIf(!process.env.LIFE_LISTED);
+const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 
 const FROM = /\bfrom\s+"(\.{1,2}\/[^"]+)"/g;
 const SPEC = /\bfrom\s+"([^"]+)"/g;
