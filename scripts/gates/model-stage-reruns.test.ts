@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { isInstructionsFile, isLearningFile } from "./gate-source.test";
+import { isInstructionsFile, isLearningFile } from "./gate-source";
 
 // G9 (`memory.pipeline.cached-reruns`): every memory and add-on stage that calls a model (`begin(`) is listed with the
 // prompt versions it asks and the key its output is kept under, so an unchanged re-run (same key, same prompt version)

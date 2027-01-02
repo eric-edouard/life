@@ -313,7 +313,7 @@ const HAS_TESTS = /^test\(/mu;
 
 /** A static scanner: a script test that reads the repo by path (its files, its prompts) rather than importing code. */
 const SCANS_REPO =
-  /repoFiles\(|readdirSync\(|new (?:Bun\.)?Glob\(|readFileSync\(\s*join\(\s*LIFE_CODE_DIR|from "\.\/gate-source\.test"|from "\.\/prompts-doc"|from "\.\/prompt-versions"/u;
+  /repoFiles\(|readdirSync\(|new (?:Bun\.)?Glob\(|readFileSync\(\s*join\(\s*LIFE_CODE_DIR|from "\.\/gate-source"|from "\.\/prompts-doc"|from "\.\/prompt-versions"/u;
 
 // Review of #2988 (10 Dec 2026): two new gates were left out of every push's scanners; a new one now fails here.
 describe("check-scope 5", () => {

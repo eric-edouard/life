@@ -7,7 +7,7 @@ import { expect, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   isNode,
   nameOf,
@@ -18,7 +18,7 @@ import {
   ROOT,
   takesFrom,
   TEST_FILE,
-} from "./gate-source.test";
+} from "./gate-source";
 
 const BACKEND_TYPE = "TodoListBackend";
 const WRITES = new Set(["add", "done", "edit", "remove", "restore", "undone"]);

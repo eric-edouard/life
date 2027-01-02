@@ -1,14 +1,12 @@
 import type { ReactNode } from "react";
 
-import type { readComponentOverview } from "../../../../scripts/gen/component-overview";
-
-type Overview = ReturnType<typeof readComponentOverview>;
+import type { ComponentOverviewData } from "../component-overview-data";
 
 export function ComponentOverview({
   overview,
   example,
 }: {
-  overview: Overview;
+  overview: ComponentOverviewData;
   example: (name: string, sample: unknown) => ReactNode;
 }) {
   return (

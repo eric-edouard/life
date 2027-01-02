@@ -4,7 +4,11 @@
   "license": "MIT",
   "workspaces": {
     "packages": [
-      "apps/*",
+      "apps/design",
+      "apps/push-relay",
+      "apps/server",
+      "apps/voice-server",
+      "apps/web-relay",
       "packages/*"
     ],
     "catalog": {
@@ -53,6 +57,7 @@
     "symbolicate": "bun scripts/voice/symbolicate.ts"
   },
   "dependencies": {
+    "@babel/parser": "7.29.9",
     "@browserbasehq/stagehand": "4.5.0",
     "@life/push-relay": "workspace:*",
     "@life/server": "workspace:*",
@@ -63,9 +68,7 @@
     "zod": "catalog:"
   },
   "devDependencies": {
-    "@babel/parser": "7.29.9",
     "@types/bun": "catalog:",
-    "@types/ws": "8.18.2",
     "commander": "catalog:",
     "fallow": "3.56.0",
     "fallow-similar-code": "3.56.0",

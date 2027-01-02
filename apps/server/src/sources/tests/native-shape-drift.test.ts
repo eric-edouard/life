@@ -10,8 +10,8 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 
-import type { SyntaxNode } from "../../../../../scripts/gates/gate-source.test";
-import { nodesOf } from "../../../../../scripts/gates/gate-source.test";
+import type { SyntaxNode } from "../../../../../scripts/gates/gate-source";
+import { nodesOf } from "../../../../../scripts/gates/gate-source";
 import type { StoreShape } from "../../core/sqlite";
 import {
   openNativeStore,

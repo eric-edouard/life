@@ -13,21 +13,17 @@ import type { Plugin } from "vite";
 import { defineConfig } from "vite";
 
 import {
-  APP,
-  LIFE_UI,
-  readComponentOverview,
-} from "../../scripts/gen/component-overview";
-import {
-  checkShownKind,
-  readShownKindPages,
-} from "../../scripts/gen/shown-kinds";
-import {
   BRIEF_FILE,
   CHECK_URL,
   newestCommitsOf,
   ROOT,
   STAMPS_URL,
 } from "./src/catalog";
+import {
+  APP,
+  LIFE_UI,
+  readComponentOverview,
+} from "./src/component-overview-data";
 
 const REPO = join(import.meta.dirname, "../..");
 const SERVED = ["docs/design", "assets/brand", BRIEF_FILE];
@@ -65,6 +61,15 @@ const git = (...args: string[]) =>
     cwd: REPO,
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
+  });
+
+const readShownKindsCli = (command: "check" | "pages", input?: string) =>
+  execFileSync("bun", [join(REPO, "scripts/gen/shown-kinds.ts"), command], {
+    cwd: REPO,
+    encoding: "utf8",
+    input,
+    maxBuffer: 64 * 1024 * 1024,
+    timeout: 30_000,
   });
 
 /** Each docs/design file's newest commit, in one git log: [path under docs/design, unix seconds]. Read again only
@@ -149,21 +154,8 @@ function servedFolders(): Plugin {
             body += chunk;
           });
           req.on("end", () => {
-            const parsed: unknown = JSON.parse(body === "" ? "{}" : body);
-            const record =
-              typeof parsed === "object" && parsed !== null
-                ? parsed
-                : undefined;
-            const kind =
-              record !== undefined && "kind" in record
-                ? record.kind
-                : undefined;
-            const value =
-              record !== undefined && "value" in record
-                ? record.value
-                : undefined;
             res.setHeader("Content-Type", "application/json");
-            res.end(JSON.stringify(checkShownKind(String(kind), value)));
+            res.end(readShownKindsCli("check", body === "" ? "{}" : body));
           });
           return;
         }
@@ -191,7 +183,7 @@ function servedFolders(): Plugin {
         return `export default ${JSON.stringify(readComponentOverview())};`;
       }
       if (id === `\0${KINDS}`) {
-        return `export default ${JSON.stringify(readShownKindPages())};`;
+        return `export default ${readShownKindsCli("pages")};`;
       }
       return id === `\0${LIST}`
         ? `export default ${JSON.stringify([...served].filter((f) => f.startsWith(ROOT) || f === BRIEF_FILE))};`

@@ -14,8 +14,7 @@ export const ROOT = "apps/server/src/";
 export const TEST_FILE =
   /\.test\.tsx?$|\/Tests\/|\/test-data\/|\/test-support\//;
 
-// Shared syntax reads for the architecture gates; no module scanned here is executed. A `.test.ts` file with no test
-// of its own: it imports `@babel/parser`, a dev dependency fallow allows only in test files.
+// Shared syntax reads for the architecture gates; no module scanned here is executed.
 export interface SyntaxNode {
   type: string;
   [key: string]: unknown;

@@ -4,13 +4,11 @@ declare module "virtual:design-files" {
 }
 
 declare module "virtual:shown-kinds" {
-  const pages: import("../../../scripts/gen/shown-kinds").ShownKindPage[];
+  const pages: import("./shown-kind").ShownKindPage[];
   export default pages;
 }
 
 declare module "virtual:component-overview" {
-  const overview: ReturnType<
-    typeof import("../../../scripts/gen/component-overview").readComponentOverview
-  >;
+  const overview: import("./component-overview-data").ComponentOverviewData;
   export default overview;
 }

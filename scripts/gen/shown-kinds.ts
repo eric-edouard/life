@@ -27,37 +27,13 @@ import {
 } from "@life/server/src/wire/settings/setting-definitions";
 import { z } from "zod";
 
+import type {
+  ShownKindPage,
+  ShownKinds,
+} from "../../apps/design/src/shown-kind";
 import { RequestForOwnerGroup } from "../../apps/server/src/core/request-for-owner-group";
 import shownKindsFile from "../../docs/design/shown-kinds.json" with { type: "json" };
-
-/** One design state of a shown kind's entry (docs/design/shown-kinds.json): an App v4 scene, or another page. */
-export interface ShownKindState {
-  name: string;
-  /** Another design page to draw instead of the prototype, its state in the hash when it takes one. */
-  page?: string;
-  /** The part of the phone it draws, the latest match; none: the whole phone. */
-  part?: string;
-  /** Not yet in the app, and what it waits on: "next" (the next batch), "waiting on <who>". */
-  planned?: string;
-  scene?: string[];
-  /** Drawn across the whole row (a page wider than the phone). */
-  wide?: boolean;
-}
-
-/** A shown kind's entry: the design component that draws it (its Swift name) and its design states. */
-export interface ShownKindEntry {
-  component?: string;
-  states?: ShownKindState[];
-}
-
-/** docs/design/shown-kinds.json: each shown kind's entry by its name, the states that draw a whole screen, and the
- *  side-panel scenes no state draws with why. */
-export interface ShownKinds {
-  about: string;
-  entries: Record<string, ShownKindEntry>;
-  leftOut: Record<string, string>;
-  scenes: ShownKindState[];
-}
+import { parseScriptArgs } from "../shared/script-cli";
 
 // The shown kinds (docs/glossary.md): everything Life's host or agent can make the phone show, from the server's and the
 // app's own lists, never copied. `ASK_KINDS` are what the server sends as asks and answers, each with a fixture, a decode
@@ -343,19 +319,8 @@ const exampleOf = (list: string, k: string, objects: Json[]) => {
     .find(Boolean);
 };
 
-/** One shown kind as the designs app shows it (the `virtual:shown-kinds` module). */
-export interface ShownKindPage {
-  drawn: boolean;
-  entry: ShownKindEntry;
-  example: unknown;
-  group: string;
-  kind: string;
-  /** Its value's JSON schema, from its zod schema; none when the server has none. */
-  schema: unknown;
-}
-
 /** Every shown kind with its group, schema, example, whether the app draws it and its entry: read at the designs app's start. */
-export const readShownKindPages = (): ShownKindPage[] => {
+const readShownKindPages = (): ShownKindPage[] => {
   const objects = filesUnder(join(ROOT, "fixtures/wire/life"), ".json").flatMap(
     (f) => objectsIn(JSON.parse(readFileSync(f, "utf8")))
   );
@@ -386,7 +351,7 @@ export const readShownKindPages = (): ShownKindPage[] => {
 };
 
 /** A value checked against its kind's real zod schema: ok, or its issues with their paths. */
-export const checkShownKind = (kind: string, value: unknown) => {
+const checkShownKind = (kind: string, value: unknown) => {
   const result = schemaOf(kind)?.safeParse(value);
   return !result || result.success
     ? { issues: [], ok: true }
@@ -398,3 +363,24 @@ export const checkShownKind = (kind: string, value: unknown) => {
         ok: false,
       };
 };
+
+if (import.meta.main) {
+  const { positionals } = parseScriptArgs({
+    allowPositionals: true,
+    options: {},
+    usage: "Usage: bun scripts/gen/shown-kinds.ts <pages|check>",
+  });
+  const [command] = positionals;
+  if (command === "pages") {
+    process.stdout.write(JSON.stringify(readShownKindPages()));
+  } else if (command === "check") {
+    const raw = readFileSync(0, "utf8");
+    const parsed: unknown = JSON.parse(raw === "" ? "{}" : raw);
+    const record = isObject(parsed) ? parsed : undefined;
+    process.stdout.write(
+      JSON.stringify(checkShownKind(String(record?.kind), record?.value))
+    );
+  } else {
+    throw new Error("Expected pages or check");
+  }
+}

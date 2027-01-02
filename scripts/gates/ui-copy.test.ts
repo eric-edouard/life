@@ -7,7 +7,7 @@ import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 import { isObject } from "@life/server/src/core/settings";
 import { z } from "zod";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 
 const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 

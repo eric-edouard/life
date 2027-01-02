@@ -3,7 +3,7 @@ import { expect, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   importsOf,
   nameOf,
@@ -18,7 +18,7 @@ import {
   TEST_FILE,
   targetOf,
   textOf,
-} from "./gate-source.test";
+} from "./gate-source";
 import { boundariesOf } from "./path-config";
 import publicSurface from "./public-surface.json";
 

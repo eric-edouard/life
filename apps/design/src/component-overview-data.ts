@@ -1,12 +1,7 @@
-// The Components page and its coverage checks read the same working-tree sources.
-import { readFileSync } from "node:fs";
+// The Components page and its coverage checks read the same working-tree sources, with no server or scripts/ imports.
+import { execFileSync } from "node:child_process";
+import { readFileSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
-
-import { repoFiles } from "@life/server/src/core/git";
-import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
-import { z } from "zod";
-
-import openRequests from "../../fixtures/design/read_pending_owner_requests.json" with { type: "json" };
 
 interface ControlException {
   detail: string;
@@ -15,7 +10,8 @@ interface ControlException {
   view: string;
 }
 
-export const SYSTEM = "docs/design/system";
+const REPO = join(import.meta.dirname, "../../..");
+const SYSTEM = "docs/design/system";
 const IOS = "apps/ios";
 export const APP = `${IOS}/Life`;
 /** The card UI the app and the expanded notification share; the design library mirrors it as `LifeUI/`. */
@@ -23,7 +19,28 @@ export const LIFE_UI = `${IOS}/LifeUI`;
 /** A Swift file as the design library names its folder: under the app (`DesignSystem/…`), or `LifeUI/…`. */
 const swiftPath = (file: string) =>
   file.slice((file.startsWith(`${APP}/`) ? APP : IOS).length + 1);
-const read = (path: string) => readFileSync(join(LIFE_CODE_DIR, path), "utf8");
+const read = (path: string) => readFileSync(join(REPO, path), "utf8");
+const repoFiles = (dirs: string[], ends: string[]) =>
+  execFileSync(
+    "git",
+    [
+      "ls-files",
+      "-z",
+      "--cached",
+      "--others",
+      "--exclude-standard",
+      "--",
+      ...dirs,
+    ],
+    { cwd: REPO, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }
+  )
+    .split("\0")
+    .filter(
+      (file) =>
+        ends.some((end) => file.endsWith(end)) &&
+        statSync(join(REPO, file), { throwIfNoEntry: false })?.isFile() === true
+    );
+
 const COMPONENT = /^[A-Z]/;
 const APP_VIEW =
   /^(?:public )?struct\s+([A-Z]\w*)(?:<[^>]*>)?\s*:[^{]*\b(?:View|ToolbarContent)\b/gm;
@@ -41,44 +58,75 @@ const FIELD = /^ {4}(?:@Binding )?(?:public )?(?:var|let) (\w+)([^\n]*)/gm;
 const OPEN = /^- ([A-Z]\w+) · (.+)$/gm;
 
 /** Components the approved design does not call: each with the reason, so a new one cannot slip in unexamined. */
-export const notInAppV4: Record<string, string> = {
+const notInAppV4: Record<string, string> = {
   CatalogGallery: "the component gallery is a Debug tool opened from Settings",
 };
 
-const ControlExceptionSchema = z.object({
-  detail: z.string(),
-  file: z.string(),
-  rule: z.string(),
-  view: z.string(),
-});
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+const parseControlExceptions = (raw: unknown): ControlException[] => {
+  if (!Array.isArray(raw)) {
+    throw new TypeError("Expected control-exceptions.json array");
+  }
+  return raw.map((item: unknown): ControlException => {
+    if (
+      !(
+        isRecord(item) &&
+        typeof item.detail === "string" &&
+        typeof item.file === "string" &&
+        typeof item.rule === "string" &&
+        typeof item.view === "string"
+      )
+    ) {
+      throw new TypeError("Invalid control-exceptions.json entry");
+    }
+    return {
+      detail: item.detail,
+      file: item.file,
+      rule: item.rule,
+      view: item.view,
+    };
+  });
+};
+
+const readSampleCard = (): Record<string, unknown> | undefined => {
+  const parsed: unknown = JSON.parse(
+    read("fixtures/design/read_pending_owner_requests.json")
+  );
+  if (!(isRecord(parsed) && Array.isArray(parsed.requestsForOwner))) {
+    return undefined;
+  }
+  return parsed.requestsForOwner.find(
+    (entry: unknown): entry is Record<string, unknown> =>
+      isRecord(entry) && Boolean(entry.draft)
+  );
+};
 
 export function readComponentOverview() {
-  const controlExceptions: ControlException[] =
-    ControlExceptionSchema.array().parse(
-      JSON.parse(read("docs/design/control-exceptions.json"))
-    );
+  const controlExceptions = parseControlExceptions(
+    JSON.parse(read("docs/design/control-exceptions.json"))
+  );
 
-  const designs = repoFiles(LIFE_CODE_DIR, [SYSTEM], [".js"]).filter((path) =>
+  const designs = repoFiles([SYSTEM], [".js"]).filter((path) =>
     COMPONENT.test(basename(path))
   );
-  const views = repoFiles(LIFE_CODE_DIR, [APP, LIFE_UI], [".swift"]).flatMap(
-    (file) => {
-      const source = read(file).replaceAll(
-        /^#if [^\n]+\n[\s\S]*?^#endif/gm,
-        (block) => block.replaceAll(/^ {4}/gm, "")
-      );
-      return [...source.matchAll(APP_VIEW)]
-        .filter((match) => launchHosts[swiftPath(file)] !== match[1])
-        .map((match) => ({
-          file,
-          name: match[1] ?? "",
-          source:
-            source
-              .slice(match.index + match[0].length)
-              .split(END_OF_VIEW, 1)[0] ?? "",
-        }));
-    }
-  );
+  const views = repoFiles([APP, LIFE_UI], [".swift"]).flatMap((file) => {
+    const source = read(file).replaceAll(
+      /^#if [^\n]+\n[\s\S]*?^#endif/gm,
+      (block) => block.replaceAll(/^ {4}/gm, "")
+    );
+    return [...source.matchAll(APP_VIEW)]
+      .filter((match) => launchHosts[swiftPath(file)] !== match[1])
+      .map((match) => ({
+        file,
+        name: match[1] ?? "",
+        source:
+          source
+            .slice(match.index + match[0].length)
+            .split(END_OF_VIEW, 1)[0] ?? "",
+      }));
+  });
   const openSection =
     read("docs/design/2026-11-30-library-vs-app.md").split(
       "## Open differences"
@@ -89,7 +137,7 @@ export function readComponentOverview() {
       .filter((e) => e.view === name && e.file === file)
       .map((e) => `${e.rule} · ${e.detail}`);
 
-  const card = openRequests.requestsForOwner.find((c) => c.draft);
+  const card = readSampleCard();
   const samples: Record<string, unknown> = {
     CardNotification: card,
     DraftView: card?.draft,
@@ -146,3 +194,5 @@ export function readComponentOverview() {
   );
   return { components, helpers, undesigned };
 }
+
+export type ComponentOverviewData = ReturnType<typeof readComponentOverview>;

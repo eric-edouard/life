@@ -10,7 +10,7 @@ import {
 } from "@life/server/src/test-data/architecture-gate";
 
 import { isExempt } from "./exemptions";
-import { isInstructionsFile } from "./gate-source.test";
+import { isInstructionsFile } from "./gate-source";
 
 // `currentSummaries` has no ranged form: every call reads every summary.
 const WHOLE = new Set([

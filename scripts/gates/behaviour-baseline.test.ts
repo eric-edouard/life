@@ -15,7 +15,7 @@ import { z } from "zod";
 
 import namesByOldKey from "./behaviour-renames.json" with { type: "json" };
 import { isProductionFile } from "./check-scope";
-import type { SyntaxNode } from "./gate-source.test";
+import type { SyntaxNode } from "./gate-source";
 import {
   arrayAt,
   isNode,
@@ -27,7 +27,7 @@ import {
   quasiTextOf,
   strAt,
   TEST_FILE,
-} from "./gate-source.test";
+} from "./gate-source";
 
 const BASELINE = join(LIFE_CODE_DIR, "scripts/gates/behaviour-baseline.json");
 const APPROVED_DIR = join(LIFE_CODE_DIR, "scripts/gates/approved-drift");

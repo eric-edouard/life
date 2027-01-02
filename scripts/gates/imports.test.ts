@@ -6,7 +6,7 @@ import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
 import { SOURCE_NAMES } from "../../apps/server/src/core/source-name";
-import { takesFrom, TEST_FILE } from "./gate-source.test";
+import { takesFrom, TEST_FILE } from "./gate-source";
 
 const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 

@@ -4,7 +4,7 @@ import { join } from "node:path";
 
 import { Glob } from "bun";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 
 // Only a row named for an area's named place opens it. Anything else lands on the thing it names (the owner,
 // 23 Dec 2026: Unlock "still redirects me to more").

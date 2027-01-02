@@ -18,7 +18,7 @@ import {
   strAt,
   swiftCodeOf,
   textOf,
-} from "./gate-source.test";
+} from "./gate-source";
 
 const listedTest = test.skipIf((process.env.LIFE_LISTED ?? "") === "");
 

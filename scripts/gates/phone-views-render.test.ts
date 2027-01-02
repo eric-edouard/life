@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import { swiftCodeOf } from "./gate-source.test";
+import { swiftCodeOf } from "./gate-source";
 
 // The phone's views render; its stores fetch (apps/ios/AGENTS.md, docs/architecture.md). A chat file or
 // quick suggestions read from a view under `Life/` fails here: the chat page's store (`ChatPageStore`) or

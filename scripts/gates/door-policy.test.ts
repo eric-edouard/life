@@ -3,7 +3,7 @@ import { describe, expect, it, test } from "bun:test";
 import { repoFiles } from "@life/server/src/core/git";
 import { LIFE_CODE_DIR } from "@life/server/src/core/paths";
 
-import type { SyntaxNode as Node } from "./gate-source.test";
+import type { SyntaxNode as Node } from "./gate-source";
 import {
   isNode,
   nodeAt,
@@ -12,7 +12,7 @@ import {
   strAt,
   TEST_FILE,
   textOf,
-} from "./gate-source.test";
+} from "./gate-source";
 
 // The connector's and the agent tool server's policy is declared, never read back from names or words: a tool's turn rules live
 // on its definition (`TurnRules`), a caller's powers on its `WriteCaller`, a refusal's kind on its `Refused`

@@ -29,7 +29,7 @@ import {
   nodesIn,
   nodesOf,
   targetOf,
-} from "./gate-source.test";
+} from "./gate-source";
 
 const SERVER = "apps/server/src/";
 const NOT_PRODUCTION =
