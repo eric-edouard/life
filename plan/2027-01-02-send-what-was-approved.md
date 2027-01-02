@@ -77,6 +77,6 @@ where the apps keep the notice, missing classes), all folded in above.
 
 ## Milestones
 
-- [ ] Server · M1
+- [x] Server · M1 (2027-01-02)
 - [ ] iPhone, Mac and Android · M2
 - [ ] Review, merge, installed · M3

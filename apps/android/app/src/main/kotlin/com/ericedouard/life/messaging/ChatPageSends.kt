@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ericedouard.life.App
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.ActionFailure
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.ChatAnswer
@@ -61,6 +62,7 @@ import com.ericedouard.life.answers.NetworkName
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.UnsureSend
 import com.ericedouard.life.answers.canHandEdit
+import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
@@ -279,12 +281,18 @@ internal fun ChatPageSends(
                         LaunchedEffect(ref, draft.cardVersion, slot.active == null) {
                             if (slot.active == null) sends.takesSweep(draft, openDrafts)
                         }
-                        var seenVersion by remember(ref) { mutableStateOf(draft.cardVersion) }
-                        LaunchedEffect(draft.cardVersion) {
-                            if (seenVersion != draft.cardVersion) {
-                                seenVersion = draft.cardVersion
+                        var seen by remember(ref) { mutableStateOf(draft) }
+                        // What changed since his Send was refused for it, by the version it is said of.
+                        var changedLine by remember(ref) { mutableStateOf<Pair<String, String>?>(null) }
+                        LaunchedEffect(draft) {
+                            if (seen.cardVersion != draft.cardVersion) {
+                                if (tapped != null && (action as? ActionState.Failed)?.failure?.reason == ActionFailure.DRAFT_CHANGED) {
+                                    changedLine = draft.cardVersion to
+                                        draftChangedLine(seen.draft, draft.draft, isTimeChanged = seen.sendAt != draft.sendAt)
+                                }
                                 tappedByRef.remove(ref)
                             }
+                            seen = draft
                         }
                         val activeEdit = app.draftEdits.activeEdit()?.takeIf { it.ref == ref }
                         val overlayWords = if (slot.active == null) app.draftEdits.editedWords(ref, draft.cardVersion) else null
@@ -406,6 +414,7 @@ internal fun ChatPageSends(
                                     chat = chat,
                                     answers = answers,
                                     barState = barState,
+                                    notice = changedLine?.takeIf { it.first == draft.cardVersion }?.second,
                                     whyNotSend = whyNotSend,
                                     isBusy = isBusy,
                                     isSavingEdit = isSavingEdit,
@@ -454,6 +463,7 @@ internal fun ChatPageSends(
                                         val base = AnswerRequest(ref, listOf(option.id), draft.cardVersion, isFromChat = true, sendAtOnce = true.takeIf { barState is DraftBarState.Scheduled })
                                         val request = if (isRetry) base.retriedAfter(action) else base
                                         tappedByRef[ref] = option.id
+                                        changedLine = null
                                         app.draftEdits.closeChange()
                                         app.store.scope.launch {
                                             sends.answerDraft(
@@ -682,6 +692,8 @@ internal fun DraftControlRow(
     chat: PageChat?,
     answers: DraftAnswers,
     barState: DraftBarState,
+    /** What changed since his Send was refused: this draft is the one that goes now. */
+    notice: String? = null,
     whyNotSend: String?,
     isBusy: Boolean,
     isSavingEdit: Boolean,
@@ -714,7 +726,7 @@ internal fun DraftControlRow(
     aheadOrNull(draft.scheduledFor)
     val line: Pair<String, Boolean>? = when (barState) {
         is DraftBarState.NotSent -> barState.why to true
-        is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else barState.failure?.let { it to true } ?: whyNotSend?.let { it to false }
+        is DraftBarState.Open -> if (isSavingEdit) "Saving…" to false else (barState.failure ?: notice)?.let { it to true } ?: whyNotSend?.let { it to false }
         is DraftBarState.Busy -> if (isSavingEdit) "Saving…" to false else whyNotSend?.let { it to false }
         DraftBarState.MayHaveGone -> "May have gone. Check in $appName." to true
         DraftBarState.Redrafting -> "Rewriting your draft…" to false

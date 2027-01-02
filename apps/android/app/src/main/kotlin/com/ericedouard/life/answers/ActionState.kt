@@ -61,6 +61,9 @@ data class ActionFailure(
         /** Life's `card_moved` refusal, in its words. */
         private const val CARD_MOVED = "this card changed since you saw it"
 
+        /** Life refused a tap that named an older version of the card, until its read says what changed (`draftChangedLine`). */
+        const val DRAFT_CHANGED = "This draft changed. Look at it again."
+
         /** Life's read shows the card still open, so it holds no answer to it. */
         val neverCame = ActionFailure("Life has no answer to this card.", isRetryAllowed = true)
 
@@ -73,7 +76,7 @@ data class ActionFailure(
             val failure = ActionFailure(error.reason, isRetryAllowed = false, step = step, kind = error.kind)
             return when (error) {
                 is CallError.Refused ->
-                    if (CARD_MOVED in error.why) failure.copy(reason = "This draft changed. Look at it again.") else failure
+                    if (CARD_MOVED in error.why) failure.copy(reason = DRAFT_CHANGED) else failure
                 CallError.NotPaired, CallError.WrongCode -> failure
                 CallError.KeyUnusable -> failure.copy(isRetryAllowed = true)
                 // The tap keeps its key; no button repeats it.
