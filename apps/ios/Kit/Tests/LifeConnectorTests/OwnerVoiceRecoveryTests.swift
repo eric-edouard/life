@@ -427,3 +427,20 @@ private func assertPlainCopy(_ text: String, sourceLocation: SourceLocation = #_
         !OwnerVoiceRecovery.canRecordMissingVoice(
             failure: OwnerVoiceRecovery.refusalMessage, status: .init(state: .needed)))
 }
+
+@Test func recordingHereNeverStandsUnderDirectionsToAnotherDevice() {
+    let missing = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."
+    func said(_ status: OwnerVoiceStatus?, _ failure: String) -> String? {
+        OwnerVoiceRecovery.missingVoiceMessage(failure: failure, status: status)
+    }
+    #expect(said(.init(state: .needed), missing) == OwnerVoiceRecovery.recordMessage)
+    #expect(said(.init(state: .ready), missing) == OwnerVoiceRecovery.knownMessage)
+    #expect(said(.init(state: .needed, takesRecordings: false), missing) == nil)
+    #expect(said(.init(state: .unavailable), missing) == nil)
+    #expect(said(nil, missing) == nil)
+    for state in [OwnerVoiceState.needed, .ready] {
+        #expect(said(.init(state: state), OwnerVoiceRecovery.refusalMessage) == nil)
+    }
+    assertPlainCopy(OwnerVoiceRecovery.recordMessage)
+    assertPlainCopy(OwnerVoiceRecovery.knownMessage)
+}

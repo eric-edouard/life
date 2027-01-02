@@ -331,7 +331,8 @@ struct MessagingNetworkPage: View {
                 Text(note.text).font(.line).foregroundStyle(note.isFlagged ? Palette.flag : Palette.muted)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            if let step = settings.value?.macStep("network:\(source)") {
+            // None where this phone signs in: both would be one choice said twice.
+            if !network.canSignInHere, let step = settings.value?.macStep("network:\(source)") {
                 ComputerStepRow(step: step)
             }
         }

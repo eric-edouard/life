@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -752,7 +753,8 @@ private fun Ending(
     Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val isNoVoiceProfile = OwnerVoiceRecovery.isNoVoiceProfileMessage(entry.failure)
         if (isNoVoiceProfile) {
-            BasicText(entry.failure, style = body(Brand.current.ink))
+            // The newest says its own, with the step beside it (`VoiceForFailedAsk`).
+            if (!isLatest) BasicText(entry.failure, style = body(Brand.current.ink))
         } else if (isVoiceConfirmed) {
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
             OwnerVoiceAddedLine()
@@ -769,7 +771,7 @@ private fun Ending(
             )
         } else if (entry.spokenTurn != null) {
             BasicText(OwnerVoiceRecovery.REFUSAL_MESSAGE, style = body(Brand.current.ink))
-        } else {
+        } else if (entry.action != FailureAction.SIGN_IN) {
             Failure(entry.failure)
         }
         when {
@@ -796,6 +798,9 @@ private fun AccountForFailedAsk(app: App, entry: ThreadEntry, isLatest: Boolean)
     val computer = if (entry.action == FailureAction.SIGN_IN) "Sign in on your computer" else "AI accounts on your computer"
     if (isLatest) WhileInFront { settings.refresh() }
     LaunchedEffect(step) { if (step == FailedAskAccountStep.SignInHere) wasMissing = true }
+    if (entry.action == FailureAction.SIGN_IN) {
+        StepWords(step.words, entry.failure, if (step == FailedAskAccountStep.Repaired) Brand.current.ink else Brand.current.flag)
+    }
     Box {
         // The longest label holds the row's room, so a late read moves nothing at any text size.
         Pill(computer, primary = false, Modifier.keepsRoomOnly(true)) {}
@@ -821,7 +826,8 @@ private fun AccountForFailedAsk(app: App, entry: ThreadEntry, isLatest: Boolean)
 private fun VoiceForFailedAsk(app: App, entry: ThreadEntry) {
     val pairing by app.store.voicePairingIdFlow.collectAsStateWithLifecycle()
     if (pairing != null) WhileInFront { app.voice.readStatus() }
-    val status = app.voice.status
+    val status = app.voice.status.takeIf { pairing != null }
+    StepWords(OwnerVoiceRecovery.missingVoiceMessage(entry.failure, status), entry.failure, Brand.current.ink)
     Box(Modifier.heightIn(min = MIN_TOUCH_TARGET_DP.dp)) {
         when {
             pairing != null && OwnerVoiceRecovery.canRecordMissingVoice(entry.failure, status) ->
@@ -840,6 +846,13 @@ private fun AskAgain(app: App, entry: ThreadEntry) {
         ThreadEntry.Again.Edit -> Pill("Edit and ask again", primary = false) { app.write(entry.words) }
         null -> {}
     }
+}
+
+/** What he can do now in place of why Life refused (`why`), whose room is kept: a late read moves nothing. */
+@Composable
+private fun StepWords(now: String?, why: String, color: Color) = Box {
+    BasicText(why, Modifier.keepsRoomOnly(true), style = body(color))
+    BasicText(now ?: why, Modifier.semantics { liveRegion = LiveRegionMode.Polite }, style = body(color))
 }
 
 @Composable

@@ -309,6 +309,7 @@ The dated picks behind each line are in [`design/philosophy.md`](design/philosop
   on an ask refused for a missing sign-in, while the computer says no AI account is in. Any other account trouble opens
   the step on the computer. **Record your voice** shows while the
   computer says it holds no voice of the owner; a voice it didn't recognize, or a read that failed, offers no recording.
+  The reason says what this device can do, and keeps the computer's directions only where the step is there.
   Once it is set up, the newest ask waits for **Try again**, or **Edit and ask again** for spoken words; an older one
   keeps its way to the computer. Nothing is sent by itself.
 - When an Ask Life turn confirms writes, the phone shows them above the reply (and even if the turn later fails or

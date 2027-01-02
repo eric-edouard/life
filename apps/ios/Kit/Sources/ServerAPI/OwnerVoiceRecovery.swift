@@ -414,6 +414,9 @@ public enum OwnerVoiceRecovery {
 
     /// Exact success line shown after `POST /owner-voice/confirm` returns `added` (no repeat instruction).
     public static let addedMessage = "Voice updated"
+    /// In place of Life's directions to another device, once this one can record, and once a voice is known.
+    public static let recordMessage = "Life doesn’t know your voice yet. Record it, then ask again."
+    public static let knownMessage = "Life knows your voice now. You can ask again."
 
     /// Inline "That was me" on Pendant rows applies strictly to owner guesses ("Maybe you"), never other people
     /// or already-confirmed turns.
@@ -439,6 +442,12 @@ public enum OwnerVoiceRecovery {
     public static func canRecordMissingVoice(failure: String, status: OwnerVoiceStatus?) -> Bool {
         guard let status, isNoVoiceProfileMessage(failure) else { return false }
         return status.state == .needed && status.canRecord
+    }
+
+    /// What to say under an ask refused for a missing voice. Nil: Life's own words, for nothing here settles it.
+    public static func missingVoiceMessage(failure: String, status: OwnerVoiceStatus?) -> String? {
+        if canRecordMissingVoice(failure: failure, status: status) { return recordMessage }
+        return isNoVoiceProfileMessage(failure) && status?.state == .ready ? knownMessage : nil
     }
 
     /// True when a failed, unanswered spoken entry is an unverified voice refusal (not a calm dismissal, and not a
