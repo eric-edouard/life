@@ -1,4 +1,7 @@
 import { describe, expect, it, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 import { checkRetiringMerge } from "../gates/retiring";
 import { execGhWithRetry, isRateLimitError } from "./door-helpers";
@@ -10,6 +13,7 @@ import {
   isStaticGateReadOnly,
   isStrictPath,
   mergeArgs,
+  readLockedPublicationBase,
   reviewEvidenceOf,
 } from "./merge-pr";
 
@@ -603,5 +607,50 @@ describe("post-wait PR precondition re-check", () => {
     expect(isStaticGateReadOnly(true, true)).toBe(true);
     expect(isStaticGateReadOnly(false, false)).toBe(true);
     expect(isStaticGateReadOnly(false, true)).toBe(true);
+  });
+
+  it("reads the locked admitted base from LIFE_PUBLICATION_RECORD only when phase, PR, branch and SHA match", () => {
+    const dir = mkdtempSync(join(tmpdir(), "life-merge-rec-"));
+    try {
+      const recordPath = join(dir, "life-publication.json");
+      const freshBase = "2222222222222222222222222222222222222222";
+      writeFileSync(
+        recordPath,
+        JSON.stringify({
+          base: freshBase.toUpperCase(),
+          branch: "main",
+          head: HEAD,
+          phase: "preparing",
+          target: "42",
+        })
+      );
+      expect(readLockedPublicationBase(recordPath, "42", "main")).toBe(
+        freshBase
+      );
+      expect(readLockedPublicationBase(recordPath, "99", "main")).toBeUndefined();
+      expect(
+        readLockedPublicationBase(recordPath, "42", "production")
+      ).toBeUndefined();
+      expect(readLockedPublicationBase(undefined, "42", "main")).toBeUndefined();
+      expect(
+        readLockedPublicationBase(join(dir, "missing.json"), "42", "main")
+      ).toBeUndefined();
+
+      writeFileSync(
+        recordPath,
+        JSON.stringify({
+          base: freshBase,
+          branch: "main",
+          head: HEAD,
+          phase: "publishing",
+          target: "42",
+        })
+      );
+      expect(
+        readLockedPublicationBase(recordPath, "42", "main")
+      ).toBeUndefined();
+    } finally {
+      rmSync(dir, { force: true, recursive: true });
+    }
   });
 });
