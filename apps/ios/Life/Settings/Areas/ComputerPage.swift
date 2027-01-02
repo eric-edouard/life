@@ -98,10 +98,6 @@ struct ComputerPage: View {
                 door.open(.computerScreen(), zoom: .system)
             }
         }
-        // Something only the computer can allow or take away: the sheet shows it (phone only).
-        .onChange(of: life.unlock.gate) { _, gate in
-            if PhoneServices.canUnlockComputer, gate != nil { door.open(.computerUnlock, zoom: .system) }
-        }
         .onDisappear { life.unlock.dismiss() }
     }
 

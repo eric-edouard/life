@@ -195,6 +195,16 @@ extension MCPClient {
         body: @escaping @Sendable (Data) -> Void
     ) async throws -> HTTPURLResponse {
         guard let macLink = request.macLink else { throw MCPError.failed(Self.linkOnly) }
+        #if DEBUG
+            // The end-to-end tests' fake Life answers in place of the link, as for every other request.
+            if !MacLinkURLProtocol.protocolsOfTests.isEmpty {
+                let (data, answer) = try await MacLinkURLProtocol.makeURLSession().data(for: request)
+                guard let answer = answer as? HTTPURLResponse else { throw URLError(.badServerResponse) }
+                response(answer)
+                body(data)
+                return answer
+            }
+        #endif
         let head = Mutex<HTTPURLResponse?>(nil)
         do {
             try await MacLinkDialer.shared.exchange(request, with: macLink, idle: idle) { answer in

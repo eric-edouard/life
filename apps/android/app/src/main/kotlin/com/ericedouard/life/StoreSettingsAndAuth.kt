@@ -144,7 +144,10 @@ internal fun Store.createAnswers(): Answers = Answers(
     pairing = { pairing.load()?.pairingId },
     scope = scope,
     check = ownerPrompt,
-    unlock = HostUnlock { unlockHost() },
+    unlock = object : HostUnlock {
+        override suspend fun unlock() = unlockHost()
+        override val needsSetUp get() = unlockStore.needsSetUp
+    },
     submitTyped = { card, pairingId -> LifeAPI(client, pairingId).submitTypedMessage(card) },
 )
 

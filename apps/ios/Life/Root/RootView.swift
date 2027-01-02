@@ -275,6 +275,10 @@ struct RootView: View {
                 showShare(state: state)
             }
         }
+        // Something only the computer can allow first: the sheet shows it, wherever Unlock was tapped.
+        .onChange(of: life.unlock.gate) { _, gate in
+            if PhoneServices.canUnlockComputer, gate != nil { state.door.open(.computerUnlock, zoom: .system) }
+        }
         .onChange(of: activeSurface) { _, surface in
             if scenePhase == .active { life.enterSurface(surface) }
         }

@@ -19,6 +19,16 @@ extension RootView {
         let door = state.door
         let dictations = state.dictations
         life.readScreenInFront = { [door, cards] in door.screenInFront(cards: cards) }
+        life.askForUnlockPassword = { [door, unlock = life.unlock] in
+            guard !unlock.isAwaitingPassword else { return false }
+            unlock.isAwaitingPassword = true
+            // However the sheet goes, the door says so, once.
+            await withCheckedContinuation { gone in
+                door.open(.computerUnlock, zoom: .system) { gone.resume() }
+            }
+            unlock.isAwaitingPassword = false
+            return unlock.hasPassword
+        }
         thread.onLiveVoiceAct = { startLiveVoice(askedIn: $0) }
         // The phone he is looking at hears better than the pendant. Never the Mac app, which would answer too.
         if PhoneServices.takesSpokenLiveVoice {

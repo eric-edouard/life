@@ -319,7 +319,11 @@ final class LifeStore {
         self.setBadge = setBadge
         self.path = path
         let endpoint = tokens.load()?.endpoint
-        unlock = UnlockStore(passwords: macPassword, device: .iPhone)
+        #if DEBUG
+            unlock = UnlockStore(passwords: macPassword, device: E2E.unlockDevice() ?? .iPhone)
+        #else
+            unlock = UnlockStore(passwords: macPassword, device: .iPhone)
+        #endif
         reachability = LifeReachability(
             path: path, now: now, generation: parties.generation,
             origin: endpoint?.origin, clientID: endpoint?.clientID)
@@ -490,6 +494,8 @@ final class LifeStore {
 
     /// What stands in front of him now (`OutsideThreadDoor.screenInFront`); nothing with no window up.
     @ObservationIgnored var readScreenInFront: @MainActor () -> MainSessionScreen = { .init() }
+    /// Opens Unlock's sheet and waits until it has gone: true once this iPhone keeps the password (`RootView`).
+    @ObservationIgnored var askForUnlockPassword: @MainActor () async -> Bool = { false }
 
     /// `sparingResults`: a read on Life's push naming the cards that left keeps his answers' results, as that push does.
     func refreshItems(sparingResults: Bool = false) async {

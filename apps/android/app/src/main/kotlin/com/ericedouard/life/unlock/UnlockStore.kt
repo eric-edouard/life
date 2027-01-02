@@ -92,6 +92,12 @@ class UnlockStore(
     private var isSwitchConfirmed = false
     private var settleJob: Job? = null
 
+    /** This phone keeps the paired computer's password. Known without asking the computer. */
+    val hasPassword: Boolean get() = memory.hasPassword && passwords.isKept(link)
+
+    /** Unlock has to be set up on this phone first, and can be: what a card says before the tap. */
+    val needsSetUp: Boolean get() = !hasPassword && biometry().available
+
     private fun updatePhase(next: Phase) {
         phase = next
         _busy.value = next.isBusy
@@ -153,8 +159,7 @@ class UnlockStore(
 
     /** Current Unlock state for UI rendering. Pure (no state writes during composition) and never prompts biometrics. */
     fun state(view: SettingsView?): UnlockState {
-        val currentLink = link
-        val effectiveMemory = if (currentLink != null && memory.hasPassword && !passwords.isKept(currentLink)) {
+        val effectiveMemory = if (link != null && memory.hasPassword && !hasPassword) {
             memory.copy(hasPassword = false, isUntried = false)
         } else {
             memory
@@ -269,7 +274,8 @@ class UnlockStore(
             return HostUnlock.Outcome.Failed(
                 when (state) {
                     UnlockState.AtComputerOnly -> "A Windows computer can’t be unlocked from a phone."
-                    else -> "Turn on Unlock from phone in Settings first."
+                    UnlockState.Unknown -> "Your computer didn’t answer. Try again."
+                    else -> "This phone doesn’t have your computer’s password yet. Tap Unlock to type it."
                 },
             )
         }
@@ -365,12 +371,12 @@ class UnlockStore(
                 updatePhase(Phase.Idle)
                 gate = Gate.AllowTyping
                 feel(false)
-                HostUnlock.Outcome.Failed("Allow Life to type on your computer in Settings.")
+                HostUnlock.Outcome.Failed("Let Life type on your computer, then tap Unlock again.")
             }
             UnlockResult.Shows.Off -> {
                 updatePhase(Phase.Idle)
                 trouble = null
-                HostUnlock.Outcome.Failed("Unlock from phone is turned off.")
+                HostUnlock.Outcome.Failed("Unlock is off on your computer. Tap Unlock to turn it on.")
             }
             is UnlockResult.Shows.Trouble -> {
                 updatePhase(Phase.Idle)

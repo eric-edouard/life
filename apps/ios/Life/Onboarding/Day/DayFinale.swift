@@ -182,6 +182,7 @@ struct DayMomentPicture: View {
                 choice: settings?.value?.recordingPrivacy ?? RecordingPrivacy(myConversations: true, keepsAudio: true))
         case .logins:
             Glyph(.key, size: 44).foregroundStyle(isOn ? Palette.fg : Palette.muted)
+        case .unlock: UnlockKeyPicture(teeth: isOn ? UnlockKeyPicture.longest : 0, isKept: isOn)
         case .chats:
             ChatsPicture(apps: walk.chatApps.filter { isOn ? $0.setup == .connected : $0.setup != .off })
         case .plate: KnownVoicePicture(isKnown: isOn)

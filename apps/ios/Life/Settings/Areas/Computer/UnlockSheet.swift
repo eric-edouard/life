@@ -318,7 +318,8 @@ struct UnlockSheet: View {
         picked = .saving
         Task {
             switch await life.unlock.save(typed, turnOn: turnOn) {
-            case .kept: picked = .saved
+            // A tap on Unlock waits for it, and goes on by itself.
+            case .kept: if life.unlock.isAwaitingPassword { close() } else { picked = .saved }
             case .cancelled: picked = back
             case .biometryLocked:
                 (failure, picked) = (

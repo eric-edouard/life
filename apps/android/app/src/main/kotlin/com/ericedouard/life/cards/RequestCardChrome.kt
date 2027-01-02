@@ -36,6 +36,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.ericedouard.life.R
+import com.ericedouard.life.answers.Answers
 import com.ericedouard.life.answers.CardLine
 import com.ericedouard.life.answers.HisClock
 import com.ericedouard.life.answers.RequestForOwner
@@ -44,6 +45,7 @@ import com.ericedouard.life.answers.effect
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.MIN_TOUCH_TARGET_DP
 import com.ericedouard.life.ui.heading
+import com.ericedouard.life.ui.keepsRoomOnly
 import com.ericedouard.life.ui.small
 import com.ericedouard.life.ui.springPress
 import java.time.Instant
@@ -63,11 +65,26 @@ internal fun DraftKey(icon: Int, label: String, isOn: Boolean = false, onClick: 
 
 @Composable
 internal fun OptionWithEffect(
-    card: RequestForOwner, option: Option, label: String, isBusy: Boolean, busyStatus: String?, confirmedLabel: String?,
+    card: RequestForOwner, option: Option, answers: Answers, label: String, isBusy: Boolean, busyStatus: String?, confirmedLabel: String?,
     isHidden: Boolean, now: Instant, clock: HisClock, modifier: Modifier = Modifier, isPrimary: Boolean = false, onClick: () -> Unit,
 ) = Column(modifier.alpha(if (isHidden) 0f else 1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
     OptionButton(label, isPrimary = isPrimary, isBusy = isBusy, busyStatus = busyStatus, confirmedLabel = confirmedLabel, isHidden = isHidden, onClick = onClick)
-    card.effect(option, now, clock)?.let { BasicText(it, Modifier.alpha(if (isBusy || confirmedLabel != null) 0f else 1f), style = small(Brand.current.muted)) }
+    OptionEffect(card, option, answers, now, clock, isHidden = isBusy || confirmedLabel != null)
+}
+
+private const val SET_UP_UNLOCK = "Set up Unlock on this phone first. You type your computer’s password once."
+
+/** What a tap does, under its button. An unlock says first that this phone has to be set up for it; once it is, the line goes and keeps its room. */
+@Composable
+internal fun OptionEffect(card: RequestForOwner, option: Option, answers: Answers, now: Instant, clock: HisClock, isHidden: Boolean) {
+    val needsSetUp = option.unlocksHost && answers.needsUnlockSetUp
+    val beganWithoutPassword = remember(card.ref, option.id) { needsSetUp }
+    val effect = (if (needsSetUp || beganWithoutPassword) SET_UP_UNLOCK else card.effect(option, now, clock)) ?: return
+    BasicText(
+        effect,
+        Modifier.keepsRoomOnly(beganWithoutPassword && !needsSetUp).alpha(if (isHidden) 0f else 1f),
+        style = small(Brand.current.muted),
+    )
 }
 
 @Composable

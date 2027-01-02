@@ -64,6 +64,8 @@ import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.Pill
 import com.ericedouard.life.ui.isReducedMotion
 import com.ericedouard.life.ui.small
+import com.ericedouard.life.unlock.UnlockPage
+import com.ericedouard.life.unlock.UnlockState
 import kotlinx.coroutines.launch
 
 /**
@@ -260,7 +262,7 @@ fun SetupScreen(app: App) {
     // Phone permission steps already render their own exit control in the page body; an active Omi update has none.
     val canLeaveLater = activePage != null &&
         !isUpdatingPendant &&
-        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place, SetupPage.RecordingPrivacy, SetupPage.Logins) &&
+        activePage !in setOf(SetupPage.Health, SetupPage.Notifications, SetupPage.Place, SetupPage.RecordingPrivacy, SetupPage.Logins, SetupPage.Unlock) &&
         walk.standing(activePage) != SetupWalk.Standing.Lit
 
     BackHandler(canGoBack, goBack)
@@ -366,6 +368,11 @@ fun SetupScreen(app: App) {
                                                         hasSavedLogins = app.store.savedLogins.list().isNotEmpty()
                                                     }
                                                 },
+                                                leave = onLeave,
+                                            )
+                                            SetupPage.Unlock -> DayUnlockPage(
+                                                isLit = isLit,
+                                                onSetUp = { app.pages.open(UnlockPage) },
                                                 leave = onLeave,
                                             )
                                             else -> Unit
@@ -496,6 +503,12 @@ private fun buildWalk(
         put("location", hasLocationStep)
         if (hasSavedLogins != null) {
             put("logins", hasSavedLogins)
+        }
+        // Only where he uses Unlock: its switch off, or unread, asks nothing.
+        when (app.store.unlockStore.state(view)) {
+            is UnlockState.Ready -> put("unlock", true)
+            is UnlockState.NoPassword -> put("unlock", false)
+            else -> {}
         }
     }
     return SetupWalk(

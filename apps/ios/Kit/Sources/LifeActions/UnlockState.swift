@@ -33,6 +33,14 @@ public enum UnlockState: Hashable, Sendable {
         if case .ready = self { true } else { false }
     }
 
+    /// Only his computer's password is missing, which he can type here.
+    public var needsPassword: Bool {
+        switch self {
+        case .off, .noPassword: true
+        default: false
+        }
+    }
+
     public var isOpen: Bool {
         if case .ready(_, isOpen: true) = self { true } else { false }
     }
@@ -64,6 +72,17 @@ public enum UnlockState: Hashable, Sendable {
         case .noPassword: "Type it again"
         case .noBiometry: "Needs \(PhoneBiometry.current.name)"
         case .ready: nil
+        }
+    }
+
+    /// Why a tap can't unlock now, as a sentence under the button that was tapped.
+    public var whyNot: String {
+        switch self {
+        case .unknown: "Your computer didn’t answer. Try again."
+        case .atComputerOnly: "This computer can only be unlocked where it is."
+        case .off, .noPassword: "This iPhone doesn’t have your computer’s password yet. Tap Unlock to type it."
+        case .noBiometry: PhoneBiometry.current.help
+        case .ready: "Still unlocking…"
         }
     }
 

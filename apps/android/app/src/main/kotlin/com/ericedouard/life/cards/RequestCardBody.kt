@@ -152,7 +152,7 @@ internal fun RequestCardMultiSelectOptions(
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             plainNos.forEach { option ->
                 OptionWithEffect(
-                    card, option, label(option),
+                    card, option, answers, label(option),
                     isBusy = isAnyBusy && activeTappedId == option.id,
                     busyStatus = busyStatusFor(option),
                     confirmedLabel = confirmedLabelFor(option),
@@ -234,9 +234,7 @@ internal fun RequestCardSingleSelectOptions(
                         isHidden = isHiddenOption(option.id),
                         Modifier.fillMaxWidth().alpha(optionAlpha(option)),
                     ) { tap(option) }
-                    card.effect(option, now, clock)?.let {
-                        BasicText(it, Modifier.alpha(if (isAnyBusy || isAnyConfirmed) 0f else 1f), style = small(brand.muted))
-                    }
+                    OptionEffect(card, option, answers, now, clock, isHidden = isAnyBusy || isAnyConfirmed)
                 }
             }
         }
@@ -251,15 +249,13 @@ internal fun RequestCardSingleSelectOptions(
                     isHidden = isHiddenOption(option.id),
                     Modifier.fillMaxWidth().alpha(optionAlpha(option)),
                 ) { tap(option) }
-                card.effect(option, now, clock)?.let {
-                    BasicText(it, Modifier.alpha(if (isAnyBusy || isAnyConfirmed) 0f else 1f), style = small(brand.muted))
-                }
+                OptionEffect(card, option, answers, now, clock, isHidden = isAnyBusy || isAnyConfirmed)
             }
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             others.forEach { option ->
                 OptionWithEffect(
-                    card, option, label(option),
+                    card, option, answers, label(option),
                     isBusy = isAnyBusy && activeTappedId == option.id,
                     busyStatus = busyStatusFor(option),
                     confirmedLabel = confirmedLabelFor(option),

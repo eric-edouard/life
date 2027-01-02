@@ -1,10 +1,17 @@
 package com.ericedouard.life.shell
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.snapshots.Snapshot
 import com.ericedouard.life.answers.CardAnswer
 import com.ericedouard.life.answers.DraftEditStore
 import com.ericedouard.life.App
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /** The iPhone's `TabbedPagesTests` and `LaunchTabTests`, for what Android has: every page pushed, no modal. */
@@ -29,6 +36,22 @@ class TabbedPagesTest {
         assertEquals(null, edits.answer)
         edits.openAnswer(answer)
         assertEquals("Left a message", edits.answerWords(answer.target))
+    }
+
+    @Test fun waitingForAPageEndsHoweverHeLeavesIt() = runBlocking {
+        val asked = Fake("asked")
+        for (leave in listOf<() -> Unit>({ pages.back() }, { pages.tap(Tab.Search) }, { pages.open(chat) }, { pages.closeAll() })) {
+            val waiting = launch(start = CoroutineStart.UNDISPATCHED) { pages.openUntilLeft(asked) }
+            Snapshot.sendApplyNotifications()
+            yield()
+            assertEquals(asked, pages.top.page)
+            assertTrue(waiting.isActive)
+            leave()
+            Snapshot.sendApplyNotifications()
+            withTimeout(1_000) { waiting.join() }
+            pages.closeAll()
+            pages.tap(Tab.Life)
+        }
     }
 
     @Test fun searchFocusIsOnlyAReselectionAtRoot() {

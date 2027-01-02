@@ -61,6 +61,8 @@ struct AskActionsSection: View {
     @Environment(OutsideThreadDoor.self) private var door: OutsideThreadDoor?
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isStillWorking = false
+    /// The card opened on a phone without the computer's password: the line that says so keeps its room once it is kept.
+    @State private var beganWithoutPassword = false
 
     /// Which answer is running or last ran comes from `runs.cardAnswer(on:)` first (so answers started from a
     /// notification, widget, Watch, or before leaving/reopening show the same sequence), falling back to `tapped`.
@@ -180,6 +182,14 @@ struct AskActionsSection: View {
             }
         }
         .task(id: life.runs.heardAt(.answer(ref: ask.ref))) { await watchStillWorking() }
+        .onAppear { beganWithoutPassword = offersUnlock && lacksPassword }
+    }
+
+    private var offersUnlock: Bool { requestForOwner?.options.contains { $0.unlocksHost == true } == true }
+
+    /// Unlock has to be set up on this phone first: known here, before the computer answers anything.
+    private var lacksPassword: Bool {
+        PhoneServices.canUnlockComputer && !life.unlock.hasPassword && life.unlock.hasBiometry
     }
 
     private func watchStillWorking() async {
@@ -285,6 +295,7 @@ struct AskActionsSection: View {
             .filter {
                 !($0.runsAdmin == true && ask.isAnswerable
                     && (inProgress.isApprovingRun || !PhoneServices.canUnlockComputer))
+                    && !($0.unlocksHost == true && ask.isAnswerable && !PhoneServices.canUnlockComputer)
             }
         let tickedIDs = ticked(requestForOwner)
         let tickedInOrder = requestForOwner.options.map(\.id).filter(tickedIDs.contains)
@@ -416,6 +427,7 @@ struct AskActionsSection: View {
             return option ?? AppPillID.somethingElse
         }()
         let now = life.now()
+        let needsUnlockSetUp: Bool = offersUnlock && lacksPassword
         let laterEffect = isConfirmed ? nil : requestForOwner.laterEffect(now: now)
         AnswerPills(
             answers: signInHere + (hasGuess ? [.init(id: AppPillID.guess, label: GlanceCopy.yes)] : []) + multi
@@ -424,11 +436,15 @@ struct AskActionsSection: View {
                         isOutOfReach ? SendTap.outOfReachReason(for: option, on: requestForOwner) : nil
                     let proofWhy = requestForOwner.unavailableProofReason(
                         forOption: option.id, failedFileIDs: failedReviewFileIDs)
+                    let isSetUpFirst: Bool =
+                        option.unlocksHost == true && (needsUnlockSetUp || beganWithoutPassword)
                     return AnswerPills.Answer(
                         id: option.id,
                         label: label(option, look: look),
                         icon: option.role == .showOnComputer || option.showsComputer == true ? .computer : nil,
-                        effect: requestForOwner.effect(for: option, now: now),
+                        effect: isSetUpFirst
+                            ? PhoneCopy.setUpUnlock : requestForOwner.effect(for: option, now: now),
+                        isEffectSpent: isSetUpFirst && !needsUnlockSetUp,
                         disabledReason: proofWhy == nil ? outOfReachWhy : nil,
                         accessibilityDisabledReason: proofWhy
                     )
@@ -527,6 +543,9 @@ struct AskActionsSection: View {
             requestForOwner.options.contains(where: { $0.runsAdmin == true })
         {
             Text(PhoneCopy.runFromPhone).font(.line).foregroundStyle(Palette.muted)
+        }
+        if !PhoneServices.canUnlockComputer, ask.isAnswerable, offersUnlock {
+            Text(PhoneCopy.unlockFromPhone).font(.line).foregroundStyle(Palette.muted)
         }
         if inProgress.isApprovingRun, ask.isAnswerable,
             let command = requestForOwner.needs?.compactMap(\.adminCommand).first

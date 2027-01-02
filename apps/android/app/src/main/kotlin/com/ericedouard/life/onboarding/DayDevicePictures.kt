@@ -57,8 +57,10 @@ import com.ericedouard.life.R
 import com.ericedouard.life.ui.NetworkMark
 import com.ericedouard.life.pendant.PendantKind
 import com.ericedouard.life.settings.Integration
+import com.ericedouard.life.settings.phone.ComputerState
 import com.ericedouard.life.settings.phone.KeptAudio
 import com.ericedouard.life.settings.phone.KeptVoices
+import com.ericedouard.life.settings.phone.LaptopPicture
 import com.ericedouard.life.settings.phone.RecordingPrivacyExample
 import com.ericedouard.life.ui.Brand
 import com.ericedouard.life.ui.heading
@@ -507,6 +509,7 @@ fun DayMomentPicture(
                 audio = KeptAudio.AudioAndWords,
             )
             SetupPage.Logins -> DayLockPicture(isOn = isOn)
+            SetupPage.Unlock -> LaptopPicture(ComputerState(ComputerState.Power.Awake, isLocked = !isOn))
             SetupPage.Chats -> ChatsPicture(
                 apps = walk.chatApps.filter { if (isOn) it.setup == Integration.Setup.Connected else it.setup != Integration.Setup.Off },
             )
