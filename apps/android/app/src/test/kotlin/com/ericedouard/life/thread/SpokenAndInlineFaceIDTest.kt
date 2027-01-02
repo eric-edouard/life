@@ -192,10 +192,6 @@ class SpokenAndInlineFaceIDTest {
         assertFalse(OwnerVoiceRecovery.canConfirmOwnerGuess(isGuess = true, isOwner = false))
         assertFalse(OwnerVoiceRecovery.canConfirmOwnerGuess(isGuess = false, isOwner = true))
 
-        assertTrue(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn’t know your voice yet. Teach it in setup."))
-        assertTrue(OwnerVoiceRecovery.isNoVoiceProfileMessage("Life doesn't know your voice yet."))
-        assertFalse(OwnerVoiceRecovery.isNoVoiceProfileMessage(OwnerVoiceRecovery.REFUSAL_MESSAGE))
-
         val wire = wireJson.decodeFromString<WireEntry>(
             """{"id":9,"at":"2026-12-21T10:00:00Z","words":"Hey Life","error":"Voice not recognized","spoken":{"opening":"Hey","turn":{"jobId":"$jobA","turnIndex":2}}}""",
         )
@@ -204,16 +200,52 @@ class SpokenAndInlineFaceIDTest {
         assertEquals(VoiceTurn(jobA, 2), entry.spokenTurn)
     }
 
-    @Test fun onlyAVoiceKnownMissingOffersRecording() {
-        val missing = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer."
+    /** Every line Life says or said for a voice: none of them may bring the offer, only its flag. */
+    private val voiceLines = listOf(
+        "Life didn’t know your voice yet, so it did nothing.", "Life didn’t recognize your voice. Say “Hey Life” to try again.",
+        "Life couldn’t check your voice. Say “Hey Life” to try again.",
+        "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant on iPhone.",
+    )
+
+    private fun refusedVoice(line: String, flag: String): ThreadEntry = ThreadEntry.of(
+        wireJson.decodeFromString<WireEntry>("""{"id":5,"at":"2026-01-01T10:00:00Z","words":"Hi","error":"$line","spoken":{"opening":"Hey Life"}$flag}"""), "row",
+    )
+
+    @Test fun onlyLifesFlagAndAVoiceKnownMissingOfferRecording() {
         val needed = OwnerVoiceStatus(OwnerVoiceStatus.State.Needed)
-        assertTrue(OwnerVoiceRecovery.canRecordMissingVoice(missing, needed))
-        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(missing, needed.copy(takesRecordings = false)))
-        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(missing, null))
-        for (state in OwnerVoiceStatus.State.entries - OwnerVoiceStatus.State.Needed) {
-            assertFalse("$state", OwnerVoiceRecovery.canRecordMissingVoice(missing, OwnerVoiceStatus(state)))
+        for (line in voiceLines) {
+            val flagged = refusedVoice(line, ""","isVoiceUnverified":true""").isVoiceUnverified
+            assertTrue(line, OwnerVoiceRecovery.canRecordMissingVoice(flagged, needed))
+            assertFalse(line, OwnerVoiceRecovery.canRecordMissingVoice(flagged, needed.copy(takesRecordings = false)))
+            assertFalse(line, OwnerVoiceRecovery.canRecordMissingVoice(flagged, null))
+            for (state in OwnerVoiceStatus.State.entries - OwnerVoiceStatus.State.Needed) {
+                assertFalse("$state", OwnerVoiceRecovery.canRecordMissingVoice(flagged, OwnerVoiceStatus(state)))
+            }
+            // An older Life, and any other refusal.
+            for (flag in listOf("", ""","isVoiceUnverified":false""")) {
+                assertFalse(line, OwnerVoiceRecovery.canRecordMissingVoice(refusedVoice(line, flag).isVoiceUnverified, needed))
+            }
         }
-        assertFalse(OwnerVoiceRecovery.canRecordMissingVoice(OwnerVoiceRecovery.REFUSAL_MESSAGE, needed))
+    }
+
+    @Test fun aStepHereNeverStandsUnderDirectionsToAnotherDevice() {
+        for (step in FailedAskAccountStep.entries) assertEquals("$step", step == FailedAskAccountStep.AtComputer, step.words == null)
+        fun said(status: OwnerVoiceStatus?, wasMissing: Boolean = false, flagged: Boolean = true) =
+            OwnerVoiceRecovery.missingVoiceMessage(flagged, status, wasMissing)
+        val (needed, ready) = OwnerVoiceStatus(OwnerVoiceStatus.State.Needed) to OwnerVoiceStatus(OwnerVoiceStatus.State.Ready)
+        assertEquals(OwnerVoiceRecovery.RECORD_MESSAGE, said(needed))
+        assertEquals(OwnerVoiceRecovery.KNOWN_MESSAGE, said(ready, wasMissing = true))
+        // A voice known all along was not recognized: Life's own words stand.
+        assertEquals(null, said(ready))
+        for (other in listOf(needed.copy(takesRecordings = false), OwnerVoiceStatus(OwnerVoiceStatus.State.Unavailable), null)) assertEquals(null, said(other))
+        for (status in listOf(needed, ready)) assertEquals(null, said(status, wasMissing = true, flagged = false))
+    }
+
+    @Test fun thatWasMeWaitsForAKnownVoice() {
+        for (state in OwnerVoiceStatus.State.entries) {
+            assertEquals("$state", state != OwnerVoiceStatus.State.Needed, OwnerVoiceRecovery.canLookForClips(OwnerVoiceStatus(state)))
+        }
+        assertFalse(OwnerVoiceRecovery.canLookForClips(null))
     }
 
     private fun failedAsk(action: String = FailureAction.SIGN_IN, more: String = "", words: String = "What is left?"): ThreadEntry = ThreadEntry.of(

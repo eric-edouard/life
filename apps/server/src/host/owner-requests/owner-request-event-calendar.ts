@@ -1,7 +1,6 @@
 import { z } from "zod";
 
 import { refuseOutwardInCopy } from "../../core/replay";
-import { settings } from "../../core/settings";
 import {
   DESCRIPTION_MAX,
   mapLinksOf,
@@ -31,10 +30,9 @@ const SavedEvent = z.object({
 });
 
 /** Writes the card's event on his answer; returns its Google id and calendar, throws when it could not (recorded as `added`'s error, never retried). */
-export const addEventByHisWord: AddEventByHisWord = async (d) => {
-  const { appointmentsCalendar: s } = settings();
+export const addEventByHisWord: AddEventByHisWord = async (d, s) => {
   const event = eventOf(d.needs);
-  if (!s) {
+  if (!s.account.trim() || !s.calendar.trim()) {
     throw new Error("the calendar is off in his settings");
   }
   if (!event) {

@@ -572,6 +572,8 @@ public struct ThreadWireEntry: Codable, Sendable, Equatable, Identifiable {
     public var isBlocked: Bool?
     /// Fixed next action for a classified pre-prompt refusal (`FAILURE_ACTIONS`).
     public var failureAction: MainSessionFailureAction?
+    /// Life could not tell that his voice said it, as its ledger holds it. Nil from an older Life.
+    public var isVoiceUnverified: Bool?
     /// Life's number for the entry: what a reaction names.
     public let id: Int
     public var timeZone: String?

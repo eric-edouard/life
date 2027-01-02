@@ -22,7 +22,7 @@ public final class NetworkSignIn {
             case .sending(let step): self = .sending(step)
             case .waiting(let step): self = .waiting(step)
             case .done: self = .done
-            case .failed(let reason): self = .failed(reason)
+            case .failed(let reason), .needsUpdate(let reason): self = .failed(reason)
             }
         }
 

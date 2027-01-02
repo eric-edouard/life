@@ -316,6 +316,7 @@ async function converse(
         usage.push(told.usage.audioIn);
         break;
       }
+      case "timing":
       case "exchanged": {
         break;
       }

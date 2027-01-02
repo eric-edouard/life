@@ -332,15 +332,20 @@ internal fun SetupLineNotice(app: App) {
     shown?.let { line ->
         SetupLineRow(line) {
             when (line) {
-                is SetupLine.Problem -> when (val fix = SetupFix.of(line.request)) {
-                    is SetupFix.Page -> app.openSettings(SettingsOpening(listOf(fix.path)))
-                    SetupFix.Backup -> app.pages.open(BackupPage)
-                    SetupFix.Card, null -> app.pages.open(CardPage(line.request.ref))
-                }
+                is SetupLine.Problem -> app.openFix(line.request)
                 is SetupLine.Several -> app.pages.open(SettingsPage)
                 is SetupLine.Fixed -> {}
             }
         }
+    }
+}
+
+/** A broken setup's fix, from its line, its notification or Settings; any other request opens its card (the iPhone's `openFix`). */
+internal fun App.openFix(request: RequestForOwner) {
+    when (val fix = SetupFix.of(request)) {
+        is SetupFix.Page -> openSettings(SettingsOpening(listOf(fix.path)))
+        SetupFix.Backup -> pages.open(BackupPage)
+        SetupFix.Card, null -> pages.open(CardPage(request.ref))
     }
 }
 

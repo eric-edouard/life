@@ -346,6 +346,8 @@ export interface RequestForOwner {
   needs?: ReturnType<typeof needsShownOf>;
   /** A request whose draft his last answer did not send (nothing went): when, why, and whether the same tap could work again; null: none. */
   notSent: {
+    /** The account that refused this draft, for its own sign-in step. */
+    googleAddress?: string;
     at: string;
     canRetry: boolean;
     reason: string;

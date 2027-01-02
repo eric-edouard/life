@@ -105,6 +105,7 @@ const LAYER_OF_KIND: Record<LogKind, Layer | "run"> = {
   "live-voice.session-error": "host",
   "live-voice.spent": "host",
   "live-voice.start-failed": "host",
+  "live-voice.timing": "host",
   "plugins.event-error": "host",
   "plugins.host-reply-error": "host",
   "plugins.skip": "host",

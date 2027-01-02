@@ -4,6 +4,8 @@ import Foundation
 public enum BridgeSignInPhase: Equatable, Sendable {
     case done
     case failed(String)
+    /// A step kind this client doesn't know: it is the older side.
+    case needsUpdate(String)
     case sending(BridgeSignInStep)
     case starting
     case step(BridgeSignInStep)
@@ -165,7 +167,7 @@ public enum BridgeSignInMachine {
     public enum StepOutcome: Equatable, Sendable {
         /// Continue polling the already-active `display_and_wait` step without re-emitting the phase.
         case continueWaiting(BridgeSignInStep)
-        /// Flow reached a resting phase (`.done`, `.step`, or `.failed`).
+        /// Flow reached a resting phase (`.done`, `.step`, `.failed`, or `.needsUpdate`).
         case rest(BridgeSignInPhase)
         /// Enter `.waiting(step)` and begin polling `display_and_wait`.
         case startWaiting(BridgeSignInStep)
@@ -191,7 +193,7 @@ public enum BridgeSignInMachine {
         case (.step(let step), _) where step.type == .displayAndWait:
             return .startWaiting(step)
         case (.step(let step), _) where config.unsupportedSteps.contains(step.type):
-            return .rest(.failed(config.needsUpdate))
+            return .rest(.needsUpdate(config.needsUpdate))
         case (.step(let step), _):
             return .rest(.step(step))
         case (.waiting, .waiting(let step)):

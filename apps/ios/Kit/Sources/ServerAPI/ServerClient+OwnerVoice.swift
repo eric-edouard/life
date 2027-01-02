@@ -22,6 +22,9 @@ public struct OwnerVoiceStatus: Sendable, Decodable, Equatable {
 
     public var canRecord: Bool { takesRecordings != false }
 
+    /// What to do where the computer lacks voice setup (`lacksVoiceSetup`).
+    public static let olderComputerLine = "Update Life on your computer to set up your voice."
+
     /// What more he can do when Life isn't sure of him and has too few clips to confirm.
     public var fewClipsLine: String {
         canRecord
@@ -44,6 +47,11 @@ extension ServerClient.ClientError {
         case .server(403, _, _), .server(404, _, _): true
         default: false
         }
+    }
+
+    /// No such route there: a computer from before voice setup. A 403 alone says nothing of its version.
+    public var lacksVoiceSetup: Bool {
+        if case .server(404, _, _) = self { true } else { false }
     }
 }
 

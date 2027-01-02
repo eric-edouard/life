@@ -42,6 +42,8 @@ data class ThreadEntry(
     val why: String? = null,
     val code: String? = null,
     val action: String? = null,
+    /** Life refused it for his voice (`WireEntry.isVoiceUnverified`). */
+    val isVoiceUnverified: Boolean = false,
     /** A try under its key may have reached Life, which has not said how it ended: true from before a call leaves, and
      * until Life's own result. Asked again it keeps its key, and it can be stopped, never let go. */
     val mayHaveGone: Boolean = false,
@@ -99,6 +101,9 @@ data class ThreadEntry(
             PressWording.WORKING
         } else null
 
+    /** Said to the pendant with no button: its bubble has "From the pendant" under it. */
+    val isFromPendant: Boolean get() = (isSpoken || isFromWake) && pressId == null
+
     /** He asked it, with words, files or both. */
     val isAsked: Boolean get() = words.isNotEmpty() || files.isNotEmpty()
 
@@ -134,7 +139,7 @@ data class ThreadEntry(
             phase = if (w.error == LIFE_STOPPED) Phase.Stopped else if (w.error != null) Phase.Failed else if (w.answer == null) Phase.Sending else Phase.Answered,
             entry = w.id, replyEntry = w.replyEntry, answer = w.answer, answeredAt = w.answeredAt, why = w.error,
             code = if (w.canContinue) AskCode.INTERRUPTED else if (w.isBlocked) AskCode.BLOCKED else null,
-            action = w.failureAction, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isPendantPaused = w.isPendantPaused, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
+            action = w.failureAction, isVoiceUnverified = w.isVoiceUnverified, follows = w.follows, handed = w.handed, progress = w.progress, pressId = w.pressId, isPendantPaused = w.isPendantPaused, isSpoken = w.spoken != null || w.pressId != null, spokenTurn = w.spoken?.turn, isFromWake = w.wakeStart != null, reminder = w.reminder, reminders = w.reminders,
             memoryReceipt = w.memoryReceipt, about = w.about, peerDirect = w.peerDirect, voiceExchange = w.voiceExchange, hostUpdate = w.hostUpdate, lifeReaction = w.lifeReaction, ownerReaction = w.ownerReaction,
             answersQuestionsOf = AskKey.parseQuestion(w.askKey)?.entry,
             startsLiveVoice = w.startsLiveVoice,

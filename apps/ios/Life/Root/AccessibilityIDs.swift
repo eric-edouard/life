@@ -31,6 +31,7 @@ enum AID {
     static let messagingTab = "messaging.tab"
     static let messagingList = "messaging.list"
     static func chatReconnect(_ source: String) -> String { "messaging.reconnect.\(source)" }
+    static func chatComputerStep(_ source: String) -> String { "messaging.computerStep.\(source)" }
     static let chatRow = "messaging.chat"
     static let chatPage = "messaging.chatPage"
     static let chatComposer = "messaging.chatComposer"

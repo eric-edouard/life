@@ -115,8 +115,8 @@ export const hasMovedSince = (
 ): boolean =>
   Date.parse(lastSweptEnd(db, assignment) ?? "") > Date.parse(told) ||
   db
-    .query<{ name: string }, [string, string, string]>(
-      `select name from event where assignment_id = ?1 and julianday(received_at) > julianday(?2)
+    .query<Pick<SelectedEvent, "name" | "payload">, [string, string, string]>(
+      `select name, payload from event where assignment_id = ?1 and julianday(received_at) > julianday(?2)
         and not (name = ?3 and event_id in (select ask from handed_work where assignment_id = ?1))`
     )
     .all(assignment, told, ASK_TOLD)

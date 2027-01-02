@@ -18,6 +18,8 @@ nonisolated public enum PhoneCopy {
     public static let theRecording = "The recording"
     public static let tryAgain = "Try again"
     public static let olderComputer = "Update Life on your computer to see this here."
+    /// The way on when one side is too old (`OutsideThreadDoor.openUpdates`).
+    public static let openUpdates = "Open Updates"
     public static let backToChat = "Back to chat"
     // Pairing this phone with Life, as each pairing screen says it.
     public static let pairThisPhone = "Pair this phone"

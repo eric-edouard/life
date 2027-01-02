@@ -25,7 +25,7 @@ public struct FinishWindow: Hashable, Sendable {
 
     /// Nil where none opens for `step`.
     static func of(_ step: FinishStep, isRepair: Bool, use: ScreenUse, on system: ComputerSystem) -> FinishWindow? {
-        system == .windows ? onWindows(step, isRepair: isRepair) : onMac(step, isRepair: isRepair, use: use)
+        system == .windows ? onWindows(step, isRepair: isRepair, use: use) : onMac(step, isRepair: isRepair, use: use)
     }
 
     private static func onMac(_ step: FinishStep, isRepair: Bool, use: ScreenUse) -> FinishWindow {
@@ -38,12 +38,16 @@ public struct FinishWindow: Hashable, Sendable {
         }
     }
 
-    /// Windows asks for nothing to stay awake or to show its screen: only a backup waits there.
-    private static func onWindows(_ step: FinishStep, isRepair: Bool) -> FinishWindow? {
-        guard step == .backup else { return nil }
+    /// Windows asks for nothing to stay awake or to show its screen: only a backup waits there, or the text reading that
+    /// remembering the screen needs. Its page names the language ("Add French"), which the phone isn't told.
+    private static func onWindows(_ step: FinishStep, isRepair: Bool, use: ScreenUse) -> FinishWindow? {
         let tab = "Set up Life"
-        return isRepair
-            ? FinishWindow(title: "Life already keeps a copy", button: "Continue", tab: tab)
-            : FinishWindow(title: "Where should Life keep a copy?", button: "Back up here", tab: tab)
+        return switch step {
+        case .backup where isRepair: FinishWindow(title: "Life already keeps a copy", button: "Continue", tab: tab)
+        case .backup: FinishWindow(title: "Where should Life keep a copy?", button: "Back up here", tab: tab)
+        case .screen where use == .find:
+            FinishWindow(title: "Find anything you saw", button: "Add your language", tab: tab)
+        case .screen, .neverSleep: nil
+        }
     }
 }

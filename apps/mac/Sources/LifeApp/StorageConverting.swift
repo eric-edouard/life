@@ -130,6 +130,25 @@ internal enum StorageConverting {
     @concurrent nonisolated private static func finishOnce() async -> Bool { turn.withLock { live.finish() } }
     private static let turn: NSLock = .init()
 
+    /// A first launch, before anything of Life is written. Before macOS 26 every mount asks for an administrator.
+    @MainActor internal static var isNewLife: Bool {
+        guard #available(macOS 26, *), Bundle.main.bundleURL.path == Files.app.path else { return false }
+        return OneLife.holds(LifeStorage.live.lock) && live.isNewLife
+    }
+
+    /// When it fails, Life starts on a plain folder and Settings offers it again. False only when nothing may start.
+    @MainActor internal static func encryptNewLife() async -> Bool {
+        guard isNewLife else { return true }
+        return await makeNewLife()
+    }
+
+    @concurrent nonisolated private static func makeNewLife() async -> Bool {
+        turn.withLock {
+            live.encryptNewLife()
+            return live.mayStart
+        }
+    }
+
     /// Cheap when nothing changed: two small reads.
     @concurrent nonisolated internal static func reseal() async { live.reseal() }
 

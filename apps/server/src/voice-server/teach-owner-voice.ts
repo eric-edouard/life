@@ -57,11 +57,11 @@ const isNotRunning = (error: unknown) =>
     "code" in error &&
     (error.code === "ConnectionRefused" || error.code === "ECONNREFUSED"));
 
-export async function readOwnerVoiceState(): Promise<{
+export async function readOwnerVoiceState(timeoutS = 10): Promise<{
   state: OwnerVoiceState;
 }> {
   try {
-    const answer = await call("/owner-voice", { timeoutS: 10 });
+    const answer = await call("/owner-voice", { timeoutS });
     return { state: OwnerVoice.parse(answer).state };
   } catch (error) {
     return { state: isNotRunning(error) ? "down" : "unread" };

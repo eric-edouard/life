@@ -49,6 +49,8 @@ class ComputerScreenView(
         data object Connecting : Phase
         data object Live : Phase
         data class Ended(val why: Ending) : Phase
+        /** The computer refused this phone's pairing (`LifeError.UnknownPhone`): pairing again is the way back in. */
+        data object UnknownPhone : Phase
         /** Transport or decoder failure, in words. */
         data class Lost(val why: String) : Phase
     }
@@ -117,7 +119,7 @@ class ComputerScreenView(
     private var noticeCount = 0
 
     private val isOver: Boolean
-        get() = phase is Phase.Ended || phase is Phase.Lost
+        get() = phase is Phase.Ended || phase == Phase.UnknownPhone || phase is Phase.Lost
 
     /** Opens the stream, or reopens after an ending. */
     fun open() {
@@ -139,15 +141,13 @@ class ComputerScreenView(
                 }
             }
             var error: LifeError? = null
-            val why = try {
+            try {
                 for (one in heard) {
                     hear(one)
                     ensureActive()
                 }
-                DROPPED
             } catch (e: LifeError) {
                 error = e
-                e.reason
             } finally {
                 reader.cancel()
             }
@@ -156,11 +156,18 @@ class ComputerScreenView(
                 if (taken == null && isTransientStartupError(error) && startupAttempt < STARTUP_RETRIES) {
                     scheduleStartupRetry()
                 } else {
-                    end(Phase.Lost(why))
+                    end(phaseAfter(error))
                 }
             }
         }
         if (reading == null && job.isActive) reading = job
+    }
+
+    /** What a failed call leaves here: only a typed refusal speaks of the pairing. */
+    private fun phaseAfter(error: LifeError?): Phase = when (error) {
+        LifeError.NotPaired -> Phase.Ended(Ending.Revoked)
+        LifeError.UnknownPhone -> Phase.UnknownPhone
+        else -> Phase.Lost(error?.reason ?: DROPPED)
     }
 
     private fun isTransientStartupError(error: LifeError?): Boolean = when (error) {
@@ -497,7 +504,7 @@ class ComputerScreenView(
                 return true
             } catch (e: LifeError) {
                 if (attempt >= TRIES) {
-                    end(Phase.Lost(e.reason))
+                    end(phaseAfter(e))
                     return false
                 }
                 wait(RETRY_AFTER_MILLIS)

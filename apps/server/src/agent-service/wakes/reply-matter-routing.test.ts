@@ -20,7 +20,10 @@ import {
   setSettings,
   writeSettings,
 } from "../../core/settings";
-import { OWNER_REQUEST_REVISION_ASKED } from "../../events/events";
+import {
+  OWNER_REQUEST_ANSWERED,
+  OWNER_REQUEST_REVISION_ASKED,
+} from "../../events/events";
 import { MATTER_WOKE } from "../../host/matters/matter-waits";
 import {
   CHAT_MARKS,
@@ -42,6 +45,7 @@ import {
   isAskedReplyOf,
   isUnaskedReplyAssignmentOf,
 } from "../assignments/reply-assignment";
+import { queue } from "../store/agent-service-writes";
 import {
   advance,
   ahead,
@@ -624,20 +628,40 @@ describe("reply matter news held back from a running turn", () => {
     });
   }
 
-  it("reply-matter-his-answer-steers: his change to a draft reaches the running turn though a stranger joined the chat", async () => {
-    const { s } = await pollReplyNews({
+  it("reply-matter-his-answer-steers: after a stranger joins, only his answer and revision reach the running turn", async () => {
+    const { asg, s } = await pollReplyNews({
       agentReplies: true,
       requestsOnly: false,
     });
     expect(await nextPowerOf(s)).toBe("full");
     await flush();
-    const agent =
-      activeAssignmentOfMatter(s.agentService.db, ID)?.agent_id ?? "";
     writers.set(refOfMessage(LATER), STRANGER);
     citeMessage(LATER);
-    s.queue(agent, "revision_1", OWNER_REQUEST_REVISION_ASKED);
+    const at = ahead(0);
+    const card = (id: string, outcome: object) => ({
+      assignment: asg?.id ?? "",
+      eventId:
+        "revision" in outcome ? `${id}.revision@${at}` : `${id}.answered`,
+      payload: { at, id, onSilence: null, ...outcome },
+    });
+    const seen = card("dec_000000000001", { doneSeen: { state: "seen" } });
+    queue(s.agentService.db, OWNER_REQUEST_ANSWERED, [seen]);
+    await steerRunningTurns(s.agentService);
+    expect(s.fake.steered).toHaveLength(0);
+
+    queue(s.agentService.db, OWNER_REQUEST_ANSWERED, [
+      card("dec_000000000002", { answer: { at, options: ["proceed"] } }),
+    ]);
+    queue(s.agentService.db, OWNER_REQUEST_REVISION_ASKED, [
+      card("dec_000000000003", { revision: { at, words: "Shorten it" } }),
+    ]);
     await steerRunningTurns(s.agentService);
     expect(s.fake.steered).toHaveLength(1);
+    const text = s.fake.steered[0]?.text;
+    expect(text).toContain("proceed");
+    expect(text).toContain("Shorten it");
+    expect(text).not.toContain("doneSeen");
+    expect(s.eventRow(asg?.agent_id ?? "", seen.eventId)?.handed).toBe(0);
   });
 
   // Regression case (#3376): in requests-only mode, a new message in a reply chat must wake its agent again even after

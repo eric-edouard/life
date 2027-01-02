@@ -20,8 +20,10 @@ import {
   readOrCreateHostId,
   writeActiveHostLease,
 } from "../../core/host-lease";
+import { STORAGE_CONTROL_DIR } from "../../core/host-update-dir";
 import { oneAtATimeAcross } from "../../core/lock";
 import { log } from "../../core/log";
+import { errorOf } from "../../core/log-line";
 import { isOn } from "../../core/outputs";
 import {
   behindOtherWork,
@@ -59,6 +61,7 @@ import {
 } from "../platform/backup-target";
 import { freeSpaceOf } from "../platform/computer-facts";
 import { hostPlatform, hostPlatformFor } from "../platform/host-platform";
+import { canUseMacStorage } from "../platform/mac-storage";
 import type { Manifest } from "./export";
 import { stage } from "./export";
 import { currentLeasePlatform } from "./move-lease";
@@ -165,6 +168,21 @@ function recoveryKeyOf(): string {
 function recoveryKeyForNewInstall(): string {
   if (readRecoveryKey() === undefined) writeFileSync(KEY_UNSAVED, "");
   return recoveryKeyOf();
+}
+
+/**
+ * A Mac encrypted from its first launch (`StorageNewLife.swift`) has no recovery key yet. Life.app seals the folder's own
+ * key with this one within a minute, and a phone paired later keeps it.
+ */
+function makeKeyForEncryptedMac(
+  isEncrypted = canUseMacStorage() &&
+    existsSync(join(STORAGE_CONTROL_DIR, "volume.json"))
+): void {
+  try {
+    if (isEncrypted) recoveryKeyForNewInstall();
+  } catch (error) {
+    log("run.error", { ...errorOf(error), step: "backup.key-for-mac" });
+  }
 }
 
 /**
@@ -720,6 +738,7 @@ export {
   cloudFoldersOf,
   foldersToOffer,
   isBackupReady,
+  makeKeyForEncryptedMac,
   passwordOf,
   readRecoveryKey,
   readUnsavedKey,

@@ -16,6 +16,7 @@ import {
   googleCheckOf,
   lookForBrokenSetup,
   nightCheckOf,
+  screenCheckOf,
 } from "../status/look-for-broken-setup";
 import type {
   Check,
@@ -32,6 +33,7 @@ import {
   recordRedCards,
   RED_CARD_DEBOUNCE_MS,
 } from "./broken-setup";
+import type { MissingSetup } from "./job-status";
 
 const NOW = Date.parse("2026-12-23T09:00:00.000Z");
 const WORKS: SetupRead = {
@@ -42,6 +44,7 @@ const WORKS: SetupRead = {
   night: { check: "works" },
   now: NOW,
   red: [],
+  screen: { check: "works" },
   report: { check: "works" },
   signedOut: [],
   voice: "works",
@@ -75,6 +78,7 @@ const all = (check: Check): Partial<SetupRead> => ({
   google: check,
   night: { check },
   report: { check },
+  screen: { check },
   voice: check,
   watcher: check,
 });
@@ -381,6 +385,66 @@ test("several networks signed out at the first look are one notification; one th
   expect(pushed).toEqual(["fix:signed-out/whatsapp", "fix:signed-out/line"]);
 });
 
+test("screen-words-missing-setup: a permission or text reading taken back names itself and its step, told once, and ends once repaired or off", async () => {
+  const gone = (missing: MissingSetup): Partial<SetupRead> => ({
+    screen: { check: "broken", missing },
+  });
+  expect(found(gone("screen_recording"))).toMatchObject([
+    {
+      line: "Your computer took back Screen Recording.",
+      ref: "fix:broken/computer_screen",
+      title: "Life stopped remembering your screen",
+    },
+  ]);
+  expect(found(gone("text_reading"))).toMatchObject([
+    { line: "Windows can’t read text in your language." },
+  ]);
+  // Declined when he turned it on: it never worked, so it stays a step of setup.
+  expect(refs(gone("screen_recording"), NOTHING)).toEqual([]);
+  const pushed: string[] = [];
+  await looks({}, 0, 0, { pushed });
+  await looks(gone("screen_recording"), 5, 120, { pushed });
+  expect(pushed).toEqual(["fix:broken/computer_screen"]);
+  // A helper that fails otherwise meanwhile neither repairs nor repeats it.
+  await looks({ screen: { check: "unread" } }, 125, 130, { pushed });
+  expect(readBroken(at)).toHaveLength(1);
+  await looks({}, 135, 135, { pushed });
+  expect(readBroken(at)).toEqual([]);
+  await looks(gone("screen_recording"), 140, 150, { pushed });
+  expect(readBroken(at)).toHaveLength(1);
+  await looks({ screen: { check: "off" } }, 155, 155, { pushed });
+  expect(readBroken(at)).toEqual([]);
+});
+
+test("screen-words-missing-setup: only what the job itself read as missing is broken setup, on this computer and while it is on", () => {
+  const on = { remembersWords: true };
+  const job = (over: Partial<Parameters<typeof screenCheckOf>[1]>) => ({
+    every: 1000,
+    name: "screen-words",
+    pid: 1,
+    state: "failed" as const,
+    timeout: 1000,
+    ...over,
+  });
+  const missing = job({ missingSetup: "screen_recording" });
+  expect(screenCheckOf(on, missing)).toEqual({
+    check: "broken",
+    missing: "screen_recording",
+  });
+  expect(screenCheckOf(on, job({ lastError: "Screen Recording" }))).toEqual({
+    check: "unread",
+  });
+  expect(screenCheckOf(on, job({ state: "ok" }))).toEqual({ check: "works" });
+  expect(screenCheckOf(on, undefined)).toEqual({ check: "unread" });
+  for (const screen of [
+    undefined,
+    { remembersWords: false },
+    { remembersWords: true, source: "satellite" as const },
+  ]) {
+    expect(screenCheckOf(screen, missing)).toEqual({ check: "off" });
+  }
+});
+
 test("turned-off-setup: a source he switched off is named, so the line leaves without saying it works again", () => {
   const { sources } = readSettings();
   setSettings({ sources: ["whatsapp"] });
@@ -389,6 +453,7 @@ test("turned-off-setup: a source he switched off is named, so the line leaves wi
     expect(off).toContain("fix:signed-out/telegram");
     expect(off).toContain("fix:broken/source/telegram");
     expect(off).toContain("fix:broken/voice");
+    expect(off).toContain("fix:broken/computer_screen");
     expect(off).not.toContain("fix:signed-out/whatsapp");
     expect(off).not.toContain("fix:broken/source/whatsapp");
   } finally {

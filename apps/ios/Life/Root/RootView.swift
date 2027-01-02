@@ -300,8 +300,9 @@ struct RootView: View {
         .onChange(of: fieldOwner) { old, new in
             handleComposerOwnerChange(from: old, to: new)
         }
-        .onChange(of: showsDedicatedOnboarding) { _, shown in
-            if shown { dictations.stop() }
+        .onChange(of: showsDedicatedOnboarding, initial: true) { was, shown in
+            door.isInSetup = shown
+            if shown, !was { dictations.stop() }
         }
         // Back after 5 minutes away, the app is on Life again; sooner, on the tab he left; on a link's or push's tab.
         .onChange(of: scenePhase) { _, phase in
@@ -1128,6 +1129,8 @@ struct RootView: View {
                     hasAnswer: $0.answer != nil,
                     hasTurn: $0.spoken?.turn != nil,
                     failure: $0.failure)
+                // The notice says his voice wasn't recognized: only where Life said exactly that.
+                && $0.failure == OwnerVoiceRecovery.refusalMessage
         }
         if seenUnverifiedRefusalIDs == nil {
             guard !entries.isEmpty else { return }

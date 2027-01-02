@@ -20,8 +20,8 @@ class FailedAskPictures : Pictures() {
     @Test fun signIn() = picture(
         "failed-ask-sign-in", "Life", "No AI account is in: Sign in, on this phone, right under why.", Light, Dark, LargeText, life = { signedOut("needed") },
     ) {
-        see("Sign in to Codex")
-        waitFor("the sign-in here") { !has("Sign in on your computer") }
+        see("No AI account is signed in")
+        seeNo("Sign in on your computer")
         seeNo("Try again")
     }
 
@@ -40,6 +40,7 @@ class FailedAskPictures : Pictures() {
         account.set("done")
         back()
         see("Try again")
+        see("Your AI account is signed in now")
         see(WORDS)
     }
 
@@ -59,11 +60,12 @@ class FailedAskPictures : Pictures() {
         "failed-ask-older-signed-in-since", "Life", "Two asks failed, the account is in since: the newest has Try again, the older keeps its way to the computer.",
         life = { signedOut("needed", asks = listOf(null, null)) },
     ) {
-        tap("Sign in")
+        tapLast("Sign in")
         see("Finish at my computer")
         account.set("done")
         back()
         see("Try again")
+        scrollUp()
         see("Sign in on your computer")
     }
 
@@ -83,8 +85,20 @@ class FailedAskPictures : Pictures() {
     }
 
     @Test fun voiceMissing() = picture(
-        "failed-ask-voice-missing", "Life", "His computer has no voice of his: Record your voice, right under why.", Light, Dark, LargeText, life = { spoken(NO_VOICE, "needed") },
-    ) { see("Record your voice") }
+        "failed-ask-voice-missing", "Life", "His computer knows no voice of his: Record your voice, right under why, and his whole bubble in sight.", Light, Dark, LargeText,
+        life = { spoken(NO_VOICE, "needed") },
+    ) {
+        see("Record your voice")
+        see("Record it, then ask again")
+    }
+
+    @Test fun voiceMissingOldWords() = picture(
+        "failed-ask-voice-missing-old-words", "Life", "The same under the longer words of an older ask: no gap above the button, no directions to an iPhone.", Light, LargeText,
+        life = { spoken(OLD_NO_VOICE, "needed") },
+    ) {
+        see("Record your voice")
+        check(!has("on iPhone")) { "the iPhone's directions are on screen" }
+    }
 
     @Test fun voiceUnread() = picture(
         "failed-ask-voice-unread", "Life", "His computer can't say whether it knows his voice: why, and no button.", life = { spoken(NO_VOICE, "unavailable") },
@@ -94,10 +108,18 @@ class FailedAskPictures : Pictures() {
     }
 
     @Test fun voiceNotRecognized() = picture(
-        "failed-ask-voice-not-recognized", "Life", "A voice that wasn't recognized is no missing setup: no Record your voice.",
-        life = { spoken("Life didn’t recognize your voice. Say “Hey Life” to try again.", "needed") },
+        "failed-ask-voice-not-recognized", "Life", "His computer knows his voice and didn't recognize it: no Record your voice.", life = { spoken(NOT_RECOGNIZED, "ready") },
     ) {
         see("recognize your voice")
+        see("Edit and ask again")
+        seeNo("Record your voice")
+    }
+
+    @Test fun voiceOlderLife() = picture(
+        "failed-ask-voice-older-life", "Life", "A Life that doesn't say why it refused: its words alone, and no Record your voice.",
+        life = { spoken(NO_VOICE, "needed", isVoiceUnverified = null) },
+    ) {
+        see("know your voice yet")
         seeNo("Record your voice")
     }
 
@@ -118,8 +140,12 @@ class FailedAskPictures : Pictures() {
         )
     }
 
-    private fun spoken(why: String, state: String) = MadeUpLife(
-        mapOf("read_life_conversation" to MadeUpDay.thread(listOf(failed(3, why, listOf("spoken" to SPOKEN))))),
+    private fun spoken(why: String, state: String, isVoiceUnverified: Boolean? = true) = MadeUpLife(
+        mapOf(
+            "read_life_conversation" to MadeUpDay.thread(
+                listOf(failed(3, why, listOfNotNull("spoken" to SPOKEN, isVoiceUnverified?.let { "isVoiceUnverified" to JsonPrimitive(it) }))),
+            ),
+        ),
         voice = mapOf("/owner-voice" to """{"state":"$state","exemplars":0}"""),
     )
 
@@ -137,6 +163,8 @@ class FailedAskPictures : Pictures() {
     private companion object {
         val SPOKEN = Json.parseToJsonElement("""{"opening":"Hey Life"}""")
         const val WORDS = "What is left for the party?"
-        const val NO_VOICE = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone."
+        const val NO_VOICE = "Life didn’t know your voice yet, so it did nothing."
+        const val NOT_RECOGNIZED = "Life didn’t recognize your voice. Say “Hey Life” to try again."
+        const val OLD_NO_VOICE = "Life doesn’t know your voice yet. Teach it in Life’s setup on your computer, or in Settings › Pendant › Voices and words › Voice recognition on iPhone."
     }
 }

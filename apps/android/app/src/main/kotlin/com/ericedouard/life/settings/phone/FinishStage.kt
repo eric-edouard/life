@@ -49,7 +49,7 @@ data class FinishWindow(val title: String, val button: String, val tab: String? 
     companion object {
         /** Null where none opens for `step`. */
         fun of(step: FinishStep, isRepair: Boolean, system: ComputerSystem, use: ScreenUse = ScreenUse.Phone): FinishWindow? =
-            if (system == ComputerSystem.Windows) onWindows(step, isRepair) else onMac(step, isRepair, use)
+            if (system == ComputerSystem.Windows) onWindows(step, isRepair, use) else onMac(step, isRepair, use)
 
         private fun onMac(step: FinishStep, isRepair: Boolean, use: ScreenUse): FinishWindow = when (step) {
             FinishStep.NeverSleep -> FinishWindow("When should your computer stay awake?", "Save")
@@ -62,12 +62,20 @@ data class FinishWindow(val title: String, val button: String, val tab: String? 
             }
         }
 
-        /** Windows asks for nothing to stay awake or to show its screen: only a backup waits there. */
-        private fun onWindows(step: FinishStep, isRepair: Boolean): FinishWindow? {
-            if (step != FinishStep.Backup) return null
+        /** Windows asks for nothing to stay awake or to show its screen: only a backup waits there, or the text reading that
+         * remembering the screen needs. Its page names the language ("Add French"), which the phone isn't told. */
+        private fun onWindows(step: FinishStep, isRepair: Boolean, use: ScreenUse): FinishWindow? {
             val tab = "Set up Life"
-            return if (isRepair) FinishWindow("Life already keeps a copy", "Continue", tab)
-            else FinishWindow("Where should Life keep a copy?", "Back up here", tab)
+            return when (step) {
+                FinishStep.NeverSleep -> null
+                FinishStep.Backup ->
+                    if (isRepair) FinishWindow("Life already keeps a copy", "Continue", tab)
+                    else FinishWindow("Where should Life keep a copy?", "Back up here", tab)
+                FinishStep.Screen -> when (use) {
+                    ScreenUse.Find -> FinishWindow("Find anything you saw", "Add your language", tab)
+                    ScreenUse.Phone -> null
+                }
+            }
         }
     }
 }
@@ -113,7 +121,11 @@ data class FinishStage(
             State.Unknown, State.Ask -> when (step) {
                 FinishStep.NeverSleep -> "Computer sleep"
                 FinishStep.Backup -> if (isRepair) "Fix backup" else "Set up backup"
-                FinishStep.Screen -> if (use == ScreenUse.Phone) "See your computer here" else "Allow Screen Recording"
+                FinishStep.Screen -> when {
+                    use == ScreenUse.Phone -> "See your computer here"
+                    system == ComputerSystem.Windows -> "Add text reading"
+                    else -> "Allow Screen Recording"
+                }
             }
         }
 
@@ -147,6 +159,7 @@ data class FinishStage(
                 else "If your computer breaks, your memory is still safe."
             FinishStep.Screen ->
                 if (use == ScreenUse.Phone) "Its screen on this page, to look at and to use."
+                else if (system == ComputerSystem.Windows) "Windows can’t read text in your language yet."
                 else "Life sees nothing of its screen until you allow it there."
         }
 
@@ -200,7 +213,9 @@ data class FinishStage(
         get() = when (step) {
             FinishStep.NeverSleep -> "Approve on your computer if asked"
             FinishStep.Backup -> "Save the recovery key it shows"
-            FinishStep.Screen -> "Allow Life when your computer asks"
+            FinishStep.Screen ->
+                if (system == ComputerSystem.Windows && use == ScreenUse.Find) "Confirm in Windows if asked"
+                else "Allow Life when your computer asks"
         }
 
     companion object {

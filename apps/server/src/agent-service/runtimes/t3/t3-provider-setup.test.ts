@@ -25,7 +25,7 @@ const provider = (over: Record<string, unknown>) => ({
 
 const config = {
   providers: [
-    provider({}),
+    provider({ installed: true }),
     provider({
       auth: {
         canLogout: true,
@@ -168,6 +168,42 @@ describe("provider rows", () => {
       [true, false],
       [false, false],
     ]);
+  });
+
+  test("sign-in is offered only to an installed, enabled account T3 read as signed out", () => {
+    const installed = (over: Record<string, unknown>) =>
+      provider({ installed: true, ...over });
+    const rows = providerRowsOf({
+      providers: [
+        installed({ instanceId: "signed-out" }),
+        installed({
+          auth: { status: "unknown" },
+          instanceId: "unread",
+          status: "error",
+        }),
+        installed({
+          auth: { status: "authenticated" },
+          instanceId: "signed-in",
+        }),
+        installed({ enabled: false, instanceId: "off" }),
+        installed({ installed: false, instanceId: "not-installed" }),
+        installed({ installed: undefined, instanceId: "install-unread" }),
+        installed({ instanceId: "no-setup", setup: undefined }),
+        installed({
+          instanceId: "no-sign-in",
+          setup: { canAuthenticate: false, canInstall: false },
+        }),
+      ],
+    });
+    expect(rows).toHaveLength(8);
+    expect(rows.filter((r) => r.canSignIn).map((r) => r.instanceId)).toEqual([
+      "signed-out",
+    ]);
+    // Unread stays unknown: neither signed in nor told to sign in.
+    expect(rows.find((r) => r.instanceId === "unread")).toMatchObject({
+      canSignIn: false,
+      signedIn: false,
+    });
   });
 
   test("an install under way shows T3's line and no second Install", () => {
@@ -890,6 +926,7 @@ describe("usage limits and confirmed backup controls", () => {
           personalConfigOff: true,
           toolHooks: true,
         },
+        installed: true,
         instanceId: "gamma",
         models: [{ isDefault: true, name: "Gamma One", slug: "gamma-one" }],
       }),
@@ -1072,7 +1109,7 @@ describe("usage limits and confirmed backup controls", () => {
         model: "gamma-one",
         op: "set-backup",
       })
-    ).rejects.toThrow("can't run agents on T3 now");
+    ).rejects.toThrow("Sign in to Gamma");
     expect(signedOut.calls.map((c) => c.tag)).toEqual(["server.getConfig"]);
   });
 
