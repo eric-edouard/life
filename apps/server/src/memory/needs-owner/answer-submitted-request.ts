@@ -116,6 +116,9 @@ function actProblemOf(
   return refused !== undefined && refusals[refused];
 }
 
+/** An app too old for an option meets its refusal: where he updates it, the same in every app. */
+const TO_UPDATE = "To update it: Settings > Computer > Updates.";
+
 /** What a pick refuses before anything else: an option not on the card, then a sign-in card's own rules (its `signsIn` option is picked by his sign-in form alone, once the site shows him signed in (`isSignedIn`), and it takes no words), then a Face ID check's (`verifiesOwner` is picked only from an owner app after it checked him, `isOwnerVerified`, with no words). */
 const pickProblemOf = (
   d: Omit<SubmittedRequestForOwner, "state">,
@@ -131,22 +134,22 @@ const pickProblemOf = (
     return `${unknown.join(", ")} not among ${d.id}'s options.`;
   }
   if (d.asker === "life" && options.includes("open_encryption")) {
-    return "Open Encryption in Settings on your phone or Mac.";
+    return `Encrypt from the newest Life app. ${TO_UPDATE}`;
   }
   if (picked.some((o) => o.showsComputer)) {
-    return "it only opens your computer's screen, in the newest Life app: the card waits for your answer.";
+    return `Open your computer's screen from the newest Life app on your phone. ${TO_UPDATE}`;
   }
   if (picked.some((o) => o.runsAdmin) !== isAdminApproved) {
-    return "Approve this in the newest Life app on your iPhone.";
+    return `Approve this in the newest Life app on your phone. ${TO_UPDATE}`;
   }
   if (picked.some((o) => o.signsIn) !== isSignedIn) {
-    return "its sign-in goes through his card's own sign-in form only.";
+    return `Sign in from this card in the newest Life app. ${TO_UPDATE}`;
   }
   if (picked.some((o) => o.verifiesOwner)) {
     if (!isOwnerVerified) {
       return picked.some((o) => o.unlocksHost)
-        ? "Confirm on your phone."
-        : "Confirm on your phone or Mac.";
+        ? `Confirm on your phone. ${TO_UPDATE}`
+        : `Confirm on your phone or Mac. ${TO_UPDATE}`;
     }
     if (
       note !== undefined &&

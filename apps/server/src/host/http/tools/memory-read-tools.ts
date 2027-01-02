@@ -72,6 +72,7 @@ import {
   hasAnyHidden,
   readHiddenSubjectsNow,
 } from "../../messaging/hidden-in-life";
+import { cardForApp } from "../../open-requests/card-for-app";
 import {
   readOpenRequests,
   requestWithEventZones,
@@ -259,7 +260,8 @@ const hiddenRequestMessageOf = (
  * reuse `closedCardOf` so payment/admin payloads stay stripped to safe summaries.
  */
 async function readOwnerRequestFetch(
-  id: string
+  id: string,
+  caller: Parameters<typeof cardForApp>[0]
 ): Promise<string | Record<string, unknown> | undefined> {
   const bare = id.startsWith("life:") ? id.slice(5) : id;
   if (!SubmittedRequestId.safeParse(bare).success) {
@@ -289,7 +291,9 @@ async function readOwnerRequestFetch(
     if (open === undefined) {
       return asData([`(no request ${bare})`]);
     }
-    const shown = withRequestChatFiles(requestWithEventZones(open));
+    const shown = cardForApp(caller)(
+      withRequestChatFiles(requestWithEventZones(open))
+    );
     const laterUntil = readLaterUntil()(d.id, d.deadline);
     return {
       ...shown,
@@ -363,7 +367,13 @@ const openFetched = async (
   { at, fromTurn, id, limit, until, waitSeconds }: z.infer<typeof FetchArgs>,
   caller: Pick<
     Caller<LifeServer>,
-    "can" | "isHisPhone" | "isMacApp" | "left" | "server" | "wordsBudget"
+    | "can"
+    | "carriesOut"
+    | "isHisPhone"
+    | "isMacApp"
+    | "left"
+    | "server"
+    | "wordsBudget"
   >
 ) => {
   const { server } = caller;
@@ -382,7 +392,7 @@ const openFetched = async (
   }
   if (answersHim(caller)) {
     if (at === undefined && until === undefined) {
-      const request = await readOwnerRequestFetch(id);
+      const request = await readOwnerRequestFetch(id, caller);
       if (request !== undefined) {
         return request;
       }

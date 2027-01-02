@@ -259,12 +259,15 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
         .describe("A push's card id: only that card"),
     }),
     name: "read_pending_owner_requests",
-    run: ({ after, ifNot, includeHidden, limit = 50, pushId }, { can }) =>
+    run: ({ after, ifNot, includeHidden, limit = 50, pushId }, call) =>
       readPendingOwnerRequests(limit, {
         after,
-        his: can.isHisRead,
+        carriesOut: call.carriesOut,
+        his: call.can.isHisRead,
         ifNot,
         includeHidden,
+        isHisPhone: call.isHisPhone,
+        isMacApp: call.isMacApp,
         pushId,
       }),
     says: [
@@ -318,6 +321,7 @@ export const OWNER_REQUEST_AND_CONVERSATION_TOOLS = [
       const page = await readLifeConversation({
         beforeId,
         before,
+        carriesOut: call.carriesOut,
         ifNot,
         includeHidden,
         isHisPhone: call.isHisPhone,

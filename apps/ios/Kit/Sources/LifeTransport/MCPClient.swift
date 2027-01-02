@@ -40,6 +40,11 @@ public struct MCPClient: Sendable {
         "search_phone",
     ]
 
+    /// The card options this app carries out itself (the computer's `APP_ACTS`): one it leaves out is never on a card here.
+    static let carriesOut = [
+        "open_encryption", "runsAdmin", "showsComputer", "signsIn", "unlocksHost", "verifiesOwner",
+    ]
+
     /// A JSON-RPC request: `tools/call` of tool `name` with its arguments, or `events/poll` of event `name` past `cursor`.
     private struct Envelope<Arguments: Encodable>: Encodable {
         let method: String
@@ -67,6 +72,7 @@ public struct MCPClient: Sendable {
             try meta.encode(MCPClient.protocolVersion, forKey: .protocolVersion)
             try meta.encodeIfPresent(progressToken, forKey: .progressToken)
             try meta.encodeIfPresent(answerKey, forKey: .answerKey)
+            try meta.encode(MCPClient.carriesOut, forKey: .carriesOut)
             if isFromChat { try meta.encode(true, forKey: .fromChat) }
         }
 
@@ -78,6 +84,7 @@ public struct MCPClient: Sendable {
             case protocolVersion = "io.modelcontextprotocol/protocolVersion"
             case progressToken
             case answerKey = "life/answerKey"
+            case carriesOut = "life/carriesOut"
             case fromChat = "life/fromChat"
         }
     }

@@ -725,6 +725,7 @@ export function tool<S extends z.ZodObject>(
       const {
         progressToken,
         "life/answerKey": key,
+        "life/carriesOut": carriesOut,
         "life/fromChat": fromChat,
       } = ctx.mcpReq._meta ?? {};
       const { flush, notify } = createNotifier(ctx, progressToken);
@@ -747,6 +748,7 @@ export function tool<S extends z.ZodObject>(
         page: pageArgsOf(paging.data, isBudgeted),
         server,
         ...(typeof key === "string" ? { answerKey: key } : {}),
+        ...(Array.isArray(carriesOut) ? { carriesOut } : {}),
         ...(fromChat === true ? { isFromChat: true } : {}),
         ...(traceId ? { traceId } : {}),
         ...(isBudgeted

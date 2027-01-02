@@ -45,7 +45,7 @@ const tap = (id: string, option: string) =>
 
 test("shows-computer-answers-nothing: an older phone that sends it as an answer is told why, and the card stays open for his real one", async () => {
   const { id } = await ask();
-  await expect(tap(id, "see")).rejects.toThrow("only opens your computer");
+  await expect(tap(id, "see")).rejects.toThrow("newest Life app on your phone");
   expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("open");
   await tap(id, "done");
   expect(agentQuestionsNow().find((d) => d.id === id)?.state).toBe("answered");

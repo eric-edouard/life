@@ -134,6 +134,7 @@ Models return JSON that zod validates; every quote is checked against its source
   card's and he can see, or the one he tapped. Life never presses Pay, and no value comes back or is kept.
 - His read receipts and typing, only on networks he switched on (`messaging.readReceipts`, `messaging.typing`, off by
   default, each default in the settings schema alone), through his chat acts below.
+- An option his app carries out itself (an app act: a plain answer to it is refused in `pickProblemOf`) joins `APP_ACTS` (`host/open-requests/card-for-app.ts`) and both apps' `carriesOut` lists in the PR that adds it, never `BEFORE_THE_LIST`. A read that hands his app an open card's options passes it through `cardForApp`, before its `version`. Its refusal says what to do next.
 
 ## His chat acts
 

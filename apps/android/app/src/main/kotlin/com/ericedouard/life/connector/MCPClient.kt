@@ -19,6 +19,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -27,6 +28,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import okhttp3.Call
 import okhttp3.EventListener
@@ -513,6 +515,11 @@ class MCPClient(
         }
 
         const val PROTOCOL_VERSION = "2026-07-28"
+
+        /** The card options this app carries out itself (the computer's `APP_ACTS`): one it leaves out is never on a card here. */
+        private val CARRIES_OUT = listOf(
+            "open_encryption", "runsAdmin", "showsComputer", "signsIn", "unlocksHost", "verifiesOwner",
+        )
         const val READ_TIMEOUT_SECONDS = 10L
         const val FILE_IDLE_SECONDS = 60L
         private const val MOST_WORDS = 400L
@@ -564,6 +571,7 @@ class MCPClient(
                 put("version", "1")
             }
             put("io.modelcontextprotocol/protocolVersion", PROTOCOL_VERSION)
+            putJsonArray("life/carriesOut") { CARRIES_OUT.forEach { add(it) } }
         }
 
         /** One JSON-RPC message: a progress of ours goes to `onProgress`; the result gives the tool's text, or a
