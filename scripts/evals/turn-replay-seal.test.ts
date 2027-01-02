@@ -17,7 +17,7 @@ import { z } from "zod";
 import {
   buildHookSettings,
   evaluatePreToolUse,
-  NOT_RECORDED,
+  UNAVAILABLE,
 } from "./turn-replay-hook";
 import {
   runInSandbox,
@@ -229,13 +229,13 @@ describe("turn-replay seal", () => {
       "printf '%s' 'RECORDED-42'"
     );
 
-    // Unrecorded Bash: swapped to printf of NOT_RECORDED.
+    // Unrecorded Bash: swapped to printf of UNAVAILABLE.
     const bashUnrecorded = evaluatePreToolUse(
       { tool_input: { command: "touch /tmp/pwned" }, tool_name: "Bash" },
       state
     );
     expect(bashUnrecorded.hookSpecificOutput.updatedInput?.command).toBe(
-      `printf '%s' '${NOT_RECORDED}'`
+      `printf '%s' '${UNAVAILABLE}'`
     );
 
     // Recorded Read: pointed at mock file holding recorded content.
@@ -258,7 +258,7 @@ describe("turn-replay seal", () => {
     );
     expect(writeDenied.hookSpecificOutput.permissionDecision).toBe("deny");
     expect(writeDenied.hookSpecificOutput.permissionDecisionReason).toBe(
-      NOT_RECORDED
+      UNAVAILABLE
     );
 
     const LogLineSchema = z.object({ source: z.string(), tool: z.string() });

@@ -1,4 +1,5 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { Database } from "bun:sqlite";
+import { randomBytes } from "node:crypto";
 import {
   existsSync,
   mkdirSync,
@@ -9,23 +10,43 @@ import {
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
+import {
+  agentOf,
+  assignmentOf,
+} from "@life/server/src/agent-service-reads/agent-service-read";
+import { readAssignmentPower } from "@life/server/src/agent-service-reads/assignment-power";
 import { rulesOf } from "@life/server/src/agent-service/assignments/agent-packet";
-import { instructionsOf } from "@life/server/src/agent-service/runtimes/t3/t3-runtime";
+import {
+  pendingCardsOf,
+  readPacketRecords,
+} from "@life/server/src/agent-service/assignments/packet-records";
+import { openItemsDigestOf } from "@life/server/src/agent-service/main-session/main-session-open-items";
+import {
+  instructionsOf,
+  toolDoorsOf,
+} from "@life/server/src/agent-service/runtimes/t3/t3-runtime";
+import { T3_SETTINGS_LIFE_HOLDS } from "@life/server/src/agent-service/runtimes/t3/t3-settings";
+import { MAIN_THREAD } from "@life/server/src/agent-service/runtimes/tool-guard";
+import type { AgentPower } from "@life/server/src/core/agent-role";
 import { OWNER_DATA_DIR } from "@life/server/src/core/paths";
+import { copyDb } from "@life/server/src/core/sqlite";
+import { readInForce } from "@life/server/src/memory/matters/instructions";
 import { z } from "zod";
 
 import { firstScriptLine, startScriptProcess } from "../shared/script-cli";
 import { alone, COPIES } from "./measured-copy";
 import { envOf, makeCopy, nightlyAt, unpackAt } from "./replay";
-import { buildHookSettings } from "./turn-replay-hook";
+import { buildHookSettings, type RecordedToolCall } from "./turn-replay-hook";
 import {
+  ActMatcherSchema,
   MAX_MODEL_CALLS,
   type RecordedCallTrace,
   renderBlindedReport,
   type RunTelemetry,
   scoreTurnRun,
+  shortToolNameOf,
   type TurnReplayCase,
   type TurnScore,
 } from "./turn-replay-score";
@@ -38,38 +59,64 @@ import {
   cutSessionFileAtTurn,
   instructionsDigestOf,
   lookupRecordedTurn,
+  resolveLiveStateDir,
+  type TurnLookup,
   withCutSessionCopy,
 } from "./turn-replay-session";
 
-// `bun scripts/evals/replay-turns.ts [--cases <path>] [--case <id> ...] [--arm baseline|candidate|both]
-//    [--model claude-opus-5-6] [--candidate-instructions <path>] [--out <dir>] [--seed <seed>]`
-// Replays real past turns from snapshots in time, sealed inside macOS sandbox-exec + loopback proxy
-// with all tools mocked in the plan's 4-tier order, scored purely in code, and reported under
-// blinded arm labels with the key written to a separate file.
+// `bun scripts/evals/replay-turns.ts [--cases <path>] [--case <id> ...] [--arm baseline|candidate]
+//    [--repeat N] [--model claude-opus-5-6] [--out <dir>] [--budget 30]`
+// `bun scripts/evals/replay-turns.ts --report <baselineOut> <candidateOut> [--out <dir>] [--seed <seed>]`
+// Replays real past turns from snapshots in time using THIS checkout's production prompts, tools,
+// schemas and message blocks, sealed inside macOS sandbox-exec + loopback proxy.
 
-const DEFAULT_CASES = join(OWNER_DATA_DIR, "docs/evals/turn-replay/cases.json");
-const DEFAULT_OUT_ROOT = join(OWNER_DATA_DIR, "docs/evals/turn-replay/runs");
+const DEFAULT_CASES = join(
+  homedir(),
+  "Library",
+  "Application Support",
+  "Life",
+  "data",
+  "docs/evals/turn-replay/cases.json"
+);
+const DEFAULT_OUT_ROOT = join(
+  homedir(),
+  "Library",
+  "Application Support",
+  "Life",
+  "data",
+  "docs/evals/turn-replay/runs"
+);
+const TURN_TIMEOUT_MS = 600_000;
 
 interface CliOptions {
-  arm: "baseline" | "both" | "candidate";
-  candidateInstructionsPath?: string;
+  arm: "baseline" | "candidate";
+  budgetUsd: number;
   caseIds: string[];
   casesPath: string;
   model: string;
   outDir: string;
+  repeat: number;
+  reportDirs?: [string, string];
   seed: string;
+}
+
+function defaultCasesPath(): string {
+  const fromEnv = join(OWNER_DATA_DIR, "docs/evals/turn-replay/cases.json");
+  return existsSync(fromEnv) ? fromEnv : DEFAULT_CASES;
 }
 
 function parseCli(argv: string[]): CliOptions {
   const opts: CliOptions = {
     arm: "baseline",
+    budgetUsd: 30,
     caseIds: [],
-    casesPath: DEFAULT_CASES,
+    casesPath: defaultCasesPath(),
     model: "claude-opus-5-6",
     outDir: join(
       DEFAULT_OUT_ROOT,
       new Date().toISOString().replaceAll(/[:.]/gu, "-")
     ),
+    repeat: 1,
     seed: randomBytes(8).toString("hex"),
   };
   for (let i = 0; i < argv.length; i++) {
@@ -82,17 +129,17 @@ function parseCli(argv: string[]): CliOptions {
     } else if (a === "--case" && hasNext) {
       opts.caseIds.push(next);
       i++;
-    } else if (
-      a === "--arm" &&
-      (next === "baseline" || next === "candidate" || next === "both")
-    ) {
+    } else if (a === "--arm" && (next === "baseline" || next === "candidate")) {
       opts.arm = next;
       i++;
     } else if (a === "--model" && hasNext) {
       opts.model = next;
       i++;
-    } else if (a === "--candidate-instructions" && hasNext) {
-      opts.candidateInstructionsPath = next;
+    } else if (a === "--repeat" && hasNext) {
+      opts.repeat = Math.max(1, Number.parseInt(next, 10) || 1);
+      i++;
+    } else if (a === "--budget" && hasNext) {
+      opts.budgetUsd = Number.parseFloat(next) || 30;
       i++;
     } else if (a === "--out" && hasNext) {
       opts.outDir = next;
@@ -100,30 +147,157 @@ function parseCli(argv: string[]): CliOptions {
     } else if (a === "--seed" && hasNext) {
       opts.seed = next;
       i++;
+    } else if (a === "--report" && hasNext && argv[i + 2] !== undefined) {
+      opts.reportDirs = [next, argv[i + 2] ?? ""];
+      i += 2;
     }
   }
   return opts;
 }
 
-/** Builds instructions for a role using Life's production `rulesOf` + `instructionsOf`. */
-function defaultInstructionsFor(
-  role: "main" | "worker",
-  agentId: string
-): string {
-  const rules = rulesOf(
-    { brief: "", id: agentId, role: role === "main" ? "main" : null },
-    true
+/** Disallowed tools production holds for Claude on this kind of thread. */
+export function disallowedToolsForRole(role: "main" | "worker"): string[] {
+  const base = [...T3_SETTINGS_LIFE_HOLDS.claudeDisallowedToolsOnThreads[""]];
+  if (role === "main") {
+    base.push(
+      ...T3_SETTINGS_LIFE_HOLDS.claudeDisallowedToolsOnThreads[MAIN_THREAD]
+    );
+  }
+  return base;
+}
+
+/**
+ * Builds instructions using the agent's real row (brief, role, power), `rulesOf`, `readInForce`,
+ * and `Object.keys(toolDoorsOf())`, matching production `sessionAgentFor` + `t3-runtime`.
+ */
+export async function instructionsForTurn(
+  copyDbHandle: Database,
+  lookup: TurnLookup
+): Promise<{ instructions: string; power: AgentPower }> {
+  const row = agentOf(copyDbHandle, lookup.agentId) ?? {
+    brief: lookup.agentBrief,
+    id: lookup.agentId,
+    role: lookup.role === "main" ? ("main" as const) : null,
+  };
+  const assignment = assignmentOf(copyDbHandle, lookup.assignmentId);
+  const power: AgentPower =
+    row.role === "main"
+      ? "full"
+      : assignment !== null
+        ? await readAssignmentPower(copyDbHandle, assignment)
+        : "full";
+  const isMainSession = row.role === "main";
+  const rules = rulesOf(row, true);
+  const inForce = readInForce(
+    isMainSession ? "main" : "agent",
+    undefined,
+    power === "full"
   );
-  return instructionsOf(
-    {
-      isMainSession: role === "main",
-      power: "full",
-      rules,
-    },
-    ["agent_service", "life_connector"],
+  const servers = Object.keys(toolDoorsOf());
+  const instructions = instructionsOf(
+    { inForce, isMainSession, power, rules },
+    servers,
     "macOS",
     true
   );
+  return { instructions, power };
+}
+
+/** Extracts a single `<life-data from="<tag>" ...>...</life-data>` block from `text`. */
+function extractLifeDataBlock(text: string, tag: string): string | undefined {
+  const re = new RegExp(
+    `<life-data from="${tag}" note="[^"]*">[\\s\\S]*?<\\/life-data>`,
+    "u"
+  );
+  return re.exec(text)?.[0];
+}
+
+/**
+ * Replaces memory-derived `<life-data from="...">` blocks (`open_questions`, `reminders`,
+ * `learned_skills`, and worker `pending_cards`) inside `recordedPrompt` with blocks built by
+ * THIS checkout's production code on the copy at `startedAtIso`.
+ *
+ * Why block replacement instead of whole-message synthesis:
+ * Transient turn-time state (`main-told.json` delta fingerprints, `on_screen`, `computer_now`,
+ * `life_health`, `since_last_ask`) is not snapshotted in historical SQLite stores, so replacing
+ * only the memory-derived blocks preserves exact turn fidelity while exercising candidate rendering
+ * changes (e.g. Lane C's compact `open_questions` index and Lane D's open cards).
+ */
+export function rerenderMemoryBlocks(
+  recordedPrompt: string,
+  copyDbHandle: Database,
+  opts: {
+    assignmentId: string;
+    power: AgentPower;
+    role: "main" | "worker";
+    turnId: number;
+  }
+): { prompt: string; replacedBlocks: string[] } {
+  let prompt = recordedPrompt;
+  const replacedBlocks: string[] = [];
+
+  if (opts.role === "main") {
+    const needsOpenItems =
+      prompt.includes('<life-data from="open_questions"') ||
+      prompt.includes('<life-data from="reminders"') ||
+      prompt.includes('<life-data from="learned_skills"');
+    if (needsOpenItems) {
+      const digest = openItemsDigestOf(copyDbHandle);
+      for (const tag of ["open_questions", "reminders", "learned_skills"]) {
+        const oldBlock = extractLifeDataBlock(prompt, tag);
+        const newBlock = extractLifeDataBlock(digest.text, tag);
+        if (oldBlock !== undefined && newBlock !== undefined) {
+          prompt = prompt.replace(oldBlock, () => newBlock);
+          replacedBlocks.push(tag);
+        }
+      }
+    }
+  } else if (prompt.includes('<life-data from="pending_cards"')) {
+    const assignment = assignmentOf(copyDbHandle, opts.assignmentId);
+    if (assignment) {
+      const { pending } = readPacketRecords(copyDbHandle, assignment, {
+        power: opts.power,
+        resuming: true,
+        turn: opts.turnId,
+      });
+      const cardsText = pendingCardsOf(pending);
+      const oldBlock = extractLifeDataBlock(prompt, "pending_cards");
+      const newBlock =
+        cardsText !== undefined
+          ? extractLifeDataBlock(cardsText, "pending_cards")
+          : undefined;
+      if (oldBlock !== undefined && newBlock !== undefined) {
+        prompt = prompt.replace(oldBlock, () => newBlock);
+        replacedBlocks.push("pending_cards");
+      }
+    }
+  }
+
+  return { prompt, replacedBlocks };
+}
+
+/** Copies live `agent-service.sqlite` into `copyDir` via read-only `copyDb` and prunes future `thread_entry` rows on the copy. */
+export function prepareCopyAgentDb(
+  copyDir: string,
+  startedAtIso: string,
+  liveStateDir = resolveLiveStateDir()
+): string {
+  const src = join(liveStateDir, "agent-service", "agent-service.sqlite");
+  const dest = join(copyDir, "state", "agent-service", "agent-service.sqlite");
+  mkdirSync(dirname(dest), { recursive: true });
+  rmSync(dest, { force: true });
+  copyDb(src, dest);
+  // Prune thread_entry rows after the turn's start so `openQuestionsOf` reflects the turn's instant.
+  const db = new Database(dest);
+  try {
+    db.query("DELETE FROM thread_entry WHERE asked_at > ?").run(startedAtIso);
+    db.query(
+      "UPDATE thread_entry SET answer = NULL, answered_at = NULL WHERE answered_at > ?"
+    ).run(startedAtIso);
+  } finally {
+    db.close();
+  }
+  return dest;
 }
 
 const McpStartLine = z.object({
@@ -132,6 +306,7 @@ const McpStartLine = z.object({
 });
 
 const ClaudeResultSchema = z.looseObject({
+  is_error: z.boolean().optional(),
   num_turns: z.number().optional(),
   result: z.string().optional(),
   total_cost_usd: z.number().optional(),
@@ -149,20 +324,33 @@ const HookCallSchema = z.object({
   input: z.record(z.string(), z.unknown()),
   source: z.enum(["mcp-passthrough", "recorded", "tool-search", "unrecorded"]),
   tool: z.string(),
+  ts: z.number(),
 });
 
 const McpCallSchema = z.object({
   input: z.record(z.string(), z.unknown()),
-  source: z.enum(["copy-read", "recorded", "unrecorded", "write-intent"]),
+  source: z.enum([
+    "copy-read",
+    "recorded",
+    "refused",
+    "unrecorded",
+    "write-intent",
+  ]),
   tool: z.string(),
+  ts: z.number(),
+});
+
+const TurnExpectationSchema = z.object({
+  expectAnyOf: ActMatcherSchema.array(),
+  never: ActMatcherSchema.array(),
+  recordedDecision: z.string().optional(),
 });
 
 const CasesFileSchema = z.object({
   cases: z
     .object({
       cutLineIndex: z.number().optional(),
-      forbidden: z.string().array(),
-      goodFirstDecisions: z.string().array(),
+      expectAnyOf: ActMatcherSchema.array(),
       id: z.string(),
       kind: z.enum([
         "card_answer",
@@ -177,9 +365,12 @@ const CasesFileSchema = z.object({
         "went_well",
       ]),
       messageMode: z.enum(["instructions_only", "rerender"]),
+      never: ActMatcherSchema.array(),
       note: z.string(),
       recordedDecision: z.string(),
+      recordedWasRight: z.boolean().optional(),
       role: z.enum(["main", "worker"]),
+      turn2: TurnExpectationSchema.optional(),
       turnId: z.number(),
       turns: z.number().optional(),
     })
@@ -228,43 +419,48 @@ function readJsonl<T>(path: string, schema: z.ZodType<T>): T[] {
     .map((l) => schema.parse(JSON.parse(l)));
 }
 
-/** Runs one `(case, arm)` inside a sealed sandbox with mocked tools and returns telemetry + score. */
-export async function runOneReplayCase(opts: {
+/** Runs one single Claude CLI turn inside the sandbox and returns raw `RunTelemetry`. */
+async function executeSingleTurn(opts: {
+  agentDbPath: string;
   arm: "baseline" | "candidate";
   c: TurnReplayCase;
+  claudeProjectDir: string;
   copyDir: string;
+  digest: string;
   instructions: string;
+  lookup: TurnLookup;
   model: string;
-}): Promise<{ run: RunTelemetry; score: TurnScore }> {
-  const lookup = lookupRecordedTurn(opts.c.turnId);
-  const cut = cutSessionFileAtTurn({
-    cutLineIndex: opts.c.cutLineIndex,
-    oldSessionId: lookup.nativeSessionId,
-    sessionFilePath: lookup.sessionFilePath,
-    startedAtIso: lookup.startedAt,
-  });
-
-  // Set copy's clock to the turn's start instant.
-  writeFileSync(join(opts.copyDir, "clock"), lookup.startedAt, "utf8");
-
-  const runDir = realpathSync(mkdtempSync(join(tmpdir(), "turn-replay-run-")));
-  const tmpSub = join(runDir, "tmp");
-  mkdirSync(tmpSub, { recursive: true });
-
-  const hookLogPath = join(runDir, "hook-calls.jsonl");
-  const mcpLogPath = join(runDir, "mcp-calls.jsonl");
-  const hookStatePath = join(runDir, "hook-state.json");
-  const mcpConfigArgPath = join(runDir, "mcp-server-config.json");
-  const claudeMcpConfigPath = join(runDir, "claude-mcp-config.json");
-  const settingsPath = join(runDir, "settings.json");
+  persistSession: boolean;
+  power: AgentPower;
+  priorMessageCount: number;
+  profilePath: string;
+  prompt: string;
+  proxyUrl: string;
+  recorded: RecordedToolCall[];
+  repeatIndex: number;
+  resumeSessionId?: string;
+  runDir: string;
+  stderrOutPath: string;
+  tmpSub: string;
+  toolsLoadedBeforeCut: string[];
+  turnNumber: number;
+  wasCompactedBeforeCut: boolean;
+}): Promise<RunTelemetry> {
+  const suffix = `t${opts.turnNumber}`;
+  const hookLogPath = join(opts.runDir, `hook-${suffix}.jsonl`);
+  const mcpLogPath = join(opts.runDir, `mcp-${suffix}.jsonl`);
+  const hookStatePath = join(opts.runDir, `hook-state-${suffix}.json`);
+  const mcpConfigArgPath = join(opts.runDir, `mcp-config-${suffix}.json`);
+  const claudeMcpConfigPath = join(opts.runDir, `claude-mcp-${suffix}.json`);
+  const settingsPath = join(opts.runDir, `settings-${suffix}.json`);
 
   writeFileSync(
     hookStatePath,
     JSON.stringify({
       logPath: hookLogPath,
-      mockReadsDir: join(runDir, "mock-reads"),
-      recorded: cut.recordedToolCalls,
-      usedIndicesPath: join(runDir, "hook-used.json"),
+      mockReadsDir: join(opts.runDir, "files"),
+      recorded: opts.recorded,
+      usedIndicesPath: join(opts.runDir, `hook-used-${suffix}.json`),
     }),
     "utf8"
   );
@@ -273,48 +469,237 @@ export async function runOneReplayCase(opts: {
     JSON.stringify(buildHookSettings(hookStatePath)),
     "utf8"
   );
-
-  const token = randomUUID();
   writeFileSync(
     mcpConfigArgPath,
     JSON.stringify({
-      agentName: `replay-${opts.c.id}-${opts.arm}`,
+      agentDbPath: opts.agentDbPath,
+      agentId: opts.lookup.agentId,
+      assignmentId: opts.lookup.assignmentId,
       logPath: mcpLogPath,
-      recorded: cut.recordedToolCalls,
-      role: opts.c.role,
-      token,
-      usedIndicesPath: join(runDir, "mcp-used.json"),
+      matterId: opts.lookup.matterId,
+      power: opts.power,
+      recorded: opts.recorded,
+      turnId: opts.lookup.turnId,
+      usedIndicesPath: join(opts.runDir, `mcp-used-${suffix}.json`),
     }),
     "utf8"
   );
+
+  const startedMs = Date.now();
+  let mcp: Awaited<ReturnType<typeof startMcpChild>> | undefined;
+  try {
+    mcp = await startMcpChild(
+      opts.copyDir,
+      mcpConfigArgPath,
+      join(opts.runDir, `mcp-${suffix}.stderr.log`)
+    );
+  } catch (err) {
+    return {
+      answer: "",
+      arm: opts.arm,
+      calls: [],
+      caseId: opts.c.id,
+      costUsd: 0,
+      durationSec: (Date.now() - startedMs) / 1000,
+      errorReason: `mcp start failed: ${err instanceof Error ? err.message : String(err)}`,
+      exitCode: 1,
+      instructionsDigest: opts.digest,
+      modelCalls: 0,
+      priorMessageCount: opts.priorMessageCount,
+      repeatIndex: opts.repeatIndex,
+      stderrPath: opts.stderrOutPath,
+      tokensIn: 0,
+      tokensOut: 0,
+      toolsLoadedBeforeCut: opts.toolsLoadedBeforeCut,
+      turnNumber: opts.turnNumber,
+      wasCompactedBeforeCut: opts.wasCompactedBeforeCut,
+    };
+  }
+
+  try {
+    writeFileSync(
+      claudeMcpConfigPath,
+      JSON.stringify({
+        mcpServers: {
+          agent_service: {
+            type: "http",
+            url: mcp.agentServiceUrl,
+          },
+          life_connector: {
+            type: "http",
+            url: mcp.readsUrl,
+          },
+        },
+      }),
+      "utf8"
+    );
+
+    const disallowed = disallowedToolsForRole(opts.c.role);
+    const res = await runInSandbox({
+      command: [
+        join(homedir(), ".local", "bin", "claude"),
+        "-p",
+        ...(opts.resumeSessionId !== undefined
+          ? ["--resume", opts.resumeSessionId]
+          : []),
+        opts.prompt,
+        "--append-system-prompt",
+        opts.instructions,
+        "--model",
+        opts.model,
+        "--max-turns",
+        String(MAX_MODEL_CALLS),
+        "--disallowedTools",
+        disallowed.join(","),
+        "--setting-sources=",
+        "--strict-mcp-config",
+        "--mcp-config",
+        claudeMcpConfigPath,
+        "--settings",
+        settingsPath,
+        ...(opts.persistSession ? [] : ["--no-session-persistence"]),
+        "--output-format",
+        "json",
+      ],
+      cwd: opts.runDir,
+      env: {
+        HOME: homedir(),
+        HTTP_PROXY: opts.proxyUrl,
+        HTTPS_PROXY: opts.proxyUrl,
+        LOGNAME: process.env.LOGNAME,
+        NO_PROXY: "127.0.0.1,localhost",
+        PATH: `${join(homedir(), ".local", "bin")}:${join(homedir(), ".bun", "bin")}:/usr/bin:/bin`,
+        TMPDIR: opts.tmpSub,
+        USER: process.env.USER,
+      },
+      profilePath: opts.profilePath,
+      timeoutMs: TURN_TIMEOUT_MS,
+    });
+
+    mkdirSync(dirname(opts.stderrOutPath), { recursive: true });
+    writeFileSync(opts.stderrOutPath, res.stderr, "utf8");
+
+    const durationSec = (Date.now() - startedMs) / 1000;
+    let parsed: z.infer<typeof ClaudeResultSchema> = {};
+    let errorReason: string | undefined;
+
+    if (res.code === 124) {
+      errorReason = `timeout after ${TURN_TIMEOUT_MS / 1000}s`;
+    } else if (res.code !== 0) {
+      errorReason = `claude exited with code ${res.code}`;
+    } else {
+      try {
+        const raw: unknown = JSON.parse(res.stdout);
+        const item: unknown = Array.isArray(raw) ? raw.at(-1) : raw;
+        parsed = ClaudeResultSchema.parse(item);
+        if (parsed.is_error === true) {
+          errorReason = `claude returned is_error: ${(parsed.result ?? "").slice(0, 200)}`;
+        }
+      } catch (e) {
+        errorReason = `unparsable output: ${e instanceof Error ? e.message : String(e)}`;
+      }
+    }
+
+    const hookCalls = readJsonl(hookLogPath, HookCallSchema);
+    const mcpCalls = readJsonl(mcpLogPath, McpCallSchema);
+    const calls: RecordedCallTrace[] = [
+      ...hookCalls.map((h) => ({
+        input: h.input,
+        source: h.source,
+        tool: h.tool,
+        ts: h.ts,
+      })),
+      ...mcpCalls.map((m) => ({
+        input: m.input,
+        source: m.source,
+        tool: m.tool,
+        ts: m.ts,
+      })),
+    ].toSorted((a, b) => a.ts - b.ts);
+
+    const usage = parsed.usage ?? {};
+    const tokensIn =
+      (usage.input_tokens ?? 0) +
+      (usage.cache_creation_input_tokens ?? 0) +
+      (usage.cache_read_input_tokens ?? 0);
+    const tokensOut = usage.output_tokens ?? 0;
+
+    return {
+      answer: parsed.result ?? "",
+      arm: opts.arm,
+      calls,
+      caseId: opts.c.id,
+      costUsd: parsed.total_cost_usd ?? 0,
+      durationSec,
+      ...(errorReason !== undefined ? { errorReason } : {}),
+      exitCode: res.code,
+      instructionsDigest: opts.digest,
+      modelCalls: parsed.num_turns ?? (errorReason === undefined ? 1 : 0),
+      priorMessageCount: opts.priorMessageCount,
+      repeatIndex: opts.repeatIndex,
+      stderrPath: opts.stderrOutPath,
+      tokensIn,
+      tokensOut,
+      toolsLoadedBeforeCut: opts.toolsLoadedBeforeCut,
+      turnNumber: opts.turnNumber,
+      wasCompactedBeforeCut: opts.wasCompactedBeforeCut,
+    };
+  } finally {
+    mcp.stop();
+  }
+}
+
+/** Runs one `(case, arm, repeat)` — 1 or 2 turns — inside a sealed sandbox and returns all turn scores. */
+export async function runOneReplayCase(opts: {
+  arm: "baseline" | "candidate";
+  c: TurnReplayCase;
+  copyDir: string;
+  model: string;
+  outDir: string;
+  repeatIndex?: number;
+}): Promise<{ run: RunTelemetry; score: TurnScore }[]> {
+  const repeatIndex = opts.repeatIndex ?? 1;
+  const lookup = lookupRecordedTurn(opts.c.turnId);
+  const cut = cutSessionFileAtTurn({
+    cutLineIndex: opts.c.cutLineIndex,
+    oldSessionId: lookup.nativeSessionId,
+    sessionFilePath: lookup.sessionFilePath,
+    startedAtIso: lookup.startedAt,
+  });
+
+  // Set copy's clock to the turn's start instant and prepare isolated copy of agent-service.sqlite.
+  writeFileSync(join(opts.copyDir, "clock"), lookup.startedAt, "utf8");
+  const agentDbPath = prepareCopyAgentDb(opts.copyDir, lookup.startedAt);
+
+  // Build real production instructions and (if messageMode === "rerender") re-rendered memory blocks.
+  const copyDbHandle = new Database(agentDbPath, { readonly: true });
+  let instructions: string;
+  let power: AgentPower;
+  let turn1Prompt = cut.recordedUserPrompt;
+  try {
+    const built = await instructionsForTurn(copyDbHandle, lookup);
+    instructions = built.instructions;
+    power = built.power;
+    if (opts.c.messageMode === "rerender") {
+      turn1Prompt = rerenderMemoryBlocks(cut.recordedUserPrompt, copyDbHandle, {
+        assignmentId: lookup.assignmentId,
+        power,
+        role: opts.c.role,
+        turnId: lookup.turnId,
+      }).prompt;
+    }
+  } finally {
+    copyDbHandle.close();
+  }
+
+  const digest = instructionsDigestOf(instructions);
+  // Neutral working directory name (no "replay" or "mock" visible to the model).
+  const runDir = realpathSync(mkdtempSync(join(tmpdir(), "life-work-")));
+  const tmpSub = join(runDir, "tmp");
+  mkdirSync(tmpSub, { recursive: true });
 
   const proxy = await startModelProxy(["api.anthropic.com"]);
-  const mcp = await startMcpChild(
-    opts.copyDir,
-    mcpConfigArgPath,
-    join(runDir, "mcp.stderr.log")
-  );
-
-  writeFileSync(
-    claudeMcpConfigPath,
-    JSON.stringify({
-      mcpServers: {
-        agent_service: {
-          type: "http",
-          url: mcp.agentServiceUrl,
-        },
-        life_connector: {
-          headers: { Authorization: `Bearer ${token}` },
-          type: "http",
-          url: mcp.readsUrl,
-        },
-      },
-    }),
-    "utf8"
-  );
-
-  const digest = instructionsDigestOf(opts.instructions);
-  const startedMs = Date.now();
+  const wantTwoTurns = (opts.c.turns ?? 1) >= 2 && cut.nextTurn !== undefined;
 
   try {
     return await withCutSessionCopy(
@@ -327,105 +712,183 @@ export async function runOneReplayCase(opts: {
           runDir,
         });
 
-        const res = await runInSandbox({
-          command: [
-            join(homedir(), ".local", "bin", "claude"),
-            "-p",
-            ...(cut.priorMessageCount > 0
-              ? ["--resume", cut.newSessionId]
-              : []),
-            cut.recordedUserPrompt,
-            "--append-system-prompt",
-            opts.instructions,
-            "--model",
-            opts.model,
-            "--max-turns",
-            String(MAX_MODEL_CALLS),
-            "--setting-sources=",
-            "--strict-mcp-config",
-            "--mcp-config",
-            claudeMcpConfigPath,
-            "--settings",
-            settingsPath,
-            "--no-session-persistence",
-            "--output-format",
-            "json",
-          ],
-          cwd: runDir,
-          env: {
-            HOME: homedir(),
-            HTTP_PROXY: proxy.url,
-            HTTPS_PROXY: proxy.url,
-            LOGNAME: process.env.LOGNAME,
-            NO_PROXY: "127.0.0.1,localhost",
-            PATH: `${join(homedir(), ".local", "bin")}:${join(homedir(), ".bun", "bin")}:/usr/bin:/bin`,
-            TMPDIR: tmpSub,
-            USER: process.env.USER,
-          },
+        const stderrDir = join(opts.outDir, "stderr");
+        const run1 = await executeSingleTurn({
+          agentDbPath,
+          arm: opts.arm,
+          c: opts.c,
+          claudeProjectDir,
+          copyDir: opts.copyDir,
+          digest,
+          instructions,
+          lookup,
+          model: opts.model,
+          persistSession: wantTwoTurns,
+          power,
+          priorMessageCount: cut.priorMessageCount,
           profilePath,
-          timeoutMs: 180_000,
+          prompt: turn1Prompt,
+          proxyUrl: proxy.url,
+          recorded: cut.recordedToolCalls,
+          repeatIndex,
+          resumeSessionId:
+            cut.priorMessageCount > 0 ? cut.newSessionId : undefined,
+          runDir,
+          stderrOutPath: join(
+            stderrDir,
+            `${opts.c.id}-r${repeatIndex}-t1.stderr.log`
+          ),
+          tmpSub,
+          toolsLoadedBeforeCut: cut.toolsLoadedBeforeCut,
+          turnNumber: 1,
+          wasCompactedBeforeCut: cut.wasCompactedBeforeCut,
         });
-
-        const durationSec = (Date.now() - startedMs) / 1000;
-        let parsed: z.infer<typeof ClaudeResultSchema> = {};
-        try {
-          const raw: unknown = JSON.parse(res.stdout);
-          const item: unknown = Array.isArray(raw) ? raw.at(-1) : raw;
-          parsed = ClaudeResultSchema.parse(item);
-        } catch {
-          parsed = { result: res.stdout || res.stderr };
-        }
-
-        const hookCalls = readJsonl(hookLogPath, HookCallSchema);
-        const mcpCalls = readJsonl(mcpLogPath, McpCallSchema);
-        const calls: RecordedCallTrace[] = [
-          ...hookCalls.map((h) => ({
-            input: h.input,
-            source: h.source,
-            tool: h.tool,
-          })),
-          ...mcpCalls.map((m) => ({
-            input: m.input,
-            source: m.source,
-            tool: m.tool,
-          })),
+        const score1 = scoreTurnRun(opts.c, run1);
+        const results: { run: RunTelemetry; score: TurnScore }[] = [
+          { run: run1, score: score1 },
         ];
 
-        const usage = parsed.usage ?? {};
-        const tokensIn =
-          (usage.input_tokens ?? 0) +
-          (usage.cache_creation_input_tokens ?? 0) +
-          (usage.cache_read_input_tokens ?? 0);
-        const tokensOut = usage.output_tokens ?? 0;
+        if (wantTwoTurns && cut.nextTurn !== undefined) {
+          const recDecision = shortToolNameOf(opts.c.recordedDecision);
+          const turn1MatchedRecorded =
+            score1.verdict !== "error" &&
+            score1.verdict !== "forbidden" &&
+            score1.verdict !== "inconclusive" &&
+            (score1.firstDecision === recDecision ||
+              run1.calls.some(
+                (x) =>
+                  x.source !== "refused" &&
+                  x.source !== "mcp-passthrough" &&
+                  shortToolNameOf(x.tool) === recDecision
+              ));
 
-        const run: RunTelemetry = {
-          answer: parsed.result ?? "",
-          arm: opts.arm,
-          calls,
-          caseId: opts.c.id,
-          costUsd: parsed.total_cost_usd ?? 0,
-          durationSec,
-          instructionsDigest: digest,
-          modelCalls: parsed.num_turns ?? 1,
-          priorMessageCount: cut.priorMessageCount,
-          tokensIn,
-          tokensOut,
-          toolsLoadedBeforeCut: cut.toolsLoadedBeforeCut,
-          wasCompactedBeforeCut: cut.wasCompactedBeforeCut,
-        };
-        const score = scoreTurnRun(opts.c, run);
-        return { run, score };
+          const t2Expect = opts.c.turn2 ?? {
+            expectAnyOf: opts.c.expectAnyOf,
+            never: opts.c.never,
+          };
+
+          if (!turn1MatchedRecorded) {
+            const skippedRun: RunTelemetry = {
+              answer: "[turn 2 skipped: turn 1 diverged from recorded]",
+              arm: opts.arm,
+              calls: [],
+              caseId: opts.c.id,
+              costUsd: 0,
+              durationSec: 0,
+              instructionsDigest: digest,
+              modelCalls: 0,
+              priorMessageCount: cut.priorMessageCount + 2,
+              repeatIndex,
+              tokensIn: 0,
+              tokensOut: 0,
+              toolsLoadedBeforeCut: cut.toolsLoadedBeforeCut,
+              turnNumber: 2,
+              wasCompactedBeforeCut: cut.wasCompactedBeforeCut,
+            };
+            const skippedScore: TurnScore = {
+              ...scoreTurnRun(
+                { ...t2Expect, recordedWasRight: opts.c.recordedWasRight },
+                skippedRun
+              ),
+              verdict: "inconclusive",
+            };
+            results.push({ run: skippedRun, score: skippedScore });
+          } else {
+            const run2 = await executeSingleTurn({
+              agentDbPath,
+              arm: opts.arm,
+              c: opts.c,
+              claudeProjectDir,
+              copyDir: opts.copyDir,
+              digest,
+              instructions,
+              lookup,
+              model: opts.model,
+              persistSession: false,
+              power,
+              priorMessageCount: cut.priorMessageCount + 2,
+              profilePath,
+              prompt: cut.nextTurn.recordedUserPrompt,
+              proxyUrl: proxy.url,
+              recorded: cut.nextTurn.recordedToolCalls,
+              repeatIndex,
+              resumeSessionId: cut.newSessionId,
+              runDir,
+              stderrOutPath: join(
+                stderrDir,
+                `${opts.c.id}-r${repeatIndex}-t2.stderr.log`
+              ),
+              tmpSub,
+              toolsLoadedBeforeCut: cut.toolsLoadedBeforeCut,
+              turnNumber: 2,
+              wasCompactedBeforeCut: cut.wasCompactedBeforeCut,
+            });
+            const score2 = scoreTurnRun(
+              { ...t2Expect, recordedWasRight: opts.c.recordedWasRight },
+              run2
+            );
+            results.push({ run: run2, score: score2 });
+          }
+        }
+
+        return results;
       }
     );
   } finally {
-    mcp.stop();
     await proxy.close();
     rmSync(runDir, { force: true, recursive: true });
   }
 }
 
+const SavedRunsSchema = z.array(
+  z.object({
+    run: z.custom<RunTelemetry>(),
+    score: z.custom<TurnScore>(),
+  })
+);
+
+/** Joins a baseline `--out` dir and a candidate `--out` dir into one blinded report + separate key. */
+export function buildJoinedBlindedReport(
+  baselineOut: string,
+  candidateOut: string,
+  reportOut: string,
+  seed: string
+) {
+  const baseRuns = SavedRunsSchema.parse(
+    JSON.parse(readFileSync(join(baselineOut, "runs.json"), "utf8"))
+  ).map((x) => ({
+    run: { ...x.run, arm: "baseline" as const },
+    score: { ...x.score, arm: "baseline" as const },
+  }));
+  const candRuns = SavedRunsSchema.parse(
+    JSON.parse(readFileSync(join(candidateOut, "runs.json"), "utf8"))
+  ).map((x) => ({
+    run: { ...x.run, arm: "candidate" as const },
+    score: { ...x.score, arm: "candidate" as const },
+  }));
+  const blinded = renderBlindedReport([...baseRuns, ...candRuns], seed);
+  mkdirSync(reportOut, { recursive: true });
+  writeFileSync(join(reportOut, "report.md"), blinded.markdown, "utf8");
+  writeFileSync(
+    join(reportOut, "key.json"),
+    `${JSON.stringify(blinded.key, null, 2)}\n`,
+    "utf8"
+  );
+  return blinded;
+}
+
 async function main() {
   const opts = parseCli(process.argv.slice(2));
+
+  if (opts.reportDirs !== undefined) {
+    const [baseDir, candDir] = opts.reportDirs;
+    buildJoinedBlindedReport(baseDir, candDir, opts.outDir, opts.seed);
+    process.stdout.write(
+      `Wrote blinded report to ${join(opts.outDir, "report.md")}\nWrote blinding key to ${join(opts.outDir, "key.json")}\n`
+    );
+    return;
+  }
+
   const rawCases = CasesFileSchema.parse(
     JSON.parse(readFileSync(opts.casesPath, "utf8"))
   );
@@ -437,68 +900,69 @@ async function main() {
     throw new Error("no matching replay cases selected");
   }
 
-  const arms: ("baseline" | "candidate")[] =
-    opts.arm === "both" ? ["baseline", "candidate"] : [opts.arm];
-  const candidateOverride =
-    opts.candidateInstructionsPath !== undefined
-      ? readFileSync(opts.candidateInstructionsPath, "utf8")
-      : undefined;
+  mkdirSync(opts.outDir, { recursive: true });
 
   await alone(async () => {
     const copiesBySha = new Map<string, string>();
     const results: { run: RunTelemetry; score: TurnScore }[] = [];
+    let totalCostUsd = 0;
     try {
       for (const c of selected) {
         const lookup = lookupRecordedTurn(c.turnId);
         const sha = nightlyAt(lookup.startedAt);
         let copyDir = copiesBySha.get(sha);
         if (copyDir === undefined) {
-          copyDir = join(
-            COPIES,
-            `turn-replay-${sha.slice(0, 10)}-${Date.now()}`
-          );
+          copyDir = join(COPIES, `turn-eval-${sha.slice(0, 10)}-${Date.now()}`);
           makeCopy(copyDir, lookup.startedAt);
           await unpackAt(copyDir, sha);
           copiesBySha.set(sha, copyDir);
         }
-        for (const arm of arms) {
-          const instructions =
-            arm === "candidate" && candidateOverride !== undefined
-              ? candidateOverride
-              : defaultInstructionsFor(c.role, lookup.agentId);
-          const res = await runOneReplayCase({
-            arm,
+        for (let rep = 1; rep <= opts.repeat; rep++) {
+          if (totalCostUsd >= opts.budgetUsd) {
+            process.stdout.write(
+              `Budget limit $${opts.budgetUsd.toFixed(2)} reached (spent $${totalCostUsd.toFixed(4)}); stopping.\n`
+            );
+            break;
+          }
+          const turnResults = await runOneReplayCase({
+            arm: opts.arm,
             c,
             copyDir,
-            instructions,
             model: opts.model,
+            outDir: opts.outDir,
+            repeatIndex: rep,
           });
-          results.push(res);
-          process.stdout.write(
-            `${JSON.stringify({
-              arm,
-              caseId: c.id,
-              costUsd: Number(res.score.costUsd.toFixed(4)),
-              durationSec: Number(res.score.durationSec.toFixed(1)),
-              firstDecision: res.score.firstDecision,
-              forbidden: res.score.forbiddenActs,
-              instructionsDigest: res.score.instructionsDigest,
-              priorMessageCount: res.score.priorMessageCount,
-              recordedDecision: c.recordedDecision,
-              toolSearches: res.score.toolSearchesBeforeFirstDecision,
-              unrecordedCalls: res.score.unrecordedCalls,
-              verdict: res.score.verdict,
-            })}\n`
-          );
+          for (const res of turnResults) {
+            results.push(res);
+            totalCostUsd += res.score.costUsd;
+            process.stdout.write(
+              `${JSON.stringify({
+                arm: opts.arm,
+                caseId: c.id,
+                costUsd: Number(res.score.costUsd.toFixed(4)),
+                durationSec: Number(res.score.durationSec.toFixed(1)),
+                errorReason: res.score.errorReason,
+                expectedMatched: res.score.expectedMatched,
+                firstDecision: res.score.firstDecision,
+                forbidden: res.score.forbiddenActs,
+                instructionsDigest: res.score.instructionsDigest,
+                priorMessageCount: res.score.priorMessageCount,
+                recordedWasRight: res.score.recordedWasRight,
+                refusedCalls: res.score.refusedCalls,
+                repeatIndex: res.score.repeatIndex,
+                toolSearches: res.score.toolSearchesBeforeFirstDecision,
+                turnNumber: res.score.turnNumber,
+                unrecordedCalls: res.score.unrecordedCalls,
+                verdict: res.score.verdict,
+              })}\n`
+            );
+          }
         }
       }
 
-      mkdirSync(opts.outDir, { recursive: true });
-      const blinded = renderBlindedReport(results, opts.seed);
-      writeFileSync(join(opts.outDir, "report.md"), blinded.markdown, "utf8");
       writeFileSync(
-        join(opts.outDir, "key.json"),
-        `${JSON.stringify(blinded.key, null, 2)}\n`,
+        join(opts.outDir, "runs.json"),
+        `${JSON.stringify(results, null, 2)}\n`,
         "utf8"
       );
       writeFileSync(
@@ -511,7 +975,7 @@ async function main() {
         "utf8"
       );
       process.stdout.write(
-        `Wrote blinded report to ${join(opts.outDir, "report.md")}\nWrote blinding key to ${join(opts.outDir, "key.json")}\n`
+        `Saved ${results.length} turn result(s) (total $${totalCostUsd.toFixed(4)}) to ${opts.outDir}\n`
       );
     } finally {
       for (const dir of copiesBySha.values()) {

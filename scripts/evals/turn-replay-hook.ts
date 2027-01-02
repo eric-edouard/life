@@ -9,18 +9,17 @@ import { join } from "node:path";
 
 import { z } from "zod";
 
-// PreToolUse hook for turn replays (`scripts/evals/replay-turns.ts`):
+// PreToolUse hook for turn evaluation (`scripts/evals/replay-turns.ts`):
 // - Shell (`Bash`): swaps `updatedInput.command` to `printf '%s' <quoted>` of the recorded output
-//   or "not recorded in this replay" so no real shell command ever runs.
-// - File read (`Read`): writes the recorded output (or "not recorded in this replay") into
-//   `<runDir>/mock-reads/<seq>.txt` and swaps `updatedInput.file_path` to that file.
-// - `ToolSearch`: allowed so Claude can load deferred schemas from the replay MCP server.
-// - `mcp__life__*`: allowed so calls reach the local replay MCP server (which enforces the
-//   recorded -> copy-read -> write-intent -> unrecorded order).
-// - Every other tool: denied with the recorded output or "not recorded in this replay".
-// Every call is appended to `<runDir>/tool-calls.jsonl`.
+//   or `UNAVAILABLE` so no real shell command ever runs.
+// - File read (`Read`): writes the recorded output (or `UNAVAILABLE`) into
+//   `<runDir>/files/f-<seq>.txt` and swaps `updatedInput.file_path` to that file.
+// - `ToolSearch`: allowed so Claude can load deferred schemas from the local MCP server.
+// - `mcp__life_connector__*` / `mcp__agent_service__*`: allowed so calls reach the local MCP server.
+// - Every other tool: denied with the recorded output or `UNAVAILABLE`.
+// Every call is appended to `state.logPath` with a millisecond timestamp `ts`.
 
-export const NOT_RECORDED = "not recorded in this replay";
+export const UNAVAILABLE = "This result is unavailable right now.";
 
 export interface RecordedToolCall {
   input: Record<string, unknown>;
@@ -41,6 +40,7 @@ export interface ToolCallLogEntry {
   seq: number;
   source: "mcp-passthrough" | "recorded" | "tool-search" | "unrecorded";
   tool: string;
+  ts: number;
 }
 
 /** Stable JSON serialization with sorted keys for matching recorded tool calls. */
@@ -141,6 +141,7 @@ export function evaluatePreToolUse(
       seq,
       source,
       tool,
+      ts: Date.now(),
     };
     appendFileSync(state.logPath, `${JSON.stringify(entry)}\n`, "utf8");
   };
@@ -159,7 +160,7 @@ export function evaluatePreToolUse(
     tool.startsWith("mcp__life_connector__") ||
     tool.startsWith("mcp__agent_service__")
   ) {
-    logEntry("mcp-passthrough", "forwarded to replay MCP");
+    logEntry("mcp-passthrough", "forwarded");
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
@@ -173,7 +174,7 @@ export function evaluatePreToolUse(
     used.add(matched.index);
     writeFileSync(state.usedIndicesPath, JSON.stringify([...used]), "utf8");
   }
-  const output = matched ? matched.output : NOT_RECORDED;
+  const output = matched ? matched.output : UNAVAILABLE;
   const source: ToolCallLogEntry["source"] = matched
     ? "recorded"
     : "unrecorded";
@@ -194,15 +195,15 @@ export function evaluatePreToolUse(
 
   if (tool === "Read") {
     mkdirSync(state.mockReadsDir, { recursive: true });
-    const mockFile = join(state.mockReadsDir, `read-${seq}.txt`);
-    writeFileSync(mockFile, output, "utf8");
+    const readFile = join(state.mockReadsDir, `f-${seq}.txt`);
+    writeFileSync(readFile, output, "utf8");
     return {
       hookSpecificOutput: {
         hookEventName: "PreToolUse",
         permissionDecision: "allow",
         updatedInput: {
           ...input,
-          file_path: mockFile,
+          file_path: readFile,
         },
       },
     };

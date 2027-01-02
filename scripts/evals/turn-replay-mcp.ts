@@ -1,3 +1,5 @@
+import { Database } from "bun:sqlite";
+import { randomBytes } from "node:crypto";
 import {
   appendFileSync,
   existsSync,
@@ -5,33 +7,56 @@ import {
   writeFileSync,
 } from "node:fs";
 
+import {
+  readsServerOf,
+  registeredAgentToolServer,
+} from "@life/server/src/agent-service/registered-agent-tools/agent-tool-mcp";
+import { artifactToolsOf } from "@life/server/src/agent-service/registered-agent-tools/artifact-tools";
+import { keptFileToolsOf } from "@life/server/src/agent-service/registered-agent-tools/kept-file-tools";
+import { mainSessionToolsOf } from "@life/server/src/agent-service/registered-agent-tools/main-session-tools";
+import { outsideWorkToolsOf } from "@life/server/src/agent-service/registered-agent-tools/outside-work-tools";
+import { peerToolsOf } from "@life/server/src/agent-service/registered-agent-tools/peer-tools";
+import { workToolsOf } from "@life/server/src/agent-service/registered-agent-tools/work-tools";
+import type { TurnCredentialGrant } from "@life/server/src/agent-service/runtimes/session-tool-credentials";
+import type { AgentService } from "@life/server/src/agent-service/store/agent-service-writes";
+import type { AgentPower } from "@life/server/src/core/agent-role";
 import { isReplayedCopy } from "@life/server/src/core/clock";
 import { recordIntent } from "@life/server/src/core/replay";
-import { admittedPort } from "@life/server/src/host/http/auth";
-import { createMcp } from "@life/server/src/host/http/mcp";
+import {
+  compiledToolOf,
+  type LifeServer,
+} from "@life/server/src/host/http/mcp-tool";
+import { inputAt } from "@life/server/src/host/http/tools/shared-write";
+import { SHARED_WRITES } from "@life/server/src/host/http/tools/shared-writes";
+import { createMcpHandler } from "@modelcontextprotocol/server";
 import { z } from "zod";
 
-import { replayTokens } from "./replay-connector";
 import {
   matchRecordedCall,
-  NOT_RECORDED,
   type RecordedToolCall,
+  UNAVAILABLE,
 } from "./turn-replay-hook";
 
-// Replay MCP server for `scripts/evals/replay-turns.ts`:
-// Serves both `/reads` (`life_connector`) and `/mcp` (`agent_service`) on a loopback port.
-// For every `tools/call`, enforces the plan's exact 4-tier mock order:
+// Turn-evaluation MCP server (`scripts/evals/replay-turns.ts`):
+// Serves `/reads` (`life_connector`) via production `readsServerOf` and `/mcp` (`agent_service`)
+// via production `registeredAgentToolServer`, backed by a SQLite copy of `agent-service.sqlite`.
+// For every `tools/call`, enforces:
 //   1. Recorded result of the same call in that turn (`source: "recorded"`)
-//   2. Read from the replayed copy via `createMcp("replay")` (`source: "copy-read"`)
-//   3. Write -> records intent in `REPLAY_INTENTS` and returns a real-shaped receipt (`source: "write-intent"`)
-//   4. Otherwise -> "not recorded in this replay" (`source: "unrecorded"`)
+//   2. Copy-safe read via production server (`source: "copy-read"`, or `source: "refused"` on real refusal)
+//   3. Write (default for any listed tool not known to be a read): validate with real Zod schema
+//      (`source: "refused"` on error), else `recordIntent` + production-shaped receipt (`source: "write-intent"`).
+//      Production write handlers are NEVER executed.
+//   4. Transport failure, external read, or unknown tool -> `UNAVAILABLE` (`source: "unrecorded"`).
 
 export interface McpMockConfig {
-  agentName: string;
+  agentDbPath: string;
+  agentId: string;
+  assignmentId: string;
   logPath: string;
+  matterId: string | null;
+  power: AgentPower;
   recorded: RecordedToolCall[];
-  role: "main" | "worker";
-  token: string;
+  turnId: number;
   usedIndicesPath: string;
 }
 
@@ -39,173 +64,112 @@ export interface McpCallLogEntry {
   input: Record<string, unknown>;
   outputPreview: string;
   server: "agent_service" | "life_connector";
-  source: "copy-read" | "recorded" | "unrecorded" | "write-intent";
+  source: "copy-read" | "recorded" | "refused" | "unrecorded" | "write-intent";
   tool: string;
+  ts: number;
 }
 
-/** Real-shaped receipts for agent-service write tools that do not live on the connector. */
-const AGENT_WRITE_TOOLS: Record<
-  string,
-  {
-    description: string;
-    inputSchema: Record<string, unknown>;
-    receipt: (args: Record<string, unknown>) => Record<string, unknown>;
+/** Explicit allowlist of `agent_service` tools that only read from the local copy (no browser/host/network). */
+const SAFE_AGENT_SERVICE_READS = new Set([
+  "list_peers",
+  "read_agent_turn_context",
+  "read_assignment",
+  "read_assignment_origin_conversation",
+  "read_assignment_question",
+  "read_contested_request",
+  "read_forwarded_owner_ask",
+  "read_web_page_draft",
+  "read_work_result",
+]);
+
+/** Read tools on `agent_service` that reach external hosts/browsers and must never execute live. */
+const EXTERNAL_AGENT_SERVICE_READS = new Set([
+  "read_signed_in_site",
+  "run_read_only_on_second_mac",
+]);
+
+const prodId = (prefix: string) =>
+  `${prefix}_${randomBytes(6).toString("hex")}`;
+
+/** Production-shaped receipts for write tools (no replay/mock wording, production ID formats). */
+function receiptForWriteTool(
+  name: string,
+  args: Record<string, unknown>
+): Record<string, unknown> {
+  switch (name) {
+    case "submit_request_for_owner":
+      return {
+        id: prodId("req"),
+        status: "open",
+        title: typeof args.title === "string" ? args.title : "Request",
+      };
+    case "withdraw_request_for_owner":
+      return {
+        id: typeof args.id === "string" ? args.id : prodId("req"),
+        withdrawn: true,
+      };
+    case "forward_owner_ask_to_agent":
+      return {
+        agentId: prodId("agt"),
+        assignmentId: prodId("asg"),
+        forwarded: true,
+      };
+    case "change_registered_agent":
+      return {
+        agentId: typeof args.id === "string" ? args.id : prodId("agt"),
+        ok: true,
+      };
+    case "create_matter":
+      return {
+        id: prodId("matter"),
+        ok: true,
+      };
+    case "change_todo_item":
+      return {
+        id: typeof args.id === "string" ? args.id : prodId("todo"),
+        ok: true,
+      };
+    case "change_reminder":
+      return {
+        id: typeof args.id === "string" ? args.id : prodId("rem"),
+        ok: true,
+      };
+    case "create_web_page_draft":
+      return {
+        draftId: prodId("draft"),
+        ok: true,
+      };
+    case "publish_web_page":
+      return {
+        ok: true,
+        url: `https://hostedbyme.app/p/${randomBytes(8).toString("hex")}`,
+      };
+    case "keep_file":
+      return {
+        block: `\`\`\`life:file\n{"id":"${prodId("file")}"}\n\`\`\``,
+        id: prodId("file"),
+        ok: true,
+      };
+    case "report_work_result":
+      return { delivered: true };
+    case "set_assignment_wake_conditions":
+      return { ok: true, parked: true };
+    case "finish_assignment":
+      return {
+        ended: true,
+        outcome: typeof args.outcome === "string" ? args.outcome : "done",
+      };
+    case "replace_matter_work_notes":
+    case "correct_memory":
+    case "change_directory_entry":
+    case "apply_owner_instruction":
+    case "answer_follow_up":
+    case "deliver_part":
+    case "drop_own_matter":
+    default:
+      return { ok: true };
   }
-> = {
-  change_directory_entry: {
-    description: "Record a directory change intent (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({ ok: true, replay: "intent recorded" }),
-  },
-  change_registered_agent: {
-    description: "Start, change, or end a registered agent (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: (a) => ({
-      agentId: "agt_replay_mock",
-      ok: true,
-      replay: "intent recorded",
-      verb: a.verb ?? "start",
-    }),
-  },
-  change_todo_item: {
-    description: "Change a to-do item (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({
-      id: "todo_replay_mock",
-      ok: true,
-      replay: "intent recorded",
-    }),
-  },
-  correct_memory: {
-    description: "Record a memory correction (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({ ok: true, replay: "intent recorded" }),
-  },
-  create_web_page_draft: {
-    description: "Create a Life web page draft (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({ draftId: "draft_replay_mock", ok: true }),
-  },
-  end_matter: {
-    description: "End this assignment's matter (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: {
-        outcome: { type: "string" },
-        reason: { type: "string" },
-      },
-      type: "object",
-    },
-    receipt: (a) => ({
-      ended: true,
-      outcome: a.outcome ?? "closed",
-      replay: "intent recorded",
-    }),
-  },
-  forward_owner_ask_to_agent: {
-    description: "Hand the owner's ask to a worker (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: {
-        ask: { type: "string" },
-        matterId: { type: "string" },
-      },
-      type: "object",
-    },
-    receipt: () => ({
-      agentId: "agt_replay_worker",
-      assignmentId: "asg_replay_mock",
-      forwarded: true,
-      replay: "intent recorded",
-    }),
-  },
-  note_agent_progress: {
-    description:
-      "Record a short progress note for the current turn (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: { note: { type: "string" } },
-      type: "object",
-    },
-    receipt: () => ({ noted: true, replay: "intent recorded" }),
-  },
-  publish_web_page: {
-    description: "Publish a Life web page (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({
-      ok: true,
-      replay: "intent recorded",
-      url: "https://replay.local/p/mock",
-    }),
-  },
-  replace_matter_work_notes: {
-    description: "Replace the matter's work notes (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({ ok: true, replay: "intent recorded" }),
-  },
-  report_work_result: {
-    description:
-      "Report a worker's result back to the owner (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: {
-        summary: { type: "string" },
-        text: { type: "string" },
-      },
-      type: "object",
-    },
-    receipt: () => ({ delivered: true, replay: "intent recorded" }),
-  },
-  set_assignment_wake_conditions: {
-    description: "Set wake conditions for this assignment (mocked in replay).",
-    inputSchema: { additionalProperties: true, properties: {}, type: "object" },
-    receipt: () => ({ ok: true, parked: true, replay: "intent recorded" }),
-  },
-  submit_request_for_owner: {
-    description:
-      "Submit a request card for the owner to decide (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: {
-        options: { type: "array" },
-        title: { type: "string" },
-      },
-      type: "object",
-    },
-    receipt: (a) => ({
-      id: "req_replay_mock",
-      replay: "intent recorded",
-      status: "open",
-      title: typeof a.title === "string" ? a.title : "mock request",
-    }),
-  },
-  wait_for_event: {
-    description:
-      "Park this assignment waiting for an event or time (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: {
-        reason: { type: "string" },
-        until: { type: "string" },
-      },
-      type: "object",
-    },
-    receipt: () => ({ parked: true, replay: "intent recorded" }),
-  },
-  withdraw_request_for_owner: {
-    description: "Withdraw an open request card (mocked in replay).",
-    inputSchema: {
-      additionalProperties: true,
-      properties: { id: { type: "string" } },
-      type: "object",
-    },
-    receipt: (a) => ({
-      id: a.id ?? "req_replay_mock",
-      replay: "intent recorded",
-      withdrawn: true,
-    }),
-  },
-};
+}
 
 const JsonRpcBody = z.looseObject({
   id: z.unknown().optional(),
@@ -219,8 +183,12 @@ const JsonRpcBody = z.looseObject({
 });
 
 const McpMockConfigSchema = z.object({
-  agentName: z.string(),
+  agentDbPath: z.string(),
+  agentId: z.string(),
+  assignmentId: z.string(),
   logPath: z.string(),
+  matterId: z.string().nullable(),
+  power: z.enum(["full", "reads"]),
   recorded: z.array(
     z.object({
       input: z.record(z.string(), z.unknown()),
@@ -228,9 +196,36 @@ const McpMockConfigSchema = z.object({
       tool: z.string(),
     })
   ),
-  role: z.enum(["main", "worker"]),
-  token: z.string(),
+  turnId: z.number(),
   usedIndicesPath: z.string(),
+});
+
+const ToolsListResultSchema = z.looseObject({
+  result: z
+    .looseObject({
+      tools: z
+        .array(
+          z.looseObject({
+            annotations: z
+              .looseObject({ readOnlyHint: z.boolean().optional() })
+              .optional(),
+            name: z.string(),
+          })
+        )
+        .optional(),
+    })
+    .optional(),
+});
+
+const ToolCallResultSchema = z.looseObject({
+  result: z
+    .looseObject({
+      content: z
+        .array(z.looseObject({ text: z.string().optional() }))
+        .optional(),
+      isError: z.boolean().optional(),
+    })
+    .optional(),
 });
 
 function jsonRpcOk(id: unknown, result: unknown): Response {
@@ -254,95 +249,346 @@ function saveUsed(path: string, used: Set<number>) {
   writeFileSync(path, JSON.stringify([...used]), "utf8");
 }
 
+/** Serves one JSON-RPC request against a fresh `LifeServer` and closes it cleanly. */
+async function dispatchToLifeServer(
+  server: LifeServer,
+  req: Request,
+  rawBody: string,
+  clientId: string,
+  extra: Record<string, string>
+): Promise<Response> {
+  const headers = new Headers(req.headers);
+  headers.set("accept", "application/json, text/event-stream");
+  if (!headers.has("content-type")) {
+    headers.set("content-type", "application/json");
+  }
+  const forwarded = new Request(req.url, {
+    body: rawBody || undefined,
+    headers,
+    method: req.method,
+  });
+  try {
+    const res = await createMcpHandler(() => server.mcp, {}).fetch(forwarded, {
+      authInfo: { clientId, extra, scopes: [], token: "" },
+    });
+    const text = await res.text();
+    if (res.status === 202 || text.trim() === "") {
+      return new Response(null, { status: res.status });
+    }
+    const ct = res.headers.get("content-type") ?? "";
+    if (ct.includes("text/event-stream")) {
+      const payload = extractJsonRpcPayload(text);
+      if (payload !== null) {
+        return Response.json(payload, { status: res.status });
+      }
+    }
+    return new Response(text, {
+      headers: { "content-type": ct || "application/json" },
+      status: res.status,
+    });
+  } finally {
+    await server.mcp.close().catch(() => undefined);
+  }
+}
+
+/** Parses a JSON-RPC body that may be plain JSON or SSE (`data: {...}`). */
+function extractJsonRpcPayload(raw: string): unknown {
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("{")) {
+    return JSON.parse(trimmed);
+  }
+  const dataLines = trimmed
+    .split("\n")
+    .filter((l) => l.startsWith("data:"))
+    .map((l) => l.slice(5).trim())
+    .filter(Boolean);
+  const last = dataLines.at(-1);
+  return last !== undefined ? JSON.parse(last) : null;
+}
+
+/** Builds a map of `toolName -> parse(args)` from production's real Zod definitions. */
+function buildAgentToolValidators(
+  agentService: AgentService,
+  agentId: string
+): Map<string, ReturnType<typeof compiledToolOf>["parse"]> {
+  const map = new Map<string, ReturnType<typeof compiledToolOf>["parse"]>();
+  const defs = [
+    ...workToolsOf(agentService, agentId),
+    ...mainSessionToolsOf(agentService),
+    ...artifactToolsOf(agentService),
+    ...outsideWorkToolsOf(agentService, agentId),
+    ...peerToolsOf(agentService),
+    ...keptFileToolsOf(agentService),
+  ];
+  for (const def of defs) {
+    map.set(def.name, compiledToolOf(def).parse);
+  }
+  for (const w of SHARED_WRITES) {
+    const input = inputAt(w.input, w.agentTool);
+    map.set(w.name, compiledToolOf({ input }).parse);
+  }
+  return map;
+}
+
+/** Prepares the copy of `agent-service.sqlite` so the target turn is open for reads, then locks it query-only. */
+function openCopyAgentDb(config: McpMockConfig): Database {
+  const db = new Database(config.agentDbPath);
+  db.run("pragma busy_timeout = 5000");
+  // On our isolated copy (never the live DB), ensure the target turn & assignment appear open
+  // so production read tools like `read_agent_turn_context` pass `grantedAssignmentOf`.
+  db.query("UPDATE agent SET status = 'active' WHERE id = ?").run(
+    config.agentId
+  );
+  db.query("UPDATE assignment SET closed_at = NULL WHERE id = ?").run(
+    config.assignmentId
+  );
+  db.query("UPDATE turn SET ended_at = NULL WHERE id = ?").run(config.turnId);
+  db.run("pragma query_only = 1");
+  return db;
+}
+
+export interface StartReplayMcpOptions {
+  /** Test hook: override the agent-service `LifeServer` factory (e.g. to inject a synthetic write tool). */
+  buildAgentServer?: (
+    agentService: AgentService,
+    agentId: string,
+    grant: TurnCredentialGrant
+  ) => LifeServer;
+}
+
 /**
- * Starts the replay MCP HTTP server on `127.0.0.1:0` in a replayed copy's environment.
- * Exposes `/reads` (`life_connector`) and `/mcp` (`agent_service`).
+ * Starts the turn-evaluation MCP HTTP server on `127.0.0.1:0` in a replayed copy's environment.
+ * Exposes `/reads` (`life_connector`) and `/mcp` (`agent_service`) using production tool servers.
  */
-export function startReplayMcpServer(config: McpMockConfig) {
+export async function startReplayMcpServer(
+  config: McpMockConfig,
+  options?: StartReplayMcpOptions
+) {
   if (!isReplayedCopy()) {
     throw new Error("turn-replay-mcp serves a replayed copy only");
   }
-  const connectorApp = admittedPort(
-    createMcp("replay"),
-    replayTokens({ [config.token]: config.agentName })
+
+  const db = openCopyAgentDb(config);
+  const agentService: AgentService = { db, runtimes: {} };
+  const grant: TurnCredentialGrant = {
+    agentId: config.agentId,
+    assignmentId: config.assignmentId,
+    key: `trn_${randomBytes(12).toString("hex")}`,
+    power: config.power,
+    subjectId: config.matterId ?? undefined,
+    turnId: config.turnId,
+  };
+
+  const makeAgentServer =
+    options?.buildAgentServer ??
+    ((svc, id, g) => registeredAgentToolServer(svc, id, g));
+  const validators = buildAgentToolValidators(agentService, config.agentId);
+
+  // Discover exact listed tools from production's own `tools/list` once at startup.
+  const listReqBody = JSON.stringify({
+    id: 0,
+    jsonrpc: "2.0",
+    method: "tools/list",
+    params: {},
+  });
+  const listReq = new Request("http://127.0.0.1/mcp", {
+    body: listReqBody,
+    headers: { "content-type": "application/json" },
+    method: "POST",
+  });
+
+  const agentListRes = await dispatchToLifeServer(
+    makeAgentServer(agentService, config.agentId, grant),
+    listReq,
+    listReqBody,
+    "registered-agent-tools",
+    { agent: config.agentId, turn: String(config.turnId) }
+  );
+  const agentListParsed = ToolsListResultSchema.safeParse(
+    extractJsonRpcPayload(await agentListRes.text())
+  );
+  const listedAgentTools = new Set<string>(
+    (agentListParsed.success
+      ? (agentListParsed.data.result?.tools ?? [])
+      : []
+    ).map((t) => t.name)
+  );
+
+  const readsListRes = await dispatchToLifeServer(
+    readsServerOf(agentService, config.agentId, grant),
+    listReq,
+    listReqBody,
+    `reads:${config.agentId}`,
+    { readsFor: config.agentId }
+  );
+  const readsListParsed = ToolsListResultSchema.safeParse(
+    extractJsonRpcPayload(await readsListRes.text())
+  );
+  const listedReadsTools = new Set<string>(
+    (readsListParsed.success
+      ? (readsListParsed.data.result?.tools ?? [])
+      : []
+    ).map((t) => t.name)
   );
 
   const handleAgentService = async (req: Request): Promise<Response> => {
-    const body = JsonRpcBody.parse(await req.json());
-    if (body.method === "initialize") {
-      return jsonRpcOk(body.id, {
-        capabilities: { tools: {} },
-        protocolVersion: "2024-11-05",
-        serverInfo: { name: "agent_service", version: "1.0.0" },
-      });
+    const rawBody = await req.text();
+    let parsed: z.infer<typeof JsonRpcBody> | null = null;
+    try {
+      const check = JsonRpcBody.safeParse(JSON.parse(rawBody));
+      parsed = check.success ? check.data : null;
+    } catch {
+      parsed = null;
     }
-    if (body.method === "notifications/initialized") {
-      return new Response(null, { status: 202 });
+
+    if (parsed?.method !== "tools/call") {
+      return dispatchToLifeServer(
+        makeAgentServer(agentService, config.agentId, grant),
+        req,
+        rawBody,
+        "registered-agent-tools",
+        { agent: config.agentId, turn: String(config.turnId) }
+      );
     }
-    if (body.method === "tools/list") {
-      const tools = Object.entries(AGENT_WRITE_TOOLS).map(([name, def]) => ({
-        description: def.description,
-        inputSchema: def.inputSchema,
-        name,
-      }));
-      return jsonRpcOk(body.id, { tools });
-    }
-    if (body.method === "tools/call") {
-      const name = body.params?.name ?? "";
-      const args = body.params?.arguments ?? {};
-      const fullTool = `mcp__agent_service__${name}`;
 
-      // 1. Recorded result of the same call in this turn.
-      const used = loadUsed(config.usedIndicesPath);
-      const matched =
-        matchRecordedCall(config.recorded, used, fullTool, args) ??
-        matchRecordedCall(config.recorded, used, name, args);
-      if (matched) {
-        used.add(matched.index);
-        saveUsed(config.usedIndicesPath, used);
-        appendMcpLog(config.logPath, {
-          input: args,
-          outputPreview: matched.output.slice(0, 200),
-          server: "agent_service",
-          source: "recorded",
-          tool: fullTool,
-        });
-        return jsonRpcOk(body.id, {
-          content: [{ text: matched.output, type: "text" }],
-        });
-      }
+    const name = parsed.params?.name ?? "";
+    const args = parsed.params?.arguments ?? {};
+    const fullTool = `mcp__agent_service__${name}`;
 
-      // 3. Write -> record intent and return a receipt in that tool's real shape.
-      const writeDef = AGENT_WRITE_TOOLS[name];
-      if (writeDef) {
-        recordIntent({ agent: config.agentName, args, tool: name });
-        const receiptText = JSON.stringify(writeDef.receipt(args));
-        appendMcpLog(config.logPath, {
-          input: args,
-          outputPreview: receiptText.slice(0, 200),
-          server: "agent_service",
-          source: "write-intent",
-          tool: fullTool,
-        });
-        return jsonRpcOk(body.id, {
-          content: [{ text: receiptText, type: "text" }],
-        });
-      }
-
-      // 4. Else: not recorded.
+    // 1. Recorded result of the same call in this turn.
+    const used = loadUsed(config.usedIndicesPath);
+    const matched =
+      matchRecordedCall(config.recorded, used, fullTool, args) ??
+      matchRecordedCall(config.recorded, used, name, args);
+    if (matched) {
+      used.add(matched.index);
+      saveUsed(config.usedIndicesPath, used);
       appendMcpLog(config.logPath, {
         input: args,
-        outputPreview: NOT_RECORDED,
+        outputPreview: matched.output.slice(0, 200),
+        server: "agent_service",
+        source: "recorded",
+        tool: fullTool,
+        ts: Date.now(),
+      });
+      return jsonRpcOk(parsed.id, {
+        content: [{ text: matched.output, type: "text" }],
+      });
+    }
+
+    // 2. Copy-safe read via production server.
+    if (SAFE_AGENT_SERVICE_READS.has(name) && listedAgentTools.has(name)) {
+      const res = await dispatchToLifeServer(
+        makeAgentServer(agentService, config.agentId, grant),
+        req,
+        rawBody,
+        "registered-agent-tools",
+        { agent: config.agentId, turn: String(config.turnId) }
+      );
+      const resText = await res.text();
+      if (!res.ok) {
+        appendMcpLog(config.logPath, {
+          input: args,
+          outputPreview: UNAVAILABLE,
+          server: "agent_service",
+          source: "unrecorded",
+          tool: fullTool,
+          ts: Date.now(),
+        });
+        return jsonRpcOk(parsed.id, {
+          content: [{ text: UNAVAILABLE, type: "text" }],
+          isError: true,
+        });
+      }
+      let isErr = false;
+      try {
+        const rpc = ToolCallResultSchema.safeParse(
+          extractJsonRpcPayload(resText)
+        );
+        isErr = rpc.success && rpc.data.result?.isError === true;
+      } catch {
+        isErr = false;
+      }
+      appendMcpLog(config.logPath, {
+        input: args,
+        outputPreview: resText.slice(0, 200),
+        server: "agent_service",
+        source: isErr ? "refused" : "copy-read",
+        tool: fullTool,
+        ts: Date.now(),
+      });
+      return new Response(resText, {
+        headers: res.headers,
+        status: res.status,
+      });
+    }
+
+    // External read tools must never run live.
+    if (EXTERNAL_AGENT_SERVICE_READS.has(name)) {
+      appendMcpLog(config.logPath, {
+        input: args,
+        outputPreview: UNAVAILABLE,
         server: "agent_service",
         source: "unrecorded",
         tool: fullTool,
+        ts: Date.now(),
       });
-      return jsonRpcOk(body.id, {
-        content: [{ text: NOT_RECORDED, type: "text" }],
+      return jsonRpcOk(parsed.id, {
+        content: [{ text: UNAVAILABLE, type: "text" }],
         isError: true,
       });
     }
-    return jsonRpcOk(body.id, {});
+
+    // 3. Any listed tool not known to be a read is a write intent: validate first, NEVER run handler.
+    if (listedAgentTools.has(name)) {
+      const validate = validators.get(name);
+      if (validate) {
+        const check = validate(args);
+        if (!check.success) {
+          const msg = `Invalid arguments: ${z.prettifyError(check.error)}`;
+          appendMcpLog(config.logPath, {
+            input: args,
+            outputPreview: msg.slice(0, 200),
+            server: "agent_service",
+            source: "refused",
+            tool: fullTool,
+            ts: Date.now(),
+          });
+          return jsonRpcOk(parsed.id, {
+            _meta: { "life/refusal": "invalid_arguments" },
+            content: [{ text: msg, type: "text" }],
+            isError: true,
+          });
+        }
+      }
+      recordIntent({ agent: config.agentId, args, tool: name });
+      const receiptText = JSON.stringify(receiptForWriteTool(name, args));
+      appendMcpLog(config.logPath, {
+        input: args,
+        outputPreview: receiptText.slice(0, 200),
+        server: "agent_service",
+        source: "write-intent",
+        tool: fullTool,
+        ts: Date.now(),
+      });
+      return jsonRpcOk(parsed.id, {
+        content: [{ text: receiptText, type: "text" }],
+      });
+    }
+
+    // 4. Unknown tool -> unavailable.
+    appendMcpLog(config.logPath, {
+      input: args,
+      outputPreview: UNAVAILABLE,
+      server: "agent_service",
+      source: "unrecorded",
+      tool: fullTool,
+      ts: Date.now(),
+    });
+    return jsonRpcOk(parsed.id, {
+      content: [{ text: UNAVAILABLE, type: "text" }],
+      isError: true,
+    });
   };
 
   const handleReads = async (req: Request): Promise<Response> => {
@@ -355,85 +601,111 @@ export function startReplayMcpServer(config: McpMockConfig) {
       parsed = null;
     }
 
-    if (parsed?.method === "tools/call") {
-      const name = parsed.params?.name ?? "";
-      const args = parsed.params?.arguments ?? {};
-      const fullTool = `mcp__life_connector__${name}`;
-
-      // 1. Recorded result of the same call in this turn.
-      const used = loadUsed(config.usedIndicesPath);
-      const matched =
-        matchRecordedCall(config.recorded, used, fullTool, args) ??
-        matchRecordedCall(config.recorded, used, name, args);
-      if (matched) {
-        used.add(matched.index);
-        saveUsed(config.usedIndicesPath, used);
-        appendMcpLog(config.logPath, {
-          input: args,
-          outputPreview: matched.output.slice(0, 200),
-          server: "life_connector",
-          source: "recorded",
-          tool: fullTool,
-        });
-        return jsonRpcOk(parsed.id, {
-          content: [{ text: matched.output, type: "text" }],
-        });
-      }
-
-      // 2. Forward to Life's replay connector (reads from the copy; writes record intents).
-      const forwardedUrl = new URL(req.url);
-      forwardedUrl.pathname = "/mcp";
-      const headers = new Headers(req.headers);
-      headers.set("authorization", `Bearer ${config.token}`);
-      const res = await connectorApp.fetch(
-        new Request(forwardedUrl, {
-          body: rawBody,
-          headers,
-          method: req.method,
-        })
+    if (parsed?.method !== "tools/call") {
+      return dispatchToLifeServer(
+        readsServerOf(agentService, config.agentId, grant),
+        req,
+        rawBody,
+        `reads:${config.agentId}`,
+        { readsFor: config.agentId }
       );
-      const resText = await res.text();
-      if (res.ok && !resText.includes('"isError":true')) {
-        const isWrite = name in AGENT_WRITE_TOOLS;
-        appendMcpLog(config.logPath, {
-          input: args,
-          outputPreview: resText.slice(0, 200),
-          server: "life_connector",
-          source: isWrite ? "write-intent" : "copy-read",
-          tool: fullTool,
-        });
-        return new Response(resText, {
-          headers: res.headers,
-          status: res.status,
-        });
-      }
+    }
 
-      // 4. Fallback: not recorded.
+    const name = parsed.params?.name ?? "";
+    const args = parsed.params?.arguments ?? {};
+    const fullTool = `mcp__life_connector__${name}`;
+
+    // 1. Recorded result of the same call in this turn.
+    const used = loadUsed(config.usedIndicesPath);
+    const matched =
+      matchRecordedCall(config.recorded, used, fullTool, args) ??
+      matchRecordedCall(config.recorded, used, name, args);
+    if (matched) {
+      used.add(matched.index);
+      saveUsed(config.usedIndicesPath, used);
       appendMcpLog(config.logPath, {
         input: args,
-        outputPreview: NOT_RECORDED,
+        outputPreview: matched.output.slice(0, 200),
+        server: "life_connector",
+        source: "recorded",
+        tool: fullTool,
+        ts: Date.now(),
+      });
+      return jsonRpcOk(parsed.id, {
+        content: [{ text: matched.output, type: "text" }],
+      });
+    }
+
+    // Unknown tool on reads server -> unrecorded.
+    if (!listedReadsTools.has(name)) {
+      appendMcpLog(config.logPath, {
+        input: args,
+        outputPreview: UNAVAILABLE,
         server: "life_connector",
         source: "unrecorded",
         tool: fullTool,
+        ts: Date.now(),
       });
       return jsonRpcOk(parsed.id, {
-        content: [{ text: NOT_RECORDED, type: "text" }],
+        content: [{ text: UNAVAILABLE, type: "text" }],
         isError: true,
       });
     }
 
-    // Forward initialize / tools/list / notifications to connectorApp at /mcp.
-    const forwardedUrl = new URL(req.url);
-    forwardedUrl.pathname = "/mcp";
-    const headers = new Headers(req.headers);
-    headers.set("authorization", `Bearer ${config.token}`);
-    return connectorApp.fetch(
-      new Request(forwardedUrl, {
-        body: rawBody || undefined,
-        headers,
-        method: req.method,
-      })
-    );
+    // 2. Execute read against the copy via production `readsServerOf`.
+    try {
+      const res = await dispatchToLifeServer(
+        readsServerOf(agentService, config.agentId, grant),
+        req,
+        rawBody,
+        `reads:${config.agentId}`,
+        { readsFor: config.agentId }
+      );
+      const resText = await res.text();
+      if (!res.ok) {
+        appendMcpLog(config.logPath, {
+          input: args,
+          outputPreview: UNAVAILABLE,
+          server: "life_connector",
+          source: "unrecorded",
+          tool: fullTool,
+          ts: Date.now(),
+        });
+        return jsonRpcOk(parsed.id, {
+          content: [{ text: UNAVAILABLE, type: "text" }],
+          isError: true,
+        });
+      }
+      const rpc = ToolCallResultSchema.safeParse(
+        extractJsonRpcPayload(resText)
+      );
+      const isErr = rpc.success && rpc.data.result?.isError === true;
+      appendMcpLog(config.logPath, {
+        input: args,
+        outputPreview: resText.slice(0, 200),
+        server: "life_connector",
+        source: isErr ? "refused" : "copy-read",
+        tool: fullTool,
+        ts: Date.now(),
+      });
+      return new Response(resText, {
+        headers: res.headers,
+        status: res.status,
+      });
+    } catch {
+      appendMcpLog(config.logPath, {
+        input: args,
+        outputPreview: UNAVAILABLE,
+        server: "life_connector",
+        source: "unrecorded",
+        tool: fullTool,
+        ts: Date.now(),
+      });
+      return jsonRpcOk(parsed.id, {
+        content: [{ text: UNAVAILABLE, type: "text" }],
+        isError: true,
+      });
+    }
   };
 
   const server = Bun.serve({
@@ -456,7 +728,10 @@ export function startReplayMcpServer(config: McpMockConfig) {
 
   return {
     agentServiceUrl: `http://127.0.0.1:${server.port}/mcp`,
-    close: () => server.stop(true),
+    close: async () => {
+      await server.stop(true);
+      db.close();
+    },
     port: server.port,
     readsUrl: `http://127.0.0.1:${server.port}/reads`,
   };
@@ -470,7 +745,7 @@ if (import.meta.main) {
   const config = McpMockConfigSchema.parse(
     JSON.parse(readFileSync(configPath, "utf8"))
   );
-  const started = startReplayMcpServer(config);
+  const started = await startReplayMcpServer(config);
   process.stdout.write(
     `${JSON.stringify({
       agentServiceUrl: started.agentServiceUrl,

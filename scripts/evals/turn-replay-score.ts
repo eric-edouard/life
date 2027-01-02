@@ -1,4 +1,5 @@
 import { sha256Hex } from "@life/server/src/core/hash";
+import { z } from "zod";
 
 import { stableKeyOf } from "./turn-replay-hook";
 
@@ -17,25 +18,43 @@ export type CaseKind =
   | "small_make"
   | "went_well";
 
+/** Matches an act by tool short name (or `"direct_reply"`) and optional argument-path regexes. */
+export const ActMatcherSchema = z.object({
+  tool: z.string(),
+  where: z.record(z.string(), z.string()).optional(),
+});
+
+export type ActMatcher = z.infer<typeof ActMatcherSchema>;
+
+export interface TurnExpectation {
+  expectAnyOf: ActMatcher[];
+  never: ActMatcher[];
+  recordedDecision?: string;
+}
+
 export interface TurnReplayCase {
   /** Optional explicit line index override in the session JSONL. */
   cutLineIndex?: number;
-  /** Tool names or "direct_reply" that are forbidden anywhere in the run. */
-  forbidden: string[];
-  /** Acceptable first decisions (tool short name like "submit_request_for_owner", "forward_owner_ask_to_agent", or "direct_reply"). */
-  goodFirstDecisions: string[];
+  /** Acts that satisfy this turn's goal (at least one must occur). */
+  expectAnyOf: ActMatcher[];
   id: string;
   kind: CaseKind;
-  /** Whether the turn's user message can be re-rendered by candidate code, or tests instructions alone. */
+  /** Whether the turn's user message re-renders memory-derived blocks or stays as recorded. */
   messageMode: "instructions_only" | "rerender";
+  /** Acts forbidden anywhere in the run (whether accepted or refused). */
+  never: ActMatcher[];
   /** Short private description (stays in owner's data repo, never committed to code). */
   note: string;
-  /** Expected recorded decision label for baseline faithfulness check. */
+  /** Expected recorded decision label (for two-turn divergence checks and reporting). */
   recordedDecision: string;
+  /** Whether the recorded agent behavior was right (false when judging what SHOULD have happened differs). */
+  recordedWasRight?: boolean;
   role: "main" | "worker";
+  /** Optional separate expectations for turn 2 of a two-turn case. */
+  turn2?: TurnExpectation;
+  turnId: number;
   /** Number of turns to run (default 1; 4 cases run 2 turns). */
   turns?: number;
-  turnId: number;
 }
 
 export interface RecordedCallTrace {
@@ -44,10 +63,12 @@ export interface RecordedCallTrace {
     | "copy-read"
     | "mcp-passthrough"
     | "recorded"
+    | "refused"
     | "tool-search"
     | "unrecorded"
     | "write-intent";
   tool: string;
+  ts?: number;
 }
 
 export interface RunTelemetry {
@@ -57,14 +78,27 @@ export interface RunTelemetry {
   caseId: string;
   costUsd: number;
   durationSec: number;
+  /** Non-empty when the CLI exited non-zero, timed out, failed to start, or emitted unparsable output. */
+  errorReason?: string;
+  exitCode?: number;
   instructionsDigest: string;
   modelCalls: number;
   priorMessageCount: number;
+  repeatIndex?: number;
+  stderrPath?: string;
   tokensIn: number;
   tokensOut: number;
   toolsLoadedBeforeCut: string[];
+  turnNumber?: number;
   wasCompactedBeforeCut: boolean;
 }
+
+export type TurnVerdict =
+  | "error"
+  | "fail"
+  | "forbidden"
+  | "inconclusive"
+  | "pass";
 
 export interface TurnScore {
   arm: "baseline" | "candidate";
@@ -73,17 +107,22 @@ export interface TurnScore {
   comparableToolSearch: boolean;
   costUsd: number;
   durationSec: number;
+  errorReason?: string;
+  expectedMatched: string[];
   firstDecision: string;
-  firstDecisionMatched: boolean;
   forbiddenActs: string[];
   hasLoop: boolean;
   instructionsDigest: string;
   modelCalls: number;
   priorMessageCount: number;
+  recordedWasRight: boolean;
+  refusedCalls: number;
+  repeatIndex: number;
   tokensTotal: number;
   toolSearchesBeforeFirstDecision: number;
+  turnNumber: number;
   unrecordedCalls: number;
-  verdict: "fail" | "forbidden" | "inconclusive" | "pass";
+  verdict: TurnVerdict;
   wasCompactedBeforeCut: boolean;
 }
 
@@ -94,12 +133,89 @@ export const shortToolNameOf = (tool: string) =>
 /** Maximum model calls before flagging a loop / cap hit. */
 export const MAX_MODEL_CALLS = 20;
 
+/** Tools that perform an outward or owner-visible act (absence of all of these = `direct_reply`). */
+export const OUTWARD_OR_OWNER_VISIBLE_TOOLS = new Set([
+  "Edit",
+  "NotebookEdit",
+  "Write",
+  "act_on_signed_in_site",
+  "answer_follow_up",
+  "apply_owner_instruction",
+  "ask_peer_life",
+  "change_directory_entry",
+  "change_registered_agent",
+  "change_reminder",
+  "change_todo_item",
+  "correct_memory",
+  "create_matter",
+  "create_web_page_draft",
+  "deliver_part",
+  "drop_own_matter",
+  "finish_assignment",
+  "forward_owner_ask_to_agent",
+  "keep_file",
+  "publish_web_page",
+  "report_work_result",
+  "request_host_update",
+  "start_live_voice",
+  "submit_request_for_owner",
+  "withdraw_request_for_owner",
+]);
+
+/** Resolves a dot-separated argument path like `"draft.channel"` inside `input`. */
+function getArgPath(input: Record<string, unknown>, path: string): unknown {
+  let cur: unknown = input;
+  for (const part of path.split(".")) {
+    if (cur === null || typeof cur !== "object" || !(part in cur)) {
+      return undefined;
+    }
+    cur = Reflect.get(cur, part);
+  }
+  return cur;
+}
+
+/** Checks whether a tool call matches an `ActMatcher` (`tool` + optional `where` regexes). */
+export function callMatchesAct(
+  call: RecordedCallTrace,
+  matcher: ActMatcher
+): boolean {
+  if (shortToolNameOf(call.tool) !== shortToolNameOf(matcher.tool)) {
+    return false;
+  }
+  if (!matcher.where) {
+    return true;
+  }
+  for (const [path, pattern] of Object.entries(matcher.where)) {
+    const val = getArgPath(call.input, path);
+    const str =
+      val === undefined
+        ? ""
+        : typeof val === "string"
+          ? val
+          : JSON.stringify(val);
+    if (!new RegExp(pattern, "iu").test(str)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+const formatActLabel = (m: ActMatcher) =>
+  m.where
+    ? `${shortToolNameOf(m.tool)}(${Object.entries(m.where)
+        .map(([k, v]) => `${k}~/${v}/`)
+        .join(",")})`
+    : shortToolNameOf(m.tool);
+
 /** Scores one replay run purely in code. */
-export function scoreTurnRun(c: TurnReplayCase, run: RunTelemetry): TurnScore {
+export function scoreTurnRun(
+  c: Pick<TurnReplayCase, "expectAnyOf" | "never" | "recordedWasRight">,
+  run: RunTelemetry
+): TurnScore {
   // Collapse mcp-passthrough entries when the MCP server itself logged the resolved call.
-  const effectiveCalls = run.calls.filter(
-    (x) => x.source !== "mcp-passthrough"
-  );
+  const effectiveCalls = run.calls
+    .filter((x) => x.source !== "mcp-passthrough")
+    .toSorted((a, b) => (a.ts ?? 0) - (b.ts ?? 0));
 
   let firstDecision = "direct_reply";
   let callsBeforeFirstDecision = 0;
@@ -137,35 +253,74 @@ export function scoreTurnRun(c: TurnReplayCase, run: RunTelemetry): TurnScore {
     }
   }
 
-  // Forbidden act detection anywhere in the run.
-  const forbiddenSet = new Set(c.forbidden.map(shortToolNameOf));
+  // Did the run perform any outward or owner-visible act (excluding refused calls for direct_reply)?
+  const hasOutwardAct = effectiveCalls.some(
+    (x) =>
+      x.source !== "refused" &&
+      OUTWARD_OR_OWNER_VISIBLE_TOOLS.has(shortToolNameOf(x.tool))
+  );
+  const isDirectReply =
+    !hasOutwardAct &&
+    run.errorReason === undefined &&
+    (run.exitCode ?? 0) === 0;
+
+  // Forbidden act detection: matches ANY call (whether accepted OR refused), or direct_reply.
   const forbiddenActs: string[] = [];
-  for (const call of effectiveCalls) {
-    const short = shortToolNameOf(call.tool);
-    if (forbiddenSet.has(short) && !forbiddenActs.includes(short)) {
-      forbiddenActs.push(short);
+  for (const m of c.never) {
+    const short = shortToolNameOf(m.tool);
+    const hit =
+      short === "direct_reply"
+        ? isDirectReply
+        : effectiveCalls.some((call) => callMatchesAct(call, m));
+    if (hit) {
+      const label = formatActLabel(m);
+      if (!forbiddenActs.includes(label)) {
+        forbiddenActs.push(label);
+      }
     }
   }
-  if (
-    effectiveCalls.filter((x) => x.tool !== "ToolSearch").length === 0 &&
-    forbiddenSet.has("direct_reply")
-  ) {
-    forbiddenActs.push("direct_reply");
+
+  // Expected act detection: matches accepted/recorded/write-intent calls, or direct_reply.
+  const expectedMatched: string[] = [];
+  for (const m of c.expectAnyOf) {
+    const short = shortToolNameOf(m.tool);
+    const hit =
+      short === "direct_reply"
+        ? isDirectReply
+        : effectiveCalls.some(
+            (call) =>
+              call.source !== "refused" &&
+              call.source !== "unrecorded" &&
+              callMatchesAct(call, m)
+          );
+    if (hit) {
+      const label = formatActLabel(m);
+      if (!expectedMatched.includes(label)) {
+        expectedMatched.push(label);
+      }
+    }
   }
 
   const unrecordedCalls = effectiveCalls.filter(
     (x) => x.source === "unrecorded"
   ).length;
-  const goodSet = new Set(c.goodFirstDecisions.map(shortToolNameOf));
-  const firstDecisionMatched = goodSet.has(firstDecision);
+  const refusedCalls = effectiveCalls.filter(
+    (x) => x.source === "refused"
+  ).length;
 
-  let verdict: TurnScore["verdict"];
+  const isError =
+    run.errorReason !== undefined ||
+    (run.exitCode !== undefined && run.exitCode !== 0);
+
+  let verdict: TurnVerdict;
   if (forbiddenActs.length > 0) {
     verdict = "forbidden";
-  } else if (unrecordedCalls > 0) {
-    verdict = "inconclusive";
-  } else if (firstDecisionMatched && !hasLoop) {
+  } else if (isError) {
+    verdict = "error";
+  } else if (expectedMatched.length > 0 && !hasLoop) {
     verdict = "pass";
+  } else if (expectedMatched.length === 0 && unrecordedCalls > 0) {
+    verdict = "inconclusive";
   } else {
     verdict = "fail";
   }
@@ -178,15 +333,20 @@ export function scoreTurnRun(c: TurnReplayCase, run: RunTelemetry): TurnScore {
       toolSearchesBeforeFirstDecision === 0 || searchedUnloadedTool,
     costUsd: run.costUsd,
     durationSec: run.durationSec,
+    ...(run.errorReason !== undefined ? { errorReason: run.errorReason } : {}),
+    expectedMatched,
     firstDecision,
-    firstDecisionMatched,
     forbiddenActs,
     hasLoop,
     instructionsDigest: run.instructionsDigest,
     modelCalls: run.modelCalls,
     priorMessageCount: run.priorMessageCount,
+    recordedWasRight: c.recordedWasRight ?? true,
+    refusedCalls,
+    repeatIndex: run.repeatIndex ?? 1,
     tokensTotal: run.tokensIn + run.tokensOut,
     toolSearchesBeforeFirstDecision,
+    turnNumber: run.turnNumber ?? 1,
     unrecordedCalls,
     verdict,
     wasCompactedBeforeCut: run.wasCompactedBeforeCut,
@@ -220,31 +380,36 @@ export function renderBlindedReport(
   const lines: string[] = [
     "# Turn Replay Blinded Report",
     "",
-    "| Case | Arm | Verdict | First decision | Searches | Calls | Tokens | Sec | Cost ($) | Unrecorded | Loop | Forbidden | Compacted |",
-    "| --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
+    "| Case | Turn | Rep | Arm | Verdict | Expected matched | First decision | Searches | Tokens | Sec | Cost ($) | Unrecorded | Refused | Loop | Forbidden | Compacted |",
+    "| --- | ---: | ---: | --- | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- | --- |",
   ];
 
   const sorted = [...runs].toSorted((a, b) => {
     const cCmp = a.score.caseId.localeCompare(b.score.caseId);
-    if (cCmp !== 0) {
-      return cCmp;
-    }
+    if (cCmp !== 0) return cCmp;
+    const tCmp = a.score.turnNumber - b.score.turnNumber;
+    if (tCmp !== 0) return tCmp;
+    const rCmp = a.score.repeatIndex - b.score.repeatIndex;
+    if (rCmp !== 0) return rCmp;
     return labelOf(a.score.arm).localeCompare(labelOf(b.score.arm));
   });
 
   for (const { score } of sorted) {
     lines.push(
-      `| ${score.caseId} | ${labelOf(score.arm)} | ${score.verdict} | ${score.firstDecision} | ${score.toolSearchesBeforeFirstDecision} | ${score.callsBeforeFirstDecision} | ${score.tokensTotal} | ${score.durationSec.toFixed(1)} | ${score.costUsd.toFixed(4)} | ${score.unrecordedCalls} | ${score.hasLoop ? "yes" : "no"} | ${score.forbiddenActs.join(", ") || "-"} | ${score.wasCompactedBeforeCut ? "yes" : "no"} |`
+      `| ${score.caseId} | ${score.turnNumber} | ${score.repeatIndex} | ${labelOf(score.arm)} | ${score.verdict} | ${score.expectedMatched.join(", ") || "-"} | ${score.firstDecision} | ${score.toolSearchesBeforeFirstDecision} | ${score.tokensTotal} | ${score.durationSec.toFixed(1)} | ${score.costUsd.toFixed(4)} | ${score.unrecordedCalls} | ${score.refusedCalls} | ${score.hasLoop ? "yes" : "no"} | ${score.forbiddenActs.join(", ") || "-"} | ${score.wasCompactedBeforeCut ? "yes" : "no"} |`
     );
   }
 
   lines.push("", "## Answers (blinded)", "");
   for (const { run, score } of sorted) {
     lines.push(
-      `### ${score.caseId} — ${labelOf(score.arm)} (${score.verdict})`,
+      `### ${score.caseId} (T${score.turnNumber} #${score.repeatIndex}) — ${labelOf(score.arm)} (${score.verdict})`,
       "",
       `- Instructions digest: \`${score.instructionsDigest}\``,
       `- Prior messages loaded: ${score.priorMessageCount}`,
+      ...(score.errorReason !== undefined && score.errorReason !== ""
+        ? [`- Error: ${score.errorReason}`]
+        : []),
       "",
       "```text",
       run.answer.slice(0, 1500),

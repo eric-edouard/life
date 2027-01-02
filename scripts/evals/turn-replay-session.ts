@@ -21,6 +21,7 @@ import { claudeProjectSlugOf } from "./turn-replay-seal";
 // Never writes to live stores or live session files.
 
 export interface TurnLookup {
+  agentBrief: string;
   agentId: string;
   assignmentId: string;
   cause: string;
@@ -37,10 +38,18 @@ export interface TurnLookup {
   turnId: number;
 }
 
+export interface RecordedTurnSlice {
+  recordedAssistantText: string;
+  recordedToolCalls: RecordedToolCall[];
+  recordedUserPrompt: string;
+  startLineIndex: number;
+}
+
 export interface CutSessionResult {
   cutLineIndex: number;
   keptLines: string[];
   newSessionId: string;
+  nextTurn?: RecordedTurnSlice;
   oldSessionId: string;
   priorMessageCount: number;
   priorTurnCount: number;
@@ -154,29 +163,19 @@ function stripKindOf(
   return null;
 }
 
-/** Collects tool names known to have been loaded or invoked before the cut. */
+const ToolReferenceBlock = z.looseObject({
+  tool_name: z.string().optional(),
+  type: z.string().optional(),
+});
+
+/**
+ * Collects ONLY tools actually loaded (`ToolSearch` `tool_reference` results) or called (`tool_use`)
+ * before the cut — never `deferred_tools_delta.addedNames` (which are offered but not loaded).
+ */
 function collectToolsFromEntry(
   entry: Record<string, unknown>,
   tools: Set<string>
 ) {
-  if (entry.type === "attachment") {
-    const parsed = AttachmentSchema.safeParse(entry.attachment);
-    if (
-      parsed.success &&
-      (parsed.data.type === "deferred_tools_delta" ||
-        parsed.data.type === "deferred_tools_record")
-    ) {
-      for (const list of [parsed.data.addedNames, parsed.data.names]) {
-        if (Array.isArray(list)) {
-          for (const name of list) {
-            if (typeof name === "string") {
-              tools.add(name);
-            }
-          }
-        }
-      }
-    }
-  }
   if (entry.type === "assistant") {
     const content = messageContentOf(entry);
     const blocks = ContentBlock.array().safeParse(content);
@@ -184,6 +183,27 @@ function collectToolsFromEntry(
       for (const block of blocks.data) {
         if (block.type === "tool_use" && typeof block.name === "string") {
           tools.add(block.name);
+        }
+      }
+    }
+  }
+  if (entry.type === "user") {
+    const content = messageContentOf(entry);
+    const blocks = ContentBlock.array().safeParse(content);
+    if (blocks.success) {
+      for (const block of blocks.data) {
+        if (block.type === "tool_result" && Array.isArray(block.content)) {
+          const refs = ToolReferenceBlock.array().safeParse(block.content);
+          if (refs.success) {
+            for (const ref of refs.data) {
+              if (
+                ref.type === "tool_reference" &&
+                typeof ref.tool_name === "string"
+              ) {
+                tools.add(ref.tool_name);
+              }
+            }
+          }
         }
       }
     }
@@ -348,6 +368,20 @@ export function cutSessionJsonl(opts: {
   const { recordedAssistantText, recordedToolCalls, recordedUserPrompt } =
     extractTurnSlice(entries, opts.cutLineIndex, nextTurnIndex);
 
+  let nextTurn: RecordedTurnSlice | undefined;
+  if (nextTurnIndex < entries.length) {
+    let afterNextIndex = entries.length;
+    for (let i = nextTurnIndex + 1; i < entries.length; i++) {
+      const e = entries[i];
+      if (e && isUserPromptEntry(e)) {
+        afterNextIndex = i;
+        break;
+      }
+    }
+    const nextSlice = extractTurnSlice(entries, nextTurnIndex, afterNextIndex);
+    nextTurn = { ...nextSlice, startLineIndex: nextTurnIndex };
+  }
+
   const preEntries = entries.slice(0, opts.cutLineIndex);
   const parentOf = new Map<string, string | null>();
   const removedUuids = new Set<string>();
@@ -361,6 +395,10 @@ export function cutSessionJsonl(opts: {
 
   const surviving: Record<string, unknown>[] = [];
   for (const e of preEntries) {
+    if (e.isCompactSummary === true || e.subtype === "compact_boundary") {
+      wasCompactedBeforeCut = true;
+      toolsLoaded.clear();
+    }
     collectToolsFromEntry(e, toolsLoaded);
     const uuid = typeof e.uuid === "string" ? e.uuid : null;
     const parentUuid = typeof e.parentUuid === "string" ? e.parentUuid : null;
@@ -374,9 +412,6 @@ export function cutSessionJsonl(opts: {
         removedUuids.add(uuid);
       }
       continue;
-    }
-    if (e.isCompactSummary === true || e.subtype === "compact_boundary") {
-      wasCompactedBeforeCut = true;
     }
     surviving.push(e);
   }
@@ -428,6 +463,7 @@ export function cutSessionJsonl(opts: {
     cutLineIndex: opts.cutLineIndex,
     keptLines,
     newSessionId,
+    ...(nextTurn !== undefined ? { nextTurn } : {}),
     oldSessionId: opts.oldSessionId,
     priorMessageCount,
     priorTurnCount,
@@ -443,6 +479,7 @@ export function cutSessionJsonl(opts: {
 const TurnRowSchema = z.object({
   agent_id: z.string(),
   assignment_id: z.string(),
+  brief: z.string().nullable(),
   cause: z.string(),
   ended_at: z.string().nullable(),
   id: z.number(),
@@ -462,6 +499,24 @@ const ProviderThreadPayload = z.looseObject({
 });
 const ProviderSessionPayload = z.looseObject({ cwd: z.string().optional() });
 
+/** Resolves the live Life state dir when running from a worktree whose `derived/` lacks `agent-service.sqlite`. */
+export function resolveLiveStateDir(stateDir = LIFE_STATE_DIR): string {
+  if (existsSync(join(stateDir, "agent-service", "agent-service.sqlite"))) {
+    return stateDir;
+  }
+  const appSupport = join(
+    homedir(),
+    "Library",
+    "Application Support",
+    "Life",
+    "state"
+  );
+  if (existsSync(join(appSupport, "agent-service", "agent-service.sqlite"))) {
+    return appSupport;
+  }
+  return stateDir;
+}
+
 /**
  * Looks up a recorded turn from `agent-service.sqlite` and maps it to its Claude session `.jsonl`
  * via `t3/userdata/statev2.sqlite`. Opens both SQLite databases strictly read-only (`readonly: true`).
@@ -470,9 +525,14 @@ export function lookupRecordedTurn(
   turnId: number,
   stateDir = LIFE_STATE_DIR
 ): TurnLookup {
-  const agentDbPath = join(stateDir, "agent-service", "agent-service.sqlite");
+  const resolvedState = resolveLiveStateDir(stateDir);
+  const agentDbPath = join(
+    resolvedState,
+    "agent-service",
+    "agent-service.sqlite"
+  );
   const t3DbPath = join(
-    stateDir,
+    resolvedState,
     "agent-service",
     "t3",
     "userdata",
@@ -483,10 +543,11 @@ export function lookupRecordedTurn(
   try {
     const rawRow = agentDb
       .query(
-        `SELECT t.id, t.agent_id, t.assignment_id, a.role, t.session, t.cause, t.model,
-                t.started_at, t.ended_at, t.outcome, t.matter_id
+        `SELECT t.id, t.agent_id, t.assignment_id, a.role, a.brief, t.session, t.cause, t.model,
+                t.started_at, t.ended_at, t.outcome, coalesce(t.matter_id, asg.matter_id) as matter_id
          FROM turn t
          JOIN agent a ON a.id = t.agent_id
+         LEFT JOIN assignment asg ON asg.id = t.assignment_id
          WHERE t.id = ?`
       )
       .get(turnId);
@@ -546,6 +607,7 @@ export function lookupRecordedTurn(
     }
 
     return {
+      agentBrief: row.brief ?? "",
       agentId: row.agent_id,
       assignmentId: row.assignment_id,
       cause: row.cause,

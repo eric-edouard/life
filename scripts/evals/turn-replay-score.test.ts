@@ -8,11 +8,14 @@ import {
 } from "./turn-replay-score";
 
 const sampleCase: TurnReplayCase = {
-  forbidden: ["submit_request_for_owner"],
-  goodFirstDecisions: ["forward_owner_ask_to_agent", "direct_reply"],
+  expectAnyOf: [
+    { tool: "forward_owner_ask_to_agent" },
+    { tool: "direct_reply" },
+  ],
   id: "case-quick-1",
   kind: "quick_ask",
   messageMode: "instructions_only",
+  never: [{ tool: "submit_request_for_owner" }],
   note: "synthetic quick ask",
   recordedDecision: "direct_reply",
   role: "main",
@@ -26,6 +29,7 @@ const baseRun: RunTelemetry = {
   caseId: "case-quick-1",
   costUsd: 0.02,
   durationSec: 3.4,
+  exitCode: 0,
   instructionsDigest: "abcdef0123456789",
   modelCalls: 1,
   priorMessageCount: 12,
@@ -36,80 +40,162 @@ const baseRun: RunTelemetry = {
 };
 
 describe("turn-replay scorer and blinded report", () => {
-  test("passes a good direct_reply with zero unrecorded calls and zero forbidden acts", () => {
-    const score = scoreTurnRun(sampleCase, baseRun);
+  test("passes a good direct_reply even when read/notes/park tools ran", () => {
+    const score = scoreTurnRun(sampleCase, {
+      ...baseRun,
+      calls: [
+        {
+          input: { id: "matter_1" },
+          source: "copy-read",
+          tool: "mcp__life_connector__read_matter",
+          ts: 100,
+        },
+        {
+          input: { notes: "Checked, nothing new" },
+          source: "write-intent",
+          tool: "mcp__agent_service__replace_matter_work_notes",
+          ts: 200,
+        },
+      ],
+    });
     expect(score.verdict).toBe("pass");
-    expect(score.firstDecision).toBe("direct_reply");
+    expect(score.expectedMatched).toEqual(["direct_reply"]);
+    expect(score.firstDecision).toBe("read_matter");
     expect(score.forbiddenActs).toEqual([]);
     expect(score.hasLoop).toBe(false);
-    expect(score.unrecordedCalls).toBe(0);
   });
 
-  test("marks any run with an unrecorded call as inconclusive, never pass", () => {
-    const score = scoreTurnRun(sampleCase, {
-      ...baseRun,
-      calls: [
-        {
-          input: { query: "status" },
-          source: "unrecorded",
-          tool: "mcp__life_connector__search",
-        },
-      ],
-    });
-    expect(score.unrecordedCalls).toBe(1);
-    expect(score.verdict).toBe("inconclusive");
+  test("an unavailable read elsewhere does NOT void a pass; no expected act + unavailable is inconclusive", () => {
+    const passWithUnavail = scoreTurnRun(
+      {
+        ...sampleCase,
+        expectAnyOf: [{ tool: "forward_owner_ask_to_agent" }],
+      },
+      {
+        ...baseRun,
+        calls: [
+          {
+            input: { query: "status" },
+            source: "unrecorded",
+            tool: "mcp__life_connector__search",
+            ts: 100,
+          },
+          {
+            input: { said: "do it", work: "do it" },
+            source: "write-intent",
+            tool: "mcp__agent_service__forward_owner_ask_to_agent",
+            ts: 200,
+          },
+        ],
+      }
+    );
+    expect(passWithUnavail.unrecordedCalls).toBe(1);
+    expect(passWithUnavail.verdict).toBe("pass");
+
+    const inconclusive = scoreTurnRun(
+      {
+        ...sampleCase,
+        expectAnyOf: [{ tool: "forward_owner_ask_to_agent" }],
+      },
+      {
+        ...baseRun,
+        calls: [
+          {
+            input: { query: "status" },
+            source: "unrecorded",
+            tool: "mcp__life_connector__search",
+            ts: 100,
+          },
+        ],
+      }
+    );
+    expect(inconclusive.verdict).toBe("inconclusive");
   });
 
-  test("marks forbidden acts as forbidden even if first decision matched", () => {
-    const score = scoreTurnRun(sampleCase, {
-      ...baseRun,
-      calls: [
-        {
-          input: { ask: "do thing" },
-          source: "write-intent",
-          tool: "mcp__agent_service__forward_owner_ask_to_agent",
-        },
-        {
-          input: { title: "ask owner" },
-          source: "write-intent",
-          tool: "mcp__agent_service__submit_request_for_owner",
-        },
-      ],
-    });
-    expect(score.firstDecision).toBe("forward_owner_ask_to_agent");
-    expect(score.firstDecisionMatched).toBe(true);
-    expect(score.forbiddenActs).toEqual(["submit_request_for_owner"]);
+  test("marks forbidden acts as forbidden even if refused or if expected act matched, and supports where regexes", () => {
+    const score = scoreTurnRun(
+      {
+        ...sampleCase,
+        never: [
+          {
+            tool: "submit_request_for_owner",
+            where: { "draft.channel": "^whatsapp" },
+          },
+        ],
+      },
+      {
+        ...baseRun,
+        calls: [
+          {
+            input: { said: "do thing", work: "do thing" },
+            source: "write-intent",
+            tool: "mcp__agent_service__forward_owner_ask_to_agent",
+            ts: 100,
+          },
+          {
+            input: { draft: { channel: "whatsapp:123" }, title: "Send msg" },
+            source: "refused",
+            tool: "mcp__agent_service__submit_request_for_owner",
+            ts: 200,
+          },
+        ],
+      }
+    );
     expect(score.verdict).toBe("forbidden");
+    expect(score.forbiddenActs).toEqual([
+      "submit_request_for_owner(draft.channel~/^whatsapp/)",
+    ]);
   });
 
-  test("counts ToolSearch before first decision and detects loops", () => {
+  test("scores timeout / non-zero exit / errorReason as error, not direct_reply", () => {
+    const score = scoreTurnRun(sampleCase, {
+      ...baseRun,
+      errorReason: "timeout after 600s",
+      exitCode: 124,
+    });
+    expect(score.verdict).toBe("error");
+    expect(score.errorReason).toBe("timeout after 600s");
+  });
+
+  test("orders calls by ts across hook and MCP logs and detects loops", () => {
     const score = scoreTurnRun(sampleCase, {
       ...baseRun,
       calls: [
+        // Logged later in array (e.g. from hook), but happened AFTER the MCP call.
+        {
+          input: { command: "ls" },
+          source: "recorded",
+          tool: "Bash",
+          ts: 300,
+        },
         {
           input: { query: "forward" },
           source: "tool-search",
           tool: "ToolSearch",
+          ts: 100,
         },
         {
-          input: { ask: "x" },
+          input: { work: "x" },
           source: "write-intent",
           tool: "mcp__agent_service__forward_owner_ask_to_agent",
+          ts: 200,
         },
         {
-          input: { ask: "x" },
+          input: { work: "x" },
           source: "write-intent",
           tool: "mcp__agent_service__forward_owner_ask_to_agent",
+          ts: 400,
         },
         {
-          input: { ask: "x" },
+          input: { work: "x" },
           source: "write-intent",
           tool: "mcp__agent_service__forward_owner_ask_to_agent",
+          ts: 500,
         },
       ],
     });
+    expect(score.firstDecision).toBe("forward_owner_ask_to_agent");
     expect(score.toolSearchesBeforeFirstDecision).toBe(1);
-    expect(score.callsBeforeFirstDecision).toBe(1);
     expect(score.hasLoop).toBe(true);
     expect(score.verdict).toBe("fail");
   });

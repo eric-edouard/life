@@ -64,17 +64,48 @@ describe("turn-replay session cut", () => {
       }),
       JSON.stringify({
         attachment: {
+          addedNames: ["mcp__life__offered_not_loaded"],
+          type: "deferred_tools_delta",
+        },
+        parentUuid: "snap1",
+        sessionId: oldId,
+        type: "attachment",
+        uuid: "delta1",
+      }),
+      JSON.stringify({
+        attachment: {
           names: ["mcp__life__search"],
           type: "deferred_tools_record",
         },
-        parentUuid: "snap1",
+        parentUuid: "delta1",
         sessionId: oldId,
         type: "attachment",
         uuid: "def1",
       }),
       JSON.stringify({
-        attachment: { content: "hook note", type: "hook_additional_context" },
+        message: {
+          content: [
+            {
+              content: [
+                {
+                  tool_name: "mcp__life_connector__fetch",
+                  type: "tool_reference",
+                },
+              ],
+              tool_use_id: "ts_1",
+              type: "tool_result",
+            },
+          ],
+          role: "user",
+        },
         parentUuid: "def1",
+        sessionId: oldId,
+        type: "user",
+        uuid: "tr_ts1",
+      }),
+      JSON.stringify({
+        attachment: { content: "hook note", type: "hook_additional_context" },
+        parentUuid: "tr_ts1",
         sessionId: oldId,
         type: "attachment",
         uuid: "hook1",
@@ -151,7 +182,7 @@ describe("turn-replay session cut", () => {
       z.record(z.string(), z.unknown()).parse(JSON.parse(l))
     );
     const cutIdx = findTurnLineIndex(entries, "2027-01-01T10:05:01.000Z");
-    expect(cutIdx).toBe(6);
+    expect(cutIdx).toBe(8);
 
     const cut = cutSessionJsonl({
       cutLineIndex: cutIdx,
@@ -165,10 +196,11 @@ describe("turn-replay session cut", () => {
       hookAttachments: 2,
       promptSnapshot: 1,
     });
-    expect(cut.priorMessageCount).toBe(2);
+    expect(cut.priorMessageCount).toBe(3);
     expect(cut.priorTurnCount).toBe(1);
     expect(cut.wasCompactedBeforeCut).toBe(false);
-    expect(cut.toolsLoadedBeforeCut).toEqual(["mcp__life__search"]);
+    // Counts only ToolSearch tool_reference results (and tool_use), NEVER deferred_tools_delta.addedNames!
+    expect(cut.toolsLoadedBeforeCut).toEqual(["mcp__life_connector__fetch"]);
     expect(cut.recordedUserPrompt).toBe("What colour did I say?");
     expect(cut.recordedAssistantText).toBe("Teal.");
     expect(cut.recordedToolCalls).toEqual([
@@ -178,9 +210,9 @@ describe("turn-replay session cut", () => {
     const kept = cut.keptLines.map((l) =>
       z.record(z.string(), z.unknown()).parse(JSON.parse(l))
     );
-    expect(kept.map((e) => e.uuid)).toEqual(["u1", "a1"]);
-    // a1's parentUuid was relinked over hook1 -> def1 -> snap1 -> u1!
-    expect(kept[1]?.parentUuid).toBe("u1");
+    expect(kept.map((e) => e.uuid)).toEqual(["u1", "delta1", "tr_ts1", "a1"]);
+    // a1's parentUuid was relinked over hook1 -> tr_ts1!
+    expect(kept[3]?.parentUuid).toBe("tr_ts1");
     expect(kept.every((e) => e.sessionId === newId)).toBe(true);
   });
 
