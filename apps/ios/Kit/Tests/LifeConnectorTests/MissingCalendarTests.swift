@@ -80,7 +80,7 @@ func withoutLifesTypedWordAddStaysAdd(missing: String) throws {
     cards.cardVersionChanged("dec_row", cardVersion: "v1")
     #expect(cards.draftEditWords() == "Ask the coach first")
 
-    cards.cardVersionChanged("dec_row", cardVersion: "version-2")
+    cards.cardVersionChanged("dec_row", cardVersion: "version-2", hasCalendar: true)
     #expect(cards.draftEdit() == nil)
     cards.beginDraftEdit(edit(nil, "version-2"))
     #expect(cards.draftEditWords() == "Ask the coach first")
@@ -88,7 +88,41 @@ func withoutLifesTypedWordAddStaysAdd(missing: String) throws {
     #expect(cards.draftEditWords() == "Is it indoors?")
 
     // A later change is not the calendar's: words written for another version stay with it.
-    cards.cardVersionChanged("dec_row", cardVersion: "v3")
+    cards.cardVersionChanged("dec_row", cardVersion: "v3", hasCalendar: true)
     cards.beginDraftEdit(edit("ask", "v3"))
     #expect(cards.draftEditWords().isEmpty)
+}
+
+@Test func aPickSavedAfterBackStillReadsTheCardAgain() {
+    let choosing = CalendarRecheck(isInFront: false, calendar: .null)
+    let back = CalendarRecheck(isInFront: true, calendar: .null)
+    let saved = CalendarRecheck(isInFront: true, calendar: .string("Family"))
+    #expect(back.isDue(after: choosing) && saved.isDue(after: back))
+    // Saved while the setting still covers the card: read once, when he is back.
+    let savedFirst = CalendarRecheck(isInFront: false, calendar: .string("Family"))
+    #expect(!savedFirst.isDue(after: choosing) && saved.isDue(after: savedFirst))
+}
+
+@MainActor @Test func wordsLeftWithoutChoosingACalendarNeverFollowAnotherChange() throws {
+    let other = try eventCard(
+        missing: #","missingCalendar":true"#, version: "v2", line: "Rowing class · Busy Wed 10:00")
+    let chosen = try eventCard(version: "v3", line: "Rowing class · Busy Wed 10:00 · Calendar: Family")
+    let noEvent = try eventCard(kind: "text")
+    #expect(!other.hasCalendar && chosen.hasCalendar && !noEvent.hasCalendar)
+
+    func edit(_ version: String) -> DraftEdit {
+        DraftEdit(
+            ref: "dec_row", title: "Rowing class", matter: nil,
+            kind: .answeringCard(option: nil, label: "Something else"), cardVersion: version)
+    }
+    let cards = ThreadRequests(cache: nil)
+    cards.beginDraftEdit(edit("v1"))
+    cards.setDraftEditWords("Ask the coach first")
+    cards.choosesCalendar("dec_row", cardVersion: "v1")
+    for card in [other, chosen] {
+        let version = try #require(card.cardVersion)
+        cards.cardVersionChanged("dec_row", cardVersion: version, hasCalendar: card.hasCalendar)
+        cards.beginDraftEdit(edit(version))
+        #expect(cards.draftEditWords().isEmpty)
+    }
 }

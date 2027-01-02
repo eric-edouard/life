@@ -948,6 +948,9 @@ extension RequestForOwner {
         needs?.contains { $0.kind == .event && $0.missingCalendar == true } ?? false
     }
 
+    /// The card's event has a calendar to go in.
+    public var hasCalendar: Bool { !isMissingCalendar && needs?.contains { $0.kind == .event } == true }
+
     /// Whether `option` adds an event that has no calendar yet: its button chooses one, and answers nothing.
     public func needsCalendar(_ option: Option) -> Bool { option.adds == true && isMissingCalendar }
 

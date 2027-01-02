@@ -377,6 +377,10 @@ fun RequestForOwner.laterEffect(now: Instant, clock: HisClock): String? =
 val RequestForOwner.isMissingCalendar: Boolean
     get() = options.any { it.adds } && needs.any { it.kind == Need.Kind.EVENT && it.missingCalendar == true }
 
+/** The card's event has a calendar to go in. */
+val RequestForOwner.hasCalendar: Boolean
+    get() = !isMissingCalendar && needs.any { it.kind == Need.Kind.EVENT }
+
 /** Whether `option` adds an event that has no calendar yet: its button chooses one, and answers nothing. */
 fun RequestForOwner.needsCalendar(option: Option): Boolean = option.adds && isMissingCalendar
 

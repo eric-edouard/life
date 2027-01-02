@@ -81,6 +81,7 @@ import com.ericedouard.life.answers.change
 import com.ericedouard.life.answers.deadlineLine
 import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.effect
+import com.ericedouard.life.answers.hasCalendar
 import com.ericedouard.life.answers.isAboutWho
 import com.ericedouard.life.answers.isHandOver
 import com.ericedouard.life.answers.isMissingCalendar
@@ -201,7 +202,7 @@ fun RequestCard(
     val activeComposerOption = active?.let { it.option ?: SOMETHING_ELSE_ID }
     val isPickingPerson = active?.naming == true
     LaunchedEffect(ask.ref, card?.cardVersion, ask.takesHandEdit) {
-        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit })
+        draftEdits?.cardVersionChanged(ask.ref, card?.cardVersion.takeIf { ask.takesHandEdit }, card?.hasCalendar == true)
     }
     var earlierDraftState by remember { mutableStateOf(EarlierDraftState()) }
     val draftWordsKey = (ask.draft ?: card?.draft)?.bubbleWords

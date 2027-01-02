@@ -11,6 +11,7 @@ import com.ericedouard.life.answers.NeedRow
 import com.ericedouard.life.answers.RequestForOwner
 import com.ericedouard.life.answers.SendTap
 import com.ericedouard.life.answers.answer
+import com.ericedouard.life.answers.hasCalendar
 import com.ericedouard.life.answers.isMissingCalendar
 import com.ericedouard.life.answers.needsCalendar
 import com.ericedouard.life.answers.wireJson
@@ -76,13 +77,31 @@ class MissingCalendarTest {
         store.cardVersionChanged("dec_row", "v1")
         assertEquals(before, store.answer)
 
-        store.cardVersionChanged("dec_row", "version-2")
+        store.cardVersionChanged("dec_row", "version-2", hasCalendar = true)
         assertNull(store.answer)
         val after = before.copy(cardVersion = "version-2")
         assertEquals("Ask the coach first", store.field(after.target).text.toString())
 
         // A later change is not the calendar's.
-        store.cardVersionChanged("dec_row", "v3")
+        store.cardVersionChanged("dec_row", "v3", hasCalendar = true)
         assertEquals("", store.field(before.copy(cardVersion = "v3").target).text.toString())
+    }
+
+    @Test fun wordsLeftWithoutChoosingACalendarNeverFollowAnotherChange() {
+        val other = card(""","missingCalendar":true""").copy(cardVersion = "v2")
+        val chosen = card().copy(cardVersion = "v3")
+        assertFalse(other.hasCalendar)
+        assertTrue(chosen.hasCalendar)
+        assertFalse(card(kind = "text").hasCalendar)
+
+        val store = DraftEditStore()
+        val before = CardAnswer("dec_row", "v1", null, "Something else", "Rowing class", null)
+        store.openAnswer(before)
+        store.field(before.target).setTextAndPlaceCursorAtEnd("Ask the coach first")
+        store.choosesCalendar("dec_row", "v1")
+        for (next in listOf(other, chosen)) {
+            store.cardVersionChanged("dec_row", next.cardVersion, next.hasCalendar)
+            assertEquals("", store.field(before.copy(cardVersion = next.cardVersion!!).target).text.toString())
+        }
     }
 }

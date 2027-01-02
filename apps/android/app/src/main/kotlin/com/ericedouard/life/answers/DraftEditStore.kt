@@ -83,11 +83,13 @@ class DraftEditStore(
         if (sent) answer?.let { fields.remove(it.target) }
         answer = null
     }
-    fun cardVersionChanged(ref: String, version: String?) {
+    /** `hasCalendar`: its event has one now. Any other change while he was choosing keeps his words with the old version. */
+    fun cardVersionChanged(ref: String, version: String?, hasCalendar: Boolean = false) {
         answer?.let { if (it.ref == ref && (version == null || it.cardVersion != version)) closeAnswer() }
         val left = calendarSteps[ref] ?: return
         if (version == null || version == left) return
         calendarSteps.remove(ref)
+        if (!hasCalendar) return
         val old = "answer:$ref:${left.length}:$left:"
         fields.keys.filter { it.startsWith(old) }.forEach { key ->
             fields.remove(key)?.let { fields["answer:$ref:${version.length}:$version:" + key.removePrefix(old)] = it }

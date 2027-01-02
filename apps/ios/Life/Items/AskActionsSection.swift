@@ -184,12 +184,16 @@ struct AskActionsSection: View {
             }
         }
         .task(id: life.runs.heardAt(.answer(ref: ask.ref))) { await watchStillWorking() }
-        .onChange(of: isTopLayer) { _, isBack in
-            if isBack, ask.isAnswerable, let requestForOwner, requestForOwner.isMissingCalendar {
+        .onChange(of: calendarRecheck) { last, now in
+            if now.isDue(after: last), ask.isAnswerable, let requestForOwner, requestForOwner.isMissingCalendar {
                 Task { await recheck(requestForOwner) }
             }
         }
         .onAppear { beganWithoutPassword = offersUnlock && lacksPassword }
+    }
+
+    private var calendarRecheck: CalendarRecheck {
+        CalendarRecheck(isInFront: isTopLayer, calendar: settings?.value?.setting("appointmentsCalendar")?.value)
     }
 
     /// Back from choosing the calendar: Life's own read says whether the event can be added now, and he taps Add himself.
