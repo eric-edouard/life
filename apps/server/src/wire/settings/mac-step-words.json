@@ -77,7 +77,8 @@
     "done": "Done",
     "needed": "Not set up",
     "waiting": "Waiting for your computer",
-    "broken": "Stopped working"
+    "broken": "Stopped working",
+    "unknown": "Couldn’t check"
   },
   "button": "On your computer",
   "buttonCaption": "Opens on your computer",

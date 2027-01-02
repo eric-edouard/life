@@ -10,12 +10,13 @@ import { TEACH_VOICE_WORDS } from "./teach-voice-words";
 // to open, setup's page (Life.app's setup window, or Windows' setup page) or a permission's (the permissions helper).
 // Its words are Gemini's (`mac-step-words.json`). Messaging sign-in runs on the phone once the bridge is installed and has its keys.
 
-/** A step's status as the screen shows it: `waiting` once opened on his Mac, until its status changes. */
+/** A step's status as the screen shows it: `waiting` once opened on his Mac, until its status changes; `unknown` when its check could not answer. */
 export const MAC_STEP_STATUSES = [
   "done",
   "needed",
   "waiting",
   "broken",
+  "unknown",
 ] as const;
 export type MacStepStatus = (typeof MAC_STEP_STATUSES)[number];
 

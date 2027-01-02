@@ -307,7 +307,7 @@ test("setup-steps-google-offline: no network says nothing of his sign-in", () =>
   });
   expect(health).toMatchObject({ state: "connecting", word: "not checked" });
   // Neither the Mac step nor either setup window asks him to sign in again.
-  expect(macStepStatusOf(health.state)).toBe("done");
+  expect(macStepStatusOf(health)).toBe("unknown");
   expect(googleStepOf(health, [offline], false).state).toBe("unknown");
   expect(googleMissingOf([refused], [])).toContain("Sign in with Google again");
 });
