@@ -153,7 +153,7 @@ struct VaultSyncSection: View {
         .accessibilityIdentifier("vault.sync.cloudKey")
         SettingsNoteLine(
             text:
-                "End-to-end encrypted by Apple so another iPhone or Mac can unlock your Vault after Face ID, Touch ID or your passcode. Turning it off removes the key from iCloud Keychain."
+                "End-to-end encrypted by Apple so another Apple device can unlock your Vault after Face ID, Touch ID or your passcode. Turning it off removes the key from iCloud Keychain."
         )
     }
 

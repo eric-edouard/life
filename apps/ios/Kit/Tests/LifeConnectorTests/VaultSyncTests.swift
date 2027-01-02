@@ -157,10 +157,9 @@ private final class FakeKeyItems: SavedLoginItems {
                 return true
             }
             return removed ? errSecSuccess : errSecItemNotFound
-        } else {
-            stored.withLock { map in
-                map = map.filter { $0.value.synchronizable != wantSync }
-            }
+        }
+        stored.withLock { map in
+            map = map.filter { $0.value.synchronizable != wantSync }
         }
         return errSecSuccess
     }
