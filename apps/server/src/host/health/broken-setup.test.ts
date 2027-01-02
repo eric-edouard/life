@@ -9,6 +9,7 @@ import { fixesOf } from "../../memory/owner-requests/fix-owner-requests";
 import { providerOf } from "../../models/llm";
 import { turnedOffSetupOf } from "../integrations/integrations";
 import {
+  accessCheckOf,
   aiCheckOf,
   backupCheckOf,
   reportCheckOf,
@@ -81,6 +82,17 @@ const all = (check: Check): Partial<SetupRead> => ({
   screen: { check },
   voice: check,
   watcher: check,
+});
+
+test("an unread disk probe never raises or clears lost access", () => {
+  const unread = { access: accessCheckOf(undefined) };
+  expect(refs(unread)).toEqual([]);
+  const denied = keptAfter(EVERYTHING_WORKED, {
+    ...WORKS,
+    access: accessCheckOf("missing"),
+  });
+  expect(refs(unread, denied)).toEqual(["fix:broken/access"]);
+  expect(refs({ access: accessCheckOf("done") }, denied)).toEqual([]);
 });
 
 test("each thing that worked and stopped is broken, most serious first", () => {
