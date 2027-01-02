@@ -547,6 +547,8 @@ async function executeSingleTurn(opts: {
         opts.instructions,
         "--model",
         opts.model,
+        "--permission-mode",
+        "bypassPermissions",
         "--max-turns",
         String(MAX_MODEL_CALLS),
         "--disallowedTools",
@@ -706,6 +708,7 @@ export async function runOneReplayCase(opts: {
       { cut, workCwd: runDir },
       async (_copiedPath, claudeProjectDir) => {
         const profilePath = writeSandboxProfile({
+          allowWriteClaudeProjectDir: wantTwoTurns,
           claudeProjectDir,
           extraReadSubpaths: [realpathSync(import.meta.dir)],
           homeDir: homedir(),

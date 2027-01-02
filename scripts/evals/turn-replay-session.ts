@@ -96,7 +96,7 @@ function messageContentOf(entry: Record<string, unknown>): unknown {
   return parsed.success ? parsed.data.content : undefined;
 }
 
-/** True if a JSONL entry is a real user prompt (not a tool_result, not meta, not a compact summary). */
+/** True if a JSONL entry is a real user prompt (not a tool_result, meta, compact summary, or local CLI command). */
 export function isUserPromptEntry(entry: Record<string, unknown>): boolean {
   if (
     entry.type !== "user" ||
@@ -107,7 +107,15 @@ export function isUserPromptEntry(entry: Record<string, unknown>): boolean {
   }
   const content = messageContentOf(entry);
   if (typeof content === "string") {
-    return content.trim().length > 0;
+    const trimmed = content.trim();
+    if (
+      trimmed.length === 0 ||
+      trimmed.startsWith("<command-name>") ||
+      trimmed.startsWith("<local-command-")
+    ) {
+      return false;
+    }
+    return true;
   }
   if (Array.isArray(content)) {
     const blocks = ContentBlock.array().safeParse(content);

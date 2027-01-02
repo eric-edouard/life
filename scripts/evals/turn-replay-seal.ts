@@ -21,6 +21,8 @@ export const claudeProjectSlugOf = (cwd: string) =>
   cwd.replaceAll(/[^A-Za-z0-9-]/gu, "-");
 
 export interface SandboxProfileOptions {
+  /** Allow writes ONLY inside the temporary copied `claudeProjectDir` (needed for 2-turn session persistence). */
+  allowWriteClaudeProjectDir?: boolean;
   /** Path to the run's copied Claude project directory under `~/.claude/projects/` (optional). */
   claudeProjectDir?: string;
   /** Additional paths under `$HOME` allowed for reading (e.g. a binary path). */
@@ -65,6 +67,10 @@ export function sandboxProfileOf(opts: SandboxProfileOptions): string {
     "(deny file-write*)",
     `(allow file-write* (subpath "${sbQuote(runDir)}"))`,
     `(allow file-write* (subpath "${sbQuote(claudeBashTmp)}"))`,
+    ...(opts.allowWriteClaudeProjectDir === true &&
+    opts.claudeProjectDir !== undefined
+      ? [`(allow file-write* (subpath "${sbQuote(opts.claudeProjectDir)}"))`]
+      : []),
     '(allow file-write* (subpath "/dev"))',
     `(deny file-read-data (subpath "${sbQuote(home)}"))`,
     ...readLiterals.map(
