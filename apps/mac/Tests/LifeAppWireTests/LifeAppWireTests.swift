@@ -155,15 +155,35 @@ func webAddressAnswersDecode() throws {
     #expect(status.name == "sam-notes.hostedbyme.app")
 }
 
-@Test("web-address-later-no-certificate: an address kept without its certificate is not ready yet")
+@Test("web-address-later-no-certificate: an address is ready only with a valid unexpired certificate")
 func webAddressReadyOnlyWithItsCertificate() throws {
-    func status(_ expires: String) throws -> WebAddressStatus {
+    let now = try #require(ISO8601DateFormatter().date(from: "2027-01-02T12:00:00Z"))
+    func status(_ expires: String, renewFailed: String = "null") throws -> WebAddressStatus {
         try JSONDecoder().decode(
             WebAddressStatus.self,
-            from: Data(#"{"address":"https://sam-notes.hostedbyme.app","expires":\#(expires),"name":null}"#.utf8))
+            from: Data(
+                #"{"address":"https://sam-notes.hostedbyme.app","expires":\#(expires),"name":null,"renewFailed":\#(renewFailed)}"#
+                    .utf8))
     }
-    #expect(try status("null").readyAddress == nil)
-    #expect(try status(#""2027-03-09T00:00:00.000Z""#).readyAddress == "https://sam-notes.hostedbyme.app")
+    let absent = try status("null")
+    #expect(absent.readyAddress(asOf: now) == nil && !absent.isExpired(asOf: now))
+    let empty = try status(#""""#)
+    #expect(empty.readyAddress(asOf: now) == nil && !empty.isExpired(asOf: now))
+    let malformed = try status(#""not-a-date""#)
+    #expect(malformed.readyAddress(asOf: now) == nil && !malformed.isExpired(asOf: now))
+    let expired = try status(#""2027-01-01T00:00:00.000Z""#, renewFailed: #""acme timeout""#)
+    #expect(expired.readyAddress(asOf: now) == nil && expired.isExpired(asOf: now))
+    #expect(expired.renewFailed == "acme timeout")
+    let exactBoundary = try status(#""2027-01-02T12:00:00.000Z""#)
+    #expect(exactBoundary.readyAddress(asOf: now) == nil && exactBoundary.isExpired(asOf: now))
+    let validFractional = try status(#""2027-03-09T00:00:00.000Z""#)
+    #expect(
+        validFractional.readyAddress(asOf: now) == "https://sam-notes.hostedbyme.app"
+            && !validFractional.isExpired(asOf: now))
+    let validPlain = try status(#""2027-03-09T00:00:00Z""#)
+    #expect(
+        validPlain.readyAddress(asOf: now) == "https://sam-notes.hostedbyme.app"
+            && !validPlain.isExpired(asOf: now))
 }
 
 @Test("web-address-name-typed: lowercase, spaces to hyphens, the rest dropped, 30 at most")

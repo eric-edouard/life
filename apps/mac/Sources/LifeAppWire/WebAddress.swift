@@ -81,9 +81,36 @@ public struct WebAddressStatus: Decodable, Sendable {
     /// A one-time rename currently finishing on the relay/certificate.
     public let pendingName: String?
     public let refused: String?
+    /// The last certificate renewal failure, if any; cleared once a valid certificate is installed.
+    public let renewFailed: String?
 
-    /// The address once it has its certificate, so it answers from outside; nil before.
-    public var readyAddress: String? { expires == nil ? nil : address }
+    /// When the certificate ends, if `expires` is a valid ISO-8601 timestamp.
+    public var expiresAt: Date? { Self.parseExpires(expires) }
+
+    /// Whether the certificate's end time has passed at `now`.
+    public func isExpired(asOf now: Date = Date()) -> Bool {
+        guard let expiresAt else { return false }
+        return expiresAt <= now
+    }
+
+    /// The address once it has a valid, unexpired certificate at `now`, so it answers from outside; nil before or once expired.
+    public func readyAddress(asOf now: Date = Date()) -> String? {
+        guard let address, !address.isEmpty, let expiresAt, expiresAt > now else { return nil }
+        return address
+    }
+
+    /// The address once it has a valid, unexpired certificate, so it answers from outside; nil before or once expired.
+    public var readyAddress: String? { readyAddress(asOf: Date()) }
+
+    private static func parseExpires(_ value: String?) -> Date? {
+        guard let value, !value.isEmpty else { return nil }
+        let withFractional = ISO8601DateFormatter()
+        withFractional.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        if let date = withFractional.date(from: value) { return date }
+        let plain = ISO8601DateFormatter()
+        plain.formatOptions = [.withInternetDateTime]
+        return plain.date(from: value)
+    }
 }
 
 /// A name as he types it into the address: lowercase, a space becomes a hyphen, anything else a name can't hold is

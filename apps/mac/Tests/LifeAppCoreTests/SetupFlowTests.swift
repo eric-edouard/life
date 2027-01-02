@@ -15,6 +15,8 @@ struct SetupReplayGateway: WebAddressGateway {
     var isReachable = true
     var currentAddress: String?
     var readyAddress: String?
+    var expires: String?
+    var renewFailed: String?
     var canChange = false
     var pendingName: String?
 
@@ -22,13 +24,15 @@ struct SetupReplayGateway: WebAddressGateway {
         guard isReachable else { return nil }
         let addressVal = currentAddress ?? readyAddress
         let address = addressVal.map { #""\#($0)""# } ?? "null"
-        let expires = readyAddress == nil ? "null" : #""2027-01-01T00:00:00Z""#
+        let expiresVal = expires ?? (readyAddress == nil ? nil : "2099-01-01T00:00:00Z")
+        let expires = expiresVal.map { #""\#($0)""# } ?? "null"
         let name = name.map { #""\#($0)""# } ?? "null"
         let pending = pendingName.map { #""\#($0)""# } ?? "null"
+        let renewFailed = renewFailed.map { #""\#($0)""# } ?? "null"
         return try? JSONDecoder().decode(
             WebAddressStatus.self,
             from: Data(
-                #"{"address":\#(address),"canChange":\#(canChange),"expires":\#(expires),"name":\#(name),"pendingName":\#(pending)}"#
+                #"{"address":\#(address),"canChange":\#(canChange),"expires":\#(expires),"name":\#(name),"pendingName":\#(pending),"renewFailed":\#(renewFailed)}"#
                     .utf8))
     }
 
@@ -69,7 +73,10 @@ struct SetupReplayGateway: WebAddressGateway {
     let defaults: UserDefaults
     let supervisor: Supervisor
 
-    init(started: Bool = true, paired: Bool = false, fullDiskAccess: Bool? = true) throws {
+    init(
+        started: Bool = true, paired: Bool = false, fullDiskAccess: Bool? = true,
+        now: @escaping @MainActor () -> Date = { Date() }
+    ) throws {
         info = try answer(started: started, paired: paired, wanted: [], fullDiskAccess: fullDiskAccess)
         let suite = "setup-flow-\(UUID().uuidString)"
         defaults = try #require(UserDefaults(suiteName: suite))
@@ -82,7 +89,7 @@ struct SetupReplayGateway: WebAddressGateway {
                 let p = Process()
                 p.executableURL = URL(filePath: "/usr/bin/true")
                 return p
-            }, refreshVoice: { 0 }, readIntegrations: { _ in .success(readIntegrations?() ?? []) })
+            }, refreshVoice: { 0 }, readIntegrations: { _ in .success(readIntegrations?() ?? []) }, now: now)
         read = {
             self.readInfoCount += 1
             await self.onReadInfo?()
@@ -536,6 +543,64 @@ struct SetupReplayGateway: WebAddressGateway {
         #expect(defRefusedPicker.phase == .picking)
         #expect(defRefusedPicker.pendingName == nil)
         #expect(defRefusedPicker.refused == "name not free")
+    }
+
+    @Test(
+        "web-address-expired-certificate: expired cert never claims ready and recovers once renewed")
+    func addressPickerExpiredCertificateRecoversOnRecheck() async throws {
+        let fixedNow = try #require(ISO8601DateFormatter().date(from: "2027-01-02T12:00:00Z"))
+        let replay = try Replay(now: { fixedNow })
+        await replay.supervisor.refresh()
+        defer { replay.supervisor.stop() }
+
+        var gateway = SetupReplayGateway(
+            name: nil,
+            currentAddress: "https://sam-notes.hostedbyme.app",
+            expires: "2027-01-01T00:00:00Z",
+            renewFailed: "acme timeout",
+            canChange: false
+        )
+        let picker = WebAddressPicker(supervisor: replay.supervisor) { gateway }
+        await picker.read()
+        #expect(picker.currentAddress == "https://sam-notes.hostedbyme.app")
+        #expect(picker.readyAddress == nil)
+        #expect(picker.isExpired)
+        #expect(picker.renewFailed == "acme timeout")
+        #expect(picker.phase == .picking)
+
+        // Previously ready address whose cert later expires must leave `.ready`.
+        picker.phase = .ready(address: "https://sam-notes.hostedbyme.app")
+        await picker.read()
+        #expect(picker.readyAddress == nil && picker.isExpired && picker.phase == .picking)
+
+        // Once Life renews the certificate in the background, rechecking enters `.ready`.
+        gateway.expires = "2027-03-09T00:00:00.000Z"
+        gateway.renewFailed = nil
+        await picker.read()
+        #expect(picker.readyAddress == "https://sam-notes.hostedbyme.app")
+        #expect(!picker.isExpired && picker.renewFailed == nil)
+        #expect(picker.phase == .ready(address: "https://sam-notes.hostedbyme.app"))
+
+        // Random address with expired cert stays out of `.ready` on keep, and clears expiry on rename.
+        let randomGateway = SetupReplayGateway(
+            name: nil,
+            changeLines: [.done(address: "https://garden.hostedbyme.app")],
+            currentAddress: "https://k3f9q2m7xa.hostedbyme.app",
+            expires: "2027-01-01T00:00:00Z",
+            canChange: true
+        )
+        let randomPicker = WebAddressPicker(supervisor: replay.supervisor) { randomGateway }
+        await randomPicker.read()
+        #expect(randomPicker.isExpired && randomPicker.readyAddress == nil && randomPicker.canChange)
+        await randomPicker.pick()
+        #expect(randomPicker.phase == .later)
+        randomPicker.phase = .picking
+        randomPicker.pickOwn()
+        randomPicker.name = "garden"
+        await randomPicker.pick()
+        #expect(
+            randomPicker.phase == .ready(address: "https://garden.hostedbyme.app")
+                && !randomPicker.isExpired && randomPicker.readyAddress == "https://garden.hostedbyme.app")
     }
 
     @Test("d5-agents-off-never-claims-ready: disabled agent service stays notReady even with a signed-in Claude row")
