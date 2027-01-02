@@ -84,7 +84,7 @@ class PendantPagePictures : Pictures() {
     }
 
     @Test fun synced() = pendant(
-        "pendant", "The Omi synced two minutes ago and all of it is on the computer.", "Synced to this phone", Light, Dark, LargeText, Wide,
+        "pendant", "The Omi synced two minutes ago and all of it is on the computer.", "To this phone at", Light, Dark, LargeText, Wide,
     ) { fine(it) }
 
     @Test fun catchingUp() = pendant(

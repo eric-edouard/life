@@ -100,7 +100,8 @@ fun PendantSheet(
     // Until it ends, nothing else about the pendant is his to do, and what is known of it is from before.
     if (update.isRunning) return updateCard()
     PendantHead(
-        reading.line.words { moment(context, it) },
+        // One line: when it synced is said under it.
+        if (reading.line is PendantReading.Line.SyncedAt) "Synced" else reading.line.words { moment(context, it) },
         // Lit only while it is known to record.
         isOn = status.link.isUp && status.recording == RecordingState.Recording,
         isSquare = store.kind == PendantKind.Limitless,
@@ -147,13 +148,16 @@ fun PendantSheet(
                 PendantLight.hint(problem, store.kind)?.let { Fact(it) }
             } else if (catchUp != null) {
                 CatchUpLine(catchUp, now, status.recordMillis)
+            } else if (reading.line is PendantReading.Line.SyncedAt) {
+                Fact("To this phone at ${moment(context, reading.line.at).keptTogether()}")
             }
             status.omi.battery?.let {
                 val words = batteryWords(status.omi, batterySteps.millisLeft(it, now), now) { at -> moment(context, at) }
                 Fact("Battery $words", if (batteryTone(status.omi, brand) == brand.flag) brand.flag else brand.muted)
             }
         },
-        action = {
+        // Its update, right below, is the one thing to do.
+        action = if (isTooOld) null else ({
             val fixNow = problem?.fix
             when {
                 fixNow != null -> Pill(fixNow.label, primary = true, Modifier.fillMaxWidth()) { fix(fixNow) }
@@ -161,7 +165,7 @@ fun PendantSheet(
                 hasSwitch -> RecordingRow(status.recording) { store.recordingAsked.trySend(it) }
                 isSyncOn && status.catchUp == null -> Pill("Sync now", primary = false, Modifier.fillMaxWidth(), onClick = syncNow)
             }
-        },
+        }),
     )
     if (problem != null) status.catchUp?.let { CatchUpLine(it, now, status.recordMillis) }
     for (more in problems.drop(1)) ProblemPanel(more, store.kind, fix)
