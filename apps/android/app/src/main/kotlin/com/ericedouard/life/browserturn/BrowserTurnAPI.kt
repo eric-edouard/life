@@ -5,6 +5,8 @@ import com.ericedouard.life.connector.LifeError
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.connector.phoneOnly
 import com.ericedouard.life.connector.readable
+import com.ericedouard.life.signin.OnePasswordOtp
+import com.ericedouard.life.signin.SignInApproval
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.buildJsonObject
@@ -16,12 +18,15 @@ data class BrowserTurnAnswer(
     val outcome: Outcome = Outcome.Unknown,
     val why: String = "",
     val view: BrowserTurnView? = null,
+    val approval: SignInApproval? = null,
+    val onePasswordOtp: OnePasswordOtp? = null,
 ) {
     @Serializable
     enum class Outcome {
         @SerialName("waiting") Waiting,
         @SerialName("solved") Solved,
         @SerialName("signedIn") SignedIn,
+        @SerialName("approvalNeeded") ApprovalNeeded,
         @SerialName("codeNeeded") CodeNeeded,
         @SerialName("closed") Closed,
         @SerialName("timedOut") TimedOut,

@@ -371,6 +371,7 @@ class CardPage(
                             isFaded = isDraftFaded,
                             replacing = replacing,
                             own = app.ownInPlaceOf(activeRef),
+                            onCheckWho = { app.pages.open(CardPage(it)) },
                             held = app.heldSendOf(shown.card)
                                 // His chat's composer stands on this page, with its own Pair again.
                                 ?.let { if (chatPage != null && it.recovery == SendRecovery.Pair) it.copy(recovery = null) else it },

@@ -85,6 +85,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     /// What `read_settings` answers (the design's by default): a test turns a switch, or fails it.
     var settingsRead: @Sendable () throws -> String = { try designText("read_settings") }
+    func readSetting(_ key: String) async throws -> Setting? {
+        try SettingsView.parsed(try settingsRead()).setting(key)
+    }
     func readYesterdayNotifications() async throws -> YesterdayNotifications? { nil }
     /// `setupSkipped` as Life holds it.
     let skippedSteps = Mutex(SettingValue.null)
@@ -352,6 +355,14 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     func enterSignInCode(_: SiteSignIn.Code, for _: PairingTarget) async throws -> SiteSignIn.Answer {
         SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
     }
+    func enterOnePasswordCode(
+        _: SiteSignIn.OnePasswordCodeRequest, for _: PairingTarget
+    ) async throws -> SiteSignIn.Answer {
+        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
+    func approveSignIn(_: SiteSignIn.ApproveRequest, for _: PairingTarget) async throws -> SiteSignIn.Answer {
+        SiteSignIn.Answer(outcome: .signedIn, why: "signed in")
+    }
     func browserTurn(_: BrowserTurn.LookRequest, for _: PairingTarget) async throws -> BrowserTurn.Answer {
         BrowserTurn.Answer(outcome: .signedIn, why: "signed in")
     }
@@ -374,9 +385,9 @@ final class FakeLife: LifeAPI, @unchecked Sendable {
     }
     func runAsAdmin(_: AdminRun.Form, for _: PairingTarget) -> AdminRun.Answer { .init(outcome: .accepted) }
     var itemRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
-    var itemWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }
+    var itemReplace: @Sendable (CodeSaves.Replace) throws -> Void = { _ in throw MCPError.notPaired }
     func readVaultItems(for target: PairingTarget) throws -> CodeSaves? { try itemRead() }
-    func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) throws { try itemWrite(change) }
+    func replaceVaultItems(_ replace: CodeSaves.Replace, for target: PairingTarget) throws { try itemReplace(replace) }
     var codeRead: @Sendable () throws -> CodeSaves? = { throw MCPError.notPaired }
     var codeWrite: @Sendable (CodeSaves.Change) throws -> Void = { _ in throw MCPError.notPaired }
     func readCodeSaves(for target: PairingTarget) throws -> CodeSaves? { try codeRead() }

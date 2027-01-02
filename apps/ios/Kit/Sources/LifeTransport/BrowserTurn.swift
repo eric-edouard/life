@@ -230,7 +230,7 @@ public enum BrowserTurn {
 
     /// What the turn came to on `POST /browser-turn`.
     public enum Outcome: String, UnknownTolerant, Sendable {
-        case waiting, solved, signedIn, codeNeeded, failed, closed, timedOut
+        case waiting, solved, signedIn, codeNeeded, approvalNeeded, failed, closed, timedOut
         case unknown
     }
 
@@ -239,8 +239,15 @@ public enum BrowserTurn {
         public let outcome: Outcome
         public let why: String
         public let view: View?
+        public let approval: SiteSignIn.Approval?
+        public let onePasswordOtp: SiteSignIn.OnePasswordOtp?
 
-        public init(outcome: Outcome, why: String, view: View? = nil) {
+        public init(
+            outcome: Outcome, why: String, view: View? = nil, approval: SiteSignIn.Approval? = nil,
+            onePasswordOtp: SiteSignIn.OnePasswordOtp? = nil
+        ) {
+            self.approval = approval
+            self.onePasswordOtp = onePasswordOtp
             (self.outcome, self.why, self.view) = (outcome, why, view)
         }
     }
@@ -291,6 +298,7 @@ public enum BrowserTurn {
         public private(set) var view: View?
         public private(set) var actions: [Action] = []
         public private(set) var endedOutcome: Outcome?
+        public private(set) var challenge: Answer?
         /// He chose from the list, or put the list or the keyboard away: neither comes back by itself.
         private var isInputAway = false
         /// Where he last pressed: a field inside another site's frame names its place in that frame, not on the page.
@@ -403,9 +411,10 @@ public enum BrowserTurn {
                 isActive = false
                 endedOutcome = answer.outcome
                 (view, actions) = (nil, [])
-            case .codeNeeded:
+            case .codeNeeded, .approvalNeeded:
                 isActive = false
-                endedOutcome = .codeNeeded
+                challenge = answer
+                endedOutcome = answer.outcome
                 (view, actions) = (nil, [])
             case .closed, .timedOut, .failed, .unknown:
                 isActive = false

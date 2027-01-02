@@ -1141,20 +1141,30 @@ func nonAllowlistedAndInferenceToolsNeverRetryOnDrop(tool: String) async throws 
     }
 }
 
-@Test func vaultItemsUseOnlyThePairedOwnerRouteAndRequireConfirmation() async throws {
+@Test func vaultItemsUseOnlyThePairedOwnerReplaceRouteAndRequireConfirmation() async throws {
     let host = newHost()
     let target = PairingTarget(origin: testURL("https://\(host)"), clientID: "client-1")
+    let capturedBody = Mutex<String?>(nil)
     let api = client(host: host) { request in
-        guard request.url.path == "/vault/items", request.headers.values.contains("Bearer access-1") else {
-            return Reply(status: 404)
+        guard request.headers.values.contains("Bearer access-1") else { return Reply(status: 404) }
+        if request.method == "GET", request.url.path == "/vault/items" { return .json("null") }
+        if request.method == "POST", request.url.path == "/vault/items/replace" {
+            capturedBody.withLock { $0 = String(bytes: request.body, encoding: .utf8) }
+            return .json(#"{"ok":false}"#)
         }
-        if request.method == "GET" { return .json("null") }
-        return .json(#"{"ok":false}"#)
+        return Reply(status: 404)
     }
     #expect(try await api.readVaultItems(for: target) == nil)
+    let replacement = CodeSaves(
+        vault: String(repeating: "a", count: 64),
+        records: [.init(id: String(repeating: "b", count: 32), sealed: Data(repeating: 0xfe, count: 32))],
+        deleted: [])
     await #expect(throws: MCPError.failed("Couldn’t confirm the change.")) {
-        try await api.changeVaultItems(.init(vault: "synthetic", save: nil, remove: "test"), for: target)
+        try await api.replaceVaultItems(.init(expected: nil, replacement: replacement), for: target)
     }
+    let body = try #require(capturedBody.withLock { $0 })
+    #expect(body.contains(#""expected":null"#))
+    #expect(!body.contains(#"\/"#))
     await #expect(throws: (any Error).self) {
         try await api.readVaultItems(for: .init(origin: target.origin, clientID: "another-client"))
     }

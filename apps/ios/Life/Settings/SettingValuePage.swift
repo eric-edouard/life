@@ -22,6 +22,7 @@ struct SettingValuePage: View {
                 HistoryPicker(setting: setting)
             } else if let setting {
                 LiveSettingEditor(setting: setting, text: $text, day: $day)
+                if key == DestinationAccessLine.appointments { DestinationAccessRow(setting: setting) }
             }
             SkipSetupStep(place: .page(.value(key)))
         }

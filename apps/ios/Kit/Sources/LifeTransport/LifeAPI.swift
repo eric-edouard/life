@@ -59,6 +59,8 @@ public protocol LifeAPI: Sendable {
     func readHeyLifeRequestEnd(lines: [String]) async throws -> HeyLifeRequestEndReply
     /// His settings (`read_settings`), as `SettingsView`.
     func readSettings(ifNot: String?) async throws -> VersionedReadResponse<SettingsView>
+    /// One setting read alone: what Life checks only when asked for it (`destinationAccess`) comes with it.
+    func readSetting(_ key: String) async throws -> Setting?
     /// What Life asked or told him yesterday: `read_settings` gives it with its notifications section alone.
     func readYesterdayNotifications() async throws -> YesterdayNotifications?
     /// Structured tiered search for the owner's phone (`search_phone`: `fast` Life turns, `deep` pendant transcripts).
@@ -208,6 +210,12 @@ public protocol LifeAPI: Sendable {
     func runAsAdmin(_ form: AdminRun.Form, for target: PairingTarget) async throws -> AdminRun.Answer
     /// The one-use code a sign-in waits on (`POST /sign-in/code`): what the site showed.
     func enterSignInCode(_ code: SiteSignIn.Code, for target: PairingTarget) async throws -> SiteSignIn.Answer
+    /// Owner-confirmed bound 1Password OTP for an active code challenge (`POST /sign-in/code/1password`).
+    func enterOnePasswordCode(_ request: SiteSignIn.OnePasswordCodeRequest, for target: PairingTarget) async throws
+        -> SiteSignIn.Answer
+    /// One-attempt owner approval for a post-submit redirect or uncertain account handoff (`POST /sign-in/approve`).
+    func approveSignIn(_ request: SiteSignIn.ApproveRequest, for target: PairingTarget) async throws
+        -> SiteSignIn.Answer
     /// One look or action on an active browser turn (`POST /browser-turn`): its view, or what the step came to.
     func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws -> BrowserTurn.Answer
     /// Saved logins matching an open sign-in card (`POST /sign-in/matches`).
@@ -218,7 +226,7 @@ public protocol LifeAPI: Sendable {
         -> SiteSignIn.Answer
     /// Encrypted login and card copies for this pairing only.
     func readVaultItems(for target: PairingTarget) async throws -> CodeSaves?
-    func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws
+    func replaceVaultItems(_ replace: CodeSaves.Replace, for target: PairingTarget) async throws
     func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves?
     func changeCodeSaves(_ change: CodeSaves.Change, for target: PairingTarget) async throws
     /// Settings → Privacy → Saved logins 1Password status (`GET /vault/1password`).
@@ -450,6 +458,9 @@ public struct MCPLifeAPI: LifeAPI {
         try await VersionedReadResponse.decoded(
             try await client.call("read_settings", ReadPageRequest(ifNot: ifNot)), parse: SettingsView.parsed)
     }
+    public func readSetting(_ key: String) async throws -> Setting? {
+        try SettingsView.parsed(try await client.call("read_settings", ["key": key])).setting(key)
+    }
     public func readYesterdayNotifications() async throws -> YesterdayNotifications? {
         try SettingsView.parsed(try await client.call("read_settings", ["section": "notifications"])).yesterday
     }
@@ -479,8 +490,7 @@ public struct MCPLifeAPI: LifeAPI {
             try await client.call("search_chat_messages", ChatSearchRequest(q: q, limit: limit)))
     }
     public func readSkippedSetupSteps() async throws -> SettingValue {
-        let read = try SettingsView.parsed(try await client.call("read_settings", ["key": "setupSkipped"]))
-        guard let skipped = read.setting("setupSkipped") else { throw URLError(.cannotParseResponse) }
+        guard let skipped = try await readSetting("setupSkipped") else { throw URLError(.cannotParseResponse) }
         return skipped.value
     }
     public func readAIAccounts() async throws -> AIAccountsOverview? {
@@ -823,6 +833,18 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.signIn(code, path: "sign-in/code", for: target)
     }
 
+    public func enterOnePasswordCode(
+        _ request: SiteSignIn.OnePasswordCodeRequest, for target: PairingTarget
+    ) async throws -> SiteSignIn.Answer {
+        try await client.signIn(request, path: "sign-in/code/1password", for: target)
+    }
+
+    public func approveSignIn(
+        _ request: SiteSignIn.ApproveRequest, for target: PairingTarget
+    ) async throws -> SiteSignIn.Answer {
+        try await client.signIn(request, path: "sign-in/approve", for: target)
+    }
+
     public func browserTurn(_ look: BrowserTurn.LookRequest, for target: PairingTarget) async throws
         -> BrowserTurn.Answer
     {
@@ -845,8 +867,8 @@ public struct MCPLifeAPI: LifeAPI {
         try await client.readVaultItems(for: target)
     }
 
-    public func changeVaultItems(_ change: CodeSaves.Change, for target: PairingTarget) async throws {
-        try await client.changeVaultItems(change, for: target)
+    public func replaceVaultItems(_ replace: CodeSaves.Replace, for target: PairingTarget) async throws {
+        try await client.replaceVaultItems(replace, for: target)
     }
 
     public func readCodeSaves(for target: PairingTarget) async throws -> CodeSaves? {

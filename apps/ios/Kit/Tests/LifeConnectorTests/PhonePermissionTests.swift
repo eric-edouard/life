@@ -61,6 +61,15 @@ struct PhonePermissionTests {
         #expect(all.needsSettings && all.missing == 1)
     }
 
+    /// Regression case `live-activities-off-unseen`: iOS asks nothing first, so they are on, or off in its Settings alone.
+    @Test func liveActivitiesTurnedOffSayWhereToTurnThemOn() {
+        let off = PhonePermissions([.init(.notifications, .allowed), .init(.liveActivities, .off)])
+        #expect(off.lines.first?.permission == .liveActivities && off.needsSettings)
+        #expect(off.lines.first?.words == "Live Activities, not allowed" && off.lines.first?.canAsk == false)
+        let on = PhonePermissions([.init(.notifications, .allowed), .init(.liveActivities, .allowed)])
+        #expect(on.missing == 0 && !on.needsSettings)
+    }
+
     @Test func alarmsAreAskedWhenFirstUsed() {
         let notAsked = PhonePermissions.Line(.alarms, .notAsked)
         #expect(!notAsked.isMissing && !notAsked.canAsk && notAsked.words == "Alarms, asked when you first use it")

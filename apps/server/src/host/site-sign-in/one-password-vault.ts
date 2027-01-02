@@ -1,8 +1,17 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import {
+  closeSync,
+  constants,
+  fstatSync,
+  lstatSync,
+  openSync,
+  readFileSync,
+  rmSync,
+} from "node:fs";
 
 import { z } from "zod";
 
 import { clock } from "../../core/clock";
+import { WINDOWS } from "../../core/platform";
 import { notDone } from "../../core/refused";
 import { SECRETS, writeSecret } from "../../core/secret";
 import type { OpListItem, OpRunner, SignInMatch } from "./one-password-op";
@@ -10,8 +19,11 @@ import {
   classifyOpFailure,
   defaultOpRunner,
   extractOnePasswordCredentials,
+  extractOnePasswordOtp,
+  hasOriginUrl,
   isOpId,
   matchesForOrigin,
+  onePasswordOtpCount,
   OpError,
   OpItemDetailSchema,
   OpListSchema,
@@ -82,11 +94,28 @@ const storeOnePasswordCache = (entry: MatchCache): void => {
 const readOnePasswordConnection = (
   path = SECRETS.onePassword
 ): OnePasswordConnection | undefined => {
-  if (!existsSync(path)) {
-    return undefined;
-  }
   try {
-    const raw: unknown = JSON.parse(readFileSync(path, "utf8"));
+    if (!lstatSync(path).isFile()) return undefined;
+    const fd = openSync(
+      path,
+      WINDOWS
+        ? "r"
+        : constants.O_RDONLY + constants.O_NOFOLLOW + constants.O_NONBLOCK
+    );
+    let raw: unknown;
+    try {
+      const file = fstatSync(fd);
+      if (
+        !file.isFile() ||
+        file.nlink !== 1 ||
+        (!WINDOWS &&
+          (file.uid !== process.getuid?.() || file.mode % 0o100 !== 0))
+      )
+        return undefined;
+      raw = JSON.parse(readFileSync(fd, "utf8"));
+    } finally {
+      closeSync(fd);
+    }
     const parsed = ConnectionSchema.safeParse(raw);
     if (
       !parsed.success ||
@@ -364,6 +393,7 @@ const fetchOnePasswordLogin = async ({
 }): Promise<{
   account: string;
   generation: number;
+  hasOtp: boolean;
   password: string;
   secrets: string[];
 }> => {
@@ -437,6 +467,7 @@ const fetchOnePasswordLogin = async ({
     return {
       account: creds.account,
       generation: startGen,
+      hasOtp: creds.hasOtp,
       password: creds.password,
       secrets: [conn.token, ...creds.secrets],
     };
@@ -446,6 +477,134 @@ const fetchOnePasswordLogin = async ({
   }
 };
 
+/**
+ * Fetches one bound TOTP code for an active 1Password sign-in challenge after verifying id, vault, Login category,
+ * item version, exact challenge origin, connection generation, and that the item has exactly one OTP field.
+ * Missing or ambiguous OTP fields refuse cleanly so the owner enters the code manually.
+ */
+const fetchOnePasswordOtp = async ({
+  itemId,
+  itemVersion,
+  origin,
+  runner = defaultOpRunner,
+  vaultId,
+}: {
+  itemId: string;
+  itemVersion: string;
+  origin: string;
+  runner?: OpRunner;
+  vaultId: string;
+}): Promise<{
+  code: string;
+  generation: number;
+  secrets: string[];
+}> => {
+  if (!(isOpId(vaultId) && isOpId(itemId))) {
+    throw notDone("invalid 1Password vault or item id.");
+  }
+  const conn = readOnePasswordConnection();
+  if (conn === undefined) {
+    throw notDone("1Password is not connected.");
+  }
+  const startGen = connectionGeneration;
+  if (vaultId !== conn.vaultId) {
+    throw notDone("that login is not in the connected 1Password vault.");
+  }
+  try {
+    await requireSupportedOp(runner);
+  } catch (error: unknown) {
+    throw notDone(
+      error instanceof Error ? error.message : "1Password CLI is unavailable."
+    );
+  }
+  const metaResult = await runOp(
+    ["item", "get", "--vault", conn.vaultId, "--format", "json", "--", itemId],
+    { requireToken: true, runner, token: conn.token }
+  ).catch((error: unknown): never => {
+    throw notDone(
+      scrubOpText(
+        error instanceof Error
+          ? error.message
+          : "1Password couldn't read that login.",
+        [conn.token]
+      )
+    );
+  });
+  if (metaResult.code !== 0) {
+    const failure = classifyOpFailure(metaResult, [conn.token]);
+    if (failure.kind === "notFound" || failure.kind === "revoked") {
+      clearOnePasswordCache();
+    }
+    throw notDone(failure.message);
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(metaResult.stdout);
+  } catch {
+    throw notDone("1Password returned an unreadable login.");
+  }
+  const parsed = OpItemDetailSchema.safeParse(raw);
+  if (!parsed.success) {
+    throw notDone("1Password returned an unreadable login.");
+  }
+  const item = parsed.data;
+  if (item.id !== itemId) {
+    throw notDone("1Password returned a different login.");
+  }
+  if (item.vault.id !== conn.vaultId) {
+    throw notDone("that login moved out of the connected 1Password vault.");
+  }
+  if (item.category.toUpperCase() !== "LOGIN") {
+    throw notDone("that 1Password item is no longer a login.");
+  }
+  if (item.version !== itemVersion) {
+    clearOnePasswordCache();
+    throw notDone(
+      "that 1Password login changed: enter the code manually or start over."
+    );
+  }
+  if (!hasOriginUrl(item.urls, origin)) {
+    throw notDone("that 1Password login is no longer for this site.");
+  }
+  const otpCount = onePasswordOtpCount(item);
+  if (otpCount === 0) {
+    throw notDone("that 1Password login has no one-time code: enter it below.");
+  }
+  if (otpCount > 1) {
+    throw notDone(
+      "that 1Password login has more than one one-time code: enter it below."
+    );
+  }
+  if (connectionGeneration !== startGen) {
+    throw notDone("1Password was disconnected during sign-in.");
+  }
+  const otpResult = await runOp(
+    ["item", "get", "--vault", conn.vaultId, "--otp", "--", itemId],
+    { requireToken: true, runner, token: conn.token }
+  ).catch((error: unknown): never => {
+    throw notDone(
+      scrubOpText(
+        error instanceof Error
+          ? error.message
+          : "1Password couldn't read that one-time code.",
+        [conn.token]
+      )
+    );
+  });
+  if (otpResult.code !== 0) {
+    throw notDone(classifyOpFailure(otpResult, [conn.token]).message);
+  }
+  if (connectionGeneration !== startGen) {
+    throw notDone("1Password was disconnected during sign-in.");
+  }
+  const code = extractOnePasswordOtp(otpResult.stdout);
+  return {
+    code,
+    generation: startGen,
+    secrets: [conn.token, code],
+  };
+};
+
 export type { OnePasswordConnection, OnePasswordStatus };
 export {
   checkOnePasswordSignIn,
@@ -453,6 +612,7 @@ export {
   connectOnePassword,
   disconnectOnePassword,
   fetchOnePasswordLogin,
+  fetchOnePasswordOtp,
   listOnePasswordMatchesForOrigin,
   MATCH_CACHE_MS,
   onePasswordGeneration,

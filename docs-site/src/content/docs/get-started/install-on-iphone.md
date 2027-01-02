@@ -42,6 +42,7 @@ Life asks for some permissions during setup, and for others when you first use a
 | Photos | Show photos taken during a conversation |
 | Face ID | Check it is you before a saved login or unlocking your Mac |
 | Alarms, Focus | Ring reminders, and hold alerts during a Focus |
+| Live Activities | Show an answer's progress on your Lock Screen |
 
 ## Privacy and security
 

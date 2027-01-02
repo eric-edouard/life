@@ -533,7 +533,7 @@ grows:
 - `warm-windows-t3` (`ubuntu-24.04`) saves the staged Windows
   T3 as `release-windows-t3-<hash>`.
 - `warm-windows-pkg` (`windows-latest`) saves `~/.dotnet/tools` (`vpk`), `dist/synapse-windows`,
-  `dist/windows-cache/bridges-bin` and `apps/windows-screen/target` as `release-windows-pkg-<hash>` (never caching
+  `dist/windows-cache/bridges-bin`, `dist/windows-cache/picture-pdf-tools` and `apps/windows-screen/target` as `release-windows-pkg-<hash>` (never caching
   `dist/windows-cache/downloads`, so pinned downloads are always freshly fetched and hashed).
 
 `prune` runs after all three (`if: always()`) and keeps only the newest entry of each prefix on `refs/heads/main` (the

@@ -34,6 +34,11 @@ internal final class LifeSettingsActions {
         await life?.refreshSettings()
     }
 
+    internal func readSetting(_ key: String) async throws -> Setting? {
+        guard let life else { throw URLError(.cancelled) }
+        return try await life.api.readSetting(key)
+    }
+
     internal func refreshLiveVoice() async {
         await life?.refreshLiveVoice()
     }

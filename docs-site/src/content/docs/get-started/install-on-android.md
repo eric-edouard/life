@@ -38,7 +38,7 @@ Life asks for some permissions during setup, and for others when you first use a
 | Location | Record places about every 5 minutes with a pendant. Recording in the background needs its own permission |
 | Health Connect | Read sleep, workouts and active calories |
 | Alarms and reminders | Ring on time. Without it, reminders can come late |
-| Full-screen alerts | Show a ringing reminder over the lock screen. Without it, you get a notification |
+| Full-screen alarms | Show a ringing alarm over the lock screen. Without it, you get a notification. Change it in **Settings**, **Phone**, **Text and messaging**, **Permissions** |
 
 If you refused Health Connect, Life opens its settings instead of asking again. If you turned off one kind of notification in Android, **Settings**, **Interruptions** names it and opens that switch.
 

@@ -8,14 +8,14 @@ import com.ericedouard.life.connector.LifeAPI
 import com.ericedouard.life.connector.LifeOAuth
 import com.ericedouard.life.connector.MCPClient
 import com.ericedouard.life.messaging.CodeSaves
-import java.io.File
-import okhttp3.ResponseBody.Companion.toResponseBody
 import com.ericedouard.life.signin.VaultSync.Action
+import java.io.File
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -25,8 +25,10 @@ class VaultSyncTest {
     private val prefs = FakePreferences()
     private val device = MadeUpKey()
     private var approve = true
+    private val asked = mutableListOf<String>()
     private var duringCheck: suspend () -> Unit = {}
-    private val saved = SavedLogins(prefs, device, { true }, scope) { _, _ ->
+    private val saved = SavedLogins(prefs, device, { true }, scope) { reason, _ ->
+        asked += reason
         duringCheck()
         if (approve) passed() else Outcome.NotPassed("Cancelled")
     }
@@ -34,13 +36,12 @@ class VaultSyncTest {
     private var paired = true
     private var loseReply = false
     private var host: CodeSaves? = null
-    private val writes = mutableListOf<CodeSaves.Change>()
-    private val sync = VaultSync(saved, key, true, { paired }, { host }) { change ->
-        val records = host?.records.orEmpty()
-        val deleted = host?.deleted.orEmpty()
-        check(change.vault == key.vault && (change.remove == null || records.any { it.id == change.remove }))
-        writes += change
-        host = CodeSaves(key.vault, records.filterNot { it.id == change.remove } + checkNotNull(change.save), deleted + listOfNotNull(change.remove))
+    private val writes = mutableListOf<VaultReplace>()
+    private val sync = VaultSync(saved, key, true, { paired }, { host }) { expected, replacement ->
+        check(sameSnapshot(host, expected)) { "Stale expected snapshot" }
+        check(replacement.deleted.isEmpty()) { "Replacement must not keep deletion markers" }
+        writes += VaultReplace(expected, replacement)
+        host = replacement
         if (loseReply) error("Offline")
     }
     private val login = VaultItem.Login("example.test:8443", "sample", "remote-secret")
@@ -73,15 +74,50 @@ class VaultSyncTest {
         }
     }
 
-    @Test fun sharedFixtureOpensThroughThePairedRoute() = runBlocking {
+    @Test fun sharedV2FixtureWithBytesZeroToThirtyOne() = runBlocking {
+        val raw = ByteArray(32) { it.toByte() }
+        val v2 = VaultItemsKey.fromRawV2(raw)
+        assertTrue(v2.isV2)
+        val formatted = v2.text
+        assertTrue(formatted.startsWith("LV2."))
+        assertEquals(4 + 6 * 8 + 5, formatted.length)
+        val parsed = VaultItemsKey.parse(formatted)
+        assertEquals(v2.vault, parsed.vault)
+
+        val body = File("../../../fixtures/vault-sync-v2.json").readText()
+        val saves = requireNotNull(Json.decodeFromString<CodeSaves?>(body))
+        assertEquals(saves.vault, v2.vault)
+        val records = parsed.openRecords(saves)
+        assertEquals(2, records.size)
+        assertTrue(records.all { it.item is VaultItem.Login || it.item is VaultItem.Card })
+        val reSealed = CodeSaves(v2.vault, records.map { v2.seal(it.item) }, emptyList())
+        assertEquals(2, parsed.openRecords(reSealed).size)
+
+        // Tampered checksum, format, wrong key and wrong AAD all fail closed.
+        val flippedLast = formatted.dropLast(1) + if (formatted.last() == 'A') "B" else "A"
+        refuses { VaultItemsKey.parse(flippedLast) }
+        refuses { VaultItemsKey.parse(formatted.replace(".", "")) }
+        refuses { key.open(saves) }
+        val (first, second) = saves.records
+        refuses { parsed.open(CodeSaves(saves.vault, listOf(first.copy(id = second.id)), emptyList())) }
+        val damaged = first.copy(sealed = (if (first.sealed.first() == 'A') "B" else "A") + first.sealed.drop(1))
+        refuses { parsed.open(CodeSaves(saves.vault, listOf(damaged, second), emptyList())) }
+    }
+
+    @Test fun sharedV1FixtureAndExplicitNullReplaceRoute() = runBlocking {
         val body = File("../../../fixtures/vault-sync.json").readText()
         val recovery = VaultItemsKey.parse("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")
+        assertFalse(recovery.isV2)
+        val encodedCreate = encodeVaultReplace(null, CodeSaves(recovery.vault, emptyList(), emptyList())).decodeToString()
+        assertTrue("expected must be explicit JSON null on creation", "\"expected\":null" in encodedCreate)
+
         FakeLife().use { life ->
             val credentials = life.pair()
             val store = FakeLife.Memory(credentials)
             val http = LifeOAuth.defaultHttp.newBuilder().addInterceptor { chain ->
                 val request = chain.request()
-                assertEquals("/vault/items", request.url.encodedPath)
+                val expectedPath = if (request.method == "GET") "/vault/items" else "/vault/items/replace"
+                assertEquals(expectedPath, request.url.encodedPath)
                 assertEquals("Bearer access-1", request.header("authorization"))
                 val reply = if (request.method == "GET") body else """{"ok":true}"""
                 okhttp3.Response.Builder().request(request).protocol(okhttp3.Protocol.HTTP_1_1)
@@ -99,15 +135,15 @@ class VaultSyncTest {
             val marker = saves.records.last()
             val damaged = marker.copy(sealed = "B" + marker.sealed.drop(1))
             refuses { recovery.open(CodeSaves(saves.vault, saves.records.dropLast(1) + damaged, saves.deleted)) }
-            api.changeVaultItems(CodeSaves.Change(recovery.vault, recovery.seal(login)))
+            api.replaceVaultItems(null, CodeSaves(recovery.vault, listOf(recovery.seal(login)), emptyList()))
             store.held = life.pair()
             refuses { api.readVaultItems() }
         }
     }
 
-    @Test fun canonicalKeyAuthenticatedIdsAndTombstones() = runBlocking {
+    @Test fun canonicalKeysAuthenticatedIdsAndTombstones() = runBlocking {
         val text = VaultItemsKey.generate()
-        assertEquals(43, text.length)
+        assertTrue(text.startsWith("LV2."))
         refuses { VaultItemsKey.parse("$text=") }
         refuses { VaultItemsKey.parse("A".repeat(42) + "B") }
         val snapshot = remote(login, card)
@@ -121,25 +157,33 @@ class VaultSyncTest {
         refuses { key.open(CodeSaves(key.vault, listOf(sealed, sealed), listOf(one.id))) }
         val damaged = sealed.copy(sealed = (if (sealed.sealed.first() == 'A') "B" else "A") + sealed.sealed.drop(1))
         refuses { key.open(CodeSaves(key.vault, listOf(damaged), listOf(one.id))) }
-        assertFalse("remove" in Json.encodeToString(CodeSaves.Change(key.vault, one)))
     }
 
-    @Test fun explicitBulkCopySkipsConflictsAndDoesNotPersistSecrets() = runBlocking {
+    @Test fun explicitBulkCopyCompactsTombstonesAndPreservesUntouchedCiphertext() = runBlocking {
         saveLocal()
         val second = ImportCandidate("other.test", "sample", "other-secret")
         saved.importBatch(listOf(second))
-        host = remote(login, card)
+        val expiredCard = VaultItem.Card(card.number, card.holder, 4, 2001)
+        val initialRemote = remote(login, card, expiredCard)
+        val removedId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        host = CodeSaves(key.vault, initialRemote.records + key.seal(VaultItem.Deleted(removedId)), listOf(removedId))
+
         val shown = sync.compare()
         assertEquals(2, shown.rows.count { it.isNew })
         assertTrue(writes.isEmpty())
         assertTrue(saved.cards().isEmpty())
+
         val after = sync.apply(shown, Action.SyncNew)
-        assertEquals(2, after.rows.count { it.synced })
         assertEquals(1, writes.size)
-        val conflict = after.rows.single { !it.synced }
+        val sent = writes.single().replacement
+        assertTrue(sent.deleted.isEmpty())
+        // Untouched records keep exact id + ciphertext in original order.
+        assertEquals(initialRemote.records, sent.records.take(3))
+        assertEquals(2, after.rows.count { it.synced })
+        val conflict = after.rows.single { !it.synced && !it.unavailable }
         assertEquals("local-secret", (conflict.phone as VaultItem.Login).password)
         assertEquals("remote-secret", (conflict.computer as VaultItem.Login).password)
-        assertTrue(sync.apply(after, Action.Import, conflict).rows.all { it.synced })
+        assertTrue(sync.apply(after, Action.Import, conflict).rows.filterNot { it.unavailable }.all { it.synced })
         assertEquals("remote-secret", (saved.read(saved.matching("https://${login.site}").single()) as SavedLogins.Read.Password).words)
         for (secret in listOf(login.password, second.password, card.number)) {
             assertFalse(secret in prefs.all.toString())
@@ -147,35 +191,143 @@ class VaultSyncTest {
         }
     }
 
-    @Test fun replacementAndExplicitDeletionKeepThePhoneCopy() = runBlocking {
+    @Test fun replacementAndExplicitDeletionKeepThePhoneCopyAndHandleDuplicates() = runBlocking {
         saveLocal()
-        host = remote(login)
-        val shown = sync.compare()
-        val replaced = sync.apply(shown, Action.Upload, shown.rows.single())
-        assertEquals(shown.rows.single().revision, writes.single().remove)
+        val dupA = VaultItem.Login(login.site, login.account, "dup-a")
+        val dupB = VaultItem.Login(login.site, login.account, "dup-b")
+        host = remote(dupA, dupB)
+        val duplicates = sync.compare()
+        assertTrue(duplicates.rows.all { it.duplicate && !it.isNew })
+        refuses { sync.apply(duplicates, Action.SyncNew) }
+
+        // Delete only the second duplicate; first stays with unchanged ciphertext.
+        val firstRecord = host!!.records.first()
+        val afterDelete = sync.apply(duplicates, Action.Delete, duplicates.rows.last())
+        assertEquals(listOf(firstRecord), host!!.records)
+        assertTrue(host!!.deleted.isEmpty())
+        assertEquals(1, afterDelete.rows.size)
+        assertEquals(1, saved.list().size)
+
+        // Upload replaces the remaining copy.
+        val replaced = sync.apply(afterDelete, Action.Upload, afterDelete.rows.single())
         assertTrue(replaced.rows.single().synced)
         val removed = sync.apply(replaced, Action.Delete, replaced.rows.single())
         assertTrue(key.open(host).isEmpty())
-        assertEquals(replaced.rows.single().revision, writes.last().remove)
         assertNotNull(removed.rows.single().phone)
         assertNull(removed.rows.single().computer)
         assertEquals(1, saved.list().size)
-        sync.compare()
-        assertEquals(2, writes.size)
     }
 
-    @Test fun lostReplyReconcilesAndDuplicateFirstSavesAreNeverBulkImported() = runBlocking {
+    @Test fun lostReplyReconcilesRetryAndDivergence() = runBlocking {
         saveLocal()
         val shown = sync.compare()
         loseReply = true
         refuses { sync.apply(shown, Action.SyncNew) }
-        assertTrue(sync.compare().rows.single().synced)
-        refuses { sync.apply(shown, Action.SyncNew) }
-        assertEquals(1, writes.size)
-        host = remote(login, VaultItem.Login(login.site, login.account, "different"))
-        val duplicates = sync.compare()
-        assertTrue(duplicates.rows.all { it.duplicate && !it.isNew })
-        refuses { sync.apply(duplicates, Action.SyncNew) }
+        assertNotNull(sync.pending)
+        // Remote matches replacement -> commits cleanly.
+        val committed = sync.resolvePending(shown)
+        assertTrue(committed is VaultSync.PendingResolution.Committed)
+        assertNull(sync.pending)
+        assertTrue((committed as VaultSync.PendingResolution.Committed).comparison.rows.single().synced)
+
+        // Simulate lost write that did not reach server -> CanRetry -> retryPending succeeds.
+        val beforeDelete = committed.comparison
+        val failedSync = VaultSync(saved, key, false, { true }, { host }) { _, _ -> error("Dropped") }
+        refuses { failedSync.apply(beforeDelete, Action.Delete, beforeDelete.rows.single()) }
+        val canRetry = failedSync.resolvePending(beforeDelete)
+        assertTrue(canRetry is VaultSync.PendingResolution.CanRetry)
+
+        // Diverged remote requires reload and clears pending.
+        host = remote(VaultItem.Login("other.test", "a", "b"))
+        refuses { failedSync.resolvePending(beforeDelete) }
+        assertNull(failedSync.pending)
+    }
+
+    @Test fun rotationReSealsAllLiveRecordsAndResetLeavesPhoneIntact() = runBlocking {
+        saveLocal()
+        val expiredCard = VaultItem.Card(card.number, card.holder, 4, 2001)
+        host = remote(login, expiredCard)
+        val shown = sync.compare()
+
+        // Rotation with lost reply keeps both keys accessible until resolved.
+        val rotatedKey = VaultItemsKey.parse(VaultItemsKey.generate())
+        loseReply = true
+        refuses { sync.rotate(shown, rotatedKey) }
+        val pendingRotate = requireNotNull(sync.pending)
+        assertEquals(key.vault, pendingRotate.previousKey.vault)
+        assertEquals(rotatedKey.vault, pendingRotate.nextKey.vault)
+
+        loseReply = false
+        val resolution = sync.resolvePending(shown)
+        assertTrue(resolution is VaultSync.PendingResolution.Committed)
+        assertEquals(rotatedKey.vault, sync.activeKey.vault)
+        assertEquals(2, rotatedKey.openRecords(host).size)
+        refuses { key.open(host) }
+
+        // Destructive reset replaces computer copy with empty Vault, leaves phone intact.
+        val resetKey = VaultItemsKey.parse(VaultItemsKey.generate())
+        val afterReset = sync.resetComputer(requireNotNull(host), resetKey)
+        assertEquals(resetKey.vault, host!!.vault)
+        assertTrue(host!!.records.isEmpty())
+        assertTrue(host!!.deleted.isEmpty())
+        assertEquals(1, saved.list().size)
+        assertEquals(1, afterReset.rows.size)
+        assertNull(afterReset.rows.single().computer)
+    }
+
+    @Test fun consolidationEnablesSingleUnlockSyncAndRetainsOriginalsOnFailure() = runBlocking {
+        saveLocal()
+        val second = ImportCandidate("other.test", "sample", "other-secret")
+        saved.importBatch(listOf(second), listOf(card.payment()))
+        val before = saved.snapshot()
+        assertTrue(saved.needsConsolidation(before))
+
+        // Denial keeps originals untouched.
+        approve = false
+        refuses { saved.consolidateForSync(before) }
+        assertEquals(before, saved.snapshot())
+
+        // Full disk keeps originals untouched.
+        approve = true
+        prefs.isFull = true
+        refuses { saved.consolidateForSync(before) }
+        assertEquals(before, saved.snapshot())
+        prefs.isFull = false
+
+        // Successful consolidation verifies every record and reduces future openForSync to 1 prompt.
+        asked.clear()
+        val consolidated = saved.consolidateForSync(before)
+        assertFalse(saved.needsConsolidation(consolidated))
+        asked.clear()
+        val opened = saved.openForSync(consolidated)
+        assertEquals(3, opened.size)
+        assertEquals("Single unlock after consolidation", 1, asked.size)
+
+        // Future sync import reuses the single shared wrapped key.
+        asked.clear()
+        val imported = saved.importForSync(consolidated, listOf(VaultItem.Login("third.test", "u", "p")), null) {}
+        assertFalse(saved.needsConsolidation(imported))
+        assertEquals(1, asked.size)
+    }
+
+    @Test fun idnAndIpv6SitesNormalizeAndExpiredCardsMatchByIdentity() {
+        val unicodeSite = siteOf("https://bücher.example/login")
+        val punycodeSite = siteOf("https://xn--bcher-kva.example/login")
+        assertNotNull(unicodeSite)
+        assertEquals(unicodeSite, punycodeSite)
+        assertEquals("xn--bcher-kva.example", VaultItem.Login(unicodeSite!!, "a", "p").site)
+
+        val ipv6Upper = siteOf("https://[2001:DB8::1]:8443/login")
+        val ipv6Lower = siteOf("https://[2001:db8:0:0::1]:8443/other")
+        assertEquals("[2001:db8::1]:8443", ipv6Upper)
+        assertEquals(ipv6Upper, ipv6Lower)
+        assertEquals("[2001:db8::1]:8443", VaultItem.Login(ipv6Upper!!, "a", "p").site)
+
+        val expiredA = VaultItem.Card(card.number, "A", 4, 2001)
+        val expiredB = VaultItem.Card(card.number, "A", 4, 2001)
+        assertTrue(expiredA.matches(expiredB))
+        assertEquals(expiredA.identity, expiredB.identity)
+        assertTrue(VaultRow(expiredA, expiredB, "1".repeat(32), false).unavailable)
     }
 
     @Test fun failedUnlockOrNewPairingNeverWrites() = runBlocking {

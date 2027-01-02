@@ -13,22 +13,20 @@ import {
   fillBrowserTurnCard,
   handleBrowserTurn,
 } from "../site-sign-in/owner-browser-turns";
-import type { Admitted } from "./auth";
-import { appKindOfAuth, requireOwnerRoute } from "./auth";
+import { type Admitted, appKindOfAuth, requireOwnerRoute } from "./auth";
 import {
-  isOwnersApp,
   signInBodyLimit,
   signInJsonOf,
   signInRefusalOf,
 } from "./sign-in-routes";
 
 // Unified routes for every moment the owner acts directly in a browser of Life's:
-// - `POST /browser-turn` (`isOwnersApp`, 8 KiB): sign-in CAPTCHAs, public CAPTCHAs, and one-way full-page hand-overs.
+// - `POST /browser-turn` (`requireOwnerRoute("phoneOrMac")`, 8 KiB): sign-in CAPTCHAs, public CAPTCHAs, and one-way
+//   full-page hand-overs.
 // - `POST /browser-turn/card` (phone over Mac link ONLY, 1 KiB): types his saved card into that exact card's open
 //   `mode: "page"` browser alone, with 4-point `mayGoOn` and secret scrubbing.
 
 const BAD_REQUEST = 400;
-const FORBIDDEN = 403;
 const TOO_LARGE = 413;
 const MAX_FIELD = 512;
 const MAX_TEXT = 500;
@@ -148,13 +146,11 @@ const BrowserTurnCardBody = z
 
 /** `POST /browser-turn` and `POST /browser-turn/card`: unified owner browser-turn routes. */
 export const browserTurnRoutes = (): Hono<Admitted> => {
+  const owner = requireOwnerRoute("phoneOrMac");
   const limit = signInBodyLimit();
   const phoneOverMacLink = requireOwnerRoute("phone", { macLink: true });
   return new Hono<Admitted>()
-    .post("/browser-turn", limit, async (c: Context<Admitted>) => {
-      if (!isOwnersApp(c)) {
-        return text("his phone or Mac app only", FORBIDDEN);
-      }
+    .post("/browser-turn", owner, limit, async (c: Context<Admitted>) => {
       const body = BrowserTurnBody.safeParse(await signInJsonOf(c));
       if (!body.success) {
         return text("not a browser turn", BAD_REQUEST);

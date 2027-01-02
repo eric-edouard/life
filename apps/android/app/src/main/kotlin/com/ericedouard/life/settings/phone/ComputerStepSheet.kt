@@ -84,6 +84,8 @@ internal fun ComputerStepSheet(
     opensAtOnce: Boolean = false,
     isRepair: Boolean = false,
     didNotHold: Boolean = false,
+    /** It may read done, and he asks to do it again (Google, for one account). */
+    asksAgain: Boolean = false,
     /** From a refused mail's draft: the account it goes from (`DraftSignIn`). */
     draftAddress: String? = null,
     /** From a draft macOS refused to send: the app Life must be allowed to use (`DraftAutomation.kt`). */
@@ -116,6 +118,7 @@ internal fun ComputerStepSheet(
         system = system,
         isOpening = isOpening,
         outOfReachReason = app.thread.outOfReachReason,
+        asksAgain = asksAgain,
     )
     val state = resolved.state
     val stageTitle = resolved.title
@@ -206,7 +209,7 @@ internal fun ComputerStepSheet(
                 if (resolved.back == null && (state == FinishStage.State.Done || state == FinishStage.State.LeftOff)) close()
                 else openOnComputer()
             }
-            if (!isRepair && draftAddress == null && automationTarget == null) {
+            if (!isRepair && !asksAgain && draftAddress == null && automationTarget == null) {
                 SkipSetupStep(app, Landing.ComputerStep(stepId), onSkip = close)
             }
         }
@@ -243,6 +246,7 @@ internal fun resolveStepSheetStage(
     system: ComputerSystem,
     isOpening: Boolean,
     outOfReachReason: OutOfReachReason? = null,
+    asksAgain: Boolean = false,
     draftSignIn: DraftSignIn? = null,
     automationTarget: AnswerResult.AutomationTarget? = null,
 ): StepSheetStage {
@@ -261,7 +265,7 @@ internal fun resolveStepSheetStage(
     } else {
         val stage = automationTarget?.stage(view, hasOpened, isOutOfReach, outOfReachReason)
             ?: draftSignIn?.stage(view, isOutOfReach, outOfReachReason)
-            ?: ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach, outOfReachReason)
+            ?: ComputerStepStage.of(stepId, view, isRepair, didNotHold, isOutOfReach, outOfReachReason, asksAgain)
         StepSheetStage(
             state = stage.state,
             title = stage.title,

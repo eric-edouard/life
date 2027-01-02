@@ -83,6 +83,14 @@ object MadeUpDay {
         put("takes", JsonNull)
     }
 
+    /** The question of who a draft goes to, as Life asks it beside the draft (`confirm`). */
+    val guess: JsonObject = Json.parseToJsonElement(MadeUpLife.fixture("read_pending_owner_requests")!!).jsonObject
+        .getValue("requestsForOwner").jsonArray.firstNotNullOf { it.jsonObject["confirm"]?.jsonArray?.firstOrNull() }.jsonObject
+
+    /** What Life answers once he said who it is. */
+    const val GUESS_ANSWERED =
+        """{"asker":null,"changed":{"options":["this-is"],"requestForOwner":"person:inf_kit","state":"answered"},"done":[],"doneSeen":null,"kind":"person","ref":"person:inf_kit","send":null,"start":null}"""
+
     /** An open card; with no `options`, the fixture's own: send, wait, discard, no reply. */
     fun card(
         ref: String, at: String, title: String, question: String, context: String,

@@ -63,6 +63,7 @@ private struct ServerEnums: Decodable {
         "ChatMessage.Kind": words(ChatMessage.Kind.self),
         "ChatNotify": words(ChatNotify.self),
         "ClosenessLevel": words(ClosenessLevel.self),
+        "DestinationAccess.State": words(DestinationAccess.State.self),
         "FileKind": words(FileKind.self),
         "Integration.Group": words(Integration.Group.self),
         "Integration.Setup": words(Integration.Setup.self),

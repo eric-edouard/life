@@ -29,6 +29,20 @@ extension LifeStore {
         try await signInStep(ref: code.ref, for: life) { try await $0.enterSignInCode(code, for: life.target) }
     }
 
+    /// Owner-confirmed bound 1Password OTP (`POST /sign-in/code/1password`), to the same Life.
+    func enterOnePasswordCode(
+        _ request: SiteSignIn.OnePasswordCodeRequest, for life: PairedLife
+    ) async throws -> SiteSignIn.Answer {
+        try await signInStep(ref: request.ref, for: life) {
+            try await $0.enterOnePasswordCode(request, for: life.target)
+        }
+    }
+
+    /// One-attempt owner approval for a redirect or uncertain account handoff (`POST /sign-in/approve`).
+    func approveSignIn(_ request: SiteSignIn.ApproveRequest, for life: PairedLife) async throws -> SiteSignIn.Answer {
+        try await signInStep(ref: request.ref, for: life) { try await $0.approveSignIn(request, for: life.target) }
+    }
+
     /// One look or action on an active browser turn (`POST /browser-turn`), to the same Life.
     func browserTurn(_ look: BrowserTurn.LookRequest, for life: PairedLife) async throws -> BrowserTurn.Answer {
         let answer: BrowserTurn.Answer
@@ -46,7 +60,7 @@ extension LifeStore {
         case .signedIn:
             offerToSaveLogin(ref: look.ref)
             await refreshItems()
-        case .waiting, .codeNeeded, .solved: break
+        case .waiting, .approvalNeeded, .codeNeeded, .solved: break
         case .closed, .timedOut, .failed, .unknown: savedLogins.drop()
         }
         return answer
@@ -136,7 +150,7 @@ extension LifeStore {
         case .signedIn:
             offerToSaveLogin(ref: ref)
             await refreshItems()
-        case .captchaNeeded, .codeNeeded: break
+        case .approvalNeeded, .captchaNeeded, .codeNeeded: break
         case .failed, .unknown: savedLogins.drop()
         }
         return answer

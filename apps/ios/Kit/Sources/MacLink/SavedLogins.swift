@@ -62,14 +62,20 @@ public struct SavedLogin: Identifiable, Hashable, Sendable {
 
         init?(host: String, port: Int?) {
             var host = host.lowercased()
+            if host.hasPrefix("["), host.hasSuffix("]"), host.count > 2 {
+                host = String(host.dropFirst().dropLast())
+            }
             if host.hasSuffix(".") { host.removeLast() }
             guard !host.isEmpty else { return nil }
             self.host = host
             self.port = port == 443 || port == 0 ? nil : port
         }
 
-        /// As he reads it: the host, with its port when not the default.
-        public var text: String { port.map { "\(host):\($0)" } ?? host }
+        /// As he reads it: the host (bracketed for IPv6), with its port when not the default.
+        public var text: String {
+            let formatted = host.contains(":") ? "[\(host)]" : host
+            return port.map { "\(formatted):\($0)" } ?? formatted
+        }
     }
 
     /// A login he typed and sent, kept only until he answers the toast.

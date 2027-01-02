@@ -75,6 +75,21 @@
     ],
     "ChatNotify": ["off", "on", "quiet"],
     "ClosenessLevel": ["acquaintance", "faded", "inner", "regular"],
+    "DestinationAccess.State": [
+      "calendar_editor",
+      "calendar_read_only",
+      "full_disk_access",
+      "google_scope",
+      "google_sign_in",
+      "no_list",
+      "off",
+      "readable",
+      "reminders_denied",
+      "reminders_missing",
+      "reminders_restricted",
+      "unknown",
+      "unsupported"
+    ],
     "FileKind": ["audio", "document", "pdf", "photo", "video"],
     "Integration.Group": ["ai", "messaging", "sources", "voice"],
     "Integration.Setup": [

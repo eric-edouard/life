@@ -51,11 +51,13 @@ import com.ericedouard.life.R
 import com.ericedouard.life.answers.ActionState
 import com.ericedouard.life.answers.AnswerRequest
 import com.ericedouard.life.answers.AnswerResult
+import com.ericedouard.life.answers.CHECK_WHO_FIRST
 import com.ericedouard.life.answers.ChatAnswer
 import com.ericedouard.life.answers.Draft
 import com.ericedouard.life.answers.DraftAnswers
 import com.ericedouard.life.answers.DraftBarState
 import com.ericedouard.life.answers.DraftDelivery
+import com.ericedouard.life.answers.DraftDestination
 import com.ericedouard.life.answers.DraftEdit
 import com.ericedouard.life.answers.MacSilence
 import com.ericedouard.life.answers.NetworkName
@@ -66,6 +68,8 @@ import com.ericedouard.life.answers.draftChangedLine
 import com.ericedouard.life.answers.draftNote
 import com.ericedouard.life.answers.isProofBlocked
 import com.ericedouard.life.answers.unavailableProofReason
+import com.ericedouard.life.cards.CardPage
+import com.ericedouard.life.cards.CheckWhoLine
 import com.ericedouard.life.cards.DRAWN_DRAFT_FIELDS
 import com.ericedouard.life.cards.DraftBlock
 import com.ericedouard.life.cards.OptionButton
@@ -255,6 +259,7 @@ internal fun ChatPageSends(
                         val activeLoadedReviewIDs: Set<String>? = if (draft.reviewFiles.isEmpty()) emptySet() else loadedReviewFileIDs
                         val draftChannel = if (stored.isMail) null else stored.channel
                         val draftNetworks = app.chats.networksForReach(activeTarget, draftChannel)
+                        val asked = app.thread.knownPage?.card(ref) ?: app.matters.askOnAMatter(ref)
                         val whyNotSend = draft.whyNotSend(
                             DRAWN_DRAFT_FIELDS,
                             isLifeOutOfReach,
@@ -263,12 +268,13 @@ internal fun ChatPageSends(
                             failedReviewFileIDs,
                             activeLoadedReviewIDs,
                             outOfReachReason = app.thread.outOfReachReason,
+                            isWhoAsked = asked.asksWho,
                         )
                         // The composer's own notice offers Pair again; whatever else holds this draft is said first.
                         val held = app.heldSendNow(draftChannel, draftNetworks)?.takeIf {
                             it.blocker == SendBlocker.SIGNED_OUT && draft.whyNotSend(
                                 DRAWN_DRAFT_FIELDS, isLifeOutOfReach, sendsFromHere = true, networks = null,
-                                failedReviewFileIDs, activeLoadedReviewIDs,
+                                failedReviewFileIDs, activeLoadedReviewIDs, isWhoAsked = asked.asksWho,
                             ) == null
                         }
                         val shownCard = draft.toRequestForOwner(chat?.name.orEmpty())
@@ -426,6 +432,8 @@ internal fun ChatPageSends(
                                     barState = barState,
                                     notice = changedLine?.takeIf { it.first == draft.cardVersion }?.second,
                                     whyNotSend = whyNotSend,
+                                    // The draft's own card, where its card is not read yet.
+                                    onCheckWho = { app.pages.open(CardPage(asked?.card?.confirm?.firstOrNull()?.ref ?: ref)) },
                                     held = held,
                                     onRecover = app::openRecovery,
                                     onAllow = { allowing = it },
@@ -716,6 +724,8 @@ internal fun DraftControlRow(
     /** What changed since his Send was refused: this draft is the one that goes now. */
     notice: String? = null,
     whyNotSend: String?,
+    /** Opens who it goes to, while that is why Send waits. */
+    onCheckWho: () -> Unit = {},
     /** What holds Send that he can lift from here. */
     held: HeldSend? = null,
     onRecover: (SendRecovery) -> Unit = {},
@@ -771,16 +781,23 @@ internal fun DraftControlRow(
     // Just scheduled: when it goes shows at once, over the tick.
     val keepsStood = isHeld && !isTicking
     val holdsSend = barState is DraftBarState.Open || barState is DraftBarState.Busy || barState is DraftBarState.NotSent
-    (if (keepsStood) stood?.second else line)?.let { (words, isTrouble) ->
+    val checksWho = whyNotSend == CHECK_WHO_FIRST && holdsSend && !isHeld
+    (if (keepsStood) stood?.second else line)?.takeUnless { checksWho && !it.second }?.let { (words, isTrouble) ->
         val target = ((if (keepsStood) stood?.first else barState) as? DraftBarState.NotSent)?.automationTarget
         if (target != null) Box(Modifier.keepsRoomOnly(isFaded || keepsStood)) {
             WayOutLine(words, isTrouble, TextAlign.End, label = "Allow") { onAllow(target) }
-        } else if (held != null && holdsSend && !isHeld && !isFaded) HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
-        else BasicText(
+        } else if (held != null && holdsSend && !isHeld) Box(Modifier.keepsRoomOnly(isFaded)) {
+            HeldSendLine(held, words, isTrouble, TextAlign.End, onRecover)
+        } else BasicText(
             words,
             Modifier.fillMaxWidth().keepsRoomOnly(isFaded || keepsStood),
             style = small(if (isTrouble) brand.flag else brand.muted).copy(textAlign = TextAlign.End),
         )
+    }
+    // While he writes his own, or his edit saves, the way to who it goes to keeps its room.
+    if (checksWho) Box(contentAlignment = Alignment.CenterEnd) {
+        Box(Modifier.keepsRoomOnly(isFaded || isSavingEdit)) { CheckWhoLine(TextAlign.End, onCheckWho) }
+        if (isSavingEdit && !isFaded) BasicText("Saving…", style = small(brand.muted))
     }
     val controls = if (isHeld) (stood?.first as? DraftBarState.NotSent ?: DraftBarState.Open()).controls else barState.controls
     if (controls.isEmpty()) return
@@ -835,11 +852,12 @@ internal fun DraftControlRow(
                     }
                 }
                 DraftBarState.Control.SEND -> answers.send?.let { send ->
+                    // A guess is named where he approves it, asked about or not.
+                    val guessed = draft.draft?.takeIf { draft.isRecipientGuessed }
+                        ?.let { DraftDestination.of(it, chat?.name?.takeIf(String::isNotBlank) ?: it.to, network = null, isGuessed = true) }
                     val label = if (draft.draft?.replacesMessage != null) {
-                        if (draft.isRecipientGuessed) "Approve edit · ${chat?.name.orEmpty()}" else "Approve edit"
-                    } else if (draft.isRecipientGuessed && !chat?.name.isNullOrBlank()) {
-                        "Send to ${chat?.name}"
-                    } else sendAt?.let { clock.sendLabel("Send", it) } ?: "Send"
+                        if (guessed != null) "Approve edit · ${guessed.name}" else "Approve edit"
+                    } else (guessed?.sendLabel ?: "Send").let { words -> sendAt?.let { clock.sendLabel(words, it) } ?: words }
                     val enabled = whyNotSend == null && !isBusy && !isSavingEdit && !isEditing
                     Box(Modifier.alpha(if (enabled || isHeld) 1f else 0.45f)) {
                         OptionButton(
